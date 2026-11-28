@@ -17676,3 +17676,19 @@ WHY, AS THE MAIN AGENT READS IT (the first fifteen printed cases were set on a b
 WHAT FOLLOWS. Not a judgement of frames as an idea: a judgement of this way of taking them. Owed before frames can be exact: a search whose "reached" is a proof (exchanges settled, a loss counted at its worth by the reading and not refused); the support read off the proof, reply by reply, not off every row read; forms that carry absent things; the measure inside one search's tree. The keeper's supports are still test-only, so the narrow width was made from layer 1's board.
 
 Ledger: row 62 PLAN to PART; row 34 note.
+
+## PLAN 79.63 (2026-11-28): the fact engine's predictor as a graph network over typed nodes, against the counted table of 79.61 (SYSTEM_SPEC 11, block "Frames and facts are one object", item (v); ledger rows 62, 61)
+
+Kaveh 2026-11-28: the predictor takes facts and frames together and is a graph network, "because I think the graph neural network is what it allows us to extend out to other things, like represent the facts more generally as different node types", and the go of the same day for everything discussed. Above layer 3, regular chess, sleep only, no player, no layer crate changed. The conditions of the spec block hold: the network is the believed part only, and it is used nowhere until it beats the counted table.
+
+WHAT EXISTS AND IS REUSED: `fact_graph.py` (the graph of a state with typed nodes: term, fact, move, claim; `from_engine`; claim nodes filled by 79.62); `graph_prior.py` (`GraphNet`, layers over typed edges with a residual, its training loop and export); 79.61's modules (`fact_engine*.py`): the same games, the same split by game, the same anchors, the same later facts and the result, the base rate, copy, and the sparse fit, which are the baseline and are not refitted differently. No new network kit is written; the head is the only new piece.
+
+PARTS.
+A. THE TASK, SAME AS 79.61. For every anchor of 79.61 the graph of the state; targets the later pattern facts at 1, 2, 4 and 8 plies, the other-kind facts (a unit falls, material changes), and the result. Trained on FIND, read on CONFIRM, mean log loss with the band by games, beside base rate, copy and the sparse fit, line for line in 79.61's form.
+B. WHAT THE NETWORK IS GIVEN, three inputs compared: (1) the graph of direct facts only; (2) with the counted pattern facts of 79.61 as features of the state, so the network and the table see the same things; (3) with the claim nodes of 79.62.
+C. WHERE IT DIFFERS. The gain over the sparse fit split by the miss groups of 79.61 part E (a unit taken within four plies or not; the goal unit borne on or not), since that is where the table fails.
+D. COST. Parameters, time to train, time for one position, printed beside 79.61's 4.2 ms and 127 ms.
+
+STOP RULES. Short run first (a few thousand anchors, a few epochs) to the last line, committed, before a long one; check a long run after its first minute; checkpoints kept; one training at a time. Held-out games choose the stopping epoch, never the CONFIRM split. If the network does not beat the sparse fit, that is a full result: say it plainly and print by how much it loses.
+
+OUTPUT. OBS lines only; a BUILT note appended here; a JOURNAL entry; a gate tests/test_plan79_63.py; weights and run files under artifacts (never staged; nothing under data/derived). One run gives directions, not verdicts.
