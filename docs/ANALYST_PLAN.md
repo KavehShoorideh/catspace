@@ -17250,3 +17250,19 @@ CHOICES OUTSIDE THE PLAN, ACCEPTED. The FILTER form lives in a sibling module, b
 RED AND OWED. tests 79_38 and 79_40 one failure each (a source scan that meets a word in keeper.rs since 79.57), 79_45 and 79_48 on stale records as before. Tightening debt, listed, not started.
 
 OPEN, FOR KAVEH. (1) Whether the translator may act on the BOUND LATER findings (join the literal that binds a place before the read that needs it). It is the cheapest thing in sight and it should narrow every support and the hit relations at once; it is a change to the translator, not a lemma. (2) Whether the graph should hold the third of the relations that have its shape, each for a slot of layer 1's door. NOT BUILT: a second proposer; hit classes by view; a lemma for the refused game; the engine's path.
+
+## PLAN 79.60 (2026-11-28): layer 3 offers its readings by name; material by a given table and the number of units on the board (LAYER 3, piece: the value and the measure of progress; SYSTEM_SPEC 11 last block, 5, 7; ledger rows 60, 30, 35)
+
+GO: Kaveh 2026-11-28 ("let's just do this for this layer and move on to the next layer"). SMALL ON PURPOSE. Search first: `cs_value` (lib.rs `Assess`, `Question`, `Answer`; worth.rs `material`, `KindModel`, `CountModel`, `Value`, `Count`; progress.rs `Progress`), the worth records the binding already loads, tests/layer3.rs and its fixtures. Reuse them; write nothing twice.
+
+WHAT IS BUILT (interface text in the crate's head before any body).
+A. A LIST OF READINGS. In `cs_value`: a list that holds readings under their names (anything that is `Assess`), with `names()`, `ask(name, question)`, `ask_some(names, question)` and `ask_all(question)`, each answer returned with the name that gave it; a reading that cannot answer returns its `Unanswered` in its place and does not stop the others. The existing value, count and measure toward a goal go in unchanged.
+B. MATERIAL BY A TABLE. A reading made from a table of worths by kind name: the worth of the side asked less the other side's, on `worth::material`. Its `read` says which record it read and that record's origin. It gives no chances (a difference is not a chance); `rank` is the difference.
+C. THE NUMBER OF UNITS. A reading that returns the number of units on the board, both sides together, and each side's own; `raw` holds them, lower is further gone; it is the same for either side asked. It names no kind. The test checks on walks of the seven games' rules that it never rises from one state to the next, and PRINTS any game where it does (a game with units coming back would break it; say so, do not hide it).
+D. THE GIVEN RECORD. One record for the first game with the worths 9, 5, 3, 3, 1 by kind name and origin GIVEN, in the same form and the same place as the worth records the binding already loads; the loader refuses a record with no origin. No layer crate, sheet, binding or measure script holds these numbers or a kind's name (tests/test_plan78.py must stay green). The fitted records are untouched and are also loaded as readings of the list.
+E. THE PRINT. A script `*_print.py` and a test of layer 3 only: on the fixture positions of tests/layer3.rs and on a few hundred positions of human games, every reading's answer side by side; the rank agreement (the crate's `kendall_tau`) between the given table, each fitted record and the plain count, as OBS lines; and the positions where the given and the fitted order two positions differently, twenty printed for the main agent to read against the board.
+
+NOT IN THIS PLAN. No caller above layer 3 is changed: the wake and the search read what they read today. Which reading the upper layers use is the next layers' plans. No worth is fitted here. No outside engine is asked.
+
+GATES (loose, development mode): the new tests, tests/layer3.rs, tests/test_plan78.py, cargo tests of cs_value. STOP and report if adding the list would change the `Assess` trait or any caller.
+
