@@ -100,9 +100,10 @@ def graph_of(facts: list, moves: list, vocabulary: dict, bindings: "list | None"
             ti = term_ix.setdefault(c, len(term_ix))
             arg_edges[min(pos, max_arity - 1)].append((fi, ti))
     terms = sorted(term_ix, key=term_ix.get)
-    claim_edges, probs = [], []
+    claim_edges, probs, standings = [], [], []
     for ci, b in enumerate(bindings or []):
         probs.append(float(b.get("prob", 0.0)))
+        standings.append(int(b.get("standing", 0)))             # plan 79.62 part F: 0 fact, 1 proved, 2 conjecture, 3 belief (layer 1's `Standing`), a feature of the claim node
         for fi in b.get("facts", []):
             claim_edges.append((ci, fi))
 
@@ -114,6 +115,7 @@ def graph_of(facts: list, moves: list, vocabulary: dict, bindings: "list | None"
     d["move"].x = torch.zeros((len(moves), 1), dtype=torch.long)
     d["claim"].x = torch.zeros((len(probs), 1), dtype=torch.long)
     d["claim"].prob = torch.tensor(probs, dtype=torch.float).reshape(len(probs), 1)
+    d["claim"].standing = torch.tensor(standings, dtype=torch.long)
     vals = [m.get("value") for m in moves]
     has = bool(moves) and all(v is not None for v in vals)
     top = max(vals) if has else None
@@ -190,15 +192,17 @@ def _h(*parts) -> str:
     return hashlib.sha1("\x1f".join(map(str, parts)).encode()).hexdigest()[:16]
 
 
-def graph_hash(facts: list, vocabulary: "dict | None" = None, rounds: int = 3) -> str:
+def graph_hash(facts: list, vocabulary: "dict | None" = None, rounds: int = 3, anonymous=None) -> str:
     """The abstraction key: a Weisfeiler-Lehman hash of the term/fact graph (a fact's colour reads its relation, its kind and its arguments' colours by position; a term's
     colour reads its constant and the (relation, position, fact colour) it appears in), `rounds` rounds, then the sorted multiset of colours. A deterministic function of the SET
-    of facts: invariant to their order, sensitive to a changed fact."""
+    of facts: invariant to their order, sensitive to a changed fact.
+    PLAN 79.62 PART D: `anonymous(constant) -> bool` (default None: none) names the constants that stand for a hole of a general form (a place); their starting colour is one and the same, so the hash
+    reads only how the holes are joined by the rows, and two forms that differ by the holes' names hash alike."""
     vocabulary = vocabulary or {}
     rows = sorted({row_key(r) for r in facts})
     terms = sorted({c for r in rows for c in r[1:]})
     fcol = {r: _h("f", r[0], kind_of(r[0], vocabulary)) for r in rows}
-    tcol = {c: _h("t", c) for c in terms}
+    tcol = {c: _h("t", "*" if anonymous is not None and anonymous(c) else c) for c in terms}
     for _ in range(rounds):
         nf = {r: _h("f", r[0], kind_of(r[0], vocabulary), *[tcol[c] for c in r[1:]]) for r in rows}
         occ = {c: [] for c in terms}
@@ -208,3 +212,19 @@ def graph_hash(facts: list, vocabulary: "dict | None" = None, rounds: int = 3) -
         nt = {c: _h("t", tcol[c], *sorted(occ[c])) for c in terms}
         fcol, tcol = nf, nt
     return _h(*sorted(fcol.values()), "|", *sorted(tcol.values()))
+
+
+STANDINGS = ("fact", "proved", "conjecture", "belief")        # layer 1's `Standing`, in the order a claim node carries it as a feature
+
+
+def claim_rows(facts: list, bindings: list) -> list:
+    """PLAN 79.62 PART F: the claim nodes of a state as rows the hash reads: a claim is the row ("claim", standing word, the last argument of each fact it binds), so a claim is joined in the graph to the terms of the facts it is about."""
+    rows = []
+    for b in bindings:
+        rows.append(["claim", STANDINGS[int(b.get("standing", 0))]] + [str(facts[i][-1]) for i in b.get("facts", [])])
+    return rows
+
+
+def graph_hash_with_claims(facts: list, bindings: list, vocabulary: "dict | None" = None, rounds: int = 3) -> str:
+    """The hash of a state's graph with its claim nodes: the facts and the claim rows (`claim_rows`), by the same Weisfeiler-Lehman hash."""
+    return graph_hash(list(facts) + claim_rows(facts, bindings), vocabulary, rounds)
