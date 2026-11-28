@@ -274,7 +274,22 @@ def loss_of(logits: torch.Tensor, Y: torch.Tensor, V: torch.Tensor, R: torch.Ten
     return per_h.mean() + ce
 
 
+def prefetched(make, jobs: list, ahead: int = 8):
+    """Yield make(job) for each job in order, the next `ahead` of them being built by threads meanwhile (the collation of a batch is the slow part of a step; the device is not left waiting)."""
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(3) as ex:
+        futs = [ex.submit(make, j) for j in jobs[:ahead]]
+        for i in range(len(jobs)):
+            yield jobs[i], futs[i].result()
+            futs[i] = None
+            if i + ahead < len(jobs):
+                futs.append(ex.submit(make, jobs[i + ahead]))
+
+
 def device_of(name: str = "auto") -> torch.device:
+    """The device: `name`, or the environment's FACT_NET_DEVICE, or the accelerator when there is one (a graph of a new size is a new program on it: see the 79.63 notes on why a run here uses the processor)."""
+    import os
+    name = os.environ.get("FACT_NET_DEVICE", name)
     if name == "auto":
         return torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     return torch.device(name)
@@ -285,8 +300,8 @@ def predict(net: FactNet, P: Packed, idx: np.ndarray, pat, claims: bool, T: int,
     """(probabilities [n, H, T], result probabilities [n, 3]) in the order of idx."""
     net.eval()
     ps, rs = [], []
-    for i in range(0, len(idx), batch_size):
-        z = net(P.batch(idx[i:i + batch_size], pat, claims).to(device)).float()
+    for _j, bt in prefetched(lambda jj: P.batch(jj, pat, claims), [idx[i:i + batch_size] for i in range(0, len(idx), batch_size)]):
+        z = net(bt.to(device)).float()
         ps.append(torch.sigmoid(z[:, :HORIZONS * T]).reshape(len(z), HORIZONS, T).cpu().numpy())
         rs.append(torch.softmax(z[:, HORIZONS * T:], 1).cpu().numpy())
     return np.concatenate(ps), np.concatenate(rs)
@@ -296,10 +311,9 @@ def held_loss(net: FactNet, P: Packed, idx: np.ndarray, tg: Targets, pat, claims
     net.eval()
     tot, n = 0.0, 0
     with torch.no_grad():
-        for i in range(0, len(idx), batch_size):
-            j = idx[i:i + batch_size]
+        for j, bt in prefetched(lambda jj: P.batch(jj, pat, claims), [idx[i:i + batch_size] for i in range(0, len(idx), batch_size)]):
             t = tg.take(j)
-            z = net(P.batch(j, pat, claims).to(device))
+            z = net(bt.to(device))
             tot += float(loss_of(z, torch.from_numpy(t.Y).float().to(device), torch.from_numpy(t.V).float().to(device), torch.from_numpy(t.R).long().to(device))) * len(j)
             n += len(j)
     return tot / max(n, 1)
@@ -324,15 +338,15 @@ def train(P: Packed, tg: Targets, fit_idx: np.ndarray, held_idx: np.ndarray, voc
         net.train()
         order = rng.permutation(fit_idx)
         tot, n = 0.0, 0
-        for i in range(0, len(order), batch_size):
-            j = np.sort(order[i:i + batch_size])
+        jobs = [np.sort(order[i:i + batch_size]) for i in range(0, len(order), batch_size)]
+        for j, bt in prefetched(lambda jj: P.batch(jj, pat, claims), jobs):
             t = tg.take(j)
             opt.zero_grad()
-            z = net(P.batch(j, pat, claims).to(device))
+            z = net(bt.to(device))
             loss = loss_of(z, torch.from_numpy(t.Y).float().to(device), torch.from_numpy(t.V).float().to(device), torch.from_numpy(t.R).long().to(device))
             loss.backward()
             opt.step()
-            tot += float(loss) * len(j)
+            tot += float(loss.detach()) * len(j)
             n += len(j)
             if time_limit and time.perf_counter() - t0 > time_limit:
                 break
