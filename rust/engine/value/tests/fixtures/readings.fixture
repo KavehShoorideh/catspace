@@ -1,0 +1,13 @@
+game	chess
+game	kingofthehill
+game	3check
+game	chess960
+game	horde
+game	atomic
+game	antichess
+control	crazyhouse
+given	rules/learned/chess/worth_given.json
+record	given	{"origin": "GIVEN", "heads": {"odds_effect": {"kind_values": {"b": 3, "n": 3, "p": 1, "q": 9, "r": 5}}}}
+record	human_78_59	{"origin": "FITTED on human results: ladder_78_76/human_78_59/record.json", "heads": {"odds_effect": {"kind_values": {"b": 1301, "n": 1216, "p": 475, "q": 3583, "r": 1945}}}}
+record	selfplay_78_58	{"origin": "FITTED on self-play results: ladder_78_76/selfplay_78_58/record.json", "heads": {"odds_effect": {"kind_values": {"b": 1793, "n": 1506, "p": 590, "q": 6631, "r": 3163}}}}
+record	gen2	{"origin": "FITTED on odds games, generation 2: odds_78_61/full/gen2/record.json", "heads": {"odds_effect": {"kind_values": {"b": 1878, "n": 1661, "p": 1045, "q": 4343, "r": 1605}}}}
