@@ -29,6 +29,7 @@ def main() -> int:
         print(f"  moves played since:       {' '.join(c['played'])}")
         print(f"  position of the question: {c['state_j']}")
         print(f"  the fresh answer says:    {words(c['fresh'])}")
+        print(f"  the old first move asked by itself still wins the same units: {'yes' if c.get('forced_same') else 'no'}")
     return 0
 
 

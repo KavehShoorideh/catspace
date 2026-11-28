@@ -169,12 +169,15 @@ def report_c(rows: list, tag: str, out_dir: Path) -> None:
                 T[k]["same_menu"] += c["same_menu"]
                 T[k]["fresh"] += c["fresh"]
                 T[k]["first_same"] += c["first_same"]
+                T[k]["forced_same"] += c["forced_same"]
+                T[k]["forced_gain"] += c["forced_gain"]
+                T[k]["legal"] += c["legal"]
     tot = sum(1 for r in inst for _c in r["carried"])
     print(f"OBS 79.62 C: {len(inst)} instances carried; {tot} fresh answers asked at the plies where the same side is to move again (2, 4, 6 plies on)")
     for w in ("narrow", "reach", "wide"):
         for st in ("stands", "fell"):
             t = T[(w, st)]
-            print(f"OBS 79.62 C: {w} {st}: {t['n']} answers; a fresh answer exists in {pct(t['fresh'], t['n'])} pct; the found outcome is the same units in {pct(t['same_found'], t['n'])} pct; the whole menu the same in {pct(t['same_menu'], t['n'])} pct; the same first move in {pct(t['first_same'], t['n'])} pct")
+            print(f"OBS 79.62 C: {w} {st}: {t['n']} answers; a fresh answer exists in {pct(t['fresh'], t['n'])} pct; the found outcome is the same units in {pct(t['same_found'], t['n'])} pct; the whole menu the same in {pct(t['same_menu'], t['n'])} pct; the same first move in {pct(t['first_same'], t['n'])} pct; the old first move asked by itself is still legal in {pct(t['legal'], t['n'])} pct, still wins the same units in {pct(t['forced_same'], t['n'])} pct, is still a gain in {pct(t['forced_gain'], t['n'])} pct")
     for j in (2, 4, 6):
         sel = [(r, c) for r in inst for c in r["carried"] if c["j"] == j]
         if not sel:
@@ -182,7 +185,7 @@ def report_c(rows: list, tag: str, out_dir: Path) -> None:
         line = []
         for w in ("narrow", "reach", "wide"):
             up = [c for _r, c in sel if c[f"{w}_up"]]
-            line.append(f"{w} stands {len(up)} of {len(sel)}, same when it stands {pct(sum(c['same_found'] for c in up), len(up))} pct, same when it fell {pct(sum(c['same_found'] for _r, c in sel if not c[f'{w}_up']), len(sel) - len(up))} pct")
+            line.append(f"{w} stands {len(up)} of {len(sel)}, same when it stands {pct(sum(c['same_found'] for c in up), len(up))} pct, same when it fell {pct(sum(c['same_found'] for _r, c in sel if not c[f'{w}_up']), len(sel) - len(up))} pct; the old first move still wins the same units: when it stands {pct(sum(c['forced_same'] for c in up), len(up))} pct, when it fell {pct(sum(c['forced_same'] for _r, c in sel if not c[f'{w}_up']), len(sel) - len(up))} pct")
         print(f"OBS 79.62 C at {j} plies on: " + "; ".join(line))
     print("OBS 79.62 C beside 78.72 (artifacts/experiments/threats_78_72/carry_obs.txt, printed there at two plies on, a claim's read set of a whole way): read set UNCHANGED 1031 of 5863 claims, the carried verdict the fresh one in 44.33 pct; read set CHANGED 4832 claims, the same in 11.80 pct")
     cases = []
@@ -245,7 +248,7 @@ def cmd_confirm(a) -> None:
     out_dir = Path(paths.experiment("frames_79_62", a.tag, "x")).parent
     meta = json.loads((out_dir / "games.json").read_text())
     games = read_games(meta["n"])
-    theirs = split(games, 1)
+    theirs = split(games, 1)[:a.confirm_games] if a.confirm_games else split(games, 1)
     forms = [json.loads(x) for x in (out_dir / "forms.jsonl").read_text().splitlines() if x.strip()]
     cand = [f for f in forms if len(f["games"]) >= a.min_games]
     print(f"OBS 79.62 D confirm: {len(forms)} forms from the find split, {len(cand)} of them seen in {a.min_games} or more find games, read over {len(theirs)} confirm games")
@@ -253,7 +256,7 @@ def cmd_confirm(a) -> None:
         return
     ff = out_dir / "forms_for_match.jsonl"
     ff.write_text("".join(json.dumps({"id": f["key"], "statement": statement_json(f["key"], f["pattern"], {"kind": "conjecture", "sample": "find split"}), "first": f["first"], "won": f["won"], "lost": f["lost"]}) + "\n" for f in cand))
-    rows = run_shards("match", theirs, out_dir, a.jobs, {"FR_FROM": meta["start"], "FR_STEP": meta["step"], "FR_CARRY": 6, "FR_FORMS": ff})
+    rows = run_shards("match", theirs, out_dir, a.jobs, {"FR_FROM": meta["start"], "FR_STEP": meta["step"], "FR_CARRY": 6, "FR_FORMS": ff, "FR_PER": a.per})
     positions = sum(r["positions"] for r in rows if r["t"] == "end")
     M = collections.defaultdict(collections.Counter)
     for r in rows:
@@ -297,6 +300,8 @@ def main() -> None:
     c.add_argument("--tag", required=True)
     c.add_argument("--jobs", type=int, default=5)
     c.add_argument("--min-games", type=int, default=2)
+    c.add_argument("--confirm-games", type=int, default=0)
+    c.add_argument("--per", type=int, default=4)
     a = ap.parse_args()
     {"find": cmd_find, "confirm": cmd_confirm}[a.cmd](a)
 

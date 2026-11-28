@@ -257,9 +257,13 @@ fn harness() {
                             Some(f) => (f.frame.menu[0].same_units(found), menu_units(&f.frame.menu) == menu_units(&inst.frame.menu), f.frame.menu[0].first_name == found.first_name),
                             None => (false, false, false),
                         };
-                        let mut e = json!({"j": j, "narrow_up": narrow_up, "reach_up": reach_up, "wide_up": wide_up, "fresh": fresh.is_some(), "same_found": same_found, "same_menu": same_menu, "first_same": first_same});
+                        // the old first move asked again by itself (with the budget the question had): does it still win what it won, and is it still a gain
+                        let again = Settings { names: &names, nodes: set.nodes, menu_nodes: set.nodes, reply_nodes: set.reply_nodes, max_depth: set.max_depth, history: set.history.clone(), reading: set.reading };
+                        let forced = found.first_name.as_ref().and_then(|nm| g.find_move(&now, nm)).and_then(|m| frames::forced(&g, &now, &m, &again));
+                        let (legal, forced_same, forced_gain) = match &forced { Some((o, v)) => (true, o.same_units(found), *v > 0), None => (false, false, false) };
+                        let mut e = json!({"j": j, "narrow_up": narrow_up, "reach_up": reach_up, "wide_up": wide_up, "fresh": fresh.is_some(), "same_found": same_found, "same_menu": same_menu, "first_same": first_same, "legal": legal, "forced_same": forced_same, "forced_gain": forced_gain});
                         if narrow_up && !same_found {
-                            e["case"] = json!({"state_j": g.state_text(&now), "played": &moves[t..t + j], "fresh": fresh.as_ref().map(|f| outcome_json(&names, &g, &f.frame.menu[0], me))});
+                            e["case"] = json!({"forced_same": forced_same, "state_j": g.state_text(&now), "played": &moves[t..t + j], "fresh": fresh.as_ref().map(|f| outcome_json(&names, &g, &f.frame.menu[0], me))});
                         }
                         carried.push(e);
                     }
