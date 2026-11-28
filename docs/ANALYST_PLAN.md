@@ -17421,3 +17421,27 @@ NOT BUILT, AS PLANNED. No caller above layer 3 reads the list; the binding has n
 
 LEDGER: row 60 BUILT on layer 3's side. Row 30: the given record exists beside the fitted ones, still a named temporary departure. Row 35: the number of units is a second, simple reading of how far a game has gone, not a measure toward a goal.
 
+## PLAN 79.61 (2026-11-28): the fact engine, a first measurement in sleep: how well the facts of now predict later facts and the result, at what fact depth, and where the misses sit (ABOVE LAYER 3, sleep only, no player; SYSTEM_SPEC 11 last block, 7, 9; ledger rows 61, 14, 50)
+
+GO: Kaveh 2026-11-28 ("Okay, go and do the measurements"). First game only. A measurement: nothing here decides a move, nothing enters the wake, no layer crate below is changed.
+
+SEARCH FIRST AND REUSE (do not write twice): plan 78.53's patterns of the layer-1 graph and their matcher and counter in Rust; plan 78.80 and 78.81 (symbols.py: Counter, mine, events, the split of games into a find part and a confirm part, the paired bands, the fill of thin endings); plan 78.40 (fact_forward.py: the copy baseline, the event readouts); plan 79.57 and 79.58 (the support rule and its measure `facts_moved`); layer 4's `ask` with a pattern as a goal (79.27, 79.28); layer 3's list of readings (79.60). Read the READ notes of those plans before writing.
+
+THE SAMPLE. Human games from data/records/lichess_2019-01, split BY GAME into find and confirm as 78.80 did; everything is chosen on find and read once on confirm. Print the coverage by units left (the endings risk of SYSTEM_SPEC 10); do not fill here, say what is thin. No player id anywhere.
+
+WHAT A FACT IS HERE. An EVENT: a pattern of the graph (the mined ones of 78.53/78.80, said with units as variables) holding, or coming to hold, or ceasing to hold, for the side to move or the other; and four facts of another kind: the number of units falls (layer 3's reading), the material reading by the given record changes sign or size, the game's result, and the end of the game. THREE FACT DEPTHS of a position: DEPTH 0, the patterns that hold now. DEPTH 1, the patterns that hold after some one allowed move of the side to move, and those that hold after every allowed move. DEPTH 2, on a sample only because it is dear: the patterns the side to move can make hold so that they outlast every reply (layer 4's meaning of reached).
+
+PART A, THE EXACT PREDICTOR, WITH THE MOVE KNOWN. A pattern instance is predicted to stand across a move if the move touches nothing its rows rest on (the supports of 79.57). Print, for the move played and at 1 and 2 plies: the share predicted to stand, the share that stands, and wrong predictions (there must be none; one is a fault to report, not to hide).
+
+PART B, THE PREDICTOR FROM EXPERIENCE, THE MOVE NOT KNOWN. On find: for each fact of now and each later fact, at 1, 2, 4 and 8 plies, the counted chance. Models, simplest first and each beside the one before: the BASE RATE; COPY (it holds later because it holds now); one fact of now (the best single one chosen on find); a sparse fit over the facts of now (the penalised fit 78.81 used, chosen inside find). On confirm print for each later fact and horizon the gain over the base rate and over copy, with a band by games. For the RESULT: the material reading alone, then material and the number of units, then with the patterns of depth 0 added. No network.
+
+PART C, HOW DEEP. The same predictions with the facts of depth 0 only, then depth 0 and 1, then on the sample depth 0, 1 and 2. Print the gain of each depth for each horizon and for the result, and the cost of computing each depth for a position. This is the question "how deep must the fact set go to be predictable".
+
+PART D, WHICH FACTS. From the sparse fits: how many facts of now carry the prediction of each later fact; the twenty that carry most over all later facts, in words; and the share of positions where fewer than ten facts give the whole prediction.
+
+PART E, WHERE THE MISSES SIT. For each confirm position a miss: how badly the 2-ply prediction of the facts was wrong. Print its spread; whether high-miss positions are those where a unit is taken or the goal unit is borne on within the next four plies (two tables with base rates); and forty positions, the twenty with the highest miss and twenty with the lowest, each in a form the main agent can set on a board, with the facts predicted and what happened.
+
+STOP RULES. A short run first (a few hundred games) to the end of every part, committed, before any long run; check a long run after its first minute. If the patterns of 78.53 cannot be matched on the current graph, stop and report; do not write a new matcher. If nothing beats copy and the base rate anywhere, that is a full result: report it plainly.
+
+OUTPUT. OBS lines only; a BUILT note appended here; a JOURNAL entry; run files under artifacts (never staged). One run gives directions, not verdicts.
+
