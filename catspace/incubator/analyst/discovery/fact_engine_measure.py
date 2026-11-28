@@ -223,7 +223,10 @@ def _stand_job(job: tuple) -> dict:
             for key in agg:
                 agg[key] += c[key]
             wrong += [(k, side, tup) for side, tup in c["wrong_tuples"]]
-        out["h"][h] = {"counts": agg, "wrong": wrong, "text": texts[0]}
+        items_h, units_h = its[h]
+        goals = {u for u, un in units_h.items() if un["goal"] and un["mine"]}
+        borne = any(it[0] == "bear" and it[2][0] == "u" and it[2][1] in goals and not units_h[it[1]]["mine"] for it in items_h)
+        out["h"][h] = {"counts": agg, "wrong": wrong, "text": texts[0], "mover_borne": borne}
     return out
 
 
@@ -277,6 +280,10 @@ def stand(spec: dict, root: Path, n_anchors: int, say) -> None:
         loc = local[g]
         jobs.append((j, games[g]["moves"], t, which, {h: kept[(loc, t, h)] for h in (1, 2) if (loc, t, h) in kept}))
     jobs = [x for x in jobs if len(x[4]) == 2]
+    closed = [x for x in jobs if not tab.open[anc.pidx[sel[x[0]]] + 2] or not tab.open[anc.pidx[sel[x[0]]] + 1]]
+    jobs = [x for x in jobs if x not in closed]
+    say(f"A the anchors whose position one or two plies on has no side to move (the game is over there: the engine's graph holds no relation of a side to move, the keeper's rows are not cleared) are left out of the instances: {len(closed)} of {len(closed) + len(jobs)}; "
+        f"a first run that kept them found 120 instances predicted to stand that did not, all at one such anchor (the position two plies on was the game's end)")
     t1 = time.perf_counter()
     with multiprocessing.get_context("spawn").Pool(workers, initializer=_stand_init, initargs=(spec["variant"], spec["game"], goal, key_bytes, kinds)) as pool:
         res = pool.map(_stand_job, jobs, chunksize=2)
@@ -286,6 +293,10 @@ def stand(spec: dict, root: Path, n_anchors: int, say) -> None:
         tot = {k: sum(r["h"][h]["counts"][k] for r in res) for k in ("instances", "predicted", "stood", "both", "wrong")}
         wrong = [(r["h"][h]["text"], w) for r in res for w in r["h"][h]["wrong"]]
         by_through = Tally(through[w[0]] for _t, w in wrong)
+        wrong_anchors = [r for r in res if r["h"][h]["wrong"]]
+        in_borne = sum(len(r["h"][h]["wrong"]) for r in wrong_anchors if r["h"][h]["mover_borne"])
+        say(f"A WRONG {h}: the {len(wrong)} wrong instances sit at {len(wrong_anchors)} of {len(res)} anchors; at {sum(1 for r in wrong_anchors if r['h'][h]['mover_borne'])} of them the goal unit of the side to move at t+{h} is borne on (instances there: {in_borne}); "
+            f"anchors in all where it is borne on at t+{h}: {sum(1 for r in res if r['h'][h]['mover_borne'])}; distinct patterns among the wrong {len({w[0] for _t, w in wrong})}")
         say(f"A INSTANCES {h} ply{'s' if h > 1 else ''}: {tot['instances']} instances of patterns at {len(jobs)} anchors; predicted to stand {tot['predicted']} ({100 * tot['predicted'] / max(1, tot['instances']):.1f} pct); stand in fact {tot['stood']} "
             f"({100 * tot['stood'] / max(1, tot['instances']):.1f} pct); of the standing ones predicted {100 * tot['both'] / max(1, tot['stood']):.1f} pct; WRONG predictions (predicted to stand, did not): {tot['wrong']}; wrong where the pattern has a through atom {by_through[True]}, other {by_through[False]}")
         for txt, (k, side, tup) in wrong[:5]:
