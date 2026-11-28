@@ -1,0 +1,20 @@
+{
+ "origin": "GIVEN",
+ "given": "by Kaveh, 2026-11-28: for now, assume the regular material values 9, 5, 3, 3, 1 (the MVP approach, hard coding the first game in; a way to generalize comes later). A named, temporary departure from SYSTEM_SPEC 5 (no worth assumed); the fitted records stay beside it. Plan 79.60, ledger row 60.",
+ "heads": {
+  "odds_effect": {
+   "kind_values": {
+    "queen": 9,
+    "rook": 5,
+    "bishop": 3,
+    "knight": 3,
+    "pawn": 1
+   }
+  }
+ },
+ "provenance": {
+  "source": "handed over, not fitted; no outside engine; no result read",
+  "form": "the form of the stored worth records (artifacts/experiments/ladder_78_76/<name>/record.json): heads.odds_effect.kind_values by the graph's word for a kind; the leader carries no worth, as in every record",
+  "scale": 1
+ }
+}

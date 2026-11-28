@@ -17266,3 +17266,143 @@ NOT IN THIS PLAN. No caller above layer 3 is changed: the wake and the search re
 
 GATES (loose, development mode): the new tests, tests/layer3.rs, tests/test_plan78.py, cargo tests of cs_value. STOP and report if adding the list would change the `Assess` trait or any caller.
 
+
+
+## 79.60 BUILT (2026-11-28, branch plan-79-60; layer 3 only; SYSTEM_SPEC 11 last block, 5, 7; ledger rows 60, 30, 35)
+
+What exists. A LIST OF READINGS in `cs_value::readings` (`Readings<G>`, `Given`: `add`, `names`, `ask`, `ask_some`, `ask_all`; a reading that cannot answer returns its `Unanswered` in its place; the `Assess` trait is unchanged and no caller was touched). `cs_value::simple::Material` (a table of worths by kind name read from a record that must say its origin; the worth of the side asked less the other side's, on `worth::material`; no chances; `rank` is the difference) and `cs_value::simple::Units` (`raw` = [total, role 0's count, role 1's count], the same for either side asked; `rank` = [-total]; names no kind). THE GIVEN RECORD is `rules/learned/chess/worth_given.json` (origin GIVEN; the form of the stored worth records, `heads.odds_effect.kind_values` by the graph's word for a kind; NOT under artifacts/, which is untracked); the maker `layer3_readings_print.py` resolves it and the three fitted records (human results, self-play results, odds games generation 2: read as stored, untouched) to the game's own words in `rust/engine/value/tests/fixtures/readings.fixture`, each with an origin. The test is `rust/engine/value/tests/readings.rs`; the Python test is `tests/test_plan79_60.py`. Directional only: one run, no verdict.
+
+OBS lines of the run (the rows of the side-by-side table, 368 lines, are in the test's output and not copied here):
+
+```
+OBS 79.60 side by side: readings ["given", "human_78_59", "selfplay_78_58", "gen2", "value", "plain_count", "units"]; each number is the reading's first rank number for the side to move (a worth table: the difference of material; the value and the plain count: the expected score; units: minus the number of units on the board)
+OBS 79.60 side by side: 1992 fixture positions asked of 7 readings; 368 rows printed above (358 human positions, every fourth of 1431; and the first 10 generated ones)
+OBS 79.60 tau all fixture positions (1992 positions): given with human_78_59: +0.9624
+OBS 79.60 tau all fixture positions (1992 positions): given with selfplay_78_58: +0.9559
+OBS 79.60 tau all fixture positions (1992 positions): given with gen2: +0.8166
+OBS 79.60 tau all fixture positions (1992 positions): given with value: +0.9625
+OBS 79.60 tau all fixture positions (1992 positions): given with plain_count: +0.7100
+OBS 79.60 tau all fixture positions (1992 positions): given with units: +0.0169
+OBS 79.60 tau all fixture positions (1992 positions): human_78_59 with selfplay_78_58: +0.9546
+OBS 79.60 tau all fixture positions (1992 positions): human_78_59 with gen2: +0.8571
+OBS 79.60 tau all fixture positions (1992 positions): human_78_59 with value: +0.9999
+OBS 79.60 tau all fixture positions (1992 positions): human_78_59 with plain_count: +0.7070
+OBS 79.60 tau all fixture positions (1992 positions): human_78_59 with units: +0.0195
+OBS 79.60 tau all fixture positions (1992 positions): selfplay_78_58 with gen2: +0.8191
+OBS 79.60 tau all fixture positions (1992 positions): selfplay_78_58 with value: +0.9547
+OBS 79.60 tau all fixture positions (1992 positions): selfplay_78_58 with plain_count: +0.6641
+OBS 79.60 tau all fixture positions (1992 positions): selfplay_78_58 with units: +0.0173
+OBS 79.60 tau all fixture positions (1992 positions): gen2 with value: +0.8570
+OBS 79.60 tau all fixture positions (1992 positions): gen2 with plain_count: +0.8192
+OBS 79.60 tau all fixture positions (1992 positions): gen2 with units: +0.0135
+OBS 79.60 tau all fixture positions (1992 positions): value with plain_count: +0.7070
+OBS 79.60 tau all fixture positions (1992 positions): value with units: +0.0195
+OBS 79.60 tau all fixture positions (1992 positions): plain_count with units: +0.0222
+OBS 79.60 tau the human subset (358 positions): given with human_78_59: +0.9388
+OBS 79.60 tau the human subset (358 positions): given with selfplay_78_58: +0.9294
+OBS 79.60 tau the human subset (358 positions): given with gen2: +0.7460
+OBS 79.60 tau the human subset (358 positions): given with value: +0.9387
+OBS 79.60 tau the human subset (358 positions): given with plain_count: +0.6434
+OBS 79.60 tau the human subset (358 positions): given with units: -0.0262
+OBS 79.60 tau the human subset (358 positions): human_78_59 with selfplay_78_58: +0.9377
+OBS 79.60 tau the human subset (358 positions): human_78_59 with gen2: +0.8161
+OBS 79.60 tau the human subset (358 positions): human_78_59 with value: +1.0000
+OBS 79.60 tau the human subset (358 positions): human_78_59 with plain_count: +0.6344
+OBS 79.60 tau the human subset (358 positions): human_78_59 with units: -0.0205
+OBS 79.60 tau the human subset (358 positions): selfplay_78_58 with gen2: +0.7604
+OBS 79.60 tau the human subset (358 positions): selfplay_78_58 with value: +0.9377
+OBS 79.60 tau the human subset (358 positions): selfplay_78_58 with plain_count: +0.5771
+OBS 79.60 tau the human subset (358 positions): selfplay_78_58 with units: -0.0079
+OBS 79.60 tau the human subset (358 positions): gen2 with value: +0.8161
+OBS 79.60 tau the human subset (358 positions): gen2 with plain_count: +0.7917
+OBS 79.60 tau the human subset (358 positions): gen2 with units: -0.0359
+OBS 79.60 tau the human subset (358 positions): value with plain_count: +0.6345
+OBS 79.60 tau the human subset (358 positions): value with units: -0.0204
+OBS 79.60 tau the human subset (358 positions): plain_count with units: -0.0146
+OBS 79.60 agreement of the given table with human_78_59: tau +0.9624 on all 1992 positions, +0.9388 on the 358 human ones
+OBS 79.60 agreement of the given table with selfplay_78_58: tau +0.9559 on all 1992 positions, +0.9294 on the 358 human ones
+OBS 79.60 agreement of the given table with gen2: tau +0.8166 on all 1992 positions, +0.7460 on the 358 human ones
+OBS 79.60 agreement of the given table with plain_count: tau +0.7100 on all 1992 positions, +0.6434 on the 358 human ones
+OBS 79.60 agreement of the given table with value: tau +0.9625 on all 1992 positions, +0.9387 on the 358 human ones
+OBS 79.60 opposite pairs, the given table against human_78_59: 470 of 769028 pairs the two both separate (0.0006), over the 1431 human positions of the fixture
+OBS 79.60 opposite pairs, the given table against selfplay_78_58: 3578 of 769028 pairs the two both separate (0.0047), over the 1431 human positions of the fixture
+OBS 79.60 opposite pairs, the given table against gen2: 75049 of 769028 pairs the two both separate (0.0976), over the 1431 human positions of the fixture
+OBS 79.60 opposite pairs, the given table against value: 473 of 769028 pairs the two both separate (0.0006), over the 1431 human positions of the fixture
+OBS 79.60 opposite pairs, the given table against plain_count: 88463 of 661495 pairs the two both separate (0.1337), over the 1431 human positions of the fixture
+OBS 79.60 pairs: of 769028 pairs of the 1431 human positions of the fixture (all of them, not the subset) that both the given table and the fitted record human_78_59 separate, 470 are ordered oppositely (0.0006 of them); strength of a pair = the smaller of the two gaps in units of each reading's own spread; the twenty strongest, each position once, follow (the numbers are for the side to move of each position)
+OBS 79.60 disagree 1 (strength 0.275): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 1 A: 2Rnr1k1/pp3p1p/6p1/1P1p1p2/P3n3/8/6PP/5R1K w - - 2 27 | mover 0 | given -4 human_78_59 -1912 | side 0: k1 p4 r2 | side 1: k1 n2 p7 r1
+OBS 79.60 disagree 1 B: 3k4/1r6/8/8/3P4/K1P1P3/PP4r1/8 w - - 0 39 | mover 0 | given -5 human_78_59 -1515 | side 0: k1 p5 | side 1: k1 r2
+OBS 79.60 disagree 2 (strength 0.189): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 2 A: 8/8/1k6/rP6/r1PPP3/1K6/8/8 b - - 0 46 | mover 1 | given +6 human_78_59 +1990 | side 0: k1 p4 | side 1: k1 r2
+OBS 79.60 disagree 2 B: 6k1/1N3pp1/7p/2B1r3/8/PP6/3K1P1P/4N3 w - - 1 34 | mover 0 | given +5 human_78_59 +2263 | side 0: b1 k1 n2 p4 | side 1: k1 p3 r1
+OBS 79.60 disagree 3 (strength 0.181): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 3 A: r2n3r/pp4Np/3k1p2/1q1bp3/2R5/8/1P2QPPP/3R2K1 w - - 6 29 | mover 0 | given -4 human_78_59 -1776 | side 0: k1 n1 p4 q1 r2 | side 1: b1 k1 n1 p5 q1 r2
+OBS 79.60 disagree 3 B: 3k4/1r6/r7/8/1P1P4/1KP1P3/P7/8 w - - 3 41 | mover 0 | given -5 human_78_59 -1515 | side 0: k1 p5 | side 1: k1 r2
+OBS 79.60 disagree 4 (strength 0.181): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 4 A: 2k5/1pp4p/2p1r3/6B1/8/2P4P/P4PP1/5K2 b - - 0 27 | mover 1 | given +1 human_78_59 +169 | side 0: b1 k1 p5 | side 1: k1 p4 r1
+OBS 79.60 disagree 4 B: 4Q3/p3Rpkp/1p4p1/3p4/3P4/q7/8/1K6 b - - 17 46 | mover 1 | given +0 human_78_59 +430 | side 0: k1 p1 q1 r1 | side 1: k1 p6 q1
+OBS 79.60 disagree 5 (strength 0.181): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 5 A: 1r3b1r/p1p1kp1p/3q4/4pQ2/4B3/7P/PPPP1PP1/R1B1K2R b KQ - 2 14 | mover 1 | given -5 human_78_59 -2251 | side 0: b2 k1 p7 q1 r2 | side 1: b1 k1 p5 q1 r2
+OBS 79.60 disagree 5 B: 3k4/r7/8/1P6/r2P4/1KP1P3/8/8 w - - 0 43 | mover 0 | given -6 human_78_59 -1990 | side 0: k1 p4 | side 1: k1 r2
+OBS 79.60 disagree 6 (strength 0.172): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 6 A: r2qkbnr/ppp2ppp/2nP4/8/4P3/5P2/PPP2P1P/RNBQKB1R b KQkq - 0 6 | mover 1 | given -2 human_78_59 -1035 | side 0: b2 k1 n1 p8 q1 r2 | side 1: b1 k1 n2 p6 q1 r2
+OBS 79.60 disagree 6 B: 1r1n4/3R4/1k6/6r1/3P4/2P1P3/PP6/2K5 w - - 3 35 | mover 0 | given -3 human_78_59 -786 | side 0: k1 p5 r1 | side 1: k1 n1 r2
+OBS 79.60 disagree 7 (strength 0.123): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 7 A: r7/pp3pkp/4bnp1/2p1N3/2P5/2P5/1K4PP/3R4 w - - 2 27 | mover 0 | given -5 human_78_59 -2251 | side 0: k1 n1 p4 r1 | side 1: b1 k1 n1 p6 r1
+OBS 79.60 disagree 7 B: 1r3rk1/p4ppp/3q4/8/n3P3/5P2/PPPB1P1P/2KR3R w - - 0 19 | mover 0 | given -6 human_78_59 -2073 | side 0: b1 k1 p7 r2 | side 1: k1 n1 p4 q1 r2
+OBS 79.60 disagree 8 (strength 0.122): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 8 A: r7/pbpN1k1p/1p6/4P1r1/3P4/2P3P1/PP5P/R5K1 b - - 0 24 | mover 1 | given +2 human_78_59 +605 | side 0: k1 n1 p7 r1 | side 1: b1 k1 p4 r2
+OBS 79.60 disagree 8 B: 1q1r2k1/5p1p/p3b1p1/8/1p6/2b3nP/P1RN1RB1/3Q2K1 b - - 9 31 | mover 1 | given +1 human_78_59 +781 | side 0: b1 k1 n1 p2 q1 r2 | side 1: b2 k1 n1 p5 q1 r1
+OBS 79.60 disagree 9 (strength 0.113): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 9 A: 1r6/n1kb1R2/3p4/8/3P3r/2P1P3/PP4P1/2K5 b - - 3 27 | mover 1 | given +6 human_78_59 +2087 | side 0: k1 p6 r1 | side 1: b1 k1 n1 p1 r2
+OBS 79.60 disagree 9 B: 7r/3p1k2/2p3p1/p7/4P3/2P4P/PB3PP1/R4K2 w - - 0 25 | mover 0 | given +5 human_78_59 +2251 | side 0: b1 k1 p6 r1 | side 1: k1 p4 r1
+OBS 79.60 disagree 10 (strength 0.113): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 10 A: 1r6/2kb2R1/2np4/8/3P2P1/2P1P3/PP4r1/2K5 b - - 0 30 | mover 1 | given +6 human_78_59 +2087 | side 0: k1 p6 r1 | side 1: b1 k1 n1 p1 r2
+OBS 79.60 disagree 10 B: 1r4k1/7p/1p1R2p1/2p5/8/P1P1B2P/1P3PP1/6K1 w - - 4 33 | mover 0 | given +5 human_78_59 +2251 | side 0: b1 k1 p6 r1 | side 1: k1 p4 r1
+OBS 79.60 disagree 11 (strength 0.113): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 11 A: 2r2rk1/2p4p/1p4p1/8/8/P1P1B2P/1P3PP1/3R1RK1 b - - 1 27 | mover 1 | given -5 human_78_59 -2251 | side 0: b1 k1 p6 r2 | side 1: k1 p4 r2
+OBS 79.60 disagree 11 B: 1r1k3r/n2b4/3p4/7p/3P4/2P1P1P1/PP4P1/2K2R2 w - - 0 24 | mover 0 | given -6 human_78_59 -2087 | side 0: k1 p7 r1 | side 1: b1 k1 n1 p2 r2
+OBS 79.60 disagree 12 (strength 0.095): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 12 A: 4r3/2p2ppk/1p1p4/8/P7/1PB2PP1/2P2K1P/R7 b - - 2 27 | mover 1 | given -4 human_78_59 -1776 | side 0: b1 k1 p6 r1 | side 1: k1 p5 r1
+OBS 79.60 disagree 12 B: r4r2/pp1kbP2/2p3Q1/6B1/8/3P1qP1/P6P/5BK1 w - - 6 29 | mover 0 | given -5 human_78_59 -1639 | side 0: b2 k1 p5 q1 | side 1: b1 k1 p3 q1 r2
+OBS 79.60 disagree 13 (strength 0.095): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 13 A: 5r1k/1bN2ppp/pp6/2b1p3/P3q3/1P3P2/1B1Q2PP/3R1RK1 w - - 1 23 | mover 0 | given +4 human_78_59 +1385 | side 0: b1 k1 n1 p5 q1 r2 | side 1: b2 k1 p6 q1 r1
+OBS 79.60 disagree 13 B: r1bR4/pp3pkp/n2R2p1/2p5/2P5/2P2N2/5nPP/1K6 b - - 1 20 | mover 1 | given +3 human_78_59 +1522 | side 0: k1 n1 p4 r2 | side 1: b1 k1 n2 p6 r1
+OBS 79.60 disagree 14 (strength 0.095): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 14 A: 3r2k1/5p1p/pb2b1p1/5n2/1p6/7P/P1RN1RB1/6K1 w - - 0 35 | mover 0 | given -1 human_78_59 -781 | side 0: b1 k1 n1 p2 r2 | side 1: b2 k1 n1 p5 r1
+OBS 79.60 disagree 14 B: 2k5/1pp4p/2p5/5PB1/r7/2P4P/6P1/5K2 w - - 0 31 | mover 0 | given -2 human_78_59 -644 | side 0: b1 k1 p4 | side 1: k1 p4 r1
+OBS 79.60 disagree 15 (strength 0.095): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 15 A: 3nr1k1/pp3p1p/6p1/1P1pNp2/P3nP2/2b5/6PP/R4R1K w - - 0 24 | mover 0 | given -3 human_78_59 -1522 | side 0: k1 n1 p5 r2 | side 1: b1 k1 n2 p7 r1
+OBS 79.60 disagree 15 B: 3r2k1/p5pp/4qp2/8/1P1np3/2P1B3/2P2PPP/3Q1K2 w - - 0 23 | mover 0 | given -4 human_78_59 -1385 | side 0: b1 k1 p6 q1 | side 1: k1 n1 p5 q1 r1
+OBS 79.60 disagree 16 (strength 0.091): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 16 A: 8/1k6/1p6/1rp5/R7/2B5/PPP2PP1/4R1K1 b - - 1 33 | mover 1 | given -11 human_78_59 -4671 | side 0: b1 k1 p5 r2 | side 1: k1 p2 r1
+OBS 79.60 disagree 16 B: 1r2kb1r/n1pq4/7p/8/b2PN3/2P1P1P1/PP1N2P1/2K4R w k - 1 19 | mover 0 | given -12 human_78_59 -4539 | side 0: k1 n2 p7 r1 | side 1: b2 k1 n1 p2 q1 r2
+OBS 79.60 disagree 17 (strength 0.037): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 17 A: 2k3r1/1p1r3b/7p/p1bP2p1/P1P1pp2/8/2Q2PPP/R4RK1 w - - 2 32 | mover 0 | given +3 human_78_59 +981 | side 0: k1 p6 q1 r2 | side 1: b2 k1 p6 r2
+OBS 79.60 disagree 17 B: 5r1k/1p4p1/p1p4p/P1PnQ3/3P1Bq1/2P1PrP1/7P/2R1R1K1 w - - 3 29 | mover 0 | given +2 human_78_59 +1035 | side 0: b1 k1 p7 q1 r2 | side 1: k1 n1 p5 q1 r2
+OBS 79.60 disagree 18 (strength 0.036): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 18 A: 2r4r/R3Qpkp/8/3PNq2/P7/4P3/4KP1P/8 b - - 6 31 | mover 1 | given -1 human_78_59 -696 | side 0: k1 n1 p5 q1 r1 | side 1: k1 p2 q1 r2
+OBS 79.60 disagree 18 B: 4r3/2pk1P1p/8/2B3PP/5K2/8/2p5/8 w - - 0 45 | mover 0 | given -2 human_78_59 -644 | side 0: b1 k1 p3 | side 1: k1 p3 r1
+OBS 79.60 disagree 19 (strength 0.036): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 19 A: 2kr1r2/1pp4p/2p2p2/2Nn1Pp1/3B4/2P4P/P4PP1/R5K1 b - - 2 20 | mover 1 | given +2 human_78_59 +644 | side 0: b1 k1 n1 p6 r1 | side 1: k1 n1 p6 r2
+OBS 79.60 disagree 19 B: 2r4r/R3Qpkp/6q1/3P4/P7/4PN2/4KP1P/8 w - - 1 29 | mover 0 | given +1 human_78_59 +696 | side 0: k1 n1 p5 q1 r1 | side 1: k1 p2 q1 r2
+OBS 79.60 disagree 20 (strength 0.036): the given table puts A above B, human_78_59 puts B above A
+OBS 79.60 disagree 20 A: 8/8/3p4/P1p1pk2/8/2PP1P2/1P6/2KB1r2 b - - 0 51 | mover 1 | given +0 human_78_59 -306 | side 0: b1 k1 p5 | side 1: k1 p3 r1
+OBS 79.60 disagree 20 B: 6k1/pp2rpp1/7p/3Q4/5qP1/2P2N1P/PP3PK1/8 w - - 3 29 | mover 0 | given -1 human_78_59 -254 | side 0: k1 n1 p6 q1 | side 1: k1 p5 q1 r1
+OBS 79.60 list: 8 readings by name ["given", "human_78_59", "selfplay_78_58", "gen2", "value", "plain_count", "units", "silent"]; asked all, some and one on a fixture position; the one that cannot answer (a reading with no table) did not stop the others; a second add of a name is refused
+OBS 79.60 record given: origin "GIVEN"; 5 kinds; worths {"b": 3, "n": 3, "p": 1, "q": 9, "r": 5}
+OBS 79.60 record human_78_59: origin "FITTED on human results: ladder_78_76/human_78_59/record.json"; 5 kinds; worths {"b": 1301, "n": 1216, "p": 475, "q": 3583, "r": 1945}
+OBS 79.60 record selfplay_78_58: origin "FITTED on self-play results: ladder_78_76/selfplay_78_58/record.json"; 5 kinds; worths {"b": 1793, "n": 1506, "p": 590, "q": 6631, "r": 3163}
+OBS 79.60 record gen2: origin "FITTED on odds games, generation 2: odds_78_61/full/gen2/record.json"; 5 kinds; worths {"b": 1878, "n": 1661, "p": 1045, "q": 4343, "r": 1605}
+OBS 79.60 loader: a record with no origin is refused, an empty origin is refused; the given record's origin read from rules/learned/chess/worth_given.json is "GIVEN"
+OBS 79.60 units walk chess: 20 walks of at most 120 plies, 2327 states, 69556 successors compared with their state, the number of units ROSE 0 times; total seen from 11 to 32
+OBS 79.60 units walk kingofthehill: 20 walks of at most 120 plies, 2294 states, 69186 successors compared with their state, the number of units ROSE 0 times; total seen from 12 to 32
+OBS 79.60 units walk 3check: 20 walks of at most 120 plies, 1880 states, 59445 successors compared with their state, the number of units ROSE 0 times; total seen from 11 to 32
+OBS 79.60 units walk chess960: 20 walks of at most 120 plies, 2375 states, 72856 successors compared with their state, the number of units ROSE 0 times; total seen from 12 to 32
+OBS 79.60 units walk horde: 20 walks of at most 120 plies, 2282 states, 42937 successors compared with their state, the number of units ROSE 0 times; total seen from 17 to 52
+OBS 79.60 units walk atomic: 20 walks of at most 120 plies, 1440 states, 36179 successors compared with their state, the number of units ROSE 0 times; total seen from 9 to 32
+OBS 79.60 units walk antichess: 20 walks of at most 120 plies, 1280 states, 13852 successors compared with their state, the number of units ROSE 0 times; total seen from 2 to 32
+OBS 79.60 units walk control crazyhouse (not one of the seven): 2358 states, 104872 successors compared, the number of units ROSE 26067 times; total seen from 25 to 32
+OBS 79.60 units: games of the seven where the number of units rose from one state to the next: []
+```

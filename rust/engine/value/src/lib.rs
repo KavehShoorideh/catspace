@@ -32,8 +32,15 @@
 //! ledger: the units taken along a line, judged by a table of worths; the line is searched); the chance that a GOAL is reached (`cs_decision::estimate`, `goal_table`: a goal is a thing the questions of the frames make); the fit of every table
 //! (`cs_learn::valuation`, the maker scripts; sleep). The value of a position that is not quiet is a thing the search settles first: this layer's value reads the position as it stands.
 //!
+//! PLAN 79.60, THE LIST OF READINGS (SYSTEM_SPEC 11 last block; ledger rows 60, 30, 35). The one question stays; the layer also offers a LIST of readings asked BY NAME, one, some or all, each answer returned with the name that gave it (module `readings`:
+//!   `Readings<G>`, `Given`; a reading that cannot answer returns its `Unanswered` in its place and does not stop the others). The `Assess` trait is unchanged: the value, the plain count and the measure toward a goal go in as they are. Two first simple
+//!   readings (module `simple`): `Material` (a table of worths by kind name, read from a record that must say its origin: the worth of the side asked less the other's, no chances) and `Units` (the number of units on the board, which never rises).
+//!   A table GIVEN to us for the first game is a record of the game kept outside every layer crate, its origin written GIVEN: a named, temporary departure from "no worth assumed" (SYSTEM_SPEC 5, 11 last block); the fitted records are readings of the same list.
+//!
 //! THE TEST OF BEING DONE (tests/layer3.rs, reading fixtures made once by catspace/incubator/analyst/discovery/layer3_fixtures_print.py; uses layers 1 to 3 only and no search, no outside program).
 pub mod progress;
+pub mod readings;
+pub mod simple;
 pub mod worth;
 
 use cs_game::{Game, Role};
