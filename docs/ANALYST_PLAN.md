@@ -17406,3 +17406,18 @@ OBS 79.60 units walk antichess: 20 walks of at most 120 plies, 1280 states, 1385
 OBS 79.60 units walk control crazyhouse (not one of the seven): 2358 states, 104872 successors compared, the number of units ROSE 26067 times; total seen from 25 to 32
 OBS 79.60 units: games of the seven where the number of units rose from one state to the next: []
 ```
+
+### 79.60 READ (2026-11-28; LAYER 3, piece: the value and the measure of progress; SYSTEM_SPEC 11 last block, 12; ledger rows 60, 30, 35)
+
+MERGED on main. No trailers, no protected file, only layer 3's crate, one record, one maker script and tests; the `Assess` trait and every caller unchanged. Gates at the merge: cargo tests of cs_value, tests/test_plan79_60.py and tests/test_plan78.py green. ONE CHANGE BY THE MAIN AGENT AT THE MERGE: the builder had put the given record under rules/learned/chess, which is the store of what was learned; a given table is not learned, so it now lives at rules/given/chess/worth.json (the path in the BUILT note above is the old one; the three places that named it were changed and the gates run again).
+
+WHAT EXISTS. A list of readings asked by name (one, some, all; a reading that cannot answer does not stop the others). Material by a record with an origin; a record with no origin is refused. The number of units on the board. The given record of the first game, origin GIVEN. The three fitted records, the value and the plain count are readings of the same list.
+
+WHAT THE PRINTS SAY (one run, directions only; the OBS lines are in the BUILT note). The number of units rose 0 times in the walks of all seven games; it rose in a control game where units come back, as it must, so the reading is not valid for such a game. The given table and the record fitted on human results order the 1992 fixture positions nearly alike (rank agreement +0.9624) and order 470 of 769028 separated pairs of human positions the other way round. The fitted record's worths in units of its lowest kind are about 2.6, 2.7, 4.1 and 7.5 where the given table says 3, 3, 5 and 9.
+
+READ AGAINST THE BOARD BY THE MAIN AGENT. Pair 1 of the twenty was set up and both tables' sums recomputed by hand; they match the print. The pairs are close cases where the order turns on whether the second-highest kind counts for five or for four of the lowest; in most of them the position is decided by things neither table reads, so the list shows no fault in either table.
+
+NOT BUILT, AS PLANNED. No caller above layer 3 reads the list; the binding has no entry for it; the given record has no bands, so the wake's loader of records cannot load it; the measure toward a stated goal is not exercised in the list's test. These belong to the plans of the layers that will ask.
+
+LEDGER: row 60 BUILT on layer 3's side. Row 30: the given record exists beside the fitted ones, still a named temporary departure. Row 35: the number of units is a second, simple reading of how far a game has gone, not a measure toward a goal.
+

@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 VALUE = ROOT / "rust" / "engine" / "value"
-GIVEN = ROOT / "rules" / "learned" / "chess" / "worth_given.json"
+GIVEN = ROOT / "rules" / "given" / "chess" / "worth.json"
 FIXTURE = VALUE / "tests" / "fixtures" / "readings.fixture"
 WORDS = r"\b(king\w*|queen\w*|rook\w*|bishop\w*|knight\w*|pawn\w*|castl\w*|promot\w*|en passant|checks?|mates?|stalemate|uci|fen|san|chess\w*|shakmaty|[a-h][1-8])\b"
 

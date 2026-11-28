@@ -21,7 +21,7 @@ from catspace.io import paths
 
 GAMES = ("chess", "kingofthehill", "3check", "chess960", "horde", "atomic", "antichess")
 CONTROLS = ("crazyhouse",)
-GIVEN = "rules/learned/chess/worth_given.json"
+GIVEN = "rules/given/chess/worth.json"
 FITTED = {"human_78_59": "human results", "selfplay_78_58": "self-play results", "gen2": "odds games, generation 2"}
 FIXTURE = "readings.fixture"
 OUT = Path(__file__).resolve().parents[4] / "rust" / "engine" / "value" / "tests" / "fixtures"
