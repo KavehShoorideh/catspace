@@ -6,6 +6,7 @@
 pub mod census;
 pub mod choice_audit;
 pub mod equal_audit;
+pub mod exact;
 pub mod frames;
 pub mod gap_audit;
 pub mod ledger;
@@ -13,6 +14,7 @@ pub mod lines;
 pub mod meansends;
 pub mod measure;
 pub mod operators;
+pub mod proof;
 pub mod reach;
 pub mod reason;
 pub mod scenario;
