@@ -5,6 +5,7 @@
 //! side the fewest replies (the forcing ones) -- an order, never a verdict.
 pub mod census;
 pub mod choice_audit;
+pub mod arrival;
 pub mod equal_audit;
 pub mod exact;
 pub mod form;
@@ -14,6 +15,8 @@ pub mod ledger;
 pub mod lines;
 pub mod meansends;
 pub mod measure;
+pub mod need;
+pub mod needask;
 pub mod operators;
 pub mod proof;
 pub mod reach;
