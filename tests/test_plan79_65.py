@@ -17,7 +17,7 @@ GOALS = ENGINE / "tactics" / "tests" / "fixtures" / "goals.fixture"
 
 BANNED = ("fen", "san", "uci", "check", "mate", "promotion", "king", "queen", "rook", "bishop", "knight", "pawn", "castle", "castling", "chess")
 LAYER_FILES = [
-    ENGINE / "tactics" / "src" / "need.rs", ENGINE / "tactics" / "src" / "arrival.rs", ENGINE / "tactics" / "src" / "needask.rs",
+    ENGINE / "tactics" / "src" / "need.rs", ENGINE / "tactics" / "src" / "arrival.rs", ENGINE / "tactics" / "src" / "needask.rs", ENGINE / "decision" / "src" / "need_door.rs",
     ROOT / "catspace" / "incubator" / "analyst" / "discovery" / "need_79_65_measure.py",
 ]
 

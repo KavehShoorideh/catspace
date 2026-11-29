@@ -7,7 +7,7 @@
 //!                            one and no unit: a unit is its owner, its kind and its place, and the place is the row's own argument), `read` (what the statement read: the words of the relations and the places its rows name). A row of `unmet` with `neg` set is a row that must STOP holding (a place that must be empty
 //!                            is the negated `unit` row with placeholders for the owner and the kind).
 //!   `Need::to_json`, `Need::from_json`   the record written and read back identical (serde_json, through layer 1's `Statement` and `Lit` forms), so a fixture file can state one.
-//!   `Need::check(game, board, state) -> Check`   whether the need is WELL FORMED at the position: every met row holds and no unmet row does (a negated row holds when no row unifies with it). `Check` says which, row by row.
+//!   `Need::holding(game, board, state) -> Holding`   whether the need is WELL FORMED at the position: every met row holds and no unmet row does (a negated row holds when no row unifies with it). `Holding` says which, row by row.
 //!   `Need::unmet_statement()`, `Need::whole_statement()`   the unmet rows as ONE statement (a pattern: its negated rows are failures of the join), and the whole served statement (the served pattern, or the met and the unmet rows together when none is served), for part C.
 //!   Called by: part B (`arrival`), part C (`needask`), the wake's door (cs_decision::wake, part F), the tests and the measure of 79.65. Nothing reads a need to decide a value: it is an order of moves (rule 7).
 use cs_game::graph::Static;
@@ -34,9 +34,9 @@ pub struct Need {
 
 /// Whether the need is well formed at a position, row by row (`met_hold[i]` is for `met[i]`, `unmet_hold[i]` for `unmet[i]`).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Check { pub met_hold: Vec<bool>, pub unmet_hold: Vec<bool> }
+pub struct Holding { pub met_hold: Vec<bool>, pub unmet_hold: Vec<bool> }
 
-impl Check {
+impl Holding {
     /// The met rows all hold and no unmet row does.
     pub fn well_formed(&self) -> bool { self.met_hold.iter().all(|b| *b) && self.unmet_hold.iter().all(|b| !*b) }
 }
@@ -68,11 +68,11 @@ impl Need {
     }
 
     /// Whether the need is well formed at the position.
-    pub fn check<G: Game + Placed>(&self, game: &G, board: &Static, state: &G::State) -> Check {
+    pub fn holding<G: Game + Placed>(&self, game: &G, board: &Static, state: &G::State) -> Holding {
         let rows = self.rows_at(game, board, state);
         let idx = FactIndex::new(&rows);
         let holds = |l: &Lit| { let mut steps = 0u64; !bindings_fused(std::slice::from_ref(l), &Binding::new(), &idx, 1, &mut steps, u64::MAX).0.is_empty() };
-        Check { met_hold: self.met.iter().map(holds).collect(), unmet_hold: self.unmet.iter().map(holds).collect() }
+        Holding { met_hold: self.met.iter().map(holds).collect(), unmet_hold: self.unmet.iter().map(holds).collect() }
     }
 
     /// The unmet rows as one statement.

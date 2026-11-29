@@ -75,7 +75,7 @@ fn a_need_is_written_and_read_back_identical_and_is_well_formed_on_the_hand_case
         let again = Need::from_json(&c.need.to_json()).unwrap();
         assert_eq!(again, c.need, "{}: written and read back", c.name);
         let s = g.read_state_text(&c.fen).unwrap();
-        let ck = c.need.check(&g, &st, &s);
+        let ck = c.need.holding(&g, &st, &s);
         assert!(ck.well_formed(), "{}: the met rows hold and the unmet do not: {ck:?}", c.name);
         println!("OBS 79.65 A {}: need of {} rows met and {} unmet, well formed at the position", c.name, c.need.met.len(), c.need.unmet.len());
     }
@@ -84,7 +84,7 @@ fn a_need_is_written_and_read_back_identical_and_is_well_formed_on_the_hand_case
     let s = g.read_state_text(&c.fen).unwrap();
     let mut bad = c.need.clone();
     bad.met.push(bad.unmet[0].clone());
-    let ck = bad.check(&g, &st, &s);
+    let ck = bad.holding(&g, &st, &s);
     assert!(!ck.well_formed() && ck.met_hold.iter().filter(|b| !**b).count() == 1);
     // a served statement goes through the record
     let mut served = c.need.clone();
@@ -401,8 +401,8 @@ fn hindsight(g: &R, st: &Static, rows: &[Vec<String>], later: &<R as Game>::Stat
         .map(|r| Lit::pos(&r[0], &r[1..].iter().map(|x| x.as_str()).collect::<Vec<_>>())).collect();
     let mut asking = probe.clone();
     asking.met = lits.clone();
-    let now = asking.check(g, st, later);
-    let then = asking.check(g, st, earlier);
+    let now = asking.holding(g, st, later);
+    let then = asking.holding(g, st, earlier);
     let (mut met, mut unmet) = (vec![], vec![]);
     for (i, l) in lits.iter().enumerate() {
         if !now.met_hold[i] { continue; }                          // only rows the frame has at its own position
@@ -463,22 +463,21 @@ fn harness() {
                 let (a, b, same) = ask_need_both(&nasked);
                 let played = moves[t - d].clone();
                 let n_legal = g.moves(earlier).len();
-                // arrival per row
+                // arrival per row, and for the rows at once (the joint ways: the first move statistics rest on these)
+                let said_of = |ar: &Arrival| match &ar.said { Said::Ways(_) => "ways", Said::NoWay => "no_way", Said::NotSaid(_) => "not_said" };
                 let mut per_row = vec![];
-                let mut cheapest: Option<(i64, usize, String)> = None;
-                let mut all_first: Vec<String> = vec![];
                 for (i, ar) in a.arrivals.iter().enumerate() {
-                    let said = match &ar.said { Said::Ways(_) => "ways", Said::NoWay => "no_way", Said::NotSaid(_) => "not_said" };
-                    let ways = ar.ways();
-                    let best = ways.first();
-                    per_row.push(json!({"row": cs_tactics::need::row_words(&need.unmet[i]), "said": said, "n_ways": ways.len(), "moves": best.map(|w| w.moves.len()), "price": best.map(|w| w.price), "nodes": ar.nodes}));
-                    for w in ways { if let Some(m) = w.moves.first() { if !all_first.contains(m) { all_first.push(m.clone()); } } }
-                    if let Some(w) = best { if !w.moves.is_empty() { let key = (w.price, w.moves.len()); if cheapest.as_ref().is_none_or(|c| (c.0, c.1) > key) { cheapest = Some((key.0, key.1, w.moves[0].clone())); } } }
+                    let best = ar.ways().first();
+                    per_row.push(json!({"row": cs_tactics::need::row_words(&need.unmet[i]), "said": said_of(ar), "n_ways": ar.ways().len(), "moves": best.map(|w| w.moves.len()), "price": best.map(|w| w.price), "nodes": ar.nodes}));
                 }
+                let jw: Vec<&cs_tactics::arrival::Way> = a.joint.ways().iter().filter(|w| !w.moves.is_empty()).collect();
+                let all_first = a.joint.first_moves();
+                let cheapest = jw.first().and_then(|w| w.moves.first().cloned());
+                row["joint"] = json!({"said": said_of(&a.joint), "n_ways": jw.len(), "moves": jw.first().map(|w| w.moves.len()), "price": jw.first().map(|w| w.price), "held_already": a.joint.ways().iter().any(|w| w.moves.is_empty())});
                 row["k"] = json!(k);
                 row["rows"] = Value::Array(need.unmet.iter().map(|l| json!(cs_tactics::need::row_words(l))).collect());
                 row["arrival"] = Value::Array(per_row);
-                row["cheapest_first"] = json!(cheapest.as_ref().map(|c| c.2.clone()));
+                row["cheapest_first"] = json!(cheapest);
                 row["all_first"] = json!(all_first);
                 row["played"] = json!(played);
                 row["n_legal"] = json!(n_legal);

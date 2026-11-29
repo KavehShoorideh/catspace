@@ -41,6 +41,10 @@ pub struct GoalLog {
 #[derive(Debug, Clone, Default)]
 pub struct RowLog { pub list: String, pub unit: String, pub class: String, pub verdict: String, pub net: Option<i64>, pub ended: String, pub line: Vec<String>, pub responses: Vec<(String, String, i64)>, pub carried: bool }
 
+/// PLAN 79.65 PART F (SYSTEM_SPEC 11, a need): one need the door read in this decision, in words: its unmet rows, its answer (`by_force`, `if_left_alone`, `cannot_arrive`, `gap`, or `skipped`) with the cause, the first moves of its ways named to the search (read first), the nodes of the reading. A fact about the decision: it adds to no value.
+#[derive(Debug, Clone, Default)]
+pub struct NeedLog { pub id: String, pub side: String, pub unmet: Vec<String>, pub verdict: String, pub cause: String, pub named: Vec<String>, pub nodes: u64 }
+
 /// The one record of a decision.
 #[derive(Debug, Clone, Default)]
 pub struct DecisionLog {
@@ -71,6 +75,8 @@ pub struct DecisionLog {
     pub measure: Option<MeasureLog>,
     /// PLAN 79.51 (SYSTEM_SPEC 7, future prediction; ledger row 50): the statements of the future channel read beside this decision (None: not asked). Read by nobody in the decision.
     pub future: Option<crate::future::FutureRead>,
+    /// PLAN 79.65 PART F: the needs the door read (empty: the door was off, which is the default)
+    pub needs: Vec<NeedLog>,
 }
 
 /// PLAN 79.17 D (SYSTEM_SPEC 7; ledger rows 13, 24): what the held goal did in one decision. `value_now` the term's value in the position, `held_before` the lowest value held before it, `reached` the event of ledger row 24 (the value is lower than held: a subgoal reached, logged with the position's key), `first` the first move of a line
@@ -134,6 +140,7 @@ impl DecisionLog {
                 "fixed_pick": c.fixed_pick, "played": c.played, "propensity": c.propensity, "applied": c.applied})),
         });
         if let Some(f) = &self.future { v["future"] = f.to_json(); }
+        if !self.needs.is_empty() { v["needs"] = json!(self.needs.iter().map(|n| json!({"id": n.id, "side": n.side, "unmet": n.unmet, "verdict": n.verdict, "cause": n.cause, "named": n.named, "nodes": n.nodes})).collect::<Vec<_>>()); }
         v
     }
 }

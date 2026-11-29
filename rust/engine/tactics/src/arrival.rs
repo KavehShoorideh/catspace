@@ -97,7 +97,7 @@ struct Walker<'a, G: Game + Placed, J: Judge> {
     g: &'a G,
     st: &'a Static,
     side: Role,
-    row: &'a Lit,
+    rows: &'a [Lit],
     judge: &'a J,
     keeper: GraphKeeper,
     reader: FactReader,
@@ -116,9 +116,9 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
         let rows = self.reader.rows(self.keeper.live());
         let idx = FactIndex::new(&rows);
         let mut steps = 0u64;
-        let mut row = self.row.clone();
-        if let Some(t) = track { if row.args.len() >= 3 && matches!(row.args[2], Arg::Var(_)) { row.args[2] = Arg::Const(self.places[t as usize].clone()); } }
-        !bindings_fused(std::slice::from_ref(&row), &Binding::new(), &idx, 1, &mut steps, u64::MAX).0.is_empty()
+        let mut body: Vec<Lit> = self.rows.to_vec();
+        if let Some(t) = track { for row in body.iter_mut() { if row.args.len() >= 3 && matches!(row.args[2], Arg::Var(_)) { row.args[2] = Arg::Const(self.places[t as usize].clone()); } } }
+        !bindings_fused(&body, &Binding::new(), &idx, 1, &mut steps, u64::MAX).0.is_empty()
     }
 
     /// `s`: the side to move is the side that wants the row. `track`: the place of the one unit that may move (None: any).
@@ -160,13 +160,17 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
 
 /// ARRIVAL for one row (see the header).
 #[allow(clippy::too_many_arguments)]
-pub fn arrive<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, row: &Lit, k: u32, judge: &J, roll: Roll) -> Arrival {
+pub fn arrive<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, row: &Lit, k: u32, judge: &J, roll: Roll) -> Arrival { arrive_rows(g, board, state, side, std::slice::from_ref(row), k, judge, roll) }
+
+/// ARRIVAL for several rows AT ONCE: the ways that make every row hold together at the end (the rows joined as one pattern, as a statement's rows are); with one row it is `arrive`. A need's rows are asked this way, since a need arrives only when all that it lacks does.
+#[allow(clippy::too_many_arguments)]
+pub fn arrive_rows<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, rows: &[Lit], k: u32, judge: &J, roll: Roll) -> Arrival {
     let places = g.place_names();
     let kinds = g.kind_names();
-    let words = format!("{}{}({})", if row.neg { "not " } else { "" }, row.relation, row.args.iter().map(|a| a.text()).collect::<Vec<_>>().join(" "));
+    let words = rows.iter().map(|row| format!("{}{}({})", if row.neg { "not " } else { "" }, row.relation, row.args.iter().map(|a| a.text()).collect::<Vec<_>>().join(" "))).collect::<Vec<_>>().join(" & ");
     let mut read: Vec<String> = vec![words.clone()];
     let keeper = GraphKeeper::new(board, g, state);
-    let mut w = Walker { g, st: board, side, row, judge, keeper, reader: FactReader::new(board.board(), Some(std::slice::from_ref(row))), seen: HashSet::new(), raws: vec![], nodes: 0, places: places.clone(), kinds, touched: BTreeSet::new(), quiet: roll.quiet_only };
+    let mut w = Walker { g, st: board, side, rows, judge, keeper, reader: FactReader::new(board.board(), Some(rows)), seen: HashSet::new(), raws: vec![], nodes: 0, places: places.clone(), kinds, touched: BTreeSet::new(), quiet: roll.quiet_only };
     // the row holds already: nought moves, price nought
     if w.holds_now(roll.only) {
         return Arrival { said: Said::Ways(vec![Way { kind: String::new(), from: String::new(), lands: String::new(), moves: vec![], price: 0, one_unit: true, read: vec![words] }]), k, nodes: 0, read };
@@ -181,7 +185,7 @@ pub fn arrive<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::Stat
         w.go(&start, k, roll.only, &mut path, &mut first);
     }
     for p in &w.touched { read.push(places[*p as usize].clone()); }
-    for a in &row.args { if let Arg::Const(c) = a { if !read.contains(c) { read.push(c.clone()); } } }
+    for row in rows { for a in &row.args { if let Arg::Const(c) = a { if !read.contains(c) { read.push(c.clone()); } } } }
     if w.raws.is_empty() { return Arrival { said: Said::NoWay, k, nodes: w.nodes, read }; }
     // by (unit, landing): the cheapest, then the shortest, then the first found; then the ways in order of price and length
     let mut best: HashMap<(String, String, String), usize> = HashMap::new();
