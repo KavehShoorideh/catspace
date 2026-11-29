@@ -122,15 +122,17 @@ pub struct Diag { pub calls_held: u64, pub calls_touched: u64, pub calls_both: u
 
 /// THE NODE (layer 2's position, walked in place on the live graph). It is layer 0's `Space`: the stack holds the positions of the line being walked, each with its key and whether it was made on the live graph (`made`: made on first need, taken back by `leave`, so a position
 /// whose answer is kept is never built). The bound patterns of a position are kept by its key when the table is on.
-struct Position<'a, G: Game + Placed> {
-    g: &'a G,
+pub(crate) struct Position<'a, G: Game + Placed> {
+    pub(crate) g: &'a G,
     st: &'a Static,
-    me: Role,
+    pub(crate) me: Role,
     goals: Vec<Statement>,
+    /// PLAN 79.64 PART A: goals of a second kind, read after the patterns (bit `goals.len() + j`): the amount of a reading has risen by at least `at_least[j]` (see `Rising`)
+    rising: Option<Rising<'a, G>>,
     reader: FactReader,
     keeper: GraphKeeper,
     history: Arc<Seen>,
-    stack: Vec<Frame<G::State>>,
+    pub(crate) stack: Vec<Frame<G::State>>,
     /// the goals whose pattern binds, by position (kept when the table is on)
     holds: HashMap<u64, u64>,
     table: bool,
@@ -138,20 +140,27 @@ struct Position<'a, G: Game + Placed> {
     matches: u64,
 }
 
-struct Frame<S> { state: S, key: u64, made: bool }
+pub(crate) struct Frame<S> { pub(crate) state: S, pub(crate) key: u64, made: bool }
 
 impl<'a, G: Game + Placed> Position<'a, G> {
-    fn top(&self) -> &Frame<G::State> { self.stack.last().expect("a position is current") }
+    pub(crate) fn top(&self) -> &Frame<G::State> { self.stack.last().expect("a position is current") }
 
     /// The goals whose pattern binds on the graph as it now stands.
-    fn mask_now(&mut self) -> u64 {
+    pub(crate) fn mask_now(&mut self) -> u64 {
         self.matches += 1;
-        let rows = self.reader.rows(self.keeper.live());
-        let idx = FactIndex::new(&rows);
         let mut m = 0u64;
-        for (i, s) in self.goals.iter().enumerate() {
-            let mut steps = 0u64;
-            if !s.bindings(&idx, 1, &mut steps).is_empty() { m |= 1 << i; }
+        if !self.goals.is_empty() {
+            let rows = self.reader.rows(self.keeper.live());
+            let idx = FactIndex::new(&rows);
+            for (i, s) in self.goals.iter().enumerate() {
+                let mut steps = 0u64;
+                if !s.bindings(&idx, 1, &mut steps).is_empty() { m |= 1 << i; }
+            }
+        }
+        if let Some(r) = &self.rising {
+            if let Some(d) = (r.delta)(&self.stack.last().expect("a position is current").state) {
+                for (j, a) in r.at_least.iter().enumerate() { if d >= *a - 1e-9 { m |= 1 << (self.goals.len() + j); } }
+            }
         }
         m
     }
@@ -163,7 +172,7 @@ impl<'a, G: Game + Placed> Position<'a, G> {
     }
 
     /// The goals whose pattern binds at the current position (made on first need, kept by position when the table is on).
-    fn bound(&mut self) -> u64 {
+    pub(crate) fn bound(&mut self) -> u64 {
         let key = self.top().key;
         if self.table { if let Some(m) = self.holds.get(&key) { return *m; } }
         self.make_top();
@@ -173,7 +182,7 @@ impl<'a, G: Game + Placed> Position<'a, G> {
     }
 
     /// The goals held at `s` given the goals that bind there: all that bind if the side is to move or the game is over, else none.
-    fn held_of(&self, s: &G::State, bound: u64) -> u64 { if self.g.outcome(s).is_some() || self.g.turn(s) == self.me { bound } else { 0 } }
+    pub(crate) fn held_of(&self, s: &G::State, bound: u64) -> u64 { if self.g.outcome(s).is_some() || self.g.turn(s) == self.me { bound } else { 0 } }
 
     /// The goals that bind at the position after `m` from the current one (made and taken back).
     fn bound_after(&mut self, m: &G::Move) -> u64 { self.enter(m); let b = self.bound(); self.leave(); b }
@@ -188,6 +197,7 @@ impl<'a, G: Game + Placed> Position<'a, G> {
 
     /// The bindings of goal `gi` at the position the keeper now holds.
     fn bindings_here(&mut self, gi: usize) -> Vec<Binding> {
+        if gi >= self.goals.len() { return vec![]; }
         let rows = self.reader.rows(self.keeper.live());
         let idx = FactIndex::new(&rows);
         let mut steps = 0u64;
@@ -238,11 +248,11 @@ impl<'a, G: Game + Placed> Space for Position<'a, G> {
 
 /// WHAT STEERS THE WALK, layer 4's: the budget in nodes and the clock (a cut is a gap), the count of calls by what they asked, and the order of moves (the narrowing: the moves that arrive on a place the first open goal's pattern names, that leave one, that take a unit, that are of a kind it
 /// names, first; the game's own order breaks ties). An order is never a verdict.
-struct Policy<'a, G: Game + Placed> {
+pub(crate) struct Policy<'a, G: Game + Placed> {
     g: &'a G,
     narrow: Narrow,
-    nodes: u64,
-    fuse: u64,
+    pub(crate) nodes: u64,
+    pub(crate) fuse: u64,
     deadline: Option<Instant>,
     diag: Diag,
     /// the places and kinds the goals' literals name, by goal (for the order)
@@ -288,7 +298,7 @@ impl<'a, G: Game + Placed> Steer<Position<'a, G>> for Policy<'a, G> {
 
 impl<'a, G: Game + Placed> Policy<'a, G> {
     /// The extractions are not cut by the budget: the fuse and the clock are set aside and given back at their end.
-    fn begin(&mut self) -> (u64, Option<Instant>) {
+    pub(crate) fn begin(&mut self) -> (u64, Option<Instant>) {
         let saved = (self.fuse, self.deadline);
         self.fuse = u64::MAX; self.deadline = None;
         saved
@@ -296,22 +306,23 @@ impl<'a, G: Game + Placed> Policy<'a, G> {
 }
 
 /// The walk of layer 0 given layer 4's node and steering, and the judge for what a line costs.
-struct Tree<'a, G: Game + Placed, J: Judge> {
-    w: Walk<Position<'a, G>, Policy<'a, G>, u8>,
-    judge: &'a J,
+pub(crate) struct Tree<'a, G: Game + Placed, J: Judge> {
+    pub(crate) w: Walk<Position<'a, G>, Policy<'a, G>, u8>,
+    pub(crate) judge: &'a J,
 }
 
 fn consts(pattern: &[Lit]) -> Vec<String> { pattern.iter().flat_map(|l| l.args.iter().filter_map(|a| if let Arg::Const(c) = a { Some(c.clone()) } else { None })).collect() }
 
 impl<'a, G: Game + Placed, J: Judge> Tree<'a, G, J> {
-    fn new(a: &Ask<'a, G, J>) -> Tree<'a, G, J> {
-        assert!(a.goals.len() <= MOST_GOALS, "one tree serves at most {MOST_GOALS} goals");
+    pub(crate) fn new(a: &Ask<'a, G, J>, rising: Option<Rising<'a, G>>) -> Tree<'a, G, J> {
+        let n_rising = rising.as_ref().map_or(0, |r| r.at_least.len());
+        assert!(a.goals.len() + n_rising <= MOST_GOALS, "one tree serves at most {MOST_GOALS} goals");
         let all: Vec<Lit> = a.goals.iter().flat_map(|s| s.pattern.iter().cloned()).collect();
         let root = Frame { state: a.state.clone(), key: a.game.key(a.state), made: true };
-        let space = Position { g: a.game, st: a.board, me: a.side, goals: a.goals.to_vec(), reader: FactReader::new(a.board, Some(&all)), keeper: GraphKeeper::new(a.board, a.game, a.state), history: a.history.clone(), stack: vec![root], holds: HashMap::new(), table: a.narrow.table, makes: 0, matches: 0 };
+        let space = Position { g: a.game, st: a.board, me: a.side, goals: a.goals.to_vec(), rising, reader: FactReader::new(a.board, Some(&all)), keeper: GraphKeeper::new(a.board, a.game, a.state), history: a.history.clone(), stack: vec![root], holds: HashMap::new(), table: a.narrow.table, makes: 0, matches: 0 };
         let steer = Policy {
             g: a.game, narrow: a.narrow, nodes: 0, fuse: a.nodes, deadline: a.seconds.map(|s| Instant::now() + std::time::Duration::from_secs_f64(s.max(0.0))), diag: Diag::default(),
-            names: a.goals.iter().map(|s| consts(&s.pattern)).collect(), place_names: a.game.place_names(), kind_names: a.game.kind_names(), scored: Vec::new(),
+            names: a.goals.iter().map(|s| consts(&s.pattern)).chain((0..n_rising).map(|_| vec![])).collect(), place_names: a.game.place_names(), kind_names: a.game.kind_names(), scored: Vec::new(),
         };
         Tree { w: Walk::new(space, steer), judge: a.judge }
     }
@@ -418,9 +429,36 @@ impl<'a, G: Game + Placed, J: Judge> Tree<'a, G, J> {
 }
 
 /// THE BODY (see the file's doc).
-pub fn read<G: Game + Placed, J: Judge>(a: &Ask<G, J>) -> Read {
-    let k = a.goals.len();
-    let mut t = Tree::new(a);
+pub fn read<G: Game + Placed, J: Judge>(a: &Ask<G, J>) -> Read { read_inner(a, None).0 }
+
+/// PLAN 79.64 PART A (SYSTEM_SPEC 11 "An exact frame is read off a proof", ledger row 64): THE OUTCOME AS A GOAL OF THIS SAME READING. `Rising`: `delta` says, for a position, how far a reading of layer 3 (chosen by name by the caller and
+/// closed over the root's value, the side that asks and its record) has risen over the root; `at_least` the amounts asked, one goal each (a goal j is bound at a position where `delta >= at_least[j]`, HELD there by the same rule as a pattern: the asker to move, or the
+/// game over, so a unit won and given back counts at its worth, and a loss lowers `delta`). It takes no pattern and no row of the graph; it is read in the one tree beside any patterns (their indexes first). Loose (touched) is not asked for it.
+/// `read_rising(a, r)`: the answers for the patterns of `a` as `read` gives them, and for the amounts: `top`, the index of the largest amount reached within the depth read in full and the plies it was found in (its line is extracted; the lines of the smaller amounts reached are not:
+/// they hold an empty line with the plies only), or none reached. The answer of an amount not reached is `Out` (read in full) or `Unsettled` (cut), as for a pattern. `read` and the answers of the patterns do not change.
+pub struct Rising<'a, G: Game> {
+    pub delta: Box<dyn Fn(&G::State) -> Option<f64> + 'a>,
+    pub at_least: Vec<f64>,
+}
+
+/// What `read_rising` returns: the read (patterns first, then the amounts) and the largest amount reached.
+pub struct RisingRead { pub read: Read, pub top: Option<(usize, i32)> }
+
+pub fn read_rising<'a, G: Game + Placed, J: Judge>(a: &Ask<'a, G, J>, r: Rising<'a, G>) -> RisingRead {
+    let n_amounts = r.at_least.len();
+    let (read, _) = read_inner(a, Some(r));
+    read_rising_top(a.goals.len(), n_amounts, read)
+}
+
+fn read_rising_top(k_pat: usize, n_amounts: usize, read: Read) -> RisingRead {
+    let top = (0..n_amounts).rev().find_map(|j| if let Outcome::Reached(l) = &read.outcomes[k_pat + j] { Some((j, l.plies)) } else { None });
+    RisingRead { read, top }
+}
+
+pub(crate) fn read_inner<'a, G: Game + Placed, J: Judge>(a: &Ask<'a, G, J>, rising: Option<Rising<'a, G>>) -> (Read, Tree<'a, G, J>) {
+    let k_pat = a.goals.len();
+    let k = k_pat + rising.as_ref().map_or(0, |r| r.at_least.len());
+    let mut t = Tree::new(a, rising);
     let mut found_at = vec![NONE; k];
     let mut touch_at = vec![NONE; k];
     let mut depth_done = 0;
@@ -428,7 +466,8 @@ pub fn read<G: Game + Placed, J: Judge>(a: &Ask<G, J>) -> Read {
     let mut exhausted = false;
     let all: u64 = if k == 64 { u64::MAX } else { (1u64 << k) - 1 };
     // the goals still open for reached (held), and for touched (held or touched: until it is met once)
-    let (mut open_h, mut open_t) = (all, all);
+    let pats: u64 = if k_pat == 64 { u64::MAX } else { (1u64 << k_pat) - 1 };
+    let (mut open_h, mut open_t) = (all, pats);
     // ONE READING, deepened a ply at a time: it asks both answers of the goals open. A goal held at the root is reached in nought plies, so the loop starts at depth 0. A goal is touched only if it is not reached within the depth the reading finishes: a goal met by the second answer at some depth
     // is touched when the loop ends having read in full and not reached it.
     for d in 0..=(a.max_depth.clamp(0, 254)) {
@@ -451,20 +490,22 @@ pub fn read<G: Game + Placed, J: Judge>(a: &Ask<G, J>) -> Read {
     }
     // the line of every reached goal, and of every goal touched
     let mut done: Vec<Option<Outcome>> = vec![None; k];
+    let top_rising = (k_pat..k).rev().find(|&i| found_at[i] != NONE);
     for i in 0..k {
-        if found_at[i] != NONE { done[i] = Some(Outcome::Reached(t.extract(i, found_at[i]))); }
+        if i >= k_pat && found_at[i] != NONE && Some(i) != top_rising { done[i] = Some(Outcome::Reached(Line { first: None, names: vec![], plies: found_at[i] as i32, bindings: vec![], taken: vec![], value: 0, meets: 0 })); }
+        else if found_at[i] != NONE { done[i] = Some(Outcome::Reached(t.extract(i, found_at[i]))); }
         else if !cut && touch_at[i] != NONE { done[i] = Some(Outcome::Touched(t.extract_touch(i, touch_at[i]))); }
     }
     let outcomes = (0..k).map(|i| match done[i].take() {
         Some(o) => o,
         None => if cut { Outcome::Unsettled { depth: depth_done } } else { Outcome::Out { depth: if exhausted { a.max_depth } else { depth_done } } },
     }).collect();
-    Read { outcomes, nodes: t.w.steer.nodes, makes: t.w.space.makes, matches: t.w.space.matches, depth: depth_done, cut, exhausted, diag: t.w.steer.diag }
+    (Read { outcomes, nodes: t.w.steer.nodes, makes: t.w.space.makes, matches: t.w.space.matches, depth: depth_done, cut, exhausted, diag: t.w.steer.diag }, t)
 }
 
 /// Whether one reply of the other side leaves both goals out of reach: read in full from the position after `first`, a state of the line (the other side to move), `plies_left` plies to read. None where the budget cut the reading.
 pub fn one_reply_meets<G: Game + Placed, J: Judge>(a: &Ask<G, J>, after_first: &G::State, goals: (usize, usize), plies_left: i32) -> (Option<bool>, u64) {
-    let mut t = Tree::new(&Ask { game: a.game, board: a.board, state: after_first, judge: a.judge, side: a.side, goals: a.goals, nodes: a.nodes, seconds: a.seconds, max_depth: a.max_depth, history: a.history.clone(), narrow: a.narrow });
+    let mut t = Tree::new(&Ask { game: a.game, board: a.board, state: after_first, judge: a.judge, side: a.side, goals: a.goals, nodes: a.nodes, seconds: a.seconds, max_depth: a.max_depth, history: a.history.clone(), narrow: a.narrow }, None);
     let both = (1u64 << goals.0) | (1u64 << goals.1);
     let mut meets = false;
     for m in a.game.moves(after_first) {
