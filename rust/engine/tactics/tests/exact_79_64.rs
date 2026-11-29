@@ -11,9 +11,12 @@ use cs_game::placed::Placed;
 use cs_game::rules::{Ruled, StateText};
 use cs_game::Game;
 use cs_rep::history::Seen;
+use cs_rep::lemma::{Lit, LitJson};
+use cs_rep::matcher::{bindings_fused, Binding, FactIndex};
 use cs_rep::names::Names;
 use cs_rep::serde_json::{json, Value};
 use cs_tactics::exact::{row_text, Ctx, Exact};
+use cs_tactics::form;
 use cs_tactics::frames::change_between;
 use cs_tactics::ledger::Count;
 use cs_tactics::meansends::{ask, Goal, Question};
@@ -195,6 +198,70 @@ fn the_proof_tree_holds_every_reply_and_generic_and_special_are_told_apart() {
     let _ = row_text;
 }
 
+/// A leaf where the game is over rests on the side to move there having no move (plan 79.64 F(1): the first wrong cases of the long run were leaves of that kind): the support of a line that ends in such a position holds that side's `may_move` rows.
+#[test]
+fn a_leaf_where_the_game_is_over_rests_on_the_side_to_move_having_no_move() {
+    let g = open();
+    let st = g.board().unwrap();
+    let names = Names::new(g.place_names(), g.kind_names(), g.roles());
+    let rd = readings();
+    let s = g.read_state_text("7k/5Qr1/6K1/8/8/8/8/8 w - - 0 1").unwrap();
+    let me = g.mover(&s).unwrap();
+    let root = value_at(&g, &rd, &s, me);
+    let Proved::Reached { tree, amount, .. } = proof::prove(&settings(&g, &st, &s, &rd, me, amounts(), root, 20_000, 20_000, 2)) else { panic!("the rook is won") };
+    let ex = Ctx::new(&g, &st, &names).read(&tree);
+    assert!(ex.support.rows.iter().any(|r| r[0] == "may_move" && r[1] == g.roles()[1 - me] && r[2] == "?" && r[4] == "?"), "{:?}", ex.support.rows);
+    println!("OBS 79.64 ended leaf: the line wins {amount} and ends the game; its support holds the other side's may_move rows ({} rows)", ex.support.rows.len());
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------ part D: the form
+
+const BARE: &str = "4k3/8/8/8/8/8/8/4K3 w - - 0 1";
+
+fn form_of(g: &R, st: &Static, names: &Names, rd: &Readings<R>, sym: &form::Symmetries, fen: &str) -> Option<form::Form> {
+    let s = g.read_state_text(fen).unwrap();
+    let me = g.mover(&s)?;
+    let root = value_at(g, rd, &s, me);
+    let Proved::Reached { tree, .. } = proof::prove(&settings(g, st, &s, rd, me, amounts(), root, 20_000, 20_000, 4)) else { return None };
+    let ex = Ctx::new(g, st, names).read(&tree);
+    let (from, to) = match &tree.body { Body::Own { from, to, .. } => (*from, *to), _ => return None };
+    let present: Vec<_> = ex.positions.iter().find(|p| p.depth == 0).map(|p| p.present.clone()).unwrap_or_default();
+    Some(form::Form::of(g, st.board(), names, &s, me, &ex.support, &present, (from, to), sym))
+}
+
+/// Two instances that differ by a shift along the board, by the hand (a mirror), or by the side (the sides swapped, the board turned over) give one form; a unit whose run ends at the board's end keeps that distance, so two instances that differ in it give two.
+#[test]
+fn the_form_is_free_of_where_it_stands_except_for_the_edges() {
+    let g = open();
+    let st = g.board().unwrap();
+    let names = Names::new(g.place_names(), g.kind_names(), g.roles());
+    let rd = readings();
+    let bare = g.read_state_text(BARE).unwrap();
+    let sym = form::symmetries(&g, st.board(), &bare);
+    println!("OBS 79.64 symmetries: {} of the board's own, {} that keep the sides and the rules respect (the identity included), a side swap {}", form::automorphisms(st.board()).len(), sym.hand.len(), if sym.side.is_some() { "found" } else { "not found" });
+    assert!(sym.hand.len() >= 2 && sym.side.is_some());
+    let f = |fen: &str| form_of(&g, &st, &names, &rd, &sym, fen).unwrap_or_else(|| panic!("no frame at {fen}"));
+    // a shift along the board: the whole frame one file to the west
+    let a = f("4k3/8/8/3q4/8/8/3R4/4K3 w - - 0 1");
+    let shifted = f("3k4/8/8/2q5/8/8/2R5/3K4 w - - 0 1");
+    assert_eq!(a.key, shifted.key, "a shift along the board changes the form");
+    // the hand: a diagonal run to the north and east against its mirror, a run to the north and west
+    let h1 = f("4k3/8/8/4q3/8/8/1B6/4K3 w - - 0 1");
+    let h2 = f("3k4/8/8/3q4/8/8/6B1/3K4 w - - 0 1");
+    assert_eq!(h1.key, h2.key, "the mirror changes the form");
+    assert!(h1.variants.len() >= 2 || h1.variants[0] != h2.variants[0], "the hand variants are kept");
+    // the side: the sides swapped and the board turned over
+    let s1 = f("4k3/1b6/8/8/4Q3/8/8/4K3 b - - 0 1");
+    assert_eq!(h1.key, s1.key, "swapping the sides changes the form");
+    // an edge a unit uses: the same run of six steps, ending at the board's end in one and not in the other
+    let far = f("k7/3q4/8/8/8/8/8/3R2K1 w - - 0 1");
+    let edge = f("k2q4/8/8/8/8/8/3R4/6K1 w - - 0 1");
+    assert_ne!(far.key, edge.key, "the end of the board is not read");
+    // other kinds, other places: a form is not every form
+    assert_ne!(a.key, h1.key);
+    println!("OBS 79.64 form: a shift, a mirror and a side swap of one instance each give its key ({}); an edge a unit uses gives another ({} against {}); {} places, {} units, {} empty places in the first form, {} variants", a.key, far.key, edge.key, a.places.len(), a.unit_places.len(), a.empty.len(), a.variants.len());
+}
+
 // ------------------------------------------------------------------------------------------------------------------------------ the harness
 
 fn games_of(path: &str) -> Vec<(u64, Vec<String>)> {
@@ -238,6 +305,7 @@ fn harness() {
     let rd = readings();
     let am = amounts();
     let ctx = Ctx::new(&g, &st, &names);
+    let sym = form::symmetries(&g, st.board(), &g.read_state_text(BARE).unwrap());
     let mut out: Vec<String> = vec![];
     for (gid, moves) in &games {
         let states = walk(&g, moves);
@@ -341,6 +409,12 @@ fn harness() {
                         prev_facts = nf;
                     }
                     row["j_along"] = json!({"tally": f3.json(), "fell_at": fell_at});
+                    // part D: the form of the instance
+                    let (ff, ft) = match &tree.body { Body::Own { from, to, .. } => (*from, *to), _ => (0, 0) };
+                    let present: Vec<_> = ex.positions.iter().find(|p| p.depth == 0).map(|p| p.present.clone()).unwrap_or_default();
+                    let fm = form::Form::of(&g, st.board(), &names, s, me, &ex.support, &present, (ff, ft), &sym);
+                    let own_ok = { let mut rows: Vec<cs_game::Fact> = (*ctx.facts(s)).clone(); rows.push(cs_game::Fact { relation: form::TEMPO.into(), args: vec![g.roles()[me].clone()] }); fm.absent_ok(&rows, &fm.binding, &g.roles()[me]) };
+                    row["form"] = json!({"key": fm.key, "pattern": fm.variants[0].iter().map(Lit::to_json).collect::<Vec<_>>(), "places": fm.places, "unit_places": fm.unit_places, "empty": fm.empty, "first": [fm.first.0, fm.first.1], "us": fm.us, "variants": fm.variants.len(), "amount": amount, "plies": plies, "own_absent_ok": own_ok});
                 }
             }
             out.push(row.to_string());
@@ -381,4 +455,77 @@ fn debug_pair() {
             for r in g.moves(&s3) { let s4 = g.apply(&s3, &r); let d4 = value_at(&g, &rd, &s4, me) - root; if d4 < amount { println!("  reply {} leaves delta {d4}: {}", g.move_name(&s3, &r), g.state_text(&s4)); } }
         }
     }
+}
+
+
+/// PART E, the confirm half: forms in (EX_FORMS, a line each: key, pattern, places, unit places, empty, first, amount, plies), confirm games in; for each position, each form's pattern matched over the position's rows (and over their carriage by each hand symmetry), the absent part read directly
+/// from the rows (the matcher says what is there, not what is not), and, where both hold, the first move bound by the form made and the goal asked fresh from the position it makes: held or not.
+#[test]
+#[ignore]
+fn match_harness() {
+    let games = games_of(&std::env::var("EX_GAMES").expect("EX_GAMES"));
+    let out_path = std::env::var("EX_OUT").expect("EX_OUT");
+    let (from, step, carry) = (env_u("EX_FROM", 8) as usize, env_u("EX_STEP", 8) as usize, env_u("EX_CARRY", 6) as usize);
+    let (per, fuse) = (env_u("EX_PER", 4) as usize, env_u("EX_FUSE", 300_000));
+    let fresh_nodes = env_u("EX_FRESH", 20_000);
+    let g = open();
+    let st = g.board().unwrap();
+    let names = Names::new(g.place_names(), g.kind_names(), g.roles());
+    let rd = readings();
+    let ctx = Ctx::new(&g, &st, &names);
+    let sym = form::symmetries(&g, st.board(), &g.read_state_text(BARE).unwrap());
+    struct One { id: String, form: form::Form, pattern: Vec<Lit>, amount: f64, plies: i32 }
+    let forms: Vec<One> = std::fs::read_to_string(std::env::var("EX_FORMS").expect("EX_FORMS")).unwrap().lines().filter(|l| !l.trim().is_empty()).map(|l| {
+        let v: Value = cs_rep::serde_json::from_str(l).unwrap();
+        let strs = |k: &str| v[k].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect::<Vec<_>>();
+        let pattern: Vec<Lit> = v["pattern"].as_array().unwrap().iter().map(|x| Lit::from_json(x).unwrap()).collect();
+        let fm = form::Form { variants: vec![pattern.clone()], key: v["key"].as_str().unwrap().to_string(), places: strs("places"), unit_places: strs("unit_places"), empty: strs("empty"), first: (v["first"][0].as_str().unwrap().to_string(), v["first"][1].as_str().unwrap().to_string()), us: v["us"].as_str().unwrap().to_string(), them_units: vec![], binding: Binding::new() };
+        One { id: v["key"].as_str().unwrap().to_string(), form: fm, pattern, amount: v["amount"].as_f64().unwrap(), plies: v["plies"].as_i64().unwrap() as i32 }
+    }).collect();
+    let mut board_rows: std::collections::HashMap<(bool, usize), Vec<cs_game::Fact>> = std::collections::HashMap::new();
+    for first in [true, false] { for h in 0..sym.hand.len() { board_rows.insert((first, h), form::board_rows(st.board(), &names, first, &sym, &sym.hand[h])); } }
+    let mut out: Vec<String> = vec![];
+    let mut positions = 0;
+    for (gid, moves) in &games {
+        let states = walk(&g, moves);
+        for t in sampled(states.len(), from, step, carry) {
+            let s = &states[t];
+            let Some(me) = g.mover(s) else { continue };
+            positions += 1;
+            let root = value_at(&g, &rd, s, me);
+            let mut base: Vec<cs_game::Fact> = (*ctx.facts(s)).clone();
+            base.push(cs_game::Fact { relation: form::TEMPO.into(), args: vec![g.roles()[me].clone()] });
+            let legal = g.moves(s);
+            let mut per_form: std::collections::BTreeMap<usize, (std::collections::BTreeSet<Binding>, usize)> = std::collections::BTreeMap::new();
+            for h in 0..sym.hand.len() {
+                let mut rows = base.clone();
+                rows.extend(board_rows[&(me == 0, h)].iter().cloned());
+                let idx = FactIndex::new(&rows);
+                for (fi, f) in forms.iter().enumerate() {
+                    let mut steps = 0u64;
+                    let (bs, cut) = bindings_fused(&f.pattern, &Binding::new(), &idx, 64, &mut steps, fuse);
+                    let e = per_form.entry(fi).or_default();
+                    if cut { e.1 += 1; }
+                    e.0.extend(bs);
+                }
+            }
+            for (fi, (bs, cuts)) in per_form {
+                if bs.is_empty() && cuts == 0 { continue; }
+                let f = &forms[fi];
+                let (mut absent_ok, mut no_move, mut tally) = (0, 0, Tally::default());
+                for b in bs.iter().take(per) {
+                    if !f.form.absent_ok(&base, b, &g.roles()[me]) { continue; }
+                    absent_ok += 1;
+                    let (Some(fa), Some(fb)) = (b.get(f.form.first.0.trim_start_matches('?')), b.get(f.form.first.1.trim_start_matches('?'))) else { continue };
+                    let (fp, tp) = (names.place(fa).unwrap(), names.place(fb).unwrap());
+                    let Some(m) = legal.iter().find(|m| g.move_ends(s, m) == (fp, tp)) else { no_move += 1; continue };
+                    let s1 = g.apply(s, m);
+                    tally.add(proof::fresh(&settings(&g, &st, &s1, &rd, me, vec![f.amount], root, fresh_nodes, 0, (f.plies - 1).max(0))));
+                }
+                out.push(json!({"t": "match", "g": gid, "ply": t, "form": f.id, "bindings": bs.len(), "cut": cuts, "absent_ok": absent_ok, "no_move": no_move, "held": tally.stood, "wrong": tally.wrong, "gap": tally.gap}).to_string());
+            }
+        }
+    }
+    out.push(json!({"t": "end", "positions": positions}).to_string());
+    std::fs::write(&out_path, out.join("\n") + "\n").unwrap();
 }

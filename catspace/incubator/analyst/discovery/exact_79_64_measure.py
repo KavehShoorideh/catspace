@@ -61,20 +61,20 @@ def _run(job):
     exe, env = job
     e = dict(os.environ)
     e.update(env)
-    res = subprocess.run([exe, "--ignored", "--nocapture", "--exact", "harness"], cwd=ENGINE / "tactics", env=e, capture_output=True, text=True)
+    res = subprocess.run([exe, "--ignored", "--nocapture", "--exact", env["EX_TEST"]], cwd=ENGINE / "tactics", env=e, capture_output=True, text=True)
     return res.returncode, res.stderr[-400:] if res.returncode else ""
 
 
-def run_shards(games, out_dir: Path, jobs: int, extra: dict) -> list[dict]:
+def run_shards(games, out_dir: Path, jobs: int, extra: dict, mode: str = "find") -> list[dict]:
     exe = harness_binary()
     work = []
     for i in range(jobs):
         sh = games[i::jobs]
         if not sh:
             continue
-        gf = out_dir / f"find_games_{i}.txt"
+        gf = out_dir / f"{mode}_games_{i}.txt"
         gf.write_text("".join(f"{n}\t{m}\n" for n, m in sh))
-        env = {"EX_GAMES": str(gf), "EX_OUT": str(out_dir / f"find_{i}.jsonl")}
+        env = {"EX_GAMES": str(gf), "EX_OUT": str(out_dir / f"{mode}_{i}.jsonl"), "EX_TEST": "harness" if mode == "find" else "match_harness"}
         env.update({k: str(v) for k, v in extra.items()})
         work.append((exe, env))
     with Pool(len(work)) as pool:
@@ -141,6 +141,7 @@ def report(rows: list, tag: str, out_dir: Path, a) -> None:
     jbeside_cases = [dict(c, game=r["g"], ply=r["ply"], state=r["state"], first=r["first"], amount=r["amount"]) for r in reached for c in r["j_beside_cases"]]
     illegal = sum(1 for c in jbeside_cases if not c["first_legal"])
     print(f"OBS 79.64 F(2) the claim's wrong cases kept ({len(jbeside_cases)} of the first four per frame): the frame's first move is no longer legal after the two moves in {illegal}, still legal and the proof fails otherwise in {len(jbeside_cases) - illegal}")
+    forms_report(reached, out_dir)
     wrong = []
     for r in reached:
         for c in r["wrong_cases"]:
@@ -158,8 +159,97 @@ def cmd_find(a) -> None:
     print(f"OBS 79.64 find: {len(games)} games of at least {MIN_PLIES} plies read from {FOLDER}; find split {len(mine)} games (even numbers)")
     extra = {"EX_FROM": a.start, "EX_STEP": a.step, "EX_CARRY": 6, "EX_DEPTH": a.depth, "EX_NODES": a.nodes, "EX_TREE": a.tree, "EX_FRESH": a.fresh, "EX_BESIDE_MOVES": a.beside_moves, "EX_BESIDE_REPLIES": a.beside_replies}
     rows = run_shards(mine, out_dir, a.jobs, extra)
+    (out_dir / "games.json").write_text(json.dumps({"n": a.games, "start": a.start, "step": a.step}))
     (out_dir / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     report(rows, a.tag, out_dir, a)
+
+
+ENOUGH = 10                  # a form is read on the confirm split only with at least this many fresh answers (a count, as the plan says "enough matches")
+
+
+def fkey(r: dict) -> str:
+    """A form with its claim: the canonical key of the frame, the amount the goal asks for and the plies it has."""
+    return f"{r['form']['key']}:{r['form']['amount']:g}:{r['form']['plies']}"
+
+
+def forms_report(reached: list, out_dir: Path) -> None:
+    forms: dict = {}
+    for r in reached:
+        e = forms.setdefault(fkey(r), {"key": fkey(r), "games": set(), "count": 0, "row": r["form"]})
+        e["games"].add(r["g"])
+        e["count"] += 1
+    n = len(reached)
+    hist = collections.Counter(len(f["games"]) for f in forms.values())
+    back = sum(f["count"] for f in forms.values() if len(f["games"]) >= 2)
+    print(f"OBS 79.64 D find: {n} instances, {len(forms)} distinct forms (places anonymous, directions from the owner's side, the hand mirrored, edges kept where a run ends at the board's end); forms seen in 3 or more games {sum(1 for f in forms.values() if len(f['games']) >= 3)}")
+    print(f"OBS 79.64 D find: instances whose form came back in another game: {back} of {n} ({pct(back, n)} pct); games-per-form histogram (games: forms) {dict(sorted(hist.items()))}; places per frame, mean {mean(len(f['row']['places']) for f in forms.values()):.1f}")
+    own = sum(1 for r in reached if r["form"]["own_absent_ok"])
+    print(f"OBS 79.64 D find: the absent part (no unit of the other side outside the frame bears on a frame place or may move onto one or onto a unit of the owner's side) is true at the instance's own position in {own} of {n} ({pct(own, n)} pct)")
+    for f in sorted(forms.values(), key=lambda f: -len(f["games"]))[:5]:
+        print(f"OBS 79.64 D find top: {f['count']} instances in {len(f['games'])} games, {len(f['row']['places'])} places, {len(f['row']['unit_places'])} units, key {f['key']}")
+    (out_dir / "forms.jsonl").write_text("".join(json.dumps({"key": k, "games": sorted(f["games"]), "count": f["count"], **f["row"]}) + "\n" for k, f in forms.items()))
+
+
+def old_hold_range():
+    """79.62's kept run: the share of fresh answers in which a form's outcome held, per form with at least ENOUGH answers (read from the file, not typed)."""
+    base = Path(paths.experiment(OLD_RUN, "long", "x")).parent
+    per: dict = collections.defaultdict(lambda: [0, 0])
+    for f in sorted(base.glob("match_[0-9].jsonl")):
+        for x in f.read_text().splitlines():
+            r = json.loads(x)
+            if r["t"] == "match":
+                per[r["form"]][0] += r["asked"]
+                per[r["form"]][1] += r["holds"]
+    shares = [100.0 * h / a for a, h in per.values() if a >= ENOUGH]
+    return (min(shares), max(shares), len(shares)) if shares else None
+
+
+def cmd_confirm(a) -> None:
+    out_dir = Path(paths.experiment(NAME, a.tag, "x")).parent
+    meta = json.loads((out_dir / "games.json").read_text())
+    games = read_games(meta["n"])
+    theirs = [g for g in games if g[0] % 2 == 1]
+    forms = [json.loads(x) for x in (out_dir / "forms.jsonl").read_text().splitlines() if x.strip()]
+    cand = [f for f in forms if len(f["games"]) >= a.min_games]
+    print(f"OBS 79.64 E confirm: {len(forms)} forms from the find split, {len(cand)} of them seen in {a.min_games} or more find games, read over {len(theirs)} confirm games")
+    if not cand:
+        return
+    ff = out_dir / "forms_for_match.jsonl"
+    ff.write_text("".join(json.dumps({"key": f["key"], "pattern": f["pattern"], "places": f["places"], "unit_places": f["unit_places"], "empty": f["empty"], "first": f["first"], "us": f["us"], "amount": f["amount"], "plies": f["plies"]}) + "\n" for f in cand))
+    rows = run_shards(theirs, out_dir, a.jobs, {"EX_FROM": meta["start"], "EX_STEP": meta["step"], "EX_CARRY": 6, "EX_FORMS": ff, "EX_PER": a.per}, mode="match")
+    positions = sum(r["positions"] for r in rows if r["t"] == "end")
+    M = collections.defaultdict(collections.Counter)
+    for r in rows:
+        if r["t"] != "match":
+            continue
+        m = M[r["form"]]
+        for k in ("bindings", "cut", "absent_ok", "no_move", "held", "wrong", "gap"):
+            m[k] += r[k]
+        m["positions"] += 1
+    asked = lambda m: m["held"] + m["wrong"] + m["gap"]
+    matched = [k for k in M if M[k]["bindings"] > 0]
+    with_absent = [k for k in matched if M[k]["absent_ok"] > 0]
+    answered = [k for k in M if M[k]["held"] + M[k]["wrong"] > 0]
+    enough = [k for k in answered if M[k]["held"] + M[k]["wrong"] >= ENOUGH]
+    every = [k for k in enough if M[k]["wrong"] == 0]
+    tot = lambda f: sum(f(M[k]) for k in M)
+    print(f"OBS 79.64 E confirm: {positions} confirm positions; forms that matched somewhere {len(matched)}, with the absent part also true {len(with_absent)}, asked fresh (the first move made, the goal read from there) {len(answered)}; with at least {ENOUGH} fresh answers {len(enough)}; of those that held every time {len(every)}; join cut by its fuse {tot(lambda m: m['cut'])} times")
+    print(f"OBS 79.64 E confirm: over all forms, matches {tot(lambda m: m['bindings'])} bindings at {tot(lambda m: m['positions'])} position-form pairs; absent part true {tot(lambda m: m['absent_ok'])}; the first move not legal {tot(lambda m: m['no_move'])}; fresh answers: held {tot(lambda m: m['held'])}, wrong {tot(lambda m: m['wrong'])}, gaps {tot(lambda m: m['gap'])}; held {pct(tot(lambda m: m['held']), tot(lambda m: m['held'] + m['wrong']))} pct of the answered")
+    old = old_hold_range()
+    if old:
+        print(f"OBS 79.64 E confirm: beside 79.62's kept run, where the share of fresh answers in which a form's outcome held was {old[0]:.1f} to {old[1]:.1f} pct over its {old[2]} forms with at least {ENOUGH} answers")
+    for k in sorted(enough, key=lambda k: -asked(M[k]))[:10]:
+        m = M[k]
+        print(f"OBS 79.64 E confirm form {k}: matched at {m['positions']} positions, {m['bindings']} bindings, absent part true {m['absent_ok']}, answered {m['held'] + m['wrong']}, held {m['held']} ({pct(m['held'], m['held'] + m['wrong'])} pct), gaps {m['gap']}")
+    by_key = {f["key"]: f for f in cand}
+    cands = []
+    for k in enough:
+        m = M[k]
+        n = m["held"] + m["wrong"]
+        standing = {"kind": "conjecture", "sample": f"confirm split, {n} fresh answers at {m['positions']} positions: the goal held every time"} if m["wrong"] == 0 else {"kind": "belief", "probability": m["held"] / n, "count": n}
+        cands.append({"id": f"form79_64:{k}", "pattern": by_key[k]["pattern"], "standing": standing, "outcome": {"amount": by_key[k]["amount"], "plies": by_key[k]["plies"], "first": by_key[k]["first"]}})
+    (out_dir / "candidates.json").write_text(json.dumps(cands, indent=1))
+    print(f"OBS 79.64 E confirm: {len(cands)} candidates written to {out_dir / 'candidates.json'} (a run file; nothing is written to a store); {sum(1 for c in cands if c['standing']['kind'] == 'conjecture')} with standing conjecture, {sum(1 for c in cands if c['standing']['kind'] == 'belief')} with standing belief")
 
 
 def main() -> None:
@@ -177,8 +267,13 @@ def main() -> None:
     f.add_argument("--fresh", type=int, default=20000)
     f.add_argument("--beside_moves", type=int, default=3)
     f.add_argument("--beside_replies", type=int, default=3)
+    c = sub.add_parser("confirm")
+    c.add_argument("--tag", required=True)
+    c.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    c.add_argument("--min-games", type=int, default=3)
+    c.add_argument("--per", type=int, default=4)
     a = ap.parse_args()
-    {"find": cmd_find}[a.cmd](a)
+    {"find": cmd_find, "confirm": cmd_confirm}[a.cmd](a)
 
 
 if __name__ == "__main__":

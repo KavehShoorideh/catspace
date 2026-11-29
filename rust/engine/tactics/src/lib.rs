@@ -7,6 +7,7 @@ pub mod census;
 pub mod choice_audit;
 pub mod equal_audit;
 pub mod exact;
+pub mod form;
 pub mod frames;
 pub mod gap_audit;
 pub mod ledger;

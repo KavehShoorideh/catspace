@@ -6,7 +6,7 @@
 //!                                   read the reading of layer 3 at the position, which reads the units there by side and kind (the count of units of each side and kind). A change MEETS a `Sup` when it adds or removes a row some row of `rows` unifies with, or, when `counts`, when it
 //!                                   changes the number of units of some side and kind (a unit taken, or one that changes kind; a unit that only moves does not).
 //!   `Exact::read(&Ctx, &Node) -> Exact`   THE SUPPORT FROM THE TREE, bottom up, once per node (the rule is the plan's part C, stated in `reply_position`):
-//!       a position of the asker that is HELD rests on the counts; a position where the asker moves rests on the rows of its move (the unit's row, the `may_move` row of the move, what stands on the move's end and strictly between its start and end on a line they share) and on what its
+//!       a position of the asker that is HELD rests on the counts (and, where the game is over there, on the side to move having no move: every `may_move` row of that side); a position where the asker moves rests on the rows of its move (the unit's row, the `may_move` row of the move, what stands on the move's end and strictly between its start and end on a line they share) and on what its
 //!       successor rests on; a position where the other side replies: take the answer most replies share, one of those replies whose own change meets nothing in the support S of the proof below it (the representative), and S; each reply whose change meets nothing in S is GENERIC (covered
 //!       by that proof without being read), each that meets S is SPECIAL (kept with its unit, the rows of its own move and the support of its own proof). The support of the position is S, the specials, and the statement that the units of the other side with no special reply are ABSENT.
 //!   `ReplyPos`                      per reply position: how many replies, generic and special, the shared answer, the units of the other side with a special reply (PRESENT) and without (ABSENT), the rows of S.
@@ -144,7 +144,12 @@ impl<'a, G: Game + Placed> Ctx<'a, G> {
 
     fn node(&self, n: &Node<G::State>, depth: usize, out: &mut Exact<G::State>) -> Sup {
         match &n.body {
-            Body::Held => Sup { rows: BTreeSet::new(), counts: true, guard: self.guard.borrow().clone() },
+            Body::Held => {
+                let mut s = Sup { rows: BTreeSet::new(), counts: true, guard: self.guard.borrow().clone() };
+                // a leaf where the game is over also rests on the side to move there having no move: every `may_move` row of that side (found by the judge of part F(1), whose first wrong cases were leaves of that kind)
+                if self.game.outcome(&n.state).is_some() { s.rows.insert(vec![MAY_MOVE.into(), self.game.roles()[self.game.turn(&n.state)].clone(), "?".into(), "?".into(), "?".into()]); }
+                s
+            }
             Body::Own { from, to, below, .. } => { let mut s = self.move_rows(&n.state, *from, *to); let b = self.node(below, depth, out); s.union(&b); s }
             Body::Replies(rs) => self.reply_position(n, rs, depth, out),
         }
