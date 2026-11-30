@@ -24,6 +24,7 @@ pub mod keep;
 pub mod lemma_prior;
 pub mod log;
 pub mod memory;
+pub mod need_door;
 pub mod pick;
 pub mod rule;
 pub mod threat_verdict;

@@ -195,7 +195,11 @@ pub struct Reply {
 }
 
 /// THE ENTRY WITH GOALS, with the narrowing of the statements' tree given (the entry of the layer is `ask`, which narrows; the test reads the tree without it to measure the narrowing).
-pub fn ask_with<G: Game + Placed, J: Judge>(q: &Question<G, J>, narrow: reach::Narrow) -> Reply {
+pub fn ask_with<G: Game + Placed, J: Judge>(q: &Question<G, J>, narrow: reach::Narrow) -> Reply { ask_ordered(q, narrow, &[]) }
+
+/// PLAN 79.65 PART C (SYSTEM_SPEC 11 "A need is the rows a frame still lacks", (iv); ledger rows 65, 14): THE ENTRY WITH AN ORDER GIVEN. `prefer` are names of moves of the root position that the statements' tree reads first (an order that a caller above supplies, such as the ways of arrival of a need);
+/// it changes the count of nodes and never an answer read in full; with `prefer` empty it is `ask_with`. The two old goals are not ordered by it.
+pub fn ask_ordered<G: Game + Placed, J: Judge>(q: &Question<G, J>, narrow: reach::Narrow, prefer: &[String]) -> Reply {
     let n = q.goals.len();
     let mut answers: Vec<Option<Answer>> = vec![None; n];
     let statements: Vec<usize> = (0..n).filter(|&i| matches!(q.goals[i], Goal::Holds(_))).collect();
@@ -213,7 +217,7 @@ pub fn ask_with<G: Game + Placed, J: Judge>(q: &Question<G, J>, narrow: reach::N
         match &q.goals[grp[0]] {
             Goal::Holds(_) => {
                 tree_goals = grp.iter().map(|&i| if let Goal::Holds(s) = &q.goals[i] { s.clone() } else { unreachable!() }).collect();
-                let r = reach::read(&reach::Ask { game: q.game, board: q.board, state: q.state, judge: q.judge, side: q.side, goals: &tree_goals, nodes: share, seconds: q.seconds, max_depth: q.max_depth, history: q.history.clone(), narrow });
+                let r = reach::read_preferred(&reach::Ask { game: q.game, board: q.board, state: q.state, judge: q.judge, side: q.side, goals: &tree_goals, nodes: share, seconds: q.seconds, max_depth: q.max_depth, history: q.history.clone(), narrow }, prefer);
                 left -= r.nodes.min(left); spent += r.nodes; makes += r.makes; matches += r.matches; 
                 diag.calls_held += r.diag.calls_held; diag.calls_touched += r.diag.calls_touched; diag.calls_both += r.diag.calls_both;
                 for (k, &i) in grp.iter().enumerate() {

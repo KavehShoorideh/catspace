@@ -261,6 +261,8 @@ pub(crate) struct Policy<'a, G: Game + Placed> {
     kind_names: Vec<String>,
     /// the scores of the moves being ordered (kept for its room)
     scored: Vec<(i32, G::Move)>,
+    /// PLAN 79.65 PART C: the names of moves a caller asks to be read first at the ROOT (an order, never a verdict; empty: the order is as it was)
+    prefer: Vec<String>,
 }
 
 impl<'a, G: Game + Placed> Steer<Position<'a, G>> for Policy<'a, G> {
@@ -286,6 +288,7 @@ impl<'a, G: Game + Placed> Steer<Position<'a, G>> for Policy<'a, G> {
             if names.iter().any(|n| n == fp) { sc += 2; }
             if took.is_some() { sc += 2; }
             if names.iter().any(|n| *n == self.kind_names[mover_kind as usize]) { sc += 1; }
+            if !self.prefer.is_empty() && space.stack.len() == 1 && self.prefer.contains(&self.g.move_name(s, &m)) { sc += 16; }
             self.scored.push((-sc, m));
         }
         // a stable sort: moves of one score keep the game's order
@@ -322,7 +325,7 @@ impl<'a, G: Game + Placed, J: Judge> Tree<'a, G, J> {
         let space = Position { g: a.game, st: a.board, me: a.side, goals: a.goals.to_vec(), rising, reader: FactReader::new(a.board, Some(&all)), keeper: GraphKeeper::new(a.board, a.game, a.state), history: a.history.clone(), stack: vec![root], holds: HashMap::new(), table: a.narrow.table, makes: 0, matches: 0 };
         let steer = Policy {
             g: a.game, narrow: a.narrow, nodes: 0, fuse: a.nodes, deadline: a.seconds.map(|s| Instant::now() + std::time::Duration::from_secs_f64(s.max(0.0))), diag: Diag::default(),
-            names: a.goals.iter().map(|s| consts(&s.pattern)).chain((0..n_rising).map(|_| vec![])).collect(), place_names: a.game.place_names(), kind_names: a.game.kind_names(), scored: Vec::new(),
+            names: a.goals.iter().map(|s| consts(&s.pattern)).chain((0..n_rising).map(|_| vec![])).collect(), place_names: a.game.place_names(), kind_names: a.game.kind_names(), scored: Vec::new(), prefer: Vec::new(),
         };
         Tree { w: Walk::new(space, steer), judge: a.judge }
     }
@@ -431,6 +434,10 @@ impl<'a, G: Game + Placed, J: Judge> Tree<'a, G, J> {
 /// THE BODY (see the file's doc).
 pub fn read<G: Game + Placed, J: Judge>(a: &Ask<G, J>) -> Read { read_inner(a, None).0 }
 
+/// PLAN 79.65 PART C (SYSTEM_SPEC 11 "A need is the rows a frame still lacks", (iv): the ways of arrival enter only as the order in which moves are read): `read` with the moves named in `prefer` read first at the root, before every other move (the order of the narrowing breaks ties among them);
+/// with `Narrow::order` off, or `prefer` empty, it is `read`. An order is never a verdict: the answers read in full are the same (the test says so).
+pub fn read_preferred<G: Game + Placed, J: Judge>(a: &Ask<G, J>, prefer: &[String]) -> Read { read_inner_preferred(a, None, prefer).0 }
+
 /// PLAN 79.64 PART A (SYSTEM_SPEC 11 "An exact frame is read off a proof", ledger row 64): THE OUTCOME AS A GOAL OF THIS SAME READING. `Rising`: `delta` says, for a position, how far a reading of layer 3 (chosen by name by the caller and
 /// closed over the root's value, the side that asks and its record) has risen over the root; `at_least` the amounts asked, one goal each (a goal j is bound at a position where `delta >= at_least[j]`, HELD there by the same rule as a pattern: the asker to move, or the
 /// game over, so a unit won and given back counts at its worth, and a loss lowers `delta`). It takes no pattern and no row of the graph; it is read in the one tree beside any patterns (their indexes first). Loose (touched) is not asked for it.
@@ -455,10 +462,13 @@ fn read_rising_top(k_pat: usize, n_amounts: usize, read: Read) -> RisingRead {
     RisingRead { read, top }
 }
 
-pub(crate) fn read_inner<'a, G: Game + Placed, J: Judge>(a: &Ask<'a, G, J>, rising: Option<Rising<'a, G>>) -> (Read, Tree<'a, G, J>) {
+pub(crate) fn read_inner<'a, G: Game + Placed, J: Judge>(a: &Ask<'a, G, J>, rising: Option<Rising<'a, G>>) -> (Read, Tree<'a, G, J>) { read_inner_preferred(a, rising, &[]) }
+
+fn read_inner_preferred<'a, G: Game + Placed, J: Judge>(a: &Ask<'a, G, J>, rising: Option<Rising<'a, G>>, prefer: &[String]) -> (Read, Tree<'a, G, J>) {
     let k_pat = a.goals.len();
     let k = k_pat + rising.as_ref().map_or(0, |r| r.at_least.len());
     let mut t = Tree::new(a, rising);
+    t.w.steer.prefer = prefer.to_vec();
     let mut found_at = vec![NONE; k];
     let mut touch_at = vec![NONE; k];
     let mut depth_done = 0;

@@ -80,13 +80,16 @@ pub struct WakeInputs {
     pub keep: Option<cs_tactics::sheet::base_graph::FactDecl>,
     /// PLAN 79.51 (SYSTEM_SPEC 7, future prediction; ledger row 50): with it, after the decision is complete the future channel is read from the position (its own clock) and written into `DecisionLog::future`; nothing the decision chose reads it. A measure, like `diag_first`: None in play.
     pub future: Option<crate::future::FutureParams>,
+    /// PLAN 79.65 PART F (SYSTEM_SPEC 11 "A need is the rows a frame still lacks", (v); ledger rows 65, 50): the needs the caller gives and how they are asked (`need_door.rs`); the first moves of their ways of arrival are read first, through the order the search already takes (`Search::named`), and the
+    /// statement goes into the log with its answer and cause. An order, never a value. None (the default): the door is off and the decision is what it was. The needs come from a fixture or from sleep, never from the wake: the imagining that would make them is not built.
+    pub needs: Option<crate::need_door::NeedDoor>,
 }
 
 /// PLAN 79.17 D: the term of the measure (cs_tactics::measure) the wake is asked to hold and the depth `d`, in our moves, within which a line that lowers it against every reply is asked for.
 #[derive(Debug, Clone)]
 pub struct MeasureGoal { pub term: cs_tactics::measure::Term, pub d: u32 }
 
-impl Default for WakeInputs { fn default() -> WakeInputs { WakeInputs { memory: crate::memory::WakeMemory::default(), goal: None, budget: 0, named_budget: 0, frame: None, share_table: true, ledger_share: None, pre_share: None, chooser: None, carry_graph: false, chance_order: false, gain_mend: false, diag_first: false, read_on: false, keep: None, future: None } } }
+impl Default for WakeInputs { fn default() -> WakeInputs { WakeInputs { memory: crate::memory::WakeMemory::default(), goal: None, budget: 0, named_budget: 0, frame: None, share_table: true, ledger_share: None, pre_share: None, chooser: None, carry_graph: false, chance_order: false, gain_mend: false, diag_first: false, read_on: false, keep: None, future: None, needs: None } } }
 
 /// The parameters of one wake decision.
 #[derive(Debug, Clone)]
@@ -493,6 +496,12 @@ pub fn decide_seen<G: Game + Placed, J: Judge>(st: &Static, g: &G, s: &G::State,
     // PLAN 79.17 D: the first move of the line that lowers the held measure is named to the search first (read in full beside its rivals); it orders, it never adds to a value
     let (named_mine, named_theirs) = (named_mine, named_theirs);
     let mut named_mine = named_mine;
+    // PLAN 79.65 F: the first moves of the ways of arrival of the needs given are named to the search first (the order of the needs, the joint ways first); with none given nothing here runs
+    if let Some(door) = &inp.needs {
+        let (names, nlogs) = crate::need_door::read(st, g, s, history, judge, door);
+        for m in names.iter().rev() { named_mine.retain(|x| x != m); named_mine.insert(0, m.clone()); }
+        log.needs = nlogs;
+    }
     if let Some(m) = &toward_first { named_mine.retain(|x| x != m); named_mine.insert(0, m.clone()); }
     // PLAN 79.09 C: a goal is the subgoal of the moment only if a named move serves it: the first chain (in order of stake) whose nearest goal has a move that was named
     let chosen_chain = chains_mine.iter().position(|c| c.all_moves().iter().any(|m| named_mine.contains(m)));
