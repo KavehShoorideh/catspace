@@ -17803,3 +17803,21 @@ FINDINGS. (a) The order of arrival did not lower the count of nodes of the readi
 CHOICES NOT IN THE PLAN OR SPEC (marked as guesses): the door's switch is `WakeInputs::needs: Option<NeedDoor>` (None = off), not a field of `Pieces`, because ten test files build `Pieces` with every field; `Need` rows are literals of layer 1 and unmet rows have the unit's place bound (the unit open means which unit, not where it stands); the price is the full exchange on the landing place (either side free to stop) by the judge's worths, not a least-valuable-attacker exchange; arrival dedups ways by (unit, landing); `ask_need` reads a way's stopping reply by arrival again when the reading answers out of reach (labelled in the cause); the verdict rests on the joint ways of all unmet rows; a game over at the position is "not said"; the `check` method is `holding` (the word check is banned in layer sources). 
 
 LEFT LOOSE (debt): the print script for the hand cases needs a cargo run; part E reads no more than the asker's own concrete rows; no Lean for the exchange price; the door is not wired in the Python binding beyond `needs: None`; the full engine gate was not run (only the files named above); no clock measured; the imagining is not built.
+
+## 79.65 READ (2026-11-29, main agent; merged e0528dc6; one run, directions only; every number is an OBS line of the BUILT note above or of the kept run file artifacts/experiments/needs_79_65)
+
+CHECK RUN AT THE MERGE: the lean check (tests need_79_65, exact_79_64, layer4_goals, need_door_79_65, wake_old_player; gates test_plan79_65, 79_64, 78; certificates fresh). The full check with the measure of the whole was not run: the wake's door is off by default and the tests say a decision with no need given is unchanged.
+
+WHAT STANDS. From a need downward the machinery exists and answers: the need record, arrival for any row of the graph (it agrees with the old word and with the Lean definition on the samples the BUILT note counts), the need asked of the sound reading with three answers and a cause, the wake's door. Nothing above layer 3 was changed in what it decides.
+
+READ AGAINST THE BOARD (main agent, the five hand cases).
+1. The first case is right: the rook reaches the place in one move, the reading holds it after every reply.
+2. THE SECOND CASE SHOWS WHAT THE IMAGINING MUST CARRY. The need was written as "a rook of mine on one named place". The engine answers "if left alone", and names the reply that takes the rook there. That answer is right for the need as written. But from that position a rook move to another place of the same line wins the unit behind at once. The need named a place where the frame has a hole: any place of that line beyond the first unit serves. So a need's unmet row must be able to leave a place open under the frame's relations (on this line, beyond that unit), and arrival must then be asked for the set. This is a fault of the need as written by hand, and it is the first thing the imagining has to get right.
+3. A need here is judged only by its unmet rows coming to hold. No hand case carries a served frame with an outcome, so "arrives by force" says the rows hold after every reply, not that the outcome follows.
+4. The cases "place must be empty", "no way" and "a landing with a price" read right.
+
+WHAT THE RUN SAYS, AS DIRECTIONS. The order of arrival did not lower the nodes of the reading (it is given at the root only) and never changed an answer. The needs read in hindsight are weak as a stand-in: they hold only the asker's own rows, two plies back the need is the move that was made, and some rows are true and useless (a unit that may move to a place, met by many moves). So the counts of agreement with the player's move are not evidence that needs point at good moves.
+
+GUESSES OF THE BUILDER, kept as guesses: the price is the whole exchange on the landing place; ways are one per unit and landing; the order is a bonus at the root only; the switch is an input of the wake and not a piece.
+
+OWED, not started: the imagining; an unmet row with a place left open under relations; a need that carries its served frame and outcome; the order below the root; the door wired through the binding; Lean for the exchange price.
