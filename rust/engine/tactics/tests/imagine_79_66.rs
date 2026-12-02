@@ -238,9 +238,78 @@ fn frames_that_do_not_bind_are_not_supposed_and_the_order_of_the_frames_is_kept(
 }
 
 #[test]
+fn a_geometric_row_that_names_the_moving_unit_is_left_out_of_the_need_and_read_against_each_way() {
+    let w = world();
+    // the king of white near the pawn of black; the frame 'a king bears on the pawn north of it' fits only from the place south of the pawn
+    let (i, s) = imagined(&w, "7k/8/1p6/8/2K5/8/8/8 w - - 0 1", 400_000);
+    let m = i.made.iter().find(|m| m.frame.ends_with("7a42902189739afe")).expect("a need for the king frame with its place open");
+    println!("OBS 79.66 C king frame: unmet {:?}, dropped {:?}", m.need.unmet.iter().map(cs_tactics::need::row_words).collect::<Vec<_>>(), m.dropped.iter().map(cs_tactics::need::row_words).collect::<Vec<_>>());
+    assert!(!m.dropped.is_empty() && m.need.open == vec!["p0".to_string()]);
+    let a = arrive_rows(&w.g, &w.st, &s, 0, &m.need.unmet, 2, &judge(), Roll::any());
+    let (mut fit, mut miss) = (0, 0);
+    for way in a.ways() { if m.dropped_hold(&w.kit, true, way) { fit += 1; } else { miss += 1; } }
+    println!("OBS 79.66 C king frame: {} ways at k 2, of which the left-out row holds at the place reached in {fit} and does not in {miss}", a.ways().len());
+    assert!(fit >= 1 && miss >= 1, "some ways land where the pawn is not north of the king, and the left-out row says so");
+    let e4 = a.ways().iter().find(|x| x.binding.contains(&("p0".to_string(), "b5".to_string()))).expect("a way to the place south of the pawn");
+    assert!(m.dropped_hold(&w.kit, true, e4));
+}
+
+#[test]
 fn a_budget_cuts_the_imagining_and_says_which_frames_were_not_reached() {
     let w = world();
     let (i, _) = imagined(&w, "4k3/8/8/3p4/8/8/3P4/1N2K3 w - - 0 1", 1);
     assert!(i.cut, "a budget of one step is cut");
     println!("OBS 79.66 C a budget of one step: cut {}, unread {}, made {}", i.cut, i.unread.len(), i.made.len());
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------ part D: the hand cases in words (read by scripts/imagine_79_66_print.py)
+
+use cs_rep::serde_json::json;
+use cs_tactics::need::row_words;
+
+fn carried_json<'a>(g: &'a R, st: &'a Static, s: &'a <R as Game>::State, need: &'a Need, k: u32, depth: i32, j: &'a Worth, kit: &OutcomeKit<R>) -> Value {
+    let c = ask_need_carried(&ask(g, st, s, need, j, k, depth), Some(kit));
+    json!({"rows": c.answer.verdict.word(), "cause": c.answer.cause, "outcome": c.outcome.word(), "outcome_detail": format!("{:?}", c.outcome), "reached": c.reached, "standing": c.standing, "order": c.answer.order.iter().take(6).collect::<Vec<_>>(), "nodes": c.answer.nodes})
+}
+
+fn ways_json(g: &R, st: &Static, s: &<R as Game>::State, need: &Need, k: u32, j: &Worth, made: Option<(&cs_tactics::imagine::Made, &Kit)>) -> Vec<Value> {
+    let a = arrive_rows(g, st, s, 0, &need.unmet, k, j, Roll::any());
+    let owner_first = g.mover(s) == Some(0);
+    a.ways().iter().take(6).map(|w| json!({"kind": w.kind, "from": w.from, "lands": w.lands, "moves": w.moves, "price": w.price, "binding": w.binding,
+        "dropped_hold": made.map(|(m, kit)| m.dropped_hold(kit, owner_first, w)), "absent_after": made.and_then(|(m, _)| m.absent_after(g, st, s, 0, w))})).collect()
+}
+
+#[test]
+#[ignore]
+fn hand_cases_to_file() {
+    let w = world();
+    let (g, st) = (&w.g, &w.st);
+    let j = judge();
+    let rd = readings();
+    let kit = OutcomeKit { readings: &rd, name: "material", nodes: 200_000 };
+    let mut out: Vec<String> = vec![];
+    // the two-move rook case of the 79.65 READ with the place open, with and without the row that says the rook bears on the king
+    for (with_bear, text) in [(true, "the rook two moves from the line; the place is open (any place of the line on which a rook of white bears on the king); the old need named g8 and answered 'if left alone'"), (false, "the same with the place open and only that the rook stands on the line")] {
+        let need = open_need(g, st, with_bear);
+        let s = g.read_state_text(SKEWER_TWO).unwrap();
+        let mut need_r = need.clone();
+        need_r.rises = Some(Rises { amount: 5.0, plies: 3 });
+        out.push(json!({"name": format!("rook_open_{}", if with_bear { "bear" } else { "line" }), "text": text, "fen": SKEWER_TWO, "k": 2, "depth": 4, "needs": [{"id": need.id, "met": need.met.iter().map(row_words).collect::<Vec<_>>(), "unmet": need.unmet.iter().map(row_words).collect::<Vec<_>>(), "open": need.open, "dropped": [],
+            "ways": ways_json(g, st, &s, &need, 2, &j, None), "answer": carried_json(g, st, &s, &need_r, 2, 4, &j, &kit)}], "holds": []}).to_string());
+    }
+    // the plain imagining on positions: a knight far from a pawn, a knight that bears, a pawn that would meet a pawn, a position of the opening
+    for (name, text, fen) in [("knight_far", "a knight of white that does not bear on the black pawn; the frame 'a knight bears on a pawn' lacks its relation rows", "4k3/8/8/3p4/8/8/8/1N2K3 w - - 0 1"),
+                              ("knight_bears", "the knight of white bears on the pawn already: the frame holds now", "4k3/8/8/3p4/8/2N5/8/4K3 w - - 0 1"),
+                              ("king_pawn", "a king of white two steps from a pawn of black: the frame 'a king bears on the pawn that stands north of it' with the place of the king open; the geometric row (the pawn is north of the king) is left out of the need and read against each way's binding", "7k/8/1p6/8/2K5/8/8/8 w - - 0 1"),
+                              ("pawn_blocked", "a pawn of white on the seventh rank with its way blocked by a rook of black: the frame 'a pawn steps to the edge' lacks that the place be empty and that the pawn may move there; the other side must act, so no way of ours", "4r1k1/4P3/8/8/8/8/8/4K3 w - - 0 1"),
+                              ("opening", "a position of the opening: the frames bind where units stand and lack where the relation rows do not hold", "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w - - 2 3")] {
+        let s = g.read_state_text(fen).unwrap();
+        let im = imagine(&Imagining { game: g, board: st, names: &w.names, state: &s, side: 0, frames: &w.file.frames, kit: &w.kit, budget: 200_000 });
+        let needs: Vec<Value> = im.made.iter().take(8).map(|m| json!({"id": m.need.id, "frame": m.frame, "met": m.need.met.iter().map(row_words).collect::<Vec<_>>(), "unmet": m.need.unmet.iter().map(row_words).collect::<Vec<_>>(), "open": m.need.open,
+            "dropped": m.dropped.iter().map(row_words).collect::<Vec<_>>(), "absent_now": m.absent_now, "standing": m.need.served.as_ref().map(|x| x.standing.to_json()), "rises": m.need.rises.as_ref().map(|r| json!({"amount": r.amount, "plies": r.plies})),
+            "ways": ways_json(g, st, &s, &m.need, 2, &j, Some((m, &w.kit))), "answer": carried_json(g, st, &s, &m.need, 2, 4, &j, &kit)})).collect();
+        let holds: Vec<Value> = im.holds.iter().map(|h| json!({"frame": h.frame, "first": h.first, "absent_ok": h.absent_ok})).collect();
+        out.push(json!({"name": name, "text": text, "fen": fen, "k": 2, "depth": 4, "made_total": im.made.len(), "holds_total": im.holds.len(), "elsewhere": im.elsewhere, "unbound": im.unbound, "needs": needs, "holds": holds}).to_string());
+    }
+    std::fs::write(std::env::var("IMG_OUT").expect("IMG_OUT"), out.join("\n") + "\n").unwrap();
 }

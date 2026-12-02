@@ -10,7 +10,8 @@
 //!                                                          the engine holds no frame and names no position).
 //!   `Kit::new(board, names, symmetries)`                    what is made once for a game and a set of frames: the geometric rows of the board for each hand symmetry and each owner. Built by the caller, held across decisions.
 //!   `imagine(&Imagining) -> Imagined`                       takes the game, the board, the position, the side to move, the frames given (in their order), the kit and a BUDGET (matcher steps, across all the frames: a cut is a gap and is said, with the frames not reached). For each frame and each hand symmetry, the frame's UNIT
-//!                                                          ROWS (with the tempo, the `differ` rows and the geometric rows) are bound against the position (at most `BINDINGS` bindings a matcher call: the number the harness of 79.64 used, a fuse and not a verdict). A frame whose unit rows do not bind is not supposed.
+//!                                                          ROWS (with the tempo and the `differ` rows) are bound against the position (at most `BINDINGS` bindings a matcher call: the number the harness of 79.64 used, a fuse and not a verdict). A frame whose unit rows do not bind is not supposed. The geometric rows are then read with every unit where it stands;
+//!                                                          where they do not fit, one unit of the asker is left open in turn: the geometric rows that name it are the need's to meet (left out of the need and kept in `dropped`), the others must fit as they stand (else that unit is not the one that moves).
 //!                                                          For each binding the other rows are read: a relation row or an absent row (a negated row) that holds is MET; one that does not is UNMET. A frame with every row met is not a need: it HOLDS NOW (`Holds`, with the first move its two placeholders name, where
 //!                                                          that is a legal move, and whether the form's absent part is true at the position). Otherwise a need is made for each unit of the asker whose place a row that does not hold names: that unit's place is the OPEN place (a placeholder), every row that names it goes to the unmet rows
 //!                                                          (it must hold where the unit ends), the geometric rows that name it are dropped and kept in `dropped` (the graph has no such relation; arrival's binding is read against them afterwards), the unit row of the moving unit is an unmet row too. A need with no unit of the asker among the rows that fail has its
@@ -156,9 +157,10 @@ struct Bag<'a> { idx: &'a FactIndex, steps: u64, budget: u64 }
 impl Bag<'_> {
     fn left(&self) -> u64 { self.budget.saturating_sub(self.steps) }
     fn out(&self) -> bool { self.steps >= self.budget }
-    fn bind(&mut self, body: &[Lit], limit: usize) -> (Vec<Binding>, bool) {
+    fn bind(&mut self, body: &[Lit], limit: usize) -> (Vec<Binding>, bool) { self.bind_from(body, &Binding::new(), limit) }
+    fn bind_from(&mut self, body: &[Lit], init: &Binding, limit: usize) -> (Vec<Binding>, bool) {
         let mut s = 0u64;
-        let r = bindings_fused(body, &Binding::new(), self.idx, limit, &mut s, self.left().max(1));
+        let r = bindings_fused(body, init, self.idx, limit, &mut s, self.left().max(1));
         self.steps = self.steps.saturating_add(s);
         r
     }
@@ -193,6 +195,20 @@ impl Made {
     }
 }
 
+/// The units of the asker in a frame: the placeholder of the place of each positive unit row whose owner is the asker, and the unit's kind as the binding says it.
+fn asker_units(f: &FrameGiven, b: &Binding, me: &str) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = vec![];
+    for l in f.pattern.iter().filter(|l| !l.neg && l.relation == UNIT) {
+        let (owner, kind, place) = (l.args.first(), l.args.get(1), l.args.get(2));
+        let owner_text = match owner { Some(Arg::Var(v)) => b.get(v).cloned(), Some(Arg::Const(c)) => Some(c.clone()), None => None };
+        if owner_text.as_deref() != Some(me) { continue; }
+        let (Some(Arg::Var(x)), Some(Arg::Const(k)) | Some(Arg::Var(k))) = (place, kind) else { continue };
+        let kind_text = if matches!(kind, Some(Arg::Var(_))) { b.get(k).cloned().unwrap_or_default() } else { k.clone() };
+        if !out.iter().any(|(v, _)| v == x) { out.push((x.clone(), kind_text)); }
+    }
+    out
+}
+
 /// THE PLAIN IMAGINING (see the header).
 pub fn imagine<G: Game + Placed>(a: &Imagining<G>) -> Imagined {
     let mut out = Imagined::default();
@@ -208,7 +224,8 @@ pub fn imagine<G: Game + Placed>(a: &Imagining<G>) -> Imagined {
     let mut steps = 0u64;
     for (fi, f) in a.frames.iter().enumerate() {
         if steps >= a.budget { out.cut = true; out.unread = a.frames[fi..].iter().map(|x| x.id.clone()).collect(); break; }
-        let pass1: Vec<Lit> = f.pattern.iter().filter(|l| !l.neg && (l.relation == UNIT || is_context(l) || is_static(l))).cloned().collect();
+        let pass1: Vec<Lit> = f.pattern.iter().filter(|l| !l.neg && (l.relation == UNIT || is_context(l))).cloned().collect();
+        let statics: Vec<Lit> = f.pattern.iter().filter(|l| is_static(l)).cloned().collect();
         let unit_rows: Vec<&Lit> = f.pattern.iter().filter(|l| !l.neg && l.relation == UNIT).collect();
         if unit_rows.is_empty() { out.unbound += 1; continue; }
         let mut any_bound = false;
@@ -219,9 +236,20 @@ pub fn imagine<G: Game + Placed>(a: &Imagining<G>) -> Imagined {
             steps = bag.steps;
             if cut || bag.out() { out.cut = true; }
             if !bs.is_empty() { any_bound = true; }
-            for b in bs {
+            for b1 in bs {
                 let mut bag = Bag { idx, steps, budget: a.budget };
-                made_for(a, f, &b, &me, &legal, &mut bag, &mut seen, &mut out);
+                // the geometric rows (the frame's own steps and edges) are read with every unit where it stands
+                let (b2s, _) = bag.bind_from(&statics, &b1, BINDINGS);
+                if !b2s.is_empty() {
+                    for b in b2s { made_for(a, f, &b, &me, &legal, &mut bag, &mut seen, &mut out, None); }
+                } else if !statics.is_empty() {
+                    // the geometry does not fit as the units stand: leave the place of one unit of the asker open; the geometric rows that name it are the need's to meet, the others must hold as they stand
+                    for (x, kind) in asker_units(f, &b1, &me) {
+                        let others: Vec<Lit> = statics.iter().filter(|l| !mentions(l, &x)).cloned().collect();
+                        let (b2s, _) = bag.bind_from(&others, &b1, BINDINGS);
+                        for b in b2s { made_for(a, f, &b, &me, &legal, &mut bag, &mut seen, &mut out, Some((x.clone(), kind.clone()))); }
+                    }
+                }
                 steps = bag.steps;
             }
         }
@@ -232,7 +260,7 @@ pub fn imagine<G: Game + Placed>(a: &Imagining<G>) -> Imagined {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn made_for<G: Game + Placed>(a: &Imagining<G>, f: &FrameGiven, b: &Binding, me: &str, legal: &[G::Move], bag: &mut Bag, seen: &mut HashSet<String>, out: &mut Imagined) {
+fn made_for<G: Game + Placed>(a: &Imagining<G>, f: &FrameGiven, b: &Binding, me: &str, legal: &[G::Move], bag: &mut Bag, seen: &mut HashSet<String>, out: &mut Imagined, forced: Option<(String, String)>) {
     let g = a.game;
     // the rows other than context, geometric and unit rows of the moving kind are read one by one
     let mut rest: Vec<(usize, Lit)> = vec![];
@@ -248,7 +276,7 @@ fn made_for<G: Game + Placed>(a: &Imagining<G>, f: &FrameGiven, b: &Binding, me:
     let mut with_tempo: Vec<Fact> = crate::frames::facts_of(g, a.board, a.state);
     with_tempo.push(Fact { relation: TEMPO.into(), args: vec![me.to_string()] });
     let absent_now = form.absent_ok(&with_tempo, b, me);
-    if holds.iter().all(|h| *h) {
+    if forced.is_none() && holds.iter().all(|h| *h) {
         if !absent_now { out.absent_false += 1; return; }
         let first_move = f.first.as_ref().and_then(|(x, y)| Some((a.names.place(b.get(x.trim_start_matches('?'))?).ok()?, a.names.place(b.get(y.trim_start_matches('?'))?).ok()?)))
             .and_then(|ends| legal.iter().find(|m| g.move_ends(a.state, m) == ends)).map(|m| g.move_name(a.state, m));
@@ -258,15 +286,10 @@ fn made_for<G: Game + Placed>(a: &Imagining<G>, f: &FrameGiven, b: &Binding, me:
     }
     // the units of the asker whose place a row that does not hold names
     let failing: Vec<&Lit> = rest.iter().zip(&holds).filter(|(_, h)| !**h).map(|((i, _), _)| &f.pattern[*i]).collect();
-    let mut movers: Vec<(String, String)> = vec![];
-    for l in f.pattern.iter().filter(|l| !l.neg && l.relation == UNIT) {
-        let (owner, kind, place) = (l.args.first(), l.args.get(1), l.args.get(2));
-        let owner_text = match owner { Some(Arg::Var(v)) => b.get(v).cloned(), Some(Arg::Const(c)) => Some(c.clone()), None => None };
-        if owner_text.as_deref() != Some(me) { continue; }
-        let (Some(Arg::Var(x)), Some(Arg::Const(k)) | Some(Arg::Var(k))) = (place, kind) else { continue };
-        let kind_text = if matches!(kind, Some(Arg::Var(_))) { b.get(k).cloned().unwrap_or_default() } else { k.clone() };
-        if failing.iter().any(|fl| mentions(fl, x)) && !movers.iter().any(|(v, _)| v == x) { movers.push((x.clone(), kind_text)); }
-    }
+    let movers: Vec<(String, String)> = match &forced {
+        Some(x) => vec![x.clone()],
+        None => asker_units(f, b, me).into_iter().filter(|(x, _)| failing.iter().any(|fl| mentions(fl, x))).collect(),
+    };
     let choices: Vec<Option<(String, String)>> = if movers.is_empty() { vec![None] } else { movers.into_iter().map(Some).collect() };
     for mv in choices {
         let open_var = mv.as_ref().map(|(x, _)| x.as_str());

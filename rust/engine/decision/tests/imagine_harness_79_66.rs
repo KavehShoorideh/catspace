@@ -6,6 +6,7 @@
 use cs_decision::need_door::{read_imagined, ImagineDoor};
 use cs_game::kernel::KernelGame;
 use cs_game::placed::Placed;
+use cs_game::rules::StateText;
 use cs_game::Game;
 use cs_rep::history::Seen;
 use cs_rep::names::Names;
@@ -73,7 +74,7 @@ fn harness() {
             let history = Arc::new(Seen::new());
             let (names_first, logs, il) = read_imagined(&st, &g, s, &history, &j, &door, 1.0e9);
             let verdicts: Vec<Value> = logs.iter().map(|n| json!({"frame": n.frame, "verdict": n.verdict, "nodes": n.nodes, "named": n.named.iter().take(3).collect::<Vec<_>>(), "binding": n.binding})).collect();
-            let mut row = json!({"t": "pos", "g": gid, "ply": t, "side": me, "made": il.made, "holds_now": il.holds_now, "unbound": il.unbound, "elsewhere": il.elsewhere, "absent_false": il.absent_false, "steps": il.steps, "cut": il.cut, "unread": il.unread,
+            let mut row = json!({"t": "pos", "g": gid, "ply": t, "side": me, "state": g.state_text(s), "made": il.made, "holds_now": il.holds_now, "unbound": il.unbound, "elsewhere": il.elsewhere, "absent_false": il.absent_false, "steps": il.steps, "cut": il.cut, "unread": il.unread,
                                  "asked": il.asked, "nodes": il.nodes, "first": names_first.first(), "n_names": names_first.len(), "needs": verdicts, "moves_played_next": moves.get(t)});
             if every > 0 && sampled % every == 0 {
                 // the needs in full: rows, ways of arrival with the binding they reached, the rows left out, the form's absent part where the way ends
