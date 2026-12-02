@@ -120,6 +120,7 @@ def report(rows: list, out_dir: Path, a) -> None:
     for f, c in sorted(byf.items()):
         print(f"OBS 79.66 D {L}: frame {f.split(':')[-1]}: {dict(c)}")
     print(f"OBS 79.66 D {L}: nodes a position: the reading of the needs mean {mean(r['nodes'] for r in pos):.1f} (max {max(r['nodes'] for r in pos)}); matcher steps of the imagining mean {mean(r['steps'] for r in pos):.1f} (max {max(r['steps'] for r in pos)}); imagining cut by its budget at {sum(1 for r in pos if r['cut'])} positions")
+    print(f"OBS 79.66 D {L}: the door's rule (IMG_STRICT, default strict): needs made {sum(r['made'] for r in pos)}, needs with a way that stands where it ends {sum(r['passing'] for r in pos)}, skipped before the reading {sum(r['skipped'] for r in pos)} (no way of one unit {sum(r['no_way'] for r in pos)}, a left-out row {sum(r['fail_left_out'] for r in pos)}, the absent part {sum(r['fail_absent'] for r in pos)}, a price {sum(r['fail_price'] for r in pos)}); asked needs answered cannot arrive and so naming nothing {sum(r['cannot_unnamed'] for r in pos)}")
     print(f"OBS 79.66 D {L}: needs asked a position mean {mean(r['asked'] for r in pos):.2f}; names the door gives the search a position mean {mean(r['n_names'] for r in pos):.2f}, positions where the door names a first move {sum(1 for r in pos if r['first'])} of {n}")
     det = [r["detail"] for r in pos if "detail" in r]
     dn = [x for d in det for x in d["needs"]]

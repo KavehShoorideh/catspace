@@ -37,7 +37,7 @@ fn door(g: &KernelGame, st: &Static, share: f64, empty: bool) -> ImagineDoor {
     let names = Names::new(g.place_names(), g.kind_names(), g.roles());
     let sym = form::symmetries(g, st.board(), &state(file.bare.as_ref().unwrap()));
     let kit = Kit::new(st.board(), &names, sym);
-    ImagineDoor { frames: Arc::new(if empty { vec![] } else { file.frames }), kit: Arc::new(kit), names: Arc::new(names), steps: 200_000, share, k: 2, nodes: 5_000, depth: 4 }
+    ImagineDoor { frames: Arc::new(if empty { vec![] } else { file.frames }), kit: Arc::new(kit), names: Arc::new(names), steps: 200_000, share, k: 2, nodes: 5_000, depth: 4, strict: true }
 }
 
 fn params(g: &KernelGame, imagine: Option<ImagineDoor>) -> WakeParams {
@@ -92,6 +92,32 @@ fn a_frame_that_holds_now_names_its_first_move_first() {
     assert!(il.holds_now >= 1);
     assert_eq!(given.named_mine.first().map(|x| x.as_str()), Some("c3d5"));
     assert!(given.log.needs.iter().any(|n| n.verdict == "holds_now" && n.named == vec!["c3d5".to_string()]));
+}
+
+#[test]
+fn the_strict_door_names_nothing_for_a_guarded_target_and_the_move_for_an_unguarded_one() {
+    let (g, st) = world();
+    let j = judge();
+    // the pawn on d5 is guarded by the pawn on e6: the form's absent part is false, the knight move would name a frame that cannot stand
+    let guarded = "4k3/8/4p3/3p4/8/8/8/1N2K3 w - - 0 1";
+    let mut counts = vec![];
+    for (fen, want) in [(KNIGHT_FAR, true), (guarded, false)] {
+        let s = state(fen);
+        let d = decide(&st, &g, &s, &[], &j, &params(&g, Some(door(&g, &st, 0.3, false))));
+        let knight_frame_names: Vec<String> = d.log.needs.iter().filter(|n| n.frame.ends_with("299488dc2472d830")).flat_map(|n| n.named.clone()).collect();
+        let il = d.log.imagined.as_ref().unwrap();
+        println!("OBS 79.66 E addendum strict at {fen}: the knight frame names {knight_frame_names:?}; made {}, passing {}, skipped {} (no way {}, left out {}, absent {}, price {}), cannot arrive unnamed {}", il.made, il.passing, il.skipped, il.no_way, il.fail_left_out, il.fail_absent, il.fail_price, il.cannot_unnamed);
+        assert_eq!(knight_frame_names.contains(&"b1c3".to_string()), want, "{fen}: {knight_frame_names:?}");
+        counts.push(il.skipped);
+        // the first version, one field away, names it in both
+        let mut loose = door(&g, &st, 0.3, false);
+        loose.strict = false;
+        let d2 = decide(&st, &g, &s, &[], &j, &params(&g, Some(loose)));
+        let names2: Vec<String> = d2.log.needs.iter().filter(|n| n.frame.ends_with("299488dc2472d830")).flat_map(|n| n.named.clone()).collect();
+        assert!(names2.contains(&"b1c3".to_string()), "the loose door names the move at {fen}: {names2:?}");
+        assert_eq!((d2.log.imagined.as_ref().unwrap().skipped, d2.log.imagined.as_ref().unwrap().passing), (0, 0));
+    }
+    assert!(counts[1] > counts[0], "more needs are skipped at the guarded target: {counts:?}");
 }
 
 #[test]

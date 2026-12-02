@@ -49,7 +49,9 @@ pub struct NeedLog { pub id: String, pub side: String, pub unmet: Vec<String>, p
 
 /// PLAN 79.66 PART E (SYSTEM_SPEC 11, the plain imagining): what the imagining made at this decision and what the door read of it: the frames given, the needs made, the frames that hold now, the bindings that did not make a need, the matcher steps spent and whether the budget cut them, the needs asked and the needs the clock left unasked. Counts and seconds only; it adds to no value.
 #[derive(Debug, Clone, Default)]
-pub struct ImagineLog { pub frames: usize, pub made: usize, pub holds_now: usize, pub unbound: usize, pub elsewhere: usize, pub absent_false: usize, pub steps: u64, pub cut: bool, pub unread: usize, pub asked: usize, pub unasked_clock: usize, pub nodes: u64, pub seconds: f64 }
+pub struct ImagineLog { pub frames: usize, pub made: usize, pub holds_now: usize, pub unbound: usize, pub elsewhere: usize, pub absent_false: usize, pub steps: u64, pub cut: bool, pub unread: usize, pub asked: usize, pub unasked_clock: usize, pub nodes: u64, pub seconds: f64,
+    /// PLAN 79.66 addendum (strict door): needs with a way that stands where it ends; needs skipped before the reading because none does, by the cause of their first way (no way at all, a left-out row, the absent part, a price); needs asked whose answer was cannot_arrive and so named nothing
+    pub passing: usize, pub skipped: usize, pub no_way: usize, pub fail_left_out: usize, pub fail_absent: usize, pub fail_price: usize, pub cannot_unnamed: usize }
 
 /// The one record of a decision.
 #[derive(Debug, Clone, Default)]
@@ -149,7 +151,7 @@ impl DecisionLog {
         });
         if let Some(f) = &self.future { v["future"] = f.to_json(); }
         if !self.needs.is_empty() { v["needs"] = json!(self.needs.iter().map(|n| json!({"id": n.id, "side": n.side, "unmet": n.unmet, "verdict": n.verdict, "cause": n.cause, "named": n.named, "nodes": n.nodes, "frame": n.frame, "standing": n.standing, "binding": n.binding})).collect::<Vec<_>>()); }
-        if let Some(i) = &self.imagined { v["imagined"] = json!({"frames": i.frames, "made": i.made, "holds_now": i.holds_now, "unbound": i.unbound, "elsewhere": i.elsewhere, "absent_false": i.absent_false, "steps": i.steps, "cut": i.cut, "unread": i.unread, "asked": i.asked, "unasked_clock": i.unasked_clock, "nodes": i.nodes, "seconds": i.seconds}); }
+        if let Some(i) = &self.imagined { v["imagined"] = json!({"frames": i.frames, "made": i.made, "holds_now": i.holds_now, "unbound": i.unbound, "elsewhere": i.elsewhere, "absent_false": i.absent_false, "steps": i.steps, "cut": i.cut, "unread": i.unread, "asked": i.asked, "unasked_clock": i.unasked_clock, "nodes": i.nodes, "seconds": i.seconds, "passing": i.passing, "skipped": i.skipped, "no_way": i.no_way, "fail_left_out": i.fail_left_out, "fail_absent": i.fail_absent, "fail_price": i.fail_price, "cannot_unnamed": i.cannot_unnamed}); }
         v
     }
 }

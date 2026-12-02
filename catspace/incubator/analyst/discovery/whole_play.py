@@ -132,7 +132,8 @@ class MoverWhole(TM.Mover67):
         if self.pre_scale is not None:
             kw["pre_share_scale"] = float(self.pre_scale)                         # PLAN 79.15 D
         if self.imagine is not None:
-            kw["imagine"] = (str(self.imagine[0]), float(self.imagine[1]))        # PLAN 79.66 E (nothing is given when none is: the call is then the call of 79.15)
+            kw["imagine"] = (str(self.imagine[0]), float(self.imagine[1]))
+            kw["imagine_strict"] = bool(int(os.environ.get("IMAGINE_79_66_STRICT", "1")))    # PLAN 79.66 addendum: 1 (default) the strict rule of the door, 0 the first version        # PLAN 79.66 E (nothing is given when none is: the call is then the call of 79.15)
         return kw
 
     def write(self, rec: dict) -> None:

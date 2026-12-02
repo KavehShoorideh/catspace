@@ -58,7 +58,7 @@ fn harness() {
     let file = FrameFile::from_text(&std::fs::read_to_string(std::env::var("IMG_FRAMES").expect("IMG_FRAMES")).unwrap()).unwrap();
     let sym = form::symmetries(&g, st.board(), &KernelGame::from_fen("chess", file.bare.as_ref().unwrap()).unwrap().initial());
     let kit = Kit::new(st.board(), &names, sym);
-    let door = ImagineDoor { frames: Arc::new(file.frames.clone()), kit: Arc::new(kit.clone()), names: Arc::new(names.clone()), steps, share: 1.0, k, nodes, depth };
+    let door = ImagineDoor { frames: Arc::new(file.frames.clone()), kit: Arc::new(kit.clone()), names: Arc::new(names.clone()), steps, share: 1.0, k, nodes, depth, strict: std::env::var("IMG_STRICT").map(|v| v != "0").unwrap_or(true) };
     let mut out: Vec<String> = vec![];
     let mut sampled = 0usize;
     for (gid, moves) in &games {
@@ -75,7 +75,7 @@ fn harness() {
             let (names_first, logs, il) = read_imagined(&st, &g, s, &history, &j, &door, 1.0e9);
             let verdicts: Vec<Value> = logs.iter().map(|n| json!({"frame": n.frame, "verdict": n.verdict, "nodes": n.nodes, "named": n.named.iter().take(3).collect::<Vec<_>>(), "binding": n.binding})).collect();
             let mut row = json!({"t": "pos", "g": gid, "ply": t, "side": me, "state": g.state_text(s), "made": il.made, "holds_now": il.holds_now, "unbound": il.unbound, "elsewhere": il.elsewhere, "absent_false": il.absent_false, "steps": il.steps, "cut": il.cut, "unread": il.unread,
-                                 "asked": il.asked, "nodes": il.nodes, "first": names_first.first(), "n_names": names_first.len(), "needs": verdicts, "moves_played_next": moves.get(t)});
+                                 "asked": il.asked, "passing": il.passing, "skipped": il.skipped, "no_way": il.no_way, "fail_left_out": il.fail_left_out, "fail_absent": il.fail_absent, "fail_price": il.fail_price, "cannot_unnamed": il.cannot_unnamed, "nodes": il.nodes, "first": names_first.first(), "n_names": names_first.len(), "needs": verdicts, "moves_played_next": moves.get(t)});
             if every > 0 && sampled % every == 0 {
                 // the needs in full: rows, ways of arrival with the binding they reached, the rows left out, the form's absent part where the way ends
                 let im = imagine(&Imagining { game: &g, board: &st, names: &names, state: s, side: me, frames: &file.frames, kit: &kit, budget: steps, deadline: None });

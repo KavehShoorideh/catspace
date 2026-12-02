@@ -19,6 +19,7 @@ use cs_rep::history::Seen;
 use cs_tactics::ledger::Judge;
 use cs_tactics::need::{row_words, Need};
 use cs_tactics::needask::{ask_need, NeedAsk};
+use cs_tactics::arrival::{arrive_rows, Roll};
 use cs_game::graph::Static;
 use cs_game::placed::Placed;
 use cs_game::Game;
@@ -53,7 +54,9 @@ pub fn read<G: Game + Placed, J: Judge>(st: &Static, g: &G, s: &G::State, histor
 
 /// PLAN 79.66 E: the frames the caller gave and how the door reads what the imagining makes of them (see the header). The kit and the names are made once for the game and shared.
 #[derive(Debug, Clone)]
-pub struct ImagineDoor { pub frames: Arc<Vec<FrameGiven>>, pub kit: Arc<Kit>, pub names: Arc<Names>, pub steps: u64, pub share: f64, pub k: u32, pub nodes: u64, pub depth: i32 }
+pub struct ImagineDoor { pub frames: Arc<Vec<FrameGiven>>, pub kit: Arc<Kit>, pub names: Arc<Names>, pub steps: u64, pub share: f64, pub k: u32, pub nodes: u64, pub depth: i32,
+    /// PLAN 79.66 addendum: true (the default of the binding): a way names its first move only if it STANDS where it ends (left-out rows hold, the absent part is true, the landing is priced nought), a need none of whose ways does is skipped before the reading, and a need answered cannot_arrive names nothing. false: the first version (the first moves of every one-unit way).
+    pub strict: bool }
 
 /// THE NAMES a need gives the search (the builder's choice, see `read_imagined`): the first moves of the ways in which one unit makes every move, in the order of the ways.
 pub fn names_of(a: &cs_tactics::needask::NeedAnswer) -> Vec<String> {
@@ -91,12 +94,34 @@ pub fn read_imagined<G: Game + Placed, J: Judge>(st: &Static, g: &G, s: &G::Stat
         for m in &made {
             let mut nl = NeedLog { id: m.need.id.clone(), side: m.need.side.clone(), unmet: m.need.unmet.iter().map(row_words).collect(), frame: f.id.clone(), standing: f.standing.to_json().to_string(), binding: binding_words(&m.binding), ..NeedLog::default() };
             if std::time::Instant::now() >= deadline { nl.verdict = "unasked".into(); nl.cause = "the share of the clock was spent".into(); log.unasked_clock += 1; logs.push(nl); continue; }
+            // THE STRICT RULE: the ways of one unit that stand where they end; with none the need is skipped before the sound reading is asked, and said why
+            let mut standing: Vec<String> = vec![];
+            if door.strict {
+                let ar = arrive_rows(g, st, s, side, &m.need.unmet, door.k, judge, Roll::any());
+                let own: Vec<&cs_tactics::arrival::Way> = ar.ways().iter().filter(|w| w.one_unit && !w.moves.is_empty()).collect();
+                let mut first_fail: Option<&str> = None;
+                for w in &own {
+                    match m.way_check(g, st, s, side, &door.kit, w) {
+                        Ok(()) => { if let Some(mv) = w.moves.first() { if !standing.contains(mv) { standing.push(mv.clone()); } } }
+                        Err(e) => { if first_fail.is_none() { first_fail = Some(e.word()); } }
+                    }
+                }
+                if standing.is_empty() {
+                    let why = match first_fail { None => { log.no_way += 1; "no way of one unit" } Some("left_out") => { log.fail_left_out += 1; "a row left out of the need does not hold where the first way ends" } Some("absent") => { log.fail_absent += 1; "the form's absent part is false where the first way ends" } _ => { log.fail_price += 1; "the landing of the first way has a price" } };
+                    nl.verdict = "skipped".into();
+                    nl.cause = format!("no way stands where it ends: {why}; the reading was not asked");
+                    log.skipped += 1;
+                    logs.push(nl);
+                    continue;
+                }
+                log.passing += 1;
+            }
             let a = ask_need(&NeedAsk { game: g, board: st, state: s, need: &m.need, side, k: door.k, nodes: door.nodes, depth: door.depth, judge, history: history.clone(), ordered: true });
             nl.verdict = a.verdict.word().into();
             nl.cause = a.cause.clone();
             nl.nodes = a.nodes;
             // THE BUILDER'S CHOICE (not in the plan): the names are the first moves of the ways in which ONE unit makes every move (the unit that fills the open place); a way that begins with a move of another unit (a quiet move that changes nothing the rows read, found because the other side passes) names nothing
-            let own = names_of(&a);
+            let own = if !door.strict { names_of(&a) } else if matches!(a.verdict, cs_tactics::needask::Verdict::CannotArrive { .. }) { log.cannot_unnamed += 1; vec![] } else { standing };
             nl.named = own.clone();
             log.asked += 1;
             log.nodes += a.nodes;

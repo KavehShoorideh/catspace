@@ -197,6 +197,25 @@ impl Made {
     }
 }
 
+/// Why a way does not stand where it ends (PLAN 79.66 addendum, the coordinator's rule): the way does not replay, a geometric row the need left out does not hold at the place reached, the form's absent part is false there, or the landing has a price.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WayFail { Replay, LeftOut, Absent, Price }
+
+impl WayFail {
+    pub fn word(&self) -> &'static str { match self { WayFail::Replay => "replay", WayFail::LeftOut => "left_out", WayFail::Absent => "absent", WayFail::Price => "price" } }
+}
+
+impl Made {
+    /// WHERE THE WAY ENDS, the frame still stands: the rows the need left out hold at the binding the way reached, the form's absent part is true there, and the price of the landing is nought. Ok, or the first of these that fails (in that order).
+    #[allow(clippy::too_many_arguments)]
+    pub fn way_check<G: Game + Placed>(&self, game: &G, board: &Static, state: &G::State, side: Role, kit: &Kit, way: &Way) -> Result<(), WayFail> {
+        if !self.dropped_hold(kit, side == 0, way) { return Err(WayFail::LeftOut); }
+        match self.absent_after(game, board, state, side, way) { None => return Err(WayFail::Replay), Some(false) => return Err(WayFail::Absent), Some(true) => {} }
+        if way.price != 0 { return Err(WayFail::Price); }
+        Ok(())
+    }
+}
+
 /// The units of the asker in a frame: the placeholder of the place of each positive unit row whose owner is the asker, and the unit's kind as the binding says it.
 fn asker_units(f: &FrameGiven, b: &Binding, me: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = vec![];

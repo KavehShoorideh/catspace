@@ -15,6 +15,7 @@ MAIN=${MAIN_CHECKOUT:-/Users/kav/code/remote/github/catspace}
 export PYTHONPATH="$ROOT/artifacts/experiments/imagine_79_66/binding:$ROOT"
 export LCP_DATA="${LCP_DATA:-$MAIN/data}"
 export PYTHONHASHSEED=0
+export IMAGINE_79_66_STRICT="${IMAGINE_79_66_STRICT:-1}"   # 1: the strict rule of the door (default); 0: the first version, for the comparison
 export IMAGINE_79_66_FRAMES="${IMAGINE_79_66_FRAMES:-$ROOT/artifacts/experiments/imagine_79_66/frames.json}"
 cd "$ROOT"
 mode=$1

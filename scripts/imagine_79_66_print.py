@@ -134,7 +134,7 @@ def log(tag: str) -> None:
             if not im:
                 continue
             img += 1
-            for k in ("made", "holds_now", "asked", "unasked_clock", "unread", "nodes", "steps"):
+            for k in ("made", "holds_now", "asked", "unasked_clock", "unread", "nodes", "steps", "passing", "skipped"):
                 tot[k] += im[k]
             tot["cut"] += int(im["cut"])
             verdicts.update(n["verdict"] for n in lg.get("needs", []))
@@ -143,7 +143,7 @@ def log(tag: str) -> None:
             if named:
                 first_names += 1
                 in_names += int(d["played"] in named)
-    print(f"OBS 79.66 F smoke {tag}: {len(fs)} game logs, {dec} decisions of the wake, {img} with the door's log; frames supposed to need: made {tot['made']} needs, {tot['holds_now']} frames holding now, asked {tot['asked']}, left unasked by the share of the clock {tot['unasked_clock']}, frames not reached {tot['unread']}, imagining cut at {tot['cut']} decisions; reading nodes {tot['nodes']}, matcher steps {tot['steps']}")
+    print(f"OBS 79.66 F smoke {tag}: {len(fs)} game logs, {dec} decisions of the wake, {img} with the door's log; frames supposed to need: made {tot['made']} needs, {tot['holds_now']} frames holding now, asked {tot['asked']}, with a way that stands where it ends {tot['passing']}, skipped before the reading {tot['skipped']}, left unasked by the share of the clock {tot['unasked_clock']}, frames not reached {tot['unread']}, imagining cut at {tot['cut']} decisions; reading nodes {tot['nodes']}, matcher steps {tot['steps']}")
     print(f"OBS 79.66 F smoke {tag}: answers in the logs {dict(verdicts)}; decisions where the door named a move {first_names}, of which the move played was one of them {in_names}")
 
 
