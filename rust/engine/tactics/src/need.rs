@@ -1,3 +1,6 @@
+//! PLAN 79.66 PARTS A AND B ADD to this record (SYSTEM_SPEC 11 block "A first plain imagining, as a stand-in", (i) and (ii); ledger rows 66, 65): `open` (the placeholders of the unmet rows that stand for a PLACE LEFT OPEN: a way of arrival ends wherever the unmet rows bind together, whatever place those
+//! variables take, and says the binding it reached; a need with none is as in 79.65), `rises` (the outcome of the frame served as an amount and the plies it needs, which `proof`'s goal can be asked: `Rises { amount, plies }`), `frame` (the id of the frame given that made the need). The standing is the served statement's own.
+//! With `open` set, `holding` asks the met rows one by one and the unmet rows TOGETHER (a place left open binds only with the other rows): the need is well formed when the unmet rows do not bind jointly.
 //! PLAN 79.65 PART A, LAYER 4: THE NEED RECORD (SYSTEM_SPEC 11 block "A need is the rows a frame still lacks", (i); ledger rows 65, 50, 14; piece: the fact engine's frames and the means-ends reading over them). Game-free: it names no object of a game; a row is a literal of layer 1's language over the
 //! relations of the graph (`unit`, `bear`, `may_move`, `tempo`, `on_line`, `on_edge`: see `cs_game::graph_facts`), places, kinds and sides are text the game gave.
 //!
@@ -20,6 +23,10 @@ use cs_rep::matcher::{bindings_fused, Binding, FactIndex};
 use cs_rep::serde_json::{json, Value};
 use cs_rep::statement::{Holder, Says, Standing, Statement};
 
+/// The outcome of a frame as the sound reading can be asked it (plan 79.64's goal): the reading of layer 3 risen by `amount` within `plies` plies of the asker's own turn.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rises { pub amount: f64, pub plies: i32 }
+
 /// A need (see the header).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Need {
@@ -30,6 +37,11 @@ pub struct Need {
     pub met: Vec<Lit>,
     pub unmet: Vec<Lit>,
     pub read: Vec<String>,
+    /// PLAN 79.66 A: the placeholders (without their `?`) of the unmet rows that stand for a place left open
+    pub open: Vec<String>,
+    /// PLAN 79.66 B: the outcome of the frame served, where it has one, and the id of the frame
+    pub rises: Option<Rises>,
+    pub frame: Option<String>,
 }
 
 /// Whether the need is well formed at a position, row by row (`met_hold[i]` is for `met[i]`, `unmet_hold[i]` for `unmet[i]`).
@@ -49,7 +61,8 @@ fn statement_of(id: &str, pattern: Vec<Lit>) -> Statement { Statement { id: id.t
 impl Need {
     pub fn to_json(&self) -> Value {
         json!({"id": self.id, "side": self.side, "served": self.served.as_ref().map(|s| s.to_json()), "outcome": self.outcome,
-               "met": self.met.iter().map(|l| l.to_json()).collect::<Vec<_>>(), "unmet": self.unmet.iter().map(|l| l.to_json()).collect::<Vec<_>>(), "read": self.read})
+               "met": self.met.iter().map(|l| l.to_json()).collect::<Vec<_>>(), "unmet": self.unmet.iter().map(|l| l.to_json()).collect::<Vec<_>>(), "read": self.read,
+               "open": self.open, "rises": self.rises.as_ref().map(|r| json!({"amount": r.amount, "plies": r.plies})), "frame": self.frame})
     }
 
     pub fn from_json(v: &Value) -> Result<Need, String> {
@@ -57,7 +70,9 @@ impl Need {
         let lits = |k: &str| -> Result<Vec<Lit>, String> { v.get(k).and_then(|x| x.as_array()).ok_or_else(|| format!("a need has {k}"))?.iter().map(Lit::from_json).collect() };
         let served = match v.get("served") { Some(x) if !x.is_null() => Some(Statement::from_json(x)?), _ => None };
         let read = v.get("read").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default();
-        Ok(Need { id: text("id")?, side: text("side")?, served, outcome: v.get("outcome").and_then(|x| x.as_str()).map(|s| s.to_string()), met: lits("met")?, unmet: lits("unmet")?, read })
+        let strs = |k: &str| -> Vec<String> { v.get(k).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default() };
+        let rises = match v.get("rises") { Some(r) if !r.is_null() => Some(Rises { amount: r.get("amount").and_then(|x| x.as_f64()).ok_or("rises has an amount")?, plies: r.get("plies").and_then(|x| x.as_i64()).ok_or("rises has plies")? as i32 }), _ => None };
+        Ok(Need { id: text("id")?, side: text("side")?, served, outcome: v.get("outcome").and_then(|x| x.as_str()).map(|s| s.to_string()), met: lits("met")?, unmet: lits("unmet")?, read, open: strs("open"), rises, frame: v.get("frame").and_then(|x| x.as_str()).map(|s| s.to_string()) })
     }
 
     /// The rows of the position that the need's literals read.
@@ -72,6 +87,12 @@ impl Need {
         let rows = self.rows_at(game, board, state);
         let idx = FactIndex::new(&rows);
         let holds = |l: &Lit| { let mut steps = 0u64; !bindings_fused(std::slice::from_ref(l), &Binding::new(), &idx, 1, &mut steps, u64::MAX).0.is_empty() };
+        if !self.open.is_empty() {
+            // a place left open binds only with the other rows: the unmet rows are asked together, and say the same for each
+            let mut steps = 0u64;
+            let joint = !bindings_fused(&self.unmet, &Binding::new(), &idx, 1, &mut steps, u64::MAX).0.is_empty();
+            return Holding { met_hold: self.met.iter().map(holds).collect(), unmet_hold: vec![joint; self.unmet.len()] };
+        }
         Holding { met_hold: self.met.iter().map(holds).collect(), unmet_hold: self.unmet.iter().map(holds).collect() }
     }
 
