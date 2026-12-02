@@ -211,55 +211,81 @@ fn asker_units(f: &FrameGiven, b: &Binding, me: &str) -> Vec<(String, String)> {
     out
 }
 
-/// THE PLAIN IMAGINING (see the header).
-pub fn imagine<G: Game + Placed>(a: &Imagining<G>) -> Imagined {
-    let mut out = Imagined::default();
-    let g = a.game;
-    if g.mover(a.state) != Some(a.side) { return out; }
-    let me = g.roles()[a.side].clone();
-    let mut base: Vec<Fact> = crate::frames::facts_of(g, a.board, a.state);
-    base.push(Fact { relation: TEMPO.into(), args: vec![me.clone()] });
-    let legal = g.moves(a.state);
-    // one index for each hand symmetry (the geometric rows differ), built once for the position
-    let idxs: Vec<FactIndex> = (0..a.kit.sym.hand.len()).map(|h| { let mut rows = base.clone(); rows.extend(a.kit.rows[&(a.side == 0, h)].iter().cloned()); FactIndex::new(&rows) }).collect();
-    let mut seen: HashSet<String> = HashSet::new();
-    let mut steps = 0u64;
-    for (fi, f) in a.frames.iter().enumerate() {
-        if steps >= a.budget || a.deadline.is_some_and(|d| std::time::Instant::now() >= d) { out.cut = true; out.unread = a.frames[fi..].iter().map(|x| x.id.clone()).collect(); break; }
+/// THE PLAIN IMAGINING, one frame at a time: what `imagine` is made of, for a caller that reads each frame's needs before it supposes the next (the door: the clock is spent in the order of the frames, so a frame given early is served first). The position's rows and their indexes are made once.
+pub struct Session<'a, G: Game + Placed> {
+    a: &'a Imagining<'a, G>,
+    me: String,
+    legal: Vec<G::Move>,
+    idxs: Vec<FactIndex>,
+    seen: HashSet<String>,
+    steps: u64,
+    /// what has been made so far (`Imagined::steps` is kept up to date)
+    pub out: Imagined,
+}
+
+impl<'a, G: Game + Placed> Session<'a, G> {
+    /// None when the side given is not the side to move (nothing is supposed).
+    pub fn new(a: &'a Imagining<'a, G>) -> Option<Session<'a, G>> {
+        let g = a.game;
+        if g.mover(a.state) != Some(a.side) { return None; }
+        let me = g.roles()[a.side].clone();
+        let mut base: Vec<Fact> = crate::frames::facts_of(g, a.board, a.state);
+        base.push(Fact { relation: TEMPO.into(), args: vec![me.clone()] });
+        let legal = g.moves(a.state);
+        // one index for each hand symmetry (the geometric rows differ), built once for the position
+        let idxs: Vec<FactIndex> = (0..a.kit.sym.hand.len()).map(|h| { let mut rows = base.clone(); rows.extend(a.kit.rows[&(a.side == 0, h)].iter().cloned()); FactIndex::new(&rows) }).collect();
+        Some(Session { a, me, legal, idxs, seen: HashSet::new(), steps: 0, out: Imagined::default() })
+    }
+
+    /// Whether the step budget or the clock is spent.
+    pub fn spent(&self) -> bool { self.steps >= self.a.budget || self.a.deadline.is_some_and(|d| std::time::Instant::now() >= d) }
+
+    /// Suppose one frame at the position (see the header of the file): its needs and the frames that hold now are added to `out`.
+    pub fn frame(&mut self, f: &FrameGiven) {
+        let a = self.a;
         let pass1: Vec<Lit> = f.pattern.iter().filter(|l| !l.neg && (l.relation == UNIT || is_context(l))).cloned().collect();
         let statics: Vec<Lit> = f.pattern.iter().filter(|l| is_static(l)).cloned().collect();
-        let unit_rows: Vec<&Lit> = f.pattern.iter().filter(|l| !l.neg && l.relation == UNIT).collect();
-        if unit_rows.is_empty() { out.unbound += 1; continue; }
+        if !f.pattern.iter().any(|l| !l.neg && l.relation == UNIT) { self.out.unbound += 1; return; }
         let mut any_bound = false;
-        for (h, idx) in idxs.iter().enumerate() {
-            let _ = h;
-            let mut bag = Bag { idx, steps, budget: a.budget };
+        for h in 0..self.idxs.len() {
+            let idx = &self.idxs[h];
+            let mut bag = Bag { idx, steps: self.steps, budget: a.budget };
             let (bs, cut) = bag.bind(&pass1, BINDINGS);
-            steps = bag.steps;
-            if cut || bag.out() { out.cut = true; }
+            self.steps = bag.steps;
+            if cut || bag.out() { self.out.cut = true; }
             if !bs.is_empty() { any_bound = true; }
             for ub in bs {
-                if a.deadline.is_some_and(|d| std::time::Instant::now() >= d) { out.cut = true; break; }
-                let mut bag = Bag { idx, steps, budget: a.budget };
+                if a.deadline.is_some_and(|d| std::time::Instant::now() >= d) { self.out.cut = true; break; }
+                let mut bag = Bag { idx, steps: self.steps, budget: a.budget };
                 // the geometric rows (the frame's own steps and edges) are read with every unit where it stands
                 let (fits, _) = bag.bind_from(&statics, &ub, BINDINGS);
                 if !fits.is_empty() {
-                    for b in fits { made_for(a, f, &b, &me, &legal, &mut bag, &mut seen, &mut out, None); }
+                    for b in fits { made_for(a, f, &b, &self.me, &self.legal, &mut bag, &mut self.seen, &mut self.out, None); }
                 } else if !statics.is_empty() {
                     // the geometry does not fit as the units stand: leave the place of one unit of the asker open; the geometric rows that name it are the need's to meet, the others must hold as they stand
-                    for (x, kind) in asker_units(f, &ub, &me) {
+                    for (x, kind) in asker_units(f, &ub, &self.me) {
                         let others: Vec<Lit> = statics.iter().filter(|l| !mentions(l, &x)).cloned().collect();
                         let (fits, _) = bag.bind_from(&others, &ub, BINDINGS);
-                        for b in fits { made_for(a, f, &b, &me, &legal, &mut bag, &mut seen, &mut out, Some((x.clone(), kind.clone()))); }
+                        for b in fits { made_for(a, f, &b, &self.me, &self.legal, &mut bag, &mut self.seen, &mut self.out, Some((x.clone(), kind.clone()))); }
                     }
                 }
-                steps = bag.steps;
+                self.steps = bag.steps;
             }
         }
-        if !any_bound { out.unbound += 1; }
+        if !any_bound { self.out.unbound += 1; }
+        self.out.steps = self.steps;
     }
-    out.steps = steps;
-    out
+}
+
+/// THE PLAIN IMAGINING (see the header): every frame given, in order, until the budget or the clock is spent.
+pub fn imagine<G: Game + Placed>(a: &Imagining<G>) -> Imagined {
+    let Some(mut s) = Session::new(a) else { return Imagined::default() };
+    for (fi, f) in a.frames.iter().enumerate() {
+        if s.spent() { s.out.cut = true; s.out.unread = a.frames[fi..].iter().map(|x| x.id.clone()).collect(); break; }
+        s.frame(f);
+    }
+    s.out.steps = s.steps;
+    s.out
 }
 
 #[allow(clippy::too_many_arguments)]

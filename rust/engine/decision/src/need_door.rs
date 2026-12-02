@@ -2,8 +2,8 @@
 //!
 //! PLAN 79.66 PART E (SYSTEM_SPEC 11 block "A first plain imagining, as a stand-in", (v); ledger rows 66, 65): THE DOOR ON. `ImagineDoor { frames, kit, names, steps, share, k, nodes, depth }` is what `WakeInputs::imagine` carries: the frames the caller gives (read from a file by the caller), the kit made once for the game
 //! (`cs_tactics::imagine::Kit`), the names of the game, the budget of the imagining in matcher steps, the SHARE of the decision's clock the door may take (a fraction of the wake's seconds), and how each need is asked (as `NeedDoor`). `read_imagined(st, g, s, history, judge, door, seconds, wake_seconds)`
-//! makes the needs by `cs_tactics::imagine::imagine` at the position the wake decides (never before: it needs the position and the side to move), reads each through `ask_need` (part C of 79.65, the first moves of the ways as an order) in the order of the frames until the share is spent (the needs left are counted, not read:
-//! a cut is a gap), and names the first move of a frame that HOLDS NOW first among its frame's names. It returns the names, in the order of the frames given, and the log of each need and of the imagining. Called by `wake::decide_seen`. An order of moves and never a value (rule 7); with none given nothing here runs and a decision is
+//! makes the needs by `cs_tactics::imagine::Session` at the position the wake decides (never before: it needs the position and the side to move), ONE FRAME AT A TIME in the order given: a frame is supposed and its needs are read through `ask_need` (part C of 79.65, the first moves of the ways of one unit as an order) before the next frame is
+//! supposed, until the share is spent (so the clock goes to the frames given first; the needs and frames left are counted, not read: a cut is a gap), and names the first move of a frame that HOLDS NOW first among its frame's names. It returns the names, in the order of the frames given, and the log of each need and of the imagining. Called by `wake::decide_seen`. An order of moves and never a value (rule 7); with none given nothing here runs and a decision is
 //! what it was. The need is not tested by `Need::holding` here: the imagining makes it from the position it is asked at, and the test of 79.65 builds a graph the wake need not build again.
 //! PLAN 79.65 PART F, THE WAKE'S DOOR FOR NEEDS (the first door, needs from the caller).
 //! INTERFACE (written before the body).
@@ -13,7 +13,7 @@
 //!                                           joint ways first, are returned in the order of the needs; each need is logged with its answer (by force, if left alone, cannot arrive, gap) and its cause. A need of the other side, or one that is not well formed, is logged as skipped and names nothing.
 //!   Called by: `wake::decide_seen`, which reads the names FIRST through the order the search already takes (`Search::named`: read first and in full, never reduced). They are an ORDER and never a value: nothing here adds to a judge's sum (rule 7); the search's value at its finished depth is what it would be with the names left out (the test says so).
 use crate::log::{ImagineLog, NeedLog};
-use cs_tactics::imagine::{imagine, FrameGiven, Imagining, Kit};
+use cs_tactics::imagine::{FrameGiven, Imagining, Kit, Session};
 use cs_rep::names::Names;
 use cs_rep::history::Seen;
 use cs_tactics::ledger::Judge;
@@ -63,19 +63,25 @@ pub fn read_imagined<G: Game + Placed, J: Judge>(st: &Static, g: &G, s: &G::Stat
     let mut logs: Vec<NeedLog> = vec![];
     let mut names: Vec<String> = vec![];
     let Some(side) = g.mover(s) else { return (names, logs, log) };
-    let im = imagine(&Imagining { game: g, board: st, names: &door.names, state: s, side, frames: &door.frames, kit: &door.kit, budget: door.steps, deadline: Some(deadline) });
-    log.made = im.made.len();
-    log.holds_now = im.holds.len();
-    (log.unbound, log.elsewhere, log.absent_false, log.steps, log.cut, log.unread) = (im.unbound, im.elsewhere, im.absent_false, im.steps, im.cut, im.unread.len());
+    let ctx = Imagining { game: g, board: st, names: &door.names, state: s, side, frames: &[], kit: &door.kit, budget: door.steps, deadline: Some(deadline) };
+    let Some(mut sess) = Session::new(&ctx) else { return (names, logs, log) };
     let binding_words = |b: &cs_rep::matcher::Binding| b.iter().filter(|(_, v)| door.names.place(v).is_ok()).map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" ");
+    // THE FRAMES IN THE ORDER GIVEN, each supposed and then read before the next is supposed: the clock is spent in that order, so a frame given early is served first
+    let (mut seen_made, mut seen_holds) = (0usize, 0usize);
     for (fi, f) in door.frames.iter().enumerate() {
+        if sess.spent() { sess.out.cut = true; sess.out.unread = door.frames[fi..].iter().map(|x| x.id.clone()).collect(); break; }
+        sess.frame(f);
         // a frame that holds now names its first move
-        for h in im.holds.iter().filter(|h| h.frame == f.id) {
+        let holds: Vec<_> = sess.out.holds[seen_holds..].to_vec();
+        seen_holds = sess.out.holds.len();
+        for h in &holds {
             let mut nl = NeedLog { id: format!("{}#holds", f.id), side: g.roles()[side].clone(), verdict: "holds_now".into(), frame: f.id.clone(), standing: f.standing.to_json().to_string(), binding: binding_words(&h.binding), ..NeedLog::default() };
             if let Some(m) = &h.first { nl.named = vec![m.clone()]; if !names.contains(m) { names.push(m.clone()); } } else { nl.cause = "the frame's first move is not a legal move here".into(); }
             logs.push(nl);
         }
-        for m in im.made.iter().filter(|m| m.frame == f.id) {
+        let made: Vec<_> = sess.out.made[seen_made..].to_vec();
+        seen_made = sess.out.made.len();
+        for m in &made {
             let mut nl = NeedLog { id: m.need.id.clone(), side: m.need.side.clone(), unmet: m.need.unmet.iter().map(row_words).collect(), frame: f.id.clone(), standing: f.standing.to_json().to_string(), binding: binding_words(&m.binding), ..NeedLog::default() };
             if std::time::Instant::now() >= deadline { nl.verdict = "unasked".into(); nl.cause = "the share of the clock was spent".into(); log.unasked_clock += 1; logs.push(nl); continue; }
             let a = ask_need(&NeedAsk { game: g, board: st, state: s, need: &m.need, side, k: door.k, nodes: door.nodes, depth: door.depth, judge, history: history.clone(), ordered: true });
@@ -91,8 +97,11 @@ pub fn read_imagined<G: Game + Placed, J: Judge>(st: &Static, g: &G, s: &G::Stat
             for mv in &own { if !names.contains(mv) { names.push(mv.clone()); } }
             logs.push(nl);
         }
-        let _ = fi;
     }
+    let im = &sess.out;
+    log.made = im.made.len();
+    log.holds_now = im.holds.len();
+    (log.unbound, log.elsewhere, log.absent_false, log.steps, log.cut, log.unread) = (im.unbound, im.elsewhere, im.absent_false, im.steps, im.cut, im.unread.len());
     log.seconds = t0.elapsed().as_secs_f64();
     (names, logs, log)
 }
