@@ -9,7 +9,7 @@ DEST=${1:-$ROOT/artifacts/experiments/imagine_79_66/binding}
 TARGET="$DEST/target"
 mkdir -p "$DEST/cs_engine"
 cd "$ROOT/rust/engine"
-RUSTFLAGS="-C link-arg=-undefined -C link-arg=dynamic_lookup" CARGO_TARGET_DIR="$TARGET" cargo build --release --offline --locked -p cs_engine
+PYO3_PYTHON="$ROOT/.venv/bin/python" RUSTFLAGS="-C link-arg=-undefined -C link-arg=dynamic_lookup" CARGO_TARGET_DIR="$TARGET" cargo build --release --offline --locked -p cs_engine
 SO=$(ls "$TARGET"/release/libcs_engine.dylib "$TARGET"/release/libcs_engine.so 2>/dev/null | head -1)
 cp "$SO" "$DEST/cs_engine/cs_engine.cpython-314-darwin.so"
 printf 'from .cs_engine import *\n' > "$DEST/cs_engine/__init__.py"
