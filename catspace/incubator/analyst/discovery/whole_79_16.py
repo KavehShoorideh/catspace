@@ -38,6 +38,21 @@ OUT = ("whole_79_16",)
 READ_ON = "read_on"
 BASE = list(W14.BASE_PIECES)
 CONFIGS = {"abc": BASE + [READ_ON], "abcd": BASE + [W14.CHANCE_ORDER, READ_ON], "main": BASE + [W14.CHANCE_ORDER]}      # main: the wake as 79.15 built it plus the one order of D (no reading on): the control of part A
+# PLAN 79.66 F (SYSTEM_SPEC 11 "A first plain imagining, as a stand-in"; ledger rows 66, 65, 39): the config `abcd_need` is `abcd` with the wake's door on for the plain imagining (a stand-in): the frames file named by the environment variable IMAGINE_79_66_FRAMES (the six candidates of the 79.64 run, written by
+# scripts/imagine_79_66_print.py frames) and the share of the clock the door may take (IMAGINE_79_66_SHARE, default 0.15 of the decision's seconds: the builder's choice, listed in the BUILT note). Everything else is as `abcd`. `imagine_for(config)` is what `specs_of` hands the wake player: None for every other config.
+CONFIGS["abcd_need"] = list(CONFIGS["abcd"])
+IMAGINE_SHARE = 0.15
+
+
+def imagine_for(config: str) -> "tuple | None":
+    if config != "abcd_need":
+        return None
+    path = os.environ.get("IMAGINE_79_66_FRAMES")
+    if not path:
+        raise SystemExit("the config abcd_need needs IMAGINE_79_66_FRAMES (the frames file: scripts/imagine_79_66_print.py frames)")
+    return (path, float(os.environ.get("IMAGINE_79_66_SHARE", IMAGINE_SHARE)))
+
+
 SEC_SHORT, SEC_LONG = 0.2, 2.0
 _STATE: dict = {}
 
@@ -165,7 +180,7 @@ def asked_line(name: str, d: dict) -> str:
 # ------------------------------------------------------------------------------------------------------------------------------ PART E
 
 def specs_of(config: str, set_name: str, pairs: int, seconds: float, scratch: Path, log_dir: Path, clock_b: float, name: str) -> list:
-    return WP.match_specs("wake", "old", set_name, pairs, seconds, scratch, log_dir, clock_b=clock_b, label=name, table_a=table(), pieces_a=CONFIGS[config], pre_scale_a=1.0)
+    return WP.match_specs("wake", "old", set_name, pairs, seconds, scratch, log_dir, clock_b=clock_b, label=name, table_a=table(), pieces_a=CONFIGS[config], pre_scale_a=1.0, imagine_a=imagine_for(config))
 
 
 def cmd_sanity(a, say) -> float:
@@ -173,7 +188,7 @@ def cmd_sanity(a, say) -> float:
     root = out_root(a.tag)
     name = f"sanity_{a.config}_{a.seconds}"
     log_dir = root / "logs" / name
-    specs = WP.match_specs("wake", "old", "A", a.pairs, a.seconds, root / "scratch", log_dir, label=name, table_a=table(), pieces_a=CONFIGS[a.config], pre_scale_a=1.0)
+    specs = WP.match_specs("wake", "old", "A", a.pairs, a.seconds, root / "scratch", log_dir, label=name, table_a=table(), pieces_a=CONFIGS[a.config], pre_scale_a=1.0, imagine_a=imagine_for(a.config))
     load0, busy = TM.wait_quiet(say)
     games = TM.run_games(specs, a.workers, root / "matches" / f"{name}.jsonl", say, play=WP.play11, stop=None)
     s = WP.scale_of(games)

@@ -236,18 +236,18 @@ pub fn imagine<G: Game + Placed>(a: &Imagining<G>) -> Imagined {
             steps = bag.steps;
             if cut || bag.out() { out.cut = true; }
             if !bs.is_empty() { any_bound = true; }
-            for b1 in bs {
+            for ub in bs {
                 let mut bag = Bag { idx, steps, budget: a.budget };
                 // the geometric rows (the frame's own steps and edges) are read with every unit where it stands
-                let (b2s, _) = bag.bind_from(&statics, &b1, BINDINGS);
-                if !b2s.is_empty() {
-                    for b in b2s { made_for(a, f, &b, &me, &legal, &mut bag, &mut seen, &mut out, None); }
+                let (fits, _) = bag.bind_from(&statics, &ub, BINDINGS);
+                if !fits.is_empty() {
+                    for b in fits { made_for(a, f, &b, &me, &legal, &mut bag, &mut seen, &mut out, None); }
                 } else if !statics.is_empty() {
                     // the geometry does not fit as the units stand: leave the place of one unit of the asker open; the geometric rows that name it are the need's to meet, the others must hold as they stand
-                    for (x, kind) in asker_units(f, &b1, &me) {
+                    for (x, kind) in asker_units(f, &ub, &me) {
                         let others: Vec<Lit> = statics.iter().filter(|l| !mentions(l, &x)).cloned().collect();
-                        let (b2s, _) = bag.bind_from(&others, &b1, BINDINGS);
-                        for b in b2s { made_for(a, f, &b, &me, &legal, &mut bag, &mut seen, &mut out, Some((x.clone(), kind.clone()))); }
+                        let (fits, _) = bag.bind_from(&others, &ub, BINDINGS);
+                        for b in fits { made_for(a, f, &b, &me, &legal, &mut bag, &mut seen, &mut out, Some((x.clone(), kind.clone()))); }
                     }
                 }
                 steps = bag.steps;
