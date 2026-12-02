@@ -32,8 +32,16 @@ pub struct BaseGraph {
     key: cs_memory::store::GameKey,
     /// PLAN 79.22: where this game's facts hold its units and its tempo (data the game's files give); with it the memory of a game at hand (a caller's slot) keeps its position between decisions
     fact_decl: Option<cs_tactics::sheet::base_graph::FactDecl>,
+    /// PLAN 79.66 E: the frames files read so far, by path, each with the kit made for this game (made once; the share of the clock is set at each call)
+    doors: std::cell::RefCell<HashMap<String, cs_decision::need_door::ImagineDoor>>,
 }
 
+
+/// PLAN 79.66 E: how the door asks each need it makes: the own moves arrival may use (a need is a few moves from its frame), the fuse of the sound reading's question in nodes and its plies, and the matcher steps the imagining may spend at a position: named caps, listed in the BUILT note as the builder's choices.
+const IMAGINE_K: u32 = 2;
+const IMAGINE_NODES: u64 = 2_000;
+const IMAGINE_DEPTH: i32 = 4;
+const IMAGINE_STEPS: u64 = 200_000;
 
 // PLAN 79.19 C: the tables a caller gives, as the types of the decision crate (the one conversion, used by `wake_decide` and `memory_write`).
 type ChancesWire = (Vec<(String, u32, u32)>, Vec<(String, u32, u32)>, (u32, u32), u32);
@@ -155,6 +163,25 @@ impl BaseGraph {
         match goal_kind { Some(k) => Ok(Some(self.st.names.kind(k).map_err(bad)?)), None => Ok(None) }
     }
 
+    /// PLAN 79.66 E: the door of the plain imagining for the frames file at `path` (made once for this game, the clock's share set now). The file names the frames and a position text for the symmetries; the settings of the asking are the ones the plan names.
+    fn imagine_door(&self, path: &str, share: f64, strict: bool) -> Result<cs_decision::need_door::ImagineDoor, String> {
+        if !self.doors.borrow().contains_key(path) {
+            let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+            let file = cs_tactics::imagine::FrameFile::from_text(&text)?;
+            let bare = file.bare.clone().ok_or("the frames file names no position for the symmetries (\"bare\")")?;
+            let (g, s) = self.game(&bare).map_err(|e| e.to_string())?;
+            let names = cs_tactics::sheet::Names::new(cs_game::placed::Placed::place_names(&g), cs_game::placed::Placed::kind_names(&g), cs_game::Game::roles(&g));
+            let sym = cs_tactics::form::symmetries(&g, self.st.board(), &s);
+            let kit = cs_tactics::imagine::Kit::new(self.st.board(), &names, sym);
+            let door = cs_decision::need_door::ImagineDoor { frames: std::sync::Arc::new(file.frames), kit: std::sync::Arc::new(kit), names: std::sync::Arc::new(names), steps: IMAGINE_STEPS, share, k: IMAGINE_K, nodes: IMAGINE_NODES, depth: IMAGINE_DEPTH, strict };
+            self.doors.borrow_mut().insert(path.to_string(), door);
+        }
+        let mut d = self.doors.borrow()[path].clone();
+        d.share = share;
+        d.strict = strict;
+        Ok(d)
+    }
+
     fn game(&self, text: &str) -> PyResult<(KernelGame, <KernelGame as Game>::State)> {
         let g = KernelGame::from_fen(&self.variant, text).map_err(bad)?;
         let s = g.initial();
@@ -175,7 +202,7 @@ impl BaseGraph {
         let steps = g.steps(description, &static_relations, &objects).map_err(bad)?;
         let st = Static::new(&steps, &names).map_err(bad)?;
         let geo = cs_tactics::measure::Geometry::new(&st);
-        Ok(BaseGraph { variant: variant.to_string(), st, geo, kv: None, bands: None, rules: Default::default(), games: Default::default(), key: cs_memory::store::GameKey::of(variant, description),
+        Ok(BaseGraph { variant: variant.to_string(), st, geo, kv: None, bands: None, rules: Default::default(), games: Default::default(), doors: Default::default(), key: cs_memory::store::GameKey::of(variant, description),
                        fact_decl: fact_decl.map(|d| cs_tactics::sheet::base_graph::FactDecl { units: cs_game::UnitDecl { relation: d.0, owner: d.1, kind: d.2 }, tempo: d.3 }) })
     }
 
@@ -278,10 +305,10 @@ impl BaseGraph {
     /// log in words). `pieces`: any of "carried", "frames", "threats", "goals", "two_threat_goals", "reasons_pick", "heads", and (PLAN 79.10) "after_move", "direct_names"; none is the old player. `keys`: the learned seeds of the frame read (None: the rows are the graph's); `frame_fuses`: (largest seed, fuse, row fuse, answer fuse); `chances`: (by key, by facts, (goals,
     /// reached) in all, floor), each cell (name, goals, reached); `reasons`: (pattern keys, [(column, side "mover"/"other", direction "up"/"down", weight)], largest seed, levels, tie digits). The frame read reads the kind values, bands and rules this graph was given (`set_kind_values`, `set_kind_bands`, `set_rules`) and its learned profile.
     #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-    #[pyo3(signature = (text, history, seconds, depth, worth, half, goal_kind, pieces, budget, named_budget, keys, frame_fuses, chances, reasons, ledger_share=None, carry_slot=None, chooser=None, goal_table=None, pre_share_scale=None, measure=None, long_term=None, hold=None))]
+    #[pyo3(signature = (text, history, seconds, depth, worth, half, goal_kind, pieces, budget, named_budget, keys, frame_fuses, chances, reasons, ledger_share=None, carry_slot=None, chooser=None, goal_table=None, pre_share_scale=None, measure=None, long_term=None, hold=None, imagine=None, imagine_strict=None))]
     fn wake_decide(&self, py: Python<'_>, text: &str, history: Vec<u64>, seconds: f64, depth: i32, worth: HashMap<String, i64>, half: HashMap<String, f64>, goal_kind: Option<String>, pieces: Vec<String>, budget: usize, named_budget: usize,
                    keys: Option<Vec<u64>>, frame_fuses: Option<(usize, u64, u64, u64)>, chances: Option<(Vec<(String, u32, u32)>, Vec<(String, u32, u32)>, (u32, u32), u32)>,
-                   reasons: Option<(Vec<u64>, Vec<(usize, String, String, f64)>, usize, Vec<u8>, i32)>, ledger_share: Option<f64>, carry_slot: Option<String>, chooser: Option<(String, HashMap<String, f64>, u64)>, goal_table: Option<(u32, u32, Vec<(Vec<String>, Vec<(String, u32, u32)>)>, (u32, u32))>, pre_share_scale: Option<f64>, measure: Option<(String, u32)>, long_term: Option<String>, hold: Option<String>) -> PyResult<String> {
+                   reasons: Option<(Vec<u64>, Vec<(usize, String, String, f64)>, usize, Vec<u8>, i32)>, ledger_share: Option<f64>, carry_slot: Option<String>, chooser: Option<(String, HashMap<String, f64>, u64)>, goal_table: Option<(u32, u32, Vec<(Vec<String>, Vec<(String, u32, u32)>)>, (u32, u32))>, pre_share_scale: Option<f64>, measure: Option<(String, u32)>, long_term: Option<String>, hold: Option<String>, imagine: Option<(String, f64)>, imagine_strict: Option<bool>) -> PyResult<String> {
         use cs_decision::estimate::ChanceTable;
         use cs_decision::frame_rows::FrameRead;
         use cs_decision::pick::{Dir, Reason, Reasons, Side};
@@ -333,7 +360,9 @@ impl BaseGraph {
         }
         let seen = memory.game.history().map(|h| h.seen().clone()).unwrap_or_default();
         let keep = self.fact_decl.clone().filter(|_| carry_slot.is_some());
-        let params = WakeParams { seconds, depth, pieces: pc, places: vec![], inputs: WakeInputs { memory, goal, budget, named_budget, frame, share_table: true, ledger_share, pre_share: pre_share_scale.map(|k| cs_decision::wake::pre_share_of(ledger_share.unwrap_or(cs_decision::LEDGER_SHARE), None) * k), chooser, carry_graph, chance_order, gain_mend, diag_first, read_on, keep, future: None, needs: None } };
+        // PLAN 79.66 E: (the path of a frames file, the share of the clock the door may take): the file is read once and its kit made once; with none given the door is off
+        let door = match imagine { None => None, Some((path, share)) => Some(self.imagine_door(&path, share, imagine_strict.unwrap_or(true)).map_err(bad)?) };
+        let params = WakeParams { seconds, depth, pieces: pc, places: vec![], inputs: WakeInputs { memory, goal, budget, named_budget, frame, share_table: true, ledger_share, pre_share: pre_share_scale.map(|k| cs_decision::wake::pre_share_of(ledger_share.unwrap_or(cs_decision::LEDGER_SHARE), None) * k), chooser, carry_graph, chance_order, gain_mend, diag_first, read_on, keep, future: None, needs: None, imagine: door } };
         let st = &self.st;
         let d = py.allow_threads(|| cs_decision::wake::decide_seen(st, &g, &s, &seen, &judge, &params));
         if let Some(k) = &carry_slot { self.games.borrow_mut().insert(k.clone(), d.game.clone()); }

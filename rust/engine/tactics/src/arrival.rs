@@ -1,6 +1,8 @@
 //! PLAN 79.65 PART B, LAYER 4: ARRIVAL FOR ONE UNMET ROW (SYSTEM_SPEC 11 block "A need is the rows a frame still lacks", (iii); ledger rows 65, 50, 14; piece: the means-ends reading over frames; October's priced reach, plan 72.1, said for any row of the graph and not for one relation).
 //! Game-free: it names no object of a game; a row is a literal of layer 1's language over the graph's relations, a place, a kind and a side are what the game named.
 //!
+//! PLAN 79.66 PART A (SYSTEM_SPEC 11 block "A first plain imagining, as a stand-in", (i); ledger rows 66, 65): A PLACE LEFT OPEN. A row of the pattern may hold a placeholder where a place stood; the rows are joined as one pattern (as `arrive_rows` always did) and a way ends wherever the whole pattern
+//! binds. Each `Way` now says `binding`: the placeholders of the pattern (the anonymous ones, whose names start with `_`, left out) and the text each stood for where the way ended. Ways are one per unit, landing and binding. Nothing else changes: a pattern with no placeholder gives the ways it gave, with an empty binding.
 //! INTERFACE (written before the body).
 //!   `arrive(game, board, state, side, row, k, judge, roll) -> Arrival`
 //!       takes the game (layer 2: `Game`, `Placed` and, for the free moves of the other side, `Game::pass`), the board of layer 1, a state, the side that wants the row, the row (a literal: positive, or negated for a row that must stop holding), `k` (how many of the side's own moves, the other side
@@ -49,6 +51,8 @@ pub struct Way {
     pub one_unit: bool,
     /// the places the moves start from and end on, and the row's own words
     pub read: Vec<String>,
+    /// PLAN 79.66 A: the binding of the pattern's placeholders where the way ends (name without its `?`, text), in the order of the names
+    pub binding: Vec<(String, String)>,
 }
 
 /// What arrival says.
@@ -91,7 +95,9 @@ pub fn exchange<G: Game + Placed, J: Judge>(g: &G, s: &G::State, dest: Place, ju
     best
 }
 
-struct Raw { first: (String, String), moves: Vec<(String, Place, Place)>, price: i64 }
+struct Raw { first: (String, String), moves: Vec<(String, Place, Place)>, price: i64, binding: Vec<(String, String)> }
+
+fn named(b: &Binding) -> Vec<(String, String)> { b.iter().filter(|(k, _)| !k.starts_with('_')).map(|(k, v)| (k.clone(), v.clone())).collect() }
 
 struct Walker<'a, G: Game + Placed, J: Judge> {
     g: &'a G,
@@ -112,13 +118,16 @@ struct Walker<'a, G: Game + Placed, J: Judge> {
 
 impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
     /// Whether the row holds on the graph as it now stands. With a unit tracked (`Roll::one`), the row's unit place -- the third argument of the relations that carry a unit (`unit`, `bear`, `may_move`: owner, kind, place, ...) -- is the place the tracked unit is on.
-    fn holds_now(&self, track: Option<Place>) -> bool {
+    fn holds_now(&self, track: Option<Place>) -> bool { self.bound_now(track).is_some() }
+
+    /// The binding the pattern has on the graph as it now stands (the first one), None when it does not bind.
+    fn bound_now(&self, track: Option<Place>) -> Option<Binding> {
         let rows = self.reader.rows(self.keeper.live());
         let idx = FactIndex::new(&rows);
         let mut steps = 0u64;
         let mut body: Vec<Lit> = self.rows.to_vec();
         if let Some(t) = track { for row in body.iter_mut() { if row.args.len() >= 3 && matches!(row.args[2], Arg::Var(_)) { row.args[2] = Arg::Const(self.places[t as usize].clone()); } } }
-        !bindings_fused(&body, &Binding::new(), &idx, 1, &mut steps, u64::MAX).0.is_empty()
+        bindings_fused(&body, &Binding::new(), &idx, 1, &mut steps, u64::MAX).0.into_iter().next()
     }
 
     /// `s`: the side to move is the side that wants the row. `track`: the place of the one unit that may move (None: any).
@@ -137,10 +146,10 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
             if is_first { *first = Some((self.kinds[kind as usize].clone(), self.places[from as usize].clone())); }
             path.push((name, from, to));
             self.keeper.make(self.st, self.g, &q);
-            let holds = self.holds_now(track.map(|_| to));
-            if holds {
+            let bound = self.bound_now(track.map(|_| to));
+            if let Some(b) = bound {
                 let price = exchange(self.g, &q, to, self.judge, &self.kinds);
-                self.raws.push(Raw { first: first.clone().expect("a first move is set"), moves: path.clone(), price });
+                self.raws.push(Raw { first: first.clone().expect("a first move is set"), moves: path.clone(), price, binding: named(&b) });
             } else if left > 1 && self.g.outcome(&q).is_none() {
                 // an earlier landing must be safe by the exchange; then the other side passes
                 if exchange(self.g, &q, to, self.judge, &self.kinds) == 0 {
@@ -172,8 +181,8 @@ pub fn arrive_rows<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G:
     let keeper = GraphKeeper::new(board, g, state);
     let mut w = Walker { g, st: board, side, rows, judge, keeper, reader: FactReader::new(board.board(), Some(rows)), seen: HashSet::new(), raws: vec![], nodes: 0, places: places.clone(), kinds, touched: BTreeSet::new(), quiet: roll.quiet_only };
     // the row holds already: nought moves, price nought
-    if w.holds_now(roll.only) {
-        return Arrival { said: Said::Ways(vec![Way { kind: String::new(), from: String::new(), lands: String::new(), moves: vec![], price: 0, one_unit: true, read: vec![words] }]), k, nodes: 0, read };
+    if let Some(b) = w.bound_now(roll.only) {
+        return Arrival { said: Said::Ways(vec![Way { kind: String::new(), from: String::new(), lands: String::new(), moves: vec![], price: 0, one_unit: true, read: vec![words], binding: named(&b) }]), k, nodes: 0, read };
     }
     if g.outcome(state).is_some() { return Arrival { said: Said::NotSaid("the game is over at the position".into()), k, nodes: 0, read }; }
     // the side to move is the side that wants the row: the other side's turn is passed
@@ -188,9 +197,9 @@ pub fn arrive_rows<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G:
     for row in rows { for a in &row.args { if let Arg::Const(c) = a { if !read.contains(c) { read.push(c.clone()); } } } }
     if w.raws.is_empty() { return Arrival { said: Said::NoWay, k, nodes: w.nodes, read }; }
     // by (unit, landing): the cheapest, then the shortest, then the first found; then the ways in order of price and length
-    let mut best: HashMap<(String, String, String), usize> = HashMap::new();
+    let mut best: HashMap<(String, String, String, Vec<(String, String)>), usize> = HashMap::new();
     for (i, r) in w.raws.iter().enumerate() {
-        let key = (r.first.0.clone(), r.first.1.clone(), places[r.moves.last().expect("a way has a move").2 as usize].clone());
+        let key = (r.first.0.clone(), r.first.1.clone(), places[r.moves.last().expect("a way has a move").2 as usize].clone(), r.binding.clone());
         let better = match best.get(&key) { None => true, Some(&j) => (r.price, r.moves.len()) < (w.raws[j].price, w.raws[j].moves.len()) };
         if better { best.insert(key, i); }
     }
@@ -202,7 +211,7 @@ pub fn arrive_rows<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G:
         for (_, f, t) in &r.moves { for p in [*f, *t] { let n = places[p as usize].clone(); if !rd.contains(&n) { rd.push(n); } } }
         rd.push(words.clone());
         Way { kind: r.first.0.clone(), from: r.first.1.clone(), lands: places[r.moves.last().expect("a way has a move").2 as usize].clone(), moves: r.moves.iter().map(|m| m.0.clone()).collect(), price: r.price,
-              one_unit: r.moves.windows(2).all(|p| p[0].2 == p[1].1), read: rd }
+              one_unit: r.moves.windows(2).all(|p| p[0].2 == p[1].1), read: rd, binding: r.binding.clone() }
     }).collect();
     Arrival { said: Said::Ways(ways), k, nodes: w.nodes, read }
 }

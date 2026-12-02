@@ -1,0 +1,576 @@
+{
+ "bare": "4k3/8/8/8/8/8/8/4K3 w - - 0 1",
+ "frames": [
+  {
+   "id": "form79_64:299488dc2472d830",
+   "pattern": [
+    {
+     "args": [
+      "?us"
+     ],
+     "neg": false,
+     "relation": "tempo"
+    },
+    {
+     "args": [
+      "?us",
+      "knight",
+      "?p0"
+     ],
+     "neg": false,
+     "relation": "unit"
+    },
+    {
+     "args": [
+      "?them",
+      "pawn",
+      "?p1"
+     ],
+     "neg": false,
+     "relation": "unit"
+    },
+    {
+     "args": [
+      "?us",
+      "?them"
+     ],
+     "neg": false,
+     "relation": "differ"
+    },
+    {
+     "args": [
+      "?us",
+      "knight",
+      "?p0",
+      "?p1"
+     ],
+     "neg": false,
+     "relation": "bear"
+    },
+    {
+     "args": [
+      "?us",
+      "knight",
+      "?p0",
+      "?p1"
+     ],
+     "neg": false,
+     "relation": "may_move"
+    }
+   ],
+   "standing": {
+    "kind": "conjecture",
+    "sample": "confirm split, 44 fresh answers at 3151 positions: the goal held every time"
+   },
+   "outcome": {
+    "amount": 1.0,
+    "plies": 2,
+    "first": [
+     "?p0",
+     "?p1"
+    ]
+   }
+  },
+  {
+   "id": "form79_64:5e926d6dd1a71104",
+   "pattern": [
+    {
+     "args": [
+      "?us"
+     ],
+     "neg": false,
+     "relation": "tempo"
+    },
+    {
+     "args": [
+      "?us",
+      "knight",
+      "?p0"
+     ],
+     "neg": false,
+     "relation": "unit"
+    },
+    {
+     "args": [
+      "?them",
+      "king",
+      "?p1"
+     ],
+     "neg": false,
+     "relation": "unit"
+    },
+    {
+     "args": [
+      "?them",
+      "pawn",
+      "?p2"
+     ],
+     "neg": false,
+     "relation": "unit"
+    },
+    {
+     "args": [
+      "?_a",
+      "?_b",
+      "?p3"
+     ],
+     "neg": true,
+     "relation": "unit"
+    },
+    {
+     "args": [
+      "?us",
+      "?them"
+     ],
+     "neg": false,
+     "relation": "differ"
+    },
+    {
+     "args": [
+      "?us",
+      "knight",
+      "?p0",
+      "?p2"
+     ],
+     "neg": false,
+     "relation": "bear"
+    },
+    {
+     "args": [
+      "?us",
+      "knight",
+      "?p0",
+      "?p2"
+     ],
+     "neg": false,
+     "relation": "may_move"
+    },
+    {
+     "args": [
+      "?them",
+      "king",
+      "?p1",
+      "?p3"
+     ],
+     "neg": false,
+     "relation": "bear"
+    },
+    {
+     "args": [
+      "?them",
+      "king",
+      "?p1",
+      "?p3"
+     ],
+     "neg": false,
+     "relation": "may_move"
+    },
+    {
+     "args": [
+      "?p1",
+      "?p3",
+      "southwest",
+      "1"
+     ],
+     "neg": false,
+     "relation": "step"
+    }
+   ],
+   "standing": {
+    "kind": "belief",
+    "probability": 0.6470588235294118,
+    "count": 17
+   },
+   "outcome": {
+    "amount": 1.0,
+    "plies": 2,
+    "first": [
+     "?p0",
+     "?p2"
+    ]
+   }
+  },
+  {
+   "id": "form79_64:7907039dd0af1bfc",
+   "pattern": [
+    {
+     "args": [
+      "?us"
+     ],
+     "neg": false,
+     "relation": "tempo"
+    },
+    {
+     "args": [
+      "?us",
+      "knight",
+      "?p0"
+     ],
+     "neg": false,
+     "relation": "unit"
+    },
+    {
+     "args": [
+      "?them",
+      "king",
+      "?p1"
+     ],
+     "neg": false,
+     "relation": "unit"
+    },
+    {
+     "args": [
+      "?them",
+      "pawn",
+      "?p2"
+     ],
+     "neg": false,
+     "relation": "unit"
+    },
+    {
+     "args": [
+      "?_a",
+      "?_b",
+      "?p3"
+     ],
+     "neg": true,
+     "relation": "unit"
+    },
+    {
+     "args": [
+      "?us",
+      "?them"
+     ],
+     "neg": false,
+     "relation": "differ"
+    },
+    {
+     "args": [
+      "?us",
+      "knight",
+      "?p0",
+      "?p2"
+     ],
+     "neg": false,
+     "relation": "bear"
+    },
+    {
+     "args": [
+      "?us",
+      "knight",
+      "?p0",
+      "?p2"
+     ],
+     "neg": false,
+     "relation": "may_move"
+    },
+    {
+     "args": [
+      "?them",
+      "king",
+      "?p1",
+      "?p3"
+     ],
+     "neg": false,
+     "relation": "bear"
+    },
+    {
+     "args": [
+      "?them",
+      "king",
+      "?p1",
+      "?p3"
+     ],
+     "neg": false,
+     "relation": "may_move"
+    },
+    {
+     "args": [
+      "?p1",
+      "?p3",
+      "west",
+      "1"
+     ],
+     "neg": false,
+     "relation": "step"
+    }
+   ],
+   "standing": {
+    "kind": "belief",
+    "probability": 0.6111111111111112,
+    "count": 18
+   },
+   "outcome": {
+    "amount": 1.0,
+    "plies": 2,
+    "first": [
+     "?p0",
+     "?p2"
+    ]
+   }
+  },
+  {
+   "id": "form79_64:1c31215ada5c7c05",
+   "pattern": [
+    {
+     "args": [
+      "?us"
+     ],
+     "neg": false,
+     "relation": "tempo"
+    },
+    {
+     "args": [
+      "?us",
+      "pawn",
+      "?p0"
+     ],
+     "neg": false,
+     "relation": "unit"
+    },
+    {
+     "args": [
+      "?them",
+      "pawn",
+      "?p1"
+     ],
+     "neg": false,
+     "relation": "unit"
+    },
+    {
+     "args": [
+      "?us",
+      "?them"
+     ],
+     "neg": false,
+     "relation": "differ"
+    },
+    {
+     "args": [
+      "?us",
+      "pawn",
+      "?p0",
+      "?p1"
+     ],
+     "neg": false,
+     "relation": "bear"
+    },
+    {
+     "args": [
+      "?us",
+      "pawn",
+      "?p0",
+      "?p1"
+     ],
+     "neg": false,
+     "relation": "may_move"
+    },
+    {
+     "args": [
+      "?them",
+      "pawn",
+      "?p1",
+      "?p0"
+     ],
+     "neg": false,
+     "relation": "bear"
+    },
+    {
+     "args": [
+      "?them",
+      "pawn",
+      "?p1",
+      "?p0"
+     ],
+     "neg": false,
+     "relation": "may_move"
+    },
+    {
+     "args": [
+      "?p0",
+      "?p1",
+      "northeast",
+      "1"
+     ],
+     "neg": false,
+     "relation": "step"
+    },
+    {
+     "args": [
+      "?p1",
+      "?p0",
+      "southwest",
+      "1"
+     ],
+     "neg": false,
+     "relation": "step"
+    }
+   ],
+   "standing": {
+    "kind": "belief",
+    "probability": 0.98,
+    "count": 50
+   },
+   "outcome": {
+    "amount": 1.0,
+    "plies": 2,
+    "first": [
+     "?p0",
+     "?p1"
+    ]
+   }
+  },
+  {
+   "id": "form79_64:7a42902189739afe",
+   "pattern": [
+    {
+     "args": [
+      "?us"
+     ],
+     "neg": false,
+     "relation": "tempo"
+    },
+    {
+     "args": [
+      "?us",
+      "king",
+      "?p0"
+     ],
+     "neg": false,
+     "relation": "unit"
+    },
+    {
+     "args": [
+      "?them",
+      "pawn",
+      "?p1"
+     ],
+     "neg": false,
+     "relation": "unit"
+    },
+    {
+     "args": [
+      "?us",
+      "?them"
+     ],
+     "neg": false,
+     "relation": "differ"
+    },
+    {
+     "args": [
+      "?us",
+      "king",
+      "?p0",
+      "?p1"
+     ],
+     "neg": false,
+     "relation": "bear"
+    },
+    {
+     "args": [
+      "?us",
+      "king",
+      "?p0",
+      "?p1"
+     ],
+     "neg": false,
+     "relation": "may_move"
+    },
+    {
+     "args": [
+      "?p0",
+      "?p1",
+      "north",
+      "1"
+     ],
+     "neg": false,
+     "relation": "step"
+    }
+   ],
+   "standing": {
+    "kind": "belief",
+    "probability": 0.9523809523809523,
+    "count": 21
+   },
+   "outcome": {
+    "amount": 1.0,
+    "plies": 2,
+    "first": [
+     "?p0",
+     "?p1"
+    ]
+   }
+  },
+  {
+   "id": "form79_64:bd54dc01cc048d01",
+   "pattern": [
+    {
+     "args": [
+      "?us"
+     ],
+     "neg": false,
+     "relation": "tempo"
+    },
+    {
+     "args": [
+      "?us",
+      "pawn",
+      "?p0"
+     ],
+     "neg": false,
+     "relation": "unit"
+    },
+    {
+     "args": [
+      "?_a",
+      "?_b",
+      "?p1"
+     ],
+     "neg": true,
+     "relation": "unit"
+    },
+    {
+     "args": [
+      "?us",
+      "pawn",
+      "?p0",
+      "?p1"
+     ],
+     "neg": false,
+     "relation": "may_move"
+    },
+    {
+     "args": [
+      "?p0",
+      "?p1",
+      "north",
+      "1"
+     ],
+     "neg": false,
+     "relation": "step"
+    },
+    {
+     "args": [
+      "?p0",
+      "north",
+      "1"
+     ],
+     "neg": false,
+     "relation": "edge"
+    }
+   ],
+   "standing": {
+    "kind": "conjecture",
+    "sample": "confirm split, 23 fresh answers at 95 positions: the goal held every time"
+   },
+   "outcome": {
+    "amount": 5.0,
+    "plies": 2,
+    "first": [
+     "?p0",
+     "?p1"
+    ]
+   }
+  }
+ ]
+}

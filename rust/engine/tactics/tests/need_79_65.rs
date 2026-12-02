@@ -314,7 +314,7 @@ fn an_order_never_changes_an_answer_over_a_sample_of_positions() {
         let foe = 1 - me;
         let targets: Vec<String> = g.cells(&s).into_iter().filter(|c| c.0 == foe).map(|c| g.place_names()[c.2 as usize].clone()).take(2).collect();
         for t in targets {
-            let need = Need { id: "t".into(), side: g.roles()[me].clone(), served: None, outcome: None, met: vec![], unmet: vec![row_for(&g, me, &t)], read: vec![] };
+            let need = Need { id: "t".into(), side: g.roles()[me].clone(), open: vec![], rises: None, frame: None, served: None, outcome: None, met: vec![], unmet: vec![row_for(&g, me, &t)], read: vec![] };
             let c = Case { name: format!("{fen} {t}"), fen: fen.clone(), k: 2, depth: 3, expect: "any".into(), need };
             let (a, b, same) = ask_need_both(&asked(&g, &st, &s, &c, &j, true, 4_000));
             n += 1;
@@ -396,7 +396,7 @@ fn walk(g: &R, moves: &[String]) -> Vec<<R as Game>::State> {
 
 /// What a frame lacks at an earlier position of the same game with the same side to move: the concrete rows of the frame's support, owned by the asker, that hold at the frame's position, split by whether they hold at the earlier one. A STAND-IN FOR THE IMAGINING.
 fn hindsight(g: &R, st: &Static, rows: &[Vec<String>], later: &<R as Game>::State, earlier: &<R as Game>::State, side: usize, id: &str, outcome: String) -> Need {
-    let probe = Need { id: id.into(), side: g.roles()[side].clone(), served: None, outcome: None, met: vec![], unmet: vec![], read: vec![] };
+    let probe = Need { id: id.into(), side: g.roles()[side].clone(), open: vec![], rises: None, frame: None, served: None, outcome: None, met: vec![], unmet: vec![], read: vec![] };
     let lits: Vec<Lit> = rows.iter().filter(|r| r.len() >= 2 && r[1] == g.roles()[side] && r[1..].iter().all(|a| !a.starts_with('?')) && matches!(r[0].as_str(), "unit" | "bear" | "may_move"))
         .map(|r| Lit::pos(&r[0], &r[1..].iter().map(|x| x.as_str()).collect::<Vec<_>>())).collect();
     let mut asking = probe.clone();
@@ -409,7 +409,7 @@ fn hindsight(g: &R, st: &Static, rows: &[Vec<String>], later: &<R as Game>::Stat
         if then.met_hold[i] { met.push(l.clone()); } else { unmet.push(l.clone()); }
     }
     let read = lits.iter().map(|l| l.relation.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
-    Need { id: id.into(), side: g.roles()[side].clone(), served: None, outcome: Some(outcome), met, unmet, read }
+    Need { id: id.into(), side: g.roles()[side].clone(), open: vec![], rises: None, frame: None, served: None, outcome: Some(outcome), met, unmet, read }
 }
 
 fn verdict_json(v: &Verdict) -> Value {

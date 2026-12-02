@@ -39,7 +39,7 @@ fn params(g: &KernelGame, needs: Option<NeedDoor>) -> WakeParams {
 
 /// The need of the first hand case of the plan: a rook of white on the place that skewers.
 fn skewer_need() -> Need {
-    Need { id: "skewer".into(), side: "white".into(), served: None, outcome: Some("the king on the file must leave it and the rook behind it is taken".into()),
+    Need { id: "skewer".into(), side: "white".into(), open: vec![], rises: None, frame: None, served: None, outcome: Some("the king on the file must leave it and the rook behind it is taken".into()),
            met: vec![Lit::pos("unit", &["black", "king", "g4"]), Lit::pos("unit", &["black", "rook", "g1"])], unmet: vec![Lit::pos("unit", &["white", "rook", "g8"])], read: vec!["unit".into()] }
 }
 const SKEWER: &str = "R7/8/8/8/6k1/8/1K6/6r1 w - - 0 1";

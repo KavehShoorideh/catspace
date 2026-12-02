@@ -83,13 +83,16 @@ pub struct WakeInputs {
     /// PLAN 79.65 PART F (SYSTEM_SPEC 11 "A need is the rows a frame still lacks", (v); ledger rows 65, 50): the needs the caller gives and how they are asked (`need_door.rs`); the first moves of their ways of arrival are read first, through the order the search already takes (`Search::named`), and the
     /// statement goes into the log with its answer and cause. An order, never a value. None (the default): the door is off and the decision is what it was. The needs come from a fixture or from sleep, never from the wake: the imagining that would make them is not built.
     pub needs: Option<crate::need_door::NeedDoor>,
+    /// PLAN 79.66 PART E (SYSTEM_SPEC 11 "A first plain imagining, as a stand-in", (v); ledger rows 66, 65): the frames the caller gives. Where given, the wake makes needs at the position it decides by the plain imagining (a stand-in) inside a share of its clock and reads them through the door as an order (`need_door::read_imagined`),
+    /// a frame that holds now naming its first move; the log says what was made and asked. An order, never a value. None (the default): the door is off for it and the decision is what it was. The frames are a file the caller names: the engine holds none.
+    pub imagine: Option<crate::need_door::ImagineDoor>,
 }
 
 /// PLAN 79.17 D: the term of the measure (cs_tactics::measure) the wake is asked to hold and the depth `d`, in our moves, within which a line that lowers it against every reply is asked for.
 #[derive(Debug, Clone)]
 pub struct MeasureGoal { pub term: cs_tactics::measure::Term, pub d: u32 }
 
-impl Default for WakeInputs { fn default() -> WakeInputs { WakeInputs { memory: crate::memory::WakeMemory::default(), goal: None, budget: 0, named_budget: 0, frame: None, share_table: true, ledger_share: None, pre_share: None, chooser: None, carry_graph: false, chance_order: false, gain_mend: false, diag_first: false, read_on: false, keep: None, future: None, needs: None } } }
+impl Default for WakeInputs { fn default() -> WakeInputs { WakeInputs { memory: crate::memory::WakeMemory::default(), goal: None, budget: 0, named_budget: 0, frame: None, share_table: true, ledger_share: None, pre_share: None, chooser: None, carry_graph: false, chance_order: false, gain_mend: false, diag_first: false, read_on: false, keep: None, future: None, needs: None, imagine: None } } }
 
 /// The parameters of one wake decision.
 #[derive(Debug, Clone)]
@@ -501,6 +504,13 @@ pub fn decide_seen<G: Game + Placed, J: Judge>(st: &Static, g: &G, s: &G::State,
         let (names, nlogs) = crate::need_door::read(st, g, s, history, judge, door);
         for m in names.iter().rev() { named_mine.retain(|x| x != m); named_mine.insert(0, m.clone()); }
         log.needs = nlogs;
+    }
+    // PLAN 79.66 E: the needs the plain imagining makes at this position, read through the same door; with no frames given nothing here runs
+    if let Some(door) = &inp.imagine {
+        let (names, nlogs, ilog) = crate::need_door::read_imagined(st, g, s, history, judge, door, params.seconds);
+        for m in names.iter().rev() { named_mine.retain(|x| x != m); named_mine.insert(0, m.clone()); }
+        log.needs.extend(nlogs);
+        log.imagined = Some(ilog);
     }
     if let Some(m) = &toward_first { named_mine.retain(|x| x != m); named_mine.insert(0, m.clone()); }
     // PLAN 79.09 C: a goal is the subgoal of the moment only if a named move serves it: the first chain (in order of stake) whose nearest goal has a move that was named

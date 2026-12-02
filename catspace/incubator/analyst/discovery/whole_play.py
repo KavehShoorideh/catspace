@@ -105,6 +105,7 @@ class MoverWhole(TM.Mover67):
         self.slot = seed                                                          # the game and the seat: the binding keeps this slot's open tactics for the next decision
         self.chooser = spec.get("chooser")                                        # PLAN 79.12 B: None, or {"mode": "fixed" | "weights" | "explore" (PLAN 79.13: | "gain"), "weights": {input: weight}, "seed": base seed}
         self.goal_table = spec.get("goal_table")                                  # PLAN 79.13 C: None, or the table of the chance of a goal as the binding takes it (goal_table.binding_form)
+        self.imagine = spec.get("imagine")                                        # PLAN 79.66 E: None, or (the path of a frames file, the share of the clock the door may take): the wake's door for the plain imagining (a stand-in)
         self.pre_scale = spec.get("pre_scale")                                    # PLAN 79.15 D: None, or the scale of the share of the clock the steps before the search may take (1.0: as on main)
         self.pieces = list(spec.get("pieces") or PIECES)                          # PLAN 79.14: the pieces of this player (the pieces of 79.13 where the spec names none; "carry_graph", "chance_order", "gain_mend" are the switches of 79.14)
         self.log_file = None
@@ -130,6 +131,9 @@ class MoverWhole(TM.Mover67):
             kw["goal_table"] = self.goal_table                                    # PLAN 79.13 C (nothing is given when none is: the call is then the call of 79.12)
         if self.pre_scale is not None:
             kw["pre_share_scale"] = float(self.pre_scale)                         # PLAN 79.15 D
+        if self.imagine is not None:
+            kw["imagine"] = (str(self.imagine[0]), float(self.imagine[1]))
+            kw["imagine_strict"] = bool(int(os.environ.get("IMAGINE_79_66_STRICT", "1")))    # PLAN 79.66 addendum: 1 (default) the strict rule of the door, 0 the first version        # PLAN 79.66 E (nothing is given when none is: the call is then the call of 79.15)
         return kw
 
     def write(self, rec: dict) -> None:
@@ -191,7 +195,7 @@ def play11(spec: dict) -> dict:
 
 # ------------------------------------------------------------------------------------------------------------------------------ the players and the matches
 
-def player_spec(name: str, seconds: "float | None" = None, chooser: "dict | None" = None, goal_table: "tuple | None" = None, pieces: "list | None" = None, pre_scale: "float | None" = None) -> dict:
+def player_spec(name: str, seconds: "float | None" = None, chooser: "dict | None" = None, goal_table: "tuple | None" = None, pieces: "list | None" = None, pre_scale: "float | None" = None, imagine: "tuple | None" = None) -> dict:
     spec = {"kind": KIND_WAKE if name == "wake" else KIND_OLD, "worth": RP.worth_of("human"), "charge": False}
     if seconds is not None:
         spec["seconds"] = float(seconds)
@@ -203,13 +207,15 @@ def player_spec(name: str, seconds: "float | None" = None, chooser: "dict | None
         spec["pieces"] = list(pieces)                                             # PLAN 79.14 (only the wake has pieces)
     if pre_scale is not None and name == "wake":
         spec["pre_scale"] = float(pre_scale)                                      # PLAN 79.15 D (only the wake has steps before its search)
+    if imagine is not None and name == "wake":
+        spec["imagine"] = [str(imagine[0]), float(imagine[1])]                    # PLAN 79.66 E (only the wake has a door for needs)
     return spec
 
 
 def match_specs(a: str, b: str, set_name: str, pairs: int, seconds: float, scratch: Path, log_dir: Path, clock_a: "float | None" = None, clock_b: "float | None" = None, label: str = "",
-                chooser_a: "dict | None" = None, chooser_b: "dict | None" = None, openings: "list | None" = None, table_a: "tuple | None" = None, table_b: "tuple | None" = None, max_plies: "int | None" = None, pieces_a: "list | None" = None, pieces_b: "list | None" = None, pre_scale_a: "float | None" = None) -> list:
+                chooser_a: "dict | None" = None, chooser_b: "dict | None" = None, openings: "list | None" = None, table_a: "tuple | None" = None, table_b: "tuple | None" = None, max_plies: "int | None" = None, pieces_a: "list | None" = None, pieces_b: "list | None" = None, pre_scale_a: "float | None" = None, imagine_a: "tuple | None" = None) -> list:
     """`chooser_a`, `chooser_b` (PLAN 79.12): the last layer of a wake player; `openings` [(seed, moves)]: given in place of the named set (the spec's start is then `set_name` + the seed)."""
-    pa, pb = player_spec(a, clock_a, chooser_a, table_a, pieces_a, pre_scale_a), player_spec(b, clock_b, chooser_b, table_b, pieces_b)
+    pa, pb = player_spec(a, clock_a, chooser_a, table_a, pieces_a, pre_scale_a, imagine_a), player_spec(b, clock_b, chooser_b, table_b, pieces_b)
     specs = []
     for seed, opening in (openings if openings is not None else TM.openings(set_name, pairs)):
         for colour in (0, 1):
