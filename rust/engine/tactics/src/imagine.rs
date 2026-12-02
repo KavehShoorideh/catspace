@@ -72,6 +72,7 @@ impl FrameFile {
 }
 
 /// What is made once for a game and its frames: the geometric rows of the board for each owner (first side or not) and each hand symmetry.
+#[derive(Debug, Clone)]
 pub struct Kit { pub sym: Symmetries, rows: HashMap<(bool, usize), Vec<Fact>> }
 
 impl Kit {

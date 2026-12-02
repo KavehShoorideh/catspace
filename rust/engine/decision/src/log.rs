@@ -43,7 +43,13 @@ pub struct RowLog { pub list: String, pub unit: String, pub class: String, pub v
 
 /// PLAN 79.65 PART F (SYSTEM_SPEC 11, a need): one need the door read in this decision, in words: its unmet rows, its answer (`by_force`, `if_left_alone`, `cannot_arrive`, `gap`, or `skipped`) with the cause, the first moves of its ways named to the search (read first), the nodes of the reading. A fact about the decision: it adds to no value.
 #[derive(Debug, Clone, Default)]
-pub struct NeedLog { pub id: String, pub side: String, pub unmet: Vec<String>, pub verdict: String, pub cause: String, pub named: Vec<String>, pub nodes: u64 }
+pub struct NeedLog { pub id: String, pub side: String, pub unmet: Vec<String>, pub verdict: String, pub cause: String, pub named: Vec<String>, pub nodes: u64,
+    /// PLAN 79.66 E: for a need or a frame the imagining made: the frame's id, its standing as the record writes it, the binding of its places (empty for a need given by the caller)
+    pub frame: String, pub standing: String, pub binding: String }
+
+/// PLAN 79.66 PART E (SYSTEM_SPEC 11, the plain imagining): what the imagining made at this decision and what the door read of it: the frames given, the needs made, the frames that hold now, the bindings that did not make a need, the matcher steps spent and whether the budget cut them, the needs asked and the needs the clock left unasked. Counts and seconds only; it adds to no value.
+#[derive(Debug, Clone, Default)]
+pub struct ImagineLog { pub frames: usize, pub made: usize, pub holds_now: usize, pub unbound: usize, pub elsewhere: usize, pub absent_false: usize, pub steps: u64, pub cut: bool, pub unread: usize, pub asked: usize, pub unasked_clock: usize, pub nodes: u64, pub seconds: f64 }
 
 /// The one record of a decision.
 #[derive(Debug, Clone, Default)]
@@ -77,6 +83,8 @@ pub struct DecisionLog {
     pub future: Option<crate::future::FutureRead>,
     /// PLAN 79.65 PART F: the needs the door read (empty: the door was off, which is the default)
     pub needs: Vec<NeedLog>,
+    /// PLAN 79.66 PART E: what the plain imagining made and the door read of it (None: no frames were given, the default)
+    pub imagined: Option<ImagineLog>,
 }
 
 /// PLAN 79.17 D (SYSTEM_SPEC 7; ledger rows 13, 24): what the held goal did in one decision. `value_now` the term's value in the position, `held_before` the lowest value held before it, `reached` the event of ledger row 24 (the value is lower than held: a subgoal reached, logged with the position's key), `first` the first move of a line
@@ -140,7 +148,8 @@ impl DecisionLog {
                 "fixed_pick": c.fixed_pick, "played": c.played, "propensity": c.propensity, "applied": c.applied})),
         });
         if let Some(f) = &self.future { v["future"] = f.to_json(); }
-        if !self.needs.is_empty() { v["needs"] = json!(self.needs.iter().map(|n| json!({"id": n.id, "side": n.side, "unmet": n.unmet, "verdict": n.verdict, "cause": n.cause, "named": n.named, "nodes": n.nodes})).collect::<Vec<_>>()); }
+        if !self.needs.is_empty() { v["needs"] = json!(self.needs.iter().map(|n| json!({"id": n.id, "side": n.side, "unmet": n.unmet, "verdict": n.verdict, "cause": n.cause, "named": n.named, "nodes": n.nodes, "frame": n.frame, "standing": n.standing, "binding": n.binding})).collect::<Vec<_>>()); }
+        if let Some(i) = &self.imagined { v["imagined"] = json!({"frames": i.frames, "made": i.made, "holds_now": i.holds_now, "unbound": i.unbound, "elsewhere": i.elsewhere, "absent_false": i.absent_false, "steps": i.steps, "cut": i.cut, "unread": i.unread, "asked": i.asked, "unasked_clock": i.unasked_clock, "nodes": i.nodes, "seconds": i.seconds}); }
         v
     }
 }
