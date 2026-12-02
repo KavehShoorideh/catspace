@@ -82,10 +82,13 @@ pub fn read_imagined<G: Game + Placed, J: Judge>(st: &Static, g: &G, s: &G::Stat
             nl.verdict = a.verdict.word().into();
             nl.cause = a.cause.clone();
             nl.nodes = a.nodes;
-            nl.named = a.order.clone();
+            // THE BUILDER'S CHOICE (not in the plan): the names are the first moves of the ways in which ONE unit makes every move (the unit that fills the open place); a way that begins with a move of another unit (a quiet move that changes nothing the rows read, found because the other side passes) names nothing
+            let mut own: Vec<String> = vec![];
+            for w in a.joint.ways().iter().filter(|w| w.one_unit) { if let Some(mv) = w.moves.first() { if !own.contains(mv) { own.push(mv.clone()); } } }
+            nl.named = own.clone();
             log.asked += 1;
             log.nodes += a.nodes;
-            for mv in &a.order { if !names.contains(mv) { names.push(mv.clone()); } }
+            for mv in &own { if !names.contains(mv) { names.push(mv.clone()); } }
             logs.push(nl);
         }
         let _ = fi;

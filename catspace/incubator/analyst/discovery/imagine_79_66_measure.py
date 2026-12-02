@@ -121,6 +121,12 @@ def report(rows: list, out_dir: Path, a) -> None:
         print(f"OBS 79.66 D {L}: frame {f.split(':')[-1]}: {dict(c)}")
     print(f"OBS 79.66 D {L}: nodes a position: the reading of the needs mean {mean(r['nodes'] for r in pos):.1f} (max {max(r['nodes'] for r in pos)}); matcher steps of the imagining mean {mean(r['steps'] for r in pos):.1f} (max {max(r['steps'] for r in pos)}); imagining cut by its budget at {sum(1 for r in pos if r['cut'])} positions")
     print(f"OBS 79.66 D {L}: needs asked a position mean {mean(r['asked'] for r in pos):.2f}; names the door gives the search a position mean {mean(r['n_names'] for r in pos):.2f}, positions where the door names a first move {sum(1 for r in pos if r['first'])} of {n}")
+    det = [r["detail"] for r in pos if "detail" in r]
+    dn = [x for d in det for x in d["needs"]]
+    if dn:
+        withway = [x for x in dn if x["ways"]]
+        fit = [x for x in withway if any(w["dropped_hold"] and w["absent_after"] for w in x["ways"])]
+        print(f"OBS 79.66 D {L}: in full at {len(det)} positions: {len(dn)} needs; the form's absent part is true at the position for {sum(1 for x in dn if x['absent_now'])}; needs with at least one way {len(withway)}; with a way whose left-out rows hold and whose absent part is true where it ends {len(fit)}")
     detailed = [r for r in pos if "detail" in r and r["detail"]["needs"] or "detail" in r and r["detail"]["holds"]]
     step = max(1, len(detailed) // 20)
     cases = detailed[::step][:20]
