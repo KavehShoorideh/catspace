@@ -113,8 +113,44 @@ def run(tag: str) -> None:
             print(f"  ... {len(d['needs']) - 6} more needs not shown")
 
 
+def log(tag: str) -> None:
+    """PART F, the smoke: what the wake's logs of a run of the measure of the whole hold of the door (artifacts/experiments/whole_79_16/<tag>/logs). Counts only, no clock."""
+    import collections
+    import glob
+    import gzip
+    fs = sorted(glob.glob(str(Path(paths.experiment("whole_79_16", tag)) / "logs" / "*" / "*.jsonl.gz")))
+    dec = img = 0
+    tot = collections.Counter()
+    verdicts: collections.Counter = collections.Counter()
+    in_names = first_names = 0
+    for f in fs:
+        for line in gzip.open(f, "rt"):
+            d = json.loads(line)
+            if d.get("kind") != "decision":
+                continue
+            dec += 1
+            lg = d["wake"]["log"]
+            im = lg.get("imagined")
+            if not im:
+                continue
+            img += 1
+            for k in ("made", "holds_now", "asked", "unasked_clock", "unread", "nodes", "steps"):
+                tot[k] += im[k]
+            tot["cut"] += int(im["cut"])
+            verdicts.update(n["verdict"] for n in lg.get("needs", []))
+            names = d["wake"]["named_mine"]
+            named = [n for x in lg.get("needs", []) for n in x["named"]]
+            if named:
+                first_names += 1
+                in_names += int(d["played"] in named)
+    print(f"OBS 79.66 F smoke {tag}: {len(fs)} game logs, {dec} decisions of the wake, {img} with the door's log; frames supposed to need: made {tot['made']} needs, {tot['holds_now']} frames holding now, asked {tot['asked']}, left unasked by the share of the clock {tot['unasked_clock']}, frames not reached {tot['unread']}, imagining cut at {tot['cut']} decisions; reading nodes {tot['nodes']}, matcher steps {tot['steps']}")
+    print(f"OBS 79.66 F smoke {tag}: answers in the logs {dict(verdicts)}; decisions where the door named a move {first_names}, of which the move played was one of them {in_names}")
+
+
 if __name__ == "__main__":
-    if len(sys.argv) >= 2 and sys.argv[1] == "frames":
+    if len(sys.argv) >= 3 and sys.argv[1] == "log":
+        log(sys.argv[2])
+    elif len(sys.argv) >= 2 and sys.argv[1] == "frames":
         write_frames()
     elif len(sys.argv) >= 2 and sys.argv[1] == "hand":
         hand()

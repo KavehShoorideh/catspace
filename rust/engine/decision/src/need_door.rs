@@ -55,6 +55,13 @@ pub fn read<G: Game + Placed, J: Judge>(st: &Static, g: &G, s: &G::State, histor
 #[derive(Debug, Clone)]
 pub struct ImagineDoor { pub frames: Arc<Vec<FrameGiven>>, pub kit: Arc<Kit>, pub names: Arc<Names>, pub steps: u64, pub share: f64, pub k: u32, pub nodes: u64, pub depth: i32 }
 
+/// THE NAMES a need gives the search (the builder's choice, see `read_imagined`): the first moves of the ways in which one unit makes every move, in the order of the ways.
+pub fn names_of(a: &cs_tactics::needask::NeedAnswer) -> Vec<String> {
+    let mut own: Vec<String> = vec![];
+    for w in a.joint.ways().iter().filter(|w| w.one_unit) { if let Some(mv) = w.moves.first() { if !own.contains(mv) { own.push(mv.clone()); } } }
+    own
+}
+
 /// The names to read first, the log of each need, and the log of the imagining (see the header). `wake_seconds` is the clock of the decision, of which the door takes at most `door.share`.
 pub fn read_imagined<G: Game + Placed, J: Judge>(st: &Static, g: &G, s: &G::State, history: &Arc<Seen>, judge: &J, door: &ImagineDoor, wake_seconds: f64) -> (Vec<String>, Vec<NeedLog>, ImagineLog) {
     let t0 = std::time::Instant::now();
@@ -89,8 +96,7 @@ pub fn read_imagined<G: Game + Placed, J: Judge>(st: &Static, g: &G, s: &G::Stat
             nl.cause = a.cause.clone();
             nl.nodes = a.nodes;
             // THE BUILDER'S CHOICE (not in the plan): the names are the first moves of the ways in which ONE unit makes every move (the unit that fills the open place); a way that begins with a move of another unit (a quiet move that changes nothing the rows read, found because the other side passes) names nothing
-            let mut own: Vec<String> = vec![];
-            for w in a.joint.ways().iter().filter(|w| w.one_unit) { if let Some(mv) = w.moves.first() { if !own.contains(mv) { own.push(mv.clone()); } } }
+            let own = names_of(&a);
             nl.named = own.clone();
             log.asked += 1;
             log.nodes += a.nodes;
