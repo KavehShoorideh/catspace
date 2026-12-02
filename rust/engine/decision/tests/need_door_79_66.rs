@@ -102,7 +102,8 @@ fn a_share_of_nought_asks_no_need_and_says_so() {
     let plain = decide(&st, &g, &s, &[], &j, &params(&g, None));
     let given = decide(&st, &g, &s, &[], &j, &params(&g, Some(door(&g, &st, 0.0, false))));
     let il = given.log.imagined.as_ref().unwrap();
-    assert!(il.made >= 1 && il.asked == 0 && il.unasked_clock == il.made, "{il:?}");
+    // the imagining is on the same clock: with no share it stops before the first frame and says so
+    assert!(il.made == 0 && il.asked == 0 && il.cut && il.unread == il.frames, "{il:?}");
     assert!(given.log.needs.iter().all(|n| n.verdict == "unasked" || n.verdict == "holds_now"));
     assert_eq!((&given.mv, given.value, given.depth), (&plain.mv, plain.value, plain.depth));
 }

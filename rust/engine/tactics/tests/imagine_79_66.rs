@@ -172,7 +172,7 @@ fn world() -> World {
 fn imagined(w: &World, fen: &str, budget: u64) -> (cs_tactics::imagine::Imagined, <R as Game>::State) {
     let s = w.g.read_state_text(fen).unwrap();
     let side = w.g.mover(&s).unwrap();
-    let i = imagine(&Imagining { game: &w.g, board: &w.st, names: &w.names, state: &s, side, frames: &w.file.frames, kit: &w.kit, budget });
+    let i = imagine(&Imagining { game: &w.g, board: &w.st, names: &w.names, state: &s, side, frames: &w.file.frames, kit: &w.kit, budget, deadline: None });
     (i, s)
 }
 
@@ -233,7 +233,7 @@ fn frames_that_do_not_bind_are_not_supposed_and_the_order_of_the_frames_is_kept(
     assert!(order.windows(2).all(|p| p[0] <= p[1]));
     // the side not to move supposes nothing
     let s = w.g.read_state_text("4k3/8/8/3p4/8/8/8/1N2K3 w - - 0 1").unwrap();
-    let none = imagine(&Imagining { game: &w.g, board: &w.st, names: &w.names, state: &s, side: 1, frames: &w.file.frames, kit: &w.kit, budget: 100_000 });
+    let none = imagine(&Imagining { game: &w.g, board: &w.st, names: &w.names, state: &s, side: 1, frames: &w.file.frames, kit: &w.kit, budget: 100_000, deadline: None });
     assert!(none.made.is_empty());
 }
 
@@ -304,7 +304,7 @@ fn hand_cases_to_file() {
                               ("pawn_blocked", "a pawn of white on the seventh rank with its way blocked by a rook of black: the frame 'a pawn steps to the edge' lacks that the place be empty and that the pawn may move there; the other side must act, so no way of ours", "4r1k1/4P3/8/8/8/8/8/4K3 w - - 0 1"),
                               ("opening", "a position of the opening: the frames bind where units stand and lack where the relation rows do not hold", "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w - - 2 3")] {
         let s = g.read_state_text(fen).unwrap();
-        let im = imagine(&Imagining { game: g, board: st, names: &w.names, state: &s, side: 0, frames: &w.file.frames, kit: &w.kit, budget: 200_000 });
+        let im = imagine(&Imagining { game: g, board: st, names: &w.names, state: &s, side: 0, frames: &w.file.frames, kit: &w.kit, budget: 200_000, deadline: None });
         let needs: Vec<Value> = im.made.iter().take(8).map(|m| json!({"id": m.need.id, "frame": m.frame, "met": m.need.met.iter().map(row_words).collect::<Vec<_>>(), "unmet": m.need.unmet.iter().map(row_words).collect::<Vec<_>>(), "open": m.need.open,
             "dropped": m.dropped.iter().map(row_words).collect::<Vec<_>>(), "absent_now": m.absent_now, "standing": m.need.served.as_ref().map(|x| x.standing.to_json()), "rises": m.need.rises.as_ref().map(|r| json!({"amount": r.amount, "plies": r.plies})),
             "ways": ways_json(g, st, &s, &m.need, 2, &j, Some((m, &w.kit))), "answer": carried_json(g, st, &s, &m.need, 2, 4, &j, &kit)})).collect();

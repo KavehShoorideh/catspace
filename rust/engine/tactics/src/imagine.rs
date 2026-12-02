@@ -9,7 +9,7 @@
 //!                                                          (`need::Rises`), and the two placeholders of its first move. `FrameFile::from_json` reads a list of them, or an object `{"bare": <a position text>, "frames": [...]}` (the `bare` position is what `form::symmetries` needs and is the caller's;
 //!                                                          the engine holds no frame and names no position).
 //!   `Kit::new(board, names, symmetries)`                    what is made once for a game and a set of frames: the geometric rows of the board for each hand symmetry and each owner. Built by the caller, held across decisions.
-//!   `imagine(&Imagining) -> Imagined`                       takes the game, the board, the position, the side to move, the frames given (in their order), the kit and a BUDGET (matcher steps, across all the frames: a cut is a gap and is said, with the frames not reached). For each frame and each hand symmetry, the frame's UNIT
+//!   `imagine(&Imagining) -> Imagined`                       takes the game, the board, the position, the side to move, the frames given (in their order), the kit, a BUDGET (matcher steps, across all the frames) and a DEADLINE (the caller's clock, or none): a cut by either is a gap and is said, with the frames not reached. For each frame and each hand symmetry, the frame's UNIT
 //!                                                          ROWS (with the tempo and the `differ` rows) are bound against the position (at most `BINDINGS` bindings a matcher call: the number the harness of 79.64 used, a fuse and not a verdict). A frame whose unit rows do not bind is not supposed. The geometric rows are then read with every unit where it stands;
 //!                                                          where they do not fit, one unit of the asker is left open in turn: the geometric rows that name it are the need's to meet (left out of the need and kept in `dropped`), the others must fit as they stand (else that unit is not the one that moves).
 //!                                                          For each binding the other rows are read: a relation row or an absent row (a negated row) that holds is MET; one that does not is UNMET. A frame with every row met is not a need: it HOLDS NOW (`Holds`, with the first move its two placeholders name, where
@@ -95,6 +95,8 @@ pub struct Imagining<'a, G: Game + Placed> {
     pub kit: &'a Kit,
     /// matcher steps in all, across the frames
     pub budget: u64,
+    /// the clock the caller keeps: past it the imagining stops where it is (a cut, said in `Imagined::cut` with the frames not reached); None: no clock, only the steps
+    pub deadline: Option<std::time::Instant>,
 }
 
 /// A need the imagining made, with what it was made from.
@@ -223,7 +225,7 @@ pub fn imagine<G: Game + Placed>(a: &Imagining<G>) -> Imagined {
     let mut seen: HashSet<String> = HashSet::new();
     let mut steps = 0u64;
     for (fi, f) in a.frames.iter().enumerate() {
-        if steps >= a.budget { out.cut = true; out.unread = a.frames[fi..].iter().map(|x| x.id.clone()).collect(); break; }
+        if steps >= a.budget || a.deadline.is_some_and(|d| std::time::Instant::now() >= d) { out.cut = true; out.unread = a.frames[fi..].iter().map(|x| x.id.clone()).collect(); break; }
         let pass1: Vec<Lit> = f.pattern.iter().filter(|l| !l.neg && (l.relation == UNIT || is_context(l))).cloned().collect();
         let statics: Vec<Lit> = f.pattern.iter().filter(|l| is_static(l)).cloned().collect();
         let unit_rows: Vec<&Lit> = f.pattern.iter().filter(|l| !l.neg && l.relation == UNIT).collect();
@@ -237,6 +239,7 @@ pub fn imagine<G: Game + Placed>(a: &Imagining<G>) -> Imagined {
             if cut || bag.out() { out.cut = true; }
             if !bs.is_empty() { any_bound = true; }
             for ub in bs {
+                if a.deadline.is_some_and(|d| std::time::Instant::now() >= d) { out.cut = true; break; }
                 let mut bag = Bag { idx, steps, budget: a.budget };
                 // the geometric rows (the frame's own steps and edges) are read with every unit where it stands
                 let (fits, _) = bag.bind_from(&statics, &ub, BINDINGS);

@@ -63,7 +63,7 @@ pub fn read_imagined<G: Game + Placed, J: Judge>(st: &Static, g: &G, s: &G::Stat
     let mut logs: Vec<NeedLog> = vec![];
     let mut names: Vec<String> = vec![];
     let Some(side) = g.mover(s) else { return (names, logs, log) };
-    let im = imagine(&Imagining { game: g, board: st, names: &door.names, state: s, side, frames: &door.frames, kit: &door.kit, budget: door.steps });
+    let im = imagine(&Imagining { game: g, board: st, names: &door.names, state: s, side, frames: &door.frames, kit: &door.kit, budget: door.steps, deadline: Some(deadline) });
     log.made = im.made.len();
     log.holds_now = im.holds.len();
     (log.unbound, log.elsewhere, log.absent_false, log.steps, log.cut, log.unread) = (im.unbound, im.elsewhere, im.absent_false, im.steps, im.cut, im.unread.len());

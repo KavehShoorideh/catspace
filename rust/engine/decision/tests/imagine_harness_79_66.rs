@@ -78,7 +78,7 @@ fn harness() {
                                  "asked": il.asked, "nodes": il.nodes, "first": names_first.first(), "n_names": names_first.len(), "needs": verdicts, "moves_played_next": moves.get(t)});
             if every > 0 && sampled % every == 0 {
                 // the needs in full: rows, ways of arrival with the binding they reached, the rows left out, the form's absent part where the way ends
-                let im = imagine(&Imagining { game: &g, board: &st, names: &names, state: s, side: me, frames: &file.frames, kit: &kit, budget: steps });
+                let im = imagine(&Imagining { game: &g, board: &st, names: &names, state: s, side: me, frames: &file.frames, kit: &kit, budget: steps, deadline: None });
                 let owner_first = me == 0;
                 let detail: Vec<Value> = im.made.iter().map(|m| {
                     let a = arrive_rows(&g, &st, s, me, &m.need.unmet, k, &j, Roll::any());
