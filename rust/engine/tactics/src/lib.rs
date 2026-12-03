@@ -26,6 +26,7 @@ pub mod reason;
 pub mod scenario;
 pub mod sheet;
 pub mod stepping;
+pub mod surround;      // plan 79.67: the leader's surroundings read from the rules, tallied over every case, and the readings of the tally (the end from the end backward)
 pub mod toward;
 
 use cs_game::{Game, Role};
