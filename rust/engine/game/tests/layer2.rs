@@ -354,3 +354,19 @@ fn layer2_rate_positions_a_second_of_the_count() {
         println!("OBS 79.23 B6 rate {}: median of 3 runs {:.0} positions a second of the count", fx.name, rates[1]);
     }
 }
+
+/// PLAN 79.72 PART B: the moves left before the game calls a draw by its count are read from the description: the limit at the start, one less after a move that does not reset the count, None for a bare binding.
+#[test]
+fn moves_before_draw_is_read_from_the_description() {
+    for fx in fixtures() {
+        let g = open(&fx);
+        let s0 = g.initial();
+        let left0 = g.moves_before_draw(&s0).expect("the description has a count and a limit");
+        assert!(left0 > 0);
+        let nexts: Vec<Option<u32>> = g.moves(&s0).iter().map(|m| g.moves_before_draw(&g.apply(&s0, m))).collect();
+        assert!(nexts.contains(&Some(left0 - 1)), "a move that does not reset the count leaves one less");
+        assert!(nexts.iter().all(|n| n.is_some_and(|n| n == left0 - 1 || n == left0)), "a move leaves one less or the count reset");
+        assert_eq!(KernelGame::new(&fx.name, 518).unwrap().moves_before_draw(&s0), None, "a bare binding does not say");
+        println!("OBS 79.72 B {}: moves before the draw at the start {left0}", fx.name);
+    }
+}

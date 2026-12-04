@@ -197,32 +197,52 @@ fn schedule<G: Game + Placed, J: Judge>(g: &G, board: &Static, s0: &G::State, si
     }
     let Some(order) = order else { return Err("no order of the steps can be made after the removals".into()) };
     // the steps in order: the removals, then the unit moves in the order found
-    let mut steps: Vec<StepInfo> = vec![];
-    let mut s = s0.clone();
-    let mut play = |g: &G, s: &mut G::State, f: Place, t: Place| -> Option<(Kind, String)> {
-        if g.mover(s) != Some(side) { *s = g.pass(s)?; }
-        let kd = g.kind_at(s, f)?;
-        let m = g.find_step(s, f, t)?;
-        let name = g.move_name(s, &m);
-        *s = g.apply(s, &m);
-        Some((kd, name))
-    };
     let mut all: Vec<(Place, Place, Option<(usize, DefectKind, Vec<Place>)>)> = prefix.clone();
     for m in &order { for (f, t) in m.steps() { all.push((f, t, None)); } }
-    for (i, (f, t, rm)) in all.iter().enumerate() {
-        // what the game reads for the step on the board it is made on
-        let before = if g.mover(&s) == Some(side) { Some(s.clone()) } else { g.pass(&s) };
-        let met: Vec<(DefectKind, Vec<Place>)> = match &before {
-            Some(b) => match g.kind_at(b, *f) { Some(kd) => defects(g, b, &Goal::new(side, unit_row(g, side, kd, *t)), &crate::subgoal::Means { kind: kd, from: *f, stop: *t, how: How::Step }, judge).iter().map(|d| (d.kind, d.at.clone())).collect(), None => vec![] },
-            None => vec![],
-        };
-        // a step whose stop the exchange loses is a defect of the assignment: no removal of it is planned here, the assignment is refused (said)
-        if let Some((_, at)) = met.iter().find(|(d, _)| *d == DefectKind::StopLost) {
-            return Err(format!("step {} ({} -> {}) has the defect stop_lost (the other side's bearers on {:?} win the exchange at the stop); its removal is not planned in the joint plan (NOT BUILT)", i + 1, g.place_names()[*f as usize], g.place_names()[*t as usize], at.iter().map(|p| g.place_names()[*p as usize].clone()).collect::<Vec<_>>()));
+    let mut steps: Vec<StepInfo> = vec![];
+    let mut s = s0.clone();
+    // PLAN 79.72 C: a step whose stop the exchange loses is HANDED ON to the tree's removal (the other side's bearer gone, or a second bearer of ours): the removal's steps are put before the step and the steps are read again.
+    for _attempt in 0..4 {
+        steps.clear();
+        s = s0.clone();
+        let mut spliced = false;
+        let mut i = 0;
+        while i < all.len() {
+            let (f, t, rm) = all[i].clone();
+            let before = if g.mover(&s) == Some(side) { Some(s.clone()) } else { g.pass(&s) };
+            let ds: Vec<crate::subgoal::Defect> = match &before {
+                Some(b) => match g.kind_at(b, f) { Some(kd) => defects(g, b, &Goal::new(side, unit_row(g, side, kd, t)), &crate::subgoal::Means { kind: kd, from: f, stop: t, how: How::Step }, judge), None => vec![] },
+                None => vec![],
+            };
+            let met: Vec<(DefectKind, Vec<Place>)> = ds.iter().map(|d| (d.kind, d.at.clone())).collect();
+            if let (Some(d), None, Some(b)) = (ds.iter().find(|d| d.kind == DefectKind::StopLost), &rm, &before) {
+                let used = all.len() as u32;
+                let mut best: Option<Vec<(Place, Place)>> = None;
+                for a in &d.alts {
+                    let tr = expand(g, b, a, &FewestOwnMoves, judge, Limits { k: k.saturating_sub(used).max(1), nodes: 2000 });
+                    if let Verdict::OneMove { .. } | Verdict::Needs { .. } = tr.verdict {
+                        let plan = tr.plan();
+                        if plan.is_empty() || plan.iter().any(|p| p.0 == f || ms.iter().any(|m| m.stop == p.1 && !m.stays())) { continue; }
+                        if best.as_ref().is_none_or(|x| plan.len() < x.len()) { best = Some(plan); }
+                    }
+                }
+                if let Some(plan) = best {
+                    for (j, p) in plan.iter().enumerate() { all.insert(i + j, (p.0, p.1, Some((0, d.kind, d.at.clone())))); }
+                    spliced = true;
+                    break;
+                }
+                return Err(format!("step {} ({} -> {}) has the defect stop_lost (the other side's bearers on {:?} win the exchange at the stop) and the tree finds no removal (a bearer gone or a second bearer of ours) within the own moves", i + 1, g.place_names()[f as usize], g.place_names()[t as usize], d.at.iter().map(|p| g.place_names()[*p as usize].clone()).collect::<Vec<_>>()));
+            }
+            if g.mover(&s) != Some(side) { match g.pass(&s) { Some(x) => s = x, None => return Err(format!("step {i} cannot be made")) } }
+            let Some(kd) = g.kind_at(&s, f) else { return Err(format!("step {i} cannot be made")) };
+            let Some(m) = g.find_step(&s, f, t) else { return Err(format!("step {i} cannot be made")) };
+            let name = g.move_name(&s, &m);
+            s = g.apply(&s, &m);
+            let serves: Vec<usize> = if rm.is_some() { vec![] } else { chosen.iter().enumerate().filter(|(j, &c)| { let m = cands[*j][c]; !m.stays() && m.stop == t && m.via.unwrap_or(m.from) == f }).map(|(j, _)| j).collect() };
+            steps.push(StepInfo { kind: kd, from: f, to: t, name, serves, met, removes: rm.map(|(_, d, at)| (usize::MAX, d, at)) });
+            i += 1;
         }
-        let Some((kd, name)) = play(g, &mut s, *f, *t) else { return Err(format!("step {i} cannot be made")) };
-        let serves: Vec<usize> = if rm.is_some() { vec![] } else { chosen.iter().enumerate().filter(|(j, &c)| { let m = cands[*j][c]; !m.stays() && m.stop == *t && m.via.unwrap_or(m.from) == *f }).map(|(j, _)| j).collect() };
-        steps.push(StepInfo { kind: kd, from: *f, to: *t, name, serves, met, removes: rm.clone().map(|(_, d, at)| (usize::MAX, d, at)) });
+        if !spliced { break; }
     }
     // a removal makes room for the first step that is not a removal
     let first_real = steps.iter().position(|s| s.removes.is_none()).unwrap_or(0);
@@ -233,7 +253,7 @@ fn schedule<G: Game + Placed, J: Judge>(g: &G, board: &Static, s0: &G::State, si
         let bad: Vec<String> = lits_of(end).iter().filter(|l| !row_true(l, &idx)).map(crate::need::row_words).collect();
         return Err(format!("with these steps made the end does not hold: {}", bad.join(", ")));
     }
-    let cost = all.len() as u32;
+    let cost = steps.len() as u32;
     if cost > k { return Err(format!("{cost} own moves with the removals, over the {k} allowed")); }
     let _ = cur;
     let serves: Vec<Option<usize>> = (0..lacks.len()).map(|j| { let m = cands[j][chosen[j]]; ms.iter().position(|x| *x == m).filter(|_| !m.stays()) }).collect();
