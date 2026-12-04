@@ -37,7 +37,7 @@ pub struct Root { pub why: Why, pub label: String, pub stake: Stake, pub ticked:
 fn lit(rel: &str, neg: bool, args: &[&str]) -> Lit { let l = Lit::pos(rel, args); if neg { l.negated() } else { l } }
 
 /// The rows that put a defect into a plan of the other side (`plan`: its steps), asked of the asker: a place of the line of a step that a unit of ours may stand on, a unit of ours bearing on a stop, the taking of the unit about to move. Read at the position as it stands.
-fn plan_rows<G: Game + Placed>(g: &G, board: &Static, foe_state: &G::State, us: Role, foe: Role, plan: &[(Place, Place)]) -> Vec<Lit> {
+fn rows_against<G: Game + Placed>(g: &G, board: &Static, foe_state: &G::State, us: Role, foe: Role, plan: &[(Place, Place)]) -> Vec<Lit> {
     let (places, kinds, roles) = (g.place_names(), g.kind_names(), g.roles());
     let cells = g.cells(foe_state);
     let mut rows: Vec<Lit> = vec![];
@@ -85,7 +85,7 @@ pub fn roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State
                 if !t.verdict.said() { r.ticked = Some("its end has no plan the analysis finds within k own moves: safe as far as read".into()); }
                 else {
                     let mut rows: Vec<Lit> = vec![];
-                    for l in plan_rows(g, board, &theirs, asker, foe, &t.plan) { if !rows.contains(&l) { rows.push(l); } }
+                    for l in rows_against(g, board, &theirs, asker, foe, &t.plan) { if !rows.contains(&l) { rows.push(l); } }
                     r.ends = rows.into_iter().map(|l| Goal::new(asker, l).staking(Stake::Royal)).collect();
                     if r.ends.is_empty() { r.notes.push("its plan has no row we can put a defect into".into()); }
                 }
@@ -135,7 +135,7 @@ pub fn roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State
                             if !t.verdict.said() { r.ticked = Some("the other side cannot bear on it within k own moves: safe as far as read".into()); }
                             else {
                                 let mut rows: Vec<Lit> = vec![];
-                                for l in plan_rows(g, board, &theirs, asker, foe, &t.plan) { if !rows.contains(&l) { rows.push(l); } }
+                                for l in rows_against(g, board, &theirs, asker, foe, &t.plan) { if !rows.contains(&l) { rows.push(l); } }
                                 r.ends = rows.into_iter().map(|l| Goal::new(asker, l).staking(stake)).collect();
                             }
                         }

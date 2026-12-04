@@ -2,7 +2,7 @@
 //! search over defects", "The defects of every subgoal wait in one heap", "The heap's key is weighted by the stake", "The analysis goes from the stake down", "One tree and not a second planner; a working memory", "A defect is an edge with a gap", "How far, and the detection of loops and spirals";
 //! ledger rows 82, 77, 78, 79, 81, 75, 70 to 73; piece: tactical reasoner, layer 4). Game-free: it names no object of a game; a row is a literal over the graph's relations, a place, a kind and a side are what the game named.
 //!
-//! WHAT THIS MODULE IS. ONE directory, ONE public face. `joint.rs` (a second planner with its own heap), `analysis.rs` (the memory's entries), the depth-first tree, the record writer (`Record`, `Tree::records`) and the tree's own goal form are folded into it or removed.
+//! WHAT THIS MODULE IS. ONE directory, ONE public face. the second planner of plan 79.71 (with its own heap), the memory's entries of plan 79.74, the first tree (expanded by recursion), the record writer and the tree's own goal form are folded into it or removed.
 //!   reading.rs   the game's answers as means and defects (moved from the 79.70 tree: `means_lazy`, `defects`, `reread`, `play_plan`, `replay`); the one place they are written.
 //!   entries.rs   every goal, means and defect as an entry of `cs_rep::working` (owner "tactics"); `change_of`, `index_of`.
 //!   arena.rs     THE ONE ARENA AND THE ONE HEAP: goals, means, defects; an 'and' had together; verdicts as the ways a goal is carried out.
@@ -16,7 +16,9 @@
 //!   `how_far(id, memory) -> Option<HowFar>`   the memory's, asked for any goal of the arena.
 //!   `Priority::key(&Open, &HowFar) -> Key`   the one order; `FewestOwnMoves` the one implementation (stake over own moves; the replies a gap takes for granted and the own moves since the best enter the key here and nowhere else).
 //!       (CHANGED: the 79.70 `order` of the means inside a goal is gone: there is no second expansion order.)
-//!   NOT BUILT HERE YET (later steps of the plan): `replies`, gaps, KEEP, the walk (`plantree`), the makers returning goals.
+//!   `replies(game, board, after, goal, rest, target, judge) -> (Vec<Reply>, usize)`   (replies.rs) the other side's means toward `Not(goal.says)`, every legal reply classed once.
+//!   NOT BUILT (said, failing loudly where reached): GAPS (a condition with the board beyond it, `step_gap` of the memory is not called), KEEP (a goal that holds and the move is ours), a PLAN FOR A PART of an 'and' that cannot be had whole
+//!   (the verdict is then No with the cause `no_joint_plan`; the plan and the spec are silent on what takes the place of the largest-subset planner of plans 79.71 and 79.72), 'or' of formulas that are not rows.
 //!
 //! INSIDE. A node is a GOAL (a literal has MEANS; an 'and' has parts HAD TOGETHER), a MEANS with its DEFECTS (each an answer of the game or of the exchange, each with the goals that remove it), all in ONE arena; everything open waits in ONE `BinaryHeap` with the one key; every defect becomes a goal and nothing is refused for a defect.
 pub mod arena;

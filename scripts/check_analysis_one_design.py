@@ -1,0 +1,71 @@
+"""PLAN 79.75 STEP 6 (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"; ledger row 82): the second copies gone, shown by a script that prints.
+Run from the repo root: python scripts/check_analysis_one_design.py   (prints every check; exit 1 if one fails). Reads source text only.
+"""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TAC = ROOT / "rust/engine/tactics/src"
+# the analysis: the one module, the walk, the makers, their helpers
+FILES = sorted((TAC / "subgoal").glob("*.rs")) + [TAC / n for n in ("plantree.rs", "drive.rs", "roots.rs", "endpicture.rs", "region.rs", "progress.rs")]
+failed = []
+
+
+def code_lines(p):
+    """The lines of a file that are not comments."""
+    return [(i + 1, l) for i, l in enumerate(p.read_text().splitlines()) if not l.lstrip().startswith("//")]
+
+
+def check(name, ok, detail):
+    print(f"{'OK  ' if ok else 'FAIL'} {name}: {detail}")
+    if not ok:
+        failed.append(name)
+
+
+# one heap
+heaps = [(p.name, n) for p in FILES for n, l in code_lines(p) if "BinaryHeap::new(" in l]
+check("one BinaryHeap in the whole analysis", len(heaps) == 1, f"{len(heaps)} constructed: {heaps}")
+
+# one goal form
+goal_types = [(p.name, n, l.strip()[:80]) for p in FILES for n, l in code_lines(p) if re.search(r"\b(struct|enum)\s+\w*Goal\w*\b", l) and not re.search(r"\b(struct|enum)\s+(Driving|Ahead)\b", l)]
+check("one goal form beside nothing", len(goal_types) == 1 and "struct Goal" in goal_types[0][2], f"{goal_types}")
+fields = [l for p in [TAC / "subgoal/mod.rs"] for n, l in code_lines(p) if re.search(r"pub struct Goal \{", l)]
+check("Goal has side, says, stake and no other field", bool(fields) and fields[0].count(":") == 3, fields[0].strip() if fields else "none")
+
+# no second copies by name (words in code and comments alike: a name left in a comment is a trace)
+for word in ["joint", "plan_drive", "Record", "records", "Line", "depth_first", "DepthFirst", "depth-first"]:
+    hits = [(p.name, n) for p in FILES for n, l in enumerate(p.read_text().splitlines(), 1) if re.search(r"\b" + re.escape(word) + r"\b", l)]
+    check(f"no `{word}` in the analysis", not hits, f"{len(hits)} hits {hits[:4]}")
+for gone in ["joint.rs", "analysis.rs", "subgoal.rs"]:
+    check(f"{gone} is removed", not (TAC / gone).exists(), "absent" if not (TAC / gone).exists() else "PRESENT")
+
+# the makers return goals; drive uses region
+drive = (TAC / "drive.rs").read_text()
+check("drive calls region", "use crate::region::{region" in drive and "region(g, &sf, here, 1, judge)" in drive, "use and call found" if "region(g, &sf, here, 1, judge)" in drive else "no call")
+mk = {p: [l for n, l in code_lines(TAC / p) if re.search(r"BinaryHeap|fn plan_|fn expand|fn analyse_goal", l)] for p in ("endpicture.rs", "drive.rs", "roots.rs")}
+check("the makers plan nothing (no heap, no planner function)", all(not v for v in mk.values()), str(mk))
+pt = [l.strip()[:90] for n, l in code_lines(TAC / "plantree.rs") if re.search(r"BinaryHeap|fn means_lazy|fn defects", l)]
+check("plantree only walks", not pt, str(pt))
+
+# no caller of the superseded files from the module
+sup = ["ladder", "endgoal", "cutread", "endchain", "carried", "imagine"]
+calls = [(p.name, n, l.strip()[:80]) for p in FILES for n, l in code_lines(p) if re.search(r"crate::(" + "|".join(sup) + r")\b|cs_tactics::(" + "|".join(sup) + r")\b", l)]
+check("no caller of ladder, endgoal, cutread, endchain, carried, imagine", not calls, str(calls))
+
+# one reading of a row: the entry point of layer 1's rows is `index_of`, defined once
+idx = [(p.name, n) for p in FILES for n, l in code_lines(p) if re.search(r"\bfn index_of\b", l)]
+check("index_of is defined once", len(idx) == 1, str(idx))
+bf = {p.name: sum(1 for n, l in code_lines(p) if "bearing_from(" in l) for p in FILES}
+print("INFO uses of Placed::bearing_from by file (asked only for what WOULD be from another place, and by the exchange):", {k: v for k, v in bf.items() if v})
+shapes = [(p.name, n) for p in FILES for n, l in code_lines(p) if re.search(r"\bfn (row_holds|holds_now|would_hold|row_true)\b", l)]
+print("INFO functions that read whether a row holds:", shapes)
+
+# a goal reads no row of its own, depends on its children: the goal entry's pattern in entries.rs
+ent = (TAC / "subgoal/entries.rs").read_text()
+check("a goal entry is settled with dependencies on its means and parts", "deps.extend(s.parts" in ent and "mem.replace(eg" in ent, "settle writes them")
+
+cache = [(p.name, n, l.strip()[:90]) for p in FILES for n, l in code_lines(p) if re.search(r"cache\s*:\s*RefCell<HashMap", l)]
+print("INFO a private cache of a goal's answer STILL STANDS (the candidates of a goal, memoised until the arena changes, one analysis long, not across positions; the memory carries the entries across positions):", cache)
+print("RESULT:", "ALL CHECKS PASS" if not failed else f"FAILED: {failed}")
+sys.exit(1 if failed else 0)

@@ -38,22 +38,41 @@ fn main() {
     let max: usize = flag("--max").and_then(|i| args.get(i + 1)).and_then(|x| x.parse().ok()).unwrap_or(6);
     match args.first().map(|s| s.as_str()) {
         Some("show") => {
-            let s = KernelGame::from_fen(game, &args[1]).unwrap().initial();
+            let s0 = KernelGame::from_fen(game, &args[1]).unwrap().initial();
             let k: u32 = args[2].parse().unwrap();
             let mut keep: Vec<Lit> = vec![];
             let mut rows: Vec<String> = vec![];
             let mut i = 3;
             while i < args.len() {
-                match args[i].as_str() { "--keep" => { keep.push(row_of(&args[i + 1])); i += 2 } "--max" => i += 2, x => { rows.push(x.to_string()); i += 1 } }
+                match args[i].as_str() { "--keep" => { keep.push(row_of(&args[i + 1])); i += 2 } "--max" | "--again" => i += 2, x => { rows.push(x.to_string()); i += 1 } }
             }
-            let row = row_of(&rows[0]);
-            let side = roles.iter().position(|r| Some(r.as_str()) == row.args.first().and_then(|a| if let Arg::Const(c) = a { Some(c.as_str()) } else { None })).unwrap_or(g.turn(&s));
-            let goal = Goal::new(side, row).keeping(keep);
-            let a = analyse(&g, &st, &s, side, &[goal.clone()], &FewestOwnMoves, &j, Limits { k, nodes: 4000 }, &mut WorkingMemory::new());
-            print!("{}", render(&a.shown[0], &places, &kinds, &roles, max));
-            println!("OBS 79.75 show: stats {:?}; read {:?}; left in the heap {}", a.stats, a.read, a.left_in_heap);
-            let r = cs_tactics::subgoal::replay_plan(&g, &st, &s, &goal, &a.shown[0].plan, &j);
-            println!("OBS 79.75 show: the plan replayed on the counterfactual boards: names {:?}, playable {}, goal holds {:?}, differences {}", r.names, r.playable, r.goal_holds, r.differences());
+            let goals: Vec<Goal> = rows.iter().map(|r| { let row = row_of(r); let side = roles.iter().position(|x| Some(x.as_str()) == row.args.first().and_then(|a| if let Arg::Const(c) = a { Some(c.as_str()) } else { None })).unwrap_or(g.turn(&s0)); Goal::new(side, row).keeping(keep.clone()) }).collect();
+            let side = goals[0].side;
+            let lim = Limits { k, nodes: 4000 };
+            let mut mem = WorkingMemory::new();
+            let a = analyse(&g, &st, &s0, side, &goals, &FewestOwnMoves, &j, lim, &mut mem);
+            for t in &a.shown { print!("{}", render(t, &places, &kinds, &roles, max)); }
+            println!("OBS 79.75 show: {} goals in one arena; stats {:?}; read {:?}; left in the heap {}; entries {}", goals.len(), a.stats, a.read, a.left_in_heap, mem.len());
+            let r = cs_tactics::subgoal::replay_plan(&g, &st, &s0, &goals[0], &a.shown[0].plan, &j);
+            println!("OBS 79.75 show: the plan of the first goal replayed on the counterfactual boards: names {:?}, playable {}, goal holds {:?}, differences {}", r.names, r.playable, r.goal_holds, r.differences());
+            // the moves are made (each a step of the memory beside the game's) and the position is read again: through the carried memory, beside a fresh analysis
+            if let Some(i) = flag("--again") {
+                let mut s = s0.clone();
+                for name in args[i + 1].split(',') {
+                    let sm = if g.find_move(&s, name).is_some() { s.clone() } else { g.pass(&s).unwrap() };
+                    let m = g.find_move(&sm, name).expect("a legal move by that name");
+                    let s2 = g.apply(&sm, &m);
+                    let st_ = mem.step(change_of(&g, &st, &sm, &s2));
+                    println!("AFTER {name}: {} entries marked by the change, of {} held ({} marked in all)", st_.touched.marked.len(), mem.len(), mem.marked_ids().len());
+                    s = s2;
+                }
+                let again = analyse(&g, &st, &s, side, &goals, &FewestOwnMoves, &j, lim, &mut mem);
+                let fresh = analyse(&g, &st, &s, side, &goals, &FewestOwnMoves, &j, lim, &mut WorkingMemory::new());
+                for (c, f) in again.shown.iter().zip(fresh.shown.iter()) { println!("OBS 79.75 again: {}: carried {} {:?}, fresh {} {:?}, same {}", c.words, c.verdict.word(), c.verdict.cost(), f.verdict.word(), f.verdict.cost(), c.verdict == f.verdict && c.plan == f.plan); }
+                println!("OBS 79.75 again: entries read again with the memory {:?}", again.read);
+                println!("OBS 79.75 again: entries read by a fresh analysis   {:?}", fresh.read);
+                for t in &again.shown { print!("{}", render(t, &places, &kinds, &roles, max)); }
+            }
         }
         Some("analyse") => {
             let s = KernelGame::from_fen(game, &args[1]).unwrap().initial();

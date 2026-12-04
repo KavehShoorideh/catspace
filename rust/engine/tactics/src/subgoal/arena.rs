@@ -496,7 +496,4 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         settle(self.mem, self.g, self.board, &rows);
     }
 
-    pub fn start(g: &G, state: &G::State, side: Role) -> Option<G::State> { start_of(g, state, side) }
-    pub fn words_of(&self, i: usize) -> String { self.gn[i].goal.says_words() }
-    pub fn part_words(p: &Part) -> String { words(&p.row) }
 }

@@ -11,7 +11,7 @@
 //!   `falsifiers(&Formula) -> Vec<Lit>`              the rows whose failing makes the formula fail (every row of an `And`, recursively; an `Or` only where one branch is left; a `Not` none): the rows the other side's reading asks its means of making false.
 //!   `Projection { key, rows }`, `project(game, board, state, &Formula) -> Projection`   the state projected on what the formula reads: for each row of the formula its truth and the units its binding names (who bears), the units standing on the places the rows name, and whose move it is, as one key. A projection met again on a line is a SPIRAL (asked of the working memory).
 //!   (PLAN 79.74 J: the line of projections that was here is gone; a loop and a spiral are asked of the working memory, `cs_rep::working::WorkingMemory::visit`.)
-//!   Called by: tactics/src/plantree.rs, tactics/src/joint.rs, the print driver. Nothing in the wake calls it.
+//!   Called by: tactics/src/plantree.rs, the print drivers. Nothing in the wake calls it.
 pub use cs_base::logic::{falsifiers, lits_of, progress, subst};
 pub use crate::subgoal::index_of;
 use cs_base::logic::{answers, holds, Binding, FactIndex, Formula};
