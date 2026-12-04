@@ -31,6 +31,7 @@ pub mod reason;
 pub mod scenario;
 pub mod sheet;
 pub mod stepping;
+pub mod subgoal;       // plan 79.70: the reading under a need as a means-ends search over defects (a goal, its means, what stands against each, the row that removes it as the next goal; a verdict kept)
 pub mod surround;      // plan 79.67: the leader's surroundings read from the rules, tallied over every case, and the readings of the tally (the end from the end backward)
 pub mod toward;
 
