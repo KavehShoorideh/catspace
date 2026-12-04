@@ -1,0 +1,82 @@
+//! PLAN 79.68, THE GAME'S OWN DRIVER AND PRINT OF THE IMAGINATION LAYER (SYSTEM_SPEC 11 block "An imagination layer: the leader imagined in its most likely end"; ledger rows 68, 67, 66, 65; piece: tactical reasoner). This file names the game: the layer it drives (cs_tactics::endpicture) does not.
+//! What is GIVEN is read from rules/given/<game>/royal.json (the leader's kind) and said as given in the print; the worths the price reads are rules/given/<game>/worth.json.
+//!   cargo run --release -p cs_tactics --example endpicture_print -- show "<position text>" [k]     the imagined ends for the side to move against the other side's leader, with their lacks, price and first moves
+//!   cargo run --release -p cs_tactics --example endpicture_print -- chain <number of starts> [seed]      the smallest set (part F) as a chain of imagined goals; see `chain.rs` of this file
+//! Also read as a module by tests/endpicture_79_68.rs and tests/endpicture_harness_79_68.rs: `world`, `judge`, `leader_kind` are the one copy.
+#![allow(dead_code)]
+use cs_game::kernel::KernelGame;
+use cs_game::placed::Placed;
+use cs_game::Game;
+use cs_rep::names::Names;
+use cs_rep::serde_json::Value;
+use cs_tactics::endpicture::{imagine_end, EndAsk, Limits, Target, Ask};
+use cs_tactics::ledger::Worth;
+use cs_tactics::sheet::base_graph::Static;
+use std::collections::HashMap;
+
+pub const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../rules");
+
+/// Positions that show every kind of long-moving unit bearing along its lines on an open board: the board's profile of what continues along a line is learned from them (and from the positions a caller adds).
+pub const PROFILE_TEXTS: [&str; 3] = [
+    "8/8/8/3q4/1r6/2B5/5R2/K6k w - - 0 1",
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+];
+
+pub fn world(game: &str) -> (KernelGame, Static) {
+    let g = KernelGame::new(game, 518).unwrap();
+    let text = std::fs::read_to_string(format!("{ROOT}/{game}.gdl")).unwrap();
+    let steps = g.steps(&text, &["diagonal_of".to_string(), "step".to_string()], &[("square".to_string(), vec!["file".to_string(), "rank".to_string()])]).unwrap();
+    let mut st = Static::new(&steps, &Names::new(g.place_names(), g.kind_names(), g.roles())).unwrap();
+    for t in PROFILE_TEXTS {
+        let s = KernelGame::from_fen(game, t).unwrap().initial();
+        let p = st.position(&g, &s);
+        st.learn(&p);
+    }
+    (g, st)
+}
+
+fn given(game: &str, f: &str) -> Value { cs_rep::serde_json::from_str(&std::fs::read_to_string(format!("{ROOT}/given/{game}/{f}")).unwrap()).unwrap() }
+
+/// The leader's kind, GIVEN (rules/given/<game>/royal.json).
+pub fn leader_kind(g: &KernelGame, game: &str) -> u8 {
+    let royal = given(game, "royal.json")["royal"].as_str().unwrap().to_string();
+    g.kind_names().iter().position(|k| *k == royal).unwrap() as u8
+}
+
+/// The judge arrival's price reads: the GIVEN worths (rules/given/<game>/worth.json), the leader's worth large.
+pub fn judge(game: &str) -> Worth {
+    let mut table: HashMap<String, i64> = given(game, "worth.json")["heads"]["odds_effect"]["kind_values"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), v.as_i64().unwrap())).collect();
+    table.insert(given(game, "royal.json")["royal"].as_str().unwrap().to_string(), 1000);
+    Worth { name: "given".into(), table, ours_first: false }
+}
+
+fn names(st: &Static, m: u32) -> String {
+    let v: Vec<&str> = (0..st.directions.len()).filter(|d| m >> d & 1 == 1).map(|d| st.directions[d].as_str()).collect();
+    if v.is_empty() { "-".into() } else { v.join(",") }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let game = "chess";
+    match args.first().map(|s| s.as_str()) {
+        Some("show") => {
+            let (g, st) = world(game);
+            let leader = leader_kind(&g, game);
+            let j = judge(game);
+            let k: u32 = args.get(2).and_then(|x| x.parse().ok()).unwrap_or(2);
+            let s = KernelGame::from_fen(game, &args[1]).unwrap().initial();
+            let asker = g.turn(&s);
+            let target = Target { side: 1 - asker, kind: leader, ask: Ask::Ended };
+            let list = imagine_end(&EndAsk { game: &g, board: &st, state: &s, asker, target, limits: Limits { k, nodes: 2_000_000 }, judge: &j, prior: None, xray: true });
+            println!("OBS given: leader kind {} (rules/given/{game}/royal.json, origin GIVEN)", g.kind_names()[leader as usize]);
+            println!("position {} asker {} k {k}", args[1], g.roles()[asker]);
+            println!("ends made {}, listed {}, left {:?}, nodes {}", list.made, list.ends.len(), list.left.iter().map(|l| (l.at_name.as_str(), format!("{:?}", l.why))).collect::<Vec<_>>(), list.nodes);
+            for e in &list.ends {
+                println!("  at {} (step {:?}) price {} absent[{}] own[{}] borne_by[{}] free[{}] borne {} prior {} first {:?}", e.at_name, e.step.as_ref().map(|s| (&s.from, &s.to)), e.price, names(&st, e.rows.absent), names(&st, e.rows.own), names(&st, e.rows.borne_by), names(&st, e.rows.free), e.rows.borne, e.prior, e.first_moves());
+                println!("    lacks: {:?}; kept closed: {:?}; safe first moves {:?}", e.lacks(), e.kept(), e.first_moves_safe());
+            }
+        }
+        _ => eprintln!("usage: endpicture_print show \"<position text>\" [k]"),
+    }
+}
