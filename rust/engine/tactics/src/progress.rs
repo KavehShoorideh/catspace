@@ -37,6 +37,16 @@ pub fn formula_true(f: &Formula, idx: &FactIndex) -> bool { holds(f, &Binding::n
 /// The rows the other side must make false to reach ITS goal, the mirror of the end (`Not` of the end's formula): read from the form of the negated formula, so that the other side's goal is the end's formula and nothing written beside it.
 pub fn made_false_by(mirror_goal: &Formula) -> Vec<Lit> { match mirror_goal { Formula::Not(f) => falsifiers(f), _ => vec![] } }
 
+/// A key of where every unit stands and whose move it is: the position's facts, for a loop (PLAN 79.76: the one place it is made; `project` and the drop ask it here).
+pub fn whole_key<G: Game + Placed>(game: &G, state: &G::State) -> u64 {
+    let mut all: Vec<(usize, u8, u32)> = game.cells(state).into_iter().map(|c| (c.0, c.1, c.2 as u32)).collect();
+    all.sort();
+    let mut hw = FxHasher::default();
+    all.hash(&mut hw);
+    game.mover(state).hash(&mut hw);
+    hw.finish()
+}
+
 /// The state projected on what a formula reads (see the header).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Projection { pub key: u64, pub rows: Vec<bool>, /** a key of where every unit stands and whose move it is: the position's facts, for a loop */ pub whole: u64 }
@@ -69,9 +79,6 @@ pub fn project<G: Game + Placed>(game: &G, board: &Static, state: &G::State, f: 
     let mut all: Vec<(usize, u8, u32)> = game.cells(state).into_iter().map(|c| (c.0, c.1, c.2 as u32)).collect();
     all.sort();
     all.hash(&mut h);
-    let mut hw = FxHasher::default();
-    all.hash(&mut hw);
-    game.mover(state).hash(&mut hw);
     game.mover(state).hash(&mut h);
-    Projection { key: h.finish(), rows, whole: hw.finish() }
+    Projection { key: h.finish(), rows, whole: whole_key(game, state) }
 }

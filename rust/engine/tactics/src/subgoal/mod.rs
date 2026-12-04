@@ -7,6 +7,8 @@
 //!   entries.rs   every goal, means and defect as an entry of `cs_rep::working` (owner "tactics"); `change_of`, `index_of`.
 //!   arena.rs     THE ONE ARENA AND THE ONE HEAP: goals, means, defects; an 'and' had together; verdicts as the ways a goal is carried out.
 //!   show.rs      the read-out of the arena for a print or a test (`Shown`: a view, never a second structure that plans).
+//!   drop.rs      PLAN 79.76: THE DROP, October's technique rule on this tree: a goal that cannot be had whole within the limit asks for a stretch of our moves (the steps of the tree's means and the moves that keep) that, against every legal reply, ends with a measure below a TARGET carried in the memory; the measure is composed from `Numbers` (the goal's own parts unmet and in all, the own moves needed, what the maker names);
+//!                a `Technique` (a measure and a depth, read from a file under artifacts) is mined in sleep by the same graph (`Probe`). `analyse_with(.., Some(&DropWith))` asks it; the verdict is `Drop { first, own_moves }` (the plan is that step) or `Silent { why }` (not a no). Its interface is in drop.rs's head.
 //!
 //! THE INTERFACE (as the plan wrote it, with the changes marked CHANGED and the reason in the BUILT note).
 //!   `Goal { side: Role, says: Formula, stake: Stake }`   the ONE form of a goal. A lack is a formula of one literal; an end is an 'and'; a row that must go on holding is a conjunct that holds; "another unit than this one" is said with layer 0's `differ`; the other side's goal is `Not` of ours. Nothing else.
@@ -17,17 +19,20 @@
 //!   `Priority::key(&Open, &HowFar) -> Key`   the one order; `FewestOwnMoves` the one implementation (stake over own moves; the replies a gap takes for granted and the own moves since the best enter the key here and nowhere else).
 //!       (CHANGED: the 79.70 `order` of the means inside a goal is gone: there is no second expansion order.)
 //!   `replies(game, board, after, goal, rest, target, judge) -> (Vec<Reply>, usize)`   (replies.rs) the other side's means toward `Not(goal.says)`, every legal reply classed once.
-//!   NOT BUILT (said, failing loudly where reached): GAPS (a condition with the board beyond it, `step_gap` of the memory is not called), KEEP (a goal that holds and the move is ours), a PLAN FOR A PART of an 'and' that cannot be had whole
-//!   (the verdict is then No with the cause `no_joint_plan`; the plan and the spec are silent on what takes the place of the largest-subset planner of plans 79.71 and 79.72), 'or' of formulas that are not rows.
+//!   `analyse_with(game, board, state, side, roots, priority, judge, limits, memory, drops: Option<&DropWith>) -> Analysis`   (PLAN 79.76) `analyse` and, for a root that cannot be had whole within the limit (`no_joint_plan`, or cut by the limit), the DROP (drop.rs); `Analysis` gains `steps` (the first steps of the tree's means) and `drops`.
+//!   NOT BUILT (said, failing loudly where reached): GAPS (a condition with the board beyond it, `step_gap` of the memory is not called), KEEP as a goal that holds and the move is ours (the drop asks the memory for the moves that keep; the arena does not), 'or' of formulas that are not rows, the drop's own moves in the heap's key through `Priority::key`, a drop under a goal that is not a root.
+//!   (PLAN 79.76: what takes the place of the greedy part of an 'and' that cannot be had whole is the DROP, the memory's `parts_count`, `would_mark` and `target_of` under it.)
 //!
 //! INSIDE. A node is a GOAL (a literal has MEANS; an 'and' has parts HAD TOGETHER), a MEANS with its DEFECTS (each an answer of the game or of the exchange, each with the goals that remove it), all in ONE arena; everything open waits in ONE `BinaryHeap` with the one key; every defect becomes a goal and nothing is refused for a defect.
 pub mod arena;
+pub mod drop;
 pub mod entries;
 pub mod reading;
 pub mod replies;
 pub mod show;
 
 pub use arena::Cand;
+pub use drop::{drop_search, Answer, Drop, DropStats, DropWith, Found, Measure, NodeReader, Numbers, Probe, Read, Technique, Value};
 pub use entries::{change_of, goal_entry, goal_id, index_of, ReadStats};
 pub use reading::{defects, means_lazy, parse, play_plan, replay, reread, start_of, DefectKind, Defect, How, Means, Part, Replay};
 pub use show::{render, Shown, ShownDefect, ShownMeans, Status};
@@ -165,10 +170,14 @@ pub enum Verdict {
     Needs { own_moves: u32 },
     No(Cause),
     Cut(CutWhy),
+    /// PLAN 79.76: the goal cannot be had whole within the limit and a DROP was found: the plan is its first step
+    Drop { first: (Place, Place), own_moves: u32 },
+    /// PLAN 79.76: no drop was found (the cause said); not a no
+    Silent { why: String },
 }
 
 impl Verdict {
-    pub fn word(&self) -> &'static str { match self { Verdict::Holds => "holds", Verdict::OneMove { .. } => "one_move", Verdict::Needs { .. } => "needs", Verdict::No(_) => "no", Verdict::Cut(_) => "cut" } }
+    pub fn word(&self) -> &'static str { match self { Verdict::Holds => "holds", Verdict::OneMove { .. } => "one_move", Verdict::Needs { .. } => "needs", Verdict::No(_) => "no", Verdict::Cut(_) => "cut", Verdict::Drop { .. } => "drop", Verdict::Silent { .. } => "silent" } }
     /// The own moves the verdict says (None for no and cut).
     pub fn cost(&self) -> Option<u32> { match self { Verdict::Holds => Some(0), Verdict::OneMove { .. } => Some(1), Verdict::Needs { own_moves } => Some(*own_moves), _ => None } }
     pub fn said(&self) -> bool { self.cost().is_some() }
@@ -204,6 +213,9 @@ pub struct Analysis {
     pub read: ReadStats,
     /// the arena read out, one per root, for a print or a test
     pub shown: Vec<Shown>,
+    /// PLAN 79.76: the first steps of the tree's means toward any unmet part of the first root (each legal now), and the drop asked of each root whose verdict was no for want of a whole plan (None: not asked)
+    pub steps: Vec<(Place, Place)>,
+    pub drops: Vec<Option<Drop>>,
     /// the readings in order
     pub log: Vec<ReadLog>,
 }
@@ -211,25 +223,52 @@ pub struct Analysis {
 /// READ A POSITION (see the head): `roots` are goals of `side`, each read in ONE arena from ONE heap; `state` is the position (the side to move, or the other side's turn passed).
 #[allow(clippy::too_many_arguments)]
 pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::State, side: Role, roots: &[Goal], priority: &dyn Priority, judge: &J, limits: Limits, memory: &mut WorkingMemory) -> Analysis {
+    analyse_with(game, board, state, side, roots, priority, judge, limits, memory, None)
+}
+
+/// READ A POSITION, AND ASK A DROP (PLAN 79.76, `drop.rs`): as `analyse`; a root whose verdict is no only because it cannot be had whole within the limit (`no_joint_plan`) or is cut by the limit asks `drop_search` (the technique whose key matches, else the plain measure); found: the verdict is `Drop` with the first step and the plan is that step; silent: the verdict says why and is not a no.
+#[allow(clippy::too_many_arguments)]
+pub fn analyse_with<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::State, side: Role, roots: &[Goal], priority: &dyn Priority, judge: &J, limits: Limits, memory: &mut WorkingMemory, drops: Option<&DropWith<G::State>>) -> Analysis {
     let Some(s0) = start_of(game, state, side) else {
         let shown = roots.iter().map(|r| Shown::cut(r.clone(), limits.k, CutWhy::NoPass)).collect();
-        return Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, log: vec![] };
+        return Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], drops: vec![], log: vec![] };
     };
-    let mut a = Arena::new(game, judge, priority, board, memory, s0, side, roots, limits);
-    for r in roots { let i = a.make_goal(r.clone(), limits.k, Up::Root, None, 0); a.roots.push(i); }
-    a.run();
-    a.settle();
-    let shown: Vec<Shown> = a.roots.iter().map(|&i| a.shown_g(i)).collect();
-    let root_ids: Vec<EntryId> = a.roots.iter().filter_map(|&i| a.gn[i].eid).collect();
-    let mut plan = None;
-    for &i in &a.roots {
-        if let Some(c) = a.cands_g(i).into_iter().find(|c| c.cost > 0) {
-            let serves = a.gn[i].eid.unwrap_or(0);
-            plan = Some(Plan { steps: c.plan.iter().map(|&(from, to)| Step { from, to, serves }).collect() });
-            break;
+    let (root_ids, mut plan, mut shown, steps, left_in_heap, stats, read, log) = {
+        let mut a = Arena::new(game, judge, priority, board, memory, s0.clone(), side, roots, limits);
+        for r in roots { let i = a.make_goal(r.clone(), limits.k, Up::Root, None, 0); a.roots.push(i); }
+        a.run();
+        a.settle();
+        let shown: Vec<Shown> = a.roots.iter().map(|&i| a.shown_g(i)).collect();
+        let root_ids: Vec<EntryId> = a.roots.iter().filter_map(|&i| a.gn[i].eid).collect();
+        let mut plan = None;
+        for &i in &a.roots {
+            if let Some(c) = a.cands_g(i).into_iter().find(|c| c.cost > 0) {
+                let serves = a.gn[i].eid.unwrap_or(0);
+                plan = Some(Plan { steps: c.plan.iter().map(|&(from, to)| Step { from, to, serves }).collect() });
+                break;
+            }
+        }
+        let steps = a.first_steps();
+        (root_ids, plan, shown, steps, a.stats.heap_left, a.stats, a.rd, a.log)
+    };
+    let mut asked: Vec<Option<Drop>> = vec![None; roots.len()];
+    if let Some(setup) = drops.filter(|d| d.depth > 0) {
+        for (i, r) in roots.iter().enumerate() {
+            let whole_fails = match &shown[i].verdict { Verdict::No(c) => c.leaf == Leaf::NoJoint && c.chain.is_empty(), Verdict::Cut(CutWhy::Limit) => true, _ => false };
+            if !whole_fails { continue; }
+            let d = drop_search(game, board, &s0, side, r, setup, judge, limits, memory);
+            match &d {
+                Drop::Found(f) => {
+                    shown[i].verdict = Verdict::Drop { first: f.first, own_moves: f.own_moves };
+                    shown[i].plan = vec![f.first];
+                    if plan.is_none() { plan = Some(Plan { steps: vec![Step { from: f.first.0, to: f.first.1, serves: root_ids.get(i).copied().unwrap_or(0) }] }); }
+                }
+                Drop::Silent { why, .. } => shown[i].verdict = Verdict::Silent { why: why.clone() },
+            }
+            asked[i] = Some(d);
         }
     }
-    Analysis { root_ids, plan, left_in_heap: a.stats.heap_left, stats: a.stats, read: a.rd, shown, log: a.log }
+    Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, drops: asked, log }
 }
 
 /// How far a goal is, asked of the memory for ANY goal of the arena by its entry (the goal's progress read from its formula, where it started, its best on the line).

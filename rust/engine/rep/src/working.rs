@@ -101,6 +101,8 @@ pub struct WorkingMemory {
     visits: Vec<(usize, Visit)>,
     far: BTreeMap<EntryId, Far>,
     circular: BTreeSet<EntryId>,
+    /** PLAN 79.76: the best value of a measure kept for a root, carried until got below (undone by `back`) */
+    targets: BTreeMap<String, Vec<i64>>,
 }
 
 fn row_key(l: &Lit) -> RowKey {
@@ -425,10 +427,10 @@ pub fn formula_from_json(v: &Value) -> Result<Formula, String> {
 //   `how_far(id, formula, index, own_needed, slack, own_moves) -> HowFar`   the progress of the goal's formula by layer 0's `progress` and nothing else, the own moves needed, the slack, the progress when the goal was first asked, the best on the line and where, and own moves since the best.
 //                             Kept per entry and undone by `back`. `far_of(id)` reads it again without making it.
 #[derive(Debug, Clone, Default)]
-struct Aux { far: Vec<(EntryId, Option<Far>)> }
+struct Aux { far: Vec<(EntryId, Option<Far>)>, /** PLAN 79.76: the targets kept for the roots, as they were before this node */ targets: Vec<(String, Option<Vec<i64>>)> }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Far { start: f64, best: f64, best_node: usize, best_moves: u32 }
+struct Far { start: f64, best: f64, best_node: usize, best_moves: u32, unmet: u32, parts: u32 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Visit { pub goal: String, pub facts: u64, pub proj: u64, pub mover: u64, pub count: Option<u32>, pub own_moves: u32 }
@@ -440,7 +442,9 @@ pub struct Spiral { pub at: usize, pub own_between: u32, pub count_then: Option<
 pub struct Round { pub looped: Option<usize>, pub spiral: Option<Spiral> }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct HowFar { pub progress: f64, pub own_needed: Option<u32>, pub slack: Option<i64>, pub at_start: f64, pub best: f64, pub best_at: usize, pub since: u32 }
+pub struct HowFar { pub progress: f64, pub own_needed: Option<u32>, pub slack: Option<i64>, pub at_start: f64, pub best: f64, pub best_at: usize, pub since: u32,
+    /** PLAN 79.76: the parts of the formula unmet now and the parts in all, read from the form (`parts_count`) beside the share */
+    pub unmet: u32, pub parts: u32 }
 
 impl WorkingMemory {
     fn back_walk(&mut self) {
@@ -448,6 +452,7 @@ impl WorkingMemory {
         let d = self.path.len();
         self.visits.retain(|(at, _)| *at <= d);
         for (id, old) in a.far.into_iter().rev() { match old { Some(f) => { self.far.insert(id, f); } None => { self.far.remove(&id); } } }
+        for (k, old) in a.targets.into_iter().rev() { match old { Some(v) => { self.targets.insert(k, v); } None => { self.targets.remove(&k); } } }
     }
     /// A goal that needs itself: entry `id` is asked for by the entries `chain` (those that asked, from the root of this reading down to the entry that asks now). A cycle among the entries: true when `id` is one of them; the caller does not expand it again and calls `mark_circular`.
     pub fn ask(&self, id: EntryId, chain: &[EntryId]) -> bool { chain.contains(&id) }
@@ -472,18 +477,71 @@ impl WorkingMemory {
     }
     /// The visits of the walk now (node, own moves, goal): for a print.
     pub fn visits_now(&self) -> Vec<(usize, u32, String)> { self.visits.iter().map(|(a, v)| (*a, v.own_moves, v.goal.clone())).collect() }
-    pub fn far_of(&self, id: EntryId) -> Option<HowFar> { self.far.get(&id).map(|f| HowFar { progress: f.best, own_needed: None, slack: None, at_start: f.start, best: f.best, best_at: f.best_node, since: 0 }) }
+    pub fn far_of(&self, id: EntryId) -> Option<HowFar> { self.far.get(&id).map(|f| HowFar { progress: f.best, own_needed: None, slack: None, at_start: f.start, best: f.best, best_at: f.best_node, since: 0, unmet: f.unmet, parts: f.parts }) }
     pub fn how_far(&mut self, id: EntryId, formula: &Formula, idx: &cs_base::logic::FactIndex, own_needed: Option<u32>, slack: Option<i64>, own_moves: u32) -> Result<HowFar, String> {
         if !self.slots.contains_key(&id) { return Err(format!("{id}: no such entry")); }
         let p = cs_base::logic::progress(formula, idx);
+        let (unmet, parts) = parts_count(formula, idx);
         let node = self.depth();
         let old = self.far.get(&id).copied();
         let f = match old {
-            None => Far { start: p, best: p, best_node: node, best_moves: own_moves },
-            Some(o) if p > o.best => Far { best: p, best_node: node, best_moves: own_moves, ..o },
-            Some(o) => o,
+            None => Far { start: p, best: p, best_node: node, best_moves: own_moves, unmet, parts },
+            Some(o) if p > o.best => Far { best: p, best_node: node, best_moves: own_moves, unmet, parts, ..o },
+            Some(o) => Far { unmet, parts, ..o },
         };
         if old != Some(f) { if let Some(a) = self.aux.last_mut() { a.far.push((id, old)); } self.far.insert(id, f); }
-        Ok(HowFar { progress: p, own_needed, slack, at_start: f.start, best: f.best, best_at: f.best_node, since: own_moves.saturating_sub(f.best_moves) })
+        Ok(HowFar { progress: p, own_needed, slack, at_start: f.start, best: f.best, best_at: f.best_node, since: own_moves.saturating_sub(f.best_moves), unmet, parts })
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------- PLAN 79.76: THE COUNTS, WHAT WOULD MARK, THE TARGET OF A ROOT (methods of the core object; added only)
+// INTERFACE (written before the body; game-free: the caller hands formulas, changes, keys and numbers).
+//   `parts_count(&Formula, &FactIndex) -> (unmet, parts)`  the parts of a formula and how many do not hold, read from its FORM (layer 0 has no count: `progress` is a share; layer 0 is not changed): an 'and' is its conjuncts, an 'every' over a set (or the members of a
+//                                                          relation) is its body for each member, anything else is one part that holds or does not.
+//   `how_far(..)` carries them in `HowFar { unmet, parts }`.
+//   `would_mark(&Change) -> BTreeSet<EntryId>`             the entries a change WOULD mark (the readers it falls, then what depends on them, to the end of the chain), WITHOUT marking anything: a move is a KEEP for a goal when none of the entries the goal depends on is among them.
+//   `target_of(key) -> Option<Vec<i64>>`, `set_target(key, value)`   THE TARGET: the value (a measure's number or tuple) to get below, kept for the ROOT a goal serves under the caller's key, so it lasts when the goal's formula changes with the position; undone by `back` like the entries.
+fn conjunct_parts(f: &Formula, idx: &cs_base::logic::FactIndex) -> (u32, u32) {
+    use cs_base::logic::{holds, Binding};
+    match f {
+        Formula::And(v) => v.iter().map(|x| conjunct_parts(x, idx)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1)),
+        Formula::Every { var, over, body } => {
+            let members: Vec<String> = match over { Domain::Set(s) => s.iter().cloned().collect(), Domain::Relation(r) => { let mut v: Vec<String> = idx.rows(r).iter().filter(|row| row.len() == 1).map(|row| row[0].clone()).collect(); v.sort(); v.dedup(); v } };
+            members.iter().map(|m| conjunct_parts(&cs_base::logic::subst(body, var, m), idx)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+        }
+        other => (!holds(other, &Binding::new(), idx).unwrap_or(false) as u32, 1),
+    }
+}
+
+/// The parts of a formula unmet, and the parts in all (see the interface above).
+pub fn parts_count(f: &Formula, idx: &cs_base::logic::FactIndex) -> (u32, u32) { conjunct_parts(f, idx) }
+
+impl WorkingMemory {
+    /// What a change would mark, with nothing marked (the same walk as `touch`, read only).
+    pub fn would_mark(&self, c: &Change) -> BTreeSet<EntryId> {
+        let mut cand: BTreeSet<EntryId> = BTreeSet::new();
+        for f in c.added.iter().chain(c.removed.iter()) { cand.extend(self.candidates(f)); }
+        for k in &c.keys { if let Some(s) = self.by_key.get(k) { cand.extend(s.iter().copied()); } }
+        let mut todo: Vec<EntryId> = cand.into_iter().filter(|id| self.slots[id].entry.statement.falls_by(c)).collect();
+        let mut seen: BTreeSet<EntryId> = BTreeSet::new();
+        while let Some(id) = todo.pop() {
+            if !seen.insert(id) { continue; }
+            todo.extend(self.dependents.get(&id).into_iter().flatten().copied());
+        }
+        seen
+    }
+    /// The entries an entry depends on, to the end of the chain (itself not listed).
+    pub fn depends_closure(&self, id: EntryId) -> BTreeSet<EntryId> {
+        let mut out: BTreeSet<EntryId> = BTreeSet::new();
+        let mut todo: Vec<EntryId> = self.slots.get(&id).map(|s| s.entry.depends_on.clone()).unwrap_or_default();
+        while let Some(x) = todo.pop() { if out.insert(x) { if let Some(s) = self.slots.get(&x) { todo.extend(s.entry.depends_on.iter().copied()); } } }
+        out
+    }
+    pub fn target_of(&self, key: &str) -> Option<Vec<i64>> { self.targets.get(key).cloned() }
+    pub fn set_target(&mut self, key: &str, value: Vec<i64>) {
+        let old = self.targets.get(key).cloned();
+        if old.as_ref() == Some(&value) { return; }
+        if let Some(a) = self.aux.last_mut() { a.targets.push((key.to_string(), old)); }
+        self.targets.insert(key.to_string(), value);
     }
 }

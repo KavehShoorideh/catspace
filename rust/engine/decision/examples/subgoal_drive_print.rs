@@ -13,8 +13,9 @@ use cs_game::kernel::KernelGame;
 use cs_game::placed::Placed;
 use cs_game::rules::{Ruled, StateText};
 use cs_game::Game;
-use cs_tactics::drive::goal_at;
-use cs_tactics::plantree::{plan_tree_with, render as render_plan, OurNode, Params};
+use cs_tactics::drive::{drop_reader, goal_at};
+use cs_tactics::plantree::{plan_tree_drops, render as render_plan, OurNode, Params};
+use cs_tactics::subgoal::{DropWith, Technique};
 use cs_rep::working::WorkingMemory;
 use cs_tactics::subgoal::change_of;
 use cs_tactics::region::region;
@@ -62,7 +63,7 @@ enum Stop { Ended, OtherEnd(String), NoPlan(String), Dead, Budget, Limit, NoRepl
 struct Played { stop: Stop, moves: usize, log: Vec<String>, drives: usize, ends: usize }
 
 /// One start played down: the asker's step is the first step of the joint plan of the goal of the root of the plan tree; the other side answers by the plain search.
-fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, leader: u8, j: &cs_tactics::ledger::Worth, max_moves: usize, seconds: f64, verbose: bool) -> Played {
+fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, leader: u8, j: &cs_tactics::ledger::Worth, max_moves: usize, seconds: f64, verbose: bool, depth: u32, tech: &Option<Technique>) -> Played {
     let mut s = KernelGame::from_fen(GAME, text_).unwrap().initial();
     let mut log: Vec<String> = vec![];
     let (mut drives, mut ends) = (0usize, 0usize);
@@ -77,8 +78,11 @@ fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, 
         let show = |x: &<R as Game>::State| g.state_text(x);
         // the plan tree is asked for the root only (nodes 1): the goal, its plan and the other side's replies read as the mirror; the line is played here
         let make = |x: &<R as Game>::State, left: u32| goal_at(g, st, j, 0, leader, x, left, 400_000);
-        let t = plan_tree_with(g, st, &s, 0, Some(leader), Params { k, read_nodes: 4000, nodes: 1 }, j, &show, &mut mem, &make);
+        let reader = |root: &<R as Game>::State| drop_reader(g, st, j, 0, leader, root, k, 400_000);
+        let setup = DropWith { depth, technique: tech.clone(), key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), nodes: 6000, reader: Some(&reader), show: Some(&show) };
+        let t = plan_tree_drops(g, st, &s, 0, Some(leader), Params { k, read_nodes: 4000, nodes: 1 }, j, &show, &mut mem, &make, if depth > 0 { Some(&setup) } else { None });
         say(&mut log, format!("\n=== OWN MOVE {} (position {}; the game's count: {:?} moves left before it draws)", i + 1, g.state_text(&s), g.moves_before_draw(&s)));
+        if let Some(l) = t.root.drop_text.lines().next() { say(&mut log, format!("OBS 79.76 own move {}: {l}", i + 1)); }
         if verbose { print!("{}", render_plan(&t)); }
         let n: &OurNode = &t.root;
         if n.end_note.starts_with("DRIVING") { drives += 1; } else if !n.end_note.is_empty() { ends += 1; }
@@ -111,6 +115,13 @@ fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, 
     Played { stop: Stop::Limit, moves: max_moves, log, drives, ends }
 }
 
+/// `--drop D` (the depth of a drop, 0 none) and `--technique <file>` (a mined technique, a file under artifacts).
+fn drop_args(flag: &dyn Fn(&str) -> Option<String>) -> (u32, Option<Technique>) {
+    let depth: u32 = flag("--drop").and_then(|x| x.parse().ok()).unwrap_or(0);
+    let tech = flag("--technique").map(|p| Technique::read(std::path::Path::new(&p)).expect("a technique file"));
+    (depth, tech)
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (_, st) = world(GAME);
@@ -133,24 +144,27 @@ fn main() {
             let k: u32 = args[2].parse().unwrap();
             let moves: usize = flag("--moves").and_then(|x| x.parse().ok()).unwrap_or(30);
             let seconds: f64 = flag("--seconds").and_then(|x| x.parse().ok()).unwrap_or(0.05);
-            println!("position {} k {k} own moves an end; the other side {seconds} s a move", args[1]);
-            let p = play(&g, &st, &args[1], k, leader, &j, moves, seconds, true);
+            let (depth, tech) = drop_args(&flag);
+            println!("position {} k {k} own moves an end; the other side {seconds} s a move; drop depth {depth}; technique {:?}", args[1], tech.as_ref().map(|t| t.measure.term()));
+            let p = play(&g, &st, &args[1], k, leader, &j, moves, seconds, true, depth, &tech);
             println!("\nSTOP {:?} after {} own moves; goals: the driving goal {} times, an end {} times", p.stop, p.moves, p.drives, p.ends);
         }
         Some("run") => {
             let n: usize = args[1].parse().unwrap();
             let seed: u64 = args[2].parse().unwrap();
             let k: u32 = args[3].parse().unwrap();
-            let units: Vec<String> = if args.len() > 4 { args[4..].to_vec() } else { vec!["queen".into(), "rook".into()] };
+            let named: Vec<String> = args.iter().skip(4).take_while(|a| !a.starts_with("--")).cloned().collect();
+            let units: Vec<String> = if !named.is_empty() { named } else { vec!["queen".into(), "rook".into()] };
             let moves: usize = 60;
             let seconds = 0.05;
+            let (depth, tech) = drop_args(&flag);
             for unit in units {
                 let mut rng = Rng(seed.wrapping_mul(0x9E3779B97F4A7C15) | 1);
                 let mut starts: Vec<String> = vec![];
                 let mut tried = 0usize;
                 while starts.len() < n && tried < n * 200 { tried += 1; if let Some(t) = start(&mut rng, letter(&unit)) { starts.push(t); } }
                 let t0 = std::time::Instant::now();
-                let res: Vec<(String, Played)> = starts.par_iter().map(|t| { let g = ruled(); let (_, st) = world(GAME); (t.clone(), play(&g, &st, t, k, leader, &judge(GAME), moves, seconds, false)) }).collect();
+                let res: Vec<(String, Played)> = starts.par_iter().map(|t| { let g = ruled(); let (_, st) = world(GAME); (t.clone(), play(&g, &st, t, k, leader, &judge(GAME), moves, seconds, false, depth, &tech)) }).collect();
                 let (mut ended, mut other, mut limit, mut dead, mut budget, mut noreply, mut nobuilt, mut spiral) = (0, 0, 0, 0, 0, 0, 0, 0);
                 let mut noplan: BTreeMap<String, usize> = BTreeMap::new();
                 let mut lengths: Vec<usize> = vec![];
@@ -158,8 +172,8 @@ fn main() {
                 for (t, p) in &res {
                     drives += p.drives; ends += p.ends;
                     match &p.stop {
-                        Stop::Ended => { ended += 1; lengths.push(p.moves); println!("OBS 79.75 7 {unit}: start {t} reached the end in {} own moves", p.moves); }
-                        Stop::OtherEnd(o) => { other += 1; println!("OBS 79.75 7 {unit}: start {t} ended without a win after {} own moves ({o})", p.moves); }
+                        Stop::Ended => { ended += 1; lengths.push(p.moves); println!("OBS 79.76 {unit}: start {t} reached the end in {} own moves", p.moves); }
+                        Stop::OtherEnd(o) => { other += 1; println!("OBS 79.76 {unit}: start {t} ended without a win after {} own moves ({o})", p.moves); }
                         Stop::NoPlan(w) => { *noplan.entry(w.chars().take(110).collect()).or_insert(0) += 1; }
                         Stop::Dead => dead += 1,
                         Stop::Budget => budget += 1,
@@ -171,9 +185,9 @@ fn main() {
                 }
                 lengths.sort();
                 let np: usize = noplan.values().sum();
-                println!("OBS 79.75 7 {unit}: starts {} (seed {seed}, k {k}); the rules declare the end {ended}; over without a win {other}; NO PLAN {np}; DEAD {dead}; budget {budget}; spiral {spiral}; not built {nobuilt}; move limit {limit} ({moves} own moves); no reply {noreply}; goals made: driving {drives}, end {ends}; {:.1} s (parallel over the starts)", res.len(), t0.elapsed().as_secs_f64());
-                if !lengths.is_empty() { println!("OBS 79.75 7 {unit}: own moves to the end: min {}, median {}, max {}", lengths[0], lengths[lengths.len() / 2], lengths[lengths.len() - 1]); }
-                for (w, c) in &noplan { println!("OBS 79.75 7 {unit}: NO PLAN stop: {c} x {w}"); }
+                println!("OBS 79.76 {unit}: starts {} (seed {seed}, k {k}); the rules declare the end {ended}; over without a win {other}; NO PLAN {np}; DEAD {dead}; budget {budget}; spiral {spiral}; not built {nobuilt}; move limit {limit} ({moves} own moves); no reply {noreply}; goals made: driving {drives}, end {ends}; {:.1} s (parallel over the starts)", res.len(), t0.elapsed().as_secs_f64());
+                if !lengths.is_empty() { println!("OBS 79.76 {unit}: own moves to the end: min {}, median {}, max {}", lengths[0], lengths[lengths.len() / 2], lengths[lengths.len() - 1]); }
+                for (w, c) in &noplan { println!("OBS 79.76 {unit}: NO PLAN stop: {c} x {w}"); }
             }
         }
         _ => eprintln!("usage: subgoal_drive_print drive \"<position>\" <k> [--moves N] [--seconds S] | run <starts> <seed> <k> [unit...] | region \"<position>\" <place> <steps>"),

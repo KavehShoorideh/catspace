@@ -11,7 +11,7 @@
 use crate::ledger::Judge;
 use crate::progress::project;
 use crate::subgoal::replies::{replies, Class, Reply as Rep};
-use crate::subgoal::{analyse, change_of, formula_words, FewestOwnMoves, Goal, Limits, Verdict};
+use crate::subgoal::{analyse_with, change_of, formula_words, Drop as Dropped, DropWith, FewestOwnMoves, Goal, Limits, Verdict};
 use cs_base::logic::Formula;
 use cs_game::graph::Static;
 use cs_game::placed::{Kind, Place, Placed};
@@ -55,6 +55,8 @@ pub struct OurNode {
     pub legal: usize,
     pub replies: Vec<Reply>,
     pub read: String,
+    /// PLAN 79.76: the drop asked for the goal (the strategy printed), where the goal could not be had whole
+    pub drop_text: String,
 }
 
 #[derive(Debug, Clone)]
@@ -62,9 +64,9 @@ pub struct Tree { pub root: OurNode, pub totals: Totals, pub slack_note: String 
 
 const SLACK_NOTE: &str = "slack = the moves the game allows before it calls a draw by its count (Game::moves_before_draw, layer 2) over two, less the own moves the plan needs";
 
-struct Walker<'a, G: Game + Placed, J: Judge> {
+struct Walker<'a, 'b, G: Game + Placed, J: Judge> {
     g: &'a G, board: &'a Static, judge: &'a J, side: Role, target: Option<Kind>, p: Params,
-    show: &'a dyn Fn(&G::State) -> String, totals: Totals, mem: &'a mut WorkingMemory, make: Make<'a, G::State>,
+    show: &'a dyn Fn(&G::State) -> String, totals: Totals, mem: &'a mut WorkingMemory, make: Make<'a, G::State>, drops: Option<&'a DropWith<'b, G::State>>,
 }
 
 fn outcome_words<G: Game>(g: &G, s: &G::State) -> Option<String> {
@@ -78,7 +80,7 @@ fn mover_key<G: Game>(g: &G, s: &G::State) -> u64 { g.mover(s).map_or(u64::MAX, 
 /// The position with our side to move (the other side's turn passed where it is not ours).
 fn sm_of<G: Game + Placed>(g: &G, side: Role, s: &G::State) -> G::State { if g.mover(s) == Some(side) { s.clone() } else { g.pass(s).unwrap_or_else(|| s.clone()) } }
 
-impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
+impl<'a, 'b, G: Game + Placed, J: Judge> Walker<'a, 'b, G, J> {
     /// The slack: the moves the game allows before it calls a draw by its count, less the own moves needed. A goal with negative slack is dead.
     fn slack_of(&self, s: &G::State, needed: Option<u32>) -> (String, bool) {
         match self.g.moves_before_draw(s) {
@@ -102,20 +104,22 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
         n.goal_words = formula_words(&goal.says);
         // the goal is read by the one method, in the caller's memory: a position after a move is a step of the memory, so what the move did not touch is held
         let sm = sm_of(self.g, self.side, s);
-        let an = analyse(self.g, self.board, &sm, self.side, &[goal.clone()], &FewestOwnMoves, self.judge, Limits { k: left, nodes: self.p.read_nodes }, self.mem);
+        let an = analyse_with(self.g, self.board, &sm, self.side, &[goal.clone()], &FewestOwnMoves, self.judge, Limits { k: left, nodes: self.p.read_nodes }, self.mem, self.drops);
         self.totals.analyses += 1;
         let shown = &an.shown[0];
         n.far = shown.far.clone();
         n.progress = shown.far.as_ref().map(|h| h.progress);
         n.read = format!("{:?}", an.read);
+        if let Some(Some(Dropped::Found(f))) = an.drops.first() { n.drop_text = crate::subgoal::drop::render_found(f, &self.g.place_names()); }
+        if let Some(Some(Dropped::Silent { why, stats })) = an.drops.first() { n.drop_text = format!("DROP SILENT: {why}; read: {} positions expanded of {} made, refused {:?}\n", stats.expanded, stats.nodes, stats.refused); }
         if shown.verdict == Verdict::Holds { n.leaf = Some("NOT BUILT: the goal's rows all hold at our move and the rules do not declare the end; no means names a waiting step".into()); self.totals.not_built += 1; return n; }
         let Some(plan) = an.plan.clone() else {
-            n.leaf = Some(format!("NO PLAN within {left} own moves: the goal is {}", match &shown.verdict { Verdict::No(c) => format!("no ({})", c.words()), v => v.word().to_string() }));
+            n.leaf = Some(format!("NO PLAN within {left} own moves: the goal is {}", match &shown.verdict { Verdict::No(c) => format!("no ({})", c.words()), Verdict::Silent { why } => format!("silent (a drop was asked and none was found; not a no): {why}"), v => v.word().to_string() }));
             self.totals.no_plan += 1;
             return n;
         };
         let steps: Vec<(Place, Place)> = plan.steps.iter().map(|x| (x.from, x.to)).collect();
-        n.own_needed = Some(steps.len() as u32);
+        n.own_needed = Some(match &shown.verdict { Verdict::Drop { own_moves, .. } => *own_moves, _ => steps.len() as u32 });
         let (sl, dead) = self.slack_of(s, Some(steps.len() as u32));
         n.slack = sl;
         if dead { n.leaf = Some("DEAD: the slack is negative: the game calls a draw by its count before the plan can be made".into()); self.totals.dead += 1; return n; }
@@ -177,7 +181,13 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
 /// THE WALK (see the head): the memory is the caller's, left at the depth it had.
 #[allow(clippy::too_many_arguments)]
 pub fn plan_tree_with<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, target: Option<Kind>, p: Params, judge: &J, show: &dyn Fn(&G::State) -> String, mem: &mut WorkingMemory, make: Make<G::State>) -> Tree {
-    let mut w = Walker { g, board, judge, side, target, p, show, totals: Totals::default(), mem, make };
+    plan_tree_drops(g, board, state, side, target, p, judge, show, mem, make, None)
+}
+
+/// THE WALK THAT ASKS A DROP (PLAN 79.76): as `plan_tree_with`; where the goal cannot be had whole within the own moves left, the drop (`subgoal::drop`) is asked and its first step is the plan (the memory carries the target).
+#[allow(clippy::too_many_arguments)]
+pub fn plan_tree_drops<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, target: Option<Kind>, p: Params, judge: &J, show: &dyn Fn(&G::State) -> String, mem: &mut WorkingMemory, make: Make<G::State>, drops: Option<&DropWith<G::State>>) -> Tree {
+    let mut w = Walker { g, board, judge, side, target, p, show, totals: Totals::default(), mem, make, drops };
     let start = if g.mover(state) == Some(side) { Some(state.clone()) } else { g.pass(state) };
     let root = match start { Some(s0) => w.our_turn(&s0, 0, 0), None => OurNode { leaf: Some("NOT BUILT: the game has no pass and it is not our move".into()), ..OurNode::default() } };
     Tree { root, totals: w.totals, slack_note: SLACK_NOTE.into() }
@@ -204,6 +214,7 @@ fn render_node(n: &OurNode, ind: usize, out: &mut String) {
     out.push_str(&format!("{pad}  progress {} (the other side's goal, the goal negated: {})  own moves needed {}  slack: {}\n", pct(n.progress), pct(n.progress.map(|p| 1.0 - p)), n.own_needed.map(|c| c.to_string()).unwrap_or_else(|| "-".into()), n.slack));
     for s in &n.spirals { out.push_str(&format!("{pad}  SPIRAL: {s}\n")); }
     if let Some(l) = &n.leaf { out.push_str(&format!("{pad}  LINE ENDS: {l}\n")); return; }
+    if !n.drop_text.is_empty() { for l in n.drop_text.lines() { out.push_str(&format!("{pad}  {l}\n")); } }
     out.push_str(&format!("{pad}  plan ({} own moves): {}   [read through the memory: {}]\n", n.own_needed.unwrap_or(0), n.plan_names.join(", "), n.read));
     out.push_str(&format!("{pad}  OUR STEP: {}  ->  position {}  (progress after {})\n", n.step_name.clone().unwrap_or_default(), n.after.clone().unwrap_or_default(), pct(n.after_progress)));
     if let Some(e) = &n.after_ended { out.push_str(&format!("{pad}  END ON THE LINE: {e}\n")); return; }

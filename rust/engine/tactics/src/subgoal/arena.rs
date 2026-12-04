@@ -109,7 +109,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
     }
     /// How far the goal of a defect is, asked of the memory (the goal's entry keeps its start and its best).
     fn far_of(&mut self, g: usize, own_needed: u32) -> HowFar {
-        let blank = HowFar { progress: 0.0, own_needed: Some(own_needed), slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0 };
+        let blank = HowFar { progress: 0.0, own_needed: Some(own_needed), slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0, unmet: 0, parts: 0 };
         let Some(e) = self.gn[g].eid else { return blank };
         let says = self.gn[g].goal.says.clone();
         self.mem.how_far(e, &says, &self.idx, Some(own_needed), None, 0).unwrap_or(blank)
@@ -483,6 +483,16 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let left: Vec<usize> = self.heap.iter().map(|it| it.2).collect();
         self.stats.heap_left = left.into_iter().filter(|&d| { let m = self.dn[d].m; !self.dn[d].read && self.mn[m].dead.is_none() && !self.mn[m].over && self.open(d).moves < INF }).count() as u64;
         self.stats.assign_fuse = *self.fuse.borrow();
+    }
+
+    /// PLAN 79.76: the first steps of the means of the whole arena that the rules let be made now: a unit's step onto its stop, or onto the place it first goes through (a far means); a unit that stays has none (the removal of what shuts it is a goal of the arena, with its own means). THE MOVES OF A DROP come from here.
+    pub fn first_steps(&self) -> Vec<(Place, Place)> {
+        let mut out: Vec<(Place, Place)> = vec![];
+        for m in &self.mn {
+            let st = match m.means.how { How::Step => (m.means.from, m.means.stop), How::Far { via } => (m.means.from, via), How::Stay { .. } => continue };
+            if self.g.find_step(&self.s, st.0, st.1).is_some() && !out.contains(&st) { out.push(st); }
+        }
+        out
     }
 
     /// After the reading: every goal's dependencies are written into the memory and the verdict with them.
