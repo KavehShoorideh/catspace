@@ -13,10 +13,19 @@
 //!   `refuted(game, state_after_the_move, asker, judge) -> Option<String>`   the reply that refutes a move within one reply: one that takes a unit of the asker (the judge's worth above nought) or ends the game without a win for the asker. A reading of one reply deep only: the
 //!                                   named limit of "not refuted within its nodes".
 //!   Called by: tactics' print drivers (cs_decision's examples/endpicture_chain_print.rs). Nothing in the wake calls it.
+//!
+//! PLAN 79.69 PART D (SYSTEM_SPEC 11 block "Three additions to the imagination layer"; ledger rows 69, 68, 39): THE CHAIN WITH A MIDDLE GOAL. `run_chain_with` takes the ladder (`ladder::Ladder`, the pictures stepped backward from the end for the asker's set of units): where no end is within reach (no end listed, or none of the
+//! listed ends has a move that is not refuted), the nearest ladder picture that can stand where the target is or one step from it is the imagined GOAL (`endgoal::imagine_goals`, a need like an end), asked of the CUT reading (`cutread::ask_cut`, part B) with the sound reading (`needask::ask_need`) as the test where the cut one says by force. The ends are carried across the moves
+//! (`endpicture::Carry`, part A) and so is the goal (the picture of the goal played is tried first at the next move). The chain says STUCK as before when nothing is within reach. `run_chain` is `run_chain_with` with no ladder: as it was.
+//!   `ChainExtras { ladder, cut_nodes }`   the ladder (None: no middle goal) and the budget of positions of the cut reading for the goals of one move.
+//!   `run_chain_with(game, board, start, asker, params, extras, judge, reply) -> Chain`   `Step` now also says the carry's counts, the goals listed (level, picture, price), the goal asked, the cut reading's word and counts and the sound reading's word on it, and whether the goal was the carried one.
 use crate::carried::ask_need_carried;
-use crate::endpicture::{imagine_end, Ask, EndAsk, ImaginedEnd, Left, Limits, Target};
+use crate::cutread::{ask_cut, CutAsk, CutCounts, CutVerdict};
+use crate::endgoal::{imagine_goals, Goal, GoalAsk};
+use crate::endpicture::{imagine_end_carried, Ask, Carry, CarryStats, EndAsk, ImaginedEnd, Left, Limits, Target};
+use crate::ladder::{Ladder, Pic};
 use crate::ledger::Judge;
-use crate::needask::{NeedAsk, Verdict};
+use crate::needask::{ask_need, NeedAsk, Verdict};
 use cs_game::graph::Static;
 use cs_game::placed::Placed;
 use cs_game::{Game, Role};
@@ -28,7 +37,7 @@ pub struct ChainParams { pub limits: Limits, pub ask_nodes: u64, pub ask_depth: 
 
 /// How the move of a step was chosen.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum How { ByForce, NearestWay { end: usize, skipped: usize }, Stuck }
+pub enum How { ByForce, NearestWay { end: usize, skipped: usize }, GoalByForce { level: usize }, GoalWay { level: usize, skipped: usize }, Stuck }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stop { Ended, OtherEnd, Stuck, Limit, NoReply }
@@ -50,7 +59,18 @@ pub struct Step<S: Clone> {
     pub reply: Option<String>,
     /// arrival's and the reading's positions spent
     pub nodes: u64,
+    /// PLAN 79.69: what carrying the ends did at this move, the goals listed (nearest level, with the picture), the goal chosen, whether it was the carried one, the cut reading's word and counts on it and the sound reading's word where the cut one said by force
+    pub carry: CarryStats,
+    pub goals: Vec<Goal>,
+    pub goal_chosen: Option<usize>,
+    pub goal_carried: bool,
+    pub cut: Option<(String, CutCounts)>,
+    pub sound_on_cut: Option<String>,
 }
+
+/// What the chain is given besides its params (plan 79.69 part D).
+#[derive(Clone, Copy)]
+pub struct ChainExtras<'a> { pub ladder: Option<&'a Ladder>, pub cut_nodes: u64 }
 
 #[derive(Debug, Clone)]
 pub struct Chain<S: Clone> { pub steps: Vec<Step<S>>, pub stop: Stop, pub last: S }
@@ -67,14 +87,25 @@ pub fn refuted<G: Game + Placed, J: Judge>(g: &G, after: &G::State, asker: Role,
     None
 }
 
-/// THE CHAIN (see the header).
+/// THE CHAIN (see the header): with no ladder.
 pub fn run_chain<G: Game + Placed, J: Judge>(g: &G, st: &Static, start: &G::State, asker: Role, p: &ChainParams, judge: &J, reply: &mut dyn FnMut(&G, &G::State) -> Option<G::Move>) -> Chain<G::State> {
+    run_chain_with(g, st, start, asker, p, &ChainExtras { ladder: None, cut_nodes: 0 }, judge, reply)
+}
+
+/// THE CHAIN WITH A MIDDLE GOAL (see the header).
+#[allow(clippy::too_many_arguments)]
+pub fn run_chain_with<G: Game + Placed, J: Judge>(g: &G, st: &Static, start: &G::State, asker: Role, p: &ChainParams, x: &ChainExtras, judge: &J, reply: &mut dyn FnMut(&G, &G::State) -> Option<G::Move>) -> Chain<G::State> {
     let mut s = start.clone();
     let mut steps: Vec<Step<G::State>> = vec![];
+    let mut carry = Carry::new();
+    let mut last_goal: Option<Pic> = None;
+    let places = g.place_names();
     for _ in 0..p.max_moves {
         if g.outcome(&s).is_some() { return Chain { steps, stop: Stop::OtherEnd, last: s }; }
-        let list = imagine_end(&EndAsk { game: g, board: st, state: &s, asker, target: p.target, limits: p.limits, judge, prior: None, xray: p.xray });
-        let mut step = Step { state: s.clone(), ends: list.ends.clone(), left: list.left.clone(), chosen: None, answer: None, tried: vec![], how: How::Stuck, played: None, reply: None, nodes: list.nodes };
+        let ask = EndAsk { game: g, board: st, state: &s, asker, target: p.target, limits: p.limits, judge, prior: None, xray: p.xray };
+        let (list, cstats) = imagine_end_carried(&ask, &mut carry);
+        let mut step = Step { state: s.clone(), ends: list.ends.clone(), left: list.left.clone(), chosen: None, answer: None, tried: vec![], how: How::Stuck, played: None, reply: None, nodes: list.nodes,
+                              carry: cstats, goals: vec![], goal_chosen: None, goal_carried: false, cut: None, sound_on_cut: None };
         let mut played: Option<G::Move> = None;
         for (i, e) in list.ends.iter().enumerate() {
             if i > 0 && played.is_some() { break; }
@@ -93,6 +124,47 @@ pub fn run_chain<G: Game + Placed, J: Judge>(g: &G, st: &Static, start: &G::Stat
                 step.tried.push((n.clone(), r.clone()));
                 if r.is_none() { step.how = How::NearestWay { end: i, skipped }; played = Some(m); break; }
                 skipped += 1;
+            }
+        }
+        // where no end gave a move: the nearest ladder picture that can stand where the target is, as a goal
+        if played.is_none() {
+            if let Some(ladder) = x.ladder {
+                let gl = imagine_goals(&GoalAsk { game: g, board: st, state: &s, asker, target: p.target, limits: p.limits, judge, ladder, xray: p.xray, prefer: last_goal });
+                step.nodes += gl.nodes;
+                step.goal_carried = gl.carried;
+                step.goals = gl.goals.clone();
+                let mut budget = x.cut_nodes;
+                'goals: for (i, goal) in gl.goals.iter().enumerate() {
+                    let e = &goal.end;
+                    if budget == 0 { break; }
+                    let np = e.need_places(&places);
+                    let cr = ask_cut(&CutAsk { game: g, board: st, state: &s, need: &e.need, side: asker, k: p.limits.k, depth: p.ask_depth, nodes: budget, judge, places: &np });
+                    budget = budget.saturating_sub(cr.nodes);
+                    step.nodes += cr.nodes;
+                    let word = match &cr.verdict { CutVerdict::ByForce { .. } => "by_force", CutVerdict::NotReached { .. } => "not_reached", CutVerdict::Gap => "gap" };
+                    if step.goal_chosen.is_none() { step.goal_chosen = Some(i); step.cut = Some((word.to_string(), cr.counts)); }
+                    if let CutVerdict::ByForce { line, .. } = &cr.verdict {
+                        // the sound reading is the test where the cut one says by force
+                        let a = ask_need(&NeedAsk { game: g, board: st, state: &s, need: &e.need, side: asker, k: p.limits.k, nodes: p.ask_nodes, depth: p.ask_depth, judge, history: Arc::new(Seen::new()), ordered: true });
+                        step.nodes += a.nodes;
+                        step.sound_on_cut = Some(a.verdict.word().to_string());
+                        step.goal_chosen = Some(i);
+                        step.cut = Some((word.to_string(), cr.counts));
+                        if let Verdict::ByForce { line: sound_line, .. } = &a.verdict {
+                            if let Some(m) = sound_line.first().and_then(|n| g.find_move(&s, n)) { step.how = How::GoalByForce { level: goal.level }; played = Some(m); last_goal = Some(goal.pic); break 'goals; }
+                        }
+                        let _ = line;
+                    }
+                    let mut skipped = 0usize;
+                    for n in e.first_moves() {
+                        let Some(m) = g.find_move(&s, &n) else { continue };
+                        let after = g.apply(&s, &m);
+                        let r = refuted(g, &after, asker, judge);
+                        step.tried.push((n.clone(), r.clone()));
+                        if r.is_none() { step.how = How::GoalWay { level: goal.level, skipped }; step.goal_chosen = Some(i); played = Some(m); last_goal = Some(goal.pic); break 'goals; }
+                        skipped += 1;
+                    }
+                }
             }
         }
         let Some(m) = played else { return Chain { steps: { steps.push(step); steps }, stop: Stop::Stuck, last: s } };
