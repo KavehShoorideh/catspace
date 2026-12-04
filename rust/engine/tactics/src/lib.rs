@@ -6,7 +6,8 @@
 pub mod census;
 pub mod choice_audit;
 pub mod arrival;
-pub mod endpicture;    // plan 79.68: the other side's leader imagined in its most likely end, nearest first; the gap is a need
+pub mod endchain;     // plan 79.68 part F: a chain of imagined goals (to be tried)
+pub mod endpicture;  // plan 79.68: the other side's leader imagined in its most likely end, nearest first; the gap is a need
 pub mod equal_audit;
 pub mod carried;
 pub mod exact;
