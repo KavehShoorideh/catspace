@@ -22,6 +22,7 @@
 pub mod arena;
 pub mod entries;
 pub mod reading;
+pub mod replies;
 pub mod show;
 
 pub use arena::Cand;

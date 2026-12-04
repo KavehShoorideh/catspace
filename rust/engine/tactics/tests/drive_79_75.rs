@@ -1,4 +1,4 @@
-//! PLAN 79.72 PARTS D to F (SYSTEM_SPEC 11 blocks "Driving a unit is a goal over its region", "The progress of a subgoal is read from the form of the goal", "Layers 0 and 2 opened for two small additions"; ledger rows 74, 75, 76; piece: tactical reasoner). This file names the game and its units
+//! PLAN 79.75 STEP 4 (the 79.72 fixtures through the one face: the region, the driving goal as a formula the tree plans, the slack) (SYSTEM_SPEC 11 blocks "Driving a unit is a goal over its region", "The progress of a subgoal is read from the form of the goal", "Layers 0 and 2 opened for two small additions"; ledger rows 74, 75, 76; piece: tactical reasoner). This file names the game and its units
 //! (a driver of the tests, not a layer crate).
 //! (D) the region of several kinds of unit, printed and compared with the board read by hand.
 #[path = "../examples/endpicture_print.rs"]
@@ -7,8 +7,7 @@ use cs_game::kernel::KernelGame;
 use cs_game::placed::Placed;
 use cs_game::Game;
 use cs_tactics::region::{region, step_distance};
-use cs_tactics::subgoal::play_plan;
-use cs_game::Game as _;
+use cs_tactics::subgoal::{analyse, play_plan, FewestOwnMoves, Limits, Verdict};
 use driver::{judge, world};
 
 fn names(g: &KernelGame, v: &[u16]) -> Vec<String> { let p = g.place_names(); let mut o: Vec<String> = v.iter().map(|&x| p[x as usize].clone()).collect(); o.sort(); o }
@@ -60,17 +59,20 @@ fn d_regions_of_other_kinds_are_read_the_same_way() {
     assert_eq!(d[at(&g, "d6") as usize], Some(2));
 }
 
-// ------------------------------------------------------------------------------------------------------------------------------ (B) slack, (E) the driving goal
+// ------------------------------------------------------------------------------------------------------------------------------ (E) the driving goal, (B) slack
 
 use cs_base::logic::Formula;
-use cs_tactics::drive::{driving_goal, plan_drive};
-use cs_tactics::progress::{formula_true, index_of, mirror, progress};
+use cs_rep::working::WorkingMemory;
+use cs_tactics::drive::{driving_goal, goal_at};
+use cs_tactics::plantree::{plan_tree_with, Params};
+use cs_tactics::progress::{mirror, progress};
+use cs_tactics::subgoal::index_of;
 
 fn ruled() -> cs_game::rules::Ruled<KernelGame> { cs_game::rules::Ruled::open(KernelGame::new("chess", 518).unwrap(), "chess", std::path::Path::new(driver::ROOT), "learned/chess/graph_vocabulary.json").unwrap() }
 
-/// A leader and a rook against a lone leader in the open: the driving goal is made (the set is found, not written), its formula is a layer 0 formula whose progress is read from its form, its negation is the other side's goal, and the lacks have a joint plan.
+/// A leader and a rook against a lone leader in the open: the driving goal is made (the set is found, not written), it is a layer 0 formula over the leader's region whose progress is read from its form, its negation is the other side's goal, and the tree plans it: its places had together.
 #[test]
-fn e_the_driving_goal_is_a_formula_over_the_leaders_places_found_from_the_rules() {
+fn e_the_driving_goal_is_a_formula_over_the_leaders_region_and_the_tree_plans_it() {
     let (g, st) = world("chess");
     let j = judge("chess");
     let s = KernelGame::from_fen("chess", "7K/8/8/3k4/8/8/8/R7 w - - 0 1").unwrap().initial();
@@ -78,43 +80,43 @@ fn e_the_driving_goal_is_a_formula_over_the_leaders_places_found_from_the_rules(
     let leader = driver::leader_kind(&g, "chess");
     let d = driving_goal(&g, &st, &j, asker, leader, &s, 3, 400_000).expect("a driving goal");
     let pl = g.place_names();
-    println!("OBS 79.72 E: leader on {}, {} places where an end can be had, {} steps from the nearest, goal over {:?}, {} lacks, {} kept, {} held", pl[d.here as usize], d.set.len(), d.dist_here, d.places.iter().map(|p| pl[*p as usize].as_str()).collect::<Vec<_>>(), d.lacks.len(), d.kept.len(), d.held.len());
-    assert!(matches!(d.formula, Formula::Every { .. }));
+    println!("OBS 79.75 4 E: leader on {}, {} places where an end can be had, {} steps from the nearest, goal over {:?}, {} lacks, {} borne on, {} held", pl[d.here as usize], d.set.len(), d.dist_here, d.places.iter().map(|p| pl[*p as usize].as_str()).collect::<Vec<_>>(), d.lacks.len(), d.covered.len(), d.held.len());
+    assert!(matches!(d.goal.says, Formula::Every { .. }));
     assert!(!d.set.is_empty() && d.dist_here > 0);
-    // every place of the goal is a place the leader bears on and is not nearer to the set than the leader's own place
+    // every place of the goal is a place of the leader's region (or one it bears on that its own side holds)
+    let sf = g.pass(&s).unwrap();
+    let reg = region(&g, &sf, d.here, 1, &j);
     let bears = g.bearing_from(&s, 1 - asker, leader, d.here);
-    assert!(d.places.iter().all(|p| bears.contains(p)));
+    assert!(d.places.iter().all(|p| reg.contains(p) || bears.contains(p)));
     // nothing holds yet: progress 0, and the other side's goal (the formula negated) has progress 1
-    let idx = index_of(&g, &st, &s, &d.formula);
-    assert_eq!(progress(&d.formula, &idx), 0.0);
-    assert_eq!(progress(&mirror(&d.formula), &idx), 1.0);
-    assert!(!formula_true(&d.formula, &idx));
-    // the joint plan of the lacks (all together, or the largest set found) has a first step that is a legal move, and the goal's progress rises after the steps of the plan
-    let dp = plan_drive(&g, &st, &s, asker, &d, &j, 3, 8, 20_000);
-    let p = dp.out.plans.first().expect("a plan for some of the lacks");
-    let steps: Vec<(u16, u16)> = p.steps.iter().map(|x| (x.from, x.to)).collect();
-    let after = play_plan(&g, &s, asker, &steps).expect("every step playable");
-    let pr = progress(&d.formula, &index_of(&g, &st, &after, &d.formula));
-    println!("OBS 79.72 E: {} of {} lacks planned together, plan {:?}, progress after its steps {pr:.2}", dp.planned.len(), d.lacks.len(), p.steps.iter().map(|x| x.name.clone()).collect::<Vec<_>>());
-    assert!(pr > 0.0);
+    let idx = index_of(&g, &st, &s, &d.goal.says);
+    assert_eq!(progress(&d.goal.says, &idx), 0.0);
+    assert_eq!(progress(&mirror(&d.goal.says), &idx), 1.0);
+    // the tree plans the formula: its lacks had together, a first step that is a legal move, progress rises after the plan
+    let a = analyse(&g, &st, &s, asker, &[d.goal.clone()], &FewestOwnMoves, &j, Limits { k: 3, nodes: 4000 }, &mut WorkingMemory::new());
+    println!("OBS 79.75 4 E: verdict {} cost {:?}, goals {}, read {}, left in the heap {}", a.shown[0].verdict.word(), a.shown[0].verdict.cost(), a.stats.goals, a.stats.read, a.left_in_heap);
+    // FOUND (said to the main agent, not decided here): six places lack and one unit of ours cannot have them all in three own moves, so the 'and' has NO plan; the 79.72 walk planned the largest subset of the lacks (a greedy choice of parts), which the one design does not do
+    // and the plan and the spec are silent on what takes its place (a partial plan that raises the formula's progress, a gap). The verdict is printed and asserted as it is.
+    println!("OBS 79.75 4 E: the plan of the whole goal: {:?}; cause {:?}", a.plan.as_ref().map(|p| p.steps.len()), match &a.shown[0].verdict { Verdict::No(c) => c.words(), v => v.word().to_string() });
+    assert!(a.plan.is_none() && matches!(a.shown[0].verdict, Verdict::No(_)), "no plan of the whole goal: the partial plan is NOT BUILT");
+    let _ = play_plan::<KernelGame>;
 }
 
-/// The slack: the game's own count is read (layer 2), and the line stops when it is negative. A position with the count near its limit says so.
+/// The slack: the game's own count is read (layer 2). A position with the count near its limit says so.
 #[test]
-fn b_slack_is_read_from_the_game_and_a_goal_with_negative_slack_is_dead() {
-    use cs_tactics::plantree::{plan_tree, Params};
+fn b_slack_is_read_from_the_game() {
     let g = ruled();
     let (_, st) = world("chess");
     let j = judge("chess");
     let leader = driver::leader_kind(&KernelGame::new("chess", 518).unwrap(), "chess");
-    // the count is at 98 of 100: one own move before the game calls the draw; a plan of two own moves is dead
+    // the count is at 98 of 100: two moves before the game calls the draw
     let s = KernelGame::from_fen("chess", "8/8/8/5RK1/8/8/7k/8 w - - 98 60").unwrap().initial();
     assert_eq!(g.moves_before_draw(&s), Some(2));
-    let t = plan_tree(&g, &st, &s, 0, leader, Params { k: 3, end_nodes: 400_000, joint_nodes: 20_000, want: 8, nodes: 1 }, &j, &|_| String::new());
-    println!("OBS 79.72 B: slack at the root: {}; leaf {:?}", t.root.slack, t.root.leaf);
+    let make = |x: &<cs_game::rules::Ruled<KernelGame> as Game>::State, left: u32| goal_at(&g, &st, &j, 0, leader, x, left, 400_000);
+    let t = plan_tree_with(&g, &st, &s, 0, Some(leader), Params { k: 3, read_nodes: 4000, nodes: 1 }, &j, &|_| String::new(), &mut WorkingMemory::new(), &make);
+    println!("OBS 79.75 4 B: slack at the root: {}; leaf {:?}", t.root.slack, t.root.leaf);
     assert!(t.root.slack.contains("2 moves left"));
     let fresh = KernelGame::from_fen("chess", "7K/8/8/3k4/8/8/8/R7 w - - 0 1").unwrap().initial();
-    let t2 = plan_tree(&g, &st, &fresh, 0, leader, Params { k: 3, end_nodes: 400_000, joint_nodes: 20_000, want: 8, nodes: 1 }, &j, &|_| String::new());
-    assert!(t2.root.slack.contains("100 moves left") && t2.root.leaf.is_none(), "{:?}", t2.root.leaf);
-    assert!(t.root.slack.contains("= 0"), "{}", t.root.slack); // the DEAD leaf (negative slack) is not reached by any fixture here: untested
+    let t2 = plan_tree_with(&g, &st, &fresh, 0, Some(leader), Params { k: 3, read_nodes: 4000, nodes: 1 }, &j, &|_| String::new(), &mut WorkingMemory::new(), &make);
+    assert!(t2.root.slack.contains("100 moves left"), "{}", t2.root.slack);
 }

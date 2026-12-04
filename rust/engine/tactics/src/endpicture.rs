@@ -555,3 +555,15 @@ pub fn lists_equal(x: &EndList, y: &EndList) -> Vec<String> {
     if lx != ly { d.push(format!("left out {lx:?} against {ly:?}")); }
     d
 }
+
+// ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.75 STEP 4: THE END AS A GOAL
+
+/// THE END OF A LEADER AS ONE GOAL of the asker (plan 79.75 step 4; SYSTEM_SPEC 11 table row "The makers of goals"): the picture's rows (the lacks that do not hold, the closed places kept closed) and the row that the leader stands where the end puts it, as an 'and' of layer 0.
+/// A maker returns a formula and what it read; the tree plans it (the price by the roll of moves stays only as the order the ends are listed in and as the check of a measure).
+pub fn end_goal<G: Game + Placed>(g: &G, asker: Role, leader: Kind, e: &ImaginedEnd) -> crate::subgoal::Goal {
+    use cs_base::logic::Formula;
+    let (roles, kinds, places) = (g.roles(), g.kind_names(), g.place_names());
+    let mut rows: Vec<Formula> = e.need.unmet.iter().cloned().map(Formula::Lit).collect();
+    rows.push(Formula::Lit(Lit::pos(UNIT, &[roles[g.other(asker)].as_str(), kinds[leader as usize].as_str(), places[e.at as usize].as_str()])));
+    crate::subgoal::Goal::says(asker, Formula::And(rows))
+}

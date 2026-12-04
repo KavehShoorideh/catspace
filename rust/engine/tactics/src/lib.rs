@@ -31,6 +31,9 @@ pub mod reason;
 pub mod scenario;
 pub mod sheet;
 pub mod stepping;
+pub mod plantree;      // plan 79.75 step 3: the walk down a line, nothing else
+pub mod drive;         // plan 79.75 step 4: the driving goal as a formula over the leader's region (a maker)
+pub mod roots;         // plan 79.75 step 4: the root goals of a position for both sides from the stake down (a maker)
 pub mod region;        // plan 79.72 part D: the region of a unit read from the rules
 pub mod progress;      // plan 79.71 part D: the end as a Formula, its progress read from its form, its projection for the spiral
 pub mod subgoal;      // plan 79.70: the reading under a need as a means-ends search over defects (a goal, its means, what stands against each, the row that removes it as the next goal; a verdict kept)

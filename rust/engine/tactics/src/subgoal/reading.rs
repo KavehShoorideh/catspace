@@ -11,7 +11,7 @@ use super::{Goal, Stake};
 use crate::arrival::exchange;
 use crate::ledger::Judge;
 use crate::need::row_words;
-use cs_base::logic::{holds, Binding, FactIndex, Formula};
+use cs_base::logic::{holds, subst, Binding, Domain, FactIndex, Formula};
 use cs_game::graph_facts::BEAR;
 use cs_game::placed::{Kind, NoStep, Place, Placed};
 use cs_game::{Game, Role};
@@ -42,13 +42,14 @@ pub fn shape<G: Game + Placed>(g: &G, row: &Lit) -> Option<Shape> {
     None
 }
 
-/// A literal row of a goal's formula, read: the row, its shape, and the place whose unit does not count (a `differ` on the row's source, said in the formula).
+/// A literal row of a goal's formula, read: the row, its shape, and the place whose unit does not count (a `differ` on the row's source, said in the formula). `alt`: where the part is an 'or' of rows (a place that is borne on by us or held by its own side), the whole 'or'; `row` is then the alternative of ours that can be made.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Part { pub row: Lit, pub shape: Option<Shape>, pub except: Option<Place> }
+pub struct Part { pub row: Lit, pub shape: Option<Shape>, pub except: Option<Place>, pub alt: Option<Formula> }
 
 impl Part {
-    /// The part as a formula (the row, and the `differ` that is its `except`).
+    /// The part as a formula (the row, and the `differ` that is its `except`; the whole 'or' where it is one).
     pub fn formula<G: Game + Placed>(&self, g: &G) -> Formula {
+        if let Some(a) = &self.alt { return a.clone(); }
         match (self.except, self.row.args.get(2)) {
             (Some(e), Some(Arg::Var(v))) => Formula::And(vec![Formula::Lit(self.row.clone()), Formula::Lit(Lit::differ(&format!("?{v}"), g.place_names()[e as usize].as_str()))]),
             _ => Formula::Lit(self.row.clone()),
@@ -58,24 +59,49 @@ impl Part {
     pub fn holds_in<G: Game + Placed>(&self, g: &G, idx: &FactIndex) -> bool { holds(&self.formula(g), &Binding::new(), idx).unwrap_or(false) }
 }
 
-/// A goal's formula as its parts: the literal rows and what is not one.
+/// A goal's formula as its parts: the literal rows (an 'or' of rows is one part) and what is not one.
 #[derive(Debug, Clone, Default)]
 pub struct Parsed { pub parts: Vec<Part>, pub others: Vec<Formula> }
 
-pub fn parse<G: Game + Placed>(g: &G, says: &Formula) -> Parsed {
-    fn walk<'a>(f: &'a Formula, lits: &mut Vec<&'a Lit>, others: &mut Vec<&'a Formula>) {
-        match f { Formula::And(ps) => ps.iter().for_each(|p| walk(p, lits, others)), Formula::Lit(l) => lits.push(l), o => others.push(o) }
+/// The conjuncts of a formula: an 'and' is its parts, an 'every' over a set is its body for each member (layer 0's `subst`), anything else is itself.
+fn conjuncts(f: &Formula, out: &mut Vec<Formula>) {
+    match f {
+        Formula::And(ps) => ps.iter().for_each(|p| conjuncts(p, out)),
+        Formula::Every { var, over: Domain::Set(items), body } => { for it in items.iter() { conjuncts(&subst(body, var, it), out); } }
+        o => out.push(o.clone()),
     }
-    let (mut lits, mut others) = (vec![], vec![]);
-    walk(says, &mut lits, &mut others);
+}
+
+pub fn parse<G: Game + Placed>(g: &G, says: &Formula) -> Parsed {
+    let mut all = vec![];
+    conjuncts(says, &mut all);
     let places = g.place_names();
-    let mut parts: Vec<Part> = lits.iter().filter(|l| !l.is_differ()).map(|l| Part { row: (*l).clone(), shape: shape(g, l), except: None }).collect();
+    let (mut lits, mut ors, mut others): (Vec<Lit>, Vec<Vec<Lit>>, Vec<Formula>) = (vec![], vec![], vec![]);
+    for f in all {
+        match f {
+            Formula::Lit(l) => lits.push(l),
+            // an 'or' of rows (each possibly under a few quantifiers of the kind and the source left open) is one part: its alternative of ours is the row that can be made
+            Formula::Or(bs) if !bs.is_empty() && bs.iter().all(|b| open_row(b).is_some()) => ors.push(bs.iter().filter_map(open_row).collect()),
+            o => others.push(o),
+        }
+    }
+    let mut parts: Vec<Part> = lits.iter().filter(|l| !l.is_differ()).map(|l| Part { row: l.clone(), shape: shape(g, l), except: None, alt: None }).collect();
     for d in lits.iter().filter(|l| l.is_differ() && l.args.len() == 2) {
         let (v, c) = match (&d.args[0], &d.args[1]) { (Arg::Var(v), Arg::Const(c)) | (Arg::Const(c), Arg::Var(v)) => (v, c), _ => continue };
         let Some(p) = places.iter().position(|x| x == c) else { continue };
         if let Some(part) = parts.iter_mut().find(|x| x.row.relation == BEAR && matches!(x.row.args.get(2), Some(Arg::Var(w)) if w == v)) { part.except = Some(p as Place); }
     }
-    Parsed { parts, others: others.into_iter().cloned().collect() }
+    for rows in ors {
+        let row = rows.iter().find(|r| r.relation == BEAR).unwrap_or(&rows[0]).clone();
+        let alt = Formula::Or(rows.iter().map(|r| Formula::Lit(r.clone())).collect());
+        parts.push(Part { shape: shape(g, &row), row, except: None, alt: Some(alt) });
+    }
+    Parsed { parts, others }
+}
+
+/// The row of a branch of an 'or': a literal, or a literal under 'some' quantifiers (the kind and the source left open are the row's own placeholders already).
+fn open_row(f: &Formula) -> Option<Lit> {
+    match f { Formula::Lit(l) => Some(l.clone()), Formula::Some { body, .. } => open_row(body), _ => None }
 }
 
 /// How a unit comes to stand where the row needs it.
