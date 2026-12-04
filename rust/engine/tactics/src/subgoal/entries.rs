@@ -70,9 +70,15 @@ fn goal_from(v: &Value) -> Result<Goal, String> {
         stake: match v.get("stake") { Some(Value::String(_)) => Stake::Royal, Some(x) => Stake::Worth(x.as_i64().ok_or("a stake is a number")?), None => Stake::UNIT } })
 }
 
-fn means_json(m: &Means, defects: &[EntryId]) -> Value {
+/// Whether the rules let the means' step be made now (the game's own answer: layer 1 has no row for it yet, so it is asked again of a held means; see the head).
+fn step_legal<G: Game + Placed>(g: &G, s: &G::State, side: Role, m: &Means) -> bool {
+    let Some(b) = (if g.mover(s) == Some(side) { Some(s.clone()) } else { g.pass(s) }) else { return false };
+    match m.how { How::Step => g.find_step(&b, m.from, m.stop).is_some(), How::Far { .. } | How::Stay { .. } => true }
+}
+
+fn means_json(m: &Means, defects: &[EntryId], legal: bool) -> Value {
     let how = match m.how { How::Step => json!({"k": "step"}), How::Far { via } => json!({"k": "far", "via": via}), How::Stay { shut_by } => json!({"k": "stay", "by": shut_by}) };
-    json!({"kind": m.kind, "from": m.from, "stop": m.stop, "how": how, "defects": defects})
+    json!({"kind": m.kind, "from": m.from, "stop": m.stop, "how": how, "defects": defects, "legal": legal})
 }
 
 fn means_from(v: &Value) -> Result<(Means, Vec<EntryId>), String> {
@@ -135,15 +141,19 @@ pub fn goal_id<G: Game + Placed>(mem: &mut WorkingMemory, g: &G, board: &Static,
     Ok((id, mem.len() > before))
 }
 
-fn means_entry<G: Game + Placed>(g: &G, board: &Static, goal: &Goal, m: &Means, defects_ids: &[EntryId]) -> Entry {
+fn means_entry<G: Game + Placed>(g: &G, board: &Static, s: &G::State, goal: &Goal, m: &Means, keeps: &[Lit], defects_ids: &[EntryId]) -> Entry {
     let w = Words { roles: g.roles(), places: g.place_names() };
     let kinds = g.kind_names();
     let ctx = format!("{}|{:?}", goal_text(goal), m);
     let (from, stop) = (w.places[m.from as usize].as_str(), w.places[m.stop as usize].as_str());
-    let mut pattern = vec![Lit::pos("with", &[ctx.as_str()]), Lit::pos(UNIT, &[w.roles[goal.side].as_str(), kinds[m.kind as usize].as_str(), from]), Lit::pos(MAY_MOVE, &[w.roles[goal.side].as_str(), kinds[m.kind as usize].as_str(), from, stop]), Lit::pos(UNIT, &["?o", "?k", stop])];
+    let mut pattern = vec![Lit::pos("with", &[ctx.as_str()]), Lit::pos(UNIT, &[w.roles[goal.side].as_str(), kinds[m.kind as usize].as_str(), from]), Lit::pos(MAY_MOVE, &[w.roles[goal.side].as_str(), kinds[m.kind as usize].as_str(), from, stop]), Lit::pos(UNIT, &["?o", "?k", stop]), Lit::pos(BEAR, &["?o", "?k", "?p", stop])];
+    // the rows that must go on holding are read by the means too: a unit that leaves lets one fall
+    pattern.extend(keeps.iter().map(|l| Lit { neg: false, ..l.clone() }));
+    // the exchange at the stop reads who stands on the lines to it
+    for x in block_set(board, w.places.len(), m.stop) { pattern.push(Lit::pos(UNIT, &["?o", "?k", w.places[x as usize].as_str()])); }
     for l in board.board().common_lines(m.from, m.stop) { for q in board.board().strictly_between(l, m.from, m.stop) { pattern.push(Lit::pos(UNIT, &["?o", "?k", w.places[q as usize].as_str()])); } }
     match m.how { How::Far { via } => pattern.push(Lit::pos(UNIT, &["?o", "?k", w.places[via as usize].as_str()])), How::Stay { shut_by } => pattern.push(Lit::pos(UNIT, &["?o", "?k", w.places[shut_by as usize].as_str()])), How::Step => {} }
-    text_entry(ctx, pattern, "means", &means_json(m, defects_ids), &[])
+    text_entry(ctx, pattern, "means", &means_json(m, defects_ids, step_legal(g, s, goal.side, m)), &[])
 }
 
 fn defect_entry<G: Game + Placed>(g: &G, board: &Static, goal: &Goal, m: &Means, d: &Defect, keeps: &[Lit], depends: &[EntryId]) -> Entry {
@@ -164,7 +174,7 @@ fn write_defects<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, boa
     let mut out = vec![];
     for d in ds { let id = mem.put(defect_entry(g, board, goal, m, &d, keeps, &[]))?; mem.clear(id)?; out.push((id, d)); }
     let ids: Vec<EntryId> = out.iter().map(|x| x.0).collect();
-    mem.replace(mid, means_entry(g, board, goal, m, &ids))?;
+    mem.replace(mid, means_entry(g, board, s, goal, m, keeps, &ids))?;
     for id in &ids { mem.clear(*id)?; }
     Ok(out)
 }
@@ -182,7 +192,7 @@ pub fn read_goal<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, st: &mut R
         if unread || fresh { st.fresh += 1; } else { st.reread += 1; }
         for m in means_lazy(g, s, goal.side, part, left, false) {
             let before = mem.len();
-            let id = mem.put(means_entry(g, board, goal, &m, &[]))?;
+            let id = mem.put(means_entry(g, board, s, goal, &m, keeps, &[]))?;
             if mem.len() > before { write_defects(mem, g, board, s, idx, goal, part, keeps, id, &m, judge, index_after, st)?; }
             if !ids.contains(&id) { ids.push(id); }
         }
@@ -196,7 +206,10 @@ pub fn read_goal<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, st: &mut R
     let mut out = vec![];
     for id in ids {
         let (m, dids) = means_from(&term_of(mem.get(id).ok_or("a means entry")?)?)?;
-        let marked = mem.marked(id) || dids.iter().any(|d| mem.marked(*d));
+        // a held means whose step the rules no longer (or now) let be made is read again like a marked one
+        let legal_then = term_of(mem.get(id).ok_or("a means entry")?)?.get("legal").and_then(|x| x.as_bool()).unwrap_or(true);
+        let stale = legal_then != step_legal(g, s, goal.side, &m);
+        let marked = stale || mem.marked(id) || dids.iter().any(|d| mem.marked(*d));
         if marked {
             st.reread += (mem.marked(id) as u64) + dids.iter().filter(|d| mem.marked(**d)).count() as u64;
             let ds = write_defects(mem, g, board, s, idx, goal, part, keeps, id, &m, judge, index_after, st)?;
