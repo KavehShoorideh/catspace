@@ -96,6 +96,12 @@ pub struct WorkingMemory {
     by_key: BTreeMap<String, BTreeSet<EntryId>>,
     dependents: BTreeMap<EntryId, BTreeSet<EntryId>>,
     path: Vec<Node>,
+    /// PLAN 79.74 J, I: what the walk keeps beside the path (kept in step with it: one `Aux` a node), the goals being asked now, the visits of the walk, the entries said to need themselves
+    aux: Vec<Aux>,
+    asking: Vec<String>,
+    visits: Vec<(usize, Visit)>,
+    far: BTreeMap<EntryId, Far>,
+    circular: BTreeSet<EntryId>,
 }
 
 fn row_key(l: &Lit) -> RowKey {
@@ -275,6 +281,7 @@ impl WorkingMemory {
     /// One edge down by a known change; the change touches, and the node records it all.
     pub fn step(&mut self, c: Change) -> Stepped {
         self.path.push(Node { edge: Edge::Move(c.clone()), journal: vec![], next_before: self.next, marked: vec![] });
+        self.aux.push(Aux::default());
         let touched = self.touch(&c);
         self.path.last_mut().unwrap().marked = touched.marked.clone();
         Stepped { node: self.depth(), touched }
@@ -283,6 +290,7 @@ impl WorkingMemory {
     /// One edge down by a gap: nothing is touched (no change is known); what stands beyond is supposed.
     pub fn step_gap(&mut self, g: Gap) -> usize {
         self.path.push(Node { edge: Edge::Gap(g), journal: vec![], next_before: self.next, marked: vec![] });
+        self.aux.push(Aux::default());
         self.depth()
     }
 
@@ -298,6 +306,7 @@ impl WorkingMemory {
     /// Undo the last node exactly (false at the root).
     pub fn back(&mut self) -> bool {
         let Some(n) = self.path.pop() else { return false };
+        self.back_walk();
         for (id, old) in n.journal.into_iter().rev() { self.set_slot(id, old); }
         self.next = n.next_before;
         true
@@ -330,6 +339,7 @@ impl WorkingMemory {
                 let old = match j.get("old") { None | Some(Value::Null) => None, Some(s) => Some(slot_from(s)?.1) };
                 Ok((id, old))
             }).collect::<Result<Vec<_>, String>>()?;
+            m.aux.push(Aux::default());
             m.path.push(Node { edge: edge_from_json(n.get("edge").ok_or("a node has an edge")?)?, journal, next_before: n.get("next_before").and_then(|x| x.as_u64()).ok_or("a node has next_before")?, marked: ids("marked")? });
         }
         Ok(m)
@@ -403,5 +413,77 @@ pub fn formula_from_json(v: &Value) -> Result<Formula, String> {
         "every" => Ok(Formula::Every { var: var()?, over: over()?, body: body()? }),
         "at_least" => Ok(Formula::AtLeast { count: v.get("count").and_then(|x| x.as_u64()).ok_or("at_least has a count")? as usize, var: var()?, over: over()?, body: body()? }),
         o => Err(format!("no formula op {o}")),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------- PLAN 79.74 J AND I: THE WALK COMES ROUND, AND HOW FAR (methods of the core object; added only)
+// INTERFACE (written before the body; game-free: the caller hands keys, rows and numbers, nothing here reads a game).
+//   `goal_enter(key) -> Option<usize>`, `goal_leave(key)`   a GOAL THAT NEEDS ITSELF: the goals being asked now are a stack; a key asked again while it is on the stack comes back with the place of the first asking; the caller does not expand it again and
+//                                                           `mark_circular(id)` says so on its entry (`is_circular`).
+//   `visit(Visit) -> Round`   the walk is at the current node with `Visit { goal, facts, proj, mover, count, own_moves }`: `facts` = a key of all the facts of the position, `proj` = a key of the projection on what the goal reads, `mover` = whose move, `count` = the moves the game
+//                             allows before its count draws (None where it has none), `own_moves` = own moves made on the line. A LOOP: the same `facts` met on the path from the root (the node where). A SPIRAL, for one goal: the same `goal`, `proj` and `mover`
+//                             met on the path while the count moved on (or both None), later in own moves: the node where and the own moves between. A spiral drops the MEANS, not the goal. Visits are forgotten by `back`, like the entries.
+//   `how_far(id, formula, index, own_needed, slack, own_moves) -> HowFar`   the progress of the goal's formula by layer 0's `progress` and nothing else, the own moves needed, the slack, the progress when the goal was first asked, the best on the line and where, and own moves since the best.
+//                             Kept per entry and undone by `back`. `far_of(id)` reads it again without making it.
+#[derive(Debug, Clone, Default)]
+struct Aux { far: Vec<(EntryId, Option<Far>)> }
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Far { start: f64, best: f64, best_node: usize, best_moves: u32 }
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Visit { pub goal: String, pub facts: u64, pub proj: u64, pub mover: u64, pub count: Option<u32>, pub own_moves: u32 }
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Spiral { pub at: usize, pub own_between: u32, pub count_then: Option<u32>, pub count_now: Option<u32> }
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Round { pub looped: Option<usize>, pub spiral: Option<Spiral> }
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct HowFar { pub progress: f64, pub own_needed: Option<u32>, pub slack: Option<i64>, pub at_start: f64, pub best: f64, pub best_at: usize, pub since: u32 }
+
+impl WorkingMemory {
+    fn back_walk(&mut self) {
+        let a = self.aux.pop().unwrap_or_default();
+        let d = self.path.len();
+        self.visits.retain(|(at, _)| *at <= d);
+        for (id, old) in a.far.into_iter().rev() { match old { Some(f) => { self.far.insert(id, f); } None => { self.far.remove(&id); } } }
+    }
+    pub fn goal_enter(&mut self, key: &str) -> Option<usize> {
+        let at = self.asking.iter().position(|k| k == key);
+        if at.is_none() { self.asking.push(key.to_string()); }
+        at
+    }
+    pub fn goal_leave(&mut self, key: &str) { if let Some(i) = self.asking.iter().rposition(|k| k == key) { self.asking.truncate(i); } }
+    pub fn mark_circular(&mut self, id: EntryId) { self.circular.insert(id); }
+    pub fn is_circular(&self, id: EntryId) -> bool { self.circular.contains(&id) }
+    pub fn visit(&mut self, v: Visit) -> Round {
+        let depth = self.depth();
+        let mut r = Round::default();
+        for (at, o) in self.visits.iter() {
+            if r.looped.is_none() && o.facts == v.facts { r.looped = Some(*at); }
+            if r.spiral.is_none() && o.goal == v.goal && o.proj == v.proj && o.mover == v.mover && v.own_moves > o.own_moves && (o.count != v.count || (o.count.is_none() && v.count.is_none())) {
+                r.spiral = Some(Spiral { at: *at, own_between: v.own_moves - o.own_moves, count_then: o.count, count_now: v.count });
+            }
+        }
+        self.visits.push((depth, v));
+        r
+    }
+    /// The visits of the walk now (node, own moves, goal): for a print.
+    pub fn visits_now(&self) -> Vec<(usize, u32, String)> { self.visits.iter().map(|(a, v)| (*a, v.own_moves, v.goal.clone())).collect() }
+    pub fn far_of(&self, id: EntryId) -> Option<HowFar> { self.far.get(&id).map(|f| HowFar { progress: f.best, own_needed: None, slack: None, at_start: f.start, best: f.best, best_at: f.best_node, since: 0 }) }
+    pub fn how_far(&mut self, id: EntryId, formula: &Formula, idx: &cs_base::logic::FactIndex, own_needed: Option<u32>, slack: Option<i64>, own_moves: u32) -> Result<HowFar, String> {
+        if !self.slots.contains_key(&id) { return Err(format!("{id}: no such entry")); }
+        let p = cs_base::logic::progress(formula, idx);
+        let node = self.depth();
+        let old = self.far.get(&id).copied();
+        let f = match old {
+            None => Far { start: p, best: p, best_node: node, best_moves: own_moves },
+            Some(o) if p > o.best => Far { best: p, best_node: node, best_moves: own_moves, ..o },
+            Some(o) => o,
+        };
+        if old != Some(f) { if let Some(a) = self.aux.last_mut() { a.far.push((id, old)); } self.far.insert(id, f); }
+        Ok(HowFar { progress: p, own_needed, slack, at_start: f.start, best: f.best, best_at: f.best_node, since: own_moves.saturating_sub(f.best_moves) })
     }
 }
