@@ -15,7 +15,7 @@
 //!   Called by: tactics' print drivers (cs_decision's examples/endpicture_chain_print.rs). Nothing in the wake calls it.
 //!
 //! PLAN 79.69 PART D (SYSTEM_SPEC 11 block "Three additions to the imagination layer"; ledger rows 69, 68, 39): THE CHAIN WITH A MIDDLE GOAL. `run_chain_with` takes the ladder (`ladder::Ladder`, the pictures stepped backward from the end for the asker's set of units): where no end is within reach (no end listed, or none of the
-//! listed ends has a move that is not refuted), the nearest ladder picture that can stand where the target is or one step from it is the imagined GOAL (`endgoal::imagine_goals`, a need like an end), asked of the CUT reading (`cutread::ask_cut`, part B) with the sound reading (`needask::ask_need`) as the check where the cut one says by force. The ends are carried across the moves
+//! listed ends has a move that is not refuted), the nearest ladder picture that can stand where the target is or one step from it is the imagined GOAL (`endgoal::imagine_goals`, a need like an end), asked of the CUT reading (`cutread::ask_cut`, part B) with the sound reading (`needask::ask_need`) as the test where the cut one says by force. The ends are carried across the moves
 //! (`endpicture::Carry`, part A) and so is the goal (the picture of the goal played is tried first at the next move). The chain says STUCK as before when nothing is within reach. `run_chain` is `run_chain_with` with no ladder: as it was.
 //!   `ChainExtras { ladder, cut_nodes }`   the ladder (None: no middle goal) and the budget of positions of the cut reading for the goals of one move.
 //!   `run_chain_with(game, board, start, asker, params, extras, judge, reply) -> Chain`   `Step` now also says the carry's counts, the goals listed (level, picture, price), the goal asked, the cut reading's word and counts and the sound reading's word on it, and whether the goal was the carried one.
@@ -144,7 +144,7 @@ pub fn run_chain_with<G: Game + Placed, J: Judge>(g: &G, st: &Static, start: &G:
                     let word = match &cr.verdict { CutVerdict::ByForce { .. } => "by_force", CutVerdict::NotReached { .. } => "not_reached", CutVerdict::Gap => "gap" };
                     if step.goal_chosen.is_none() { step.goal_chosen = Some(i); step.cut = Some((word.to_string(), cr.counts)); }
                     if let CutVerdict::ByForce { line, .. } = &cr.verdict {
-                        // the sound reading is the check where the cut one says by force
+                        // the sound reading is the test where the cut one says by force
                         let a = ask_need(&NeedAsk { game: g, board: st, state: &s, need: &e.need, side: asker, k: p.limits.k, nodes: p.ask_nodes, depth: p.ask_depth, judge, history: Arc::new(Seen::new()), ordered: true });
                         step.nodes += a.nodes;
                         step.sound_on_cut = Some(a.verdict.word().to_string());
