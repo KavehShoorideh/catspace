@@ -1,0 +1,407 @@
+//! PLAN 79.73: THE CONTAINER OF THE WORKING MEMORY IN LAYER 1 (SYSTEM_SPEC 11 "Layer 1 holds the observables and the one container", "The working memory is kept true by events", "One tree and not a second planner; a working memory"; "A defect is an edge with a gap";
+//! ledger rows 80, 78, 79; piece: the memory, layer 1). Game-free: it knows nothing of what an entry means, who derives it or what a formula is about; it depends on no layer above. Written to be driven beside `LiveGraph::make` and `undo`, never tied to them.
+//!
+//! WHICH CONTAINER. A NEW STORE BESIDE `GameMemory`, NOT `GameMemory` EXTENDED, and the one FORM stays the same: an entry holds a `Statement` (pattern, what it says, standing, holder, what it read beside the facts). Why a store beside: `GameMemory` is keyed by the statement's text id, is `Clone`, logs by text and
+//! is emptied by `end()`; this one has ids it hands out, an index, marks, a journal for exact undo and a tree of changes, none of which `GameMemory` has, and adding them would change a type every layer above holds. A caller that wants one container per game keeps this next to its `GameMemory`.
+//!
+//! INTERFACE (all of it in this file; nothing of layer 0 or 1 is copied: `Statement`, `Read`/`falls_by`, `Change`, `Fact`, `Lit` and `Formula` are used as they are; a formula has no JSON in layer 0, so `formula_to_json` and `formula_from_json` are here, the one place a form of layer 0 is written):
+//!   `EntryId = u64`                                    the id the store hands out; never reused while an entry holding it can be undone.
+//!   `Entry { statement: Statement, owner: String, kind: String, depends_on: Vec<EntryId>, supposed: bool }`
+//!       the OWNER is the name of the layer that derived it, the KIND a text its owner gives; the store reads neither beyond equality and the two lookups. `depends_on` are other entries it relies on, beside the facts and keys its statement reads. `supposed` is set by the STORE
+//!       (true when put under a supposed node); a caller's value is ignored. `Entry::new(statement, owner, kind)`, `.depending_on(&[ids])`, `to_json`, `from_json` (written and read back identical).
+//!   `WorkingMemory::new()`                              starts empty (depth 0, the root).
+//!   `put(Entry) -> Result<EntryId, String>`             refuses a statement that does not validate and a dependence on an id not held. An entry EQUAL in pattern, kind, owner and supposed mark to one held is not put twice: the held id comes back and the meeting is counted (`meetings`).
+//!                                                       (`supposed` is in the equality although the plan lists three: a supposed entry and a real one are not the same thing.)
+//!   `get(id)`, `by_kind(&str)`, `by_owner(&str)`, `len()`, `meetings(id)`, `meetings_total()`, `dependents_of(id)`, `readers_of(&Fact)`   (the last two read the INDEX).
+//!   THE INDEX, kept by every put, replace and removal: from a row (relation, arity, and which arguments of a literal are bound with their values) to the entries that read it; from a key to the entries that read it; from an entry to the entries that depend on it.
+//!   `remove(id) -> Result<Entry, String>`               refused while another entry depends on it.
+//!   EVENTS.  `touch(&Change) -> Touched { marked, looked_at }`   the entries whose statement reads what the change touches are MARKED (not removed, not recomputed), then, through the index, every entry that depends on a marked one, to the end of the chain. `marked` lists those newly marked;
+//!       `looked_at` counts the index candidates tested plus the dependents visited -- never a pass over the store. `marked(id)`, `marked_ids()`; `clear(id) -> Result<bool, String>` (the owner read it again and it stands; true if it was marked);
+//!       `replace(id, Entry) -> Result<Touched, String>` (the owner read it again and it changed: the dependents of it, to the end of the chain, are marked; its own mark is cleared; it keeps its id and its meetings).
+//!   THE TREE OF CHANGES.  `step(Change) -> Stepped { node, touched }`   goes one edge down by a known change: records the change, TOUCHES with it and records the ids marked, and records every put, clear, replace and removal made until the next step or `back`. `node` is the depth (root 0).
+//!       `back() -> bool`   undoes the last node exactly (the store after `step` then `back` has the same written form as before; false at the root). Work done at the root, before any step, is not recorded and cannot be undone.
+//!       `step_gap(Gap) -> usize`   goes one edge down by a GAP: `Gap { formula: Formula (the rows that must come to hold), own_moves: u32 (own moves it is thought to need), replies: u32 (the other side's replies taken for granted) }`. A gap touches nothing: no change is known.
+//!       The node beyond is SUPPOSED, and so is every node below it while the gap is open; every entry put under a supposed node carries `supposed = true`. `close_gap(depth, steps: Vec<Change>)` replaces the open gap of that node of the path by known steps (`Edge::Closed`); what stands beyond
+//!       is NOT unmarked by it: an entry's `supposed` mark is taken off only when its owner reads it again (`clear` or `replace`), which sets it to what the tree now says. `depth()`, `edge(depth)`, `is_supposed(depth)`.
+//!   `to_json() -> Value`, `from_json(&Value) -> Result<WorkingMemory, String>`   the whole written form (entries, marks, meetings, the path with its edges and its journals).
+//! HOW A CALLER KEEPS THIS IN STEP WITH THE GRAPH: for each move down, `let c = <the game's change>; graph.make(edit); mem.step(c)`; for each move back, `mem.back(); graph.undo()`. Both are stacks of the same depth; the caller owns that pairing, and `mem.depth()` and `graph.depth()` may be compared. A gap has no graph edit:
+//! the caller keeps the graph where it is (or makes the supposed board its own way) and calls `step_gap`, `back` as with a move. Nothing here calls the graph and the graph does not know this.
+use crate::fact::Fact;
+use crate::lemma::{Lit, LitJson};
+use crate::statement::{unifies, Change, Statement};
+use cs_base::logic::{Domain, Formula};
+use cs_base::sets::Set;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub type EntryId = u64;
+
+/// A working entry: a statement with its owner, its kind and the entries it depends on.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Entry { pub statement: Statement, pub owner: String, pub kind: String, pub depends_on: Vec<EntryId>, pub supposed: bool }
+
+impl Entry {
+    pub fn new(statement: Statement, owner: &str, kind: &str) -> Entry { Entry { statement, owner: owner.to_string(), kind: kind.to_string(), depends_on: vec![], supposed: false } }
+    pub fn depending_on(mut self, ids: &[EntryId]) -> Entry { self.depends_on = ids.to_vec(); self.depends_on.sort(); self.depends_on.dedup(); self }
+    pub fn to_json(&self) -> Value { json!({"statement": self.statement.to_json(), "owner": self.owner, "kind": self.kind, "depends_on": self.depends_on, "supposed": self.supposed}) }
+    pub fn from_json(v: &Value) -> Result<Entry, String> {
+        let text = |k: &str| v.get(k).and_then(|x| x.as_str()).map(|s| s.to_string()).ok_or_else(|| format!("an entry has {k}"));
+        let depends_on = v.get("depends_on").and_then(|x| x.as_array()).ok_or("an entry has depends_on")?.iter().map(|x| x.as_u64().ok_or("an id is a number")).collect::<Result<Vec<_>, _>>()?;
+        Ok(Entry { statement: Statement::from_json(v.get("statement").ok_or("an entry has a statement")?)?, owner: text("owner")?, kind: text("kind")?, depends_on, supposed: v.get("supposed").and_then(|x| x.as_bool()).ok_or("an entry has supposed")? })
+    }
+}
+
+/// A condition that must come to hold, with the moves between undetermined.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Gap { pub formula: Formula, pub own_moves: u32, pub replies: u32 }
+
+/// An edge of the tree of changes.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Edge {
+    /// a known change
+    Move(Change),
+    /// a gap, open
+    Gap(Gap),
+    /// a gap that was closed by known steps
+    Closed { gap: Gap, steps: Vec<Change> },
+}
+
+/// What a touch did: the entries newly marked and how many things it looked at to find them.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Touched { pub marked: Vec<EntryId>, pub looked_at: usize }
+
+/// What a step did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stepped { pub node: usize, pub touched: Touched }
+
+#[derive(Debug, Clone, PartialEq)]
+struct Slot { entry: Entry, meetings: u64, marked: bool, at: usize }
+
+#[derive(Debug, Clone, PartialEq)]
+struct Node { edge: Edge, journal: Vec<(EntryId, Option<Slot>)>, next_before: EntryId, marked: Vec<EntryId> }
+
+/// A row as the index knows it: the relation, the number of arguments, which arguments are bound (a mask, at most the first 64) and their values.
+type RowKey = (String, usize, u64, Vec<String>);
+
+#[derive(Debug, Clone, Default)]
+pub struct WorkingMemory {
+    slots: BTreeMap<EntryId, Slot>,
+    next: EntryId,
+    marked: BTreeSet<EntryId>,
+    by_kind: BTreeMap<String, BTreeSet<EntryId>>,
+    by_owner: BTreeMap<String, BTreeSet<EntryId>>,
+    by_row: BTreeMap<RowKey, BTreeSet<EntryId>>,
+    /// per (relation, arity), the masks of bound arguments in use, with how many literals use each
+    masks: BTreeMap<(String, usize), BTreeMap<u64, usize>>,
+    by_key: BTreeMap<String, BTreeSet<EntryId>>,
+    dependents: BTreeMap<EntryId, BTreeSet<EntryId>>,
+    path: Vec<Node>,
+}
+
+fn row_key(l: &Lit) -> RowKey {
+    let (mut mask, mut vals) = (0u64, vec![]);
+    for (i, a) in l.args.iter().enumerate().take(64) { if let crate::lemma::Arg::Const(c) = a { mask |= 1 << i; vals.push(c.clone()); } }
+    (l.relation.clone(), l.args.len(), mask, vals)
+}
+
+impl WorkingMemory {
+    pub fn new() -> WorkingMemory { WorkingMemory::default() }
+    pub fn len(&self) -> usize { self.slots.len() }
+    pub fn is_empty(&self) -> bool { self.slots.is_empty() }
+    pub fn depth(&self) -> usize { self.path.len() }
+    pub fn get(&self, id: EntryId) -> Option<&Entry> { self.slots.get(&id).map(|s| &s.entry) }
+    pub fn by_kind(&self, kind: &str) -> Vec<EntryId> { self.by_kind.get(kind).map(|s| s.iter().copied().collect()).unwrap_or_default() }
+    pub fn by_owner(&self, owner: &str) -> Vec<EntryId> { self.by_owner.get(owner).map(|s| s.iter().copied().collect()).unwrap_or_default() }
+    pub fn meetings(&self, id: EntryId) -> u64 { self.slots.get(&id).map_or(0, |s| s.meetings) }
+    pub fn meetings_total(&self) -> u64 { self.slots.values().map(|s| s.meetings).sum() }
+    pub fn dependents_of(&self, id: EntryId) -> Vec<EntryId> { self.dependents.get(&id).map(|s| s.iter().copied().collect()).unwrap_or_default() }
+    pub fn marked(&self, id: EntryId) -> bool { self.marked.contains(&id) }
+    pub fn marked_ids(&self) -> Vec<EntryId> { self.marked.iter().copied().collect() }
+    /// The edge into the node at `depth` (1 is the first step; None at the root or beyond the path).
+    pub fn edge(&self, depth: usize) -> Option<&Edge> { depth.checked_sub(1).and_then(|i| self.path.get(i)).map(|n| &n.edge) }
+    /// Whether the node at `depth` stands beyond an open gap (the root never does).
+    pub fn is_supposed(&self, depth: usize) -> bool { self.path[..depth.min(self.path.len())].iter().any(|n| matches!(n.edge, Edge::Gap(_))) }
+
+    // ------------------------------------------------------------------------------------------------ the index
+
+    fn candidates(&self, f: &Fact) -> BTreeSet<EntryId> {
+        let mut out = BTreeSet::new();
+        for mask in self.masks.get(&(f.relation.clone(), f.args.len())).into_iter().flat_map(|m| m.keys()) {
+            let vals: Vec<String> = f.args.iter().enumerate().take(64).filter(|(i, _)| mask >> i & 1 == 1).map(|(_, a)| a.clone()).collect();
+            if let Some(s) = self.by_row.get(&(f.relation.clone(), f.args.len(), *mask, vals)) { out.extend(s.iter().copied()); }
+        }
+        out
+    }
+
+    /// The entries whose statement reads this row (a literal of its pattern unifies with it), found through the index.
+    pub fn readers_of(&self, f: &Fact) -> Vec<EntryId> {
+        self.candidates(f).into_iter().filter(|id| self.slots[id].entry.statement.pattern.iter().any(|l| unifies(l, f))).collect()
+    }
+
+    fn index(&mut self, id: EntryId, s: &Slot) {
+        for l in &s.entry.statement.pattern {
+            let k = row_key(l);
+            *self.masks.entry((k.0.clone(), k.1)).or_default().entry(k.2).or_insert(0) += 1;
+            self.by_row.entry(k).or_default().insert(id);
+        }
+        for k in &s.entry.statement.also { self.by_key.entry(k.clone()).or_default().insert(id); }
+        for d in &s.entry.depends_on { self.dependents.entry(*d).or_default().insert(id); }
+        self.by_kind.entry(s.entry.kind.clone()).or_default().insert(id);
+        self.by_owner.entry(s.entry.owner.clone()).or_default().insert(id);
+        if s.marked { self.marked.insert(id); }
+    }
+
+    fn unindex(&mut self, id: EntryId, s: &Slot) {
+        fn drop_from<K: Ord + Clone>(m: &mut BTreeMap<K, BTreeSet<EntryId>>, k: &K, id: EntryId) { if let Some(set) = m.get_mut(k) { set.remove(&id); if set.is_empty() { m.remove(k); } } }
+        for l in &s.entry.statement.pattern {
+            let k = row_key(l);
+            if let Some(m) = self.masks.get_mut(&(k.0.clone(), k.1)) { if let Some(n) = m.get_mut(&k.2) { *n -= 1; if *n == 0 { m.remove(&k.2); } } if m.is_empty() { self.masks.remove(&(k.0.clone(), k.1)); } }
+            drop_from(&mut self.by_row, &k, id);
+        }
+        for k in &s.entry.statement.also { drop_from(&mut self.by_key, k, id); }
+        for d in &s.entry.depends_on { drop_from(&mut self.dependents, d, id); }
+        drop_from(&mut self.by_kind, &s.entry.kind, id);
+        drop_from(&mut self.by_owner, &s.entry.owner, id);
+        self.marked.remove(&id);
+    }
+
+    /// The one place a slot is changed (index and marks follow); returns what was there.
+    fn set_slot(&mut self, id: EntryId, new: Option<Slot>) -> Option<Slot> {
+        let old = self.slots.remove(&id);
+        if let Some(o) = &old { self.unindex(id, o); }
+        if let Some(n) = new { self.index(id, &n); self.slots.insert(id, n); }
+        old
+    }
+
+    /// The one place a slot is changed by the caller's work: what was there is saved in the journal of the node at the end of the path.
+    fn write_slot(&mut self, id: EntryId, new: Option<Slot>) {
+        let old = self.set_slot(id, new);
+        if let Some(n) = self.path.last_mut() { n.journal.push((id, old)); }
+    }
+
+    // ------------------------------------------------------------------------------------------------ put, remove
+
+    fn check_depends(&self, deps: &[EntryId]) -> Result<(), String> {
+        match deps.iter().find(|d| !self.slots.contains_key(d)) { Some(d) => Err(format!("an entry depends on {d}, which is not held")), None => Ok(()) }
+    }
+
+    pub fn put(&mut self, mut e: Entry) -> Result<EntryId, String> {
+        e.statement.validate()?;
+        e.depends_on.sort();
+        e.depends_on.dedup();
+        self.check_depends(&e.depends_on)?;
+        e.supposed = self.is_supposed(self.depth());
+        let held = self.by_kind.get(&e.kind).into_iter().flatten().copied().find(|id| { let h = &self.slots[id].entry; h.owner == e.owner && h.supposed == e.supposed && h.statement.pattern == e.statement.pattern });
+        if let Some(id) = held {
+            let mut s = self.slots[&id].clone();
+            s.meetings += 1;
+            self.write_slot(id, Some(s));
+            return Ok(id);
+        }
+        let id = self.next;
+        self.next += 1;
+        if e.statement.id.is_empty() { e.statement.id = format!("e{id}"); }
+        let at = self.depth();
+        self.write_slot(id, Some(Slot { entry: e, meetings: 0, marked: false, at }));
+        Ok(id)
+    }
+
+    pub fn remove(&mut self, id: EntryId) -> Result<Entry, String> {
+        if !self.slots.contains_key(&id) { return Err(format!("{id}: no such entry")); }
+        if self.dependents.get(&id).is_some_and(|d| !d.is_empty()) { return Err(format!("{id}: other entries depend on it")); }
+        let e = self.slots[&id].entry.clone();
+        self.write_slot(id, None);
+        Ok(e)
+    }
+
+    // ------------------------------------------------------------------------------------------------ events
+
+    fn mark_chain(&mut self, roots: Vec<EntryId>, mut t: Touched) -> Touched {
+        let mut seen: BTreeSet<EntryId> = BTreeSet::new();
+        let mut todo = roots;
+        while let Some(id) = todo.pop() {
+            if !seen.insert(id) { continue; }
+            t.looked_at += 1;
+            if !self.slots[&id].marked {
+                let mut s = self.slots[&id].clone();
+                s.marked = true;
+                self.write_slot(id, Some(s));
+                t.marked.push(id);
+            }
+            todo.extend(self.dependents.get(&id).into_iter().flatten().copied());
+        }
+        t
+    }
+
+    /// A change of facts: mark the entries that read what it touched, then what depends on them, to the end of the chain. Nothing is removed or recomputed.
+    pub fn touch(&mut self, c: &Change) -> Touched {
+        let mut cand: BTreeSet<EntryId> = BTreeSet::new();
+        for f in c.added.iter().chain(c.removed.iter()) { cand.extend(self.candidates(f)); }
+        for k in &c.keys { if let Some(s) = self.by_key.get(k) { cand.extend(s.iter().copied()); } }
+        let t = Touched { marked: vec![], looked_at: cand.len() };
+        let hit: Vec<EntryId> = cand.into_iter().filter(|id| self.slots[id].entry.statement.falls_by(c)).collect();
+        self.mark_chain(hit, t)
+    }
+
+    /// The owner read the entry again and it stands (true if it was marked). Its `supposed` mark is set to what the tree now says.
+    pub fn clear(&mut self, id: EntryId) -> Result<bool, String> {
+        let mut s = self.slots.get(&id).cloned().ok_or_else(|| format!("{id}: no such entry"))?;
+        let was = s.marked;
+        s.marked = false;
+        s.entry.supposed = self.is_supposed(s.at);
+        if s != self.slots[&id] { self.write_slot(id, Some(s)); }
+        Ok(was)
+    }
+
+    /// The owner read the entry again and it changed: the new entry takes its place (same id, same meetings), its own mark is cleared, and what depends on it, to the end of the chain, is marked.
+    pub fn replace(&mut self, id: EntryId, mut e: Entry) -> Result<Touched, String> {
+        let old = self.slots.get(&id).cloned().ok_or_else(|| format!("{id}: no such entry"))?;
+        e.statement.validate()?;
+        e.depends_on.sort();
+        e.depends_on.dedup();
+        self.check_depends(&e.depends_on)?;
+        let mut below: BTreeSet<EntryId> = BTreeSet::new();
+        let mut todo = vec![id];
+        while let Some(x) = todo.pop() { if below.insert(x) { todo.extend(self.dependents.get(&x).into_iter().flatten().copied()); } }
+        if e.depends_on.iter().any(|d| below.contains(d)) { return Err(format!("{id}: it would depend on itself")); }
+        e.supposed = self.is_supposed(old.at);
+        self.write_slot(id, Some(Slot { entry: e, meetings: old.meetings, marked: false, at: old.at }));
+        let roots: Vec<EntryId> = self.dependents.get(&id).into_iter().flatten().copied().collect();
+        Ok(self.mark_chain(roots, Touched::default()))
+    }
+
+    // ------------------------------------------------------------------------------------------------ the tree of changes
+
+    /// One edge down by a known change; the change touches, and the node records it all.
+    pub fn step(&mut self, c: Change) -> Stepped {
+        self.path.push(Node { edge: Edge::Move(c.clone()), journal: vec![], next_before: self.next, marked: vec![] });
+        let touched = self.touch(&c);
+        self.path.last_mut().unwrap().marked = touched.marked.clone();
+        Stepped { node: self.depth(), touched }
+    }
+
+    /// One edge down by a gap: nothing is touched (no change is known); what stands beyond is supposed.
+    pub fn step_gap(&mut self, g: Gap) -> usize {
+        self.path.push(Node { edge: Edge::Gap(g), journal: vec![], next_before: self.next, marked: vec![] });
+        self.depth()
+    }
+
+    /// Close the open gap of the node at `depth` by known steps (what stands beyond keeps its supposed marks until its owner reads it again).
+    pub fn close_gap(&mut self, depth: usize, steps: Vec<Change>) -> Result<(), String> {
+        let n = depth.checked_sub(1).and_then(|i| self.path.get_mut(i)).ok_or_else(|| format!("no node at depth {depth}"))?;
+        match &n.edge {
+            Edge::Gap(g) => { n.edge = Edge::Closed { gap: g.clone(), steps }; Ok(()) }
+            _ => Err(format!("the edge at depth {depth} is not an open gap")),
+        }
+    }
+
+    /// Undo the last node exactly (false at the root).
+    pub fn back(&mut self) -> bool {
+        let Some(n) = self.path.pop() else { return false };
+        for (id, old) in n.journal.into_iter().rev() { self.set_slot(id, old); }
+        self.next = n.next_before;
+        true
+    }
+
+    // ------------------------------------------------------------------------------------------------ the written form
+
+    pub fn to_json(&self) -> Value {
+        let slot = |s: &Slot, id: EntryId| json!({"id": id, "entry": s.entry.to_json(), "meetings": s.meetings, "marked": s.marked, "at": s.at});
+        json!({"format": 1, "next": self.next,
+               "entries": self.slots.iter().map(|(id, s)| slot(s, *id)).collect::<Vec<_>>(),
+               "path": self.path.iter().map(|n| json!({"edge": edge_to_json(&n.edge), "next_before": n.next_before, "marked": n.marked,
+                   "journal": n.journal.iter().map(|(id, old)| json!({"id": id, "old": old.as_ref().map(|s| slot(s, *id))})).collect::<Vec<_>>()})).collect::<Vec<_>>()})
+    }
+
+    pub fn from_json(v: &Value) -> Result<WorkingMemory, String> {
+        fn slot_from(v: &Value) -> Result<(EntryId, Slot), String> {
+            let id = v.get("id").and_then(|x| x.as_u64()).ok_or("a slot has an id")?;
+            Ok((id, Slot { entry: Entry::from_json(v.get("entry").ok_or("a slot has an entry")?)?, meetings: v.get("meetings").and_then(|x| x.as_u64()).ok_or("a slot has meetings")?,
+                           marked: v.get("marked").and_then(|x| x.as_bool()).ok_or("a slot has marked")?, at: v.get("at").and_then(|x| x.as_u64()).ok_or("a slot has at")? as usize }))
+        }
+        if v.get("format").and_then(|x| x.as_u64()) != Some(1) { return Err("the working memory format is 1".into()); }
+        let mut m = WorkingMemory { next: v.get("next").and_then(|x| x.as_u64()).ok_or("a memory has next")?, ..WorkingMemory::default() };
+        for s in v.get("entries").and_then(|x| x.as_array()).ok_or("a memory has entries")? { let (id, s) = slot_from(s)?; m.set_slot(id, Some(s)); }
+        for s in m.slots.values() { m.check_depends(&s.entry.depends_on)?; }
+        for n in v.get("path").and_then(|x| x.as_array()).ok_or("a memory has a path")? {
+            let ids = |k: &str| n.get(k).and_then(|x| x.as_array()).ok_or_else(|| format!("a node has {k}")).and_then(|a| a.iter().map(|x| x.as_u64().ok_or("an id is a number".to_string())).collect::<Result<Vec<_>, _>>());
+            let journal = n.get("journal").and_then(|x| x.as_array()).ok_or("a node has a journal")?.iter().map(|j| {
+                let id = j.get("id").and_then(|x| x.as_u64()).ok_or("a journal line has an id")?;
+                let old = match j.get("old") { None | Some(Value::Null) => None, Some(s) => Some(slot_from(s)?.1) };
+                Ok((id, old))
+            }).collect::<Result<Vec<_>, String>>()?;
+            m.path.push(Node { edge: edge_from_json(n.get("edge").ok_or("a node has an edge")?)?, journal, next_before: n.get("next_before").and_then(|x| x.as_u64()).ok_or("a node has next_before")?, marked: ids("marked")? });
+        }
+        Ok(m)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------- JSON of the edges, the changes and the formula
+
+fn fact_json(f: &Fact) -> Value { json!([f.relation, f.args]) }
+fn fact_from(v: &Value) -> Result<Fact, String> {
+    let r = v.as_array().filter(|r| r.len() == 2).ok_or("a fact is [relation, args]")?;
+    Ok(Fact { relation: r[0].as_str().ok_or("a relation is text")?.to_string(), args: r[1].as_array().ok_or("args are a list")?.iter().map(|a| a.as_str().map(|s| s.to_string()).ok_or("an argument is text")).collect::<Result<Vec<_>, _>>()? })
+}
+fn change_to_json(c: &Change) -> Value { json!({"added": c.added.iter().map(fact_json).collect::<Vec<_>>(), "removed": c.removed.iter().map(fact_json).collect::<Vec<_>>(), "keys": c.keys}) }
+fn change_from_json(v: &Value) -> Result<Change, String> {
+    let facts = |k: &str| v.get(k).and_then(|x| x.as_array()).ok_or_else(|| format!("a change has {k}")).and_then(|a| a.iter().map(fact_from).collect::<Result<Vec<_>, _>>());
+    Ok(Change { added: facts("added")?, removed: facts("removed")?, keys: v.get("keys").and_then(|x| x.as_array()).ok_or("a change has keys")?.iter().map(|k| k.as_str().map(|s| s.to_string()).ok_or("a key is text")).collect::<Result<Vec<_>, _>>()? })
+}
+
+fn gap_to_json(g: &Gap) -> Value { json!({"formula": formula_to_json(&g.formula), "own_moves": g.own_moves, "replies": g.replies}) }
+fn gap_from_json(v: &Value) -> Result<Gap, String> {
+    Ok(Gap { formula: formula_from_json(v.get("formula").ok_or("a gap has a formula")?)?, own_moves: v.get("own_moves").and_then(|x| x.as_u64()).ok_or("a gap has own_moves")? as u32, replies: v.get("replies").and_then(|x| x.as_u64()).ok_or("a gap has replies")? as u32 })
+}
+
+fn edge_to_json(e: &Edge) -> Value {
+    match e {
+        Edge::Move(c) => json!({"kind": "move", "change": change_to_json(c)}),
+        Edge::Gap(g) => json!({"kind": "gap", "gap": gap_to_json(g)}),
+        Edge::Closed { gap, steps } => json!({"kind": "closed", "gap": gap_to_json(gap), "steps": steps.iter().map(change_to_json).collect::<Vec<_>>()}),
+    }
+}
+fn edge_from_json(v: &Value) -> Result<Edge, String> {
+    match v.get("kind").and_then(|x| x.as_str()).ok_or("an edge has a kind")? {
+        "move" => Ok(Edge::Move(change_from_json(v.get("change").ok_or("a move has a change")?)?)),
+        "gap" => Ok(Edge::Gap(gap_from_json(v.get("gap").ok_or("a gap edge has a gap")?)?)),
+        "closed" => Ok(Edge::Closed { gap: gap_from_json(v.get("gap").ok_or("a closed edge has its gap")?)?, steps: v.get("steps").and_then(|x| x.as_array()).ok_or("a closed edge has steps")?.iter().map(change_from_json).collect::<Result<Vec<_>, _>>()? }),
+        k => Err(format!("no edge {k}")),
+    }
+}
+
+fn domain_to_json(d: &Domain) -> Value { match d { Domain::Set(s) => json!({"set": s.iter().collect::<Vec<_>>()}), Domain::Relation(r) => json!({"relation": r}) } }
+fn domain_from_json(v: &Value) -> Result<Domain, String> {
+    if let Some(a) = v.get("set").and_then(|x| x.as_array()) { return Ok(Domain::Set(Set::from_items(a.iter().map(|x| x.as_str().map(|s| s.to_string()).ok_or("a member is text")).collect::<Result<Vec<_>, _>>()?))); }
+    Ok(Domain::Relation(v.get("relation").and_then(|x| x.as_str()).ok_or("a domain is a set or a relation")?.to_string()))
+}
+
+/// A formula of layer 0 as JSON (layer 0 has none; this is the one place it is written).
+pub fn formula_to_json(f: &Formula) -> Value {
+    match f {
+        Formula::Lit(l) => json!({"op": "lit", "lit": l.to_json()}),
+        Formula::And(p) => json!({"op": "and", "parts": p.iter().map(formula_to_json).collect::<Vec<_>>()}),
+        Formula::Or(p) => json!({"op": "or", "parts": p.iter().map(formula_to_json).collect::<Vec<_>>()}),
+        Formula::Not(b) => json!({"op": "not", "body": formula_to_json(b)}),
+        Formula::Some { var, over, body } => json!({"op": "some", "var": var, "over": domain_to_json(over), "body": formula_to_json(body)}),
+        Formula::Every { var, over, body } => json!({"op": "every", "var": var, "over": domain_to_json(over), "body": formula_to_json(body)}),
+        Formula::AtLeast { count, var, over, body } => json!({"op": "at_least", "count": count, "var": var, "over": domain_to_json(over), "body": formula_to_json(body)}),
+    }
+}
+
+pub fn formula_from_json(v: &Value) -> Result<Formula, String> {
+    let parts = || v.get("parts").and_then(|x| x.as_array()).ok_or("a formula has parts".to_string()).and_then(|a| a.iter().map(formula_from_json).collect::<Result<Vec<_>, _>>());
+    let body = || formula_from_json(v.get("body").ok_or("a formula has a body")?).map(Box::new);
+    let var = || v.get("var").and_then(|x| x.as_str()).map(|s| s.to_string()).ok_or("a quantifier has a variable".to_string());
+    let over = || domain_from_json(v.get("over").ok_or("a quantifier has a domain")?);
+    match v.get("op").and_then(|x| x.as_str()).ok_or("a formula has an op")? {
+        "lit" => Ok(Formula::Lit(Lit::from_json(v.get("lit").ok_or("a literal formula has a literal")?)?)),
+        "and" => Ok(Formula::And(parts()?)),
+        "or" => Ok(Formula::Or(parts()?)),
+        "not" => Ok(Formula::Not(body()?)),
+        "some" => Ok(Formula::Some { var: var()?, over: over()?, body: body()? }),
+        "every" => Ok(Formula::Every { var: var()?, over: over()?, body: body()? }),
+        "at_least" => Ok(Formula::AtLeast { count: v.get("count").and_then(|x| x.as_u64()).ok_or("at_least has a count")? as usize, var: var()?, over: over()?, body: body()? }),
+        o => Err(format!("no formula op {o}")),
+    }
+}
