@@ -163,3 +163,153 @@ pub fn inside<G: Game + Placed>(g: &G, s: &G::State, owner: Role, a: Kind, b: Ki
         g.bearing_from(s, owner, a, p).iter().all(|q| wide.contains(q))
     })
 }
+
+// ================================================================================================================================================================================================================================
+// PLAN 79.68 PART A (SYSTEM_SPEC 11 block "An imagination layer: the leader imagined in its most likely end", item (a); ledger rows 68, 67, 66, 65; piece: tactical reasoner). ADDED, nothing above is changed.
+//
+// THE PICTURE OF A SIDE THAT IS NOT TO MOVE, AND THE PICTURE BY ROWS AT ANY PLACE NEXT TO THE LEADER. Game-free: no kind, no place and no game is named; the leader's kind and the two sides are arguments.
+//
+// INTERFACE (written before the body; who calls it: `endpicture` (part B), the harness and the print driver of 79.68).
+//   `read_side(g, st, s, side, leader) -> Result<Picture, Unread>`   the picture of `side`'s leader as it would stand were the turn that side's (`Game::pass`, as arrival does). Where the game refuses the pass (`Unread::NoPass`) it says so and the caller counts it.
+//   `leader_dirs(st, part, side, leader) -> Option<(Place, Mask)>`   the leader's place and the directions of the board it steps along (every direction where the board ends or the leader bears on the next place); None: not exactly one unit of
+//                                                                  that kind, or it bears on a place that is not one step along a direction (the picture does not fit the game).
+//   `borne_by(st, part, asker, leader_at, xray) -> Vec<bool>`   per place of the board: whether a unit of the asker bears on it, from the graph's `bear` rows as they stand. With `xray` the one general rule below is added.
+//   `read_rows(st, part, side, dirs, leader_at, q, borne) -> Rows`   the picture BY ROWS at the place `q` (the leader's own place or a place next to it): per direction from `q`, absent (the board ends), held by `side`'s other units (`own`), borne on by the
+//                                                                  asker (`borne_by`) or free; and whether `q` is borne on. No state is made: only the position's graph (layer 1's rows with the rules' bear rows) is read.
+//   `mismatches(st, part, asker, picture, rows) -> Vec<Cause>`   where the picture by rows at the leader's own place differs from the picture read through the rules, each difference with its cause.
+// THE ONE GENERAL RULE (`xray`): a unit of the asker that bears on the leader's place along a line, and whose kind continues along that line in that heading (layer 2's learned profile, `Static::continues`), bears on the places beyond the leader along the
+// same line up to and with the first unit there, once the leader has left its place or would be taken from it: the graph's `through` row says it for units, this says it for the places. It is the row "what would be borne on were one unit absent", made
+// for the leader's place. Without it the picture by rows differs from the rules on the places a slider runs on through the leader (the cause known beforehand); both readings are counted by the callers.
+// A named limit: the steps are the ones the picture's directions say; a pin of the leader's own units is not read (the rules' picture does not read it either: `others`).
+// ================================================================================================================================================================================================================================
+use cs_game::graph::PositionPart;
+use cs_game::relations::PartRelations;
+
+/// Why a picture could not be read for a side that is not to move.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unread { NoPass, NoLeader, NotFit }
+
+impl Unread { pub fn word(&self) -> &'static str { match self { Unread::NoPass => "no_pass", Unread::NoLeader => "no_leader", Unread::NotFit => "not_fit" } } }
+
+/// THE PICTURE OF `side`'s LEADER AS IT WOULD STAND WERE THE TURN THEIRS (see the part's header).
+pub fn read_side<G: Game + Placed>(g: &G, st: &Static, s: &G::State, side: Role, leader: Kind) -> Result<Picture, Unread> {
+    let units = g.cells(s).iter().filter(|c| c.0 == side && c.1 == leader).count();
+    if units != 1 { return Err(Unread::NoLeader); }
+    if g.turn(s) == side { return read(g, st, s, leader).ok_or(Unread::NotFit); }
+    let q = g.pass(s).ok_or(Unread::NoPass)?;
+    read(g, st, &q, leader).ok_or(Unread::NotFit)
+}
+
+/// The leader's place and the directions it steps along (see the header).
+pub fn leader_dirs(st: &Static, part: &PositionPart, side: Role, leader: Kind) -> Option<(Place, Mask)> {
+    let mut mine = part.units.iter().enumerate().filter(|(_, u)| u.owner == side && u.kind == leader);
+    let (ui, u) = mine.next()?;
+    if mine.next().is_some() { return None; }
+    let nd = st.directions.len();
+    if nd > 32 { return None; }
+    let bears: Vec<Place> = part.bears().iter().filter(|r| r.unit == ui).map(|r| r.place).collect();
+    let (mut dirs, mut seen) = (0 as Mask, 0usize);
+    for d in 0..nd {
+        match st.next[d][u.at as usize] {
+            None => dirs |= 1 << d,
+            Some(t) => if bears.contains(&t) { dirs |= 1 << d; seen += 1; },
+        }
+    }
+    if seen != bears.len() { return None; }
+    Some((u.at, dirs))
+}
+
+/// Per place: whether a unit of the asker bears on it (see the header).
+pub fn borne_by(st: &Static, part: &PositionPart, asker: Role, leader_at: Place, xray: bool) -> Vec<bool> {
+    let mut out = vec![false; st.names.places.len()];
+    for r in part.bears() {
+        let u = part.units[r.unit];
+        if u.owner != asker { continue; }
+        out[r.place as usize] = true;
+        if !xray || r.place != leader_at { continue; }
+        for &l in &r.along {
+            let (i, j) = (st.index_on(l, u.at), st.index_on(l, r.place));
+            if i < 0 || j < 0 || i == j || !st.continues(u.kind, l, j > i) { continue; }
+            let sign = if j > i { 1 } else { -1 };
+            let line = &st.lines[l as usize];
+            let mut k = j + sign;
+            while k >= 0 && (k as usize) < line.places.len() {
+                let q = line.places[k as usize];
+                out[q as usize] = true;
+                if part.occupant[q as usize] != 0 { break; }
+                k += sign;
+            }
+        }
+    }
+    out
+}
+
+/// The picture of the leader at a place, from the graph's rows (see the header).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rows { pub at: Place, pub absent: Mask, pub own: Mask, pub borne_by: Mask, pub free: Mask, pub borne: bool }
+
+/// THE PICTURE BY ROWS AT `q` (see the header); `dirs` are the directions the leader steps along (`leader_dirs`), `leader_at` its present place (empty once the leader stands on another place), `borne` the asker's `borne_by`.
+pub fn read_rows(st: &Static, part: &PositionPart, side: Role, dirs: Mask, leader_at: Place, q: Place, borne: &[bool]) -> Rows {
+    let nd = st.directions.len();
+    let (mut absent, mut own, mut by, mut free) = (0 as Mask, 0 as Mask, 0 as Mask, 0 as Mask);
+    for d in 0..nd {
+        if dirs >> d & 1 == 0 { continue; }
+        match st.next[d][q as usize] {
+            None => absent |= 1 << d,
+            Some(t) => {
+                let held = part.occupant[t as usize];
+                if held != 0 && t != leader_at && part.units[held as usize - 1].owner == side { own |= 1 << d; }
+                else if borne[t as usize] { by |= 1 << d; }
+                else { free |= 1 << d; }
+            }
+        }
+    }
+    Rows { at: q, absent, own, borne_by: by, free, borne: borne[q as usize] }
+}
+
+/// Where the picture by rows at the leader's own place differs from the rules' picture, and why.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Cause {
+    /// rows say free, rules say closed, and the place lies beyond the leader on a line of an asker unit that bears on the leader (the cause known beforehand)
+    RunsOnThroughLeader,
+    /// rows say free, rules say closed, any other reason
+    FreeInRowsClosedInRules,
+    /// rows say borne on, rules say the leader may step there
+    BorneInRowsFreeInRules,
+    /// held by the leader's own side in one reading and not in the other
+    OwnDiffers,
+    /// the board ends in one reading and not in the other
+    AbsentDiffers,
+    /// the leader's place is borne on in one reading and not in the other
+    BorneDiffers,
+}
+
+impl Cause {
+    pub fn word(&self) -> &'static str {
+        match self { Cause::RunsOnThroughLeader => "runs_on_through_leader", Cause::FreeInRowsClosedInRules => "free_in_rows_closed_in_rules", Cause::BorneInRowsFreeInRules => "borne_in_rows_free_in_rules",
+                     Cause::OwnDiffers => "own_differs", Cause::AbsentDiffers => "absent_differs", Cause::BorneDiffers => "borne_differs" }
+    }
+}
+
+/// THE MISMATCHES (see the header), one cause for each direction or flag that differs.
+pub fn mismatches(st: &Static, part: &PositionPart, asker: Role, pic: &Picture, rows: &Rows) -> Vec<Cause> {
+    let mut out = vec![];
+    if pic.borne != rows.borne { out.push(Cause::BorneDiffers); }
+    for d in 0..st.directions.len() {
+        let bit = 1 << d;
+        if (pic.absent ^ rows.absent) & bit != 0 { out.push(Cause::AbsentDiffers); continue; }
+        if (pic.own ^ rows.own) & bit != 0 { out.push(Cause::OwnDiffers); continue; }
+        let (a, b) = (pic.free & bit != 0, rows.free & bit != 0);
+        if a == b { continue; }
+        if b {
+            // free in the rows, closed in the rules: does a line of an asker unit that bears on the leader run on through the leader to this place?
+            let t = st.next[d][pic.at as usize].expect("a free place exists");
+            let beyond = part.bears().iter().any(|r| part.units[r.unit].owner == asker && r.place == pic.at && r.along.iter().any(|&l| {
+                let (i, j, m) = (st.index_on(l, part.units[r.unit].at), st.index_on(l, pic.at), st.index_on(l, t));
+                i >= 0 && j >= 0 && m >= 0 && (i - j) * (m - j) < 0
+            }));
+            out.push(if beyond { Cause::RunsOnThroughLeader } else { Cause::FreeInRowsClosedInRules });
+        } else { out.push(Cause::BorneInRowsFreeInRules); }
+    }
+    out
+}
