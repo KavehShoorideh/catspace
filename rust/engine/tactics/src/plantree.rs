@@ -21,7 +21,7 @@ use crate::endpicture::{imagine_end, Ask, EndAsk, Limits as EndLimits, Target};
 use crate::joint::{joint_plans, Joint};
 use crate::ledger::Judge;
 use crate::need::row_words;
-use crate::progress::{falsifiers, formula_true, end_formula, index_of, lits_of, progress, project, row_true, Line};
+use crate::progress::{made_false_by, mirror, formula_true, end_formula, index_of, lits_of, progress, project, row_true, Line};
 use crate::roots::end_goals;
 use crate::subgoal::{defects, means_lazy, DefectKind, Goal, How, Means};
 use cs_base::logic::Formula;
@@ -257,7 +257,10 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
         let mut push = |gl: Goal, goals: &mut Vec<Goal>| if !goals.iter().any(|x| x.row == gl.row) { goals.push(gl); };
         let cells1 = g.cells(s1);
         let lines_between = |a: Place, b: Place| -> Vec<Place> { let mut v = vec![]; for l in self.board.board().common_lines(a, b) { for q in self.board.board().strictly_between(l, a, b) { if !cells1.iter().any(|c| c.2 == q) && !v.contains(&q) { v.push(q); } } } v };
-        for row in falsifiers(&es.formula) {
+        // the other side's goal is the end negated by the Formula's own `Not`; the rows it must make false are read from that form
+        let their_goal = mirror(&es.formula);
+        let fals = made_false_by(&their_goal);
+        for row in fals.clone() {
             if row.relation == UNIT { push(Goal::new(foe, row.negated()), &mut goals); }
             else if row.relation == BEAR {
                 let Some(Arg::Const(t)) = row.args.last() else { continue };
@@ -285,7 +288,6 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
         }
         // the legal replies of the rules, to be counted against the named ones
         let idx1 = index_of(g, self.board, s1, &es.formula);
-        let fals = falsifiers(&es.formula);
         let bearers_of = |row: &Lit| -> Vec<Place> { if let Some(Arg::Const(t)) = row.args.last() { if let Some(tp) = places.iter().position(|x| x == t) { return cells1.iter().filter(|c| c.0 == side && g.bearing_from(s1, c.0, c.1, c.2).contains(&(tp as Place))).map(|c| c.2).collect(); } } vec![] };
         let mut out: Vec<Reply> = vec![];
         let legal = g.moves(s1);
@@ -367,7 +369,7 @@ fn render_node(n: &OurNode, ind: usize, out: &mut String) {
     if let Some(e) = &n.ended { out.push_str(&format!("{pad}  END ON THE LINE: {e}\n")); return; }
     if !n.end_note.is_empty() { out.push_str(&format!("{pad}  {}\n", n.end_note)); }
     if !n.lacks.is_empty() { out.push_str(&format!("{pad}  end formula (and of): {}\n", n.end_rows.join("; "))); }
-    out.push_str(&format!("{pad}  progress {}  own moves needed {}  slack: {}\n", pct(n.progress), n.own_needed.map(|c| c.to_string()).unwrap_or_else(|| "-".into()), n.slack));
+    out.push_str(&format!("{pad}  progress {} (the other side's goal, the end negated: {})  own moves needed {}  slack: {}\n", pct(n.progress), pct(n.progress.map(|p| 1.0 - p)), n.own_needed.map(|c| c.to_string()).unwrap_or_else(|| "-".into()), n.slack));
     for s in &n.spirals { out.push_str(&format!("{pad}  SPIRAL: {s}\n")); }
     if let Some(l) = &n.leaf { out.push_str(&format!("{pad}  LINE ENDS: {l}\n")); for r in &n.rejected { out.push_str(&format!("{pad}    refused: {r}\n")); } return; }
     for r in &n.rejected { out.push_str(&format!("{pad}  an assignment refused: {r}\n")); }

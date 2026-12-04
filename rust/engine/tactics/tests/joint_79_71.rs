@@ -99,6 +99,24 @@ fn d_a_projection_met_again_on_a_line_is_a_spiral_and_leaving_forgets_it() {
 fn walk(n: &OurNode, f: &mut dyn FnMut(&OurNode)) { f(n); for r in &n.replies { if let Some(x) = &r.next { walk(x, f); } } }
 
 #[test]
+fn c_replies_are_labelled_from_the_row_they_make_false_and_a_reply_touching_nothing_is_said_so() {
+    let (g, st) = world("chess");
+    let j = judge("chess");
+    let leader = leader_kind(&g, "chess");
+    // a leader with a spare unit of the other side: its moves touch nothing, the leader's steps leave the end's picture
+    let s = KernelGame::from_fen("chess", "7k/8/8/8/p7/3Q4/8/R3K3 w - - 0 1").unwrap().initial();
+    let t = plan_tree(&g, &st, &s, g.turn(&s), leader, Params { k: 3, end_nodes: 200_000, joint_nodes: 20_000, want: 8, nodes: 400 }, &j, &|_| String::new());
+    let (mut leader_steps, mut untouched, mut continued_untouched) = (0, 0, 0);
+    walk(&t.root, &mut |n| for r in &n.replies {
+        if r.labels.iter().any(|(l, _)| l.kind() == 3) { leader_steps += 1; }
+        if matches!(r.class, Class::DoesNotTouch) { untouched += 1; if r.next.is_some() { continued_untouched += 1; } }
+    });
+    println!("OBS 79.71 C a spare unit: replies labelled kind 3 {leader_steps}, does not touch the plan {untouched} (continued {continued_untouched})");
+    assert!(leader_steps > 0 && untouched > 0);
+    assert_eq!(untouched, continued_untouched, "a reply that does not touch the plan is carried on once, so the tree still covers it");
+}
+
+#[test]
 fn c_the_plan_tree_reaches_the_end_the_rules_declare_and_classifies_every_legal_reply_once() {
     let (g, st) = world("chess");
     let j = judge("chess");

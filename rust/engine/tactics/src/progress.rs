@@ -94,6 +94,9 @@ pub fn falsifiers(f: &Formula) -> Vec<Lit> {
     }
 }
 
+/// The rows the other side must make false to reach ITS goal, the mirror of the end (`Not` of the end's formula): read from the form of the negated formula, so that the other side's goal is the end's formula and nothing written beside it.
+pub fn made_false_by(mirror_goal: &Formula) -> Vec<Lit> { match mirror_goal { Formula::Not(f) => falsifiers(f), _ => vec![] } }
+
 /// The state projected on what a formula reads (see the header).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Projection { pub key: u64, pub rows: Vec<bool> }
