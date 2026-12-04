@@ -85,7 +85,7 @@ pub trait DescriptionNames: Game {
 }
 
 /// A game with its rules in hand (the text of its description, the address of it, its declaration).
-pub struct Ruled<G> { game: G, text: String, key: GameKey, decl: Declaration, limit: Option<usize> }
+pub struct Ruled<G> { game: G, text: String, key: GameKey, decl: Declaration, limit: Option<usize>, /** the state fact that counts, and the count at which the description calls a draw */ count: Option<(String, u32)> }
 
 impl<G: Game> Ruled<G> {
     /// A game `game` named `name` whose rules lie under `rules_root`: the declaration file is read at `declaration_path` (relative to the root; its keys `spec` and `variants` say which description is the game's: the base file, and for a variant the delta composed onto it, `variants[name]`), the description is composed, its address made. One input says where the game's own declaration lies; the rest is read from it.
@@ -109,7 +109,7 @@ impl<G: Game> Ruled<G> {
     fn with_key(game: G, key: GameKey, text: &str, decl: Declaration) -> Result<Ruled<G>, String> {
         let p = Program::load(text).map_err(|e| e.0)?;
         let limit = p.rel_id("repetition_limit").and_then(|r| p.statics.get(&r).and_then(|rel| rel.order.first().map(|row| p.terms.name(row[0]).to_string()))).and_then(|n| n.parse().ok());
-        Ok(Ruled { game, text: text.to_string(), key, decl, limit })
+        Ok(Ruled { game, text: text.to_string(), key, decl, limit, count: read_count(&p) })
     }
 
     /// PLAN 79.35 PART B. A game by its name, the delta file of its rules (a path under `rules_root`; None for the base alone) and, when its start is not the description's, the facts of the start. The declaration file is read for its
@@ -138,6 +138,22 @@ impl<G: Game + Placed> Ruled<G> {
         let names = Names::new(self.game.place_names(), self.game.kind_names(), self.game.roles());
         Ok(Static::from_board(cs_rep::graph::Board::new(&steps, &names)?.with_decl(self.decl.fact_decl.clone())))
     }
+}
+
+/// PLAN 79.72 PART B. The description's own count and limit: the clause that joins the limit relation `clock_limit` with a state fact on the same variable names the fact that counts; the limit is the static's value.
+fn read_count(p: &Program) -> Option<(String, u32)> {
+    use cs_gdl::{Lit, Term};
+    let lim_rel = p.rel_id("clock_limit")?;
+    let limit: u32 = p.statics.get(&lim_rel).and_then(|rel| rel.order.first().map(|row| p.terms.name(row[0]).to_string()))?.parse().ok()?;
+    for c in &p.clauses {
+        let vars: Vec<&String> = c.body.iter().filter_map(|l| match l { Lit::Pos(r, a) if *r == lim_rel => match a.first() { Some(Term::Var(v)) => Some(v), _ => None }, _ => None }).collect();
+        for l in &c.body {
+            if let Lit::Pos(r, a) = l {
+                if let (Some(fluent), Some(Term::Var(v))) = (p.rel_name(*r).strip_prefix("true."), a.first()) { if vars.contains(&v) { return Some((fluent.to_string(), limit)); } }
+            }
+        }
+    }
+    None
 }
 
 impl<G: Game> Rules for Ruled<G> {
@@ -177,6 +193,11 @@ impl<G: Game> Game for Ruled<G> {
     fn changed(&self, s: &G::State, m: &G::Move) -> Vec<(String, String)> { self.game.changed(s, m) }
     fn base_facts(&self, s: &G::State) -> Vec<Fact> { self.game.base_facts(s) }
     fn find_move(&self, s: &G::State, name: &str) -> Option<G::Move> { self.game.find_move(s, name) }
+    fn moves_before_draw(&self, s: &G::State) -> Option<u32> {
+        let (fluent, limit) = self.count.as_ref()?;
+        let n: u32 = self.game.base_facts(s).into_iter().find(|f| f.relation == *fluent)?.args.first()?.parse().ok()?;
+        Some(limit.saturating_sub(n))
+    }
 }
 
 /// PLAN 79.35 PART B. THE DELTA THAT GIVES A DESCRIPTION ANOTHER START: the initial facts of the description `text` taken away (`(retract (init <fact>))`, one each, as the description's own forms read) and `start` given instead

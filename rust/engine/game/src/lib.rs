@@ -115,6 +115,9 @@ pub trait Game {
     fn base_facts(&self, _s: &Self::State) -> Vec<Fact> { vec![] }
     /// The legal move named `name` on `s` (the game's own notation), or None.
     fn find_move(&self, s: &Self::State, name: &str) -> Option<Self::Move> { self.moves(s).into_iter().find(|m| self.move_name(s, m) == name) }
+    /// PLAN 79.72 PART B (ledger rows 74, 76; SYSTEM_SPEC 11 "Layers 0 and 2 opened for two small additions"). HOW MANY MOVES ARE LEFT BEFORE THE GAME ITSELF CALLS A DRAW BY ITS COUNT, in the game's own units of the count (one for each move of either side): the limit the description gives less the count it keeps, 0 where the limit is reached,
+    /// None where the game has no such rule or does not say it (a bare binding; `rules::Ruled` reads it from the description: the state fact the description joins with its `clock_limit`, and that limit). A move the description resets the count by is not read: the number is the moves left if none resets it.
+    fn moves_before_draw(&self, _s: &Self::State) -> Option<u32> { None }
 }
 
 /// The default reading of `Game::changed`: the mover's units before and after the move, the kinds that left paired with those that arrived (an arrival with no
