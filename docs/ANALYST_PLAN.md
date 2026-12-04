@@ -18386,3 +18386,43 @@ NOT RIGHT YET: all of NOT BUILT; how far is asked for the end and the driving go
 
 LEDGER: rows 81, 77, 78 notes; row 82 stands NOT BUILT.
 
+
+## PLAN 79.75 (2026-12-04): the method written once: one module, one goal form, one arena, one heap, every node an entry of the working memory; the second copies removed (SYSTEM_SPEC 11, block "THE ANALYSIS CORE, ONE DESIGN" and the blocks it gathers; ledger rows 82, 77, 78, 79, 81, 75, 70 to 73; piece: tactical reasoner, layer 4)
+
+WHY. Kaveh 2026-12-04: "we need a coherent design and not five patchy designs"; "I think it should be a single thing"; "go ahead and build all the things that we've discussed so far". The 79.74 READ: four plans in one day left three trees (depth first, best first, the joint planner), two heaps, a goal form of the tree's own, a planner inside a maker, and a memory whose entries read so widely that it saves almost nothing. Mending them one by one is how they came to be. This plan WRITES THE METHOD ONCE against the table and removes what it replaces. It is written whole; it will not be amended while it is built.
+
+THE INTERFACE (written here before any body; the builder writes it into the module's head and builds to it; a change to it is said in the report with the reason).
+
+  THE MODULE: `cs_tactics::subgoal` becomes a directory with one public face; `joint.rs` and `analysis.rs` are folded into it and removed; the depth-first tree, `Record` and `Tree::records` are removed.
+
+  `Goal { side: Role, says: Formula, stake: Stake }`. The ONE form. A lack is a formula of one literal; an end or a driving goal is an 'and' or an 'every'; a row that must go on holding is a conjunct that holds; "another unit than this one" is said in the formula with layer 0's `differ`; the other side's goal is `Not` of ours. No field beside these three.
+
+  `analyse(game, board, state, side, roots: &[Goal], priority: &dyn Priority, limits: Limits, memory: &mut WorkingMemory) -> Analysis`. Reads the position into the memory and returns `Analysis { root_ids: Vec<EntryId>, plan: Option<Plan>, left_in_heap, stats }`. Asked again after `memory.step(change)`, it reads again only what the change marked and what the heap then reaches.
+  `Plan { steps: Vec<Step> }`, `Step { from, to, serves: EntryId }`: every step playable on the board the steps before it leave, read there.
+  `replies(game, board, state, goal: &Goal, plan: &Plan, memory) -> Vec<Reply>`: the other side's means toward `Not(goal.says)`, by the same reading from its side; each says which row it makes false; every legal move of the other side is classed once (named, does not touch, not read).
+  `how_far(goal id, memory) -> HowFar`: the memory's, asked for ANY goal of the arena.
+  `Priority::key(&Open, &HowFar) -> Key`: the one order; `FewestOwnMoves` the one implementation (stake over own moves; the replies a gap takes for granted and the own moves since the best enter the key here and nowhere else).
+
+  INSIDE, ONE ARENA AND ONE HEAP. A node is one of: a GOAL (by the form of its formula: a literal has MEANS; an 'and' or an 'every' has its parts HAD TOGETHER: an assignment of units to stops, a unit to one stop, a unit that serves several parts from one stop counted once, every row read on the board after the steps; an 'or' or a 'some' has alternatives); a MEANS (a unit and its stops) with its DEFECTS (each an answer of the game or of the exchange, each with the formula that removes it, which is a child GOAL); a GAP (a stop more than one move away, or a place a unit must first be driven to: a condition, the supposed board beyond it from layer 2's `relocate` or `without`, the replies taken for granted); a KEEP (where a goal holds and the move is ours: the moves whose change marks no entry the goal depends on, asked of the memory). Everything open waits in ONE `BinaryHeap` with the one key. There is no second expansion order, no recursion that plans, no greedy choice of parts. Every defect becomes a goal; nothing is refused for a defect.
+
+  EVERY NODE IS AN ENTRY of `cs_rep::working`, owner "tactics", and READS NARROWLY: a means reads the rows of its unit's place, of its stops and of the places between them, and nothing else; a defect reads the rows that make it; a goal reads no row of its own and DEPENDS ON its means or parts, so a move of one unit marks that unit's means and through them the goals above, and a marked goal reads again only its marked children. A goal met again anywhere in the analysis is one entry. A verdict is part of its goal's entry. Boards after a step of a plan are nodes of the memory's tree of changes (a known step or a gap), so a reading on a later board is an entry under that node and is undone by `back`.
+
+  ONE READING OF A ROW: whether a row holds on a board, real or supposed, is asked of layer 1's rows made by layer 2 for that board (`progress::index_of`, moved to where both the tree and the makers call it); `Placed::bearing_from` and `reach_from` are asked only for what WOULD be from another place (to list means and regions).
+
+  THE MAKERS RETURN FORMULAS: `endpicture` gives the end of a leader as a `Goal` and what it read (its price by the roll of moves is no longer a planner: the tree plans; the roll stays only as the check in a measure); `drive` gives the driving goal as a `Goal` over the unit's `region` (every place of the region not nearer to the set is borne on by us or held by its own side) and `plan_drive` is removed; `roots` gives the roots of both sides from the stake down as `Goal`s into ONE analysis with one memory.
+
+  `plantree` is the walk and nothing else: `analyse`, our step with `memory.step`, `replies`, each reply with `memory.step`, `analyse` again, `memory.back` on the way up; coming round and how far asked of the memory.
+
+WHAT IS ASKED OF THE BUILD, in this order; commit at each.
+(1) The module's head with the interface above, and the arena with literal goals, means, defects, removal goals and the one heap, each an entry; the fixtures of 79.70 (the shut line, the place borne on, the two stops) give right verdicts, printed.
+(2) 'And' goals had together inside the same arena and heap; `joint.rs` removed; the 79.71 fixtures (two strong units, strong and long-moving unit) and the 79.72 fixture (a second bearer brought first) give the same lines to the rules' end.
+(3) Later boards as nodes of the memory; gaps; `replies`; `plantree` as the walk; the spare-unit fixture of 79.71.
+(4) The makers return goals; the driving goal over the region; KEEP; `roots` into one analysis; how far for every goal in the print.
+(5) THE TEST THAT THE MEMORY IS RIGHT: down 200 lines of generated games of two games, at every ply, the analysis with the memory carried equals a fresh analysis (verdict and plan of every root); the differences are counted and must be none; the entries read again beside the entries a fresh analysis reads, as OBS lines.
+(6) The second copies gone, shown by a script that prints: the count of `BinaryHeap` in the module (one), no goal form beside `Goal`, no `joint`, `plan_drive`, `Record`, `Line`, depth-first tree; `region` called by `drive`; no caller of `ladder`, `endgoal`, `cutread`, `endchain`, `carried`, `imagine` from the module.
+(7) THE ACCEPTANCE AND THE COUNT: `subgoal_print analyse` on the two 79.71 positions and the fixture of the day of 79.74 (the goal comes back by the one entry that fell: entries read again beside a fresh analysis); the driver on the long-moving unit from the corner start printed whole; the 60 starts of each of the two smallest sets beside 79.68, 79.69, 79.72, 79.74. A failure with its line printed is a result; no rule for one set of units.
+
+NOT ASKED: the learned priority; the wake's door; Lean; visited lines kept after `back` (count what is read again on a later line and say it); changes to layers 0 to 3 beyond a method added to `cs_rep::working` that the plan needs, said in the report.
+
+RULES OF THE BUILD: as plan 79.74. The tests of 79.70 to 79.74 are kept where they test behaviour through the new face and rewritten to it; a test of a removed inside is removed and listed.
+
