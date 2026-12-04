@@ -80,7 +80,7 @@ fn harness() {
                 let is_plain = |r: &Lit| r.relation == cs_game::graph_facts::BEAR && !r.neg && matches!(r.args.get(1), Some(Arg::Var(v)) if v.starts_with('k'));
                 let plain_goals: Vec<Goal> = e.need.unmet[..e.lack_count].iter().filter(|r| is_plain(r)).map(|r| Goal::new(winner, r.clone()).keeping(kept.clone()).staking(Stake::Royal)).collect();
                 let tb = Instant::now();
-                let bf = if plain_goals.is_empty() { None } else { Some(expand_ends(&g, s, &[plain_goals.clone()], Mode::BestFirst, &FewestOwnMoves, &j, Limits { k, nodes: tree_nodes * plain_goals.len() as u64 })) };
+                let bf = if plain_goals.is_empty() { None } else { Some(expand_ends(&g, &st, s, &[plain_goals.clone()], Mode::BestFirst, &FewestOwnMoves, &j, Limits { k, nodes: tree_nodes * plain_goals.len() as u64 }, &mut cs_rep::working::WorkingMemory::new())) };
                 let bf_ms = tb.elapsed().as_secs_f64() * 1000.0;
                 let mut pi = 0usize;
                 for (i, row) in e.need.unmet[..e.lack_count].iter().enumerate() {

@@ -230,14 +230,12 @@ fn j_a_goal_that_needs_itself_is_told_and_not_asked_again() {
     let mut m = WorkingMemory::new();
     let a = m.put(entry("a", &fact("r", &["a"]), "goal")).unwrap();
     let b = m.put(entry("b", &fact("r", &["b"]), "goal")).unwrap();
-    assert!(!m.ask(a, None));
-    assert!(!m.ask(b, Some(a)));
-    // a goal met again through another entry is read once, no cycle; the goal that a removal of b's defect asks for, a, is a cycle
-    let c = m.put(entry("c", &fact("r", &["c"]), "goal")).unwrap();
-    assert!(!m.ask(b, Some(c)));
-    let circ = m.ask(a, Some(b));
+    assert!(!m.ask(a, &[]));
+    assert!(!m.ask(b, &[a]));
+    // a goal met again on another branch is read once, no cycle; the goal that the removal of b's defect asks for, a, is a cycle
+    let circ = m.ask(a, &[a, b]);
     if circ { m.mark_circular(a); }
-    println!("OBS 79.74 J needs itself: a asked for by b, which a asked for: cycle {circ}; entry circular {}", m.is_circular(a));
+    println!("OBS 79.74 J needs itself: a asked for under a, b: cycle {circ}; entry circular {}", m.is_circular(a));
     assert!(circ);
 }
 

@@ -98,7 +98,6 @@ pub struct WorkingMemory {
     path: Vec<Node>,
     /// PLAN 79.74 J, I: what the walk keeps beside the path (kept in step with it: one `Aux` a node), the goals being asked now, the visits of the walk, the entries said to need themselves
     aux: Vec<Aux>,
-    asks: BTreeSet<(EntryId, EntryId)>,
     visits: Vec<(usize, Visit)>,
     far: BTreeMap<EntryId, Far>,
     circular: BTreeSet<EntryId>,
@@ -418,7 +417,7 @@ pub fn formula_from_json(v: &Value) -> Result<Formula, String> {
 
 // ---------------------------------------------------------------------------------------------------- PLAN 79.74 J AND I: THE WALK COMES ROUND, AND HOW FAR (methods of the core object; added only)
 // INTERFACE (written before the body; game-free: the caller hands keys, rows and numbers, nothing here reads a game).
-//   `ask(id, by) -> bool`   a GOAL THAT NEEDS ITSELF: a cycle among the asking edges between entries (the entry that asks, the entry asked); true on a cycle; the caller does not expand it again and
+//   `ask(id, chain) -> bool`   a GOAL THAT NEEDS ITSELF: the entry is among those that asked for it on the way down (a cycle among entries); true on a cycle; the caller does not expand it again and
 //                                                           `mark_circular(id)` says so on its entry (`is_circular`).
 //   `visit(Visit) -> Round`   the walk is at the current node with `Visit { goal, facts, proj, mover, count, own_moves }`: `facts` = a key of all the facts of the position, `proj` = a key of the projection on what the goal reads, `mover` = whose move, `count` = the moves the game
 //                             allows before its count draws (None where it has none), `own_moves` = own moves made on the line. A LOOP: the same `facts` met on the path from the root (the node where). A SPIRAL, for one goal: the same `goal`, `proj` and `mover`
@@ -450,19 +449,8 @@ impl WorkingMemory {
         self.visits.retain(|(at, _)| *at <= d);
         for (id, old) in a.far.into_iter().rev() { match old { Some(f) => { self.far.insert(id, f); } None => { self.far.remove(&id); } } }
     }
-    /// A goal that needs itself: entry `id` is asked for by entry `by` (None at a root). The edge is kept; the answer is true when `by` is, through the edges kept, already asked for by `id` (or is `id`): a cycle. The caller does not expand it again and calls `mark_circular`.
-    pub fn ask(&mut self, id: EntryId, by: Option<EntryId>) -> bool {
-        let Some(by) = by else { return false };
-        let mut todo = vec![by];
-        let mut seen: BTreeSet<EntryId> = BTreeSet::new();
-        while let Some(x) = todo.pop() {
-            if x == id { return true; }
-            if !seen.insert(x) { continue; }
-            todo.extend(self.asks.iter().filter(|(c, _)| *c == x).map(|(_, p)| *p));
-        }
-        self.asks.insert((id, by));
-        false
-    }
+    /// A goal that needs itself: entry `id` is asked for by the entries `chain` (those that asked, from the root of this reading down to the entry that asks now). A cycle among the entries: true when `id` is one of them; the caller does not expand it again and calls `mark_circular`.
+    pub fn ask(&self, id: EntryId, chain: &[EntryId]) -> bool { chain.contains(&id) }
     pub fn mark_circular(&mut self, id: EntryId) { self.circular.insert(id); }
     pub fn is_circular(&self, id: EntryId) -> bool { self.circular.contains(&id) }
     pub fn visit(&mut self, v: Visit) -> Round {

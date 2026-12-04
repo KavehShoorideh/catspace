@@ -63,7 +63,7 @@ fn bear_goal(g: &impl Game, side: Role, at: Place, places: &[String]) -> Lit { l
 
 #[allow(clippy::too_many_arguments)]
 fn foe_reading<G: Game + Placed, J: Judge>(g: &G, board: &Static, foe_state: &G::State, foe: Role, goals: Vec<Goal>, p: &Params, judge: &J) -> (Vec<Tree>, bool) {
-    let f = expand_ends(g, foe_state, &[goals], Mode::BestFirst, &FewestOwnMoves, judge, Limits { k: p.k, nodes: p.tree_nodes });
+    let f = expand_ends(g, board, foe_state, &[goals], Mode::BestFirst, &FewestOwnMoves, judge, Limits { k: p.k, nodes: p.tree_nodes }, &mut cs_rep::working::WorkingMemory::new());
     let trees = f.ends.into_iter().next().unwrap_or_default();
     let _ = (board, foe);
     let said = !trees.is_empty() && trees.iter().all(|t| t.verdict.said());
@@ -202,7 +202,7 @@ pub fn analyse<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::Sta
     let mut first_end = vec![];
     for r in &rs { first_end.push(all.len()); all.extend(r.ends.iter().cloned()); }
     let start = start_of(g, state, asker);
-    let forest = match start { Some(s) => expand_ends(g, &s, &all, mode, &FewestOwnMoves, judge, limits), None => Forest { ends: vec![], log: vec![], stats: Default::default() } };
+    let forest = match start { Some(s) => expand_ends(g, board, &s, &all, mode, &FewestOwnMoves, judge, limits, &mut cs_rep::working::WorkingMemory::new()), None => Forest { ends: vec![], log: vec![], stats: Default::default(), read: Default::default() } };
     Analysis { roots: rs, forest, first_end }
 }
 
