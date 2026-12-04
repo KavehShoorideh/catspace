@@ -1,5 +1,5 @@
 //! PLAN 79.72 PART F, THE PRINT OF THE DRIVING GOAL PLAYED DOWN A LINE (SYSTEM_SPEC 11 blocks "Driving a unit is a goal over its region", "The progress of a subgoal is read from the form of the goal"; ledger rows 74, 75, 76; piece: tactical reasoner). TO BE TRIED: it may fail, and a failure with its line printed is a result.
-//! This file names the game and the units of the smallest set (the leader and one long-moving unit against a lone leader); the reasoning it drives (cs_tactics::plantree, drive, joint, subgoal) names none. It lives in the decision crate's examples because the other side is played by the wake's plain search
+//! This file names the game and the units of the smallest set (the leader and one long-moving unit against a lone leader); the reasoning it drives (cs_tactics::plantree, drive, subgoal) names none. It lives in the decision crate's examples because the other side is played by the wake's plain search
 //! (`cs_decision::decide`, no prior, a small fixed budget in seconds), the engine's own search as the opponent of a test and never inside the reasoning. No table of the ending and no outside engine. The game is `Ruled` (layer 2 reads the draw count from the description).
 //!   cargo run --release -p cs_decision --example subgoal_drive_print -- drive "<position text>" <k> [--moves N] [--seconds S]    one start played down: at every own move the goal (end or driving), its formula, progress, slack, the joint plan with the chain to the step, the reply and its kind, the spirals dropped
 //!   cargo run --release -p cs_decision --example subgoal_drive_print -- run <starts> <seed> <k> [unit ...]                          the random starts of 79.68 (the same generator) played down, counted
@@ -13,9 +13,10 @@ use cs_game::kernel::KernelGame;
 use cs_game::placed::Placed;
 use cs_game::rules::{Ruled, StateText};
 use cs_game::Game;
+use cs_tactics::drive::goal_at;
 use cs_tactics::plantree::{plan_tree_with, render as render_plan, OurNode, Params};
 use cs_rep::working::WorkingMemory;
-use cs_tactics::analysis::change_of;
+use cs_tactics::subgoal::change_of;
 use cs_tactics::region::region;
 use driver::{judge, leader_kind, letter, world, GAME, ROOT};
 use rayon::prelude::*;
@@ -75,7 +76,8 @@ fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, 
         }
         let show = |x: &<R as Game>::State| g.state_text(x);
         // the plan tree is asked for the root only (nodes 1): the goal, its plan and the other side's replies read as the mirror; the line is played here
-        let t = plan_tree_with(g, st, &s, 0, leader, Params { k, end_nodes: 400_000, joint_nodes: 20_000, want: 8, nodes: 1 }, j, &show, &mut mem);
+        let make = |x: &<R as Game>::State, left: u32| goal_at(g, st, j, 0, leader, x, left, 400_000);
+        let t = plan_tree_with(g, st, &s, 0, Some(leader), Params { k, read_nodes: 4000, nodes: 1 }, j, &show, &mut mem, &make);
         say(&mut log, format!("\n=== OWN MOVE {} (position {}; the game's count: {:?} moves left before it draws)", i + 1, g.state_text(&s), g.moves_before_draw(&s)));
         if verbose { print!("{}", render_plan(&t)); }
         let n: &OurNode = &t.root;
@@ -98,7 +100,7 @@ fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, 
         }
         let Some(c) = decide(g, &s1, seconds, j, false) else { return Played { stop: Stop::NoReply, moves: i + 1, log, drives, ends } };
         let rname = g.move_name(&s1, &c.mv);
-        let desc = n.replies.iter().find(|r| r.name == rname).map(|r| { let lab: Vec<String> = r.labels.iter().map(|(l, w)| format!("kind {}: {} [{}]", l.kind(), l.word(), w)).collect(); format!("{}{}", r.class.word(), if lab.is_empty() { String::new() } else { format!("; {}", lab.join("; ")) }) }).unwrap_or_else(|| "not among the replies classified".into());
+        let desc = n.replies.iter().find(|r| r.rep.name == rname).map(|r| { let lab: Vec<String> = r.rep.labels.iter().map(|(l, w)| format!("kind {}: {} [{}]", l.kind(), l.word(), w)).collect(); format!("{}{}", r.rep.class.word(), if lab.is_empty() { String::new() } else { format!("; {}", lab.join("; ")) }) }).unwrap_or_else(|| "not among the replies classified".into());
         say(&mut log, format!("THE OTHER SIDE PLAYED {rname} (the wake's plain search): {desc}"));
         let s2 = g.apply(&s1, &c.mv);
         // the line played is a path of the memory: our move, the other side's move
@@ -156,8 +158,8 @@ fn main() {
                 for (t, p) in &res {
                     drives += p.drives; ends += p.ends;
                     match &p.stop {
-                        Stop::Ended => { ended += 1; lengths.push(p.moves); println!("OBS 79.72 F {unit}: start {t} reached the end in {} own moves", p.moves); }
-                        Stop::OtherEnd(o) => { other += 1; println!("OBS 79.72 F {unit}: start {t} ended without a win after {} own moves ({o})", p.moves); }
+                        Stop::Ended => { ended += 1; lengths.push(p.moves); println!("OBS 79.75 7 {unit}: start {t} reached the end in {} own moves", p.moves); }
+                        Stop::OtherEnd(o) => { other += 1; println!("OBS 79.75 7 {unit}: start {t} ended without a win after {} own moves ({o})", p.moves); }
                         Stop::NoPlan(w) => { *noplan.entry(w.chars().take(110).collect()).or_insert(0) += 1; }
                         Stop::Dead => dead += 1,
                         Stop::Budget => budget += 1,
@@ -169,9 +171,9 @@ fn main() {
                 }
                 lengths.sort();
                 let np: usize = noplan.values().sum();
-                println!("OBS 79.72 F {unit}: starts {} (seed {seed}, k {k}); the rules declare the end {ended}; over without a win {other}; NO PLAN {np}; DEAD {dead}; budget {budget}; spiral {spiral}; not built {nobuilt}; move limit {limit} ({moves} own moves); no reply {noreply}; goals made: driving {drives}, end {ends}; {:.1} s (parallel over the starts)", res.len(), t0.elapsed().as_secs_f64());
-                if !lengths.is_empty() { println!("OBS 79.72 F {unit}: own moves to the end: min {}, median {}, max {}", lengths[0], lengths[lengths.len() / 2], lengths[lengths.len() - 1]); }
-                for (w, c) in &noplan { println!("OBS 79.72 F {unit}: NO PLAN stop: {c} x {w}"); }
+                println!("OBS 79.75 7 {unit}: starts {} (seed {seed}, k {k}); the rules declare the end {ended}; over without a win {other}; NO PLAN {np}; DEAD {dead}; budget {budget}; spiral {spiral}; not built {nobuilt}; move limit {limit} ({moves} own moves); no reply {noreply}; goals made: driving {drives}, end {ends}; {:.1} s (parallel over the starts)", res.len(), t0.elapsed().as_secs_f64());
+                if !lengths.is_empty() { println!("OBS 79.75 7 {unit}: own moves to the end: min {}, median {}, max {}", lengths[0], lengths[lengths.len() / 2], lengths[lengths.len() - 1]); }
+                for (w, c) in &noplan { println!("OBS 79.75 7 {unit}: NO PLAN stop: {c} x {w}"); }
             }
         }
         _ => eprintln!("usage: subgoal_drive_print drive \"<position>\" <k> [--moves N] [--seconds S] | run <starts> <seed> <k> [unit...] | region \"<position>\" <place> <steps>"),

@@ -11,8 +11,9 @@
 //!   `falsifiers(&Formula) -> Vec<Lit>`              the rows whose failing makes the formula fail (every row of an `And`, recursively; an `Or` only where one branch is left; a `Not` none): the rows the other side's reading asks its means of making false.
 //!   `Projection { key, rows }`, `project(game, board, state, &Formula) -> Projection`   the state projected on what the formula reads: for each row of the formula its truth and the units its binding names (who bears), the units standing on the places the rows name, and whose move it is, as one key. A projection met again on a line is a SPIRAL (asked of the working memory).
 //!   (PLAN 79.74 J: the line of projections that was here is gone; a loop and a spiral are asked of the working memory, `cs_rep::working::WorkingMemory::visit`.)
-//!   Called by: tactics/src/plantree.rs, tactics/src/joint.rs, the print driver. Nothing in the wake calls it.
+//!   Called by: tactics/src/plantree.rs, the print drivers. Nothing in the wake calls it.
 pub use cs_base::logic::{falsifiers, lits_of, progress, subst};
+pub use crate::subgoal::index_of;
 use cs_base::logic::{answers, holds, Binding, FactIndex, Formula};
 use cs_game::graph::Static;
 use cs_game::graph_facts::FactReader;
@@ -28,13 +29,6 @@ pub fn end_formula(rows: &[Lit]) -> Formula { Formula::And(rows.iter().cloned().
 
 /// The other side's goal: the end negated, by the Formula's own `Not`.
 pub fn mirror(f: &Formula) -> Formula { Formula::Not(Box::new(f.clone())) }
-
-/// Layer 1's rows at a position, as far as the formula's literals read them.
-pub fn index_of<G: Game + Placed>(game: &G, board: &Static, state: &G::State, f: &Formula) -> FactIndex {
-    let keeper = GraphKeeper::new(board, game, state);
-    let rows = FactReader::new(board.board(), Some(&lits_of(f))).rows(keeper.live());
-    FactIndex::new(&rows)
-}
 
 pub fn row_true(l: &Lit, idx: &FactIndex) -> bool { holds(&Formula::Lit(l.clone()), &Binding::new(), idx).unwrap_or(false) }
 

@@ -1,0 +1,185 @@
+//! PLAN 79.75 STEP 3: THE OTHER SIDE'S MEANS TOWARD THE NEGATED GOAL, BY THE SAME READING FROM ITS SIDE (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN" table row "The walk down a line"; block "Driving a unit is a goal over its region", (3) the mirror; ledger rows 75, 82).
+//! Moved from the 79.71 plan tree (where it was a method of the walker) to the one module: what the other side may do about a goal is the other side's means toward `Not(goal.says)`, read with `means_lazy` and `defects` asked from its side. Game-free.
+//!
+//! INTERFACE.
+//!   `replies(game, board, after, goal, rest, target, judge) -> (Vec<Reply>, usize)`   `after`: the position after our step (the other side to move); `goal`: our goal; `rest`: the steps of our plan still to make; `target`: the kind of the unit the goal is about, where it has one (its step away is labelled kind 3).
+//!       Returns every legal move of the other side CLASSED ONCE (named by the reading, named but touching no row, does not touch, not read) and how many there are. Each reply says which row it makes false and which label that gives; a named reply says what stands against it from its own side.
+//!   Called by: tactics/src/plantree.rs (the walk).
+use super::reading::{defects, means_lazy, parse, DefectKind, How, Means};
+use super::{index_of, Goal, Stake};
+use crate::ledger::Judge;
+use crate::need::row_words;
+use cs_base::logic::{lits_of, Binding, FactIndex, Formula};
+use cs_game::graph::Static;
+use cs_game::graph_facts::BEAR;
+use cs_game::placed::{Kind, Place, Placed};
+use cs_game::{Game, Role};
+use cs_rep::fact::UNIT;
+use cs_rep::lemma::{Arg, Lit};
+use std::collections::HashMap;
+
+/// The three kinds of reply, each read from which row was made false and by which unit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Label {
+    /// kind 1: a unit of its side leaves a place it held (a closed place becomes free)
+    LeavesPlace,
+    /// kind 1: a unit of its side steps between and shuts a line
+    ShutsLine,
+    /// kind 2: a bearer of ours (or a unit the plan needs) is taken
+    BearerTaken,
+    /// kind 2: a place is no longer borne on (the line of the bearer is shut or the bearer cannot bear)
+    PlaceLost,
+    /// kind 2: the stop of the plan's next step is covered (the exchange there would be lost)
+    CoversStop,
+    /// kind 3: the unit the goal is about steps away
+    LeaderSteps,
+}
+
+impl Label {
+    pub fn kind(self) -> u8 { match self { Label::LeavesPlace | Label::ShutsLine => 1, Label::BearerTaken | Label::PlaceLost | Label::CoversStop => 2, Label::LeaderSteps => 3 } }
+    pub fn word(self) -> &'static str {
+        match self {
+            Label::LeavesPlace => "a unit of its side leaves a place it held",
+            Label::ShutsLine => "a unit of its side steps between and shuts a line",
+            Label::BearerTaken => "a unit of ours is taken",
+            Label::PlaceLost => "a place is no longer borne on",
+            Label::CoversStop => "the stop of the plan's next step is covered",
+            Label::LeaderSteps => "the unit the goal is about steps away",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Class { Named, NamedNoEffect, DoesNotTouch, NotRead }
+
+impl Class {
+    pub fn word(self) -> &'static str { match self { Class::Named => "named by the reading", Class::NamedNoEffect => "named, but it makes no row false: does not touch the plan", Class::DoesNotTouch => "does not touch the plan", Class::NotRead => "not read (touches the plan, was not named by the reading)" } }
+}
+
+/// One legal reply of the other side, classed.
+#[derive(Debug, Clone)]
+pub struct Reply {
+    pub name: String,
+    pub from: Place,
+    pub to: Place,
+    pub class: Class,
+    /// which row was made false (its words) and the label it gives
+    pub labels: Vec<(Label, String)>,
+    /// what stands against the reply from its own side (the game's defects of its means), where it was named
+    pub theirs: Vec<DefectKind>,
+}
+
+fn between<G: Game + Placed>(board: &Static, cells: &[(Role, Kind, Place)], a: Place, b: Place) -> Vec<Place> {
+    let mut v = vec![];
+    for l in board.board().common_lines(a, b) { for q in board.board().strictly_between(l, a, b) { if !cells.iter().any(|c| c.2 == q) && !v.contains(&q) { v.push(q); } } }
+    v
+}
+
+fn holds_in(idx: &FactIndex, l: &Lit) -> bool { cs_base::logic::holds(&Formula::Lit(l.clone()), &Binding::new(), idx).unwrap_or(false) }
+
+/// THE REPLIES (see the head).
+#[allow(clippy::too_many_arguments)]
+pub fn replies<G: Game + Placed, J: Judge>(g: &G, board: &Static, s1: &G::State, goal: &Goal, rest: &[(Place, Place)], target: Option<Kind>, judge: &J) -> (Vec<Reply>, usize) {
+    let side = goal.side;
+    let foe = g.other(side);
+    let (roles, kinds, places) = (g.roles(), g.kind_names(), g.place_names());
+    let wide = Formula::And(vec![goal.says.clone(), Formula::Lit(Lit::pos(UNIT, &["?o", "?k", "?p"])), Formula::Lit(Lit::pos(BEAR, &["?o", "?k", "?p", "?q"]))]);
+    let ia = |st: &G::State| index_of(g, board, st, &wide);
+    let idx1 = ia(s1);
+    let cells1 = g.cells(s1);
+    let unit_neg = |o: &str, k: &str, p: &str| Lit::pos(UNIT, &[o, k, p]).negated();
+    // the other side's goal is the negation of ours, by the formula's own `Not`: the rows of ours that hold now are the rows it makes false
+    let fals: Vec<Lit> = lits_of(&goal.says).into_iter().filter(|l| !l.is_differ() && !l.neg).filter(|l| holds_in(&idx1, l)).collect();
+    let mut goals: Vec<Goal> = vec![];
+    let mut push = |gl: Goal, goals: &mut Vec<Goal>| if !goals.iter().any(|x| x.says == gl.says) { goals.push(gl); };
+    for row in &fals {
+        if row.relation == UNIT { push(Goal::new(foe, row.negated()), &mut goals); }
+        else if row.relation == BEAR {
+            let Some(Arg::Const(t)) = row.args.last() else { continue };
+            let Some(tp) = places.iter().position(|x| x == t) else { continue };
+            for &(o, k, p) in &cells1 {
+                if o != side || !g.bearing_from(s1, o, k, p).contains(&(tp as Place)) { continue; }
+                push(Goal::new(foe, unit_neg("?o", "?k", places[p as usize].as_str())), &mut goals);
+                for q in between::<G>(board, &cells1, p, tp as Place) { push(Goal::new(foe, Lit::pos(UNIT, &[roles[foe].as_str(), "?k", places[q as usize].as_str()])), &mut goals); }
+            }
+        }
+    }
+    // the unit the goal is about steps away: its own row falls
+    if let Some(tk) = target { for c in cells1.iter().filter(|c| c.0 == foe && c.1 == tk) { push(Goal::new(foe, unit_neg(roles[foe].as_str(), kinds[tk as usize].as_str(), places[c.2 as usize].as_str())), &mut goals); } }
+    if let Some(&(nf, nt)) = rest.first() {
+        if let Some(kd) = g.kind_at(s1, nf) { push(Goal::new(foe, unit_neg(roles[side].as_str(), kinds[kd as usize].as_str(), places[nf as usize].as_str())), &mut goals); }
+        for q in between::<G>(board, &cells1, nf, nt) { push(Goal::new(foe, Lit::pos(UNIT, &[roles[foe].as_str(), "?k", places[q as usize].as_str()])), &mut goals); }
+        push(Goal::new(foe, Lit::pos(BEAR, &[roles[foe].as_str(), "?k", "?p", places[nt as usize].as_str()])), &mut goals);
+    }
+    // the named replies: the one-move means of each goal, asked from the other side by the same reading
+    let mut named: HashMap<(Place, Place), Vec<DefectKind>> = HashMap::new();
+    for gl in &goals {
+        let p = parse(g, &gl.says);
+        let Some(part) = p.parts.first() else { continue };
+        for m in means_lazy(g, s1, foe, part, 1, false) {
+            if !matches!(m.how, How::Step) || g.find_step(s1, m.from, m.stop).is_none() { continue; }
+            let theirs: Vec<DefectKind> = defects(g, s1, &idx1, foe, part, &[], Stake::UNIT, &Means { kind: m.kind, from: m.from, stop: m.stop, how: How::Step }, judge, &ia).iter().map(|d| d.kind).collect();
+            named.entry((m.from, m.stop)).or_insert(theirs);
+        }
+    }
+    let bearers_of = |row: &Lit| -> Vec<Place> { if let Some(Arg::Const(t)) = row.args.last() { if let Some(tp) = places.iter().position(|x| x == t) { return cells1.iter().filter(|c| c.0 == side && g.bearing_from(s1, c.0, c.1, c.2).contains(&(tp as Place))).map(|c| c.2).collect(); } } vec![] };
+    let mut out: Vec<Reply> = vec![];
+    let legal = g.moves(s1);
+    let n = legal.len();
+    for m in legal {
+        let (f, t) = g.move_ends(s1, &m);
+        let name = g.move_name(s1, &m);
+        let s2 = g.apply(s1, &m);
+        let idx2 = ia(&s2);
+        let mover_kind = g.kind_at(s1, f);
+        let mut labels: Vec<(Label, String)> = vec![];
+        for row in &fals {
+            if !holds_in(&idx1, row) || holds_in(&idx2, row) { continue; }
+            let words = row_words(row);
+            if row.relation == UNIT {
+                let owner_foe = matches!(row.args.first(), Some(Arg::Const(c)) if *c == roles[foe]);
+                let at = match row.args.last() { Some(Arg::Const(c)) => places.iter().position(|x| x == c).map(|x| x as Place), _ => None };
+                if owner_foe { labels.push((if mover_kind.is_some() && mover_kind == target && Some(f) == at { Label::LeaderSteps } else { Label::LeavesPlace }, words)); } else { labels.push((Label::BearerTaken, words)); }
+            } else if row.relation == BEAR {
+                let bs = bearers_of(row);
+                if bs.contains(&t) { labels.push((Label::BearerTaken, words)); }
+                else if bs.iter().any(|&b| line_cells(board, b, row, &places).contains(&t)) { labels.push((Label::ShutsLine, format!("{words}: a place is no longer borne on"))); }
+                else { labels.push((Label::PlaceLost, words)); }
+            }
+        }
+        // the unit the goal is about leaves its place
+        if let (Some(tk), Some(kd)) = (target, mover_kind) { if kd == tk && cells1.iter().any(|c| c.0 == foe && c.1 == tk && c.2 == f) && !labels.iter().any(|l| l.0 == Label::LeaderSteps) { labels.push((Label::LeaderSteps, format!("the unit on {} steps away", places[f as usize]))); } }
+        // the plan's next step, read on the board after the reply
+        if let Some(&(nf, nt)) = rest.first() {
+            match g.kind_at(&s2, nf) {
+                None => labels.push((Label::BearerTaken, format!("the unit of the next step ({} -> {}) is gone", places[nf as usize], places[nt as usize]))),
+                Some(kd) => {
+                    let part_goal = Goal::new(side, Lit::pos(UNIT, &[roles[side].as_str(), kinds[kd as usize].as_str(), places[nt as usize].as_str()]));
+                    let p = parse(g, &part_goal.says);
+                    if let Some(part) = p.parts.first() {
+                        for d in defects(g, &s2, &idx2, side, part, &[], Stake::UNIT, &Means { kind: kd, from: nf, stop: nt, how: How::Step }, judge, &ia) {
+                            match d.kind {
+                                DefectKind::LineShut => labels.push((Label::ShutsLine, format!("the line of the next step {} -> {} is shut at {:?}", places[nf as usize], places[nt as usize], d.at.iter().map(|p| places[*p as usize].as_str()).collect::<Vec<_>>()))),
+                                DefectKind::StopLost => labels.push((Label::CoversStop, format!("the stop {} of the next step is covered", places[nt as usize]))),
+                                DefectKind::PlaceTaken | DefectKind::UnitGone | DefectKind::MayNotMove => labels.push((Label::BearerTaken, format!("the next step {} -> {} cannot be made", places[nf as usize], places[nt as usize]))),
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let nm = named.get(&(f, t));
+        let class = match (nm.is_some(), labels.is_empty()) { (true, false) => Class::Named, (true, true) => Class::NamedNoEffect, (false, true) => Class::DoesNotTouch, (false, false) => Class::NotRead };
+        out.push(Reply { name, from: f, to: t, class, labels, theirs: nm.cloned().unwrap_or_default() });
+    }
+    (out, n)
+}
+
+fn line_cells(board: &Static, b: Place, row: &Lit, places: &[String]) -> Vec<Place> {
+    let Some(Arg::Const(t)) = row.args.last() else { return vec![] };
+    let Some(tp) = places.iter().position(|x| x == t) else { return vec![] };
+    let mut v = vec![];
+    for l in board.board().common_lines(b, tp as Place) { for q in board.board().strictly_between(l, b, tp as Place) { v.push(q); } }
+    v
+}
