@@ -40,10 +40,23 @@ use std::cell::{Cell, RefCell};
 
 /// A goal: a side and a row (see the header).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Goal { pub side: Role, pub row: Lit, pub except: Option<Place>, pub keep: Vec<Lit>, pub then: Vec<Lit> }
+pub struct Goal { pub side: Role, pub row: Lit, pub except: Option<Place>, pub keep: Vec<Lit>, pub then: Vec<Lit>, pub stake: Stake }
+
+/// WHAT HAVING THE GOAL GIVES (SYSTEM_SPEC 11, "The heap's key is weighted by the stake"): a worth (the caller's, from the given worths) or `Royal`, above every sum of worths (an ordered pair, no large number chosen). It orders the reading only; it is never the value of a move.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stake { Worth(i64), Royal }
+
+impl Stake {
+    /// The neutral weight a goal has when the caller gives none: one worth, so that a single root is read in the plain order of own moves.
+    pub const UNIT: Stake = Stake::Worth(1);
+    /// What is left of the stake after the plan gives up `price` on the way (a worth never below nought; the royal stake is above every sum, so nothing finite is taken off it).
+    pub fn less(self, price: i64) -> Stake { match self { Stake::Worth(w) => Stake::Worth((w - price).max(0)), Stake::Royal => Stake::Royal } }
+    pub fn words(self) -> String { match self { Stake::Worth(w) => w.to_string(), Stake::Royal => "royal".into() } }
+}
 
 impl Goal {
-    pub fn new(side: Role, row: Lit) -> Goal { Goal { side, row, except: None, keep: vec![], then: vec![] } }
+    pub fn new(side: Role, row: Lit) -> Goal { Goal { side, row, except: None, keep: vec![], then: vec![], stake: Stake::UNIT } }
+    pub fn staking(mut self, stake: Stake) -> Goal { self.stake = stake; self }
     pub fn keeping(mut self, keep: Vec<Lit>) -> Goal { self.keep = keep; self }
     /// `keep`: rows that hold now and must go on holding; `then`: rows that must hold after the goal is carried out (the aim of the goal this one serves: the row that does not hold yet).
     pub fn carrying(mut self, keep: &[Lit], then: &[Lit]) -> Goal { self.keep = keep.to_vec(); self.then = then.to_vec(); self }
@@ -228,13 +241,13 @@ fn step_defects<G: Game + Placed, J: Judge>(g: &G, n: &Names, s: &G::State, side
         let foe = g.other(side);
         let bearers: Vec<Place> = g.cells(&q).into_iter().filter(|c| c.0 == foe && g.bearing_from(&q, c.0, c.1, c.2).contains(&stop)).map(|c| c.2).collect();
         let mut alts: Vec<Goal> = bearers.iter().map(|&b| Goal::new(side, empty_row(n, b)).carrying(keep, &carried)).collect();
-        alts.push(Goal { side, row: bear_row(n, side, stop), except: Some(origin), keep: keep.to_vec(), then: carried.clone() });
+        alts.push(Goal { side, row: bear_row(n, side, stop), except: Some(origin), keep: keep.to_vec(), then: carried.clone(), stake: Stake::UNIT });
         out.push(Defect { kind: DefectKind::StopLost, at: bearers.clone(), held: held_at(g, &q, &bearers), price, alts });
     }
     // in leaving, the unit lets a row fall that must go on holding (read only for rows that hold now)
     for row in keep {
         if row_holds(g, s, row, None) && !row_holds(g, &q, row, None) {
-            out.push(Defect { kind: DefectKind::LetsFall, at: vec![from], held: vec![], price: 0, alts: vec![Goal { side, row: row.clone(), except: Some(origin), keep: vec![], then: vec![] }] });
+            out.push(Defect { kind: DefectKind::LetsFall, at: vec![from], held: vec![], price: 0, alts: vec![Goal { side, row: row.clone(), except: Some(origin), keep: vec![], then: vec![], stake: Stake::UNIT }] });
         }
     }
     // the aim of the goal this one serves must hold after it (a unit that leaves a shut line along the line mends nothing)
@@ -247,6 +260,13 @@ fn step_defects<G: Game + Placed, J: Judge>(g: &G, n: &Names, s: &G::State, side
 
 /// WHAT STANDS AGAINST THE MEANS NOW (see the header). The AIM of a means (for a bear row: the unit of that kind bears on the target from the stop) is carried by every goal that removes one of its defects, so that a removal that does not leave the aim holding is a defect (`NotMended`) and not a fix.
 pub fn defects<G: Game + Placed, J: Judge>(g: &G, s: &G::State, goal: &Goal, m: &Means, judge: &J) -> Vec<Defect> {
+    // a goal that removes a defect serves the root it comes from: it has the root's stake, less what the exchange says is given up where a stop is lost
+    let mut ds = defects_raw(g, s, goal, m, judge);
+    for d in ds.iter_mut() { let st = if d.kind == DefectKind::StopLost { goal.stake.less(d.price) } else { goal.stake }; for a in d.alts.iter_mut() { a.stake = st; } }
+    ds
+}
+
+fn defects_raw<G: Game + Placed, J: Judge>(g: &G, s: &G::State, goal: &Goal, m: &Means, judge: &J) -> Vec<Defect> {
     let n = names(g);
     let mut then = goal.then.clone();
     if let Some(Shape::Bear { owner, target, .. }) = shape(g, &goal.row) { then.push(lit_of(BEAR, false, &[n.roles[owner].as_str(), n.kinds[m.kind as usize].as_str(), n.places[m.stop as usize].as_str(), n.places[target as usize].as_str()])); }
@@ -275,7 +295,33 @@ pub trait Priority {
     fn name(&self) -> &'static str;
     /// A permutation of `0..read.len()`: the means in the order they are to be expanded.
     fn order(&self, goal: &Goal, read: &[MeansRead]) -> Vec<usize>;
+    /// THE KEY OF AN OPEN DEFECT (best first): for the whole chain above it. The defect with the greater key is read first.
+    fn key(&self, d: &OpenDefect) -> Key;
 }
+
+/// What the priority is shown of an open defect: the whole chain above it (a means needs ALL its defects removed, a goal needs ONE of its means), the stake of the root and how many rows could remove it.
+#[derive(Debug, Clone, Copy)]
+pub struct OpenDefect { pub kind: DefectKind, pub alts: usize, pub stake: Stake, /** the own moves of the cheapest plan through the defect: what is above the means, the means' own step, the lower bounds of its other defects and of this one */ pub moves: u32, pub depth: u32 }
+
+/// The key: stake over own moves for now (the greater ratio first; the royal stake above every worth, among royal ones the fewer moves), then, inside one means, the defect with fewer rows that could remove it (the least likely to be removed) first. The later key is the stake times the learned chance of removal (owed, not built).
+#[derive(Debug, Clone, Copy)]
+pub struct Key { pub stake: Stake, pub moves: u32, pub within: u32 }
+
+impl Ord for Key {
+    fn cmp(&self, o: &Key) -> std::cmp::Ordering {
+        use std::cmp::Ordering::*;
+        let first = match (self.stake, o.stake) {
+            (Stake::Royal, Stake::Royal) => o.moves.cmp(&self.moves),
+            (Stake::Royal, _) => Greater,
+            (_, Stake::Royal) => Less,
+            (Stake::Worth(a), Stake::Worth(b)) => (a as i128 * o.moves as i128).cmp(&(b as i128 * self.moves as i128)),
+        };
+        first.then(o.within.cmp(&self.within))
+    }
+}
+impl PartialOrd for Key { fn partial_cmp(&self, o: &Key) -> Option<std::cmp::Ordering> { Some(self.cmp(o)) } }
+impl PartialEq for Key { fn eq(&self, o: &Key) -> bool { self.cmp(o) == std::cmp::Ordering::Equal } }
+impl Eq for Key {}
 
 /// The fewest own moves, the other side passing: the own moves a means needs at least (its step, one more for each defect that is a goal to carry out). The learned chance of success is the second implementation: owed.
 pub struct FewestOwnMoves;
@@ -288,6 +334,7 @@ impl Priority for FewestOwnMoves {
         idx.sort_by_key(|&i| (low(&read[i]), i));
         idx
     }
+    fn key(&self, d: &OpenDefect) -> Key { Key { stake: d.stake, moves: d.moves, within: d.alts as u32 } }
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ the tree (part B)
@@ -297,9 +344,9 @@ impl Priority for FewestOwnMoves {
 pub struct Limits { pub k: u32, pub nodes: u64 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CutWhy { Limit, Budget, NoPass, Unread }
+pub enum CutWhy { Limit, Budget, NoPass, Unread, Heap }
 
-impl CutWhy { pub fn word(self) -> &'static str { match self { CutWhy::Limit => "limit", CutWhy::Budget => "budget", CutWhy::NoPass => "no_pass", CutWhy::Unread => "unread" } } }
+impl CutWhy { pub fn word(self) -> &'static str { match self { CutWhy::Limit => "limit", CutWhy::Budget => "budget", CutWhy::NoPass => "no_pass", CutWhy::Unread => "unread", CutWhy::Heap => "heap" } } }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Leaf { NoMeans, NoRemedy, Loop }
@@ -339,13 +386,13 @@ pub enum Status { Ok { cost: u32 }, No(Cause), Cut(CutWhy) }
 
 /// One defect with the goals that would remove it (one per row of `alts`; none when the defect names no row, or an earlier defect of the means was no).
 #[derive(Debug, Clone)]
-pub struct DefectNode { pub defect: Defect, pub alts: Vec<Tree>, pub chosen: Option<usize>, pub skipped: bool }
+pub struct DefectNode { pub defect: Defect, pub alts: Vec<Tree>, pub chosen: Option<usize>, pub skipped: bool, /** best first: the defect was never read (left in the heap) */ pub unread: bool }
 
 #[derive(Debug, Clone)]
 pub struct MeansNode { pub means: Means, pub defects: Vec<DefectNode>, pub status: Status, pub plan: Vec<(Place, Place)> }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Stats { pub goals: u64, pub means: u64, pub defects: u64, pub cut_limit: u64, pub cut_budget: u64, pub loops: u64 }
+pub struct Stats { pub goals: u64, pub means: u64, pub defects: u64, pub cut_limit: u64, pub cut_budget: u64, pub loops: u64, /** best first: defects read, defects left in the heap, defects dropped because their key was no better than a plan found */ pub read: u64, pub heap_left: u64, pub pruned: u64, /** goals expanded when the first plan was found (None: none was) */ pub first_plan: Option<u64> }
 
 #[derive(Debug, Clone)]
 pub struct Tree {
@@ -359,6 +406,9 @@ pub struct Tree {
     pub best: Option<usize>,
     /// the counts of the whole tree (set on the root only)
     pub stats: Stats,
+    /// best first: the key the defect that made this goal had when it was read, and the place of that reading in the order (0 for a root); depth first: the order of expansion, no key
+    pub read_key: Option<Key>,
+    pub read_order: usize,
 }
 
 impl Tree {
@@ -366,12 +416,13 @@ impl Tree {
     pub fn plan(&self) -> Vec<(Place, Place)> { self.best.map(|b| self.means[b].plan.clone()).unwrap_or_default() }
 }
 
-struct Ctx<'a, G: Game + Placed, J: Judge> { g: &'a G, judge: &'a J, prio: &'a dyn Priority, budget: u64, used: Cell<u64>, stats: RefCell<Stats> }
+struct Ctx<'a, G: Game + Placed, J: Judge> { g: &'a G, judge: &'a J, prio: &'a dyn Priority, budget: u64, used: Cell<u64>, stats: RefCell<Stats>, order: Cell<usize>, first: Cell<Option<u64>> }
 
 fn worse(a: &Cause, b: &Cause) -> bool { a.chain.len() > b.chain.len() }
 
 fn grow<G: Game + Placed, J: Judge>(c: &Ctx<G, J>, s: &G::State, goal: &Goal, left: u32, depth: u32, path: &mut Vec<String>) -> Tree {
-    let mut t = Tree { goal: goal.clone(), words: row_words(&goal.row), left, depth, means: vec![], verdict: Verdict::Holds, best: None, stats: Stats::default() };
+    let mut t = Tree { goal: goal.clone(), words: row_words(&goal.row), left, depth, means: vec![], verdict: Verdict::Holds, best: None, stats: Stats::default(), read_key: None, read_order: c.order.get() };
+    c.order.set(c.order.get() + 1);
     c.stats.borrow_mut().goals += 1;
     let Some(sh) = shape(c.g, &goal.row) else { t.verdict = Verdict::Cut(CutWhy::Unread); return t };
     if holds(c.g, s, &sh, goal.except) { return t; }
@@ -392,6 +443,7 @@ fn grow<G: Game + Placed, J: Judge>(c: &Ctx<G, J>, s: &G::State, goal: &Goal, le
         let (m, d) = read[i].take().expect("a permutation");
         c.stats.borrow_mut().defects += d.len() as u64;
         let node = grow_means(c, s, goal, m, d, left, depth, path);
+        if depth == 0 && c.first.get().is_none() && matches!(node.status, Status::Ok { .. }) { c.first.set(Some(c.used.get())); }
         t.means.push(node);
     }
     path.pop();
@@ -424,7 +476,7 @@ fn grow_means<G: Game + Placed, J: Judge>(c: &Ctx<G, J>, s: &G::State, _goal: &G
     let mut cut: Option<CutWhy> = None;
     let mut cause: Option<Cause> = None;
     for d in ds {
-        let mut dn = DefectNode { defect: d, alts: vec![], chosen: None, skipped: false };
+        let mut dn = DefectNode { defect: d, alts: vec![], chosen: None, skipped: false, unread: false };
         if dead { dn.skipped = true; nodes.push(dn); continue; }
         let room = left.saturating_sub(spent);
         for alt in dn.defect.alts.clone() { dn.alts.push(grow(c, s, &alt, room, depth + 1, path)); }
@@ -464,14 +516,15 @@ fn grow_means<G: Game + Placed, J: Judge>(c: &Ctx<G, J>, s: &G::State, _goal: &G
 
 /// THE TREE OF A GOAL (see the header).
 pub fn expand<G: Game + Placed, J: Judge>(g: &G, state: &G::State, goal: &Goal, prio: &dyn Priority, judge: &J, limits: Limits) -> Tree {
-    let c = Ctx { g, judge, prio, budget: limits.nodes, used: Cell::new(0), stats: RefCell::new(Stats::default()) };
+    let c = Ctx { g, judge, prio, budget: limits.nodes, used: Cell::new(0), stats: RefCell::new(Stats::default()), order: Cell::new(0), first: Cell::new(None) };
     // the side that wants the row moves; the other side's turn is passed (the same ground as arrival)
     let start = if g.mover(state) == Some(goal.side) { Some(state.clone()) } else { g.pass(state) };
     let mut t = match start {
         Some(s0) => grow(&c, &s0, goal, limits.k, 0, &mut vec![]),
-        None => Tree { goal: goal.clone(), words: row_words(&goal.row), left: limits.k, depth: 0, means: vec![], verdict: Verdict::Cut(CutWhy::NoPass), best: None, stats: Stats::default() },
+        None => Tree { goal: goal.clone(), words: row_words(&goal.row), left: limits.k, depth: 0, means: vec![], verdict: Verdict::Cut(CutWhy::NoPass), best: None, stats: Stats::default(), read_key: None, read_order: 0 },
     };
     t.stats = *c.stats.borrow();
+    t.stats.first_plan = c.first.get();
     t
 }
 
@@ -515,6 +568,322 @@ pub fn replay<G: Game + Placed, J: Judge>(g: &G, state: &G::State, goal: &Goal, 
     if g.mover(&s) != Some(side) { if let Some(x) = g.pass(&s) { s = x; } }
     r.goal_holds = Some(row_holds(g, &s, &goal.row, goal.except));
     r
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------ best first: one heap of open defects (part B amended, part C's key)
+
+use std::collections::BinaryHeap;
+
+/// How the tree is expanded: DEPTH FIRST (the first build: each goal's means in the order of the priority, each defect's goals at once) or BEST FIRST (the amendment: the open defects of every goal of every root wait in ONE heap; the one with the greatest key is read next,
+/// whichever goal it belongs to). The two make the same tree where the budget does not cut; at equal budget they are compared in the measure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode { DepthFirst, BestFirst }
+
+/// One reading in the order of reading (best first): the goal it belongs to, the defect, the key it had when it was read, the stake of its root and the own moves of the cheapest plan through it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadLog { pub order: usize, pub end: usize, pub goal: String, pub defect: DefectKind, pub stake: Stake, pub moves: u32 }
+
+/// What `expand_ends` returns: the trees (per end, per goal of the end), the log of the readings in order and the counts of the whole.
+#[derive(Debug, Clone)]
+pub struct Forest { pub ends: Vec<Vec<Tree>>, pub log: Vec<ReadLog>, pub stats: Stats }
+
+const INF: u32 = 1 << 20;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Gs { Holds, Unexpanded, Expanded, CutLimit, Loop, NoMeans, Unread }
+
+struct Gn { goal: Goal, key: String, left: u32, depth: u32, parent: Option<usize>, end: usize, state: Gs, means: Vec<usize>, read_key: Option<Key>, read_order: usize }
+struct Mn { g: usize, means: Means, own: u32, defects: Vec<usize>, dead: Option<Cause>, over: bool }
+struct Dn { m: usize, defect: Defect, alts: Vec<usize>, read: bool, lb0: u32 }
+struct Item(Key, u64, usize);
+impl PartialEq for Item { fn eq(&self, o: &Item) -> bool { self.cmp(o) == std::cmp::Ordering::Equal } }
+impl Eq for Item {}
+impl PartialOrd for Item { fn partial_cmp(&self, o: &Item) -> Option<std::cmp::Ordering> { Some(self.cmp(o)) } }
+impl Ord for Item { fn cmp(&self, o: &Item) -> std::cmp::Ordering { self.0.cmp(&o.0).then(o.1.cmp(&self.1)) } }
+
+struct Arena<'a, G: Game + Placed, J: Judge> {
+    g: &'a G, judge: &'a J, prio: &'a dyn Priority, s: G::State, gn: Vec<Gn>, mn: Vec<Mn>, dn: Vec<Dn>, ends: Vec<Vec<usize>>,
+    used: u64, budget: u64, stats: Stats, seq: u64, reads: usize, heap: BinaryHeap<Item>, first: Vec<Option<u64>>, log: Vec<ReadLog>,
+}
+
+fn add(a: u32, b: u32) -> u32 { (a + b).min(INF) }
+
+impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
+    fn lb_g(&self, i: usize) -> u32 {
+        match self.gn[i].state {
+            Gs::Holds => 0,
+            Gs::Unexpanded => 1,
+            Gs::Expanded => self.gn[i].means.iter().map(|&m| self.lb_m(m)).min().unwrap_or(INF),
+            _ => INF,
+        }
+    }
+    fn lb_m(&self, m: usize) -> u32 {
+        let n = &self.mn[m];
+        if n.dead.is_some() || n.over { return INF; }
+        n.defects.iter().fold(n.own, |a, &d| add(a, self.lb_d(d)))
+    }
+    fn lb_d(&self, d: usize) -> u32 {
+        let n = &self.dn[d];
+        if !n.read { return n.lb0; }
+        n.alts.iter().map(|&a| self.lb_g(a)).min().unwrap_or(INF)
+    }
+    fn exact_g(&self, i: usize) -> Option<u32> {
+        match self.gn[i].state {
+            Gs::Holds => Some(0),
+            Gs::Expanded => self.gn[i].means.iter().filter_map(|&m| self.exact_m(m)).min(),
+            _ => None,
+        }
+    }
+    fn exact_m(&self, m: usize) -> Option<u32> {
+        let n = &self.mn[m];
+        if n.dead.is_some() || n.over { return None; }
+        let mut c = n.own;
+        for &d in &n.defects { c += self.exact_d(d)?; }
+        Some(c)
+    }
+    fn exact_d(&self, d: usize) -> Option<u32> {
+        let n = &self.dn[d];
+        if !n.read { return None; }
+        n.alts.iter().filter_map(|&a| self.exact_g(a)).min()
+    }
+    /// What is above a goal on the chain: the other goals of its end if it is a root, else the own moves of the means it serves, the lower bounds of that means' other defects and what is above that means' goal.
+    fn ctx(&self, i: usize) -> u32 {
+        match self.gn[i].parent {
+            None => self.ends[self.gn[i].end].iter().filter(|&&x| x != i).fold(0, |a, &x| add(a, self.lb_g(x))),
+            Some(d) => {
+                let m = self.dn[d].m;
+                let sib = self.mn[m].defects.iter().filter(|&&x| x != d).fold(0, |a, &x| add(a, self.lb_d(x)));
+                add(add(self.ctx(self.mn[m].g), self.mn[m].own), sib)
+            }
+        }
+    }
+    fn root_stake(&self, i: usize) -> Stake { let mut c = i; while let Some(d) = self.gn[c].parent { c = self.mn[self.dn[d].m].g; } self.gn[c].goal.stake }
+    fn open(&self, d: usize) -> OpenDefect {
+        let m = self.dn[d].m;
+        let g = self.mn[m].g;
+        let sib = self.mn[m].defects.iter().filter(|&&x| x != d).fold(0, |a, &x| add(a, self.lb_d(x)));
+        let moves = add(add(add(self.ctx(g), self.mn[m].own), sib), self.lb_d(d));
+        OpenDefect { kind: self.dn[d].defect.kind, alts: self.dn[d].defect.alts.len(), stake: self.root_stake(g), moves, depth: self.gn[g].depth }
+    }
+    fn push(&mut self, d: usize) {
+        let o = self.open(d);
+        if o.moves >= INF { return; }
+        let k = self.prio.key(&o);
+        self.seq += 1;
+        self.heap.push(Item(k, self.seq, d));
+    }
+    fn loops(&self, mut parent: Option<usize>, key: &str) -> bool {
+        while let Some(d) = parent { let g = self.mn[self.dn[d].m].g; if self.gn[g].key == key { return true; } parent = self.gn[g].parent; }
+        false
+    }
+
+    /// Make a goal node; a goal that holds, is over the limit or is a loop is settled at once, any other is expanded (its means listed, their defects read from the game and put in the heap) while the budget lasts.
+    fn make_goal(&mut self, goal: Goal, left: u32, parent: Option<usize>, end: usize, read_key: Option<Key>, read_order: usize) -> usize {
+        let depth = parent.map(|d| self.gn[self.mn[self.dn[d].m].g].depth + 1).unwrap_or(0);
+        let key = format!("{}~{:?}", row_words(&goal.row), goal.except);
+        let sh = shape(self.g, &goal.row);
+        self.stats.goals += 1;
+        let state = if sh.is_none() { Gs::Unread } else if holds(self.g, &self.s, sh.as_ref().expect("a shape"), goal.except) { Gs::Holds }
+            else if left == 0 { self.stats.cut_limit += 1; Gs::CutLimit }
+            else if self.loops(parent, &key) { self.stats.loops += 1; Gs::Loop }
+            else if self.used >= self.budget { self.stats.cut_budget += 1; Gs::Unexpanded }
+            else { Gs::Unexpanded };
+        let i = self.gn.len();
+        let expand_now = state == Gs::Unexpanded && self.used < self.budget;
+        self.gn.push(Gn { goal, key, left, depth, parent, end, state, means: vec![], read_key, read_order });
+        if expand_now { self.open_goal(i); }
+        i
+    }
+
+    fn open_goal(&mut self, i: usize) {
+        self.used += 1;
+        let goal = self.gn[i].goal.clone();
+        let left = self.gn[i].left;
+        let ms = means(self.g, &self.s, &goal, left);
+        if ms.is_empty() { self.gn[i].state = Gs::NoMeans; return; }
+        self.stats.means += ms.len() as u64;
+        let read: Vec<(Means, Vec<Defect>)> = ms.into_iter().map(|m| { let d = defects(self.g, &self.s, &goal, &m, self.judge); (m, d) }).collect();
+        let view: Vec<MeansRead> = read.iter().map(|(m, d)| MeansRead { how: m.how, defects: d.iter().map(|x| x.kind).collect() }).collect();
+        let order = self.prio.order(&goal, &view);
+        let mut read: Vec<Option<(Means, Vec<Defect>)>> = read.into_iter().map(Some).collect();
+        let mut made: Vec<usize> = vec![];
+        for o in order {
+            let (m, ds) = read[o].take().expect("a permutation");
+            let own: u32 = if matches!(m.how, How::Stay { .. }) { 0 } else { 1 };
+            let mi = self.mn.len();
+            let mut dead: Option<Cause> = None;
+            let mut dis: Vec<usize> = vec![];
+            let mut sum = own;
+            self.stats.defects += ds.len() as u64;
+            for d in ds {
+                let lb0 = if d.alts.is_empty() { INF } else if d.alts.iter().any(|a| row_holds(self.g, &self.s, &a.row, a.except)) { 0 } else { 1 };
+                if dead.is_none() && d.alts.is_empty() { dead = Some(Cause { chain: vec![(d.kind, d.at.clone())], leaf: Leaf::NoRemedy }); }
+                sum = add(sum, lb0);
+                dis.push(self.dn.len());
+                self.dn.push(Dn { m: mi, defect: d, alts: vec![], read: false, lb0 });
+            }
+            let over = dead.is_none() && sum > left;
+            self.mn.push(Mn { g: i, means: m, own, defects: dis, dead, over });
+            made.push(mi);
+        }
+        self.gn[i].means = made.clone();
+        self.gn[i].state = Gs::Expanded;
+        for m in made {
+            if self.mn[m].dead.is_some() || self.mn[m].over { continue; }
+            for d in self.mn[m].defects.clone() { self.push(d); }
+        }
+    }
+
+    /// Read one open defect: the goals that would remove it are made (and expanded while the budget lasts).
+    fn read_defect(&mut self, d: usize, key: Key) {
+        let m = self.dn[d].m;
+        let g = self.mn[m].g;
+        let sib = self.mn[m].defects.iter().filter(|&&x| x != d).fold(0, |a, &x| add(a, self.lb_d(x)));
+        let room = self.gn[g].left.saturating_sub(self.mn[m].own).saturating_sub(sib);
+        let end = self.gn[g].end;
+        let order = self.reads + 1;
+        self.reads += 1;
+        self.stats.read += 1;
+        self.dn[d].read = true;
+        self.log.push(ReadLog { order, end, goal: row_words(&self.gn[g].goal.row), defect: self.dn[d].defect.kind, stake: key.stake, moves: key.moves });
+        let alts = self.dn[d].defect.alts.clone();
+        let mut made = vec![];
+        for a in alts { made.push(self.make_goal(a, room, Some(d), end, Some(key), order)); }
+        self.dn[d].alts = made;
+    }
+
+    fn end_cost(&self, e: usize) -> Option<u32> { let mut c = 0; for &g in &self.ends[e] { c += self.exact_g(g)?; } Some(c) }
+
+    fn run(&mut self) {
+        while let Some(Item(k, _, d)) = self.heap.pop() {
+            if self.dn[d].read { continue; }
+            let m = self.dn[d].m;
+            if self.mn[m].dead.is_some() || self.mn[m].over { continue; }
+            let o = self.open(d);
+            if o.moves >= INF { continue; }
+            let kf = self.prio.key(&o);
+            // the key only ever gets worse as the chain above is read: a key worse than the one it was put with goes back
+            if kf < k { self.seq += 1; self.heap.push(Item(kf, self.seq, d)); continue; }
+            // a plan already found for its end that this chain cannot beat: dropped, counted
+            let end = self.gn[self.mn[m].g].end;
+            if let Some(c) = self.end_cost(end) { if o.moves >= c { self.stats.pruned += 1; continue; } }
+            if self.used >= self.budget { self.seq += 1; let sq = self.seq; self.heap.push(Item(kf, sq, d)); break; }
+            self.read_defect(d, kf);
+            for r in 0..self.ends.len() {
+                let roots = self.ends[r].clone();
+                for g in roots { if self.first[g].is_none() && self.exact_g(g).is_some() { self.first[g] = Some(self.used); } }
+            }
+        }
+        // what is left in the heap: unread defects of chains still alive
+        let left: Vec<usize> = self.heap.iter().map(|it| it.2).collect();
+        self.stats.heap_left = left.into_iter().filter(|&d| { let m = self.dn[d].m; !self.dn[d].read && self.mn[m].dead.is_none() && !self.mn[m].over && self.open(d).moves < INF }).count() as u64;
+    }
+
+    // ---- the tree out of the arena
+
+    fn build_g(&self, i: usize) -> Tree {
+        let n = &self.gn[i];
+        let mut t = Tree { goal: n.goal.clone(), words: row_words(&n.goal.row), left: n.left, depth: n.depth, means: vec![], verdict: Verdict::Holds, best: None, stats: Stats::default(), read_key: n.read_key, read_order: n.read_order };
+        match n.state {
+            Gs::Holds => {}
+            Gs::CutLimit => t.verdict = Verdict::Cut(CutWhy::Limit),
+            Gs::Unread => t.verdict = Verdict::Cut(CutWhy::Unread),
+            Gs::Loop => t.verdict = Verdict::No(Cause { chain: vec![], leaf: Leaf::Loop }),
+            Gs::NoMeans => t.verdict = Verdict::No(Cause { chain: vec![], leaf: Leaf::NoMeans }),
+            Gs::Unexpanded => t.verdict = Verdict::Cut(CutWhy::Budget),
+            Gs::Expanded => { t.means = n.means.iter().map(|&m| self.build_m(m)).collect(); conclude(&mut t); }
+        }
+        t
+    }
+
+    fn build_m(&self, m: usize) -> MeansNode {
+        let n = &self.mn[m];
+        let mut nodes: Vec<DefectNode> = vec![];
+        let (mut spent, mut plan) = (n.own, vec![]);
+        let mut cut: Option<CutWhy> = if n.over { Some(CutWhy::Limit) } else { None };
+        let mut cause: Option<Cause> = n.dead.clone();
+        for &d in &n.defects {
+            let dn = &self.dn[d];
+            let mut node = DefectNode { defect: dn.defect.clone(), alts: vec![], chosen: None, skipped: false, unread: false };
+            if n.dead.is_some() || n.over { node.skipped = !dn.defect.alts.is_empty() || n.over; nodes.push(node); continue; }
+            if !dn.read { node.unread = true; if cut.is_none() { cut = Some(CutWhy::Heap); } nodes.push(node); continue; }
+            node.alts = dn.alts.iter().map(|&a| self.build_g(a)).collect();
+            let mut pick: Option<usize> = None;
+            for (i, a) in node.alts.iter().enumerate() { if let Some(co) = a.verdict.cost() { if pick.is_none_or(|p| co < node.alts[p].verdict.cost().expect("said")) { pick = Some(i); } } }
+            node.chosen = pick;
+            match pick {
+                Some(p) => { spent += node.alts[p].verdict.cost().expect("said"); plan.extend(node.alts[p].plan()); }
+                None => {
+                    if let Some(w) = node.alts.iter().find_map(|a| if let Verdict::Cut(w) = a.verdict { Some(w) } else { None }) { if cut.is_none() { cut = Some(w); } }
+                    else {
+                        let below = node.alts.iter().find_map(|a| if let Verdict::No(cs) = &a.verdict { Some(cs.clone()) } else { None });
+                        let mut ch = vec![(node.defect.kind, node.defect.at.clone())];
+                        let leaf = match below { Some(cs) => { ch.extend(cs.chain.iter().cloned()); cs.leaf } None => Leaf::NoRemedy };
+                        let cs = Cause { chain: ch, leaf };
+                        if cause.as_ref().is_none_or(|old| worse(old, &cs)) { cause = Some(cs); }
+                    }
+                }
+            }
+            nodes.push(node);
+        }
+        let status = if let Some(c) = cause { Status::No(c) } else if let Some(w) = cut { Status::Cut(w) } else {
+            match n.means.how { How::Step => plan.push((n.means.from, n.means.stop)), How::Far { via } => plan.push((via, n.means.stop)), How::Stay { .. } => {} }
+            Status::Ok { cost: spent }
+        };
+        MeansNode { means: n.means, defects: nodes, status, plan }
+    }
+}
+
+/// THE VERDICT of a goal from its means (the one rule of both modes): the cheapest means that is carried out; else cut where any was cut; else no, with the cause of the first means.
+fn conclude(t: &mut Tree) {
+    let mut best: Option<usize> = None;
+    for (i, mn) in t.means.iter().enumerate() { if let Status::Ok { cost } = mn.status { if best.is_none_or(|b| matches!(t.means[b].status, Status::Ok { cost: bc } if cost < bc)) { best = Some(i); } } }
+    t.best = best;
+    t.verdict = match best {
+        Some(b) => {
+            let mn = &t.means[b];
+            let Status::Ok { cost } = mn.status else { unreachable!() };
+            if mn.defects.is_empty() && matches!(mn.means.how, How::Step) { Verdict::OneMove { from: mn.means.from, to: mn.means.stop } } else { Verdict::Needs { own_moves: cost } }
+        }
+        None => match t.means.iter().find_map(|m| if let Status::Cut(w) = m.status { Some(w) } else { None }) {
+            Some(w) => Verdict::Cut(w),
+            None => { let first = t.means.iter().find_map(|m| if let Status::No(c) = &m.status { Some(c.clone()) } else { None }).expect("every means is no"); Verdict::No(first) }
+        },
+    };
+}
+
+/// THE ROOTS OF A POSITION, EXPANDED TOGETHER (see the header). `ends`: alternatives (the imagined ends); each is a list of goals that must ALL hold (the lacks of one end), every goal with the stake the caller gave. Depth first: each goal alone, the budget `limits.nodes` shared out equally. Best first: one heap for the open defects of every goal of every end, the
+/// budget shared; the reading stops when the heap is empty, the budget is spent, or what is left cannot beat a plan found for its end (counted: `Stats::pruned`, `Stats::heap_left`).
+pub fn expand_ends<G: Game + Placed, J: Judge>(g: &G, state: &G::State, ends: &[Vec<Goal>], mode: Mode, prio: &dyn Priority, judge: &J, limits: Limits) -> Forest {
+    let total: usize = ends.iter().map(|e| e.len()).sum::<usize>().max(1);
+    if mode == Mode::DepthFirst {
+        let each = Limits { k: limits.k, nodes: (limits.nodes / total as u64).max(1) };
+        let trees: Vec<Vec<Tree>> = ends.iter().map(|e| e.iter().map(|goal| expand(g, state, goal, prio, judge, each)).collect()).collect();
+        let mut st = Stats::default();
+        for t in trees.iter().flatten() { st.goals += t.stats.goals; st.means += t.stats.means; st.defects += t.stats.defects; st.cut_limit += t.stats.cut_limit; st.cut_budget += t.stats.cut_budget; st.loops += t.stats.loops; }
+        return Forest { ends: trees, log: vec![], stats: st };
+    }
+    let none = |reason: CutWhy| Forest { ends: ends.iter().map(|e| e.iter().map(|goal| Tree { goal: goal.clone(), words: row_words(&goal.row), left: limits.k, depth: 0, means: vec![], verdict: Verdict::Cut(reason), best: None, stats: Stats::default(), read_key: None, read_order: 0 }).collect()).collect(), log: vec![], stats: Stats::default() };
+    let Some(&side) = ends.iter().flatten().map(|goal| &goal.side).next() else { return none(CutWhy::NoPass) };
+    let Some(s0) = start_of(g, state, side) else { return none(CutWhy::NoPass) };
+    let mut a = Arena { g, judge, prio, s: s0, gn: vec![], mn: vec![], dn: vec![], ends: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), first: vec![], log: vec![] };
+    // the roots first (so that what is above a defect is known), then the reading
+    // the roots are made first, in order: their indices are 0, 1, 2, ... (a root's expansion makes no goal node)
+    let mut n = 0usize;
+    a.ends = ends.iter().map(|e| { let r: Vec<usize> = (n..n + e.len()).collect(); n += e.len(); r }).collect();
+    a.first = vec![None; n];
+    for (e, goals) in ends.iter().enumerate() { for goal in goals { a.make_goal(goal.clone(), limits.k, None, e, None, 0); } }
+    for r in 0..a.ends.len() { for g in a.ends[r].clone() { if a.exact_g(g).is_some() { a.first[g] = Some(a.used); } } }
+    a.run();
+    let mut st = a.stats;
+    let trees: Vec<Vec<Tree>> = a.ends.iter().map(|goals| goals.iter().map(|&i| { let mut t = a.build_g(i); t.stats = Stats { first_plan: a.first[i], ..st }; t }).collect()).collect();
+    st.first_plan = a.first.iter().flatten().min().copied();
+    Forest { ends: trees, log: a.log, stats: st }
+}
+
+/// One goal, best first (the one-root case of `expand_ends`).
+pub fn expand_best<G: Game + Placed, J: Judge>(g: &G, state: &G::State, goal: &Goal, prio: &dyn Priority, judge: &J, limits: Limits) -> Tree {
+    expand_ends(g, state, &[vec![goal.clone()]], Mode::BestFirst, prio, judge, limits).ends.remove(0).remove(0)
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ the other side (part D)
@@ -603,11 +972,15 @@ pub struct Record {
     pub verdict: String,
     pub own_moves: Option<u32>,
     pub cause: Option<String>,
+    /// the stake of the goal, the key it had when read (stake over own moves: said as text) and the place in the order of reading
+    pub stake: String,
+    pub key: Option<String>,
+    pub order: usize,
 }
 
 impl Record {
     pub fn to_json(&self) -> Value {
-        json!({"relation": self.relation, "neg": self.neg, "kind": self.kind, "depth": self.depth, "left": self.left, "means": self.means, "defects": self.defects, "verdict": self.verdict, "own_moves": self.own_moves, "cause": self.cause})
+        json!({"relation": self.relation, "neg": self.neg, "kind": self.kind, "depth": self.depth, "left": self.left, "means": self.means, "defects": self.defects, "verdict": self.verdict, "own_moves": self.own_moves, "cause": self.cause, "stake": self.stake, "key": self.key, "order": self.order})
     }
 }
 
@@ -625,7 +998,7 @@ impl Tree {
         for m in &self.means { for d in &m.defects { let w = d.defect.kind.word().to_string(); match counts.iter_mut().find(|c| c.0 == w) { Some(c) => c.1 += 1, None => counts.push((w, 1)) } } }
         counts.sort();
         let cause = if let Verdict::No(c) = &self.verdict { Some(c.deepest()) } else if let Verdict::Cut(w) = &self.verdict { Some(w.word().to_string()) } else { None };
-        out.push(Record { relation: self.goal.row.relation.clone(), neg: self.goal.row.neg, kind, depth: self.depth, left: self.left, means: self.means.len(), defects: counts, verdict: self.verdict.word().to_string(), own_moves: self.verdict.cost(), cause });
+        out.push(Record { relation: self.goal.row.relation.clone(), neg: self.goal.row.neg, kind, depth: self.depth, left: self.left, means: self.means.len(), defects: counts, verdict: self.verdict.word().to_string(), own_moves: self.verdict.cost(), cause, stake: self.goal.stake.words(), key: self.read_key.map(|k| format!("{}/{}", k.stake.words(), k.moves)), order: self.read_order });
         for m in &self.means { for d in &m.defects { for a in &d.alts { a.records_into(out); } } }
     }
 }
