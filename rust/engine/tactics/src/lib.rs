@@ -7,6 +7,8 @@ pub mod census;
 pub mod choice_audit;
 pub mod arrival;
 pub mod cutread;      // plan 79.69 part B: the reading under a need cut to threats and their answers
+pub mod endgoal;      // plan 79.69 part D: a ladder picture asked of the board as a need (the middle goal)
+pub mod ladder;       // plan 79.69 part C: the push found by stepping backward over pictures
 pub mod endchain;    // plan 79.68 part F: a chain of imagined goals (to be tried)
 pub mod endpicture;  // plan 79.68: the other side's leader imagined in its most likely end, nearest first; the gap is a need
 pub mod equal_audit;
