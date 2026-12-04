@@ -141,13 +141,13 @@ pub struct Defect { pub kind: DefectKind, pub at: Vec<Place>, pub held: Vec<(Rol
 // ------------------------------------------------------------------------------------------------------------------------------ the means
 
 /// The means of one unit reaching `stop`: a step when the game has one or says why not (a shut line, a place taken, the rules), a far one when the stop is not a step of that unit at all.
-fn to_stop<G: Game + Placed>(g: &G, s: &G::State, side: Role, kind: Kind, from: Place, stop: Place, left: u32, nplaces: usize, out: &mut Vec<Means>) {
+fn to_stop<G: Game + Placed>(g: &G, s: &G::State, side: Role, kind: Kind, from: Place, stop: Place, left: u32, nplaces: usize, far_too: bool, out: &mut Vec<Means>) {
     if from == stop { return; }
     if g.find_step(s, from, stop).is_some() { out.push(Means { kind, from, stop, how: How::Step }); return; }
     let (why, _) = g.why_not(s, from, stop);
     let far = why == NoStep::MayNotMove && !g.reach_from(s, side, kind, from).contains(&stop);
     if !far { out.push(Means { kind, from, stop, how: How::Step }); return; }
-    if left < 2 { return; }
+    if left < 2 || !far_too { return; }
     let Some(lifted) = g.without(s, from) else { return };
     // the stop before is itself a goal with one move less; a stop that is not a step of the unit is a far goal again and needs two more: it is listed only where those are left
     let near = g.reach_from(s, side, kind, from);
@@ -158,7 +158,10 @@ fn to_stop<G: Game + Placed>(g: &G, s: &G::State, side: Role, kind: Kind, from: 
 }
 
 /// EVERY MEANS of the goal (see the header). `left`: the own moves still allowed; a `Far` means needs two.
-pub fn means<G: Game + Placed>(g: &G, s: &G::State, goal: &Goal, left: u32) -> Vec<Means> {
+pub fn means<G: Game + Placed>(g: &G, s: &G::State, goal: &Goal, left: u32) -> Vec<Means> { means_lazy(g, s, goal, left, true) }
+
+/// PLAN 79.71 A: the means with the two-step ones (`Far`) made only when `far_too` (the tree asks for them only where no one-move means is free of defects: they are made lazily).
+pub fn means_lazy<G: Game + Placed>(g: &G, s: &G::State, goal: &Goal, left: u32, far_too: bool) -> Vec<Means> {
     let Some(sh) = shape(g, &goal.row) else { return vec![] };
     let nplaces = g.place_names().len();
     let cells = g.cells(s);
@@ -178,14 +181,14 @@ pub fn means<G: Game + Placed>(g: &G, s: &G::State, goal: &Goal, left: u32) -> V
                 let Some(lifted) = g.without(s, p0) else { continue };
                 for stop in 0..nplaces as Place {
                     if stop == p0 || !g.bearing_from(&lifted, o, k, stop).contains(&target) { continue; }
-                    to_stop(g, s, o, k, p0, stop, left, nplaces, &mut out);
+                    to_stop(g, s, o, k, p0, stop, left, nplaces, far_too, &mut out);
                 }
             }
         }
         Shape::Unit { owner, kind, at, neg: false } => {
             let o = owner.unwrap_or(goal.side);
             if o != goal.side { return out; }
-            for &(co, k, p0) in &cells { if co == o && kind.is_none_or(|x| x == k) && Some(p0) != goal.except { to_stop(g, s, o, k, p0, at, left, nplaces, &mut out); } }
+            for &(co, k, p0) in &cells { if co == o && kind.is_none_or(|x| x == k) && Some(p0) != goal.except { to_stop(g, s, o, k, p0, at, left, nplaces, far_too, &mut out); } }
         }
         Shape::Unit { owner, kind, at, neg: true } => {
             let Some(&(occ, k, _)) = cells.iter().find(|c| c.2 == at && owner.is_none_or(|x| x == c.0) && kind.is_none_or(|x| x == c.1)) else { return out };
@@ -194,7 +197,7 @@ pub fn means<G: Game + Placed>(g: &G, s: &G::State, goal: &Goal, left: u32) -> V
                 for z in g.reach_from(s, occ, k, at) { if z != at { out.push(Means { kind: k, from: at, stop: z, how: How::Step }); } }
             } else {
                 // a unit of the other side is taken: a unit of ours stops on the place
-                for &(co, ck, p0) in &cells { if co == goal.side && Some(p0) != goal.except { to_stop(g, s, co, ck, p0, at, left, nplaces, &mut out); } }
+                for &(co, ck, p0) in &cells { if co == goal.side && Some(p0) != goal.except { to_stop(g, s, co, ck, p0, at, left, nplaces, far_too, &mut out); } }
             }
         }
     }
@@ -281,6 +284,34 @@ fn defects_raw<G: Game + Placed, J: Judge>(g: &G, s: &G::State, goal: &Goal, m: 
             out
         }
         How::Stay { shut_by } => vec![Defect { kind: DefectKind::ShutBy, at: vec![shut_by], held: held_at(g, s, &[shut_by]), price: 0, alts: vec![Goal::new(goal.side, empty_row(&n, shut_by)).carrying(&goal.keep, &then)] }],
+    }
+}
+
+/// PLAN 79.71 A. THE STEPS OF A PLAN PLAYED ON A BOARD (the other side passing between them): the board after them with the side to move again, None where a step cannot be made there.
+pub fn play_plan<G: Game + Placed>(g: &G, s: &G::State, side: Role, plan: &[(Place, Place)]) -> Option<G::State> {
+    let mut s = s.clone();
+    for &(from, to) in plan {
+        if g.mover(&s) != Some(side) { s = g.pass(&s)?; }
+        let m = g.find_step(&s, from, to)?;
+        s = g.apply(&s, &m);
+    }
+    if g.mover(&s) != Some(side) { if let Some(x) = g.pass(&s) { s = x; } }
+    Some(s)
+}
+
+/// PLAN 79.71 A. THE DEFECTS OF THE MEANS' OWN STEP READ AGAIN on the board the removals before it leave (`s` is that board, the goal's side to move): what still stands against the last step once every defect read at the start has been removed.
+pub fn reread<G: Game + Placed, J: Judge>(g: &G, s: &G::State, goal: &Goal, m: &Means, judge: &J) -> Vec<Defect> {
+    let n = names(g);
+    let mut then = goal.then.clone();
+    if let Some(Shape::Bear { owner, target, .. }) = shape(g, &goal.row) { then.push(lit_of(BEAR, false, &[n.roles[owner].as_str(), n.kinds[m.kind as usize].as_str(), n.places[m.stop as usize].as_str(), n.places[target as usize].as_str()])); }
+    let extra: Vec<Lit> = if matches!(m.how, How::Stay { .. }) { vec![] } else { vec![lit_of(UNIT, true, &[n.roles[goal.side].as_str(), "?k", n.places[m.stop as usize].as_str()])] };
+    match m.how {
+        How::Step => step_defects(g, &n, s, goal.side, m.kind, m.from, m.stop, m.from, &goal.keep, &then, &extra, judge),
+        How::Far { via } => step_defects(g, &n, s, goal.side, m.kind, via, m.stop, m.from, &goal.keep, &then, &extra, judge),
+        How::Stay { .. } => {
+            let aim_holds = then.last().is_some_and(|aim| would_hold(g, s, aim));
+            if aim_holds { vec![] } else { vec![Defect { kind: DefectKind::NotMended, at: vec![m.from], held: vec![], price: 0, alts: vec![] }] }
+        }
     }
 }
 
@@ -392,7 +423,7 @@ pub struct DefectNode { pub defect: Defect, pub alts: Vec<Tree>, pub chosen: Opt
 pub struct MeansNode { pub means: Means, pub defects: Vec<DefectNode>, pub status: Status, pub plan: Vec<(Place, Place)> }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Stats { pub goals: u64, pub means: u64, pub defects: u64, pub cut_limit: u64, pub cut_budget: u64, pub loops: u64, /** best first: defects read, defects left in the heap, defects dropped because their key was no better than a plan found */ pub read: u64, pub heap_left: u64, pub pruned: u64, /** goals expanded when the first plan was found (None: none was) */ pub first_plan: Option<u64> }
+pub struct Stats { pub goals: u64, pub means: u64, pub defects: u64, pub cut_limit: u64, pub cut_budget: u64, pub loops: u64, /** best first: defects read, defects left in the heap, defects dropped because their key was no better than a plan found */ pub read: u64, pub heap_left: u64, pub pruned: u64, /** goals expanded when the first plan was found (None: none was) */ pub first_plan: Option<u64>, /** plan 79.71 A: means whose own step still had a defect once the removals before it were played on the board */ pub reread_no: u64, /** two-step means made because no one-move means was free of defects */ pub far_made: u64 }
 
 #[derive(Debug, Clone)]
 pub struct Tree {
@@ -431,10 +462,14 @@ fn grow<G: Game + Placed, J: Judge>(c: &Ctx<G, J>, s: &G::State, goal: &Goal, le
     if path.contains(&key) { c.stats.borrow_mut().loops += 1; t.verdict = Verdict::No(Cause { chain: vec![], leaf: Leaf::Loop }); return t; }
     if c.used.get() >= c.budget { c.stats.borrow_mut().cut_budget += 1; t.verdict = Verdict::Cut(CutWhy::Budget); return t; }
     c.used.set(c.used.get() + 1);
-    let ms = means(c.g, s, goal, left);
-    if ms.is_empty() { t.verdict = Verdict::No(Cause { chain: vec![], leaf: Leaf::NoMeans }); return t; }
-    c.stats.borrow_mut().means += ms.len() as u64;
-    let read: Vec<(Means, Vec<Defect>)> = ms.into_iter().map(|m| { let d = defects(c.g, s, goal, &m, c.judge); (m, d) }).collect();
+    let ms = means_lazy(c.g, s, goal, left, false);
+    let mut read: Vec<(Means, Vec<Defect>)> = ms.into_iter().map(|m| { let d = defects(c.g, s, goal, &m, c.judge); (m, d) }).collect();
+    // the two-step means are made only where no one-move means is free of defects (plan 79.71 A)
+    if left >= 2 && !read.iter().any(|(m, d)| d.is_empty() && matches!(m.how, How::Step)) {
+        for m in means_lazy(c.g, s, goal, left, true).into_iter().filter(|m| matches!(m.how, How::Far { .. })) { let d = defects(c.g, s, goal, &m, c.judge); c.stats.borrow_mut().far_made += 1; read.push((m, d)); }
+    }
+    if read.is_empty() { t.verdict = Verdict::No(Cause { chain: vec![], leaf: Leaf::NoMeans }); return t; }
+    c.stats.borrow_mut().means += read.len() as u64;
     let view: Vec<MeansRead> = read.iter().map(|(m, d)| MeansRead { how: m.how, defects: d.iter().map(|x| x.kind).collect() }).collect();
     let order = c.prio.order(goal, &view);
     path.push(key);
@@ -466,7 +501,8 @@ fn grow<G: Game + Placed, J: Judge>(c: &Ctx<G, J>, s: &G::State, goal: &Goal, le
 }
 
 #[allow(clippy::too_many_arguments)]
-fn grow_means<G: Game + Placed, J: Judge>(c: &Ctx<G, J>, s: &G::State, _goal: &Goal, m: Means, ds: Vec<Defect>, left: u32, depth: u32, path: &mut Vec<String>) -> MeansNode {
+#[allow(clippy::too_many_arguments)]
+fn grow_means<G: Game + Placed, J: Judge>(c: &Ctx<G, J>, s: &G::State, goal: &Goal, m: Means, ds: Vec<Defect>, left: u32, depth: u32, path: &mut Vec<String>) -> MeansNode {
     let own: u32 = if matches!(m.how, How::Stay { .. }) { 0 } else { 1 };
     let mut spent = own;
     let mut plan: Vec<(Place, Place)> = vec![];
@@ -475,19 +511,26 @@ fn grow_means<G: Game + Placed, J: Judge>(c: &Ctx<G, J>, s: &G::State, _goal: &G
     let mut dead = false;
     let mut cut: Option<CutWhy> = None;
     let mut cause: Option<Cause> = None;
+    // PLAN 79.71 A: every defect's goals are read on the board the removals before it leave
+    let mut cur = s.clone();
+    let had_defects = !ds.is_empty();
     for d in ds {
         let mut dn = DefectNode { defect: d, alts: vec![], chosen: None, skipped: false, unread: false };
         if dead { dn.skipped = true; nodes.push(dn); continue; }
         let room = left.saturating_sub(spent);
-        for alt in dn.defect.alts.clone() { dn.alts.push(grow(c, s, &alt, room, depth + 1, path)); }
-        // the alternative that is carried out in the fewest own moves, in the order of the rows
+        for alt in dn.defect.alts.clone() { dn.alts.push(grow(c, &cur, &alt, room, depth + 1, path)); }
+        // the alternative that is carried out in the fewest own moves, in the order of the rows, whose steps can be made on this board
+        let mut order: Vec<usize> = (0..dn.alts.len()).filter(|&i| dn.alts[i].verdict.cost().is_some()).collect();
+        order.sort_by_key(|&i| (dn.alts[i].verdict.cost().expect("said"), i));
         let mut pick: Option<usize> = None;
-        for (i, a) in dn.alts.iter().enumerate() { if let Some(co) = a.verdict.cost() { if pick.is_none_or(|p| co < dn.alts[p].verdict.cost().expect("said")) { pick = Some(i); } } }
+        let mut next: Option<G::State> = None;
+        for i in order { if let Some(nb) = play_plan(c.g, &cur, goal.side, &dn.alts[i].plan()) { pick = Some(i); next = Some(nb); break; } }
         dn.chosen = pick;
         match pick {
             Some(p) => {
                 spent += dn.alts[p].verdict.cost().expect("said");
                 plan.extend(dn.alts[p].plan());
+                cur = next.expect("a board");
             }
             None => {
                 if let Some(w) = dn.alts.iter().find_map(|a| if let Verdict::Cut(w) = a.verdict { Some(w) } else { None }) { if cut.is_none() { cut = Some(w); } }
@@ -504,7 +547,13 @@ fn grow_means<G: Game + Placed, J: Judge>(c: &Ctx<G, J>, s: &G::State, _goal: &G
         }
         nodes.push(dn);
     }
-    if dead { status = Status::No(cause.expect("a cause")); }
+    // the means' own step read again on the board the removals leave: what still stands against it is a defect of the plan
+    let remaining = if !dead && cut.is_none() && had_defects { reread(c.g, &cur, goal, &m, c.judge) } else { vec![] };
+    if !remaining.is_empty() {
+        c.stats.borrow_mut().reread_no += 1;
+        status = Status::No(Cause { chain: vec![(DefectKind::NotMended, remaining[0].at.clone())], leaf: Leaf::NoRemedy });
+    }
+    else if dead { status = Status::No(cause.expect("a cause")); }
     else if let Some(w) = cut { status = Status::Cut(w); }
     else {
         // the final step: where the unit stops (a stay has none)
@@ -639,7 +688,43 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         if n.dead.is_some() || n.over { return None; }
         let mut c = n.own;
         for &d in &n.defects { c += self.exact_d(d)?; }
+        // plan 79.71 A: a plan that cannot be played on the boards its steps make, or whose own step still has a defect there, is not a plan
+        if !n.defects.is_empty() { return self.plan_m(m).map(|p| p.len() as u32); }
         Some(c)
+    }
+    /// The exact plan of a goal (None where it is not exactly known).
+    fn plan_g(&self, i: usize) -> Option<Vec<(Place, Place)>> {
+        match self.gn[i].state {
+            Gs::Holds => Some(vec![]),
+            Gs::Expanded => {
+                let mut best: Option<(u32, usize)> = None;
+                for &m in &self.gn[i].means { if let Some(c) = self.exact_m(m) { if best.is_none_or(|b| c < b.0) { best = Some((c, m)); } } }
+                self.plan_m(best?.1)
+            }
+            _ => None,
+        }
+    }
+    /// The exact plan of a means: every defect's goal (the cheapest whose steps can be made on the board the earlier ones leave), then the means' own step, read again on that board.
+    fn plan_m(&self, m: usize) -> Option<Vec<(Place, Place)>> {
+        let n = &self.mn[m];
+        let goal = &self.gn[n.g].goal;
+        let mut cur = self.s.clone();
+        let mut plan: Vec<(Place, Place)> = vec![];
+        for &d in &n.defects {
+            let dn = &self.dn[d];
+            if !dn.read { return None; }
+            let mut order: Vec<(u32, usize)> = dn.alts.iter().enumerate().filter_map(|(k, &a)| self.exact_g(a).map(|c| (c, k))).collect();
+            order.sort();
+            let mut done = false;
+            for (_, k) in order {
+                let Some(p) = self.plan_g(dn.alts[k]) else { continue };
+                if let Some(nb) = play_plan(self.g, &cur, goal.side, &p) { cur = nb; plan.extend(p); done = true; break; }
+            }
+            if !done { return None; }
+        }
+        if !n.defects.is_empty() && !reread(self.g, &cur, goal, &n.means, self.judge).is_empty() { return None; }
+        match n.means.how { How::Step => plan.push((n.means.from, n.means.stop)), How::Far { via } => plan.push((via, n.means.stop)), How::Stay { .. } => {} }
+        Some(plan)
     }
     fn exact_d(&self, d: usize) -> Option<u32> {
         let n = &self.dn[d];
@@ -699,10 +784,14 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         self.used += 1;
         let goal = self.gn[i].goal.clone();
         let left = self.gn[i].left;
-        let ms = means(self.g, &self.s, &goal, left);
-        if ms.is_empty() { self.gn[i].state = Gs::NoMeans; return; }
-        self.stats.means += ms.len() as u64;
-        let read: Vec<(Means, Vec<Defect>)> = ms.into_iter().map(|m| { let d = defects(self.g, &self.s, &goal, &m, self.judge); (m, d) }).collect();
+        let ms = means_lazy(self.g, &self.s, &goal, left, false);
+        let mut read: Vec<(Means, Vec<Defect>)> = ms.into_iter().map(|m| { let d = defects(self.g, &self.s, &goal, &m, self.judge); (m, d) }).collect();
+        // the two-step means are made only where no one-move means is free of defects (plan 79.71 A)
+        if left >= 2 && !read.iter().any(|(m, d)| d.is_empty() && matches!(m.how, How::Step)) {
+            for m in means_lazy(self.g, &self.s, &goal, left, true).into_iter().filter(|m| matches!(m.how, How::Far { .. })) { let d = defects(self.g, &self.s, &goal, &m, self.judge); self.stats.far_made += 1; read.push((m, d)); }
+        }
+        if read.is_empty() { self.gn[i].state = Gs::NoMeans; return; }
+        self.stats.means += read.len() as u64;
         let view: Vec<MeansRead> = read.iter().map(|(m, d)| MeansRead { how: m.how, defects: d.iter().map(|x| x.kind).collect() }).collect();
         let order = self.prio.order(&goal, &view);
         let mut read: Vec<Option<(Means, Vec<Defect>)>> = read.into_iter().map(Some).collect();
@@ -826,8 +915,14 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             }
             nodes.push(node);
         }
+        // plan 79.71 A (best first): the plan of the means is made on the boards its steps leave and the means' own step read again there
+        let mut exact_plan: Option<Vec<(Place, Place)>> = None;
+        if cause.is_none() && cut.is_none() && !n.defects.is_empty() {
+            match self.plan_m(m) { Some(p) => exact_plan = Some(p), None => cause = Some(Cause { chain: vec![(DefectKind::NotMended, vec![n.means.from])], leaf: Leaf::NoRemedy }) }
+        }
         let status = if let Some(c) = cause { Status::No(c) } else if let Some(w) = cut { Status::Cut(w) } else {
-            match n.means.how { How::Step => plan.push((n.means.from, n.means.stop)), How::Far { via } => plan.push((via, n.means.stop)), How::Stay { .. } => {} }
+            if let Some(p) = exact_plan { spent = p.len() as u32; plan = p; }
+            else { match n.means.how { How::Step => plan.push((n.means.from, n.means.stop)), How::Far { via } => plan.push((via, n.means.stop)), How::Stay { .. } => {} } }
             Status::Ok { cost: spent }
         };
         MeansNode { means: n.means, defects: nodes, status, plan }

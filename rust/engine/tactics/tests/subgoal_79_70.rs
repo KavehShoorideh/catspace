@@ -106,13 +106,34 @@ fn a_kept_row_falls_when_the_unit_leaves() {
 #[test]
 fn a_stop_that_is_not_a_step_of_the_unit_is_a_far_means_and_the_stop_before_is_a_goal() {
     let w = world_();
-    let goal = Goal::new(0, row("bear white ?k ?p h5"));
-    let t = tree(&w, OPEN, &goal, 2);
+    // plan 79.71 A: a goal with a one-move means lists no far means (they are made lazily)
+    let easy = tree(&w, OPEN, &Goal::new(0, row("bear white ?k ?p h5")), 2);
+    assert_eq!(easy.stats.far_made, 0);
+    assert!(easy.means.iter().all(|m| !matches!(m.means.how, How::Far { .. })));
+    // a goal whose one-move means all have defects makes them
+    let goal = Goal::new(0, row("bear white ?k ?p a8"));
+    let t = tree(&w, SHUT, &goal, 3);
     print(&w, "A far stop", &t);
+    assert!(t.stats.far_made > 0);
     assert!(t.means.iter().any(|m| matches!(m.means.how, How::Far { .. }) && m.defects.iter().any(|d| d.defect.kind == DefectKind::Far && !d.alts.is_empty())));
     // no far means where only one own move is left
-    let one = tree(&w, OPEN, &goal, 1);
+    let one = tree(&w, SHUT, &goal, 1);
     assert!(one.means.iter().all(|m| !matches!(m.means.how, How::Far { .. })));
+}
+
+#[test]
+fn plan_79_71_a_a_blocker_stepped_along_the_shut_line_is_no_removal_and_the_plan_replays_clean() {
+    let w = world_();
+    let goal = Goal::new(0, row("bear white ?k ?p a8"));
+    let s = KernelGame::from_fen("chess", SHUT).unwrap().initial();
+    let t = tree(&w, SHUT, &goal, 3);
+    println!("OBS 79.71 A shut line: verdict {} cost {:?} means read again and refused {} far made {}", t.verdict.word(), t.verdict.cost(), t.stats.reread_no, t.stats.far_made);
+    assert!(t.stats.reread_no > 0);
+    let plan = t.plan();
+    assert!(!plan.is_empty());
+    let r = replay(&w.g, &s, &goal, &plan, &w.j);
+    println!("OBS 79.71 A shut line: plan replayed, playable {} differences {}", r.playable, r.differences());
+    assert_eq!(r.differences(), 0);
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ part B
@@ -135,7 +156,8 @@ fn every_goal_gets_a_verdict_holds_one_move_needs_no_cut() {
     // cut by the limit and by the budget
     let cut = tree(&w, SHUT, &Goal::new(0, row("bear white ?k ?p a7")), 1);
     let s = KernelGame::from_fen("chess", OPEN).unwrap().initial();
-    let budget = expand(&w.g, &s, &Goal::new(0, row("bear white ?k ?p h5")), &FewestOwnMoves, &w.j, Limits { k: 3, nodes: 3 });
+    let s = KernelGame::from_fen("chess", SHUT).unwrap().initial();
+    let budget = expand(&w.g, &s, &Goal::new(0, row("bear white ?k ?p a8")), &FewestOwnMoves, &w.j, Limits { k: 3, nodes: 3 });
     println!("OBS 79.70 B verdicts: holds {}, one move {}, needs {}, no {}, cut by the limit {}, cut by the budget {} (cut counted {} and {})", held.verdict.word(), one.verdict.word(), needs.verdict.word(), no.verdict.word(), cut.verdict.word(), budget.verdict.word(), cut.stats.cut_limit, budget.stats.cut_budget);
     assert!(matches!(no.verdict, Verdict::No(_) | Verdict::Needs { .. }));
     assert!(budget.stats.cut_budget > 0 && cut.stats.cut_limit > 0);
