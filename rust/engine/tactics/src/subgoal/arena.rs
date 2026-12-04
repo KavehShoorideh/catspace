@@ -1,0 +1,502 @@
+//! PLAN 79.75, THE ONE ARENA AND THE ONE HEAP (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN", table row "The method: from a goal to a move"; blocks "The defects of every subgoal wait in one heap", "One tree and not a second planner"; ledger rows 77, 70, 71, 72).
+//! A node is a GOAL (a literal has MEANS; an 'and' has its PARTS HAD TOGETHER), a MEANS with its DEFECTS, or a DEFECT with the goals that remove it. The open defects of every goal of every root wait in ONE `BinaryHeap`; there is no second expansion
+//! order and no recursion that plans. An 'and' is had together HERE: its parts are goals of the same arena, read from the same heap; the assignment of one means to each part (a unit to one stop, a place to one unit, a unit that serves several parts from one stop counted once), the order of the
+//! steps (each playable on the board the ones before it leave) and the read of every row on the board after the steps are made from the parts' plans when the verdict is asked (`cands_g`). Every goal, means and defect is an entry of the working memory (`entries.rs`).
+use super::entries::{goal_id, index_of, read_goal, settle, ReadStats, Settle};
+use super::reading::{defects, means_lazy, parse, play_plan, reread, start_of, would_bear, words, Defect, DefectKind, How, Means, Parsed, Part};
+use super::{Cause, Goal, Leaf, Limits, Open, Priority, ReadLog, Stats};
+use crate::ledger::Judge;
+use cs_base::logic::{holds, Binding, FactIndex, Formula};
+use cs_game::graph::Static;
+use cs_game::placed::Place;
+use cs_game::{Game, Role};
+use cs_rep::lemma::Lit;
+use cs_rep::working::{EntryId, HowFar, WorkingMemory};
+use std::cell::RefCell;
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashMap};
+use std::rc::Rc;
+
+pub(super) const INF: u32 = 1 << 20;
+/// A named fuse: the assignments of means to the parts of an 'and' tried at most this many times at one reading (counted in `Stats::assign_fuse`).
+pub(super) const ASSIGN_FUSE: u32 = 48;
+/// The candidates kept per goal when an 'and' is composed.
+const CAND_KEEP: usize = 40;
+/// The ways an 'and' is had that are kept (the cheapest).
+const AND_KEEP: usize = 6;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Up { Root, Part(usize), Defect(usize) }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Gs { Holds, Unexpanded, Expanded, Parts, CutLimit, Loop, NoMeans, Unread }
+
+pub(super) struct Gn { pub goal: Goal, pub left: u32, pub depth: u32, pub up: Up, pub state: Gs, pub parsed: Parsed, pub lack: Option<usize>, pub keeps: Vec<Lit>, pub parts: Vec<usize>, pub means: Vec<usize>, pub read_key: Option<super::Key>, pub read_order: usize, pub eid: Option<EntryId> }
+pub(super) struct Mn { pub g: usize, pub means: Means, pub own: u32, pub defects: Vec<usize>, pub dead: Option<Cause>, pub over: bool, pub eid: Option<EntryId> }
+pub(super) struct Dn { pub m: usize, pub defect: Defect, pub alts: Vec<usize>, pub read: bool, pub lb0: u32, pub eid: Option<EntryId> }
+
+/// One way a goal is carried out: its steps in order (every one playable on the board the ones before it leave), the units it moves (from, stop).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cand { pub cost: u32, pub plan: Vec<(Place, Place)>, pub units: Vec<(Place, Place)>, /** the means a literal goal's candidate rests on */ pub via: Option<usize> }
+
+struct Item(super::Key, u64, usize);
+impl PartialEq for Item { fn eq(&self, o: &Item) -> bool { self.cmp(o) == Ordering::Equal } }
+impl Eq for Item {}
+impl PartialOrd for Item { fn partial_cmp(&self, o: &Item) -> Option<Ordering> { Some(self.cmp(o)) } }
+impl Ord for Item { fn cmp(&self, o: &Item) -> Ordering { self.0.cmp(&o.0).then(o.1.cmp(&self.1)) } }
+
+fn add(a: u32, b: u32) -> u32 { (a + b).min(INF) }
+
+pub(super) struct Arena<'a, G: Game + cs_game::placed::Placed, J: Judge> {
+    pub g: &'a G, pub judge: &'a J, pub prio: &'a dyn Priority, pub board: &'a Static, pub mem: &'a mut WorkingMemory,
+    pub rd: ReadStats, pub s: G::State, pub idx: FactIndex, pub wide: Rc<Formula>, pub side: Role,
+    pub gn: Vec<Gn>, pub mn: Vec<Mn>, pub dn: Vec<Dn>, pub roots: Vec<usize>,
+    pub used: u64, pub budget: u64, pub stats: Stats, pub seq: u64, pub reads: usize, heap: BinaryHeap<Item>, pub log: Vec<ReadLog>,
+    cache: RefCell<HashMap<usize, Vec<Cand>>>, fuse: RefCell<u64>,
+}
+
+impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(g: &'a G, judge: &'a J, prio: &'a dyn Priority, board: &'a Static, mem: &'a mut WorkingMemory, s: G::State, side: Role, roots: &[Goal], limits: Limits) -> Self {
+        let mut all: Vec<Formula> = roots.iter().map(|r| r.says.clone()).collect();
+        // the rows every reading of this layer asks: who stands where and who bears on what
+        all.push(Formula::Lit(Lit::pos(cs_rep::fact::UNIT, &["?o", "?k", "?p"])));
+        all.push(Formula::Lit(Lit::pos(cs_game::graph_facts::BEAR, &["?o", "?k", "?p", "?q"])));
+        let wide = Rc::new(Formula::And(all));
+        let idx = index_of(g, board, &s, &wide);
+        Arena { g, judge, prio, board, mem, rd: ReadStats::default(), s, idx, wide, side, gn: vec![], mn: vec![], dn: vec![], roots: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), log: vec![], cache: RefCell::new(HashMap::new()), fuse: RefCell::new(0) }
+    }
+
+    /// Layer 1's rows of any board, as far as this analysis reads them.
+    pub fn rows_of(&self, st: &G::State) -> FactIndex { index_of(self.g, self.board, st, &self.wide) }
+
+    // ------------------------------------------------------------------------------------------------ bounds
+
+    fn lb_g(&self, i: usize) -> u32 {
+        let n = &self.gn[i];
+        match n.state {
+            Gs::Holds => 0,
+            Gs::Unexpanded => 1,
+            Gs::Expanded => n.means.iter().map(|&m| self.lb_m(m)).min().unwrap_or(INF),
+            Gs::Parts => n.parts.iter().map(|&p| self.lb_g(p)).max().unwrap_or(0),
+            _ => INF,
+        }
+    }
+    fn lb_m(&self, m: usize) -> u32 { let n = &self.mn[m]; if n.dead.is_some() || n.over { return INF; } n.defects.iter().fold(n.own, |a, &d| add(a, self.lb_d(d))) }
+    fn lb_d(&self, d: usize) -> u32 { let n = &self.dn[d]; if !n.read { return n.lb0; } n.alts.iter().map(|&a| self.lb_g(a)).min().unwrap_or(INF) }
+
+    /// What is above a goal on the chain: for a part of an 'and' the greatest bound of its sisters, else the own moves of the means it serves, the bounds of that means' other defects and what is above that means' goal.
+    fn ctx(&self, i: usize) -> u32 {
+        match self.gn[i].up {
+            Up::Root => 0,
+            Up::Part(p) => { let sis = self.gn[p].parts.iter().filter(|&&x| x != i).map(|&x| self.lb_g(x)).max().unwrap_or(0); self.ctx(p).max(sis) }
+            Up::Defect(d) => {
+                let m = self.dn[d].m;
+                let sib = self.mn[m].defects.iter().filter(|&&x| x != d).fold(0, |a, &x| add(a, self.lb_d(x)));
+                add(add(self.ctx(self.mn[m].g), self.mn[m].own), sib)
+            }
+        }
+    }
+    pub fn root_of(&self, i: usize) -> usize { let mut c = i; loop { match self.gn[c].up { Up::Root => return c, Up::Part(p) => c = p, Up::Defect(d) => c = self.mn[self.dn[d].m].g } } }
+    fn depth_of(&self, up: Up) -> u32 { match up { Up::Root => 0, Up::Part(p) => self.gn[p].depth + 1, Up::Defect(d) => self.gn[self.mn[self.dn[d].m].g].depth + 1 } }
+
+    fn open(&self, d: usize) -> Open {
+        let m = self.dn[d].m;
+        let g = self.mn[m].g;
+        let sib = self.mn[m].defects.iter().filter(|&&x| x != d).fold(0, |a, &x| add(a, self.lb_d(x)));
+        let moves = add(add(add(self.ctx(g), self.mn[m].own), sib), self.lb_d(d));
+        Open { kind: self.dn[d].defect.kind, alts: self.dn[d].defect.alts.len(), stake: self.gn[self.root_of(g)].goal.stake, moves, depth: self.gn[g].depth, replies: 0 }
+    }
+    /// How far the goal of a defect is, asked of the memory (the goal's entry keeps its start and its best).
+    fn far_of(&mut self, g: usize, own_needed: u32) -> HowFar {
+        let blank = HowFar { progress: 0.0, own_needed: Some(own_needed), slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0 };
+        let Some(e) = self.gn[g].eid else { return blank };
+        let says = self.gn[g].goal.says.clone();
+        self.mem.how_far(e, &says, &self.idx, Some(own_needed), None, 0).unwrap_or(blank)
+    }
+    fn push(&mut self, d: usize) {
+        let o = self.open(d);
+        if o.moves >= INF { return; }
+        let g = self.mn[self.dn[d].m].g;
+        let far = self.far_of(g, o.moves);
+        let k = self.prio.key(&o, &far);
+        self.seq += 1;
+        self.heap.push(Item(k, self.seq, d));
+    }
+
+    // ------------------------------------------------------------------------------------------------ making goals
+
+    fn chain_of(&self, up: Up) -> Vec<EntryId> {
+        let mut chain = vec![];
+        let mut up = up;
+        loop {
+            let pg = match up { Up::Root => break, Up::Part(p) => p, Up::Defect(d) => self.mn[self.dn[d].m].g };
+            if let Some(pe) = self.gn[pg].eid { chain.push(pe); }
+            up = self.gn[pg].up;
+        }
+        chain
+    }
+
+    /// Make a goal node. A goal that holds, is over the limit or needs itself is settled at once; a literal goal is read (its means and their defects from the game, through the memory); an 'and' makes its lacking parts goals of the same arena.
+    pub fn make_goal(&mut self, goal: Goal, left: u32, up: Up, read_key: Option<super::Key>, read_order: usize) -> usize {
+        self.cache.borrow_mut().clear();
+        self.stats.goals += 1;
+        let parsed = parse(self.g, &goal.says);
+        let holding: Vec<bool> = parsed.parts.iter().map(|p| p.holds_in(self.g, &self.idx)).collect();
+        let others_ok = parsed.others.iter().all(|f| holds(f, &Binding::new(), &self.idx).unwrap_or(false));
+        let lacks: Vec<usize> = (0..parsed.parts.len()).filter(|&k| !holding[k]).collect();
+        let keeps: Vec<Lit> = (0..parsed.parts.len()).filter(|&k| holding[k]).map(|k| parsed.parts[k].row.clone()).collect();
+        let eid = goal_id(self.mem, self.g, self.board, &goal).ok().map(|x| x.0);
+        let chain = self.chain_of(up);
+        let circular = match eid { Some(e) => self.mem.ask(e, &chain), None => false };
+        if circular { if let Some(e) = eid { self.mem.mark_circular(e); } self.rd.circular += 1; }
+        let unread = !others_ok || lacks.iter().any(|&k| parsed.parts[k].shape.is_none());
+        let state = if unread { Gs::Unread } else if lacks.is_empty() { Gs::Holds }
+            else if left == 0 { self.stats.cut_limit += 1; Gs::CutLimit }
+            else if circular { self.stats.loops += 1; Gs::Loop }
+            else if lacks.len() >= 2 { Gs::Parts }
+            else { Gs::Unexpanded };
+        let i = self.gn.len();
+        let depth = self.depth_of(up);
+        let lack = if lacks.len() == 1 { Some(lacks[0]) } else { None };
+        self.gn.push(Gn { goal: goal.clone(), left, depth, up, state, parsed: parsed.clone(), lack, keeps: keeps.clone(), parts: vec![], means: vec![], read_key, read_order, eid });
+        match state {
+            Gs::Unexpanded => if self.used < self.budget { self.open_goal(i) } else { self.stats.cut_budget += 1; },
+            Gs::Parts => {
+                // the parts: each lacking row with the rows that hold now kept, goals of this arena
+                let mut kids = vec![];
+                for &k in &lacks {
+                    let mut conj = vec![parsed.parts[k].formula(self.g)];
+                    conj.extend(keeps.iter().cloned().map(Formula::Lit));
+                    let part = Goal { side: goal.side, says: if conj.len() == 1 { conj.remove(0) } else { Formula::And(conj) }, stake: goal.stake };
+                    kids.push(self.make_goal(part, left, Up::Part(i), read_key, read_order));
+                }
+                self.gn[i].parts = kids;
+            }
+            _ => {}
+        }
+        i
+    }
+
+    /// Open a literal goal: its means and their defects are read THROUGH THE MEMORY (a goal met again is read once, a marked entry is read again) and the open defects go into the heap.
+    fn open_goal(&mut self, i: usize) {
+        self.used += 1;
+        let goal = self.gn[i].goal.clone();
+        let left = self.gn[i].left;
+        let Some(k) = self.gn[i].lack else { return };
+        let part = self.gn[i].parsed.parts[k].clone();
+        let keeps = self.gn[i].keeps.clone();
+        let (wide, g, board) = (self.wide.clone(), self.g, self.board);
+        let ia = move |st: &G::State| index_of(g, board, st, &wide);
+        let (_, rms) = read_goal(self.mem, &mut self.rd, self.g, self.board, &self.s, &self.idx, &goal, &part, &keeps, left, self.judge, &ia).expect("the memory reads a goal");
+        let mut read: Vec<(Means, Vec<Defect>, Option<EntryId>, Vec<Option<EntryId>>)> = rms.into_iter().map(|r| (r.means, r.defects.iter().map(|d| d.1.clone()).collect(), Some(r.id), r.defects.iter().map(|d| Some(d.0)).collect())).collect();
+        // the two-step means are made only where no one-move means is free of defects (plan 79.71 A); they are not kept in the memory (debt)
+        if left >= 2 && !read.iter().any(|(m, d, _, _)| d.is_empty() && matches!(m.how, How::Step)) {
+            for m in means_lazy(self.g, &self.s, goal.side, &part, left, true).into_iter().filter(|m| matches!(m.how, How::Far { .. })) {
+                let d = defects(self.g, &self.s, &self.idx, goal.side, &part, &keeps, goal.stake, &m, self.judge, &ia);
+                self.stats.far_made += 1;
+                let n = d.len();
+                read.push((m, d, None, vec![None; n]));
+            }
+        }
+        if read.is_empty() { self.gn[i].state = Gs::NoMeans; return; }
+        self.stats.means += read.len() as u64;
+        let mut made: Vec<usize> = vec![];
+        for (m, ds, meid, deids) in read {
+            let own: u32 = if matches!(m.how, How::Stay { .. }) { 0 } else { 1 };
+            let mi = self.mn.len();
+            let mut dead: Option<Cause> = None;
+            let mut dis: Vec<usize> = vec![];
+            let mut sum = own;
+            self.stats.defects += ds.len() as u64;
+            for (di, d) in ds.into_iter().enumerate() {
+                let lb0 = if d.alts.is_empty() { INF } else if d.alts.iter().any(|a| { let p = parse(self.g, &a.says); !p.parts.is_empty() && p.parts.iter().all(|x| x.holds_in(self.g, &self.idx)) }) { 0 } else { 1 };
+                if dead.is_none() && d.alts.is_empty() { dead = Some(Cause { chain: vec![(d.kind, d.at.clone())], leaf: Leaf::NoRemedy }); }
+                sum = add(sum, lb0);
+                dis.push(self.dn.len());
+                self.dn.push(Dn { m: mi, defect: d, alts: vec![], read: false, lb0, eid: deids.get(di).copied().flatten() });
+            }
+            let over = dead.is_none() && sum > left;
+            self.mn.push(Mn { g: i, means: m, own, defects: dis, dead, over, eid: meid });
+            made.push(mi);
+        }
+        self.gn[i].means = made.clone();
+        self.gn[i].state = Gs::Expanded;
+        for m in made {
+            if self.mn[m].dead.is_some() || self.mn[m].over { continue; }
+            for d in self.mn[m].defects.clone() { self.push(d); }
+        }
+    }
+
+    /// Read one open defect: the goals that would remove it are made (and read while the budget lasts).
+    fn read_defect(&mut self, d: usize, key: super::Key) {
+        let m = self.dn[d].m;
+        let g = self.mn[m].g;
+        let sib = self.mn[m].defects.iter().filter(|&&x| x != d).fold(0, |a, &x| add(a, self.lb_d(x)));
+        let room = self.gn[g].left.saturating_sub(self.mn[m].own).saturating_sub(sib);
+        let order = self.reads + 1;
+        self.reads += 1;
+        self.stats.read += 1;
+        self.dn[d].read = true;
+        self.log.push(ReadLog { order, end: self.roots.iter().position(|&r| r == self.root_of(g)).unwrap_or(0), goal: self.gn[g].goal.says_words(), defect: self.dn[d].defect.kind, stake: key.stake, moves: key.moves });
+        let alts = self.dn[d].defect.alts.clone();
+        let mut made = vec![];
+        for a in alts { made.push(self.make_goal(a, room, Up::Defect(d), Some(key), order)); }
+        self.dn[d].alts = made;
+        self.cache.borrow_mut().clear();
+    }
+
+    // ------------------------------------------------------------------------------------------------ what is carried out (candidates), asked of the nodes
+
+    /// Whether a defect still stands against the means' step on the board `cur`.
+    fn persists(&self, cur: &G::State, m: usize, d: &Defect) -> bool {
+        let mn = &self.mn[m];
+        let gn = &self.gn[mn.g];
+        let Some(k) = gn.lack else { return false };
+        let ia = |st: &G::State| self.rows_of(st);
+        // the defect stands, or the removal leaves the unit no longer bearing on the target from its stop (a removal that does not leave the aim holding mends nothing)
+        reread(self.g, cur, gn.goal.side, &gn.parsed.parts[k], &gn.keeps, gn.goal.stake, &mn.means, self.judge, &ia).iter().any(|x| x.kind == d.kind && (d.kind != DefectKind::LineShut || x.at == d.at)) || !would_bear(self.g, cur, &gn.parsed.parts[k], &mn.means)
+    }
+
+    /// The plan of a means: every defect's goal (the cheapest candidate whose steps can be made on the board the earlier ones leave and after which the defect no longer stands), then the means' own step, read again on that board. Mended is not assumed.
+    pub(super) fn cand_m(&self, m: usize) -> Option<Cand> {
+        let n = &self.mn[m];
+        if n.dead.is_some() || n.over { return None; }
+        let gn = &self.gn[n.g];
+        let side = gn.goal.side;
+        let mut cur = self.s.clone();
+        let mut plan: Vec<(Place, Place)> = vec![];
+        for &d in &n.defects {
+            let dn = &self.dn[d];
+            if !dn.read { return None; }
+            let mut options: Vec<Cand> = dn.alts.iter().flat_map(|&a| self.cands_g(a)).collect();
+            options.sort_by_key(|c| c.cost);
+            let mut done = false;
+            for c in options {
+                let Some(nb) = play_plan(self.g, &cur, side, &c.plan) else { continue };
+                if self.persists(&nb, m, &dn.defect) { continue; }
+                cur = nb;
+                plan.extend(c.plan);
+                done = true;
+                break;
+            }
+            if !done { return None; }
+        }
+        if !n.defects.is_empty() {
+            let Some(k) = gn.lack else { return None };
+            let ia = |st: &G::State| self.rows_of(st);
+            if !reread(self.g, &cur, side, &gn.parsed.parts[k], &gn.keeps, gn.goal.stake, &n.means, self.judge, &ia).is_empty() { return None; }
+        }
+        let unit = match n.means.how { How::Step => { plan.push((n.means.from, n.means.stop)); (n.means.from, n.means.stop) } How::Far { via } => { plan.push((via, n.means.stop)); (n.means.from, n.means.stop) } How::Stay { .. } => (n.means.from, n.means.stop) };
+        Some(Cand { cost: plan.len() as u32, plan, units: vec![unit], via: Some(m) })
+    }
+
+    /// THE WAYS A GOAL IS CARRIED OUT, cheapest first (memoised until the arena changes): none where it is not known, one empty way where it holds.
+    pub fn cands_g(&self, i: usize) -> Vec<Cand> {
+        if let Some(c) = self.cache.borrow().get(&i) { return c.clone(); }
+        let n = &self.gn[i];
+        let mut out: Vec<Cand> = match n.state {
+            Gs::Holds => vec![Cand { cost: 0, plan: vec![], units: vec![], via: None }],
+            Gs::Expanded => n.means.iter().filter_map(|&m| self.cand_m(m)).collect(),
+            Gs::Parts => self.and_cands(i),
+            _ => vec![],
+        };
+        out.sort_by_key(|c| c.cost);
+        out.dedup_by(|a, b| a.plan == b.plan);
+        out.truncate(CAND_KEEP);
+        self.cache.borrow_mut().insert(i, out.clone());
+        out
+    }
+    pub fn exact_g(&self, i: usize) -> Option<u32> { self.cands_g(i).first().map(|c| c.cost) }
+
+    /// AN 'AND' HAD TOGETHER, two ways, both in this arena. (a) A MEANS FOR EACH PART: one means of each lacking part such that a unit goes to one stop and a stop holds one unit (a unit that serves several parts from one stop is counted once); the steps are put in an order in which each is
+    /// playable on the board the ones before it leave and has no defect there but a kept row that falls (another part's step may restore it); every row of the goal is then read on the board after the steps. (b) A WAY FOR EACH PART: the ways the parts are carried out alone (their own removals made), put in an order each playable on the board the
+    /// ones before it leave, every row read at the end. A fuse names how many assignments are tried.
+    fn and_cands(&self, i: usize) -> Vec<Cand> {
+        let n = &self.gn[i];
+        if n.parts.is_empty() { return vec![]; }
+        let mut out: Vec<Cand> = vec![];
+        let mut tried = 0u32;
+        // (a)
+        let mean_lists: Vec<Vec<usize>> = n.parts.iter().map(|&p| self.gn[p].means.iter().copied().filter(|&m| self.mn[m].dead.is_none() && !self.mn[m].over).collect()).collect();
+        if mean_lists.iter().all(|l| !l.is_empty()) {
+            let mut sorted: Vec<Vec<usize>> = mean_lists;
+            for l in sorted.iter_mut() { l.sort_by_key(|&m| (self.mn[m].own, m)); }
+            let mut pick: Vec<usize> = vec![];
+            self.assign(i, &sorted, &mut pick, &mut out, &mut tried);
+        }
+        // (b)
+        let lists: Vec<Vec<Cand>> = n.parts.iter().map(|&p| self.cands_g(p)).collect();
+        if !lists.iter().any(|l| l.is_empty()) {
+            let mut chosen: Vec<usize> = vec![];
+            self.combine(i, &lists, &mut chosen, &mut out, &mut tried);
+        }
+        if tried >= ASSIGN_FUSE { *self.fuse.borrow_mut() += 1; }
+        out.sort_by_key(|c| c.cost);
+        out
+    }
+
+    fn assign(&self, i: usize, lists: &[Vec<usize>], pick: &mut Vec<usize>, out: &mut Vec<Cand>, tried: &mut u32) {
+        if *tried >= ASSIGN_FUSE || out.len() >= AND_KEEP { return; }
+        let j = pick.len();
+        if j == lists.len() {
+            *tried += 1;
+            if let Some(c) = self.compose_direct(i, pick) { out.push(c); }
+            return;
+        }
+        for &m in &lists[j] {
+            let me = &self.mn[m].means;
+            let clash = pick.iter().any(|&pm| { let o = &self.mn[pm].means; (o.from == me.from) != (o.stop == me.stop) });
+            if clash { continue; }
+            pick.push(m);
+            self.assign(i, lists, pick, out, tried);
+            pick.pop();
+            if *tried >= ASSIGN_FUSE || out.len() >= AND_KEEP { return; }
+        }
+    }
+
+    /// The steps of the assigned means in an order each can be made in (see `and_cands`, (a)); the rows read at the end.
+    fn compose_direct(&self, i: usize, pick: &[usize]) -> Option<Cand> {
+        let n = &self.gn[i];
+        let side = n.goal.side;
+        // the steps: (from, to, the means whose last step it is)
+        let mut steps: Vec<(Place, Place, Vec<usize>)> = vec![];
+        let mut units: Vec<(Place, Place)> = vec![];
+        for &m in pick {
+            let me = &self.mn[m].means;
+            if !units.contains(&(me.from, me.stop)) { units.push((me.from, me.stop)); }
+            let seq: Vec<(Place, Place)> = match me.how { How::Step => vec![(me.from, me.stop)], How::Far { via } => vec![(me.from, via), (via, me.stop)], How::Stay { .. } => vec![] };
+            for (k, st) in seq.iter().enumerate() {
+                let last = k + 1 == seq.len();
+                match steps.iter_mut().find(|x| (x.0, x.1) == *st) { Some(x) => if last { x.2.push(m) }, None => steps.push((st.0, st.1, if last { vec![m] } else { vec![] })) }
+            }
+        }
+        if steps.len() as u32 > n.left { return None; }
+        let mut plan: Vec<(Place, Place)> = vec![];
+        let end = self.order_steps(&self.s, side, &steps, &mut vec![], &mut plan)?;
+        let idx = self.rows_of(&end);
+        if !n.parsed.parts.iter().all(|p| p.holds_in(self.g, &idx)) || !n.parsed.others.iter().all(|f| holds(f, &Binding::new(), &idx).unwrap_or(false)) { return None; }
+        Some(Cand { cost: plan.len() as u32, plan, units, via: None })
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn order_steps(&self, s: &G::State, side: Role, steps: &[(Place, Place, Vec<usize>)], done: &mut Vec<usize>, plan: &mut Vec<(Place, Place)>) -> Option<G::State> {
+        if done.len() == steps.len() { return Some(s.clone()); }
+        for k in 0..steps.len() {
+            if done.contains(&k) { continue; }
+            let (f, t, last) = &steps[k];
+            let Some(nb) = play_plan(self.g, s, side, &[(*f, *t)]) else { continue };
+            // a last step has no defect on the board before it but a kept row that falls (another step may restore it)
+            let ready = last.iter().all(|&m| {
+                let mn = &self.mn[m];
+                let gn = &self.gn[mn.g];
+                let Some(kk) = gn.lack else { return true };
+                let Some(before) = start_of(self.g, s, side) else { return false };
+                let ia = |st: &G::State| self.rows_of(st);
+                reread(self.g, &before, side, &gn.parsed.parts[kk], &gn.keeps, gn.goal.stake, &mn.means, self.judge, &ia).iter().all(|d| d.kind == DefectKind::LetsFall)
+            });
+            if !ready { continue; }
+            done.push(k);
+            plan.push((*f, *t));
+            if let Some(e) = self.order_steps(&nb, side, steps, done, plan) { return Some(e); }
+            plan.pop();
+            done.pop();
+        }
+        None
+    }
+
+    fn combine(&self, i: usize, lists: &[Vec<Cand>], chosen: &mut Vec<usize>, out: &mut Vec<Cand>, tried: &mut u32) {
+        if *tried >= ASSIGN_FUSE || out.len() >= AND_KEEP { return; }
+        let j = chosen.len();
+        if j == lists.len() {
+            *tried += 1;
+            if let Some(c) = self.compose(i, lists, chosen) { out.push(c); }
+            return;
+        }
+        for c in 0..lists[j].len() {
+            // a unit goes to one stop, a stop holds one unit
+            let mine = &lists[j][c].units;
+            let clash = chosen.iter().enumerate().any(|(jj, &cc)| lists[jj][cc].units.iter().any(|a| mine.iter().any(|b| (a.0 == b.0) != (a.1 == b.1) || (a.0 == b.0 && a.1 != b.1))));
+            if clash { continue; }
+            chosen.push(c);
+            self.combine(i, lists, chosen, out, tried);
+            chosen.pop();
+            if *tried >= ASSIGN_FUSE || out.len() >= AND_KEEP { return; }
+        }
+    }
+
+    fn compose(&self, i: usize, lists: &[Vec<Cand>], chosen: &[usize]) -> Option<Cand> {
+        let n = &self.gn[i];
+        let side = n.goal.side;
+        // the plans of the parts without the steps another part already has (a unit that serves two parts from one stop makes one step)
+        let mut seen: Vec<(Place, Place)> = vec![];
+        let mut plans: Vec<Vec<(Place, Place)>> = vec![];
+        let mut units: Vec<(Place, Place)> = vec![];
+        for (j, &c) in chosen.iter().enumerate() {
+            let cand = &lists[j][c];
+            plans.push(cand.plan.iter().copied().filter(|s| { if seen.contains(s) { false } else { seen.push(*s); true } }).collect());
+            for u in &cand.units { if !units.contains(u) { units.push(*u); } }
+        }
+        let mut order: Vec<usize> = vec![];
+        let end = self.order_plans(&self.s, side, &plans, &mut order)?;
+        let plan: Vec<(Place, Place)> = order.iter().flat_map(|&k| plans[k].iter().copied()).collect();
+        if plan.len() as u32 > n.left { return None; }
+        // every row of the goal, read on the board after the steps
+        let idx = self.rows_of(&end);
+        if !n.parsed.parts.iter().all(|p| p.holds_in(self.g, &idx)) || !n.parsed.others.iter().all(|f| holds(f, &Binding::new(), &idx).unwrap_or(false)) { return None; }
+        Some(Cand { cost: plan.len() as u32, plan, units, via: None })
+    }
+
+    /// An order of the parts' plans in which each can be made on the board the ones before it leave (depth first over the plans left); the board after them.
+    fn order_plans(&self, s: &G::State, side: Role, plans: &[Vec<(Place, Place)>], order: &mut Vec<usize>) -> Option<G::State> {
+        if order.len() == plans.len() { return Some(s.clone()); }
+        for k in 0..plans.len() {
+            if order.contains(&k) { continue; }
+            let Some(nb) = play_plan(self.g, s, side, &plans[k]) else { continue };
+            order.push(k);
+            if let Some(e) = self.order_plans(&nb, side, plans, order) { return Some(e); }
+            order.pop();
+        }
+        None
+    }
+
+    // ------------------------------------------------------------------------------------------------ the heap
+
+    pub fn run(&mut self) {
+        while let Some(Item(k, _, d)) = self.heap.pop() {
+            if self.dn[d].read { continue; }
+            let m = self.dn[d].m;
+            if self.mn[m].dead.is_some() || self.mn[m].over { continue; }
+            let o = self.open(d);
+            if o.moves >= INF { continue; }
+            let g = self.mn[m].g;
+            let far = self.far_of(g, o.moves);
+            let kf = self.prio.key(&o, &far);
+            // the key only ever gets worse as the chain above is read: a key worse than the one it was put with goes back
+            if kf < k { self.seq += 1; self.heap.push(Item(kf, self.seq, d)); continue; }
+            // a plan already found for its root that this chain cannot beat: dropped, counted
+            let root = self.root_of(g);
+            if let Some(c) = self.exact_g(root) { if o.moves >= c { self.stats.pruned += 1; continue; } }
+            if self.used >= self.budget { self.seq += 1; let sq = self.seq; self.heap.push(Item(kf, sq, d)); break; }
+            self.read_defect(d, kf);
+        }
+        let left: Vec<usize> = self.heap.iter().map(|it| it.2).collect();
+        self.stats.heap_left = left.into_iter().filter(|&d| { let m = self.dn[d].m; !self.dn[d].read && self.mn[m].dead.is_none() && !self.mn[m].over && self.open(d).moves < INF }).count() as u64;
+        self.stats.assign_fuse = *self.fuse.borrow();
+    }
+
+    /// After the reading: every goal's dependencies are written into the memory and the verdict with them.
+    pub fn settle(&mut self) {
+        let rows: Vec<(Goal, Settle)> = (0..self.gn.len()).map(|i| {
+            let n = &self.gn[i];
+            let verdict: i64 = match self.exact_g(i) { Some(c) => c as i64, None => if matches!(n.state, Gs::CutLimit | Gs::Unexpanded | Gs::Unread) { -2 } else { -1 } };
+            let means = n.means.iter().map(|&m| (self.mn[m].eid, self.mn[m].defects.iter().map(|&d| (self.dn[d].eid, self.dn[d].alts.iter().filter(|&&a| self.gn[a].state != Gs::Loop).map(|&a| self.gn[a].eid).collect())).collect())).collect();
+            (n.goal.clone(), Settle { goal: n.eid, means, parts: n.parts.iter().map(|&p| self.gn[p].eid).collect(), verdict })
+        }).collect();
+        settle(self.mem, self.g, self.board, &rows);
+    }
+
+    pub fn start(g: &G, state: &G::State, side: Role) -> Option<G::State> { start_of(g, state, side) }
+    pub fn words_of(&self, i: usize) -> String { self.gn[i].goal.says_words() }
+    pub fn part_words(p: &Part) -> String { words(&p.row) }
+}

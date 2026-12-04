@@ -13,6 +13,7 @@
 //!   (PLAN 79.74 J: the line of projections that was here is gone; a loop and a spiral are asked of the working memory, `cs_rep::working::WorkingMemory::visit`.)
 //!   Called by: tactics/src/plantree.rs, tactics/src/joint.rs, the print driver. Nothing in the wake calls it.
 pub use cs_base::logic::{falsifiers, lits_of, progress, subst};
+pub use crate::subgoal::index_of;
 use cs_base::logic::{answers, holds, Binding, FactIndex, Formula};
 use cs_game::graph::Static;
 use cs_game::graph_facts::FactReader;
@@ -28,13 +29,6 @@ pub fn end_formula(rows: &[Lit]) -> Formula { Formula::And(rows.iter().cloned().
 
 /// The other side's goal: the end negated, by the Formula's own `Not`.
 pub fn mirror(f: &Formula) -> Formula { Formula::Not(Box::new(f.clone())) }
-
-/// Layer 1's rows at a position, as far as the formula's literals read them.
-pub fn index_of<G: Game + Placed>(game: &G, board: &Static, state: &G::State, f: &Formula) -> FactIndex {
-    let keeper = GraphKeeper::new(board, game, state);
-    let rows = FactReader::new(board.board(), Some(&lits_of(f))).rows(keeper.live());
-    FactIndex::new(&rows)
-}
 
 pub fn row_true(l: &Lit, idx: &FactIndex) -> bool { holds(&Formula::Lit(l.clone()), &Binding::new(), idx).unwrap_or(false) }
 
