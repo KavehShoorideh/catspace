@@ -14,7 +14,8 @@ use cs_game::placed::Placed;
 use cs_game::rules::{Ruled, StateText};
 use cs_game::Game;
 use cs_tactics::plantree::{plan_tree_with, render as render_plan, OurNode, Params};
-use cs_tactics::progress::Line;
+use cs_rep::working::WorkingMemory;
+use cs_tactics::analysis::change_of;
 use cs_tactics::region::region;
 use driver::{judge, leader_kind, letter, world, GAME, ROOT};
 use rayon::prelude::*;
@@ -64,7 +65,7 @@ fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, 
     let mut s = KernelGame::from_fen(GAME, text_).unwrap().initial();
     let mut log: Vec<String> = vec![];
     let (mut drives, mut ends) = (0usize, 0usize);
-    let mut hist = Line::new();
+    let mut mem = WorkingMemory::new();
     let say = |log: &mut Vec<String>, line: String| { if verbose { println!("{line}"); } log.push(line); };
     for i in 0..max_moves {
         if let Some(o) = g.outcome(&s) {
@@ -74,7 +75,7 @@ fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, 
         }
         let show = |x: &<R as Game>::State| g.state_text(x);
         // the plan tree is asked for the root only (nodes 1): the goal, its plan and the other side's replies read as the mirror; the line is played here
-        let t = plan_tree_with(g, st, &s, 0, leader, Params { k, end_nodes: 400_000, joint_nodes: 20_000, want: 8, nodes: 1 }, j, &show, hist.clone());
+        let t = plan_tree_with(g, st, &s, 0, leader, Params { k, end_nodes: 400_000, joint_nodes: 20_000, want: 8, nodes: 1 }, j, &show, &mut mem);
         say(&mut log, format!("\n=== OWN MOVE {} (position {}; the game's count: {:?} moves left before it draws)", i + 1, g.state_text(&s), g.moves_before_draw(&s)));
         if verbose { print!("{}", render_plan(&t)); }
         let n: &OurNode = &t.root;
@@ -85,7 +86,6 @@ fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, 
             let stop = if why.starts_with("NO PLAN") { Stop::NoPlan(why) } else if why.starts_with("DEAD") { Stop::Dead } else if why.starts_with("BUDGET") { Stop::Budget } else if why.starts_with("SPIRAL") { Stop::Spiral } else { Stop::NotBuilt(why) };
             return Played { stop, moves: i, log, drives, ends };
         }
-        hist.enter(n.key);
         let Some(name) = n.step_name.clone() else { say(&mut log, "STOP: no step".into()); return Played { stop: Stop::NotBuilt("no step".into()), moves: i, log, drives, ends } };
         let sm = if g.mover(&s) == Some(0) { s.clone() } else { g.pass(&s).unwrap() };
         let Some(m) = g.find_move(&sm, &name) else { say(&mut log, format!("STOP: the step {name} is not a legal move")); return Played { stop: Stop::NotBuilt("illegal step".into()), moves: i, log, drives, ends } };
@@ -100,7 +100,11 @@ fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, 
         let rname = g.move_name(&s1, &c.mv);
         let desc = n.replies.iter().find(|r| r.name == rname).map(|r| { let lab: Vec<String> = r.labels.iter().map(|(l, w)| format!("kind {}: {} [{}]", l.kind(), l.word(), w)).collect(); format!("{}{}", r.class.word(), if lab.is_empty() { String::new() } else { format!("; {}", lab.join("; ")) }) }).unwrap_or_else(|| "not among the replies classified".into());
         say(&mut log, format!("THE OTHER SIDE PLAYED {rname} (the wake's plain search): {desc}"));
-        s = g.apply(&s1, &c.mv);
+        let s2 = g.apply(&s1, &c.mv);
+        // the line played is a path of the memory: our move, the other side's move
+        mem.step(change_of(g, st, &sm, &s1));
+        mem.step(change_of(g, st, &s1, &s2));
+        s = s2;
     }
     Played { stop: Stop::Limit, moves: max_moves, log, drives, ends }
 }

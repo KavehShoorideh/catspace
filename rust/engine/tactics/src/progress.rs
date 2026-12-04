@@ -1,6 +1,5 @@
 //! PLAN 79.71 PART D, LAYER 4: THE END AS A FORMULA, ITS PROGRESS READ FROM ITS FORM, ITS PROJECTION FOR THE SPIRAL (SYSTEM_SPEC 11 blocks "The progress of a subgoal is read from the form of the goal", "The reading under a need is a means-ends search over defects"; ledger rows 70, 74; piece: tactical
-//! reasoner). Game-free. Everything is said through the lower layers' interfaces: the end is a `cs_base::logic::Formula` over layer 1's rows (`FactReader` through `FactIndex`, as `need.rs` reads them); the other side's goal is that formula negated by the Formula's own `Not`; the line's history of projections is
-//! `cs_rep::history::Seen` (layer 1's count of keys met).
+//! reasoner). Game-free. Everything is said through the lower layers' interfaces: the end is a `cs_base::logic::Formula` over layer 1's rows (`FactReader` through `FactIndex`, as `need.rs` reads them); the other side's goal is that formula negated by the Formula's own `Not`; a loop and a spiral on a line are asked of the working memory (layer 1).
 //!
 //! INTERFACE (written before the body).
 //!   `end_formula(rows) -> Formula`                  the end: an `And` of its rows (the lacks that must hold, the kept rows, the row that the leader stands where the end puts it).
@@ -10,8 +9,8 @@
 //!   `progress(&Formula, &FactIndex) -> f64`         between 0 and 1, FROM THE FORM ONLY: a row is 0 or 1; `And` the share of its parts' progress; `Or` and `Some` the best branch; `Every` the share of the members of the set; `AtLeast` the count over the number (members holding, over `count`, at most 1);
 //!                                                   `Not` is one minus the progress of what it negates (the mirror: the side that wants the draw). Nothing written for a goal.
 //!   `falsifiers(&Formula) -> Vec<Lit>`              the rows whose failing makes the formula fail (every row of an `And`, recursively; an `Or` only where one branch is left; a `Not` none): the rows the other side's reading asks its means of making false.
-//!   `Projection { key, rows }`, `project(game, board, state, &Formula) -> Projection`   the state projected on what the formula reads: for each row of the formula its truth and the units its binding names (who bears), the units standing on the places the rows name, and whose move it is, as one key. A projection met again on a line is a SPIRAL (`Line`).
-//!   `Line`                                          the projections along one line of the plan tree: `Seen` of layer 1, `enter(key) -> bool` (true where the key was met before on this line: a spiral), `leave(key)`.
+//!   `Projection { key, rows }`, `project(game, board, state, &Formula) -> Projection`   the state projected on what the formula reads: for each row of the formula its truth and the units its binding names (who bears), the units standing on the places the rows name, and whose move it is, as one key. A projection met again on a line is a SPIRAL (asked of the working memory).
+//!   (PLAN 79.74 J: the line of projections that was here is gone; a loop and a spiral are asked of the working memory, `cs_rep::working::WorkingMemory::visit`.)
 //!   Called by: tactics/src/plantree.rs, tactics/src/joint.rs, the print driver. Nothing in the wake calls it.
 pub use cs_base::logic::{falsifiers, lits_of, progress, subst};
 use cs_base::logic::{answers, holds, Binding, FactIndex, Formula};
@@ -20,7 +19,6 @@ use cs_game::graph_facts::FactReader;
 use cs_game::keeper::GraphKeeper;
 use cs_game::placed::Placed;
 use cs_game::Game;
-use cs_rep::history::Seen;
 use cs_rep::lemma::{Arg, Lit};
 use rustc_hash::FxHasher;
 use std::hash::{Hash, Hasher};
@@ -47,7 +45,7 @@ pub fn made_false_by(mirror_goal: &Formula) -> Vec<Lit> { match mirror_goal { Fo
 
 /// The state projected on what a formula reads (see the header).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Projection { pub key: u64, pub rows: Vec<bool> }
+pub struct Projection { pub key: u64, pub rows: Vec<bool>, /** a key of where every unit stands and whose move it is: the position's facts, for a loop */ pub whole: u64 }
 
 pub fn project<G: Game + Placed>(game: &G, board: &Static, state: &G::State, f: &Formula) -> Projection {
     let idx = index_of(game, board, state, f);
@@ -77,18 +75,9 @@ pub fn project<G: Game + Placed>(game: &G, board: &Static, state: &G::State, f: 
     let mut all: Vec<(usize, u8, u32)> = game.cells(state).into_iter().map(|c| (c.0, c.1, c.2 as u32)).collect();
     all.sort();
     all.hash(&mut h);
+    let mut hw = FxHasher::default();
+    all.hash(&mut hw);
+    game.mover(state).hash(&mut hw);
     game.mover(state).hash(&mut h);
-    Projection { key: h.finish(), rows }
-}
-
-/// The projections met along one line of the plan tree (layer 1's `Seen`).
-#[derive(Debug, Clone, Default)]
-pub struct Line { seen: Seen }
-
-impl Line {
-    pub fn new() -> Line { Line::default() }
-    /// Whether the key was met before on this line (a spiral); the key is counted either way.
-    pub fn enter(&mut self, key: u64) -> bool { let met = self.seen.contains(&key); self.seen.add(key); met }
-    pub fn leave(&mut self, key: u64) { self.seen.remove(key); }
-    pub fn met(&self, key: u64) -> bool { self.seen.contains(&key) }
+    Projection { key: h.finish(), rows, whole: hw.finish() }
 }

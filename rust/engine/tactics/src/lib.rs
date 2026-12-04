@@ -37,7 +37,8 @@ pub mod drive;         // plan 79.72 part E: the driving goal over the region of
 pub mod region;        // plan 79.72 part D: the region of a unit read from the rules
 pub mod progress;      // plan 79.71 part D: the end as a Formula, its progress read from its form, its projection for the spiral
 pub mod plantree;      // plan 79.71 part C: our step, the other side's replies read as the mirror of the end, down to the end the rules declare
-pub mod subgoal;       // plan 79.70: the reading under a need as a means-ends search over defects (a goal, its means, what stands against each, the row that removes it as the next goal; a verdict kept)
+pub mod analysis;      // plan 79.74: the method that writes into the working memory (the change of a move, a goal as an entry)
+pub mod subgoal;      // plan 79.70: the reading under a need as a means-ends search over defects (a goal, its means, what stands against each, the row that removes it as the next goal; a verdict kept)
 pub mod surround;      // plan 79.67: the leader's surroundings read from the rules, tallied over every case, and the readings of the tally (the end from the end backward)
 pub mod toward;
 
