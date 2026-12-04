@@ -12,6 +12,9 @@
 //!   `claim`     the claim rule as data (the reader that binds it to a game stays in cs_memory).
 //! What applies lemmas to a game (the lemma operator, the claim reader) stays above, in cs_memory, which depends on this crate.
 //!
+//! PLAN 79.73 (SYSTEM_SPEC 11 "Layer 1 holds the observables and the one container"): `working`, the container of the working memory: an entry (a statement with an owner, a kind and the entries it depends on), the index from a row to its readers, marks by events, a tree of
+//! changes with exact undo and gaps. Added beside everything above; its interface is in the head of working.rs.
+//!
 //! STAGE B and C are documented where they are written: `board` (the board read once, the graph of a position from the board and facts) and `history` (the game at hand as a sequence of changes).
 //!
 //! PLAN 79.34 PART B, THE INTERFACE AFTER THE CUT OF LAYERS 1 AND 2 (SYSTEM_SPEC 11 "The cut of layers 1 and 2 is carried into the code"; ledger rows 37, 36; piece: representation). WRITTEN BEFORE ANY BODY; the bodies follow in the next commits.
@@ -44,6 +47,7 @@ pub mod snapshot;
 pub mod statement;
 pub mod steps;
 pub mod store;
+pub mod working;
 
 pub use fact::{Fact, UnitDecl, Vocabulary};
 // plan 79.23: the one JSON of the layers above (a game's declaration file is read with it; no crate adds the dependency of its own)
