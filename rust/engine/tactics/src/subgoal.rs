@@ -649,7 +649,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     /// What is above a goal on the chain: the other goals of its end if it is a root, else the own moves of the means it serves, the lower bounds of that means' other defects and what is above that means' goal.
     fn ctx(&self, i: usize) -> u32 {
         match self.gn[i].parent {
-            None => self.ends[self.gn[i].end].iter().filter(|&&x| x != i).fold(0, |a, &x| add(a, self.lb_g(x))),
+            None => self.ends[self.gn[i].end].iter().filter(|&&x| x != i).fold(0, |a, &x| add(a, if x < self.gn.len() { self.lb_g(x) } else { 1 })),
             Some(d) => {
                 let m = self.dn[d].m;
                 let sib = self.mn[m].defects.iter().filter(|&&x| x != d).fold(0, |a, &x| add(a, self.lb_d(x)));

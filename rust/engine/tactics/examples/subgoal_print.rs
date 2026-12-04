@@ -11,7 +11,9 @@ use cs_game::Game;
 use cs_rep::lemma::{Arg, Lit};
 use cs_tactics::endpicture::{imagine_end, Ask, EndAsk, Limits as EndLimits, Target};
 use cs_tactics::subgoal::{expand, render, replay, vetoes, FewestOwnMoves, Goal, Limits, Tree, Vetoes};
-use driver::{judge, leader_kind, world};
+use cs_tactics::roots::{analyse, Given, Params};
+use cs_tactics::subgoal::{Mode, Verdict};
+use driver::{given, judge, leader_kind, world};
 
 pub fn row_of(text: &str) -> Lit {
     let mut w: Vec<&str> = text.split_whitespace().collect();
@@ -80,6 +82,102 @@ fn main() {
                 let t = expand(&g, &s, &goal, &FewestOwnMoves, &j, Limits { k, nodes: 4000 });
                 show(&t);
                 if flag("--vetoes").is_some() { say_vetoes(&vetoes(&g, &st, &s, &t, &j, Limits { k, nodes: 1000 })); }
+            }
+        }
+        Some("analysis") => {
+            // THE WHOLE ANALYSIS OF ONE POSITION: subgoal_print analysis <fixture file> <name> [k] [--depth-first]
+            let text = std::fs::read_to_string(&args[1]).unwrap();
+            let pos = text.lines().filter_map(|l| l.split_once('\t')).find(|(n, _)| *n == args[2]).map(|(_, f)| f.to_string()).expect("a position of that name in the fixture file");
+            let k: u32 = args.get(3).and_then(|x| x.parse().ok()).unwrap_or(3);
+            let mode = if flag("--depth-first").is_some() { Mode::DepthFirst } else { Mode::BestFirst };
+            let s = KernelGame::from_fen(game, &pos).unwrap().initial();
+            let asker = g.turn(&s);
+            let leader = leader_kind(&g, game);
+            let worths: Vec<(u8, i64)> = given(game, "worth.json")["heads"]["odds_effect"]["kind_values"].as_object().unwrap().iter().filter_map(|(kn, v)| kinds.iter().position(|x| x == kn).map(|i| (i as u8, v.as_i64().unwrap()))).collect();
+            let gv = Given { leader, worths: worths.clone() };
+            println!("POSITION {} ({}): {pos}; side to move {}; own moves k {k}; mode {:?}", args[2], g.name(), roles[asker], mode);
+            println!("GIVEN (rules/given/{game}/royal.json, worth.json, read as data): leader kind {}; worths {:?}", kinds[leader as usize], worths.iter().map(|(i, w)| (kinds[*i as usize].as_str(), *w)).collect::<Vec<_>>());
+            let t0 = std::time::Instant::now();
+            let an = analyse(&g, &st, &s, asker, &gv, &Params { k, end_nodes: 200_000, tree_nodes: 3_000 }, mode, &j, Limits { k, nodes: 6_000 });
+            let wall = t0.elapsed().as_secs_f64() * 1000.0;
+            println!("\nROOTS IN THE ORDER OF THE STAKE ({} roots, {} ticked at once; own before the other side at one stake):", an.roots.len(), an.roots.iter().filter(|r| r.ticked.is_some()).count());
+            for (i, r) in an.roots.iter().enumerate() {
+                println!("  root {i}: {}  stake {}  {}", r.label, r.stake.words(), match &r.ticked { Some(w) => format!("TICKED: {w}"), None => format!("asks {} alternative end(s)", r.ends.len()) });
+                for n in &r.notes { println!("      read: {n}"); }
+            }
+            println!("\nTHE TREES (every goal a verdict; means, the defects with the game's answer, the goal that removes each):");
+            for (i, r) in an.roots.iter().enumerate() {
+                if r.ticked.is_some() { continue; }
+                for (e, goals) in an.trees(i).iter().enumerate() {
+                    println!("\n-- root {i} ({}), alternative end {e} --", r.label);
+                    for t in goals { print!("{}", render(t, &places, &kinds, &roles, max)); }
+                }
+            }
+            println!("\nTHE ORDER IN WHICH THE HEAP READ THE OPEN DEFECTS (order, root, goal, defect, stake, own moves of the cheapest plan through it):");
+            for l in an.forest.log.iter().take(60) {
+                let root = an.first_end.iter().rposition(|&a| a <= l.end).unwrap_or(0);
+                println!("  read {:>3}: root {root} {} {}  stake {}  own moves {}", l.order, l.goal, l.defect.word(), l.stake.words(), l.moves);
+            }
+            if an.forest.log.len() > 60 { println!("  ... {} more readings", an.forest.log.len() - 60); }
+            let st_ = an.forest.stats;
+            println!("\nCOUNTS: goals made {}, means {}, defects {}, defects read {}, left in the heap unread {}, dropped (no better than a plan found) {}, cut by the limit {}, cut by the budget {}, loops {}; first plan after {:?} goals; wall {wall:.1} ms", st_.goals, st_.means, st_.defects, st_.read, st_.heap_left, st_.pruned, st_.cut_limit, st_.cut_budget, st_.loops, st_.first_plan);
+            println!("\nTHE OTHER SIDE'S VETOES of the plan of each goal that has one:");
+            let start = cs_tactics::subgoal::start_of(&g, &s, asker).unwrap();
+            let mut any = false;
+            for (i, r) in an.roots.iter().enumerate() {
+                for goals in an.trees(i) { for t in goals { if matches!(t.verdict, Verdict::OneMove { .. } | Verdict::Needs { .. }) {
+                    any = true;
+                    println!("  root {i} ({}) goal {}:", r.label, t.words);
+                    say_vetoes(&vetoes(&g, &st, &start, t, &j, Limits { k, nodes: 1000 }));
+                } } }
+            }
+            if !any { println!("  (no root has a plan)"); }
+            println!("\nTHE MOVE THE ANALYSIS PUTS FIRST, AND WHY:");
+            match an.first() {
+                None => println!("  NOT FOUND: no root that is not ticked has a plan within k own moves."),
+                Some((i, e, cost)) => {
+                    let r = &an.roots[i];
+                    let goals = &an.trees(i)[e];
+                    println!("  the first root not ticked that has a plan: root {i}: {} (stake {}), alternative end {e}, {cost} own moves in all", r.label, r.stake.words());
+                    for t in goals {
+                        let names = cs_tactics::roots::plan_names(&g, &start, t, &j);
+                        println!("  goal {}: plan {:?} (own moves, the other side passing)", t.words, names);
+                        println!("  chain from the root down to its first move:");
+                        let mut cur: &Tree = t;
+                        let mut depth = 0;
+                        loop {
+                            let pad = "    ".to_string() + &"  ".repeat(depth);
+                            let Some(b) = cur.best else { println!("{pad}{} holds now", cur.words); break };
+                            let m = &cur.means[b];
+                            let how = match m.means.how { cs_tactics::subgoal::How::Step => format!("{} {} -> {}", kinds[m.means.kind as usize], places[m.means.from as usize], places[m.means.stop as usize]), cs_tactics::subgoal::How::Far { via } => format!("{} {} -> {} -> {}", kinds[m.means.kind as usize], places[m.means.from as usize], places[via as usize], places[m.means.stop as usize]), cs_tactics::subgoal::How::Stay { shut_by } => format!("{} stays on {} (line shut by {})", kinds[m.means.kind as usize], places[m.means.from as usize], places[shut_by as usize]) };
+                            println!("{pad}to have [{}] the means {how} ({})", cur.words, cur.verdict.word());
+                            match m.defects.iter().find(|d| d.chosen.is_some_and(|c| !d.alts[c].plan().is_empty())) {
+                                Some(d) => { println!("{pad}  the game says {} at {:?}; removed by:", d.defect.kind.word(), d.defect.at.iter().map(|p| places[*p as usize].as_str()).collect::<Vec<_>>()); cur = &d.alts[d.chosen.unwrap()]; depth += 2; }
+                                None => { println!("{pad}  no defect stands in the way: the first move is {}", names.first().cloned().unwrap_or_default()); break }
+                            }
+                        }
+                    }
+                }
+            }
+            // the lacks of an end must hold TOGETHER: the plans of the goals put one after the other and played, every row read at the end (the tree adds the costs of the goals; it does not know that one unit may be asked twice)
+            if let Some((i, e, _)) = an.first() {
+                let goals = &an.trees(i)[e];
+                let mut s2 = start.clone();
+                let mut played: Vec<String> = vec![];
+                let mut ok = true;
+                for t in goals { for (from, to) in t.plan() {
+                    if g.mover(&s2) != Some(asker) { match g.pass(&s2) { Some(x) => s2 = x, None => { ok = false; break } } }
+                    match g.find_step(&s2, from, to) { Some(m) => { played.push(g.move_name(&s2, &m)); s2 = g.apply(&s2, &m); } None => { ok = false; played.push(format!("{}{} NOT PLAYABLE there", places[from as usize], places[to as usize])); break } }
+                } if !ok { break; } }
+                let rows: Vec<bool> = goals.iter().map(|t| cs_tactics::subgoal::row_holds(&g, &s2, &t.goal.row, t.goal.except)).collect();
+                println!("\nTHE PLANS OF THE END'S GOALS PLAYED ONE AFTER THE OTHER (the lacks must hold together): moves {played:?}; every step made {ok}; rows holding at the end {rows:?}{}", if ok && rows.iter().all(|b| *b) { "" } else { "  -- NOT A PLAN OF THE END: the goals are read apart and their plans disturb each other; the joint plan is NOT BUILT (the tree reads goals one by one)" });
+            }
+            println!("\nPer root, the first move of its cheapest end:");
+            for (i, r) in an.roots.iter().enumerate() {
+                if r.ticked.is_some() { continue; }
+                let mut best: Option<(u32, String)> = None;
+                for goals in an.trees(i) { let c: Option<u32> = goals.iter().map(|t| t.verdict.cost()).sum(); if let (Some(c), Some(t)) = (c, goals.first()) { if c > 0 && best.as_ref().is_none_or(|b| c < b.0) { best = Some((c, cs_tactics::roots::plan_names(&g, &start, t, &j).first().cloned().unwrap_or_default())); } } }
+                println!("  root {i} {}: {}", r.label, match best { Some((c, m)) => format!("{m} ({c} own moves)"), None => "NO PLAN within the limits".to_string() });
             }
         }
         _ => eprintln!("usage: subgoal_print show \"<position text>\" <k> \"<row>\" | end \"<position text>\" <k>"),

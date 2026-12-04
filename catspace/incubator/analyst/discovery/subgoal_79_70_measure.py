@@ -170,13 +170,47 @@ def report(rows: list[dict], tag: str, plies: list[int], k: int) -> None:
     print(f"OBS 79.70 F {tag} the records: {len(recs)} (one for every goal the trees expanded); by verdict {dict(collections.Counter(r['verdict'] for r in recs))}; defects by kind {dict(by_def.most_common())}; by relation {dict(collections.Counter(r['relation'] + ('(neg)' if r['neg'] else '') for r in recs))}")
 
 
+def agrees(tree_word: str, ref: str) -> bool:
+    """The tree and the referee say the same kind of thing: a plan (holds, one move, needs) beside by force or if left alone; no beside cannot arrive. A cut or a gap agrees with nothing."""
+    return (tree_word in ("holds", "one_move", "needs") and ref in ("by_force", "if_left_alone")) or (tree_word == "no" and ref == "cannot_arrive")
+
+
+def report_modes(rows: list[dict], tag: str, plies: list[int]) -> None:
+    """Best first beside depth first at an equal budget of goals (the same goals of the first imagined end; depth first has the budget for each goal, best first the sum for all of them from one heap); and part G (the roots of both sides)."""
+    goals = [r for r in rows if r["t"] == "goal" and r.get("bf") is not None]
+    for kind in ("ended", "other"):
+        gs = [r for r in goals if r["kind"] == kind]
+        if not gs:
+            continue
+        label = f"[{kind} games, all distances]"
+        df_cut = sum(1 for r in gs if r["tree"] == "cut")
+        bf_cut = sum(1 for r in gs if r["bf"] == "cut")
+        dfp = [r["df_first_plan"] for r in gs if r["df_first_plan"] is not None]
+        bfp = [r["bf_first_plan"] for r in gs if r["bf_first_plan"] is not None]
+        both = [r for r in gs if r["tree_cost"] is not None and r["bf_cost"] is not None]
+        print(f"OBS 79.70 F modes {label}: {len(gs)} goals. A verdict other than cut: depth first {len(gs) - df_cut} ({pct(len(gs) - df_cut, len(gs))} pct), best first {len(gs) - bf_cut} ({pct(len(gs) - bf_cut, len(gs))} pct)")
+        print(f"OBS 79.70 F modes {label}: goals expanded to the first plan (where one was found): depth first mean {mean(dfp):.1f} over {len(dfp)} goals, best first mean {mean(bfp):.1f} over {len(bfp)} goals; goals made a goal asked: depth first mean {mean(r['tree_goals'] for r in gs):.1f}, best first mean {mean(r['bf_goals'] / max(1, r['bf_n_goals']) for r in gs):.1f}; wall a goal: depth first {mean(r['tree_ms'] for r in gs):.2f} ms, best first {mean(r['bf_ms'] / max(1, r['bf_n_goals']) for r in gs):.2f} ms")
+        print(f"OBS 79.70 F modes {label}: agreement with the referee (a plan beside by force or if left alone, no beside cannot arrive): depth first {sum(1 for r in gs if agrees(r['tree'], r['referee']))} of {len(gs)}, best first {sum(1 for r in gs if agrees(r['bf'], r['referee']))} of {len(gs)}; the two modes' own moves equal where both say a plan {sum(1 for r in both if r['tree_cost'] == r['bf_cost'])} of {len(both)}; best first read {sum(r['bf_read'] for r in gs)} defects, dropped as no better than a plan found {sum(r['bf_pruned'] for r in gs)}, left in the heap unread {sum(r['bf_heap_left'] for r in gs)} (counted once for each goal of an end)")
+    ro = [r for r in rows if r["t"] == "roots"]
+    for kind in ("ended", "other"):
+        for n in plies:
+            rs = [r for r in ro if r["kind"] == kind and r["n"] == n]
+            if not rs:
+                continue
+            fm = [r for r in rs if r["first_move"]]
+            hit = sum(1 for r in fm if r["hit_first_root"])
+            label = f"[{kind} games, {n} plies before the end]"
+            print(f"OBS 79.70 G {label}: positions {len(rs)}; roots a position mean {mean(r['roots'] for r in rs):.1f} (ticked at once {mean(r['ticked'] for r in rs):.1f}, with a plan {mean(r['with_plan'] for r in rs):.1f}); goals made mean {mean(r['goals'] for r in rs):.0f}, defects read {mean(r['read'] for r in rs):.0f}, left in the heap {mean(r['heap_left'] for r in rs):.0f}; wall a position {mean(r['wall_ms'] for r in rs):.1f} ms (max {max(r['wall_ms'] for r in rs):.0f}) against {mean(r['leader_only_ms'] for r in rs):.1f} ms for the leader's end alone (imagination and trees)")
+            print(f"OBS 79.70 G {label}: the first root not ticked with a plan, by kind {dict(collections.Counter(r['first_root_kind'] for r in rs))}; our own leader is asked (not ticked) in {sum(1 for r in rs if r['own_leader_open'])} positions; the move played is the first move of the first root's cheapest plan in {hit} of {len(fm)} positions ({pct(hit, len(fm))} pct); the even draw {100.0 * mean(1.0 / r['nmoves'] for r in fm):.1f} pct")
+
+
 def cmd_run(a) -> None:
     out_dir = Path(paths.experiment(NAME, a.tag, "x")).parent
     out_dir.mkdir(parents=True, exist_ok=True)
     games = read_games(a.games, a.offset)
     exe = harness_binary()
     plies = [int(x) for x in a.plies.split(",")]
-    base = {"SG_GAME": a.game, "SG_PLIES": a.plies, "SG_K": a.k, "SG_NODES": a.nodes, "SG_TREE_NODES": a.tree_nodes, "SG_ASK_NODES": a.ask_nodes, "SG_ASK_DEPTH": a.ask_depth, "SG_OTHER_CAP": a.other_per_shard}
+    base = {"SG_GAME": a.game, "SG_PLIES": a.plies, "SG_K": a.k, "SG_NODES": a.nodes, "SG_TREE_NODES": a.tree_nodes, "SG_ASK_NODES": a.ask_nodes, "SG_ASK_DEPTH": a.ask_depth, "SG_OTHER_CAP": a.other_per_shard, "SG_ROOT_NODES": a.root_nodes}
     tag = f"[{a.game}, {len(games)} games of {FOLDER}]"
     rows = run_shards(exe, games, out_dir, a.jobs, base)
     (out_dir / "goal_rows.jsonl").write_text("".join(json.dumps({k: v for k, v in r.items() if k != "records"}) + "\n" for r in rows if r["t"] == "goal"))
@@ -189,6 +223,7 @@ def cmd_run(a) -> None:
                         continue  # a goal that held, or was cut before its means were listed, is counted in the report and not written
                     f.write(json.dumps(dict(rec, kind_of_game=r["kind"], plies_before_end=r["n"])) + "\n")
     report(rows, tag, plies, a.k)
+    report_modes(rows, tag, plies)
     print(f"OBS 79.70 F {tag}: rows are in {out_dir}")
 
 
@@ -207,6 +242,7 @@ def main() -> None:
     r.add_argument("--tree-nodes", type=int, default=2000)
     r.add_argument("--ask-nodes", type=int, default=5000)
     r.add_argument("--ask-depth", type=int, default=4)
+    r.add_argument("--root-nodes", type=int, default=6000)
     r.add_argument("--other-per-shard", type=int, default=1000000)
     r.set_defaults(fn=cmd_run)
     a = ap.parse_args()

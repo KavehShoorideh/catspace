@@ -16,7 +16,8 @@ use cs_tactics::arrival::{arrive, Roll, Said};
 use cs_tactics::endpicture::{imagine_end, Ask, EndAsk, Limits as EndLimits, Target};
 use cs_tactics::need::Need;
 use cs_tactics::needask::{ask_need, NeedAsk};
-use cs_tactics::subgoal::{expand, replay, row_holds, vetoes, FewestOwnMoves, Goal, Limits, Verdict};
+use cs_tactics::roots::{analyse, plan_names, Given, Params};
+use cs_tactics::subgoal::{expand, expand_ends, replay, row_holds, vetoes, FewestOwnMoves, Goal, Limits, Mode, Stake, Verdict};
 use cs_tactics::surround::read;
 use driver::{judge, leader_kind, world};
 use std::sync::Arc;
@@ -40,6 +41,9 @@ fn harness() {
     let leader = leader_kind(&g, &game);
     let j = judge(&game);
     let places = g.place_names();
+    let root_nodes = env_u("SG_ROOT_NODES", 6_000);
+    let worths: Vec<(u8, i64)> = driver::given(&game, "worth.json")["heads"]["odds_effect"]["kind_values"].as_object().unwrap().iter().filter_map(|(kn, v)| g.kind_names().iter().position(|x| x == kn).map(|i| (i as u8, v.as_i64().unwrap()))).collect();
+    let gv = Given { leader, worths };
     let mut out: Vec<String> = vec![];
     let (mut replayed, mut read_games, mut ended_games, mut other_taken) = (0u64, 0u64, 0u64, 0u64);
     for (gid, moves) in &games {
@@ -72,11 +76,21 @@ fn harness() {
             let (mut goals_read, mut skipped_variant, mut tree_ms_total, mut tree_goals_total) = (0u64, 0u64, 0.0f64, 0u64);
             if let Some(e) = list.ends.first() {
                 let kept: Vec<Lit> = e.need.unmet[e.lack_count..].to_vec();
+                // the same goals read BEST FIRST from one heap at the same total budget of goals as the depth-first trees below (each of them has `tree_nodes`)
+                let is_plain = |r: &Lit| r.relation == cs_game::graph_facts::BEAR && !r.neg && matches!(r.args.get(1), Some(Arg::Var(v)) if v.starts_with('k'));
+                let plain_goals: Vec<Goal> = e.need.unmet[..e.lack_count].iter().filter(|r| is_plain(r)).map(|r| Goal::new(winner, r.clone()).keeping(kept.clone()).staking(Stake::Royal)).collect();
+                let tb = Instant::now();
+                let bf = if plain_goals.is_empty() { None } else { Some(expand_ends(&g, s, &[plain_goals.clone()], Mode::BestFirst, &FewestOwnMoves, &j, Limits { k, nodes: tree_nodes * plain_goals.len() as u64 })) };
+                let bf_ms = tb.elapsed().as_secs_f64() * 1000.0;
+                let mut pi = 0usize;
                 for (i, row) in e.need.unmet[..e.lack_count].iter().enumerate() {
                     // a lack that is a bear row of the picture; the rows of a run-on variant (`on_line` and a bearer with its own placeholders) are not read here
                     let plain = row.relation == cs_game::graph_facts::BEAR && !row.neg && matches!(row.args.get(1), Some(Arg::Var(v)) if v.starts_with('k'));
                     if !plain { skipped_variant += 1; continue; }
                     goals_read += 1;
+                    let bft = bf.as_ref().map(|f| &f.ends[0][pi]);
+                    let bfs = bf.as_ref().map(|f| f.stats);
+                    pi += 1;
                     let goal = Goal::new(winner, row.clone()).keeping(kept.clone());
                     let t1 = Instant::now();
                     let tree = expand(&g, s, &goal, &FewestOwnMoves, &j, Limits { k, nodes: tree_nodes });
@@ -120,9 +134,20 @@ fn harness() {
                     let cause = match &tree.verdict { Verdict::No(c) => Some(c.deepest()), Verdict::Cut(w) => Some(w.word().to_string()), _ => None };
                     out.push(json!({"t": "goal", "g": gid, "n": n, "kind": kind, "idx": i, "tree": tree.verdict.word(), "tree_cost": tree.verdict.cost(), "cause": cause, "means": tree.means.len(), "tree_goals": tree.stats.goals, "tree_stats": [tree.stats.goals, tree.stats.means, tree.stats.defects, tree.stats.cut_limit, tree.stats.cut_budget, tree.stats.loops],
                                     "tree_ms": tree_ms, "referee": ans.verdict.word(), "referee_nodes": ans.nodes, "referee_ms": ref_ms, "first": first, "plan": rp.as_ref().map(|r| r.names.clone()), "replay_playable": rp.as_ref().map(|r| r.playable), "replay_diff": rp.as_ref().map(|r| r.differences()),
-                                    "replay_goal_holds": rp.as_ref().and_then(|r| r.goal_holds), "arr_least": arr_least, "arr_nodes": arr_nodes, "arr_ms": arr_ms, "showed": showed, "vetoes": vn, "vetoes_answered": vans, "veto_rows": vrows, "veto_unconfirmed": vunc, "veto_ms": veto_ms, "records": recs}).to_string());
+                                    "replay_goal_holds": rp.as_ref().and_then(|r| r.goal_holds), "arr_least": arr_least, "arr_nodes": arr_nodes, "arr_ms": arr_ms, "showed": showed, "vetoes": vn, "vetoes_answered": vans, "veto_rows": vrows, "veto_unconfirmed": vunc, "veto_ms": veto_ms, "records": recs,
+                                    "df_first_plan": tree.stats.first_plan, "bf": bft.map(|b| b.verdict.word()), "bf_cost": bft.and_then(|b| b.verdict.cost()), "bf_first_plan": bft.and_then(|b| b.stats.first_plan), "bf_goals": bfs.map(|x| x.goals), "bf_read": bfs.map(|x| x.read), "bf_heap_left": bfs.map(|x| x.heap_left), "bf_pruned": bfs.map(|x| x.pruned), "bf_ms": bf_ms, "bf_n_goals": plain_goals.len()}).to_string());
                 }
             }
+            // PART G: the roots of both sides from the stake down, one heap
+            let t5 = Instant::now();
+            let an = analyse(&g, &st, s, winner, &gv, &Params { k, end_nodes: nodes, tree_nodes }, Mode::BestFirst, &j, Limits { k, nodes: root_nodes });
+            let g_ms = t5.elapsed().as_secs_f64() * 1000.0;
+            let first = an.first();
+            let first_move: Option<String> = first.and_then(|(i, e, _)| an.trees(i)[e].first().and_then(|t| plan_names(&g, s, t, &j).first().cloned()));
+            let g_ticked = an.roots.iter().filter(|r| r.ticked.is_some()).count();
+            let g_plans = (0..an.roots.len()).filter(|&i| an.roots[i].ticked.is_none() && an.trees(i).iter().any(|e| e.iter().all(|t| t.verdict.said()))).count();
+            out.push(json!({"t": "roots", "g": gid, "n": n, "kind": kind, "roots": an.roots.len(), "ticked": g_ticked, "with_plan": g_plans, "goals": an.forest.stats.goals, "read": an.forest.stats.read, "heap_left": an.forest.stats.heap_left, "pruned": an.forest.stats.pruned, "wall_ms": g_ms, "leader_only_ms": ms_imagine + tree_ms_total, "first_root": first.map(|f| f.0), "first_root_kind": first.map(|f| format!("{:?}", an.roots[f.0].why).split_whitespace().next().unwrap_or("").to_string()),
+                            "first_move": first_move, "hit_first_root": first_move.as_ref().map(|m| m == played), "own_leader_open": an.roots.iter().any(|r| matches!(r.why, cs_tactics::roots::Why::OwnLeader) && r.ticked.is_none()), "nmoves": nmoves}).to_string());
             let hit_arrival = list.ends.first().map(|e| e.first_moves().contains(played));
             let hit_tree_any = tree_firsts.iter().any(|f| f == played);
             let hit_tree_first = first_goal_first.as_ref().map(|f| f == played);

@@ -36,7 +36,7 @@ pub fn world(game: &str) -> (KernelGame, Static) {
     (g, st)
 }
 
-fn given(game: &str, f: &str) -> Value { cs_rep::serde_json::from_str(&std::fs::read_to_string(format!("{ROOT}/given/{game}/{f}")).unwrap()).unwrap() }
+pub fn given(game: &str, f: &str) -> Value { cs_rep::serde_json::from_str(&std::fs::read_to_string(format!("{ROOT}/given/{game}/{f}")).unwrap()).unwrap() }
 
 /// The leader's kind, GIVEN (rules/given/<game>/royal.json).
 pub fn leader_kind(g: &KernelGame, game: &str) -> u8 {
