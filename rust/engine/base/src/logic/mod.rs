@@ -21,13 +21,16 @@
 //!   `answers(&Formula, &Binding, &FactIndex, limit, &mut steps) -> Result<(Vec<Binding>, bool), FormulaError>`   every binding of the free placeholders that makes the formula true over the index, extending the initial binding, as a SET (a binding once; the matcher gives
 //!                                                              one for each row that matches). On a body of literals alone it gives the bindings the matcher gives, as a set (the literals of an `And` are handed to the matcher, the one part that binds a body to facts).
 //!   `holds(&Formula, &Binding, &FactIndex) -> Result<bool, FormulaError>`   whether at least one answer exists.
+//!   PLAN 79.72 PART A (progress.rs): `progress(&Formula, &FactIndex) -> f64` read from the form, `falsifiers(&Formula) -> Vec<Lit>` the rows whose failing fails it, `subst(&Formula, var, val) -> Formula`, `lits_of(&Formula) -> Vec<Lit>`; caller cs_tactics.
 //!   LAWS: lean/ideas/Ideas/Layer0/Logic.lean (the quantifier laws used, De Morgan over a finite set, "at least so many" is monotone in the count).
 use std::collections::BTreeSet;
 
 pub mod formula;
 pub mod matcher;
+pub mod progress;
 
 pub use formula::{answers, holds, Domain, Formula, FormulaError};
+pub use progress::{falsifiers, lits_of, progress, subst};
 pub use matcher::{bindings, bindings_fused, Binding, FactIndex};
 
 /// A ground fact as text: a relation name and its arguments (the store's language; the layers know no game).
