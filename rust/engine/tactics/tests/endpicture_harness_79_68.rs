@@ -119,8 +119,10 @@ fn harness() {
                 };
                 let hit = list.ends.first().map(|e| e.first_moves().contains(played));
                 let hit_any = list.ends.iter().any(|e| e.first_moves().contains(played));
+                let hit_safe = list.ends.first().map(|e| e.first_moves_safe().contains(played));
+                let hit_any_safe = list.ends.iter().any(|e| e.first_moves_safe().contains(played));
                 let mut row = json!({"t": "pos", "g": gid, "n": n, "prior": use_prior, "listed": list.ends.len(), "made": list.made, "left": list.left.len(), "nodes": list.nodes, "ms": ms, "nmoves": nmoves, "place_rank": place_rank,
-                                     "pic_rank": pic_rank, "free_rank": free_rank, "cause": cause, "hit_first": hit, "hit_any": hit_any, "unread": list.unread.map(|u| u.word()), "first_price": list.ends.first().map(|e| e.price),
+                                     "pic_rank": pic_rank, "free_rank": free_rank, "cause": cause, "hit_first": hit, "hit_any": hit_any, "hit_first_safe": hit_safe, "hit_any_safe": hit_any_safe, "unread": list.unread.map(|u| u.word()), "first_price": list.ends.first().map(|e| e.price),
                                      "first_at": list.ends.first().map(|e| e.at_name.clone()), "left_units": left.len(), "state": g.state_text(s), "played": played, "real": real});
                 if *use_prior && (n == 1 || n == 3) && !list.ends.is_empty() {
                     let e = &list.ends[0];

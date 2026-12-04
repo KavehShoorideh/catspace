@@ -74,7 +74,7 @@ fn main() {
             println!("ends made {}, listed {}, left {:?}, nodes {}", list.made, list.ends.len(), list.left.iter().map(|l| (l.at_name.as_str(), format!("{:?}", l.why))).collect::<Vec<_>>(), list.nodes);
             for e in &list.ends {
                 println!("  at {} (step {:?}) price {} absent[{}] own[{}] borne_by[{}] free[{}] borne {} prior {} first {:?}", e.at_name, e.step.as_ref().map(|s| (&s.from, &s.to)), e.price, names(&st, e.rows.absent), names(&st, e.rows.own), names(&st, e.rows.borne_by), names(&st, e.rows.free), e.rows.borne, e.prior, e.first_moves());
-                println!("    lacks: {:?}", e.lacks());
+                println!("    lacks: {:?}; kept closed: {:?}; safe first moves {:?}", e.lacks(), e.kept(), e.first_moves_safe());
             }
         }
         _ => eprintln!("usage: endpicture_print show \"<position text>\" [k]"),

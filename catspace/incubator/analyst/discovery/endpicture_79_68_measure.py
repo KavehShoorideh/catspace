@@ -167,6 +167,9 @@ def hindsight(rows: list[dict], plies: list[int], tag: str, k: int) -> None:
             anyhit = sum(1 for r in with_first if r["hit_any"])
             even = mean(1.0 / r["nmoves"] for r in with_first)
             print(f"OBS 79.68 E {label}: positions with an imagined end {len(with_first)} of {N}; the move played is a first move of a way of the FIRST imagined end in {hit} ({pct(hit, len(with_first))} pct); of a way of ANY listed end {anyhit} ({pct(anyhit, len(with_first))} pct); the even draw (one over the allowed moves) {100.0 * even:.1f} pct")
+            safe = sum(1 for r in with_first if r["hit_first_safe"])
+            safe_any = sum(1 for r in with_first if r["hit_any_safe"])
+            print(f"OBS 79.68 E {label}: counting only the ways whose landing the other side does not win by the exchange (arrival's price nought): the move played is a first move of such a way of the FIRST imagined end in {safe} ({pct(safe, len(with_first))} pct); of ANY listed end {safe_any} ({pct(safe_any, len(with_first))} pct)")
             print(f"OBS 79.68 E {label}: ends listed a position mean {mean(r['listed'] for r in ps):.2f} (of {mean(r['made'] for r in ps):.2f} made; left out {mean(r['left'] for r in ps):.2f}); arrival's positions (steps) a position mean {mean(r['nodes'] for r in ps):.0f}; wall a position mean {mean(r['ms'] for r in ps):.1f} ms (max {max(r['ms'] for r in ps):.0f})")
             unread = sum(1 for r in ps if r["unread"])
             if unread:

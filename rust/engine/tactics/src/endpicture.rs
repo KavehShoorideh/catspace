@@ -16,6 +16,9 @@
 //!                                  the counts of what was left out: made, out of reach (no arrangement of the asker's units closes every lack within `k` moves; not listed), cut by the budget (not read; not listed), picture not read (`Unread`).
 //!   THE PRICE of an end (part C) is the least number of the asker's own moves after which every lack holds, by arrival with the other side passing between them: a unit that closes several lacks from one place is counted once because arrival asks the lacks as ONE pattern, the way a
 //!                                  need arrives. It is found by deepening k = 0, 1, ... `limits.k`. The leader's own step to another place is not priced (it is the other side's move, a row the asker must FORCE: it is in the need's served statement and in `ImaginedEnd::step`, and the reading asks it).
+//!   THE CLOSED PLACES STAY CLOSED (added when the first reading against the board showed a move that closes the one lack by a unit that was holding another place closed): the need's unmet rows are the lacks FIRST (the rows that do not hold now), then one row for every
+//!                                  place already borne on, with the unit open, so that arrival and the reading find the arrangements in which the whole picture holds at the end. `ImaginedEnd::lack_count` says how many of the unmet rows are lacks. A way whose landing the other side wins by the
+//!                                  exchange is a way (`ImaginedEnd::first_moves`) and is told apart from a safe one (`first_moves_safe`).
 //!   THE ORDER: by price; ties by the prior's count of the end's picture free of place (higher first) when a prior is given, else by the order of making (the leader's own place first, then the directions of the board in their order).
 //!   `Symmetries::of(board)`        the direction permutations that the board's own symmetries induce (a place permutation that carries every direction's steps to another's): found from the board, none written.
 //!   `Prior::new(board) / add / count / canon / to_json / from_json`   the count, in sleep, of the pictures people's games ended in, said FREE OF PLACE: the absent places and the places held by the leader's own side (the masks), canonical under the board's symmetries. A sleep thing: the
@@ -160,8 +163,10 @@ pub struct ImaginedEnd {
     pub at_name: String,
     pub step: Option<Step>,
     pub rows: Rows,
+    /// the need: its first `lack_count` unmet rows are the LACKS (they do not hold now), the rest are the closed places kept closed (with the unit open: another unit may close them)
     pub need: Need,
-    /// the asker's own moves after which every lack holds (0: they hold now)
+    pub lack_count: usize,
+    /// the asker's own moves after which every lack holds and every closed place is still closed (0: they hold now)
     pub price: u32,
     /// the ways of that many moves (arrival's, the other side passing)
     pub ways: Vec<Way>,
@@ -179,8 +184,16 @@ impl ImaginedEnd {
         for w in &self.ways { if let Some(m) = w.moves.first() { if !out.contains(m) { out.push(m.clone()); } } }
         out
     }
-    /// The lacks as the printed rows.
-    pub fn lacks(&self) -> Vec<String> { self.need.unmet.iter().map(crate::need::row_words).collect() }
+    /// The first moves of the ways whose landing is safe by the exchange (arrival's price nought): a way that closes the lacks with a unit the other side then wins is a way, and not a safe one.
+    pub fn first_moves_safe(&self) -> Vec<String> {
+        let mut out: Vec<String> = vec![];
+        for w in self.ways.iter().filter(|w| w.price == 0) { if let Some(m) = w.moves.first() { if !out.contains(m) { out.push(m.clone()); } } }
+        out
+    }
+    /// The lacks as the printed rows (the rows that do not hold now).
+    pub fn lacks(&self) -> Vec<String> { self.need.unmet.iter().take(self.lack_count).map(crate::need::row_words).collect() }
+    /// The closed places that must stay closed, as the printed rows.
+    pub fn kept(&self) -> Vec<String> { self.need.unmet.iter().skip(self.lack_count).map(crate::need::row_words).collect() }
 }
 
 /// An end made and not listed, with the reason.
@@ -215,7 +228,7 @@ pub struct Variant { pub line: u32, pub line_id: String }
 
 /// The need of one imagined end (see the header): the served statement says the target stands at `q` with its surroundings closed; `met` the rows that hold, `unmet` the lacks. None for a variant that does not apply (the place is borne on already, or no free neighbour lies on its line).
 #[allow(clippy::too_many_arguments)]
-fn need_of<G: Game + Placed>(g: &G, st: &Static, part: &PositionPart, asker: Role, a_name: &str, t: &Target, from: Place, q: Place, rows: &Rows, dirs: Mask, variant: Option<&Variant>) -> Option<Need> {
+fn need_of<G: Game + Placed>(g: &G, st: &Static, part: &PositionPart, asker: Role, a_name: &str, t: &Target, from: Place, q: Place, rows: &Rows, dirs: Mask, variant: Option<&Variant>) -> Option<(Need, usize)> {
     let places = g.place_names();
     let kinds = g.kind_names();
     let roles = g.roles();
@@ -235,6 +248,7 @@ fn need_of<G: Game + Placed>(g: &G, st: &Static, part: &PositionPart, asker: Rol
         unmet.push(row);
     };
     let mut skipped = 0usize;
+    let mut kept: Vec<Place> = vec![];
     // the rows that hold: a place the board ends (the edge row), a place the leader's side holds (the unit row), a place the asker bears on (a bear row, as it stands)
     for (d, dn) in st.directions.iter().enumerate() {
         if dirs >> d & 1 == 0 { continue; }
@@ -247,10 +261,7 @@ fn need_of<G: Game + Placed>(g: &G, st: &Static, part: &PositionPart, asker: Rol
             let r = ground(UNIT, &[side, kinds[ku as usize].as_str(), places[tp as usize].as_str()]);
             served.push(r.clone()); met.push(r);
         } else if rows.borne_by & bit != 0 {
-            match part.bears().iter().find(|r| r.place == tp && part.units[r.unit].owner == asker) {
-                Some(r) => { let u = part.units[r.unit]; let row = ground(BEAR, &[a_name, kinds[u.kind as usize].as_str(), places[u.at as usize].as_str(), places[tp as usize].as_str()]); served.push(row.clone()); met.push(row); }
-                None => { through.push(places[tp as usize].clone()); }
-            }
+            if part.bears().iter().any(|r| r.place == tp && part.units[r.unit].owner == asker) { kept.push(tp); } else { through.push(places[tp as usize].clone()); }
         } else if variant.is_some_and(|v| st.common_lines(q, tp).contains(&v.line)) { skipped += 1; }
         else { lack(tp, &mut unmet, &mut open, &mut served); }
     }
@@ -262,18 +273,18 @@ fn need_of<G: Game + Placed>(g: &G, st: &Static, part: &PositionPart, asker: Rol
         served.push(row.clone()); served.push(on.clone());
         unmet.push(row); unmet.push(on);
     } else if rows.borne {
-        match part.bears().iter().find(|r| r.place == q && part.units[r.unit].owner == asker) {
-            Some(r) => { let u = part.units[r.unit]; let row = ground(BEAR, &[a_name, kinds[u.kind as usize].as_str(), places[u.at as usize].as_str(), qn]); served.push(row.clone()); met.push(row); }
-            None => through.push(qn.to_string()),
-        }
+        if part.bears().iter().any(|r| r.place == q && part.units[r.unit].owner == asker) { kept.push(q); } else { through.push(qn.to_string()); }
     } else { lack(q, &mut unmet, &mut open, &mut served); }
+    let lacks_n = unmet.len();
+    // the places already closed must STAY closed where the way ends (a move that closes a lack may open one): a row with the unit left open (another unit may close it), kept after the lacks
+    for p in kept { lack(p, &mut unmet, &mut open, &mut served); }
     let mut read = vec!["unit".to_string(), "bear".to_string(), "on_edge".to_string()];
     if q != from { read.push(format!("the {kind} steps from {} to {qn}: a row the asker must force", places[from as usize])); }
     if let Some(v) = variant { read.push(format!("the free places on {} are closed by a unit that bears on {qn} along it from the far side and continues along it", v.line_id)); }
     for p in through { read.push(format!("borne on through the {kind}'s own place: {p}")); }
     let id = format!("end:{kind}@{qn}{}", variant.map(|v| format!("~{}", v.line_id)).unwrap_or_default());
     let statement = Statement { id: id.clone(), pattern: served, says: Says::Holds, standing: Standing::Fact, holder: Holder::Ours, also: vec![] };
-    Some(Need { id, side: a_name.to_string(), served: Some(statement), outcome: Some(format!("the {kind} of {side} at {qn}: every place around it closed, its own place borne on")), met, unmet, read, open, rises: None, frame: None })
+    Some((Need { id, side: a_name.to_string(), served: Some(statement), outcome: Some(format!("the {kind} of {side} at {qn}: every place around it closed, its own place borne on")), met, unmet, read, open, rises: None, frame: None }, lacks_n))
 }
 
 /// Whether a way of a variant stands: the kind that arrived continues along the line in that heading and is not next to the place.
@@ -309,12 +320,12 @@ pub fn imagine_end<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>) -> EndList {
         // the variants: the direct reading first, then one for each line through the place that has a free neighbour to close by a run-on
         let mut variants: Vec<Option<Variant>> = vec![None];
         for &(l, _) in &st.place_lines[q as usize] { variants.push(Some(Variant { line: l, line_id: st.nodes[st.line_node[l as usize] as usize].id.clone() })); }
-        let mut best: Option<(u32, Vec<Way>, Need)> = None;
+        let mut best: Option<(u32, Vec<Way>, Need, usize)> = None;
         let mut cut = false;
         for v in variants {
-            let Some(need) = need_of(g, st, &part, a.asker, &a_name, &a.target, at, q, &rows, dirs, v.as_ref()) else { continue };
+            let Some((need, lacks_n)) = need_of(g, st, &part, a.asker, &a_name, &a.target, at, q, &rows, dirs, v.as_ref()) else { continue };
             // a later variant only matters where it is nearer than what is found
-            let top = match &best { Some((p, _, _)) if *p == 0 => break, Some((p, _, _)) => (*p - 1).min(a.limits.k), None => a.limits.k };
+            let top = match &best { Some((p, _, _, _)) if *p == 0 => break, Some((p, _, _, _)) => (*p - 1).min(a.limits.k), None => a.limits.k };
             for k in 0..=top {
                 if spent >= a.limits.nodes { cut = true; break; }
                 let ar = arrive_rows(g, st, a.state, a.asker, &need.unmet, k, a.judge, Roll::any());
@@ -323,17 +334,17 @@ pub fn imagine_end<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>) -> EndList {
                 let ways: Vec<Way> = ar.ways().iter().filter(|w| v.as_ref().is_none_or(|v| variant_stands(g, st, q, v, w))).cloned().collect();
                 if let Some(min) = ways.iter().map(|w| w.moves.len()).min() {
                     let kept: Vec<Way> = ways.into_iter().filter(|w| w.moves.len() == min).collect();
-                    best = Some((min as u32, kept, need));
+                    best = Some((min as u32, kept, need, lacks_n));
                     break;
                 }
             }
         }
         match best {
             None => out.left.push(Left { at: q, at_name: name, why: if cut { Why::CutByBudget } else { Why::OutOfReach } }),
-            Some((price, ways, need)) => {
+            Some((price, ways, need, lack_count)) => {
                 let step = via.map(|d| Step { from: places[at as usize].clone(), to: name.clone(), dir: d });
                 let prior = a.prior.map(|p| p.count(rows.absent, rows.own)).unwrap_or(0);
-                out.ends.push(ImaginedEnd { at: q, at_name: name, step, rows, need, price, ways, nodes: 0, prior, order });
+                out.ends.push(ImaginedEnd { at: q, at_name: name, step, rows, need, lack_count, price, ways, nodes: 0, prior, order });
             }
         }
     }
