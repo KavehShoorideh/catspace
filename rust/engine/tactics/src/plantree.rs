@@ -57,6 +57,8 @@ pub struct OurNode {
     pub read: String,
     /// PLAN 79.76: the drop asked for the goal (the strategy printed), where the goal could not be had whole
     pub drop_text: String,
+    /// the read set of the drop (free of place), and the read set at the last position of its worst line
+    pub drop_read: Option<(Vec<String>, Option<Vec<String>>)>,
 }
 
 #[derive(Debug, Clone)]
@@ -110,7 +112,7 @@ impl<'a, 'b, G: Game + Placed, J: Judge> Walker<'a, 'b, G, J> {
         n.far = shown.far.clone();
         n.progress = shown.far.as_ref().map(|h| h.progress);
         n.read = format!("{:?}", an.read);
-        if let Some(Some(Dropped::Found(f))) = an.drops.first() { n.drop_text = crate::subgoal::drop::render_found(f, &self.g.place_names()); }
+        if let Some(Some(Dropped::Found(f))) = an.drops.first() { n.drop_text = crate::subgoal::drop::render_found(f, &self.g.place_names()); n.drop_read = Some((f.read.clone(), f.last_read.clone())); }
         if let Some(Some(Dropped::Silent { why, stats })) = an.drops.first() { n.drop_text = format!("DROP SILENT: {why}; read: {} positions expanded of {} made, refused {:?}\n", stats.expanded, stats.nodes, stats.refused); }
         if shown.verdict == Verdict::Holds { n.leaf = Some("NOT BUILT: the goal's rows all hold at our move and the rules do not declare the end; no means names a waiting step".into()); self.totals.not_built += 1; return n; }
         let Some(plan) = an.plan.clone() else {

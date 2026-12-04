@@ -144,7 +144,7 @@ pub struct DropWith<'a, S> {
 
 /// One reply of the other side in a strategy.
 #[derive(Debug, Clone)]
-pub struct StratReply { pub name: String, pub value: Value, pub class: Option<Class>, pub labels: Vec<String>, pub ended: Option<String>, pub position: String, pub next: Option<Box<Strat>> }
+pub struct StratReply { pub name: String, pub value: Value, pub class: Option<Class>, pub labels: Vec<String>, pub ended: Option<String>, pub position: String, pub child: Option<usize>, pub next: Option<Box<Strat>> }
 
 /// A strategy of ours: our step, and against each legal reply the value after it, or our next step.
 #[derive(Debug, Clone)]
@@ -168,6 +168,10 @@ pub struct Found {
     pub measure: Measure,
     pub technique: bool,
     pub stats: DropStats,
+    /// THE READ SET (step 6): the rows the means and defects the goal depended on read, free of place; and the same at the last position of the strategy's worst line, with whether it is the same read set (the drop ends with the same picture and can be made again, one place on)
+    pub read: Vec<String>,
+    pub last_read: Option<Vec<String>>,
+    pub last_position: String,
 }
 
 #[derive(Debug, Clone)]
@@ -183,7 +187,7 @@ struct Sol { worst: Value, mv: usize, replies: Vec<Option<Box<Sol>>>, vals: Vec<
 
 struct ReplyN<S> { name: String, ended: Option<bool>, node: Option<usize>, looped: bool, _s: std::marker::PhantomData<S> }
 struct MoveN<S> { from: Place, to: Place, name: String, keep: bool, refused: Option<&'static str>, win: bool, s1: Option<S>, replies: Vec<ReplyN<S>>, left_after: Option<u32> }
-struct GNode<S> { state: S, own: u32, trail: Vec<(Change, S)>, key: u64, goal: Option<Goal>, numbers: Option<Numbers>, floor: bool, analysed: bool, expanded: bool, moves: Vec<MoveN<S>>, steps: Vec<(Place, Place)>, watched: BTreeSet<u64> }
+struct GNode<S> { state: S, own: u32, trail: Vec<(Change, S)>, key: u64, goal: Option<Goal>, numbers: Option<Numbers>, floor: bool, analysed: bool, expanded: bool, moves: Vec<MoveN<S>>, steps: Vec<(Place, Place)>, watched: BTreeSet<u64>, shapes: Vec<String> }
 
 struct Graph<'x, G: Game + Placed, J: Judge> {
     g: &'x G, board: &'x Static, judge: &'x J, side: Role, limits: Limits, mem: &'x mut WorkingMemory,
@@ -213,7 +217,7 @@ impl<'x, G: Game + Placed, J: Judge> Graph<'x, G, J> {
         let key = whole_key(self.g, &state);
         if let Some(&i) = self.by_key.get(&(key, own)) { return i; }
         let i = self.nodes.len();
-        self.nodes.push(GNode { state, own, trail, key, goal: None, numbers: None, floor: false, analysed: false, expanded: false, moves: vec![], steps: vec![], watched: BTreeSet::new() });
+        self.nodes.push(GNode { state, own, trail, key, goal: None, numbers: None, floor: false, analysed: false, expanded: false, moves: vec![], steps: vec![], watched: BTreeSet::new(), shapes: vec![] });
         self.by_key.insert((key, own), i);
         self.stats.nodes += 1;
         i
@@ -247,10 +251,26 @@ impl<'x, G: Game + Placed, J: Judge> Graph<'x, G, J> {
         if let Some(nm) = self.nodes[n].numbers.as_mut() { nm.own_needed = Some(own); }
         self.nodes[n].steps = an.steps.clone();
         if let Some(&root) = an.root_ids.first() {
-            let deps = self.mem.depends_closure(root);
-            self.nodes[n].watched = deps.into_iter().filter(|d| self.mem.get(*d).is_some_and(|e| e.kind == "means" || e.kind == "defect")).collect();
+            let deps: Vec<u64> = self.mem.depends_closure(root).into_iter().filter(|d| self.mem.get(*d).is_some_and(|e| e.kind == "means" || e.kind == "defect")).collect();
+            self.nodes[n].shapes = self.shapes_of(&deps);
+            self.nodes[n].watched = deps.into_iter().collect();
         }
         self.leave(n);
+    }
+
+    /// THE READ SET of a goal's means and defects, said FREE OF PLACE: the rows their entries read (relation, owner and kind where named), every place a placeholder `_`; sorted, without repeats. The material for saying where a technique applies without naming the units (no matcher is built on it in this plan).
+    fn shapes_of(&self, ids: &[u64]) -> Vec<String> {
+        let places: BTreeSet<String> = self.g.place_names().into_iter().collect();
+        let mut out: BTreeSet<String> = BTreeSet::new();
+        for id in ids {
+            let Some(e) = self.mem.get(*id) else { continue };
+            for l in &e.statement.pattern {
+                if l.relation == "with" || l.is_differ() { continue; }
+                let args: Vec<String> = l.args.iter().map(|a| match a { cs_base::logic::Arg::Const(c) if places.contains(c) => "_".to_string(), cs_base::logic::Arg::Const(c) => c.clone(), cs_base::logic::Arg::Var(_) => "?".to_string() }).collect();
+                out.insert(format!("{}|{}{}({})", e.kind, if l.neg { "not " } else { "" }, l.relation, args.join(",")));
+            }
+        }
+        out.into_iter().collect()
     }
 
     fn value_of(&mut self, n: usize, m: &Measure) -> Value {
@@ -442,7 +462,7 @@ impl<'x, G: Game + Placed, J: Judge> Graph<'x, G, J> {
                 if let Some(full) = self.memo.get(&(c, j - 1)).and_then(|x| x.clone()) { let _ = sub; next = Some(Box::new(self.strat_of(c, j - 1, target, m, &full, classify))); }
             }
             let position = match (child, self.show) { (Some(c), Some(f)) => f(&self.nodes[c].state), _ => String::new() };
-            reps.push(StratReply { name: rname, value, class, labels, ended: ended_txt, position, next });
+            reps.push(StratReply { name: rname, value, class, labels, ended: ended_txt, position, child, next });
         }
         Strat { step, name, keep, win, after, replies: reps, node: n, mv: sol.mv }
     }
@@ -478,12 +498,16 @@ pub fn drop_search<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G:
         return silent(&gr, why);
     };
     let strat = gr.strat_of(root, j, &target, &measure, &sol, true);
+    let read = gr.nodes[root].shapes.clone();
+    // the last position of the worst line: follow the reply of the greatest value to the end of the strategy
+    let leaf = { let mut cur: &Strat = &strat; let mut leaf = None; loop { let worst = cur.replies.iter().filter(|r| r.child.is_some()).max_by(|a, b| a.value.cmp(&b.value)); match worst { Some(r) => { leaf = r.child; match &r.next { Some(nx) => cur = nx, None => break } } None => break } } leaf };
+    let (last_read, last_position) = match leaf { Some(c) => { gr.analyse_node(c); (Some(gr.nodes[c].shapes.clone()), setup.show.map(|f| f(&gr.nodes[c].state)).unwrap_or_default()) } None => (None, String::new()) };
     let worst = sol.worst.clone();
     let first = strat.step;
     let name = strat.name.clone();
     gr.mem.set_target(&setup.key, target.tuple().unwrap_or(now_t));
     debug_assert_eq!(gr.mem.depth(), depth_before);
-    Drop::Found(Box::new(Found { first, name, own_moves: j, target, carried, now, worst, strat, measure, technique: tech.is_some(), stats: gr.stats.clone() }))
+    Drop::Found(Box::new(Found { first, name, own_moves: j, target, carried, now, worst, strat, measure, technique: tech.is_some(), stats: gr.stats.clone(), read, last_read, last_position }))
 }
 
 impl<'a, S> DropWith<'a, S> { fn budget_words(&self) -> u64 { self.nodes } }
@@ -531,6 +555,7 @@ pub fn render_found(f: &Found, places: &[String]) -> String {
     let mut out = String::new();
     out.push_str(&format!("DROP FOUND: measure {}{}; value now {}; target {}{}; first step {} ({} -> {}); {} own move(s) at most; worst value after it {}\n", f.measure.term(), if f.technique { " (technique)" } else { " (plain)" }, f.now.words(), f.target.words(), if f.carried { " (CARRIED from an earlier position)" } else { " (fresh)" }, f.name, pl(places, f.first.0), pl(places, f.first.1), f.own_moves, f.worst.words()));
     out.push_str(&format!("  read: {} positions expanded of {} made, {} own candidates from the tree's means, {} keeping moves, refused {:?}\n", f.stats.expanded, f.stats.nodes, f.stats.own_candidates, f.stats.keeps, f.stats.refused));
+    out.push_str(&format!("  READ SET (free of place): {} rows; at the last position of the worst line{}: {}\n", f.read.len(), if f.last_position.is_empty() { String::new() } else { format!(" ({})", f.last_position) }, match &f.last_read { Some(l) if *l == f.read => "the SAME read set (the drop ends with the same picture one place on: it can be made again)".to_string(), Some(l) => format!("a different read set ({} rows)", l.len()), None => "no last position (the line ends by the rules)".to_string() }));
     render_strat(&f.strat, places, 1, &mut out);
     out
 }

@@ -54,7 +54,7 @@ fn the_corner_start_finds_a_drop_and_the_first_own_move_is_no_longer_no_plan() {
     let s = KernelGame::from_fen("chess", "7K/8/8/3k4/8/8/8/R7 w - - 0 1").unwrap().initial();
     let d = driving_goal(&g, &st, &j, 0, leader, &s, 3, 400_000).expect("a driving goal");
     assert!(d.numbers.iter().any(|n| n.0 == "region") && d.numbers.iter().any(|n| n.0 == "dist"));
-    let reader = |root: &<KernelGame as Game>::State| drop_reader(&g, &st, &j, 0, leader, root, 3, 400_000);
+    let reader = |root: &<KernelGame as Game>::State| drop_reader(&g, &st, &j, 0, leader, root, 3, 400_000, None);
     let setup = DropWith { depth: 1, technique: None, key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), nodes: 6000, reader: Some(&reader), show: None };
     let mut mem = WorkingMemory::new();
     let a = analyse_with(&g, &st, &s, 0, &[d.goal.clone()], &FewestOwnMoves, &j, Limits { k: 3, nodes: 4000 }, &mut mem, Some(&setup));

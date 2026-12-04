@@ -1,4 +1,4 @@
-"""PLAN 79.75 STEP 6 (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"; ledger row 82): the second copies gone, shown by a script that prints.
+"""PLAN 79.76 STEP 7 adds the checks of the drop (below, "the drop"). PLAN 79.75 STEP 6 (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"; ledger row 82): the second copies gone, shown by a script that prints.
 Run from the repo root: python scripts/check_analysis_one_design.py   (prints every check; exit 1 if one fails). Reads source text only.
 """
 import re
@@ -67,5 +67,16 @@ check("a goal entry is settled with dependencies on its means and parts", "deps.
 
 cache = [(p.name, n, l.strip()[:90]) for p in FILES for n, l in code_lines(p) if re.search(r"cache\s*:\s*RefCell<HashMap", l)]
 print("INFO a private cache of a goal's answer STILL STANDS (the candidates of a goal, memoised until the arena changes, one analysis long, not across positions; the memory carries the entries across positions):", cache)
+# PLAN 79.76 (7): the drop is INSIDE the one module and plans no second way
+drop = TAC / "subgoal/drop.rs"
+dl = [l for n, l in code_lines(drop)]
+check("the drop lives in the one module", drop.exists() and drop.parent.name == "subgoal", str(drop.relative_to(ROOT)))
+check("the drop has no heap or queue of its own", not any(re.search(r"BinaryHeap|BTreeMap<.*Key|VecDeque|PriorityQueue", l) for l in dl), "none found")
+check("the drop calls the tree for its means (analyse_with)", any("analyse_with(" in l for l in dl), "analyse_with called")
+check("the drop asks the memory: step, back, round_of, would_mark, target_of, set_target", all(any(w in l for l in dl) for w in ("mem.step(", "mem.back(", "round_of(", "would_mark(", "target_of(", "set_target(")), "all six called")
+check("no second history: the drop keeps no list of visited positions of its own (the loop is the memory's)", not any(re.search(r"\bvisited\b|\bseen\b|\bhistory\b", l) for l in dl), "none found")
+check("the walk only asks the drop (plantree has no drop search)", not any("drop_search" in l or "Graph" in l for n, l in code_lines(TAC / "plantree.rs")), "plantree calls analyse_with only")
+check("the makers return numbers and plan nothing in the drop's sense", not any(re.search(r"drop_search|Probe|solve\(", l) for f in ("drive.rs", "endpicture.rs", "roots.rs") for n, l in code_lines(TAC / f)), "no call")
+print("INFO the drop's own memo of its nodes (Graph::memo, by_key: one drop search long, keyed by position and own moves; a node of the strategy is also a node of the memory's tree of changes through step and back):", [(n, l.strip()[:70]) for n, l in code_lines(drop) if re.search(r"memo:|by_key:", l)][:2])
 print("RESULT:", "ALL CHECKS PASS" if not failed else f"FAILED: {failed}")
 sys.exit(1 if failed else 0)

@@ -13,7 +13,7 @@ use cs_game::kernel::KernelGame;
 use cs_game::placed::Placed;
 use cs_game::rules::{Ruled, StateText};
 use cs_game::Game;
-use cs_tactics::drive::{drop_reader, goal_at};
+use cs_tactics::drive::{drop_reader, goal_at_set};
 use cs_tactics::plantree::{plan_tree_drops, render as render_plan, OurNode, Params};
 use cs_tactics::subgoal::{DropWith, Technique};
 use cs_rep::working::WorkingMemory;
@@ -60,29 +60,33 @@ fn start(rng: &mut Rng, unit: char) -> Option<String> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Stop { Ended, OtherEnd(String), NoPlan(String), Dead, Budget, Limit, NoReply, NotBuilt(String), Spiral }
 
-struct Played { stop: Stop, moves: usize, log: Vec<String>, drives: usize, ends: usize }
+struct Played { stop: Stop, moves: usize, log: Vec<String>, drives: usize, ends: usize, drops: usize, silent: usize, reads: Vec<(Vec<String>, bool)> }
 
 /// One start played down: the asker's step is the first step of the joint plan of the goal of the root of the plan tree; the other side answers by the plain search.
 fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, leader: u8, j: &cs_tactics::ledger::Worth, max_moves: usize, seconds: f64, verbose: bool, depth: u32, tech: &Option<Technique>) -> Played {
     let mut s = KernelGame::from_fen(GAME, text_).unwrap().initial();
     let mut log: Vec<String> = vec![];
     let (mut drives, mut ends) = (0usize, 0usize);
+    let (mut drops, mut silent) = (0usize, 0usize);
+    let mut reads: Vec<(Vec<String>, bool)> = vec![];
     let mut mem = WorkingMemory::new();
     let say = |log: &mut Vec<String>, line: String| { if verbose { println!("{line}"); } log.push(line); };
     for i in 0..max_moves {
         if let Some(o) = g.outcome(&s) {
             let won = o[0] > o[1];
             say(&mut log, format!("END: the rules declare the end at {}: goal values {:?}", g.state_text(&s), o));
-            return Played { stop: if won { Stop::Ended } else { Stop::OtherEnd(format!("{o:?}")) }, moves: i, log, drives, ends };
+            return Played { stop: if won { Stop::Ended } else { Stop::OtherEnd(format!("{o:?}")) }, moves: i, log, drives, ends, drops, silent, reads };
         }
         let show = |x: &<R as Game>::State| g.state_text(x);
         // the plan tree is asked for the root only (nodes 1): the goal, its plan and the other side's replies read as the mirror; the line is played here
-        let make = |x: &<R as Game>::State, left: u32| goal_at(g, st, j, 0, leader, x, left, 400_000);
-        let reader = |root: &<R as Game>::State| drop_reader(g, st, j, 0, leader, root, k, 400_000);
+        let known: std::cell::RefCell<Vec<u16>> = std::cell::RefCell::new(vec![]);
+        let make = |x: &<R as Game>::State, left: u32| goal_at_set(g, st, j, 0, leader, x, left, 400_000).map(|(goal, note, set)| { *known.borrow_mut() = set; (goal, note) });
+        let reader = |root: &<R as Game>::State| drop_reader(g, st, j, 0, leader, root, k, 400_000, Some(known.borrow().clone()));
         let setup = DropWith { depth, technique: tech.clone(), key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), nodes: 6000, reader: Some(&reader), show: Some(&show) };
         let t = plan_tree_drops(g, st, &s, 0, Some(leader), Params { k, read_nodes: 4000, nodes: 1 }, j, &show, &mut mem, &make, if depth > 0 { Some(&setup) } else { None });
         say(&mut log, format!("\n=== OWN MOVE {} (position {}; the game's count: {:?} moves left before it draws)", i + 1, g.state_text(&s), g.moves_before_draw(&s)));
         if let Some(l) = t.root.drop_text.lines().next() { say(&mut log, format!("OBS 79.76 own move {}: {l}", i + 1)); }
+        if let Some((r, last)) = &t.root.drop_read { drops += 1; reads.push((r.clone(), last.as_ref().is_some_and(|l| l == r))); } else if t.root.drop_text.starts_with("DROP SILENT") { silent += 1; }
         if verbose { print!("{}", render_plan(&t)); }
         let n: &OurNode = &t.root;
         if n.end_note.starts_with("DRIVING") { drives += 1; } else if !n.end_note.is_empty() { ends += 1; }
@@ -90,19 +94,19 @@ fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, 
             let why = l.clone();
             say(&mut log, format!("STOP at own move {}: {why}", i + 1));
             let stop = if why.starts_with("NO PLAN") { Stop::NoPlan(why) } else if why.starts_with("DEAD") { Stop::Dead } else if why.starts_with("BUDGET") { Stop::Budget } else if why.starts_with("SPIRAL") { Stop::Spiral } else { Stop::NotBuilt(why) };
-            return Played { stop, moves: i, log, drives, ends };
+            return Played { stop, moves: i, log, drives, ends, drops, silent, reads };
         }
-        let Some(name) = n.step_name.clone() else { say(&mut log, "STOP: no step".into()); return Played { stop: Stop::NotBuilt("no step".into()), moves: i, log, drives, ends } };
+        let Some(name) = n.step_name.clone() else { say(&mut log, "STOP: no step".into()); return Played { stop: Stop::NotBuilt("no step".into()), moves: i, log, drives, ends, drops, silent, reads } };
         let sm = if g.mover(&s) == Some(0) { s.clone() } else { g.pass(&s).unwrap() };
-        let Some(m) = g.find_move(&sm, &name) else { say(&mut log, format!("STOP: the step {name} is not a legal move")); return Played { stop: Stop::NotBuilt("illegal step".into()), moves: i, log, drives, ends } };
+        let Some(m) = g.find_move(&sm, &name) else { say(&mut log, format!("STOP: the step {name} is not a legal move")); return Played { stop: Stop::NotBuilt("illegal step".into()), moves: i, log, drives, ends, drops, silent, reads } };
         let s1 = g.apply(&sm, &m);
         say(&mut log, format!("PLAYED {name}; position {}", g.state_text(&s1)));
         if let Some(o) = g.outcome(&s1) {
             let won = o[0] > o[1];
             say(&mut log, format!("END: the rules declare the end: goal values {:?}", o));
-            return Played { stop: if won { Stop::Ended } else { Stop::OtherEnd(format!("{o:?}")) }, moves: i + 1, log, drives, ends };
+            return Played { stop: if won { Stop::Ended } else { Stop::OtherEnd(format!("{o:?}")) }, moves: i + 1, log, drives, ends, drops, silent, reads };
         }
-        let Some(c) = decide(g, &s1, seconds, j, false) else { return Played { stop: Stop::NoReply, moves: i + 1, log, drives, ends } };
+        let Some(c) = decide(g, &s1, seconds, j, false) else { return Played { stop: Stop::NoReply, moves: i + 1, log, drives, ends, drops, silent, reads } };
         let rname = g.move_name(&s1, &c.mv);
         let desc = n.replies.iter().find(|r| r.rep.name == rname).map(|r| { let lab: Vec<String> = r.rep.labels.iter().map(|(l, w)| format!("kind {}: {} [{}]", l.kind(), l.word(), w)).collect(); format!("{}{}", r.rep.class.word(), if lab.is_empty() { String::new() } else { format!("; {}", lab.join("; ")) }) }).unwrap_or_else(|| "not among the replies classified".into());
         say(&mut log, format!("THE OTHER SIDE PLAYED {rname} (the wake's plain search): {desc}"));
@@ -112,7 +116,7 @@ fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, 
         mem.step(change_of(g, st, &s1, &s2));
         s = s2;
     }
-    Played { stop: Stop::Limit, moves: max_moves, log, drives, ends }
+    Played { stop: Stop::Limit, moves: max_moves, log, drives, ends, drops, silent, reads }
 }
 
 /// `--drop D` (the depth of a drop, 0 none) and `--technique <file>` (a mined technique, a file under artifacts).
@@ -169,8 +173,10 @@ fn main() {
                 let mut noplan: BTreeMap<String, usize> = BTreeMap::new();
                 let mut lengths: Vec<usize> = vec![];
                 let (mut drives, mut ends) = (0usize, 0usize);
+                let (mut drops_n, mut silent_n) = (0usize, 0usize);
+                let mut all_reads: Vec<(Vec<String>, bool)> = vec![];
                 for (t, p) in &res {
-                    drives += p.drives; ends += p.ends;
+                    drives += p.drives; ends += p.ends; drops_n += p.drops; silent_n += p.silent; all_reads.extend(p.reads.iter().cloned());
                     match &p.stop {
                         Stop::Ended => { ended += 1; lengths.push(p.moves); println!("OBS 79.76 {unit}: start {t} reached the end in {} own moves", p.moves); }
                         Stop::OtherEnd(o) => { other += 1; println!("OBS 79.76 {unit}: start {t} ended without a win after {} own moves ({o})", p.moves); }
@@ -188,6 +194,15 @@ fn main() {
                 println!("OBS 79.76 {unit}: starts {} (seed {seed}, k {k}); the rules declare the end {ended}; over without a win {other}; NO PLAN {np}; DEAD {dead}; budget {budget}; spiral {spiral}; not built {nobuilt}; move limit {limit} ({moves} own moves); no reply {noreply}; goals made: driving {drives}, end {ends}; {:.1} s (parallel over the starts)", res.len(), t0.elapsed().as_secs_f64());
                 if !lengths.is_empty() { println!("OBS 79.76 {unit}: own moves to the end: min {}, median {}, max {}", lengths[0], lengths[lengths.len() / 2], lengths[lengths.len() - 1]); }
                 for (w, c) in &noplan { println!("OBS 79.76 {unit}: NO PLAN stop: {c} x {w}"); }
+                if depth > 0 {
+                    println!("OBS 79.76 {unit}: drops found {drops_n}, drops silent {silent_n} (own moves asked of the drop over all the lines)");
+                    let mut sets: BTreeMap<String, (usize, usize, usize)> = BTreeMap::new();
+                    for (r, same) in &all_reads { let e = sets.entry(r.join(" ; ")).or_insert((0, 0, r.len())); e.0 += 1; if *same { e.1 += 1; } }
+                    let mut v: Vec<(&String, &(usize, usize, usize))> = sets.iter().collect();
+                    v.sort_by(|a, b| b.1 .0.cmp(&a.1 .0).then(a.0.cmp(b.0)));
+                    println!("OBS 79.76 {unit}: READ SETS (free of place): {} drops, {} distinct read sets, {} drops whose last position gives the same read set (it can be made again)", all_reads.len(), sets.len(), all_reads.iter().filter(|x| x.1).count());
+                    for (k, (c, same, rows)) in v.iter().take(5).map(|(k, v)| (k, v)) { println!("OBS 79.76 {unit}: read set x{c} ({same} of them marked: same set at the last position; {rows} rows): {}", k.chars().take(700).collect::<String>()); }
+                }
             }
         }
         _ => eprintln!("usage: subgoal_drive_print drive \"<position>\" <k> [--moves N] [--seconds S] | run <starts> <seed> <k> [unit...] | region \"<position>\" <place> <steps>"),
