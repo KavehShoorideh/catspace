@@ -41,7 +41,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// What is asked of a target's surroundings. Built: the end by the target (every place around it closed, its own place borne on).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Ask { Ended }
+pub enum Ask { Ended, /** PLAN 79.70 G: a unit of the target side is to be borne on by the asker with the exchange at its place won; read by `roots`, not by `imagine_end` */ Won }
 
 /// A unit and what is asked of its surroundings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
