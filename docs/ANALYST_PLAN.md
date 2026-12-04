@@ -18302,3 +18302,16 @@ OBS (printed by the tests): T1 put twice: 4 held, meetings 1. T2 chain of three 
 CHOICES (plan left open or silent): the equality for "put twice" includes the supposed mark; `remove` is refused while another entry depends on it; `replace` marks the dependents and refuses a cycle; `step` itself calls `touch`; nodes are the path only (a popped node is gone) and the node number is the depth; `close_gap` takes the depth of the node and leaves the entries' marks to their owner; work at the root is not journaled.
 DEBT (untested): a path of thousands of nodes; remove under a node with marked dependents; reading back an older format; the two-memories pairing with `LiveGraph` is the caller's (written in the head, not run).
 Layer 4 uses none of this yet (plan 79.74).
+
+## 79.73 READ (2026-12-04, main agent; merged 66b841fe; every number is an OBS line of the BUILT note above, printed by cs_rep's tests/working.rs)
+
+WHAT STANDS ON MAIN. Layer 1: `cs_rep::working`: an entry (a statement with its owner, its kind, the entries it depends on, and whether it stands beyond a gap), the working memory (starts empty; an equal entry is not put twice and the meeting is counted; the index from a row to its readers and from an entry to its dependents), `touch` (a change marks the readers and then their dependents to the end of the chain; nothing is read again), `step` and `back` with exact undo, and gaps with supposed nodes. Nothing calls it yet. Gates at the merge: cs_rep working 6 passed, the workspace without the binding crate builds, tests/test_plan78.py 19 passed. Only files of cs_rep were added to.
+
+READING. (1) A touch is not a pass over the store: in a store of 5010 entries one change looked at 12 things and marked 11. On two generated games with a store of 60 entries a change looked at about 20, because the test's readers are wide; that says the saving depends on entries reading narrowly, which is the lesson of 79.69 again and the rule given to plan 79.74. (2) Step then back restores the written form at every depth, six steps deep with puts, a meeting, a clear, a replace and a removal under each. (3) A chain of three entries falls from one fact.
+
+DEPARTURES AND CHOICES, kept and said: a NEW store beside `GameMemory`, not `GameMemory` extended (the main agent's proposal in row 78 said the other; the builder's reason stands: `GameMemory` is a type every layer above holds); the statement form is the one form. Only the path from the root is kept: a node stepped back from is gone, so what was read on a line is not kept when the analysis leaves it. Kaveh's words were a tree of changes stepped through and back; whether the visited lines are to be kept is plan 79.74's to answer with a count. The pairing with the graph's make and undo is the caller's and nothing enforces it. Work at the root before any step cannot be undone.
+
+NOT RIGHT YET: the journal copies a whole entry on every change; no test at depth or size beyond the above; no Lean.
+
+LEDGER: rows 78, 79, 80 to PART (the container; no caller).
+
