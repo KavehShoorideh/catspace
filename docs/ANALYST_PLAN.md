@@ -18247,3 +18247,49 @@ NOT ASKED: the learned priority; the wake's door; Lean proofs; anything else in 
 
 RULES OF THE BUILD: as plan 79.71, all of them, with this change: `rust/engine/base` and `rust/engine/game` may be changed for parts A and B only.
 
+
+## PLAN 79.73 (2026-12-04): the container of the working memory in layer 1: an entry that depends on entries, the index from a row to its readers, marks and undo with the graph (SYSTEM_SPEC 11, blocks "Layer 1 holds the observables and the one container", "The working memory is kept true by events", "One tree and not a second planner; a working memory"; ledger rows 80, 78; piece: the memory, layer 1; built beside plan 79.72, which does not touch this crate)
+
+WHY. Kaveh 2026-12-04: "go ahead and build all the things that we've discussed so far"; his yes to the split: observables and the one container in layer 1, derived entries owned by the layer that derives them, entries that depend on entries. Layer 1 is opened for this addition by that word; nothing that exists in it changes its behaviour.
+
+READ FIRST: `rust/engine/rep/src/{lib.rs, statement.rs, store.rs, live.rs, history.rs, fact.rs}` and their tests; `rust/engine/base/src/logic/`; `rust/engine/decision/src/memory.rs` (how a crate above keeps its things); the 79.19 and 79.21 notes in this file.
+
+WHAT IS ASKED, in cs_rep only, by adding; the interface in the file's head before the body; game-free, no thing of a game named.
+
+(A) THE ENTRY. A working entry is a `Statement` (its pattern with places bound, what it says, its standing) with: an OWNER (the name of the layer that derived it, text), a KIND (text given by the owner: the container does not read it), and DEPENDS ON: the ids of other entries beside the facts and keys it reads. Written to JSON and read back identical.
+
+(B) THE WORKING MEMORY. A new store beside `GameMemory`, or `GameMemory` extended, whichever keeps one container (say which and why): starts empty; `put(entry) -> id` (an entry equal in pattern, kind and owner to one held is not put twice: the id of the one held comes back and the meeting is counted); `get`, `by_kind`, `by_owner`; THE INDEX from a row (relation and bound arguments) to the entries that read it and from an entry to the entries that depend on it, kept with every put and removal.
+
+(C) EVENTS. `touch(&Change) -> the ids marked`: the entries whose read facts the change touches are MARKED and not removed or recomputed, then every entry that depends on a marked one, to the end of the chain; found through the index without a pass over the store. `marked(id)`, `clear(id)` (the owner read it again and it stands), `replace(id, entry)` (it read it again and it changed). The count of entries looked at by a touch is returned so that a test can show it is the readers only.
+
+(D) THE TREE OF CHANGES. `step(Change) -> node` and `back()`: a step records the change, the ids it marked and every put, clear and replace made until the next step or back; `back` undoes them exactly (the store after step then back equals the store before, tested by equality of the written form). It is to be driven beside `LiveGraph::make` and `undo`; do not tie the two types together, say in the head how a caller keeps them in step.
+
+(E) A GAP. Two kinds of edge in the tree of changes: a step by a known `Change`, and a GAP: a step whose change is not known, carrying a formula of layer 0 (the rows that must come to hold), a number of own moves it is thought to need, and the count of the other side's replies it takes for granted; the node beyond it is SUPPOSED and says so, and every entry put under a supposed node carries that mark. Closing a gap replaces it by known steps and the supposed mark of what stands beyond is taken off only by the owner reading again.
+
+TESTS (loose, in cs_rep's tests, on facts that name no game and on one of the generated games the crate's tests already use): put twice gives one entry; a change touches exactly the readers and their dependents and the count looked at is not the size of the store; step then back restores the store; a chain of three entries falls from one fact; a gap and what stands beyond it are written and read back. Print the counts as OBS lines.
+
+NOT ASKED: anything in layer 4 (plan 79.74 uses this); the long-term memory; Lean; the crates base, game, value, tactics, decision.
+
+RULES OF THE BUILD: as plan 79.72, with this change: only `rust/engine/rep` is changed, by adding.
+
+
+## PLAN 79.74 (2026-12-04; to be started when plans 79.72 and 79.73 are merged): one tree with the working memory under it: the joint planner folded into the tree, every goal, means, defect and verdict an entry, the plan tree as the tree of changes with gaps (SYSTEM_SPEC 11, the same blocks and "A defect is an edge with a gap"; ledger rows 77, 78, 79, 80, 70, 71; piece: tactical reasoner, layer 4)
+
+WHY. Kaveh 2026-12-04: "I think it should be a single thing"; "the core object of analysis is then a memory store plus a method that is analyzing the position and putting facts into the memory store and building a tree from that root"; "go ahead and build all the things that we've discussed so far".
+
+WHAT IS ASKED, in this order, each with its test before the next.
+
+(A) ONE TREE, ONE HEAP. The work of `joint.rs` becomes the meaning of an 'and' goal in `subgoal`: the parts of an 'and' are had together, a unit to one stop, a unit that serves several parts from one stop counted once, all rows read on the board after the steps; its assignments wait in the tree's one heap with the tree's key; every defect of a step is handed to the tree's removal. `joint.rs` is removed or left as a thin name for the tree's function; nothing has a second heap. TEST: the 79.71 fixtures give the same lines; the fixture of 79.72 part C still passes.
+
+(B) THE METHOD WRITES INTO THE STORE. The analysis of a position takes the working memory of plan 79.73 and writes every goal, means, defect and verdict as an entry owned by layer 4, each reading as little as it can: a goal that is no for one defect reads the rows of that defect only and depends on the defect's entry. A goal met again (under another means, another root, another end) is read once: the count of meetings is printed. The records for the learned priority are these entries said free of place; the separate record writer goes.
+
+(C) THE PLAN TREE IS THE TREE OF CHANGES. Going down a line: the step's `Change` from the game, `step` on the memory beside the graph's make, the marked entries read again ONLY when the heap reaches them; going back: `back`. Print at each ply the entries marked, read again, and left marked. THE TEST OF THE DAY'S EXAMPLE: a fixture where a goal is no because a unit of the other side stands on a place, and the other side then moves that unit: the goal comes back by the one entry that fell, and the count of entries read again is printed beside the count a fresh analysis makes.
+
+(D) GAPS. A means whose stop is more than one move away, and a goal about a place the leader must first be driven to, are written as a gap with the supposed position beyond it (the counterfactual board the tree already reads), its key, the replies it takes for granted, and the facts that follow; closing the gap is the subgoal's analysis. The count of replies taken for granted enters the key through the priority interface (said how in the head; a stand-in until the chance is learned).
+
+(E) THE MEASURE, short: on the 79.71 short set and the fixtures: analysis with the memory against without it: the same first moves and verdicts (differences counted, there should be none), goals read, wall a position at the root and per ply down a line.
+
+NOT ASKED: the learned priority; the wake's door; Lean.
+
+RULES OF THE BUILD: as plan 79.72.
+
