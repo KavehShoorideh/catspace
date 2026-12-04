@@ -12,7 +12,7 @@ use cs_rep::fact::Fact;
 use cs_rep::lemma::Lit;
 use cs_tactics::joint::joint_plans;
 use cs_tactics::plantree::{plan_tree, Class, OurNode, Params};
-use cs_tactics::progress::{end_formula, falsifiers, formula_true, index_of, mirror, progress, Line};
+use cs_tactics::progress::{end_formula, falsifiers, formula_true, index_of, mirror, progress};
 use cs_tactics::subgoal::{play_plan, Goal};
 use driver::{judge, leader_kind, world};
 
@@ -85,15 +85,19 @@ fn d_progress_is_read_from_the_form_and_the_mirror_is_one_minus() {
 }
 
 #[test]
-fn d_a_projection_met_again_on_a_line_is_a_spiral_and_leaving_forgets_it() {
-    let mut line = Line::new();
-    assert!(!line.enter(7));
-    assert!(!line.enter(8));
-    assert!(line.enter(7));
-    line.leave(7);
-    line.leave(7);
-    assert!(!line.met(7));
-    assert!(line.met(8));
+fn d_a_projection_met_again_on_a_line_is_a_spiral_asked_of_the_memory_and_leaving_forgets_it() {
+    use cs_rep::statement::Change;
+    use cs_rep::working::{Visit, WorkingMemory};
+    let v = |facts: u64, proj: u64, count: u32, own: u32| Visit { goal: "g".into(), facts, proj, mover: 0, count: Some(count), own_moves: own };
+    let mut m = WorkingMemory::new();
+    assert!(m.visit(v(1, 7, 10, 0)).spiral.is_none());
+    m.step(Change::default());
+    assert!(m.visit(v(2, 8, 9, 1)).spiral.is_none());
+    m.step(Change::default());
+    assert!(m.visit(v(3, 7, 8, 2)).spiral.is_some());
+    m.back();
+    m.back();
+    assert!(m.visit(v(4, 8, 7, 1)).spiral.is_none());
 }
 
 fn walk(n: &OurNode, f: &mut dyn FnMut(&OurNode)) { f(n); for r in &n.replies { if let Some(x) = &r.next { walk(x, f); } } }

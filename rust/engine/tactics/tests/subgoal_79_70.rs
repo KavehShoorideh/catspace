@@ -232,7 +232,7 @@ fn best_first_reaches_the_same_verdicts_as_depth_first_where_the_budget_does_not
         let s = KernelGame::from_fen("chess", pos).unwrap().initial();
         let goal = Goal::new(0, row(text));
         let df = expand(&w.g, &s, &goal, &FewestOwnMoves, &w.j, Limits { k: 2, nodes: 100_000 });
-        let bf = expand_best(&w.g, &s, &goal, &FewestOwnMoves, &w.j, Limits { k: 2, nodes: 100_000 });
+        let bf = expand_best(&w.g, &w.st, &s, &goal, &FewestOwnMoves, &w.j, Limits { k: 2, nodes: 100_000 }, &mut cs_rep::working::WorkingMemory::new());
         println!("OBS 79.70 B best first {text}: depth first {} {:?} in {} goals (first plan at {:?}); best first {} {:?} in {} goals, read {}, pruned {}, left in the heap {}, first plan at {:?}", df.verdict.word(), df.verdict.cost(), df.stats.goals, df.stats.first_plan, bf.verdict.word(), bf.verdict.cost(), bf.stats.goals, bf.stats.read, bf.stats.pruned, bf.stats.heap_left, bf.stats.first_plan);
         assert_eq!(df.verdict.cost(), bf.verdict.cost(), "{text}");
     }
@@ -246,7 +246,7 @@ fn two_roots_of_different_stake_wait_in_one_heap_and_the_greater_stake_is_read_f
     let a = Goal::new(0, row("bear white ?k ?p a7")).staking(Stake::Worth(rook));
     let b = Goal::new(0, row("bear white ?k ?p e7")).staking(Stake::Worth(w.j.worth("pawn")));
     let r = Goal::new(0, row("bear white ?k ?p a6")).staking(Stake::Royal);
-    let f = expand_ends(&w.g, &s, &[vec![b.clone()], vec![a.clone()], vec![r.clone()]], Mode::BestFirst, &FewestOwnMoves, &w.j, Limits { k: 2, nodes: 100_000 });
+    let f = expand_ends(&w.g, &w.st, &s, &[vec![b.clone()], vec![a.clone()], vec![r.clone()]], Mode::BestFirst, &FewestOwnMoves, &w.j, Limits { k: 2, nodes: 100_000 }, &mut cs_rep::working::WorkingMemory::new());
     println!("OBS 79.70 B the order of reading of three roots (end 0: stake pawn; end 1: stake rook; end 2: royal):");
     for l in f.log.iter().take(12) { println!("OBS 79.70 B   read {} root {} {} {} stake {} own moves {}", l.order, l.end, l.goal, l.defect.word(), l.stake.words(), l.moves); }
     // by key the royal root comes first, then the rook's, then the pawn's, as far as their own moves allow: the first reading belongs to the royal root

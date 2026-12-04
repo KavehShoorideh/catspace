@@ -8,7 +8,7 @@
 //! a named reply that falsifies no row is the same. A reply of the leader out of the end's picture is a defect of the end: the end is imagined again where the leader then stands. On each reply the analysis goes on at the position after it, with the end kept where the leader still stands there. The line ends when the rules
 //! declare the end, when no joint plan is found within the own moves left (with the cause), at the limit of own moves, or at the budget.
 //!
-//! PROGRESS, SLACK, SPIRAL (part D). At every node: the progress of the end (progress.rs, from the form), the own moves still needed (the joint plan's), the slack (PLAN 79.72 B: `Game::moves_before_draw`, the moves left before the game's count draws, over two, less the own moves needed; negative: the goal is DEAD and the line says so) and, where no end of their leader is within reach, the DRIVING GOAL of drive.rs as the goal of the node. Along each line the end's projection (progress.rs) is kept in `cs_rep::history::Seen`: a joint plan whose first step leads to a projection met before on the line is a SPIRAL: that plan is dropped, the next of the heap is taken, and it is counted.
+//! PROGRESS, SLACK, SPIRAL (part D). At every node: the progress of the end (progress.rs, from the form), the own moves still needed (the joint plan's), the slack (PLAN 79.72 B: `Game::moves_before_draw`, the moves left before the game's count draws, over two, less the own moves needed; negative: the goal is DEAD and the line says so) and, where no end of their leader is within reach, the DRIVING GOAL of drive.rs as the goal of the node. Along each line the walk is a path of the working memory (a `step` for each of our steps and each reply): a joint plan whose first step comes round on that path (the memory's `round_of`: a loop, a spiral) has that means dropped, the next of the heap is taken, and it is counted.
 //!
 //! INTERFACE (written before the body).
 //!   `Params { k, end_nodes, joint_nodes, want, nodes }`   own moves along a line; arrival's budget for an imagined end; the heap's pops for a joint plan; how many joint plans to hold; the nodes of the tree.
@@ -21,7 +21,9 @@ use crate::endpicture::{imagine_end, Ask, EndAsk, Limits as EndLimits, Target};
 use crate::joint::{joint_plans, Joint};
 use crate::ledger::Judge;
 use crate::need::row_words;
-use crate::progress::{made_false_by, mirror, formula_true, end_formula, index_of, lits_of, progress, project, row_true, Line};
+use crate::analysis::{change_of, goal_entry};
+use crate::progress::{made_false_by, mirror, formula_true, end_formula, index_of, lits_of, progress, project, row_true};
+use cs_rep::working::{HowFar, Visit, WorkingMemory};
 use crate::roots::end_goals;
 use crate::subgoal::{defects, means_lazy, DefectKind, Goal, How, Means};
 use cs_base::logic::Formula;
@@ -88,7 +90,7 @@ pub struct Reply {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct Totals { pub nodes: u64, pub joint_calls: u64, pub assignments: u64, pub spirals: u64, pub not_read: u64, pub does_not_touch: u64, pub named: u64, pub legal: u64, pub ended: u64, pub no_plan: u64, pub limit: u64, pub budget: u64, pub imagined_again: u64, pub not_built: u64, /** the driving goal was made */ pub drives: u64, /** a plan had negative slack */ pub dead: u64 }
+pub struct Totals { pub nodes: u64, pub joint_calls: u64, pub assignments: u64, pub spirals: u64, pub not_read: u64, pub does_not_touch: u64, pub named: u64, pub legal: u64, pub ended: u64, pub no_plan: u64, pub limit: u64, pub budget: u64, pub imagined_again: u64, /** means dropped for a loop (the same facts met on the path) */ pub loops: u64, pub not_built: u64, /** the driving goal was made */ pub drives: u64, /** a plan had negative slack */ pub dead: u64 }
 
 #[derive(Debug, Clone, Default)]
 pub struct OurNode {
@@ -100,6 +102,8 @@ pub struct OurNode {
     pub end_note: String,
     pub end_rows: Vec<String>,
     pub progress: Option<f64>,
+    /** how far (the memory's `how_far` of the goal's entry: progress, start, best and where, since) */
+    pub far: Option<HowFar>,
     pub own_needed: Option<u32>,
     pub slack: String,
     pub leaf: Option<String>,
@@ -116,9 +120,6 @@ pub struct OurNode {
     pub replies: Vec<Reply>,
     pub lacks: Vec<String>,
     pub jlines: Vec<String>,
-    /// the projection keys of this node and of the position after its step (what a driver playing the line down keeps in its history, so that a projection met again on the line played is a spiral)
-    pub key: u64,
-    pub k1: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -131,7 +132,7 @@ const SLACK_NOTE: &str = "slack = the moves the game allows before it calls a dr
 
 struct Walker<'a, G: Game + Placed, J: Judge> {
     g: &'a G, board: &'a Static, judge: &'a J, side: Role, leader: Kind, p: Params,
-    show: &'a dyn Fn(&G::State) -> String, totals: Totals, line: Line,
+    show: &'a dyn Fn(&G::State) -> String, totals: Totals, mem: &'a mut WorkingMemory,
 }
 
 fn outcome_words<G: Game>(g: &G, s: &G::State) -> Option<String> {
@@ -213,12 +214,19 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
         n.lacks = es.lacks.iter().map(|l| row_words(&l.row)).collect();
         n.end_rows = match &es.drive { None => lits_of(&es.formula).iter().map(row_words).collect(), Some(d) => { let pl = self.g.place_names(); vec![format!("every q in [{}]: (some k, p: bear(us, k, p, q)) or (some k: unit(them, k, q))", d.places.iter().map(|p| pl[*p as usize].as_str()).collect::<Vec<_>>().join(" "))] } };
         let idx = index_of(self.g, self.board, s, &es.formula);
-        n.progress = Some(progress(&es.formula, &idx));
+        // the goal as an entry of the memory; how far it is asked of the memory (layer 0's progress of the formula, its start, its best on the line)
+        let gid = goal_entry(self.mem, &es.formula, if es.drive.is_some() { "goal_drive" } else { "goal_end" }, &[]).ok();
+        let own_here = (self.mem.depth() / 2) as u32;
+        if let Some(id) = gid {
+            let slack = self.g.moves_before_draw(s).map(|l| (l as i64 + 1) / 2);
+            if let Ok(h) = self.mem.how_far(id, &es.formula, &idx, None, slack, own_here) { n.progress = Some(h.progress); n.far = Some(h); }
+        }
+        let gname = lits_of(&es.flat).iter().map(row_words).collect::<Vec<_>>().join("&");
         if left == 0 { n.leaf = Some("LIMIT: the own moves allowed are spent".into()); self.totals.limit += 1; return n; }
         if formula_true(&es.formula, &idx) && !es.drive.as_ref().is_some_and(|d| d.ahead.is_some()) { n.leaf = Some("NOT BUILT: the end's rows all hold at our move and the rules do not declare the end; no means names a waiting step".into()); self.totals.not_built += 1; return n; }
         // the joint plans, best first
         self.totals.joint_calls += 1;
-        let pk = project(self.g, self.board, s, &es.flat).key;
+        let pr = project(self.g, self.board, s, &es.flat);
         let mut lack_names = n.lacks.clone();
         let jo = match &es.drive {
             None => joint_plans(self.g, self.board, s, self.side, &es.lacks, &es.kept, &es.extra, self.judge, left, self.p.want, self.p.joint_nodes),
@@ -233,21 +241,23 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
         self.totals.assignments += jo.assignments as u64;
         n.plans_read = jo.plans.len();
         n.rejected = jo.rejected.iter().take(4).map(|r| r.why.clone()).collect();
-        let mut chosen: Option<(Joint, G::State, u64)> = None;
+        let mut chosen: Option<(Joint, G::State)> = None;
         for j in jo.plans.iter() {
             // the first step on the board
             let Some(first) = j.steps.first() else { continue };
             let sm = if self.g.mover(s) == Some(self.side) { s.clone() } else { match self.g.pass(s) { Some(x) => x, None => continue } };
             let Some(m) = self.g.find_step(&sm, first.from, first.to) else { continue };
             let s1 = self.g.apply(&sm, &m);
-            // the projection with the own moves the plan still needs after the step: the same facts with the same needs again is a spiral; a preparing step that changes no row but brings the end nearer is not
-            let k1 = mix(project(self.g, self.board, &s1, &es.flat).key, j.cost.saturating_sub(1));
-            if self.line.met(mix(pk, j.cost)) { self.totals.spirals += 1; n.spirals.push(format!("a plan of {} own moves: the facts the goal reads and the own moves it needs are as they were earlier on this line: dropped, the next is taken", j.cost)); continue; }
-            if self.line.met(k1) { self.totals.spirals += 1; n.spirals.push(format!("a plan of {} own moves whose first step {} leads to a projection met before on the line: dropped, the next is taken", j.cost, first.name)); continue; }
-            chosen = Some((j.clone(), s1, k1));
+            // the means is dropped where the memory says the walk has come round: the same facts on the path (a loop), or the same projection on what the goal reads with the same mover while the game's count moved on (a spiral)
+            let pj = project(self.g, self.board, &s1, &es.flat);
+            let v1 = Visit { goal: gname.clone(), facts: pj.whole, proj: pj.key, mover: mover_key(self.g, &s1), count: self.g.moves_before_draw(&s1), own_moves: own_here + 1 };
+            let rd = self.mem.round_of(&v1);
+            if let Some(sp) = rd.spiral { self.totals.spirals += 1; n.spirals.push(format!("a plan of {} own moves whose first step {} leads to a projection met at node {} on the line, {} own moves before, the game's count {:?} then and {:?} now: that means is dropped, the next is taken", j.cost, first.name, sp.at, sp.own_between, sp.count_then, sp.count_now)); continue; }
+            if let Some(at) = rd.looped { self.totals.loops += 1; n.spirals.push(format!("a plan of {} own moves whose first step {} leads to the same facts as node {} on the line (a loop): that means is dropped, the next is taken", j.cost, first.name, at)); continue; }
+            chosen = Some((j.clone(), s1));
             break;
         }
-        let Some((j, s1, k1)) = chosen else {
+        let Some((j, s1)) = chosen else {
             // PLAN 79.72 E: the end that arrival prices within reach but the joint plan cannot make is not within reach: the goal is the driving goal
             if jo.plans.is_empty() && es.drive.is_none() && !no_end {
                 self.totals.nodes -= 1;
@@ -262,15 +272,13 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
             return n;
         };
         n.own_needed = Some(j.cost);
-        n.k1 = k1;
         let (sl, dead) = self.slack_of(s, Some(j.cost));
         n.slack = sl;
         if dead { n.leaf = Some("DEAD: the slack is negative: the game calls a draw by its count before the plan can be made".into()); self.totals.dead += 1; return n; }
-        // this position with what the plan still needs: met before on the line is a spiral; the means that led here is dropped by the parent's next
-        let key = mix(pk, j.cost);
-        n.key = key;
-        if self.line.met(key) { self.totals.spirals += 1; n.leaf = Some("SPIRAL: the facts the end reads and the own moves it needs are as they were earlier on this line, with less time left; the means that led here does not advance (dropped, counted)".into()); return n; }
-        self.line.enter(key);
+        // this position: the memory is told the walk is here; a spiral at the node itself ends the line
+        let v0 = Visit { goal: gname.clone(), facts: pr.whole, proj: pr.key, mover: mover_key(self.g, s), count: self.g.moves_before_draw(s), own_moves: own_here };
+        let r0 = self.mem.visit(v0);
+        if let Some(sp) = r0.spiral { self.totals.spirals += 1; n.leaf = Some(format!("SPIRAL: the projection on what the goal reads, with the same mover, was met at node {} of the line, {} own moves before, and the game's count moved on ({:?} then, {:?} now); the means that led here does not advance (dropped, counted)", sp.at, sp.own_between, sp.count_then, sp.count_now)); return n; }
         n.step_name = j.steps.first().map(|x| x.name.clone());
         n.joint_names = j.steps.iter().map(|x| x.name.clone()).collect();
         {
@@ -285,21 +293,25 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
         n.after = Some((self.show)(&s1));
         n.after_progress = Some(progress(&es.formula, &index_of(self.g, self.board, &s1, &es.formula)));
         n.joint = Some(j.clone());
-        if let Some(w) = outcome_words(self.g, &s1) { n.after_ended = Some(w); self.totals.ended += 1; self.line.leave(key); return n; }
+        if let Some(w) = outcome_words(self.g, &s1) { n.after_ended = Some(w); self.totals.ended += 1; return n; }
         // the other side's replies
         let rest: Vec<(Place, Place)> = j.steps.iter().skip(1).map(|x| (x.from, x.to)).collect();
         n.replies = self.replies(&s1, es, &rest, &mut n.legal);
-        self.line.enter(k1);
+        // our step is a step of the memory beside the graph's make; so is each reply, and back undoes it
+        let step_change = change_of(self.g, self.board, &sm_of(self.g, self.side, s), &s1);
+        self.mem.step(step_change);
         for i in 0..n.replies.len() {
             if matches!(n.replies[i].class, Class::NotRead) { continue; }
             if self.totals.nodes > self.p.nodes { n.replies[i].next = None; continue; }
             let Some(m) = self.g.find_move(&s1, &n.replies[i].name) else { continue };
             let s2 = self.g.apply(&s1, &m);
+            let reply_change = change_of(self.g, self.board, &s1, &s2);
+            self.mem.step(reply_change);
             let sub = self.our_turn(&s2, if es.drive.is_some() { None } else { Some(es) }, own_used + 1, depth + 1, false);
+            self.mem.back();
             n.replies[i].next = Some(Box::new(sub));
         }
-        self.line.leave(k1);
-        self.line.leave(key);
+        self.mem.back();
         n
     }
 
@@ -400,7 +412,10 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
     }
 }
 
-fn mix(key: u64, needed: u32) -> u64 { key ^ (needed as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15) }
+fn mover_key<G: Game>(g: &G, s: &G::State) -> u64 { g.mover(s).map_or(u64::MAX, |r| r as u64) }
+
+/// The position with our side to move (the other side's turn passed where it is not ours).
+fn sm_of<G: Game + Placed>(g: &G, side: Role, s: &G::State) -> G::State { if g.mover(s) == Some(side) { s.clone() } else { g.pass(s).unwrap_or_else(|| s.clone()) } }
 
 fn lines_between_all(board: &Static, b: Place, row: &Lit, places: &[String]) -> Vec<Place> {
     let Some(Arg::Const(t)) = row.args.last() else { return vec![] };
@@ -413,13 +428,13 @@ fn lines_between_all(board: &Static, b: Place, row: &Lit, places: &[String]) -> 
 /// THE PLAN TREE (see the header).
 #[allow(clippy::too_many_arguments)]
 pub fn plan_tree<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, leader: Kind, p: Params, judge: &J, show: &dyn Fn(&G::State) -> String) -> Tree {
-    plan_tree_with(g, board, state, side, leader, p, judge, show, Line::new())
+    plan_tree_with(g, board, state, side, leader, p, judge, show, &mut WorkingMemory::new())
 }
 
-/// PLAN 79.72 F. THE PLAN TREE WITH THE PROJECTIONS OF A LINE ALREADY PLAYED (`history`): a plan whose first step leads to a projection met before on that line is a spiral and is dropped for the next in the heap.
+/// PLAN 79.74 J. THE PLAN TREE WALKED IN A WORKING MEMORY (`mem`, the caller's: a driver playing a line keeps it across its moves and steps it by the moves it plays): a plan whose first step comes round on the memory's path (a loop, a spiral) is dropped for the next in the heap; the memory is left at the depth it had.
 #[allow(clippy::too_many_arguments)]
-pub fn plan_tree_with<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, leader: Kind, p: Params, judge: &J, show: &dyn Fn(&G::State) -> String, history: Line) -> Tree {
-    let mut w = Walker { g, board, judge, side, leader, p, show, totals: Totals::default(), line: history };
+pub fn plan_tree_with<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, leader: Kind, p: Params, judge: &J, show: &dyn Fn(&G::State) -> String, mem: &mut WorkingMemory) -> Tree {
+    let mut w = Walker { g, board, judge, side, leader, p, show, totals: Totals::default(), mem };
     let start = if g.mover(state) == Some(side) { Some(state.clone()) } else { g.pass(state) };
     let root = match start { Some(s0) => w.our_turn(&s0, None, 0, 0, false), None => OurNode { leaf: Some("NOT BUILT: the game has no pass and it is not our move".into()), ..OurNode::default() } };
     Tree { root, totals: w.totals, slack_note: SLACK_NOTE.into() }
@@ -442,6 +457,7 @@ fn render_node(n: &OurNode, ind: usize, out: &mut String) {
     if let Some(e) = &n.ended { out.push_str(&format!("{pad}  END ON THE LINE: {e}\n")); return; }
     if !n.end_note.is_empty() { out.push_str(&format!("{pad}  {}\n", n.end_note)); }
     if !n.lacks.is_empty() { out.push_str(&format!("{pad}  end formula (and of): {}\n", n.end_rows.join("; "))); }
+    if let Some(h) = &n.far { out.push_str(&format!("{pad}  HOW FAR: progress {:.2}, own moves needed {}, slack {}, at the start {:.2}, best {:.2} at node {}, since the best {} own moves\n", h.progress, n.own_needed.map(|c| c.to_string()).unwrap_or_else(|| "-".into()), h.slack.map(|x| x.to_string()).unwrap_or_else(|| "-".into()), h.at_start, h.best, h.best_at, h.since)); }
     out.push_str(&format!("{pad}  progress {} (the other side's goal, the end negated: {})  own moves needed {}  slack: {}\n", pct(n.progress), pct(n.progress.map(|p| 1.0 - p)), n.own_needed.map(|c| c.to_string()).unwrap_or_else(|| "-".into()), n.slack));
     for s in &n.spirals { out.push_str(&format!("{pad}  SPIRAL: {s}\n")); }
     if let Some(l) = &n.leaf { out.push_str(&format!("{pad}  LINE ENDS: {l}\n")); for r in &n.rejected { out.push_str(&format!("{pad}    refused: {r}\n")); } return; }

@@ -24,6 +24,7 @@
 //!   `Tree::records() -> Vec<Record>`     (part E) one record for every expanded goal: relation, kind where one is named, the kinds and counts of its defects, the depth, the own moves, the verdict, the cause. Free of place. `Record::to_json`.
 //!   `render(tree, places, kinds, roles, max) -> String`   the tree as text, for the print drivers.
 //!   Called by: tactics/examples/subgoal_print.rs, tactics/tests/subgoal_79_70.rs, tactics/tests/subgoal_harness_79_70.rs (the measure). Nothing in the wake calls it.
+use crate::analysis::{goal_id, read_goal, write_verdict, ReadStats};
 use crate::arrival::exchange;
 use crate::ledger::Judge;
 use crate::need::row_words;
@@ -33,6 +34,7 @@ use cs_game::placed::{Kind, NoStep, Place, Placed};
 use cs_game::{Game, Role};
 use cs_rep::fact::UNIT;
 use cs_rep::lemma::{Arg, Lit};
+use cs_rep::working::{EntryId, WorkingMemory};
 use cs_rep::serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 
@@ -129,6 +131,7 @@ pub struct Means { pub kind: Kind, pub from: Place, pub stop: Place, pub how: Ho
 pub enum DefectKind { LineShut, PlaceTaken, MayNotMove, UnitGone, Far, StopLost, LetsFall, ShutBy, NotMended }
 
 impl DefectKind {
+    pub fn from_word(w: &str) -> Option<DefectKind> { [DefectKind::LineShut, DefectKind::PlaceTaken, DefectKind::MayNotMove, DefectKind::UnitGone, DefectKind::Far, DefectKind::StopLost, DefectKind::LetsFall, DefectKind::ShutBy, DefectKind::NotMended].into_iter().find(|k| k.word() == w) }
     pub fn word(self) -> &'static str {
         match self { DefectKind::LineShut => "line_shut", DefectKind::PlaceTaken => "place_taken", DefectKind::MayNotMove => "may_not_move", DefectKind::UnitGone => "unit_gone", DefectKind::Far => "far", DefectKind::StopLost => "stop_lost", DefectKind::LetsFall => "lets_fall", DefectKind::ShutBy => "shut_by", DefectKind::NotMended => "not_mended" }
     }
@@ -637,16 +640,16 @@ pub struct ReadLog { pub order: usize, pub end: usize, pub goal: String, pub def
 
 /// What `expand_ends` returns: the trees (per end, per goal of the end), the log of the readings in order and the counts of the whole.
 #[derive(Debug, Clone)]
-pub struct Forest { pub ends: Vec<Vec<Tree>>, pub log: Vec<ReadLog>, pub stats: Stats }
+pub struct Forest { pub ends: Vec<Vec<Tree>>, pub log: Vec<ReadLog>, pub stats: Stats, /** what the reading asked of the memory and what it held (plan 79.74 B) */ pub read: ReadStats }
 
 const INF: u32 = 1 << 20;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Gs { Holds, Unexpanded, Expanded, CutLimit, Loop, NoMeans, Unread }
 
-struct Gn { goal: Goal, key: String, left: u32, depth: u32, parent: Option<usize>, end: usize, state: Gs, means: Vec<usize>, read_key: Option<Key>, read_order: usize }
-struct Mn { g: usize, means: Means, own: u32, defects: Vec<usize>, dead: Option<Cause>, over: bool }
-struct Dn { m: usize, defect: Defect, alts: Vec<usize>, read: bool, lb0: u32 }
+struct Gn { goal: Goal, key: String, left: u32, depth: u32, parent: Option<usize>, end: usize, state: Gs, means: Vec<usize>, read_key: Option<Key>, read_order: usize, eid: Option<EntryId>, verdict: Option<EntryId> }
+struct Mn { g: usize, means: Means, own: u32, defects: Vec<usize>, dead: Option<Cause>, over: bool, eid: Option<EntryId> }
+struct Dn { m: usize, defect: Defect, alts: Vec<usize>, read: bool, lb0: u32, eid: Option<EntryId> }
 struct Item(Key, u64, usize);
 impl PartialEq for Item { fn eq(&self, o: &Item) -> bool { self.cmp(o) == std::cmp::Ordering::Equal } }
 impl Eq for Item {}
@@ -654,7 +657,7 @@ impl PartialOrd for Item { fn partial_cmp(&self, o: &Item) -> Option<std::cmp::O
 impl Ord for Item { fn cmp(&self, o: &Item) -> std::cmp::Ordering { self.0.cmp(&o.0).then(o.1.cmp(&self.1)) } }
 
 struct Arena<'a, G: Game + Placed, J: Judge> {
-    g: &'a G, judge: &'a J, prio: &'a dyn Priority, s: G::State, gn: Vec<Gn>, mn: Vec<Mn>, dn: Vec<Dn>, ends: Vec<Vec<usize>>,
+    g: &'a G, judge: &'a J, prio: &'a dyn Priority, board: &'a Static, mem: &'a mut WorkingMemory, rd: ReadStats, s: G::State, gn: Vec<Gn>, mn: Vec<Mn>, dn: Vec<Dn>, ends: Vec<Vec<usize>>,
     used: u64, budget: u64, stats: Stats, seq: u64, reads: usize, heap: BinaryHeap<Item>, first: Vec<Option<u64>>, log: Vec<ReadLog>,
 }
 
@@ -760,25 +763,28 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         self.seq += 1;
         self.heap.push(Item(k, self.seq, d));
     }
-    fn loops(&self, mut parent: Option<usize>, key: &str) -> bool {
-        while let Some(d) = parent { let g = self.mn[self.dn[d].m].g; if self.gn[g].key == key { return true; } parent = self.gn[g].parent; }
-        false
-    }
-
+    
     /// Make a goal node; a goal that holds, is over the limit or is a loop is settled at once, any other is expanded (its means listed, their defects read from the game and put in the heap) while the budget lasts.
     fn make_goal(&mut self, goal: Goal, left: u32, parent: Option<usize>, end: usize, read_key: Option<Key>, read_order: usize) -> usize {
         let depth = parent.map(|d| self.gn[self.mn[self.dn[d].m].g].depth + 1).unwrap_or(0);
         let key = format!("{}~{:?}", row_words(&goal.row), goal.except);
         let sh = shape(self.g, &goal.row);
         self.stats.goals += 1;
+        // the goal as an entry of the memory; a goal that needs itself is a cycle among the entries, asked of the memory
+        let eid = goal_id(self.mem, self.g, self.board, &goal).ok().map(|x| x.0);
+        let mut chain: Vec<EntryId> = vec![];
+        let mut up = parent;
+        while let Some(d) = up { let pg = self.mn[self.dn[d].m].g; if let Some(pe) = self.gn[pg].eid { chain.push(pe); } up = self.gn[pg].parent; }
+        let circular = match eid { Some(e) => self.mem.ask(e, &chain), None => false };
+        if circular { if let Some(e) = eid { self.mem.mark_circular(e); } self.rd.circular += 1; }
         let state = if sh.is_none() { Gs::Unread } else if holds(self.g, &self.s, sh.as_ref().expect("a shape"), goal.except) { Gs::Holds }
             else if left == 0 { self.stats.cut_limit += 1; Gs::CutLimit }
-            else if self.loops(parent, &key) { self.stats.loops += 1; Gs::Loop }
+            else if circular { self.stats.loops += 1; Gs::Loop }
             else if self.used >= self.budget { self.stats.cut_budget += 1; Gs::Unexpanded }
             else { Gs::Unexpanded };
         let i = self.gn.len();
         let expand_now = state == Gs::Unexpanded && self.used < self.budget;
-        self.gn.push(Gn { goal, key, left, depth, parent, end, state, means: vec![], read_key, read_order });
+        self.gn.push(Gn { goal, key, left, depth, parent, end, state, means: vec![], read_key, read_order, eid, verdict: None });
         if expand_now { self.open_goal(i); }
         i
     }
@@ -787,35 +793,36 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         self.used += 1;
         let goal = self.gn[i].goal.clone();
         let left = self.gn[i].left;
-        let ms = means_lazy(self.g, &self.s, &goal, left, false);
-        let mut read: Vec<(Means, Vec<Defect>)> = ms.into_iter().map(|m| { let d = defects(self.g, &self.s, &goal, &m, self.judge); (m, d) }).collect();
-        // the two-step means are made only where no one-move means is free of defects (plan 79.71 A)
-        if left >= 2 && !read.iter().any(|(m, d)| d.is_empty() && matches!(m.how, How::Step)) {
-            for m in means_lazy(self.g, &self.s, &goal, left, true).into_iter().filter(|m| matches!(m.how, How::Far { .. })) { let d = defects(self.g, &self.s, &goal, &m, self.judge); self.stats.far_made += 1; read.push((m, d)); }
+        // the means and their defects are read THROUGH THE MEMORY (plan 79.74 B): a goal met again is read once, a marked entry is read again
+        let (_, rms) = read_goal(self.mem, &mut self.rd, self.g, self.board, &self.s, &goal, left, self.judge).expect("the memory reads a goal");
+        let mut read: Vec<(Means, Vec<Defect>, Option<EntryId>, Vec<Option<EntryId>>)> = rms.into_iter().map(|r| (r.means, r.defects.iter().map(|d| d.1.clone()).collect(), Some(r.id), r.defects.iter().map(|d| Some(d.0)).collect())).collect();
+        // the two-step means are made only where no one-move means is free of defects (plan 79.71 A); they are not kept in the memory (debt)
+        if left >= 2 && !read.iter().any(|(m, d, _, _)| d.is_empty() && matches!(m.how, How::Step)) {
+            for m in means_lazy(self.g, &self.s, &goal, left, true).into_iter().filter(|m| matches!(m.how, How::Far { .. })) { let d = defects(self.g, &self.s, &goal, &m, self.judge); self.stats.far_made += 1; let n = d.len(); read.push((m, d, None, vec![None; n])); }
         }
         if read.is_empty() { self.gn[i].state = Gs::NoMeans; return; }
         self.stats.means += read.len() as u64;
-        let view: Vec<MeansRead> = read.iter().map(|(m, d)| MeansRead { how: m.how, defects: d.iter().map(|x| x.kind).collect() }).collect();
+        let view: Vec<MeansRead> = read.iter().map(|(m, d, _, _)| MeansRead { how: m.how, defects: d.iter().map(|x| x.kind).collect() }).collect();
         let order = self.prio.order(&goal, &view);
-        let mut read: Vec<Option<(Means, Vec<Defect>)>> = read.into_iter().map(Some).collect();
+        let mut read: Vec<Option<(Means, Vec<Defect>, Option<EntryId>, Vec<Option<EntryId>>)>> = read.into_iter().map(Some).collect();
         let mut made: Vec<usize> = vec![];
         for o in order {
-            let (m, ds) = read[o].take().expect("a permutation");
+            let (m, ds, meid, deids) = read[o].take().expect("a permutation");
             let own: u32 = if matches!(m.how, How::Stay { .. }) { 0 } else { 1 };
             let mi = self.mn.len();
             let mut dead: Option<Cause> = None;
             let mut dis: Vec<usize> = vec![];
             let mut sum = own;
             self.stats.defects += ds.len() as u64;
-            for d in ds {
+            for (di, d) in ds.into_iter().enumerate() {
                 let lb0 = if d.alts.is_empty() { INF } else if d.alts.iter().any(|a| row_holds(self.g, &self.s, &a.row, a.except)) { 0 } else { 1 };
                 if dead.is_none() && d.alts.is_empty() { dead = Some(Cause { chain: vec![(d.kind, d.at.clone())], leaf: Leaf::NoRemedy }); }
                 sum = add(sum, lb0);
                 dis.push(self.dn.len());
-                self.dn.push(Dn { m: mi, defect: d, alts: vec![], read: false, lb0 });
+                self.dn.push(Dn { m: mi, defect: d, alts: vec![], read: false, lb0, eid: deids.get(di).copied().flatten() });
             }
             let over = dead.is_none() && sum > left;
-            self.mn.push(Mn { g: i, means: m, own, defects: dis, dead, over });
+            self.mn.push(Mn { g: i, means: m, own, defects: dis, dead, over, eid: meid });
             made.push(mi);
         }
         self.gn[i].means = made.clone();
@@ -842,6 +849,24 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         let mut made = vec![];
         for a in alts { made.push(self.make_goal(a, room, Some(d), end, Some(key), order)); }
         self.dn[d].alts = made;
+    }
+
+    /// The verdict of every goal as an entry (plan 79.74 B): it depends on the goal, its means, their defects and the verdicts of the goals that remove them; what fell in the memory since the last reading is marked and is set right here.
+    fn write_verdicts(&mut self) {
+        for i in (0..self.gn.len()).rev() {
+            let Some(eid) = self.gn[i].eid else { continue };
+            let cost: i64 = match self.exact_g(i) { Some(c) => c as i64, None => if matches!(self.gn[i].state, Gs::CutLimit | Gs::Unexpanded | Gs::Unread) { -2 } else { -1 } };
+            let mut deps = vec![eid];
+            for &m in &self.gn[i].means {
+                if let Some(me) = self.mn[m].eid { deps.push(me); }
+                for &d in &self.mn[m].defects {
+                    if let Some(de) = self.dn[d].eid { deps.push(de); }
+                    for &a in &self.dn[d].alts { if self.gn[a].state != Gs::Loop { if let Some(v) = self.gn[a].verdict { deps.push(v); } } }
+                }
+            }
+            let goal = self.gn[i].goal.clone();
+            self.gn[i].verdict = write_verdict(self.mem, &goal, cost, &deps).ok();
+        }
     }
 
     fn end_cost(&self, e: usize) -> Option<u32> { let mut c = 0; for &g in &self.ends[e] { c += self.exact_g(g)?; } Some(c) }
@@ -952,19 +977,19 @@ fn conclude(t: &mut Tree) {
 
 /// THE ROOTS OF A POSITION, EXPANDED TOGETHER (see the header). `ends`: alternatives (the imagined ends); each is a list of goals that must ALL hold (the lacks of one end), every goal with the stake the caller gave. Depth first: each goal alone, the budget `limits.nodes` shared out equally. Best first: one heap for the open defects of every goal of every end, the
 /// budget shared; the reading stops when the heap is empty, the budget is spent, or what is left cannot beat a plan found for its end (counted: `Stats::pruned`, `Stats::heap_left`).
-pub fn expand_ends<G: Game + Placed, J: Judge>(g: &G, state: &G::State, ends: &[Vec<Goal>], mode: Mode, prio: &dyn Priority, judge: &J, limits: Limits) -> Forest {
+pub fn expand_ends<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, ends: &[Vec<Goal>], mode: Mode, prio: &dyn Priority, judge: &J, limits: Limits, mem: &mut WorkingMemory) -> Forest {
     let total: usize = ends.iter().map(|e| e.len()).sum::<usize>().max(1);
     if mode == Mode::DepthFirst {
         let each = Limits { k: limits.k, nodes: (limits.nodes / total as u64).max(1) };
         let trees: Vec<Vec<Tree>> = ends.iter().map(|e| e.iter().map(|goal| expand(g, state, goal, prio, judge, each)).collect()).collect();
         let mut st = Stats::default();
         for t in trees.iter().flatten() { st.goals += t.stats.goals; st.means += t.stats.means; st.defects += t.stats.defects; st.cut_limit += t.stats.cut_limit; st.cut_budget += t.stats.cut_budget; st.loops += t.stats.loops; }
-        return Forest { ends: trees, log: vec![], stats: st };
+        return Forest { ends: trees, log: vec![], stats: st, read: ReadStats::default() };
     }
-    let none = |reason: CutWhy| Forest { ends: ends.iter().map(|e| e.iter().map(|goal| Tree { goal: goal.clone(), words: row_words(&goal.row), left: limits.k, depth: 0, means: vec![], verdict: Verdict::Cut(reason), best: None, stats: Stats::default(), read_key: None, read_order: 0 }).collect()).collect(), log: vec![], stats: Stats::default() };
+    let none = |reason: CutWhy| Forest { ends: ends.iter().map(|e| e.iter().map(|goal| Tree { goal: goal.clone(), words: row_words(&goal.row), left: limits.k, depth: 0, means: vec![], verdict: Verdict::Cut(reason), best: None, stats: Stats::default(), read_key: None, read_order: 0 }).collect()).collect(), log: vec![], stats: Stats::default(), read: ReadStats::default() };
     let Some(&side) = ends.iter().flatten().map(|goal| &goal.side).next() else { return none(CutWhy::NoPass) };
     let Some(s0) = start_of(g, state, side) else { return none(CutWhy::NoPass) };
-    let mut a = Arena { g, judge, prio, s: s0, gn: vec![], mn: vec![], dn: vec![], ends: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), first: vec![], log: vec![] };
+    let mut a = Arena { g, judge, prio, board, mem, rd: ReadStats::default(), s: s0, gn: vec![], mn: vec![], dn: vec![], ends: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), first: vec![], log: vec![] };
     // the roots first (so that what is above a defect is known), then the reading
     // the roots are made first, in order: their indices are 0, 1, 2, ... (a root's expansion makes no goal node)
     let mut n = 0usize;
@@ -973,15 +998,17 @@ pub fn expand_ends<G: Game + Placed, J: Judge>(g: &G, state: &G::State, ends: &[
     for (e, goals) in ends.iter().enumerate() { for goal in goals { a.make_goal(goal.clone(), limits.k, None, e, None, 0); } }
     for r in 0..a.ends.len() { for g in a.ends[r].clone() { if a.exact_g(g).is_some() { a.first[g] = Some(a.used); } } }
     a.run();
+    a.write_verdicts();
+    let read = a.rd;
     let mut st = a.stats;
     let trees: Vec<Vec<Tree>> = a.ends.iter().map(|goals| goals.iter().map(|&i| { let mut t = a.build_g(i); t.stats = Stats { first_plan: a.first[i], ..st }; t }).collect()).collect();
     st.first_plan = a.first.iter().flatten().min().copied();
-    Forest { ends: trees, log: a.log, stats: st }
+    Forest { ends: trees, log: a.log, stats: st, read }
 }
 
 /// One goal, best first (the one-root case of `expand_ends`).
-pub fn expand_best<G: Game + Placed, J: Judge>(g: &G, state: &G::State, goal: &Goal, prio: &dyn Priority, judge: &J, limits: Limits) -> Tree {
-    expand_ends(g, state, &[vec![goal.clone()]], Mode::BestFirst, prio, judge, limits).ends.remove(0).remove(0)
+pub fn expand_best<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, goal: &Goal, prio: &dyn Priority, judge: &J, limits: Limits, mem: &mut WorkingMemory) -> Tree {
+    expand_ends(g, board, state, &[vec![goal.clone()]], Mode::BestFirst, prio, judge, limits, mem).ends.remove(0).remove(0)
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ the other side (part D)

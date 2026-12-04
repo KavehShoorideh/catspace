@@ -7,7 +7,7 @@ use cs_base::logic::{Domain, Formula};
 use cs_base::sets::Set;
 use cs_rep::lemma::{Arg, Lit};
 use cs_rep::statement::{Change, Holder, Says, Standing, Statement};
-use cs_rep::working::{formula_from_json, formula_to_json, Edge, Entry, EntryId, Gap, WorkingMemory};
+use cs_rep::working::{Visit, formula_from_json, formula_to_json, Edge, Entry, EntryId, Gap, WorkingMemory};
 use cs_rep::Fact;
 use std::collections::BTreeSet;
 
@@ -219,4 +219,62 @@ fn a_touch_in_a_large_store_looks_at_the_readers_only() {
     assert!(m.marked(top) && !m.marked(ids[8]));
     assert!(t.looked_at < 30, "{}", t.looked_at);
     println!("OBS 79.73 T6: store of {held} entries; one change (a row removed, a row of another relation added); marked {}; things looked at {}", t.marked.len(), t.looked_at);
+}
+
+// ---- PLAN 79.74 J and I: the walk comes round, and how far (each shown and printed)
+
+fn visit(goal: &str, facts: u64, proj: u64, count: Option<u32>, own: u32) -> Visit { Visit { goal: goal.into(), facts, proj, mover: 0, count, own_moves: own } }
+
+#[test]
+fn j_a_goal_that_needs_itself_is_told_and_not_asked_again() {
+    let mut m = WorkingMemory::new();
+    let a = m.put(entry("a", &fact("r", &["a"]), "goal")).unwrap();
+    let b = m.put(entry("b", &fact("r", &["b"]), "goal")).unwrap();
+    assert!(!m.ask(a, &[]));
+    assert!(!m.ask(b, &[a]));
+    // a goal met again on another branch is read once, no cycle; the goal that the removal of b's defect asks for, a, is a cycle
+    let circ = m.ask(a, &[a, b]);
+    if circ { m.mark_circular(a); }
+    println!("OBS 79.74 J needs itself: a asked for under a, b: cycle {circ}; entry circular {}", m.is_circular(a));
+    assert!(circ);
+}
+
+#[test]
+fn j_a_loop_and_a_spiral_are_told_apart_and_forgotten_by_back() {
+    let mut m = WorkingMemory::new();
+    assert_eq!(m.visit(visit("g", 1, 10, Some(50), 0)), Default::default());
+    m.step(Change::default());
+    assert_eq!(m.visit(visit("g", 2, 11, Some(49), 1)), Default::default());
+    m.step(Change::default());
+    // the same facts again: a loop (the rules' own repeat); the count moved on and the same projection: a spiral
+    let r = m.visit(visit("g", 1, 10, Some(48), 2));
+    println!("OBS 79.74 J loop at node {:?}; spiral at node {:?} own moves between {:?} count {:?} -> {:?}", r.looped, r.spiral.as_ref().map(|s| s.at), r.spiral.as_ref().map(|s| s.own_between), r.spiral.as_ref().map(|s| s.count_then), r.spiral.as_ref().map(|s| s.count_now));
+    assert_eq!(r.looped, Some(0));
+    assert_eq!(r.spiral.as_ref().map(|s| (s.at, s.own_between)), Some((0, 2)));
+    // another goal with the same projection is no spiral
+    assert!(m.visit(visit("h", 3, 10, Some(48), 2)).spiral.is_none());
+    m.back();
+    m.back();
+    assert!(m.visit(visit("g", 5, 11, Some(40), 2)).spiral.is_none(), "the visit at node 1 is forgotten by back");
+}
+
+#[test]
+fn i_how_far_keeps_the_start_the_best_and_the_time_since_the_best_and_back_undoes_it() {
+    use cs_base::logic::FactIndex;
+    let mut m = WorkingMemory::new();
+    let id = m.put(entry("g", &fact("p", &["a"]), "goal")).unwrap();
+    let l = |a: &str| Formula::Lit(Lit::pos("p", &[a]));
+    let f = Formula::And(vec![l("a"), l("b"), l("c"), l("d")]);
+    let idx = |v: &[&str]| FactIndex::new(&v.iter().map(|a| fact("p", &[a])).collect::<Vec<_>>());
+    let h0 = m.how_far(id, &f, &idx(&["a"]), Some(3), None, 0).unwrap();
+    m.step(Change::default());
+    let h1 = m.how_far(id, &f, &idx(&["a", "b"]), Some(2), Some(5), 1).unwrap();
+    m.step(Change::default());
+    let h2 = m.how_far(id, &f, &idx(&["a"]), Some(3), Some(4), 2).unwrap();
+    println!("OBS 79.74 I progress {:.2} -> {:.2} -> {:.2}; at start {:.2}, best {:.2} at node {}, since {}", h0.progress, h1.progress, h2.progress, h2.at_start, h2.best, h2.best_at, h2.since);
+    assert_eq!((h0.since, h1.since, h2.since), (0, 0, 1));
+    assert_eq!((h2.at_start, h2.best, h2.best_at), (0.25, 0.5, 1));
+    m.back();
+    m.back();
+    assert_eq!(m.far_of(id).unwrap().best, 0.25, "back to the root: the best met on the line is gone with the line");
 }
