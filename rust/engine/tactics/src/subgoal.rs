@@ -178,9 +178,12 @@ pub fn means_lazy<G: Game + Placed>(g: &G, s: &G::State, goal: &Goal, left: u32,
                     if g.bearing_from(&w, o, k, p0).contains(&target) { out.push(Means { kind: k, from: p0, stop: p0, how: How::Stay { shut_by: b } }); }
                 }
                 // the unit stops on a place from which it bears on the target: the game answers for ANY place with the unit lifted
-                let Some(lifted) = g.without(s, p0) else { continue };
+                // (PLAN 79.72: a board without the unit is not a position when the unit is the leader; then the unit is put on each stop instead (`relocate`), so the leader is a mover of the means too)
+                let lifted = g.without(s, p0);
                 for stop in 0..nplaces as Place {
-                    if stop == p0 || !g.bearing_from(&lifted, o, k, stop).contains(&target) { continue; }
+                    if stop == p0 { continue; }
+                    let bears = match &lifted { Some(l) => g.bearing_from(l, o, k, stop).contains(&target), None => g.relocate(s, p0, stop).is_some_and(|r| g.bearing_from(&r, o, k, stop).contains(&target)) };
+                    if !bears { continue; }
                     to_stop(g, s, o, k, p0, stop, left, nplaces, far_too, &mut out);
                 }
             }

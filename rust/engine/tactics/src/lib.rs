@@ -33,6 +33,7 @@ pub mod sheet;
 pub mod stepping;
 pub mod roots;         // plan 79.70 part G: the root goals of a position for both sides from the stake down
 pub mod joint;         // plan 79.71 part B: the lacks of one end planned together (an assignment of units to stops, the steps in an order each playable on the board the ones before leave)
+pub mod drive;         // plan 79.72 part E: the driving goal over the region of their leader
 pub mod region;        // plan 79.72 part D: the region of a unit read from the rules
 pub mod progress;      // plan 79.71 part D: the end as a Formula, its progress read from its form, its projection for the spiral
 pub mod plantree;      // plan 79.71 part C: our step, the other side's replies read as the mirror of the end, down to the end the rules declare

@@ -417,6 +417,16 @@ pub fn imagine_end<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>) -> EndList {
     out
 }
 
+/// PLAN 79.72 PART E. THE END IMAGINED WITH THE TARGET SUPPOSED ON ANY PLACE `q` (not only where it stands and one step from it): the picture by rows at `q` read from the position as it stands (it needs no state made: `read_rows` and the rows of the graph), the lacks and their price by arrival from the position as it stands.
+/// None where the picture is not read, the place is held by a unit, or no arrangement of the asker's units within `limits.k` closes every lack (out of reach, or cut by the budget). The target itself still stands where it does on the board arrival walks: a limit, said where it is printed.
+pub fn imagine_at<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>, q: Place, budget: u64) -> (Option<ImaginedEnd>, u64) {
+    let part = a.board.position(a.game, a.state);
+    let Ok(c) = candidates(a, &part) else { return (None, 0) };
+    if part.occupant[q as usize] != 0 && q != c.at { return (None, 0); }
+    let m = make_candidate(a, &part, c.at, c.dirs, &c.borne, &c.here, q, None, 0, budget);
+    (m.listed, m.nodes)
+}
+
 // ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.69 PART A: THE IMAGINED END CARRIED, NOT REMADE
 //
 // (SYSTEM_SPEC 11 block "Three additions to the imagination layer", item (i); ledger rows 69, 68, 39; piece: tactical reasoner.) An imagined end is kept with its READ SET: the places its picture and its ways were read from (the places of the picture, every place a move of arrival's walk started

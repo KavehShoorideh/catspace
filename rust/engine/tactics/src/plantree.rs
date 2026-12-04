@@ -8,8 +8,7 @@
 //! a named reply that falsifies no row is the same. A reply of the leader out of the end's picture is a defect of the end: the end is imagined again where the leader then stands. On each reply the analysis goes on at the position after it, with the end kept where the leader still stands there. The line ends when the rules
 //! declare the end, when no joint plan is found within the own moves left (with the cause), at the limit of own moves, or at the budget.
 //!
-//! PROGRESS, SLACK, SPIRAL (part D). At every node: the progress of the end (progress.rs, from the form), the own moves still needed (the joint plan's), the slack: NOT BUILT -- the moves the game allows before it calls a draw are not asked of the game by any interface of layers 0 to 2 (the game's facts carry the
-//! count of moves made, not the limit): said at every node, never guessed. Along each line the end's projection (progress.rs) is kept in `cs_rep::history::Seen`: a joint plan whose first step leads to a projection met before on the line is a SPIRAL: that plan is dropped, the next of the heap is taken, and it is counted.
+//! PROGRESS, SLACK, SPIRAL (part D). At every node: the progress of the end (progress.rs, from the form), the own moves still needed (the joint plan's), the slack (PLAN 79.72 B: `Game::moves_before_draw`, the moves left before the game's count draws, over two, less the own moves needed; negative: the goal is DEAD and the line says so) and, where no end of their leader is within reach, the DRIVING GOAL of drive.rs as the goal of the node. Along each line the end's projection (progress.rs) is kept in `cs_rep::history::Seen`: a joint plan whose first step leads to a projection met before on the line is a SPIRAL: that plan is dropped, the next of the heap is taken, and it is counted.
 //!
 //! INTERFACE (written before the body).
 //!   `Params { k, end_nodes, joint_nodes, want, nodes }`   own moves along a line; arrival's budget for an imagined end; the heap's pops for a joint plan; how many joint plans to hold; the nodes of the tree.
@@ -17,6 +16,7 @@
 //!   `Tree { root, totals }`; `OurNode` (our step, the position after, the replies, each `Reply` with its labels and, where continued, the node after it).
 //!   `render(&Tree, names) -> String`   the whole tree as text for the print driver.
 //!   Called by: tactics/examples/subgoal_print.rs (`analyse`), tests/joint_79_71.rs. Nothing in the wake calls it.
+use crate::drive::{driving_goal, plan_drive, Driving};
 use crate::endpicture::{imagine_end, Ask, EndAsk, Limits as EndLimits, Target};
 use crate::joint::{joint_plans, Joint};
 use crate::ledger::Judge;
@@ -88,7 +88,7 @@ pub struct Reply {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct Totals { pub nodes: u64, pub joint_calls: u64, pub assignments: u64, pub spirals: u64, pub not_read: u64, pub does_not_touch: u64, pub named: u64, pub legal: u64, pub ended: u64, pub no_plan: u64, pub limit: u64, pub budget: u64, pub imagined_again: u64, pub not_built: u64 }
+pub struct Totals { pub nodes: u64, pub joint_calls: u64, pub assignments: u64, pub spirals: u64, pub not_read: u64, pub does_not_touch: u64, pub named: u64, pub legal: u64, pub ended: u64, pub no_plan: u64, pub limit: u64, pub budget: u64, pub imagined_again: u64, pub not_built: u64, /** the driving goal was made */ pub drives: u64, /** a plan had negative slack */ pub dead: u64 }
 
 #[derive(Debug, Clone, Default)]
 pub struct OurNode {
@@ -116,14 +116,18 @@ pub struct OurNode {
     pub replies: Vec<Reply>,
     pub lacks: Vec<String>,
     pub jlines: Vec<String>,
+    /// the projection keys of this node and of the position after its step (what a driver playing the line down keeps in its history, so that a projection met again on the line played is a spiral)
+    pub key: u64,
+    pub k1: u64,
 }
 
 #[derive(Debug, Clone)]
 pub struct Tree { pub root: OurNode, pub totals: Totals, pub slack_note: String }
 
-struct EndState { lacks: Vec<Goal>, kept: Vec<Lit>, extra: Vec<Lit>, formula: Formula, at: Place }
+/// The goal of a node: the end of their leader (`drive` None), or, where no end is within reach, the driving goal (`drive` Some: `formula` is the `Every` form for progress and printing, `flat` the same members as an `And` for the projection and the rows).
+struct EndState { lacks: Vec<Goal>, kept: Vec<Lit>, extra: Vec<Lit>, formula: Formula, flat: Formula, at: Place, drive: Option<Driving> }
 
-const SLACK_NOT_BUILT: &str = "NOT BUILT: the moves the game allows before it calls a draw are not answered by any interface of layers 0 to 2 (the game's facts carry the moves made, not the limit); slack unsaid";
+const SLACK_NOTE: &str = "slack = the moves the game allows before it calls a draw by its count (Game::moves_before_draw, layer 2) over two, less the own moves the plan needs";
 
 struct Walker<'a, G: Game + Placed, J: Judge> {
     g: &'a G, board: &'a Static, judge: &'a J, side: Role, leader: Kind, p: Params,
@@ -142,11 +146,11 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
     fn leader_at(&self, s: &G::State) -> Option<Place> { self.g.cells(s).into_iter().find(|c| c.0 == self.foe() && c.1 == self.leader).map(|c| c.2) }
 
     /// The end imagined at a position where it is our move: the lacks, the kept rows, the leader's row, as one formula.
-    fn make_end(&mut self, s: &G::State, left: u32) -> Result<(EndState, String), String> {
+    fn make_end(&mut self, s: &G::State, left: u32, at_leader: bool) -> Result<(EndState, String), String> {
         let at_now = self.leader_at(s);
         let list = imagine_end(&EndAsk { game: self.g, board: self.board, state: s, asker: self.side, target: Target { side: self.foe(), kind: self.leader, ask: Ask::Ended }, limits: EndLimits { k: left, nodes: self.p.end_nodes }, judge: self.judge, prior: None, xray: true });
         self.totals.imagined_again += 1;
-        let pick = list.ends.iter().find(|e| Some(e.at) == at_now).or(list.ends.first()).ok_or_else(|| format!("no end of their leader is imagined within {left} own moves"))?;
+        let pick = if at_leader { list.ends.iter().find(|e| Some(e.at) == at_now).ok_or_else(|| format!("no end of their leader is imagined at the place it stands within {left} own moves"))? } else { list.ends.iter().find(|e| Some(e.at) == at_now).or(list.ends.first()).ok_or_else(|| format!("no end of their leader is imagined within {left} own moves"))? };
         let _ = end_goals;
         // the lacks that are bear rows (the kind and the source left open, under whatever placeholder names the imagination gave them)
         let lacks: Vec<Goal> = pick.need.unmet[..pick.lack_count].iter().filter(|r| r.relation == BEAR && !r.neg).map(|r| Goal::new(self.side, r.clone())).collect();
@@ -157,11 +161,35 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
         let rows: Vec<Lit> = lacks.iter().map(|l| l.row.clone()).chain(kept.iter().cloned()).chain(extra.iter().cloned()).collect();
         let lacks: Vec<Goal> = lacks.into_iter().map(|l| l.keeping(kept.clone())).collect();
         let note = format!("the end imagined: leader at {}, price {} own moves, {} lacks, {} kept rows{}", pick.at_name, pick.price, pick.lack_count, kept.len(), if Some(pick.at) != at_now { " (the leader does not stand there now)" } else { "" });
-        Ok((EndState { lacks, kept, extra, formula: end_formula(&rows), at: pick.at }, note))
+        let formula = end_formula(&rows);
+        Ok((EndState { lacks, kept, extra, flat: formula.clone(), formula, at: pick.at, drive: None }, note))
     }
 
-    fn our_turn(&mut self, s: &G::State, end: Option<&EndState>, own_used: u32, depth: u32) -> OurNode {
-        let mut n = OurNode { depth, own_used, position: (self.show)(s), slack: SLACK_NOT_BUILT.into(), ..OurNode::default() };
+    /// PLAN 79.72 E: the driving goal where no end is within reach.
+    fn make_drive(&mut self, s: &G::State, left: u32) -> Result<(EndState, String), String> {
+        let d = driving_goal(self.g, self.board, self.judge, self.side, self.leader, s, left, self.p.end_nodes)?;
+        self.totals.drives += 1;
+        let pl = self.g.place_names();
+        let note = format!("DRIVING GOAL (no end of their leader within {left} own moves): the leader stands on {}, {} steps from the nearest of the {} places where an end can be had [{}]; every one of its places [{}] that is not nearer is to be borne on by us or held by its own side ({} borne on now, {} held by its own side, {} lacking)",
+            pl[d.here as usize], d.dist_here, d.set.len(), d.set.iter().take(12).map(|(p, c)| format!("{}:{}", pl[*p as usize], c)).collect::<Vec<_>>().join(" "), d.places.iter().map(|p| pl[*p as usize].as_str()).collect::<Vec<_>>().join(" "), d.covered.len(), d.held.len(), d.lacks.len());
+        let es = EndState { lacks: d.lacks.clone(), kept: d.kept.clone(), extra: vec![], formula: d.formula.clone(), flat: d.flat.clone(), at: d.here, drive: Some(d) };
+        Ok((es, note))
+    }
+
+    /// The slack: the moves the game allows before it calls a draw by its count, less the own moves needed (each side's move counts one; a move the description resets the count by is not read). A goal with negative slack is dead.
+    fn slack_of(&self, s: &G::State, needed: Option<u32>) -> (String, bool) {
+        match self.g.moves_before_draw(s) {
+            None => ("unsaid: the game has no count rule or does not say it".into(), false),
+            Some(left) => {
+                let own = (left as i64 + 1) / 2;
+                match needed { None => (format!("{left} moves left before the count draws ({own} of ours)"), false), Some(n) => { let sl = own - n as i64; (format!("{left} moves left before the count draws ({own} of ours) less {n} own moves needed = {sl}{}", if sl < 0 { " (DEAD)" } else { "" }), sl < 0) } }
+            }
+        }
+    }
+
+    /// `no_end`: the end of their leader was asked at this position and has no joint plan; the goal is the driving goal (or the end where the leader would stand).
+    fn our_turn(&mut self, s: &G::State, end: Option<&EndState>, own_used: u32, depth: u32, no_end: bool) -> OurNode {
+        let mut n = OurNode { depth, own_used, position: (self.show)(s), slack: self.slack_of(s, None).0, ..OurNode::default() };
         self.totals.nodes += 1;
         if let Some(w) = outcome_words(self.g, s) { n.ended = Some(w); self.totals.ended += 1; return n; }
         let left = self.p.k.saturating_sub(own_used);
@@ -169,22 +197,39 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
         // the end: kept where the leader still stands in it, imagined again where it then stands
         let owned;
         let es: &EndState = match end {
-            Some(e) if self.leader_at(s) == Some(e.at) => { n.end_note = "the end of the line so far is kept (the leader stands where it puts it); only what the reply touched is read again".into(); e }
+            Some(e) if e.drive.is_none() && self.leader_at(s) == Some(e.at) => { n.end_note = "the end of the line so far is kept (the leader stands where it puts it); only what the reply touched is read again".into(); e }
             _ => {
                 if left == 0 { n.leaf = Some("LIMIT: no own moves left to imagine an end".into()); self.totals.limit += 1; return n; }
-                match self.make_end(s, left) { Ok((e, note)) => { n.end_note = if end.is_some() { format!("the leader left the picture: the end is imagined again where it then stands. {note}") } else { note }; owned = e; &owned } Err(why) => { n.leaf = Some(format!("NO PLAN: {why}")); self.totals.no_plan += 1; return n; } }
+                match if no_end { Err("the end at the leader's place has no joint plan within the own moves".to_string()) } else { self.make_end(s, left, true) } { Ok((e, note)) => { n.end_note = if end.is_some() { format!("the leader left the picture: the end is imagined again where it then stands. {note}") } else { note }; owned = e; &owned } Err(why) => match self.make_drive(s, left) {
+                        Ok((e, note)) => { n.end_note = note; owned = e; &owned }
+                        // no driving goal: the end where the leader would stand if it stepped (the plan of 79.71), the leader's step being the other side's move
+                        Err(why2) => match self.make_end(s, left, false) {
+                            Ok((e, note)) => { n.end_note = format!("{note} (no end at the leader's place: {why}; no driving goal: {why2})"); owned = e; &owned }
+                            Err(why3) => { n.leaf = Some(format!("NO PLAN: {why}; no driving goal either: {why2}; {why3}")); self.totals.no_plan += 1; return n; }
+                        }
+                    } }
             }
         };
         n.lacks = es.lacks.iter().map(|l| row_words(&l.row)).collect();
-        n.end_rows = lits_of(&es.formula).iter().map(row_words).collect();
+        n.end_rows = match &es.drive { None => lits_of(&es.formula).iter().map(row_words).collect(), Some(d) => { let pl = self.g.place_names(); vec![format!("every q in [{}]: (some k, p: bear(us, k, p, q)) or (some k: unit(them, k, q))", d.places.iter().map(|p| pl[*p as usize].as_str()).collect::<Vec<_>>().join(" "))] } };
         let idx = index_of(self.g, self.board, s, &es.formula);
         n.progress = Some(progress(&es.formula, &idx));
         if left == 0 { n.leaf = Some("LIMIT: the own moves allowed are spent".into()); self.totals.limit += 1; return n; }
-        if formula_true(&es.formula, &idx) { n.leaf = Some("NOT BUILT: the end's rows all hold at our move and the rules do not declare the end; no means names a waiting step".into()); self.totals.not_built += 1; return n; }
+        if formula_true(&es.formula, &idx) && !es.drive.as_ref().is_some_and(|d| d.ahead.is_some()) { n.leaf = Some("NOT BUILT: the end's rows all hold at our move and the rules do not declare the end; no means names a waiting step".into()); self.totals.not_built += 1; return n; }
         // the joint plans, best first
         self.totals.joint_calls += 1;
-        let pk = project(self.g, self.board, s, &es.formula).key;
-        let jo = joint_plans(self.g, self.board, s, self.side, &es.lacks, &es.kept, &es.extra, self.judge, left, self.p.want, self.p.joint_nodes);
+        let pk = project(self.g, self.board, s, &es.flat).key;
+        let mut lack_names = n.lacks.clone();
+        let jo = match &es.drive {
+            None => joint_plans(self.g, self.board, s, self.side, &es.lacks, &es.kept, &es.extra, self.judge, left, self.p.want, self.p.joint_nodes),
+            Some(d) => {
+                let dp = plan_drive(self.g, self.board, s, self.side, d, self.judge, left, self.p.want, self.p.joint_nodes);
+                lack_names = dp.used.iter().map(|l| row_words(&l.row)).collect();
+                n.end_note = format!("{}{} -- lacks planned together: {} of {}{}", n.end_note, match (&d.ahead, d.lacks.is_empty()) { (Some(a), true) => format!(" -- THE GOAL HOLDS AT OUR MOVE: the next goal is the end at {} (a place nearer to the set; arrival's price {} own moves), planned for with every row of the goal kept", self.g.place_names()[a.at as usize], a.price), _ => String::new() }, dp.planned.len(), if d.lacks.is_empty() { d.ahead.as_ref().map(|a| a.lacks.len()).unwrap_or(0) } else { d.lacks.len() }, if dp.all_together { String::new() } else { format!(" (all together has no plan within {left} own moves; the largest set found one by one: the places left out are {:?})", dp.left_out.iter().map(|&i| row_words(&d.lacks[i].row)).collect::<Vec<_>>()) });
+                dp.out
+            }
+        };
+        n.lacks = lack_names;
         self.totals.assignments += jo.assignments as u64;
         n.plans_read = jo.plans.len();
         n.rejected = jo.rejected.iter().take(4).map(|r| r.why.clone()).collect();
@@ -196,12 +241,20 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
             let Some(m) = self.g.find_step(&sm, first.from, first.to) else { continue };
             let s1 = self.g.apply(&sm, &m);
             // the projection with the own moves the plan still needs after the step: the same facts with the same needs again is a spiral; a preparing step that changes no row but brings the end nearer is not
-            let k1 = mix(project(self.g, self.board, &s1, &es.formula).key, j.cost.saturating_sub(1));
+            let k1 = mix(project(self.g, self.board, &s1, &es.flat).key, j.cost.saturating_sub(1));
+            if self.line.met(mix(pk, j.cost)) { self.totals.spirals += 1; n.spirals.push(format!("a plan of {} own moves: the facts the goal reads and the own moves it needs are as they were earlier on this line: dropped, the next is taken", j.cost)); continue; }
             if self.line.met(k1) { self.totals.spirals += 1; n.spirals.push(format!("a plan of {} own moves whose first step {} leads to a projection met before on the line: dropped, the next is taken", j.cost, first.name)); continue; }
             chosen = Some((j.clone(), s1, k1));
             break;
         }
         let Some((j, s1, k1)) = chosen else {
+            // PLAN 79.72 E: the end that arrival prices within reach but the joint plan cannot make is not within reach: the goal is the driving goal
+            if jo.plans.is_empty() && es.drive.is_none() && !no_end {
+                self.totals.nodes -= 1;
+                let again = self.our_turn(s, None, own_used, depth, true);
+                if again.leaf.is_none() || again.ended.is_some() { return again; }
+                n.end_note = format!("{} (the driving goal was tried after it and says: {})", n.end_note, again.leaf.clone().unwrap_or_default());
+            }
             n.leaf = Some(if jo.plans.is_empty() {
                 format!("NO PLAN within {left} own moves: {} assignments read, {} lacks with no candidate{}", jo.assignments, jo.no_candidate.len(), jo.rejected.first().map(|r| format!("; first refusal: {}", r.why)).unwrap_or_default())
             } else { "NO PLAN: every joint plan led to a spiral".into() });
@@ -209,8 +262,13 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
             return n;
         };
         n.own_needed = Some(j.cost);
+        n.k1 = k1;
+        let (sl, dead) = self.slack_of(s, Some(j.cost));
+        n.slack = sl;
+        if dead { n.leaf = Some("DEAD: the slack is negative: the game calls a draw by its count before the plan can be made".into()); self.totals.dead += 1; return n; }
         // this position with what the plan still needs: met before on the line is a spiral; the means that led here is dropped by the parent's next
         let key = mix(pk, j.cost);
+        n.key = key;
         if self.line.met(key) { self.totals.spirals += 1; n.leaf = Some("SPIRAL: the facts the end reads and the own moves it needs are as they were earlier on this line, with less time left; the means that led here does not advance (dropped, counted)".into()); return n; }
         self.line.enter(key);
         n.step_name = j.steps.first().map(|x| x.name.clone());
@@ -237,7 +295,7 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
             if self.totals.nodes > self.p.nodes { n.replies[i].next = None; continue; }
             let Some(m) = self.g.find_move(&s1, &n.replies[i].name) else { continue };
             let s2 = self.g.apply(&s1, &m);
-            let sub = self.our_turn(&s2, Some(es), own_used + 1, depth + 1);
+            let sub = self.our_turn(&s2, if es.drive.is_some() { None } else { Some(es) }, own_used + 1, depth + 1, false);
             n.replies[i].next = Some(Box::new(sub));
         }
         self.line.leave(k1);
@@ -259,7 +317,16 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
         let lines_between = |a: Place, b: Place| -> Vec<Place> { let mut v = vec![]; for l in self.board.board().common_lines(a, b) { for q in self.board.board().strictly_between(l, a, b) { if !cells1.iter().any(|c| c.2 == q) && !v.contains(&q) { v.push(q); } } } v };
         // the other side's goal is the end negated by the Formula's own `Not`; the rows it must make false are read from that form
         let their_goal = mirror(&es.formula);
-        let fals = made_false_by(&their_goal);
+        let fals: Vec<Lit> = match &es.drive {
+            None => made_false_by(&their_goal),
+            Some(_) => {
+                // the driving goal's mirror: the rows of the goal that hold now (a bear row of ours, a unit of its own side on a place), and the leader's own row: it steps away
+                let idx = index_of(g, self.board, s1, &es.formula);
+                let mut v: Vec<Lit> = lits_of(&es.flat).into_iter().filter(|l| !l.neg && row_true(l, &idx)).collect();
+                if let Some(at) = self.leader_at(s1) { v.push(Lit::pos(UNIT, &[roles[foe].as_str(), kinds[self.leader as usize].as_str(), places[at as usize].as_str()])); }
+                v
+            }
+        };
         for row in fals.clone() {
             if row.relation == UNIT { push(Goal::new(foe, row.negated()), &mut goals); }
             else if row.relation == BEAR {
@@ -346,10 +413,16 @@ fn lines_between_all(board: &Static, b: Place, row: &Lit, places: &[String]) -> 
 /// THE PLAN TREE (see the header).
 #[allow(clippy::too_many_arguments)]
 pub fn plan_tree<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, leader: Kind, p: Params, judge: &J, show: &dyn Fn(&G::State) -> String) -> Tree {
-    let mut w = Walker { g, board, judge, side, leader, p, show, totals: Totals::default(), line: Line::new() };
+    plan_tree_with(g, board, state, side, leader, p, judge, show, Line::new())
+}
+
+/// PLAN 79.72 F. THE PLAN TREE WITH THE PROJECTIONS OF A LINE ALREADY PLAYED (`history`): a plan whose first step leads to a projection met before on that line is a spiral and is dropped for the next in the heap.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_tree_with<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, leader: Kind, p: Params, judge: &J, show: &dyn Fn(&G::State) -> String, history: Line) -> Tree {
+    let mut w = Walker { g, board, judge, side, leader, p, show, totals: Totals::default(), line: history };
     let start = if g.mover(state) == Some(side) { Some(state.clone()) } else { g.pass(state) };
-    let root = match start { Some(s0) => w.our_turn(&s0, None, 0, 0), None => OurNode { leaf: Some("NOT BUILT: the game has no pass and it is not our move".into()), ..OurNode::default() } };
-    Tree { root, totals: w.totals, slack_note: SLACK_NOT_BUILT.into() }
+    let root = match start { Some(s0) => w.our_turn(&s0, None, 0, 0, false), None => OurNode { leaf: Some("NOT BUILT: the game has no pass and it is not our move".into()), ..OurNode::default() } };
+    Tree { root, totals: w.totals, slack_note: SLACK_NOTE.into() }
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ printing

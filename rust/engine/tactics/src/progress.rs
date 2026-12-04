@@ -56,6 +56,8 @@ pub fn project<G: Game + Placed>(game: &G, board: &Static, state: &G::State, f: 
     for l in lits_of(f) {
         let t = row_true(&l, &idx);
         rows.push(t);
+        // (PLAN 79.72: the row itself is part of the key: a hash of truth values alone is the same for any number of false rows)
+        l.hash(&mut h);
         t.hash(&mut h);
         // who bears (the units its binding names)
         let mut steps = 0u64;
@@ -71,6 +73,10 @@ pub fn project<G: Game + Placed>(game: &G, board: &Static, state: &G::State, f: 
     let mut stand: Vec<(usize, u8, u32)> = game.cells(state).into_iter().filter(|c| named.contains(&(c.2 as usize))).map(|c| (c.0, c.1, c.2 as u32)).collect();
     stand.sort();
     stand.hash(&mut h);
+    // PLAN 79.72: and where every unit stands (a goal whose rows all fail reads nothing else, so a line that only moves units would be called a spiral at once; with the units' places a spiral is the same facts with the same units on the same places, the line gone round)
+    let mut all: Vec<(usize, u8, u32)> = game.cells(state).into_iter().map(|c| (c.0, c.1, c.2 as u32)).collect();
+    all.sort();
+    all.hash(&mut h);
     game.mover(state).hash(&mut h);
     Projection { key: h.finish(), rows }
 }
