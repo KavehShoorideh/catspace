@@ -11,7 +11,10 @@ use cs_game::Game;
 use cs_rep::lemma::{Arg, Lit};
 use cs_tactics::endpicture::{imagine_end, Ask, EndAsk, Limits as EndLimits, Target};
 use cs_tactics::subgoal::{expand, render, replay, vetoes, FewestOwnMoves, Goal, Limits, Tree, Vetoes};
-use cs_tactics::roots::{analyse, Given, Params};
+use cs_tactics::roots::{analyse, roots, Given, Params, Why};
+use cs_tactics::need::Need;
+use cs_tactics::needask::{ask_need, NeedAsk};
+use cs_tactics::plantree::{plan_tree, render as render_plan, Params as PtParams};
 use cs_tactics::subgoal::{Mode, Verdict};
 use driver::{given, judge, leader_kind, world};
 
@@ -178,6 +181,51 @@ fn main() {
                 let mut best: Option<(u32, String)> = None;
                 for goals in an.trees(i) { let c: Option<u32> = goals.iter().map(|t| t.verdict.cost()).sum(); if let (Some(c), Some(t)) = (c, goals.first()) { if c > 0 && best.as_ref().is_none_or(|b| c < b.0) { best = Some((c, cs_tactics::roots::plan_names(&g, &start, t, &j).first().cloned().unwrap_or_default())); } } }
                 println!("  root {i} {}: {}", r.label, match best { Some((c, m)) => format!("{m} ({c} own moves)"), None => "NO PLAN within the limits".to_string() });
+            }
+        }
+        Some("analyse") => {
+            // PLAN 79.71 E. THE ONE COMMAND: subgoal_print analyse <fixture file> <name> <own moves> [--nodes N]
+            let text = std::fs::read_to_string(&args[1]).unwrap();
+            let pos = text.lines().filter_map(|l| l.split_once('\t')).find(|(n, _)| *n == args[2]).map(|(_, f)| f.to_string()).expect("a position of that name in the fixture file");
+            let k: u32 = args.get(3).and_then(|x| x.parse().ok()).unwrap_or(3);
+            let nodes: u64 = flag("--nodes").and_then(|i| args.get(i + 1)).and_then(|x| x.parse().ok()).unwrap_or(400);
+            let s = KernelGame::from_fen(game, &pos).unwrap().initial();
+            let asker = g.turn(&s);
+            let leader = leader_kind(&g, game);
+            let worths: Vec<(u8, i64)> = given(game, "worth.json")["heads"]["odds_effect"]["kind_values"].as_object().unwrap().iter().filter_map(|(kn, v)| kinds.iter().position(|x| x == kn).map(|i| (i as u8, v.as_i64().unwrap()))).collect();
+            let gv = Given { leader, worths: worths.clone() };
+            let show = |x: &<KernelGame as Game>::State| -> String { let t = g.fen(x); t.split_whitespace().take(2).collect::<Vec<_>>().join(" ") };
+            println!("POSITION {} ({}): {pos}; side to move {}; own moves along a line k {k}", args[2], g.name(), roles[asker]);
+            println!("GIVEN (rules/given/{game}/royal.json, worth.json, read as data): leader kind {}; worths {:?}", kinds[leader as usize], worths.iter().map(|(i, w)| (kinds[*i as usize].as_str(), *w)).collect::<Vec<_>>());
+            let t0 = std::time::Instant::now();
+            let rs = roots(&g, &st, &s, asker, &gv, &Params { k, end_nodes: 200_000, tree_nodes: 3_000 }, &j);
+            println!("\nROOTS FROM THE STAKE DOWN ({} roots, {} ticked at once):", rs.len(), rs.iter().filter(|r| r.ticked.is_some()).count());
+            for (i, r) in rs.iter().enumerate() {
+                println!("  root {i}: {}  stake {}  {}", r.label, r.stake.words(), match &r.ticked { Some(w) => format!("TICKED: {w}"), None => format!("asks {} alternative end(s)", r.ends.len()) });
+                for n in &r.notes { println!("      read: {n}"); }
+            }
+            let Some(ri) = rs.iter().position(|r| r.ticked.is_none() && matches!(r.why, Why::TheirLeader)) else {
+                println!("\nNO ROOT THAT IS NOT TICKED IS ABOUT THEIR LEADER: NOT BUILT: the plan tree is built for the end of their leader (the end is one Formula); the other roots' ends are not a formula of this plan.");
+                return;
+            };
+            println!("\nTHE ROOT READ: root {ri}: {} (the first root not ticked whose end is a formula; the roots before it were ticked or are not formulas of this plan)", rs[ri].label);
+            let tree = plan_tree(&g, &st, &s, asker, leader, PtParams { k, end_nodes: 200_000, joint_nodes: 20_000, want: 8, nodes }, &j, &show);
+            let wall = t0.elapsed().as_secs_f64() * 1000.0;
+            println!("\nTHE PLAN TREE (our step; the other side's replies, each read from its side as the mirror of the end; down to the end the rules declare). Positions are given as the board part of the position text and whose move.");
+            print!("{}", render_plan(&tree));
+            let t = &tree.totals;
+            println!("\nCOUNTS: nodes {}, joint-plan calls {}, assignments read {}, imagined ends made {}; legal replies of the rules {}, named by the reading {}, do not touch the plan {}, not read {}; spirals dropped {}; lines ended by the rules {}, no plan {}, limit {}, budget {}, not built {}; wall {wall:.1} ms", t.nodes, t.joint_calls, t.assignments, t.imagined_again, t.legal, t.named, t.does_not_touch, t.not_read, t.spirals, t.ended, t.no_plan, t.limit, t.budget, t.not_built);
+            println!("SLACK: {}", tree.slack_note);
+            // the referee: the sound reading of the whole end at the root, called once, here and nowhere else
+            let mut need_rows: Vec<Lit> = vec![];
+            let list = imagine_end(&EndAsk { game: &g, board: &st, state: &s, asker, target: Target { side: 1 - asker, kind: leader, ask: Ask::Ended }, limits: EndLimits { k, nodes: 200_000 }, judge: &j, prior: None, xray: true });
+            if let Some(e) = list.ends.first() { need_rows.extend(e.need.unmet.iter().cloned()); }
+            if need_rows.is_empty() { println!("REFEREE: NOT ASKED: no imagined end at the root"); } else {
+                let open: Vec<String> = need_rows.iter().flat_map(|r| r.vars()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+                let need = Need { id: "end".into(), side: roles[asker].clone(), served: None, outcome: None, met: vec![], unmet: need_rows, read: vec![], open, rises: None, frame: None };
+                let t1 = std::time::Instant::now();
+                let ans = ask_need(&NeedAsk { game: &g, board: &st, state: &s, need: &need, side: asker, k, nodes: 20_000, depth: 4, judge: &j, history: std::sync::Arc::new(cs_rep::history::Seen::new()), ordered: false });
+                println!("REFEREE (needask::ask_need on the whole end at the root, k {k}): verdict {}; {}; its nodes {}; {:.1} ms; the plan tree's own moves at the root: {:?}", ans.verdict.word(), ans.cause, ans.nodes, t1.elapsed().as_secs_f64() * 1000.0, tree.root.own_needed);
             }
         }
         _ => eprintln!("usage: subgoal_print show \"<position text>\" <k> \"<row>\" | end \"<position text>\" <k>"),
