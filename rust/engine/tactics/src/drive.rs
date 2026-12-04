@@ -11,7 +11,7 @@
 use crate::endpicture::{end_goal, imagine_at, Ask, EndAsk, Limits as EndLimits, Target};
 use crate::ledger::Judge;
 use crate::region::{region, step_distance};
-use crate::subgoal::Goal;
+use crate::subgoal::{Goal, Read};
 use cs_base::logic::{Domain, Formula};
 use cs_game::graph::Static;
 use cs_game::graph_facts::BEAR;
@@ -46,6 +46,8 @@ pub struct Driving {
     pub rows: Vec<(Place, Option<u32>)>,
     /// where the goal holds already at our move: the end imagined at the nearest place the leader is then driven to, kept together with every row of the driving goal
     pub ahead: Option<Ahead>,
+    /// the numbers the maker names for a measure: the size of the leader's region, the leader's steps to the set
+    pub numbers: Vec<(String, i64)>,
 }
 
 /// The end at a place nearer to the set, as one goal that keeps the driving goal's rows.
@@ -78,19 +80,18 @@ pub fn end_set<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, sid
     out
 }
 
-/// THE DRIVING GOAL (see the head).
-#[allow(clippy::too_many_arguments)]
-pub fn driving_goal<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, side: Role, leader: Kind, s: &G::State, k: u32, nodes: u64) -> Result<Driving, String> {
+/// What the driving goal reads at a position, given the set of places an end can be had at (the set is read once, at the root of a drop: `end_set`).
+struct DriveRead { here: Place, dist_here: u32, rows: Vec<(Place, Option<u32>)>, region_size: usize, places: Vec<Place>, covered: Vec<Place>, held: Vec<Place>, lacks: Vec<Place> }
+
+/// THE REGION AND THE DISTANCE of the leader at `s` (our move) against the places `srcs`: Err where the leader is not on the board, stands on one of them, or cannot get to any.
+fn read_drive<G: Game + Placed, J: Judge>(g: &G, judge: &J, side: Role, leader: Kind, s: &G::State, srcs: &[Place]) -> Result<DriveRead, String> {
     let foe = g.other(side);
-    let (roles, kinds, pl) = names(g);
+    let pl = g.place_names();
     let here = g.cells(s).into_iter().find(|c| c.0 == foe && c.1 == leader).map(|c| c.2).ok_or("their leader is not on the board")?;
-    let set = end_set(g, board, judge, side, leader, s, k, nodes);
-    if set.places.is_empty() { return Err(format!("no place is found where an end can be had within {k} own moves ({} places tried, {} cut by the budget)", set.tried, set.cut)); }
-    let srcs: Vec<Place> = set.places.iter().map(|p| p.0).collect();
-    let dist = step_distance(g, s, here, &srcs);
+    let dist = step_distance(g, s, here, srcs);
     let mut bears: Vec<Place> = g.bearing_from(s, foe, leader, here);
     bears.sort_unstable();
-    let Some(dist_here) = bears.iter().filter_map(|p| dist[*p as usize]).min().map(|d| d + 1) else { return Err(format!("the leader cannot get to any of the {} places where an end can be had ({:?})", set.places.len(), set.places.iter().map(|(p, c)| format!("{}:{}", pl[*p as usize], c)).collect::<Vec<_>>())) };
+    let Some(dist_here) = bears.iter().filter_map(|p| dist[*p as usize]).min().map(|d| d + 1) else { return Err(format!("the leader cannot get to any of the {} places where an end can be had ({:?})", srcs.len(), srcs.iter().map(|p| pl[*p as usize].as_str()).collect::<Vec<_>>())) };
     if srcs.contains(&here) { return Err("the leader stands where an end can be had".into()); }
     let rows: Vec<(Place, Option<u32>)> = bears.iter().map(|&p| (p, dist[p as usize])).collect();
     // the REGION of the leader, read from the rules with its owner to move (we pass), and the places it bears on that its own side holds
@@ -99,19 +100,42 @@ pub fn driving_goal<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J
     let mut reg: Vec<Place> = match g.pass(s) { Some(sf) => region(g, &sf, here, 1, judge), None => vec![] };
     for &p in &bears { if held_now(p) && !reg.contains(&p) { reg.push(p); } }
     reg.sort_unstable();
+    let region_size = reg.len();
     let places: Vec<Place> = reg.into_iter().filter(|p| dist[*p as usize].is_none_or(|d| d >= dist_here)).collect();
-    if places.is_empty() { return Err("every place of the leader's region is nearer to the set: nothing to cover".into()); }
     let ours = |p: Place| cells.iter().any(|c| c.0 == side && g.bearing_from(s, c.0, c.1, c.2).contains(&p));
     let (mut covered, mut held, mut lacks) = (vec![], vec![], vec![]);
     for &p in &places { if held_now(p) { held.push(p); } else if ours(p) { covered.push(p); } else { lacks.push(p); } }
-    // the formula: every place of the region is borne on by us or held by a unit of its own side
+    Ok(DriveRead { here, dist_here, rows, region_size, places, covered, held, lacks })
+}
+
+/// The formula: every place of the region is borne on by us or held by a unit of its own side.
+fn drive_formula<G: Game + Placed>(g: &G, side: Role, places: &[Place]) -> Formula {
+    let foe = g.other(side);
+    let (roles, kinds, pl) = names(g);
     let all_kinds: Domain = Domain::Set(kinds.iter().cloned().collect());
     let all_places: Domain = Domain::Set(pl.iter().cloned().collect());
     let (us, them) = (roles[side].as_str(), roles[foe].as_str());
     let bear_q = Formula::Some { var: "k".into(), over: all_kinds.clone(), body: Box::new(Formula::Some { var: "p".into(), over: all_places.clone(), body: Box::new(Formula::Lit(Lit::pos(BEAR, &[us, "?k", "?p", "?q"]))) }) };
     let held_q = Formula::Some { var: "k".into(), over: all_kinds.clone(), body: Box::new(Formula::Lit(Lit::pos(UNIT, &[them, "?k", "?q"]))) };
-    let formula = Formula::Every { var: "q".into(), over: Domain::Set(places.iter().map(|&p| pl[p as usize].clone()).collect()), body: Box::new(Formula::Or(vec![bear_q, held_q])) };
+    Formula::Every { var: "q".into(), over: Domain::Set(places.iter().map(|&p| pl[p as usize].clone()).collect()), body: Box::new(Formula::Or(vec![bear_q, held_q])) }
+}
+
+/// THE DRIVING GOAL (see the head).
+#[allow(clippy::too_many_arguments)]
+pub fn driving_goal<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, side: Role, leader: Kind, s: &G::State, k: u32, nodes: u64) -> Result<Driving, String> {
+    let foe = g.other(side);
+    let (_roles, _kinds, pl) = names(g);
+    let here0 = g.cells(s).into_iter().find(|c| c.0 == foe && c.1 == leader).map(|c| c.2).ok_or("their leader is not on the board")?;
+    let set = end_set(g, board, judge, side, leader, s, k, nodes);
+    if set.places.is_empty() { return Err(format!("no place is found where an end can be had within {k} own moves ({} places tried, {} cut by the budget)", set.tried, set.cut)); }
+    let srcs: Vec<Place> = set.places.iter().map(|p| p.0).collect();
+    let _ = here0;
+    let r = read_drive(g, judge, side, leader, s, &srcs)?;
+    if r.places.is_empty() { return Err("every place of the leader's region is nearer to the set: nothing to cover".into()); }
+    let formula = drive_formula(g, side, &r.places);
     let goal = Goal::says(side, formula.clone());
+    let numbers = vec![("region".to_string(), r.region_size as i64), ("dist".to_string(), r.dist_here as i64)];
+    let (rows, dist_here, here, places, covered, held, lacks) = (r.rows, r.dist_here, r.here, r.places, r.covered, r.held, r.lacks);
     // the goal holds already: the end at the nearest place the leader must go to (a place nearer to the set), had together with every row of the goal
     let mut ahead: Option<Ahead> = None;
     if lacks.is_empty() {
@@ -126,7 +150,24 @@ pub fn driving_goal<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J
             ahead = Some(Ahead { at: p, price: e.price, goal: Goal::says(side, says) });
         }
     }
-    Ok(Driving { here, set: set.places, dist_here, places, covered, held, lacks, goal, rows, ahead })
+    let _ = &pl;
+    Ok(Driving { here, set: set.places, dist_here, places, covered, held, lacks, goal, rows, ahead, numbers })
+}
+
+/// THE MAKER'S READING OF A POSITION FOR A DROP (PLAN 79.76): the set of places an end can be had at is read ONCE, here, at the root of the drop; the reader then says, for any position of the strategy, the driving goal there (the leader's region changes with its place) and the numbers the maker names, the size of the region and the leader's steps to the set. Where the leader stands on a
+/// place of the set the position is the FLOOR (an end can be had there). The maker plans nothing.
+#[allow(clippy::too_many_arguments)]
+pub fn drop_reader<'a, G: Game + Placed, J: Judge>(g: &'a G, board: &Static, judge: &'a J, side: Role, leader: Kind, root: &G::State, k: u32, nodes: u64, known: Option<Vec<Place>>) -> Box<dyn Fn(&G::State) -> Read + 'a> {
+    let srcs: Vec<Place> = match known { Some(v) if !v.is_empty() => v, _ => end_set(g, board, judge, side, leader, root, k, nodes).places.iter().map(|p| p.0).collect() };
+    Box::new(move |st: &G::State| {
+        let foe = g.other(side);
+        let Some(here) = g.cells(st).into_iter().find(|c| c.0 == foe && c.1 == leader).map(|c| c.2) else { return Read::Unknown };
+        if srcs.contains(&here) { return Read::Floor; }
+        match read_drive(g, judge, side, leader, st, &srcs) {
+            Ok(r) => Read::Goal { goal: Goal::says(side, if r.places.is_empty() { Formula::And(vec![]) } else { drive_formula(g, side, &r.places) }), maker: vec![("region".to_string(), r.region_size as i64), ("dist".to_string(), r.dist_here as i64)] },
+            Err(_) => Read::Unknown,
+        }
+    })
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ the goal at a position (the two makers, in the order the 79.72 walk used them)
@@ -134,6 +175,12 @@ pub fn driving_goal<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J
 /// THE GOAL OF A POSITION for the walk: the end of their leader at the place it stands (the first imagined end there), else the driving goal (where it holds already, the end ahead had together with it), else the end at the nearest place the leader could be driven to. A maker's answer: a `Goal` and a note on what it read, or why there is none.
 #[allow(clippy::too_many_arguments)]
 pub fn goal_at<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, side: Role, leader: Kind, s: &G::State, left: u32, end_nodes: u64) -> Result<(Goal, String), String> {
+    goal_at_set(g, board, judge, side, leader, s, left, end_nodes).map(|(goal, note, _)| (goal, note))
+}
+
+/// `goal_at` and the set of places an end can be had at that the driving goal read (empty where the goal is an end): a drop asked at the same position is given it (`drop_reader`) and does not read it again.
+#[allow(clippy::too_many_arguments)]
+pub fn goal_at_set<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, side: Role, leader: Kind, s: &G::State, left: u32, end_nodes: u64) -> Result<(Goal, String, Vec<Place>), String> {
     let foe = g.other(side);
     let at_now = g.cells(s).into_iter().find(|c| c.0 == foe && c.1 == leader).map(|c| c.2);
     let pl = g.place_names();
@@ -141,16 +188,17 @@ pub fn goal_at<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, sid
     // an end at the place the leader stands is the goal; where there is none, the driving goal is tried
     if let Some(e) = list.ends.iter().find(|e| Some(e.at) == at_now) {
         let note = format!("the end imagined: leader at {}, price {} own moves, {} lacks, {} kept rows", e.at_name, e.price, e.lack_count, e.need.unmet.len() - e.lack_count);
-        return Ok((end_goal(g, side, leader, e), note));
+        return Ok((end_goal(g, side, leader, e), note, vec![]));
     }
     match driving_goal(g, board, judge, side, leader, s, left, end_nodes) {
         Ok(d) => {
             let note = format!("DRIVING GOAL (no end of their leader at the place it stands within {left} own moves): the leader stands on {}, {} steps from the nearest of the {} places where an end can be had [{}]; every place [{}] of its region that is not nearer is to be borne on by us or held by its own side ({} borne on now, {} held by its own side, {} lacking)",
                 pl[d.here as usize], d.dist_here, d.set.len(), d.set.iter().take(12).map(|(p, c)| format!("{}:{}", pl[*p as usize], c)).collect::<Vec<_>>().join(" "), d.places.iter().map(|p| pl[*p as usize].as_str()).collect::<Vec<_>>().join(" "), d.covered.len(), d.held.len(), d.lacks.len());
-            match &d.ahead { Some(a) if d.lacks.is_empty() => Ok((a.goal.clone(), format!("{note} -- THE GOAL HOLDS AT OUR MOVE: the next goal is the end at {} (arrival's price {} own moves), had together with every row of the goal", pl[a.at as usize], a.price))), _ => Ok((d.goal, note)) }
+            let set: Vec<Place> = d.set.iter().map(|p| p.0).collect();
+            match &d.ahead { Some(a) if d.lacks.is_empty() => Ok((a.goal.clone(), format!("{note} -- THE GOAL HOLDS AT OUR MOVE: the next goal is the end at {} (arrival's price {} own moves), had together with every row of the goal", pl[a.at as usize], a.price), set)), _ => Ok((d.goal, note, set)) }
         }
         Err(why) => match list.ends.first() {
-            Some(e) => Ok((end_goal(g, side, leader, e), format!("the end imagined at {} (the leader does not stand there now; no driving goal: {why})", e.at_name))),
+            Some(e) => Ok((end_goal(g, side, leader, e), format!("the end imagined at {} (the leader does not stand there now; no driving goal: {why})", e.at_name), vec![])),
             None => Err(format!("no end of their leader is imagined within {left} own moves; no driving goal: {why}")),
         },
     }
