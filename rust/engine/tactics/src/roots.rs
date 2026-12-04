@@ -54,7 +54,7 @@ fn plan_rows<G: Game + Placed>(g: &G, board: &Static, foe_state: &G::State, us: 
 }
 
 /// The goals of an imagined end: its lacks that are plain bear rows, the closed places kept closed.
-fn end_goals(side: Role, e: &ImaginedEnd) -> Vec<Goal> {
+pub fn end_goals(side: Role, e: &ImaginedEnd) -> Vec<Goal> {
     let kept: Vec<Lit> = e.need.unmet[e.lack_count..].to_vec();
     e.need.unmet[..e.lack_count].iter().filter(|r| r.relation == BEAR && !r.neg && matches!(r.args.get(1), Some(Arg::Var(v)) if v.starts_with('k'))).map(|r| Goal::new(side, r.clone()).keeping(kept.clone())).collect()
 }
