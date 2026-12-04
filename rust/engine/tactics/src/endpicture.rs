@@ -37,7 +37,7 @@ use cs_rep::fact::{ON_EDGE, ON_LINE, UNIT};
 use cs_rep::lemma::Lit;
 use cs_rep::serde_json::{json, Value};
 use cs_rep::statement::{Holder, Says, Standing, Statement};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// What is asked of a target's surroundings. Built: the end by the target (every place around it closed, its own place borne on).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,6 +168,12 @@ pub struct ImaginedEnd {
     pub lack_count: usize,
     /// the asker's own moves after which every lack holds and every closed place is still closed (0: they hold now)
     pub price: u32,
+    /// PLAN 79.69 B: whether some way of that many moves does not lose the moving unit by the exchange; an end with no such way is listed after every end with one
+    pub safe: bool,
+    /// PLAN 79.69 A: the places the end's picture and ways were read from (the read set, before it is widened by the bear rows)
+    pub read: Vec<Place>,
+    /// PLAN 79.69 B: the places of the picture alone (the target's place, the place it would stand on, the places next to them)
+    pub picture: Vec<Place>,
     /// the ways of that many moves (arrival's, the other side passing)
     pub ways: Vec<Way>,
     pub nodes: u64,
@@ -188,6 +194,14 @@ impl ImaginedEnd {
     pub fn first_moves_safe(&self) -> Vec<String> {
         let mut out: Vec<String> = vec![];
         for w in self.ways.iter().filter(|w| w.price == 0) { if let Some(m) = w.moves.first() { if !out.contains(m) { out.push(m.clone()); } } }
+        out
+    }
+    /// The places the need reads (plan 79.69 part B): the picture's places and the places the cheapest ways' moves started from and ended on, given the board's place names.
+    pub fn need_places(&self, places: &[String]) -> Vec<Place> {
+        let mut out = self.picture.clone();
+        for w in &self.ways { for n in &w.read { if let Some(i) = places.iter().position(|x| x == n) { out.push(i as Place); } } }
+        out.sort_unstable();
+        out.dedup();
         out
     }
     /// The lacks as the printed rows (the rows that do not hold now).
@@ -297,57 +311,237 @@ fn variant_stands<G: Game + Placed>(g: &G, st: &Static, q: Place, v: &Variant, w
     i >= 0 && j >= 0 && (i - j).abs() >= 2 && st.continues(k as Kind, v.line, j > i)
 }
 
-/// THE IMAGINED ENDS (see the header).
-pub fn imagine_end<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>) -> EndList {
+/// What making ONE candidate end gave (the place the target stands on or may step to): the end listed or why it was left, the places its reading looked at (the READ SET, part A of 79.69), the arrival's positions spent.
+#[derive(Debug, Clone)]
+pub struct Made { pub listed: Option<ImaginedEnd>, pub left: Option<Why>, pub read: Vec<Place>, pub narrow: Vec<Place>, pub nodes: u64 }
+
+/// The ONE copy of the making of a candidate end (plan 79.69 part A took it out of `imagine_end`; the making is as it was, with the one addition of part B: a way that loses the moving unit by the exchange is listed after every way that does not,
+/// and an end with no safe way is priced after every end with one). `budget` is what arrival may still spend.
+#[allow(clippy::too_many_arguments)]
+fn make_candidate<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>, part: &PositionPart, at: Place, dirs: Mask, borne: &[bool], here: &Rows, q: Place, via: Option<usize>, order: usize, budget: u64) -> Made {
     let (g, st) = (a.game, a.board);
-    let part = st.position(g, a.state);
-    let mut out = EndList::default();
-    let Some((at, dirs)) = leader_dirs(st, &part, a.target.side, a.target.kind) else { out.unread = Some(Unread::NotFit); return out; };
-    out.at = Some(at);
-    let borne = borne_by(st, &part, a.asker, at, a.xray);
-    let here = read_rows(st, &part, a.target.side, dirs, at, at, &borne);
-    let a_name = g.roles()[a.asker].clone();
     let places = g.place_names();
-    // where the target stands and where it may step: the free places of its own picture
-    let mut cands: Vec<(Place, Option<usize>)> = vec![(at, None)];
-    for d in 0..st.directions.len() { if here.free >> d & 1 == 1 { let t = st.next[d][at as usize].expect("free place exists"); out.steps_to.push((t, d)); cands.push((t, Some(d))); } }
+    let a_name = g.roles()[a.asker].clone();
+    let rows = if q == at { *here } else { read_rows(st, part, a.target.side, dirs, at, q, borne) };
+    let name = places[q as usize].clone();
+    // the read set starts with the places of the picture: the target's place, the place it would stand on and the places next to it that the picture says something of
+    let mut read: Vec<Place> = vec![at, q];
+    for d in 0..st.directions.len() { if dirs >> d & 1 == 1 { for p in [at, q] { if let Some(t) = st.next[d][p as usize] { read.push(t); } } } }
+    let picture: Vec<Place> = { let mut p = read.clone(); p.sort_unstable(); p.dedup(); p };
+    let by_name = |n: &str| places.iter().position(|x| x == n).map(|i| i as Place);
     let mut spent = 0u64;
-    for (order, (q, via)) in cands.into_iter().enumerate() {
-        out.made += 1;
-        let rows = if q == at { here } else { read_rows(st, &part, a.target.side, dirs, at, q, &borne) };
-        let name = places[q as usize].clone();
-        if spent >= a.limits.nodes { out.left.push(Left { at: q, at_name: name, why: Why::CutByBudget }); continue; }
-        // the variants: the direct reading first, then one for each line through the place that has a free neighbour to close by a run-on
-        let mut variants: Vec<Option<Variant>> = vec![None];
-        for &(l, _) in &st.place_lines[q as usize] { variants.push(Some(Variant { line: l, line_id: st.nodes[st.line_node[l as usize] as usize].id.clone() })); }
-        let mut best: Option<(u32, Vec<Way>, Need, usize)> = None;
-        let mut cut = false;
-        for v in variants {
-            let Some((need, lacks_n)) = need_of(g, st, &part, a.asker, &a_name, &a.target, at, q, &rows, dirs, v.as_ref()) else { continue };
-            // a later variant only matters where it is nearer than what is found
-            let top = match &best { Some((p, _, _, _)) if *p == 0 => break, Some((p, _, _, _)) => (*p - 1).min(a.limits.k), None => a.limits.k };
-            for k in 0..=top {
-                if spent >= a.limits.nodes { cut = true; break; }
-                let ar = arrive_rows(g, st, a.state, a.asker, &need.unmet, k, a.judge, Roll::any());
-                spent += ar.nodes;
-                out.nodes += ar.nodes;
-                let ways: Vec<Way> = ar.ways().iter().filter(|w| v.as_ref().is_none_or(|v| variant_stands(g, st, q, v, w))).cloned().collect();
-                if let Some(min) = ways.iter().map(|w| w.moves.len()).min() {
-                    let kept: Vec<Way> = ways.into_iter().filter(|w| w.moves.len() == min).collect();
-                    best = Some((min as u32, kept, need, lacks_n));
-                    break;
-                }
-            }
+    // the variants: the direct reading first, then one for each line through the place that has a free neighbour to close by a run-on
+    let mut variants: Vec<Option<Variant>> = vec![None];
+    for &(l, _) in &st.place_lines[q as usize] { variants.push(Some(Variant { line: l, line_id: st.nodes[st.line_node[l as usize] as usize].id.clone() })); }
+    // (safe, price, ways, need, lacks): a way is safe when the other side wins nothing by the exchange where it lands
+    let mut best: Option<(bool, u32, Vec<Way>, Need, usize)> = None;
+    let mut cut = false;
+    for v in variants {
+        let Some((need, lacks_n)) = need_of(g, st, part, a.asker, &a_name, &a.target, at, q, &rows, dirs, v.as_ref()) else { continue };
+        // a later variant only matters where it is nearer than a safe way found, or where no safe way was found
+        let top = match &best { Some((true, 0, _, _, _)) => break, Some((true, p, _, _, _)) => (*p - 1).min(a.limits.k), _ => a.limits.k };
+        let mut unsafe_found: Option<(u32, Vec<Way>)> = None;
+        let mut safe_found: Option<(u32, Vec<Way>)> = None;
+        for k in 0..=top {
+            if spent >= budget { cut = true; break; }
+            let ar = arrive_rows(g, st, a.state, a.asker, &need.unmet, k, a.judge, Roll::any());
+            spent += ar.nodes;
+            for n in &ar.read { if let Some(p) = by_name(n) { read.push(p); } }
+            let ways: Vec<Way> = ar.ways().iter().filter(|w| v.as_ref().is_none_or(|v| variant_stands(g, st, q, v, w))).cloned().collect();
+            let shortest = |ws: Vec<Way>| -> Option<(u32, Vec<Way>)> { let min = ws.iter().map(|w| w.moves.len()).min()?; Some((min as u32, ws.into_iter().filter(|w| w.moves.len() == min).collect())) };
+            if let Some(s) = shortest(ways.iter().filter(|w| w.price == 0).cloned().collect()) { safe_found = Some(s); break; }
+            if unsafe_found.is_none() { unsafe_found = shortest(ways); }
         }
-        match best {
-            None => out.left.push(Left { at: q, at_name: name, why: if cut { Why::CutByBudget } else { Why::OutOfReach } }),
-            Some((price, ways, need, lack_count)) => {
-                let step = via.map(|d| Step { from: places[at as usize].clone(), to: name.clone(), dir: d });
-                let prior = a.prior.map(|p| p.count(rows.absent, rows.own)).unwrap_or(0);
-                out.ends.push(ImaginedEnd { at: q, at_name: name, step, rows, need, lack_count, price, ways, nodes: 0, prior, order });
-            }
+        let cand = match (safe_found, unsafe_found) {
+            (Some((p, mut ws)), u) => { if let Some((_, uw)) = u { ws.extend(uw); } Some((true, p, ws, need, lacks_n)) }
+            (None, Some((p, ws))) => Some((false, p, ws, need, lacks_n)),
+            (None, None) => None,
+        };
+        if let Some(c) = cand {
+            let better = match &best { None => true, Some(b) => (!c.0, c.1) < (!b.0, b.1) };
+            if better { best = Some(c); }
         }
     }
-    out.ends.sort_by_key(|e| (e.price, std::cmp::Reverse(e.prior), e.order));
+    read.sort_unstable();
+    read.dedup();
+    match best {
+        None => Made { listed: None, left: Some(if cut { Why::CutByBudget } else { Why::OutOfReach }), narrow: read.clone(), read, nodes: spent },
+        Some((safe, price, mut ways, need, lack_count)) => {
+            // the ways that do not lose the moving unit first (the sort keeps the order of arrival within each kind)
+            ways.sort_by_key(|w| w.price != 0);
+            let step = via.map(|d| Step { from: places[at as usize].clone(), to: name.clone(), dir: d });
+            let prior = a.prior.map(|p| p.count(rows.absent, rows.own)).unwrap_or(0);
+            let e = ImaginedEnd { at: q, at_name: name, step, rows, need, lack_count, price, safe, read: read.clone(), picture, ways, nodes: 0, prior, order };
+            let narrow = e.need_places(&places);
+            Made { listed: Some(e), left: None, read, narrow, nodes: spent }
+        }
+    }
+}
+
+/// The candidates of a position: where the target stands and the places it may step to (the free places of its own picture), with the picture at its own place.
+pub(crate) struct Candidates { pub at: Place, pub dirs: Mask, pub borne: Vec<bool>, pub here: Rows, pub cands: Vec<(Place, Option<usize>)>, pub steps_to: Vec<(Place, usize)> }
+
+fn candidates<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>, part: &PositionPart) -> Result<Candidates, Unread> { candidates_of(a.board, part, a.asker, &a.target, a.xray) }
+
+/// The candidates of a position for a target (plan 79.69 part D reads them for the goals of a ladder as well).
+pub(crate) fn candidates_of(st: &Static, part: &PositionPart, asker: Role, target: &Target, xray: bool) -> Result<Candidates, Unread> {
+    let Some((at, dirs)) = leader_dirs(st, part, target.side, target.kind) else { return Err(Unread::NotFit) };
+    let borne = borne_by(st, part, asker, at, xray);
+    let here = read_rows(st, part, target.side, dirs, at, at, &borne);
+    let mut cands: Vec<(Place, Option<usize>)> = vec![(at, None)];
+    let mut steps_to = vec![];
+    for d in 0..st.directions.len() { if here.free >> d & 1 == 1 { let t = st.next[d][at as usize].expect("free place exists"); steps_to.push((t, d)); cands.push((t, Some(d))); } }
+    Ok(Candidates { at, dirs, borne, here, cands, steps_to })
+}
+
+fn sort_ends(ends: &mut [ImaginedEnd]) { ends.sort_by_key(|e| (!e.safe, e.price, std::cmp::Reverse(e.prior), e.order)); }
+
+/// THE IMAGINED ENDS (see the header).
+pub fn imagine_end<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>) -> EndList {
+    let part = a.board.position(a.game, a.state);
+    let mut out = EndList::default();
+    let c = match candidates(a, &part) { Ok(c) => c, Err(u) => { out.unread = Some(u); return out; } };
+    out.at = Some(c.at);
+    out.steps_to = c.steps_to.clone();
+    let places = a.game.place_names();
+    let mut spent = 0u64;
+    for (order, (q, via)) in c.cands.iter().enumerate() {
+        out.made += 1;
+        if spent >= a.limits.nodes { out.left.push(Left { at: *q, at_name: places[*q as usize].clone(), why: Why::CutByBudget }); continue; }
+        let m = make_candidate(a, &part, c.at, c.dirs, &c.borne, &c.here, *q, *via, order, a.limits.nodes - spent);
+        spent += m.nodes;
+        out.nodes += m.nodes;
+        match (m.listed, m.left) { (Some(e), _) => out.ends.push(e), (None, Some(why)) => out.left.push(Left { at: *q, at_name: places[*q as usize].clone(), why }), _ => {} }
+    }
+    sort_ends(&mut out.ends);
     out
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.69 PART A: THE IMAGINED END CARRIED, NOT REMADE
+//
+// (SYSTEM_SPEC 11 block "Three additions to the imagination layer", item (i); ledger rows 69, 68, 39; piece: tactical reasoner.) An imagined end is kept with its READ SET: the places its picture and its ways were read from (the places of the picture, every place a move of arrival's walk started
+// from or ended on) and, one step further, the places of the units that bear on those places and the places those units bear on (from the graph's `bear` rows). After a move, the rows that CHANGED are found from the two positions' graphs: the places whose unit differs and the ends of every `bear` row
+// that is in one position and not in the other. An end whose read set no changed place touches is kept as it is; one that is touched is remade; a candidate that is new (the target's own picture changed so that it may step to another place) is made. The carried list is TESTED EQUAL to the list made afresh.
+//
+// INTERFACE (written before the body; who calls it: the harness of 79.69, the chain `endchain::run_chain`, the print drivers).
+//   `Carry::new() -> Carry`                                the memory of one asker's imagining: the last position's rows and the ends made there (candidate by candidate, with their read sets). Empty at first.
+//   `imagine_end_carried(&EndAsk, &mut Carry) -> (EndList, CarryStats)`   the list as `imagine_end` makes it, from the carried ends where the changed rows do not touch them. `CarryStats { kept, remade, new, changed_places, nodes }`.
+//                                                          Nothing else is changed: the same limits, judge, prior and rule of run-on must be given at every call (they are part of what is carried; a call that changes one starts again).
+//   `lists_equal(&EndList, &EndList) -> Vec<String>`        the differences between two lists (the candidate, the price, the safe flag, the first moves, the lacks, the left ones): empty when equal.
+// A limit, named: the read set is the places ARRIVAL's walk and the picture looked at and the units bearing on them; a change in the graph that is not a place's unit or a `bear` row (a row the game's rules write that is neither) is not seen. The test counts the differences.
+
+/// What the carry remembers of one candidate.
+#[derive(Debug, Clone)]
+struct Kept { q: Place, made: Made, rows: Rows }
+
+type Snapshot = (Vec<Option<(Role, Kind)>>, BTreeSet<(Place, Place)>);
+
+/// The memory of one position's ends.
+#[derive(Debug, Clone, Default)]
+pub struct Carry {
+    key: Option<(Role, Role, Kind, u32, u64, bool, Option<Role>)>,
+    /// per place: the unit that stands there (owner, kind), and the `bear` rows (the unit's place, the place borne on) of the position the ends were made at
+    seen: Option<Snapshot>,
+    at: Option<Place>,
+    entries: Vec<Kept>,
+    /// the narrow read set (the picture and the places of the cheapest ways, with the units that bear on them) instead of the whole walk of arrival: it keeps more and is not sound (a way shorter than the cheapest may stand in what was not read); the test counts the differences
+    narrow: bool,
+}
+
+impl Carry { pub fn new() -> Carry { Carry::default() } pub fn narrow() -> Carry { Carry { narrow: true, ..Carry::default() } } pub fn forget(&mut self) { *self = Carry { narrow: self.narrow, ..Carry::default() }; } pub fn is_empty(&self) -> bool { self.key.is_none() } }
+
+/// What carrying did at one call.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CarryStats { pub kept: usize, pub remade: usize, pub new: usize, pub changed_places: usize, pub nodes: u64 }
+
+fn snapshot(part: &PositionPart) -> Snapshot {
+    let who: Vec<Option<(Role, Kind)>> = part.occupant.iter().map(|&o| if o == 0 { None } else { let u = part.units[o as usize - 1]; Some((u.owner, u.kind)) }).collect();
+    let bears = part.bears().iter().map(|r| (part.units[r.unit].at, r.place)).collect();
+    (who, bears)
+}
+
+/// The read set of an end made at a position, one step wider: the places of the units that bear on its places and the places those units bear on.
+fn widen(part: &PositionPart, read: &[Place]) -> Vec<Place> {
+    let mut out: Vec<Place> = read.to_vec();
+    for r in part.bears() {
+        let at = part.units[r.unit].at;
+        if read.contains(&r.place) { out.push(at); }
+        if read.contains(&at) { out.push(r.place); }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// THE IMAGINED ENDS, CARRIED (see the part's header).
+pub fn imagine_end_carried<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>, carry: &mut Carry) -> (EndList, CarryStats) {
+    let part = a.board.position(a.game, a.state);
+    let mut out = EndList::default();
+    let mut stats = CarryStats::default();
+    let c = match candidates(a, &part) { Ok(c) => c, Err(u) => { out.unread = Some(u); carry.forget(); return (out, stats); } };
+    out.at = Some(c.at);
+    out.steps_to = c.steps_to.clone();
+    let key = (a.asker, a.target.side, a.target.kind, a.limits.k, a.limits.nodes, a.xray, a.game.mover(a.state));
+    let now = snapshot(&part);
+    let changed: BTreeSet<Place> = match (&carry.key, &carry.seen) {
+        (Some(k), Some((who, bears))) if *k == key => {
+            let mut ch = BTreeSet::new();
+            for (p, (x, y)) in who.iter().zip(now.0.iter()).enumerate() { if x != y { ch.insert(p as Place); } }
+            for (x, y) in bears.symmetric_difference(&now.1).map(|p| (p.0, p.1)) { ch.insert(x); ch.insert(y); }
+            ch
+        }
+        _ => { carry.entries.clear(); carry.at = None; BTreeSet::new() }
+    };
+    stats.changed_places = changed.len();
+    let usable = carry.at == Some(c.at);
+    let places = a.game.place_names();
+    let mut next: Vec<Kept> = vec![];
+    let mut spent = 0u64;
+    for (order, (q, via)) in c.cands.iter().enumerate() {
+        out.made += 1;
+        let rows = if *q == c.at { c.here } else { read_rows(a.board, &part, a.target.side, c.dirs, c.at, *q, &c.borne) };
+        let old = if usable { carry.entries.iter().find(|k| k.q == *q) } else { None };
+        let (m, was_kept) = match old {
+            // not touched by a changed place, the picture there is what it was, and it was not cut by the budget: kept as it is
+            Some(k) if k.made.left != Some(Why::CutByBudget) && k.rows == rows && (if carry.narrow { &k.made.narrow } else { &k.made.read }).iter().all(|p| !changed.contains(p)) => {
+                stats.kept += 1;
+                let mut m = k.made.clone();
+                if let Some(e) = m.listed.as_mut() { e.order = order; e.step = via.map(|d| Step { from: places[c.at as usize].clone(), to: places[*q as usize].clone(), dir: d }); }
+                m.nodes = 0;
+                (m, true)
+            }
+            other => {
+                if other.is_some() { stats.remade += 1; } else { stats.new += 1; }
+                if spent >= a.limits.nodes { (Made { listed: None, left: Some(Why::CutByBudget), read: vec![], narrow: vec![], nodes: 0 }, false) }
+                else { let m = make_candidate(a, &part, c.at, c.dirs, &c.borne, &c.here, *q, *via, order, a.limits.nodes - spent); spent += m.nodes; (m, false) }
+            }
+        };
+        out.nodes += m.nodes;
+        // what is kept is the read set widened over THIS position's bear rows (a kept end keeps the one it had: nothing it reads has changed)
+        let mut kept_made = m.clone();
+        if !was_kept { kept_made.read = widen(&part, &m.read); kept_made.narrow = widen(&part, &m.narrow); }
+        match (m.listed, m.left) { (Some(e), _) => out.ends.push(e), (None, Some(why)) => out.left.push(Left { at: *q, at_name: places[*q as usize].clone(), why }), _ => {} }
+        next.push(Kept { q: *q, made: kept_made, rows });
+    }
+    sort_ends(&mut out.ends);
+    stats.nodes = out.nodes;
+    carry.key = Some(key);
+    carry.seen = Some(now);
+    carry.at = Some(c.at);
+    carry.entries = next;
+    (out, stats)
+}
+
+/// The differences between two lists of ends (empty: equal): what a caller compares to say a carried list is the list made afresh.
+pub fn lists_equal(x: &EndList, y: &EndList) -> Vec<String> {
+    let mut d = vec![];
+    let sig = |e: &ImaginedEnd| (e.at_name.clone(), e.price, e.safe, e.first_moves(), e.first_moves_safe(), e.lacks(), e.kept(), e.step.as_ref().map(|s| (s.from.clone(), s.to.clone(), s.dir)), e.rows, e.order);
+    if x.ends.len() != y.ends.len() { d.push(format!("{} ends against {}", x.ends.len(), y.ends.len())); }
+    for (i, (a, b)) in x.ends.iter().zip(y.ends.iter()).enumerate() { if sig(a) != sig(b) { d.push(format!("end {i}: {} (price {}) against {} (price {})", a.at_name, a.price, b.at_name, b.price)); } }
+    let lf = |l: &Left| (l.at_name.clone(), format!("{:?}", l.why));
+    let (mut lx, mut ly): (Vec<_>, Vec<_>) = (x.left.iter().map(lf).collect(), y.left.iter().map(lf).collect());
+    lx.sort();
+    ly.sort();
+    if lx != ly { d.push(format!("left out {lx:?} against {ly:?}")); }
+    d
 }
