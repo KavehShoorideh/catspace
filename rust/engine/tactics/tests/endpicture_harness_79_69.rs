@@ -122,8 +122,10 @@ fn harness() {
                 }
                 "rate" => {
                     if !(n == 1 || n == 3 || n == 5) { continue; }
+                    let t0 = Instant::now();
                     let list = imagine_end(&ask);
-                    let mut row = json!({"t": "rate", "g": gid, "n": n, "ended": ended, "listed": list.ends.len(), "made": list.made, "unread": list.unread.map(|u| u.word()), "price": list.ends.first().map(|e| e.price), "safe": list.ends.first().map(|e| e.safe),
+                    let ms = t0.elapsed().as_secs_f64() * 1000.0;
+                    let mut row = json!({"t": "rate", "ms": ms, "g": gid, "n": n, "ended": ended, "listed": list.ends.len(), "made": list.made, "unread": list.unread.map(|u| u.word()), "price": list.ends.first().map(|e| e.price), "safe": list.ends.first().map(|e| e.safe),
                                          "left": list.left.len(), "nodes": list.nodes});
                     if let Some(e) = list.ends.first() {
                         let a = ask_need(&NeedAsk { game: &g, board: &st, state: s, need: &e.need, side: asker, k, nodes: ask_nodes, depth: ask_depth, judge: &j, history: Arc::new(Seen::new()), ordered: true });

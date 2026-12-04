@@ -51,6 +51,48 @@ pub fn judge(game: &str) -> Worth {
     Worth { name: "given".into(), table, ours_first: false }
 }
 
+pub const GAME: &str = "chess";
+// ---- PLAN 79.69: the listing of a set of units (shared by ladder_print and the chain's print)
+pub fn letter(kind: &str) -> char { match kind { "queen" => 'Q', "rook" => 'R', "bishop" => 'B', "knight" => 'N', "king" => 'K', _ => panic!("no letter for {kind}") } }
+
+/// The text of the game for the holder's units and the lone leader on the places given (place = file * 8 + rank, the kernel's numbering), with the mover given ('w' the holder, 'b' the lone leader).
+pub fn text_of(units: &[(char, usize)], lone: usize, mover: char) -> String {
+    let mut b = [' '; 64];
+    for &(c, p) in units { b[p] = c; }
+    b[lone] = 'k';
+    let mut out = String::new();
+    for rank in (0..8).rev() {
+        let mut gap = 0;
+        for file in 0..8 {
+            let c = b[file * 8 + rank];
+            if c == ' ' { gap += 1; } else { if gap > 0 { out.push_str(&gap.to_string()); gap = 0; } out.push(c); }
+        }
+        if gap > 0 { out.push_str(&gap.to_string()); }
+        if rank > 0 { out.push('/'); }
+    }
+    format!("{out} {mover} - - 0 1")
+}
+
+/// Every placement of the kinds (the holder's leader first) with a lone leader, both movers, that the rules accept.
+pub fn listing(kinds: &[char]) -> (Vec<<KernelGame as Game>::State>, u64) {
+    let per: u64 = 64u64.pow(kinds.len() as u32);
+    let mut states = vec![];
+    let mut refused = 0u64;
+    for lone in 0..64usize {
+        'next: for tag in 0..per {
+            let mut t = tag;
+            let units: Vec<(char, usize)> = kinds.iter().map(|&c| { let p = (t % 64) as usize; t /= 64; (c, p) }).collect();
+            for i in 0..units.len() { if units[i].1 == lone { continue 'next; } for j in 0..i { if units[j].1 == units[i].1 { continue 'next; } } }
+            for i in 1..units.len() { for j in 1..i { if units[j].0 == units[i].0 && units[j].1 > units[i].1 { continue 'next; } } }
+            for mover in ['w', 'b'] {
+                match KernelGame::from_fen(GAME, &text_of(&units, lone, mover)) { Ok(g) => states.push(g.initial()), Err(_) => refused += 1 }
+            }
+        }
+    }
+    (states, refused)
+}
+
+
 fn names(st: &Static, m: u32) -> String {
     let v: Vec<&str> = (0..st.directions.len()).filter(|d| m >> d & 1 == 1).map(|d| st.directions[d].as_str()).collect();
     if v.is_empty() { "-".into() } else { v.join(",") }

@@ -167,7 +167,7 @@ def rate_report(rows: list[dict], tag: str, k: int) -> None:
             ans = collections.Counter(r.get("answer") for r in listed)
             safe = sum(1 for r in listed if r["safe"])
             print(f"OBS 79.69 E {tag}: {'games that ENDED by the leader' if ended else 'games that did NOT end by the leader'}, {n} plies before the last position: {N} positions; an end imagined in {len(listed)} ({pct(len(listed), N)} pct); price of the first {dict(sorted(price.items()))}; first end has a safe way {safe}; "
-                  f"the sound reading's answer to the first end {dict(ans)}; by force {ans.get('by_force', 0)} ({pct(ans.get('by_force', 0), N)} pct of positions)")
+                  f"the sound reading's answer to the first end {dict(ans)}; by force {ans.get('by_force', 0)} ({pct(ans.get('by_force', 0), N)} pct of positions); arrival's positions a position mean {mean(r['nodes'] for r in ps):.0f}; wall a position mean {mean(r['ms'] for r in ps):.1f} ms (the machine shared by the pool, directional)")
 
 
 def cmd_run(a) -> None:
