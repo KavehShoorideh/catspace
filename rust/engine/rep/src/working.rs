@@ -147,6 +147,29 @@ impl WorkingMemory {
         out
     }
 
+    /// PLAN 79.88: the entries a change touches, and how many were looked at: the candidates the index gives for each fact of the change, and for each key it names, kept when the fact (or key) that named them is read by their statement.
+    /// An entry the index gave for a fact is tested against the facts that gave it and no others (a fact that did not give it cannot unify with a literal of its pattern: the index holds every literal by the arguments it binds); the result is that of `Statement::falls_by` over the whole change, in the order of the ids.
+    fn falling(&self, c: &Change) -> (usize, Vec<EntryId>) {
+        let mut by_fact: BTreeMap<EntryId, Vec<&Fact>> = BTreeMap::new();
+        let mut by_name: BTreeSet<EntryId> = BTreeSet::new();
+        let mut vals: Vec<Sym> = vec![];
+        for f in c.added.iter().chain(c.removed.iter()) {
+            for mask in self.masks.get(&(f.relation, f.args.len())).into_iter().flat_map(|m| m.keys()) {
+                vals.clear();
+                vals.extend(f.args.iter().enumerate().take(64).filter(|(i, _)| mask >> i & 1 == 1).map(|(_, a)| *a));
+                let key = (f.relation, f.args.len(), *mask, std::mem::take(&mut vals));
+                if let Some(ids) = self.by_row.get(&key) { for id in ids { by_fact.entry(*id).or_default().push(f); } }
+                vals = key.3;
+            }
+        }
+        for k in &c.keys { if let Some(ids) = self.by_key.get(k) { by_name.extend(ids.iter().copied()); } }
+        let mut all: BTreeSet<EntryId> = by_fact.keys().copied().collect();
+        all.extend(by_name.iter().copied());
+        let looked = all.len();
+        let hit = all.into_iter().filter(|id| by_name.contains(id) || by_fact.get(id).is_some_and(|fs| { let pat = &self.slots[id].entry.statement.pattern; fs.iter().any(|f| pat.iter().any(|l| unifies(l, f))) })).collect();
+        (looked, hit)
+    }
+
     /// The entries whose statement reads this row (a literal of its pattern unifies with it), found through the index.
     pub fn readers_of(&self, f: &Fact) -> Vec<EntryId> {
         self.candidates(f).into_iter().filter(|id| self.slots[id].entry.statement.pattern.iter().any(|l| unifies(l, f))).collect()
@@ -255,11 +278,8 @@ impl WorkingMemory {
 
     /// A change of facts: mark the entries that read what it touched, then what depends on them, to the end of the chain. Nothing is removed or recomputed.
     pub fn touch(&mut self, c: &Change) -> Touched {
-        let mut cand: BTreeSet<EntryId> = BTreeSet::new();
-        for f in c.added.iter().chain(c.removed.iter()) { cand.extend(self.candidates(f)); }
-        for k in &c.keys { if let Some(s) = self.by_key.get(k) { cand.extend(s.iter().copied()); } }
-        let t = Touched { marked: vec![], looked_at: cand.len() };
-        let hit: Vec<EntryId> = cand.into_iter().filter(|id| self.slots[id].entry.statement.falls_by(c)).collect();
+        let (looked, hit) = self.falling(c);
+        let t = Touched { marked: vec![], looked_at: looked };
         self.mark_chain(hit, t, true)
     }
 
@@ -533,10 +553,7 @@ pub fn parts_count(f: &Formula, idx: &cs_base::logic::FactIndex) -> (u32, u32) {
 impl WorkingMemory {
     /// What a change would mark, with nothing marked (the same walk as `touch`, read only).
     pub fn would_mark(&self, c: &Change) -> BTreeSet<EntryId> {
-        let mut cand: BTreeSet<EntryId> = BTreeSet::new();
-        for f in c.added.iter().chain(c.removed.iter()) { cand.extend(self.candidates(f)); }
-        for k in &c.keys { if let Some(s) = self.by_key.get(k) { cand.extend(s.iter().copied()); } }
-        let mut todo: Vec<EntryId> = cand.into_iter().filter(|id| self.slots[id].entry.statement.falls_by(c)).collect();
+        let mut todo: Vec<EntryId> = self.falling(c).1;
         let mut seen: BTreeSet<EntryId> = BTreeSet::new();
         while let Some(id) = todo.pop() {
             if !seen.insert(id) { continue; }
