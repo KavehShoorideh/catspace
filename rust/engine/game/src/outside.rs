@@ -27,10 +27,26 @@ fn square_of(p: Place) -> shakmaty::Square { shakmaty::Square::from_coords(shakm
 
 fn colour_of(owner: Role) -> Color { if owner == 0 { Color::White } else { Color::Black } }
 
+/// The places of a set of squares, ascending. PLAN 79.88: a place is file * 8 + rank and a square's own number is rank * 8 + file, so the set turned about its diagonal lists its squares in the order of the places: read once in that order, no sort.
 fn places_of(bb: shakmaty::Bitboard) -> Vec<Place> {
-    let mut v: Vec<Place> = bb.into_iter().map(place_of).collect();
-    v.sort_unstable();
-    v
+    bb.flip_diagonal().into_iter().map(|sq| u32::from(sq) as Place).collect()
+}
+
+#[cfg(test)]
+mod places_of_tests {
+    use super::*;
+    /// The places of any set of squares are those the squares name, ascending, as when they were sorted after being read.
+    #[test]
+    fn the_places_come_ascending_without_a_sort() {
+        let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+        for round in 0..2000u32 {
+            x ^= x << 13; x ^= x >> 7; x ^= x << 17;
+            let bb = match round { 0 => shakmaty::Bitboard(0), 1 => shakmaty::Bitboard(u64::MAX), r if r < 66 => shakmaty::Bitboard(1u64 << (r - 2)), _ => shakmaty::Bitboard(x) };
+            let mut want: Vec<Place> = bb.into_iter().map(place_of).collect();
+            want.sort_unstable();
+            assert_eq!(places_of(bb), want);
+        }
+    }
 }
 
 /// PLAN 78.43 RULES INGESTION OF THE PLACED READING: the chess family's attack and step tables from shakmaty's bitboards, the board as it stands (a mirror of the codec's
