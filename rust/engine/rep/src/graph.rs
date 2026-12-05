@@ -87,6 +87,8 @@ pub struct Board {
     pub lines: Vec<Line>,
     /// per place: (line, index along it)
     pub place_lines: Vec<Vec<(u32, u16)>>,
+    /// PLAN 79.85: the same as `place_lines`, as a table `[place * lines + line]` (-1: the place is not on the line), made once with the board, so that the index along a line is one read
+    index_at: Vec<i16>,
     /// [direction][place]: the steps until the chain ends under that direction (0: the place is on the edge)
     pub edge_distance: Vec<Vec<u16>>,
     pub next: Vec<Vec<Option<Place>>>,
@@ -168,7 +170,9 @@ impl Board {
                 link(LinkType::EdgeDistance, place_node[p], edge_node[d], -1, edge_distance[d][p] as i32);
             }
         }
-        Ok(Board { nodes, links, names: names.clone(), steps: steps.clone(), decl: None, directions: steps.directions.clone(), lines, place_lines, edge_distance, next, reverse, place_node, direction_node, line_node, edge_node, kind_node, side_node })
+        let mut index_at = vec![-1i16; np * lines.len()];
+        for (li, l) in lines.iter().enumerate() { for (i, p) in l.places.iter().enumerate() { index_at[*p as usize * lines.len() + li] = i as i16; } }
+        Ok(Board { nodes, links, names: names.clone(), steps: steps.clone(), decl: None, directions: steps.directions.clone(), lines, place_lines, index_at, edge_distance, next, reverse, place_node, direction_node, line_node, edge_node, kind_node, side_node })
     }
 
     /// Say where the game's facts hold its units and its tempo.
@@ -262,7 +266,10 @@ impl Board {
     pub fn nearest_edge(&self, p: Place) -> u16 { self.edge_distance.iter().map(|d| d[p as usize]).min().unwrap_or(0) }
 
     /// The index of a place along a line (-1: it is not on it).
-    pub fn index_on(&self, line: u32, p: Place) -> i32 { self.place_lines[p as usize].iter().find(|(l, _)| *l == line).map_or(-1, |x| x.1 as i32) }
+    pub fn index_on(&self, line: u32, p: Place) -> i32 { self.index_at[p as usize * self.lines.len() + line as usize] as i32 }
+
+    /// Whether two places lie on a line together (`!common_lines(a, b).is_empty()` without making the list; PLAN 79.85).
+    pub fn share_line(&self, a: Place, b: Place) -> bool { self.place_lines[a as usize].iter().any(|(l, _)| self.index_on(*l, b) >= 0) }
 
     /// The places strictly between two places on a line, in order of the line.
     pub fn strictly_between(&self, line: u32, a: Place, b: Place) -> Vec<Place> {
