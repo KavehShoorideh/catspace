@@ -83,7 +83,7 @@ pub struct Diagnosis { pub id: String, pub fen: String, pub answer: String, pub 
 fn text(places: &[String], f: Place, t: Place) -> String { format!("{}{}", places[f as usize], places[t as usize]) }
 
 /// The unit the record's line takes first: (kind, place at the root, ply it is taken at); None where the line takes none.
-fn unit_won(g: &R, s: &State, rec: &Record, solution: &[String]) -> Option<(Kind, Place, usize)> {
+pub fn unit_won(g: &R, s: &State, rec: &Record, solution: &[String]) -> Option<(Kind, Place, usize)> {
     let places = g.place_names();
     let mut cur = s.clone();
     let mut their_move: Option<(Place, Place)> = None;
@@ -131,7 +131,7 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     d.roots_made = all_roots.len();
     let pictures = |x: &State| picture_asks(g, st, j, asker, leader, x).1;
     let end_at = end_maker(g, st, asker, leader, &p, j);
-    let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at) };
+    let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
     let t_an = std::time::Instant::now();
     let staged = analyse_staged(g, st, &s, asker, gv, &p, j, *lim, &mut WorkingMemory::new(), Some(&setup));
     d.phases[2] = t_an.elapsed().as_secs_f64();

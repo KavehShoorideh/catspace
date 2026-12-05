@@ -68,7 +68,7 @@ fn corner(g: &KernelGame, st: &cs_tactics::sheet::base_graph::Static, fen: &str,
     let (goal, _) = held_goal(g, st, &j, 0, leader, &s, 3, END_NODES, &held).expect("a goal toward the held picture");
     let cell = RefCell::new(Some(asks));
     let pictures = |_x: &<KernelGame as Game>::State| cell.borrow_mut().take().unwrap_or_default();
-    let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: None };
+    let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: None, gain_at: None };
     let lim = Limits { k: 3, nodes: 500, stretch_depth: depth, stretch_nodes: nodes, ..Limits::default() };
     let a = analyse(g, st, &s, 0, &[goal], &HOPEFUL_PRIORITY, &j, lim, &mut mem, Some(&setup));
     (a, mem, s)
@@ -152,7 +152,7 @@ fn the_walk_gives_an_outcome_for_every_goal_opened_and_rows_are_written() {
         let cell = RefCell::new(Some(asks));
         let pictures = |_x: &<KernelGame as Game>::State| cell.borrow_mut().take().unwrap_or_default();
         let make = |x: &<KernelGame as Game>::State, left: u32| held_goal(&g, &st, &j, 0, leader, x, left, END_NODES, &held);
-        let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: None };
+        let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: None, gain_at: None };
         let lim = Limits { k: 3, nodes: 300, stretch_depth: 2, stretch_nodes: 400, ..Limits::default() };
         let t = plan_tree_stretch(&g, &st, &s, 0, Some(leader), Params::from_limits(&lim), &j, &|_| String::new(), &mut mem, &make, Some(&setup), lim);
         assert!(!t.outcomes.is_empty(), "own move {own}: goals were opened and each has an outcome");

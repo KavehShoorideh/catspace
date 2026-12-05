@@ -10,8 +10,8 @@ use crate::arrival::exchange;
 use crate::endpicture::{end_goal, imagine_nearest, Ask, EndAsk, ImaginedEnd, Limits as EndLimits, Target};
 use crate::ledger::Judge;
 use crate::subgoal::reading::{ends_without_our_win, parse, start_of};
-use crate::subgoal::replies::gain_kept;
-use crate::subgoal::{analyse as analyse_goals, index_of, Analysis as Read, Goal, Limits, Plan, Shown, Step, Stake, Stretching, HOPEFUL_PRIORITY};
+use crate::subgoal::replies::{exchange_loss, gain_kept};
+use crate::subgoal::{analyse as analyse_goals, index_of, Analysis as Read, Drop, Goal, Limits, Numbers, PictureAsk, Plan, Read as Reading, Shown, Step, Stake, Stretching, HOPEFUL_PRIORITY};
 use cs_base::logic::Formula;
 use cs_game::graph::Static;
 use cs_game::graph_facts::BEAR;
@@ -161,54 +161,83 @@ impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
 
     /// The roots of the stake `Worth(w)`: each unit of ours, then each of theirs, of the given worth `w` (the kinds that have it, in the order given).
     pub fn worth(&self, w: i64) -> Vec<Root> {
+        let mut out = self.own_units(w);
+        out.extend(self.their_units(w).into_iter().map(|x| x.0));
+        out
+    }
+
+    /// PLAN 79.86: the roots of THEIR units of worth `w` alone (the ones `worth` ends with), without the other side's reading of ours: what a stage of gain asks about (`gain_stage`) and what the table of causes prints.
+    pub fn their_roots(&self, w: i64) -> Vec<Root> { self.their_units(w).into_iter().map(|x| x.0).collect() }
+
+    /// The kinds of the given worth `w`, in the order given.
+    fn group(&self, w: i64) -> Vec<Kind> { self.given.worths.iter().filter(|x| x.1 == w).map(|x| x.0).collect() }
+
+    /// The roots of the units of OURS of worth `w` (the other side's reading of each, as `worth` always made them).
+    fn own_units(&self, w: i64) -> Vec<Root> {
         let (g, board, p, judge) = (self.g, self.board, self.p, self.judge);
         let (places, kinds) = (g.place_names(), g.kind_names());
-        let (asker, foe, given) = (self.asker, self.foe, self.given);
-        let group: Vec<Kind> = given.worths.iter().filter(|x| x.1 == w).map(|x| x.0).collect();
+        let (asker, foe) = (self.asker, self.foe);
         let stake = Stake::Worth(w);
         let mut out: Vec<Root> = vec![];
-        for side in [asker, foe] {
-            for &kind in &group {
-                for at in self.units(&self.mine, side, kind) {
-                    if side == asker {
-                        let mut r = Root { why: Why::OwnUnit { kind, at }, label: format!("our {} on {} (worth {w})", kinds[kind as usize], places[at as usize]), stake, ticked: None, ends: vec![], notes: vec![], threat: None };
-                        let Some(theirs) = &self.theirs else { r.ticked = Some("the other side cannot be given the move here: not read".into()); out.push(r); continue };
-                        let row = Goal::new(foe, bear_goal(g, foe, at, &places));
-                        let bears = holds_now(g, board, theirs, &row);
-                        let lost = exchange(g, theirs, at, judge, &kinds);
-                        r.notes.push(format!("the other side bears on it now: {bears}; the exchange it wins there now: {lost}"));
-                        if bears && lost > 0 {
-                            r.threat = Some(0);
-                            let bearers: Vec<Place> = g.cells(theirs).into_iter().filter(|c| c.0 == foe && g.bearing_from(theirs, c.0, c.1, c.2).contains(&at)).map(|c| c.2).collect();
-                            for b in bearers { r.ends.push(Goal::new(asker, lit(UNIT, true, &["?o", "?k", places[b as usize].as_str()])).staking(stake)); }
-                            r.ends.push(Goal::new(asker, lit(UNIT, true, &["?o", "?k", places[at as usize].as_str()])).staking(stake));
-                        } else if bears { r.ticked = Some("borne on, and the exchange there is not lost".into()); }
-                        else {
-                            let t = foe_reading(g, board, theirs, foe, row.clone(), p, judge);
-                            r.notes.push(format!("its goal: {}{}", t.verdict.word(), t.verdict.cost().map(|c| format!(" in {c} own moves")).unwrap_or_default()));
-                            r.threat = t.verdict.cost();
-                            if !t.verdict.said() { r.ticked = Some("the other side cannot bear on it within k own moves: safe as far as read".into()); }
-                            else {
-                                let mut rows: Vec<Lit> = vec![];
-                                for l in rows_against(g, board, theirs, asker, foe, &t.plan) { if !rows.contains(&l) { rows.push(l); } }
-                                r.ends = rows.into_iter().map(|l| Goal::new(asker, l).staking(stake)).collect();
-                            }
-                        }
-                        out.push(r);
-                    } else {
-                        let mut r = Root { why: Why::TheirUnit { kind, at }, label: format!("their {} on {} (worth {w})", kinds[kind as usize], places[at as usize]), stake, ticked: None, ends: vec![], notes: vec![], threat: None };
-                        let goal = Goal::new(asker, bear_goal(g, asker, at, &places));
-                        let bears = holds_now(g, board, &self.mine, &goal);
-                        let won = exchange(g, &self.mine, at, judge, &kinds);
-                        r.notes.push(format!("we bear on it now: {bears}; the exchange we win there now (Ask::Won): {won}"));
-                        // PLAN 79.84: a gain on offer is a root, not a tick: its end is that a unit of ours stands where theirs stands (taken); its first step is what the one generator of means gives, and the floor (`replies::gain_kept`) says whether the gain is kept
-                        if bears && won > 0 { r.ends = vec![Goal::new(asker, lit(UNIT, false, &[g.roles()[asker].as_str(), "?k", places[at as usize].as_str()])).staking(stake)]; }
-                        else { r.ends = vec![goal.staking(stake)]; }
-                        out.push(r);
+        for kind in self.group(w) {
+            for at in self.units(&self.mine, asker, kind) {
+                let mut r = Root { why: Why::OwnUnit { kind, at }, label: format!("our {} on {} (worth {w})", kinds[kind as usize], places[at as usize]), stake, ticked: None, ends: vec![], notes: vec![], threat: None };
+                let Some(theirs) = &self.theirs else { r.ticked = Some("the other side cannot be given the move here: not read".into()); out.push(r); continue };
+                let row = Goal::new(foe, bear_goal(g, foe, at, &places));
+                let bears = holds_now(g, board, theirs, &row);
+                let lost = exchange(g, theirs, at, judge, &kinds);
+                r.notes.push(format!("the other side bears on it now: {bears}; the exchange it wins there now: {lost}"));
+                if bears && lost > 0 {
+                    r.threat = Some(0);
+                    let bearers: Vec<Place> = g.cells(theirs).into_iter().filter(|c| c.0 == foe && g.bearing_from(theirs, c.0, c.1, c.2).contains(&at)).map(|c| c.2).collect();
+                    for b in bearers { r.ends.push(Goal::new(asker, lit(UNIT, true, &["?o", "?k", places[b as usize].as_str()])).staking(stake)); }
+                    r.ends.push(Goal::new(asker, lit(UNIT, true, &["?o", "?k", places[at as usize].as_str()])).staking(stake));
+                } else if bears { r.ticked = Some("borne on, and the exchange there is not lost".into()); }
+                else {
+                    let t = foe_reading(g, board, theirs, foe, row.clone(), p, judge);
+                    r.notes.push(format!("its goal: {}{}", t.verdict.word(), t.verdict.cost().map(|c| format!(" in {c} own moves")).unwrap_or_default()));
+                    r.threat = t.verdict.cost();
+                    if !t.verdict.said() { r.ticked = Some("the other side cannot bear on it within k own moves: safe as far as read".into()); }
+                    else {
+                        let mut rows: Vec<Lit> = vec![];
+                        for l in rows_against(g, board, theirs, asker, foe, &t.plan) { if !rows.contains(&l) { rows.push(l); } }
+                        r.ends = rows.into_iter().map(|l| Goal::new(asker, l).staking(stake)).collect();
                     }
                 }
+                out.push(r);
             }
         }
+        out
+    }
+
+    /// PLAN 79.86: THE ROOTS OF THE UNITS OF THEIRS of worth `w`, the one body (`worth` composes it), each with whether a GAIN IS ON OFFER in it (a unit of ours bears on it now and the exchange there is won): its end is then that a unit of ours stands where theirs stands (taken); else its end is that a unit of ours bears on it (a threat). Called by `worth`, `their_roots` and `gains_on_offer`.
+    fn their_units(&self, w: i64) -> Vec<(Root, bool)> {
+        let (g, board, judge) = (self.g, self.board, self.judge);
+        let (places, kinds) = (g.place_names(), g.kind_names());
+        let asker = self.asker;
+        let stake = Stake::Worth(w);
+        let mut out: Vec<(Root, bool)> = vec![];
+        for kind in self.group(w) {
+            for at in self.units(&self.mine, self.foe, kind) {
+                let mut r = Root { why: Why::TheirUnit { kind, at }, label: format!("their {} on {} (worth {w})", kinds[kind as usize], places[at as usize]), stake, ticked: None, ends: vec![], notes: vec![], threat: None };
+                let goal = Goal::new(asker, bear_goal(g, asker, at, &places));
+                let bears = holds_now(g, board, &self.mine, &goal);
+                let won = exchange(g, &self.mine, at, judge, &kinds);
+                r.notes.push(format!("we bear on it now: {bears}; the exchange we win there now (Ask::Won): {won}"));
+                // PLAN 79.84: a gain on offer is a root, not a tick: its end is that a unit of ours stands where theirs stands (taken); its first step is what the one generator of means gives, and the floor (`replies::gain_kept`) says whether the gain is kept
+                let on_offer = bears && won > 0;
+                if on_offer { r.ends = vec![Goal::new(asker, lit(UNIT, false, &[g.roles()[asker].as_str(), "?k", places[at as usize].as_str()])).staking(stake)]; }
+                else { r.ends = vec![goal.staking(stake)]; }
+                out.push((r, on_offer));
+            }
+        }
+        out
+    }
+
+    /// PLAN 79.86: THE GAINS ON OFFER AT THIS POSITION (our move), as goals: for every given worth of at least `least`, the ends of the roots of theirs where a gain is on offer (a unit of ours stands where theirs stands), staked as the root is. The position's units are read as the roots read them (`their_units`): no kind is named. Called by `gain_floors` (the floor of the stretch for a root of gain).
+    pub fn gains_on_offer(&self, least: i64) -> Vec<Goal> {
+        let mut out = vec![];
+        for w in worth_stages(self.given).into_iter().filter(|w| *w >= least) { for (r, on) in self.their_units(w) { if on { out.extend(r.ends); } } }
         out
     }
 }
@@ -302,6 +331,12 @@ impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
                 let Some(m) = self.g.find_step(&self.mine, f, t) else { continue };
                 let after = self.g.apply(&self.mine, &m);
                 if ends_without_our_win(self.g, &after, self.asker).is_some() { continue; }
+                // PLAN 79.86: a step for a unit of ours that the other side bears on NOW (the exchange lost) is a floor only where what our units lose by the exchange after it (`replies::exchange_loss`) is not more than the step took: saving the unit by a step that gives more up than it takes is not a floor
+                if matches!(r.why, Why::OwnUnit { .. }) && r.threat == Some(0) {
+                    let kinds = self.g.kind_names();
+                    let took = self.g.move_info(&self.mine, &m).1.map(|k| self.judge.worth(&kinds[k as usize])).unwrap_or(0);
+                    if exchange_loss(self.g, self.judge, &after, self.asker) > took { continue; }
+                }
                 let mut is_threat = matches!(r.why, Why::OwnUnit { .. }) && r.threat.is_some_and(|c| c >= 1);
                 if is_threat && !threats { continue; }
                 if let (Why::TheirUnit { at, .. }, Stake::Worth(w)) = (&r.why, r.stake) {
@@ -315,6 +350,37 @@ impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
             }
         }
         None
+    }
+}
+
+impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
+    /// PLAN 79.86, THE STRETCH FOR A ROOT OF GAIN, asked of a worth stage `w` that has no floor in one own move (SYSTEM_SPEC 11 "The roots are made and read stage by stage from the stake down", "The end of the game for us, forced within the limit", "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 91, 90, 85, 68). The roots of THEIR units of the worth (`their_roots`) are the roots of ONE analysis; each one's end is the picture of the stretch (the root's own goal, no end is imagined: it is not a maker of pictures of a new kind), so the candidates of our first step are the first steps of the ways of those roots, from the memory, and no other; every legal reply is read by the stretch (`subgoal::stretch`, the one stretch search, the one heap, the mirror); the floor of a position after a reply is a taking by us that keeps its gain (`replies::gain_taken`) where the units stand THEN: the gains on offer there are the roots' own maker at that position (`gains_on_offer`), so a step that bears on two is found because whichever the other side saves the other is taken, and nothing here says two. Takes: the worth, whether the danger to our leader is urgent, the limits (`gain_depth`, `gain_nodes`), the memory. Returns the analysis of those roots where the stretch is settled and its first step passes the stage's own tests (the game does not end without our win after it; where urgent the other side has not its end of our leader in one own move after it), else None. The tree of replies is in `Analysis::read.stretches[0]`, the least gain over the replies in `Found::gain`.
+    fn gain_stage(&self, w: i64, urgent: bool, limits: Limits, mem: &mut WorkingMemory) -> Option<Analysis> {
+        let (g, board, judge) = (self.g, self.board, self.judge);
+        let rs = self.their_roots(w);
+        let places = g.place_names();
+        let mut pics: Vec<(String, Place, Goal)> = vec![];
+        for r in &rs { if let Why::TheirUnit { at, .. } = r.why { for e in &r.ends { pics.push((places[at as usize].clone(), at, e.clone())); } } }
+        if pics.is_empty() { return None; }
+        let pictures = |_s: &G::State| -> Vec<PictureAsk<G::State>> {
+            pics.iter().map(|(name, place, goal)| {
+                let idx = index_of(g, board, &self.mine, &goal.says);
+                let (unmet, parts) = cs_rep::working::parts_count(&goal.says, &idx);
+                let own = goal.clone();
+                PictureAsk { name: name.clone(), place: *place, goal: goal.clone(), numbers: Numbers { unmet, parts, own_needed: None, maker: vec![] }, reader: Box::new(move |_x: &G::State| Reading::Goal { goal: own.clone(), maker: vec![], steps: vec![] }) }
+            }).collect()
+        };
+        let gains = |x: &G::State| -> Vec<Goal> { match Seat::new(g, board, x, self.asker, self.given, self.p, judge) { Some(seat) => seat.gains_on_offer(w), None => vec![] } };
+        let st = Stretching { key: "gain".into(), goal_kind: "gain".into(), target: None, technique: None, measure: None, pictures: &pictures, show: None, end_at: None, gain_at: Some(&gains) };
+        let lim = Limits { stretch_depth: limits.gain_depth, stretch_nodes: limits.gain_nodes, ..limits };
+        let an = read_stage(g, board, &self.mine, self.asker, rs, judge, lim, mem, Some(&st));
+        let Some(Some(Drop::Found(f))) = an.read.stretches.first() else { return None };
+        let (from, to) = f.first;
+        let m = g.find_step(&self.mine, from, to)?;
+        let after = g.apply(&self.mine, &m);
+        if ends_without_our_win(g, &after, self.asker).is_some() { return None; }
+        if urgent && self.threatened_after(&after) { return None; }
+        Some(an)
     }
 }
 
@@ -336,7 +402,10 @@ pub fn analyse_staged<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: 
     for w in worth_stages(given) {
         let rs = seat.worth(w);
         let mut an = read_stage(g, board, state, asker, rs, judge, limits, mem, None);
-        let found = seat.answer_of(&an, urgent, false).or_else(|| if threat.is_none() { seat.answer_of(&an, urgent, true) } else { None });
+        let mut found = seat.answer_of(&an, urgent, false);
+        // PLAN 79.86: where the stage has no floor in one own move, the stretch for its roots of gain is asked (where the caller asks stretches at all): it ranks below a floor of the stage and above a threat and every lower stage
+        if found.is_none() && stretch.is_some() && limits.gain_depth > 0 { if let Some(gan) = seat.gain_stage(w, urgent, limits, mem) { return gan; } }
+        if found.is_none() && threat.is_none() { found = seat.answer_of(&an, urgent, true); }
         if let Some((i, e, plan, is_threat)) = found {
             let serves = an.read.root_ids.get(an.first_end[i] + e).copied().unwrap_or(0);
             an.read.plan = Some(Plan { steps: plan.iter().map(|&(from, to)| Step { from, to, serves }).collect() });

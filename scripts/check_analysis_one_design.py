@@ -146,7 +146,19 @@ check("no search over the other side's replies outside stretch.rs and replies.rs
 gain_defs = [(f, n) for f, n, l in alltac if re.search(r"\bfn gain_kept\b", l)]
 check("the floor of a gain is one function (`gain_kept`, replies.rs)", len(gain_defs) == 1 and gain_defs[0][0] == "replies.rs", str(gain_defs))
 gain_calls = sorted({f for f, n, l in alltac if "gain_kept(" in l and "fn gain_kept" not in l and not l.strip().startswith("use ")})
-check("`gain_kept` is called by the roots' stage (roots.rs) and by no one else", gain_calls == ["roots.rs"], str(gain_calls))
+check("`gain_kept` is called by the roots' stage (roots.rs) and by the floor of a taking (`gain_taken`, replies.rs, beside it) and by no one else", gain_calls == ["replies.rs", "roots.rs"], str(gain_calls))
+# PLAN 79.86: the floor of a TAKING is one function beside the floor of a gain, asked by the stretch for a root of gain alone; the stretch for a root of gain is the one stretch search (the mode of `StretchRun`), no second search
+taken_defs = [(f, n) for f, n, l in alltac if re.search(r"\bfn gain_taken\b", l)]
+check("the floor of a taking is one function (`gain_taken`, replies.rs)", len(taken_defs) == 1 and taken_defs[0][0] == "replies.rs", str(taken_defs))
+taken_calls = sorted({f for f, n, l in alltac if "gain_taken(" in l and "fn gain_taken" not in l})
+check("`gain_taken` is called by the stretch (the floor at the last own move of a stretch for a root of gain) and by no one else", taken_calls == ["stretch.rs"], str(taken_calls))
+lost_defs = [(f, n) for f, n, l in alltac if re.search(r"\bfn exchange_loss\b", l)]
+lost_inline = [(f, n) for f, n, l in alltac if re.search(r"exchange\(.*\) > 0", l) and f in ("stretch.rs",)]
+check("what our units lose by the exchange is read in ONE function (`exchange_loss`, replies.rs); `unit_lost` and the stretch's `lost_unit` only ask it", sum(1 for f, n in lost_defs if f == "replies.rs") == 1 and not lost_inline, f"{lost_defs} {lost_inline}")
+gain_searches = [(f, n) for f, n, l in alltac if re.search(r"\bfn (gain_stretch|gain_search|gain_walk)\b|BinaryHeap", l) and f != "arena.rs"]
+check("no second search, heap or walk for a gain: the stretch for a root of gain is the stretch's own mode (`StretchRun::gain`), asked through `Stretching::gain_at`", not gain_searches and any("pub gain: bool" in l for l in sl) and any("gain_at" in l for l in sl), str(gain_searches))
+stage_made = sorted({f for f, n, l in alltac if re.search(r"\bfn gain_stage\b", l)})
+check("the stage's stretch for a root of gain is asked from one place (`Seat::gain_stage`, roots.rs), whose roots and whose gains on offer are the Seat's own (`their_roots`, `gains_on_offer`)", stage_made == ["roots.rs"] and any("fn their_units" in l for n, l in code_lines(TAC / "roots.rs")), str(stage_made))
 makers = [(f, n) for f, n, l in alltac if re.search(r"\bfn (own_leader|leader_root|worth_stages)\b|\bfn worth\(&self, w: i64\)", l)]
 check("the roots of the stakes below the end are made by one maker, the Seat of roots.rs (own_leader, leader_root, worth, worth_stages defined once, there)", sorted(f for f, _ in makers) == ["roots.rs"] * 4, str(makers))
 rootmade = sorted({f for f, n, l in alltac if re.search(r"\bRoot \{ why:", l)})

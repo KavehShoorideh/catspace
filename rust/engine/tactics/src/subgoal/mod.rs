@@ -310,6 +310,7 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
         let mut a = Arena::new(game, judge, priority, board, memory, s0.clone(), side, roots, limits);
         for r in roots { let i = a.make_goal(r.clone(), limits.k, Up::Root, None, 0); a.roots.push(i); }
         a.end_at = asking.and_then(|st| st.end_at);
+        a.gain_at = asking.and_then(|st| st.gain_at);
         if let Some(st) = asking { if !asks.is_empty() { let root = a.roots[0]; a.begin_stretch(st, &asks, root); } }
         a.run(&asks);
         a.settle();
@@ -345,6 +346,8 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
     let mut hold: Option<Hold> = None;
     // PLAN 79.83: a root of the stake `Win` whose stretch is settled (against every reply the end of the game for us is had within the own moves allowed) is the end of the game forced: the stretch's first step is the plan whatever a whole plan of the root says (a whole plan answers no reply), `won` says so, and the strategy tree is the stretch's
     let win_forced = !roots.is_empty() && roots[0].stake == Stake::Win && won_at.is_none() && matches!(stretched, Some(Drop::Found(_)));
+    // PLAN 79.86: the same for a stretch for a root of GAIN (a worth stage): settled, its first step is the plan whatever a whole plan of the root says (the whole plan of a root of gain only bears on the unit: it answers no reply); `won` is not said, it is the end of the game that says it
+    let gain_forced = !roots.is_empty() && asking.is_some_and(|s| s.gain_at.is_some()) && matches!(stretched, Some(Drop::Found(_)));
     if win_forced {
         if let Some(Drop::Found(f)) = &stretched {
             shown[0].verdict = Verdict::Drop { first: f.first, own_moves: f.own_moves };
@@ -354,8 +357,16 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
             won_at = Some(0);
         }
     }
+    if gain_forced {
+        if let Some(Drop::Found(f)) = &stretched {
+            shown[0].verdict = Verdict::Drop { first: f.first, own_moves: f.own_moves };
+            shown[0].plan = vec![f.first];
+            plan = Some(Plan { steps: vec![Step { from: f.first.0, to: f.first.1, serves: root_ids.first().copied().unwrap_or(0) }] });
+            plans = vec![vec![f.first]];
+        }
+    }
     if let Some(d) = stretched.take() {
-        let whole_fails = win_forced || match &shown[0].verdict { Verdict::No(c) => matches!(c.leaf, Leaf::NoJoint | Leaf::NoMeans) && c.chain.is_empty(), Verdict::Cut(CutWhy::Limit) | Verdict::Cut(CutWhy::Heap) => true, _ => false };
+        let whole_fails = win_forced || gain_forced || match &shown[0].verdict { Verdict::No(c) => matches!(c.leaf, Leaf::NoJoint | Leaf::NoMeans) && c.chain.is_empty(), Verdict::Cut(CutWhy::Limit) | Verdict::Cut(CutWhy::Heap) => true, _ => false };
         if whole_fails {
             match &d {
                 Drop::Found(f) => {

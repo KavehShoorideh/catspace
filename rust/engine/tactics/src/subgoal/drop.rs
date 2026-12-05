@@ -151,6 +151,8 @@ pub struct Found {
     /// PLAN 79.78: the picture the settled stretch is toward (the name of its place) and how many of the root's pictures were opened before it settled
     pub picture: String,
     pub pictures_opened: usize,
+    /// PLAN 79.86: for a stretch for a root of gain, the LEAST gain over the replies (what our steps took less what the replies took from us, in the given worths); None for every other stretch
+    pub gain: Option<i64>,
 }
 
 #[derive(Debug, Clone)]
