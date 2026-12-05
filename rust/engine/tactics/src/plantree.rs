@@ -59,7 +59,7 @@ pub struct OurNode {
     pub drop_text: String,
     /// the read set of the drop (free of place), and the read set at the last position of its worst line
     pub drop_read: Option<(Vec<String>, Option<Vec<String>>)>,
-    /// PLAN 79.77: the visit of the position after our step (the other side to move), recorded in the memory while the walk is below it; a caller that plays the line records it too (`WorkingMemory::visit`) so the same two positions coming back are seen
+    /// PLAN 79.77: the visit of the position after our step (the other side to move), recorded in the memory while the walk is below it; a caller that plays the line puts it in the memory too (`WorkingMemory::visit`) so the same two positions coming back are seen
     pub step_visit: Option<Visit>,
 }
 

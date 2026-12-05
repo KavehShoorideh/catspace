@@ -259,7 +259,7 @@ pub fn analyse_with<G: Game + Placed, J: Judge>(game: &G, board: &Static, state:
     let mut asked: Vec<Option<Drop>> = vec![None; roots.len()];
     if let Some(setup) = drops.filter(|d| d.depth > 0) {
         for (i, r) in roots.iter().enumerate() {
-            let whole_fails = match &shown[i].verdict { Verdict::No(c) => c.leaf == Leaf::NoJoint && c.chain.is_empty(), Verdict::Cut(CutWhy::Limit) => true, _ => false };
+            let whole_fails = match &shown[i].verdict { Verdict::No(c) => matches!(c.leaf, Leaf::NoJoint | Leaf::NoMeans) && c.chain.is_empty(), Verdict::Cut(CutWhy::Limit) => true, _ => false };
             if !whole_fails { continue; }
             let d = drop_search(game, board, &s0, side, r, setup, judge, limits, memory);
             match &d {

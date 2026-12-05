@@ -122,7 +122,7 @@ impl Technique {
 // ------------------------------------------------------------------------------------------------------------------------------ the caller's ask
 
 /// What a maker reads at a position for the drop: the goal there and the numbers it names, or nothing it could read.
-pub enum Read { Goal { goal: Goal, maker: Vec<(String, i64)>, /** PLAN 79.77: the end the leader stands in, where the maker finds one within the limit: the position is the FLOOR when the tree has it whole within the limit (asked by the drop, once) */ end: Option<Goal> }, /** the position is where the goal can be had (the rules' end): the lowest value */ Floor, Unknown }
+pub enum Read { Goal { goal: Goal, maker: Vec<(String, i64)>, /** PLAN 79.77: the end the leader stands in, where the maker finds one within the limit: the position is the FLOOR when the tree has it whole within the limit (asked by the drop, once) */ end: Option<Goal>, /** PLAN 79.77: the first steps of the units toward the stops of the picture's assignment (legal now): our moves that bring the distance down, beside the tree's means and the keeping moves */ steps: Vec<(Place, Place)> }, /** the position is where the goal can be had (the rules' end): the lowest value */ Floor, Unknown }
 
 /// The maker's reading of a position, made at the root of a drop (it may carry what the maker read there: the set of places an end can be had at).
 pub type NodeReader<'a, S> = Box<dyn Fn(&S) -> Read + 'a>;
@@ -189,7 +189,7 @@ struct Sol { worst: Value, mv: usize, replies: Vec<Option<Box<Sol>>>, vals: Vec<
 
 struct ReplyN<S> { name: String, ended: Option<bool>, node: Option<usize>, looped: bool, _s: std::marker::PhantomData<S> }
 struct MoveN<S> { from: Place, to: Place, name: String, keep: bool, refused: Option<&'static str>, win: bool, s1: Option<S>, replies: Vec<ReplyN<S>>, left_after: Option<u32> }
-struct GNode<S> { state: S, own: u32, trail: Vec<(Change, S)>, key: u64, goal: Option<Goal>, numbers: Option<Numbers>, floor: bool, analysed: bool, expanded: bool, moves: Vec<MoveN<S>>, steps: Vec<(Place, Place)>, watched: BTreeSet<u64>, shapes: Vec<String> }
+struct GNode<S> { state: S, own: u32, trail: Vec<(Change, S)>, key: u64, goal: Option<Goal>, numbers: Option<Numbers>, floor: bool, analysed: bool, expanded: bool, moves: Vec<MoveN<S>>, steps: Vec<(Place, Place)>, watched: BTreeSet<u64>, shapes: Vec<String>, /** the first steps toward the picture's stops (the maker's) */ toward: Vec<(Place, Place)> }
 
 struct Graph<'x, G: Game + Placed, J: Judge> {
     g: &'x G, board: &'x Static, judge: &'x J, side: Role, limits: Limits, mem: &'x mut WorkingMemory,
@@ -200,7 +200,7 @@ struct Graph<'x, G: Game + Placed, J: Judge> {
 
 impl<'x, G: Game + Placed, J: Judge> Graph<'x, G, J> {
     fn read_at(&self, s: &G::State) -> Read {
-        match &self.reader { Some(r) => r(s), None => Read::Goal { goal: self.plain_goal.clone(), maker: vec![], end: None } }
+        match &self.reader { Some(r) => r(s), None => Read::Goal { goal: self.plain_goal.clone(), maker: vec![], end: None, steps: vec![] } }
     }
 
     fn visit_of(&self, s: &G::State) -> Visit {
@@ -219,7 +219,7 @@ impl<'x, G: Game + Placed, J: Judge> Graph<'x, G, J> {
         let key = whole_key(self.g, &state);
         if let Some(&i) = self.by_key.get(&(key, own)) { return i; }
         let i = self.nodes.len();
-        self.nodes.push(GNode { state, own, trail, key, goal: None, numbers: None, floor: false, analysed: false, expanded: false, moves: vec![], steps: vec![], watched: BTreeSet::new(), shapes: vec![] });
+        self.nodes.push(GNode { state, own, trail, key, goal: None, numbers: None, floor: false, analysed: false, expanded: false, moves: vec![], steps: vec![], watched: BTreeSet::new(), shapes: vec![], toward: vec![] });
         self.by_key.insert((key, own), i);
         self.stats.nodes += 1;
         i
@@ -229,7 +229,8 @@ impl<'x, G: Game + Placed, J: Judge> Graph<'x, G, J> {
     fn read_numbers(&mut self, n: usize) {
         if self.nodes[n].numbers.is_some() || self.nodes[n].goal.is_some() || self.nodes[n].floor { return; }
         match self.read_at(&self.nodes[n].state) {
-            Read::Goal { goal, maker, end } => {
+            Read::Goal { goal, maker, end, steps } => {
+                self.nodes[n].toward = steps;
                 // THE FLOOR: the end had whole within the limit by the tree (October's floor), asked once
                 if let Some(e) = end {
                     self.enter(n);
@@ -336,7 +337,7 @@ impl<'x, G: Game + Placed, J: Judge> Graph<'x, G, J> {
         self.enter(n);
         // our candidates: the steps of the means, then the legal moves that keep
         let mut cands: Vec<(Place, Place, bool)> = vec![];
-        for &(f, t) in &steps { if self.g.find_step(&state, f, t).is_some() && !cands.iter().any(|c| c.0 == f && c.1 == t) { cands.push((f, t, false)); } }
+        for &(f, t) in steps.iter().chain(self.nodes[n].toward.clone().iter()) { if self.g.find_step(&state, f, t).is_some() && !cands.iter().any(|c| c.0 == f && c.1 == t) { cands.push((f, t, false)); } }
         let tree_steps = cands.len();
         if self.nodes[n].goal.is_some() {
             for m in self.g.moves(&state) {
