@@ -250,7 +250,8 @@ impl Variant {
 /// THE VARIANTS OF THE PICTURE AT `q` (the one place they are made, read by `make_candidate` and `picture_at`): the direct reading first; one for each line through `q` and each side of it; one for each neighbour the leader's side holds that a unit of the asker bears on, alone and with each line.
 fn variants_at(st: &Static, part: &PositionPart, asker: Role, q: Place, rows: &Rows, dirs: Mask) -> Vec<Option<Variant>> {
     let mut lines: Vec<(u32, String, bool)> = vec![];
-    for &(l, _) in &st.place_lines[q as usize] { for low in [true, false] { lines.push((l, st.nodes[st.line_node[l as usize] as usize].id.clone(), low)); } }
+    // a side of a line is a variant only where a unit of the asker has a kind that runs on along the line in that heading (the bearer comes from that side: it moves toward `q`, which is forward when it stands on the lower side)
+    for &(l, _) in &st.place_lines[q as usize] { for low in [true, false] { if part.units.iter().any(|u| u.owner == asker && st.continues(u.kind, l, low)) { lines.push((l, st.nodes[st.line_node[l as usize] as usize].id.clone(), low)); } } }
     let mut out: Vec<Option<Variant>> = vec![None];
     for (l, id, low) in &lines { out.push(Some(Variant { line: Some(*l), line_id: id.clone(), low: *low, take: None })); }
     for d in 0..st.directions.len() {
