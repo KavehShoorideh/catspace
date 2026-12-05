@@ -649,7 +649,7 @@ fn choose_by_key<G: Game + Placed, J: Judge>(cx: &Cx<G, J>, mem: &mut WorkingMem
 }
 
 /// THE THREE DOORS OF A DECISION, standing in for what `decide` is made of: the proposer, the searcher, the decider. `decide` gives the standard three; a test or a replacement changes one and leaves the rest (`decide_through`).
-pub struct Doors<'d, 'p, G: Game + Placed, J: Judge> {
+pub struct Doors<'d, 'p: 'd, G: Game + Placed, J: Judge> {
     pub proposer: Box<dyn Proposer<'p, G, J> + 'd>,
     pub searcher: Box<dyn Searcher<'p, G, J> + 'd>,
     pub decider: Box<dyn Decider<G, J> + 'd>,

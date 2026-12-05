@@ -253,7 +253,7 @@ pub fn plan_tree_stretch<G: Game + Placed, J: Judge>(g: &G, board: &Static, stat
 }
 
 /// PLAN 79.91: THE TWO DOORS THE WALK GOES THROUGH (the decider is not one of them: the walk takes the first of the plan's ways that does not come round, a debt said in shell.rs): the proposer of the position's goal and of its nearer pictures, the searcher that reads it.
-pub struct WalkDoors<'d, 'p, G: Game + Placed, J: Judge> {
+pub struct WalkDoors<'d, 'p: 'd, G: Game + Placed, J: Judge> {
     pub proposer: Box<dyn Proposer<'p, G, J> + 'd>,
     pub searcher: Box<dyn Searcher<'p, G, J> + 'd>,
 }
