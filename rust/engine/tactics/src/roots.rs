@@ -11,7 +11,7 @@ use crate::endpicture::{end_goal, imagine_nearest, Ask, EndAsk, ImaginedEnd, Lim
 use crate::ledger::Judge;
 use crate::subgoal::reading::{ends_without_our_win, parse, start_of};
 use crate::subgoal::replies::gain_kept;
-use crate::subgoal::{analyse as analyse_goals, index_of, Analysis as Read, Goal, Limits, Plan, Shown, Step, Stake, Stretching, HOPEFUL_PRIORITY};
+use crate::subgoal::{analyse as analyse_goals, index_of, Analysis as Read, Drop, Goal, Limits, Numbers, PictureAsk, Plan, Read as Reading, Shown, Step, Stake, Stretching, HOPEFUL_PRIORITY};
 use cs_base::logic::Formula;
 use cs_game::graph::Static;
 use cs_game::graph_facts::BEAR;
@@ -347,6 +347,37 @@ impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
     }
 }
 
+impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
+    /// PLAN 79.86, THE STRETCH FOR A ROOT OF GAIN, asked of a worth stage `w` that has no floor in one own move (SYSTEM_SPEC 11 "The roots are made and read stage by stage from the stake down", "The end of the game for us, forced within the limit", "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 91, 90, 85, 68). The roots of THEIR units of the worth (`their_roots`) are the roots of ONE analysis; each one's end is the picture of the stretch (the root's own goal, no end is imagined: it is not a maker of pictures of a new kind), so the candidates of our first step are the first steps of the ways of those roots, from the memory, and no other; every legal reply is read by the stretch (`subgoal::stretch`, the one stretch search, the one heap, the mirror); the floor of a position after a reply is a taking by us that keeps its gain (`replies::gain_taken`) where the units stand THEN: the gains on offer there are the roots' own maker at that position (`gains_on_offer`), so a step that bears on two is found because whichever the other side saves the other is taken, and nothing here says two. Takes: the worth, whether the danger to our leader is urgent, the limits (`gain_depth`, `gain_nodes`), the memory. Returns the analysis of those roots where the stretch is settled and its first step passes the stage's own tests (the game does not end without our win after it; where urgent the other side has not its end of our leader in one own move after it), else None. The tree of replies is in `Analysis::read.stretches[0]`, the least gain over the replies in `Found::gain`.
+    fn gain_stage(&self, w: i64, urgent: bool, limits: Limits, mem: &mut WorkingMemory) -> Option<Analysis> {
+        let (g, board, judge) = (self.g, self.board, self.judge);
+        let rs = self.their_roots(w);
+        let places = g.place_names();
+        let mut pics: Vec<(String, Place, Goal)> = vec![];
+        for r in &rs { if let Why::TheirUnit { at, .. } = r.why { for e in &r.ends { pics.push((places[at as usize].clone(), at, e.clone())); } } }
+        if pics.is_empty() { return None; }
+        let pictures = |_s: &G::State| -> Vec<PictureAsk<G::State>> {
+            pics.iter().map(|(name, place, goal)| {
+                let idx = index_of(g, board, &self.mine, &goal.says);
+                let (unmet, parts) = cs_rep::working::parts_count(&goal.says, &idx);
+                let own = goal.clone();
+                PictureAsk { name: name.clone(), place: *place, goal: goal.clone(), numbers: Numbers { unmet, parts, own_needed: None, maker: vec![] }, reader: Box::new(move |_x: &G::State| Reading::Goal { goal: own.clone(), maker: vec![], steps: vec![] }) }
+            }).collect()
+        };
+        let gains = |x: &G::State| -> Vec<Goal> { match Seat::new(g, board, x, self.asker, self.given, self.p, judge) { Some(seat) => seat.gains_on_offer(w), None => vec![] } };
+        let st = Stretching { key: "gain".into(), goal_kind: "gain".into(), target: None, technique: None, measure: None, pictures: &pictures, show: None, end_at: None, gain_at: Some(&gains) };
+        let lim = Limits { stretch_depth: limits.gain_depth, stretch_nodes: limits.gain_nodes, ..limits };
+        let an = read_stage(g, board, &self.mine, self.asker, rs, judge, lim, mem, Some(&st));
+        let Some(Some(Drop::Found(f))) = an.read.stretches.first() else { return None };
+        let (from, to) = f.first;
+        let m = g.find_step(&self.mine, from, to)?;
+        let after = g.apply(&self.mine, &m);
+        if ends_without_our_win(g, &after, self.asker).is_some() { return None; }
+        if urgent && self.threatened_after(&after) { return None; }
+        Some(an)
+    }
+}
+
 /// PLAN 79.82, 79.84: THE ROOTS AND THEIR ANALYSIS, STAGE BY STAGE FROM THE STAKE DOWN (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN", the roots from the stake down; ledger rows 73, 71, 79, 90). The roots of ONE stake are made and read at a time, and a later stage is made only where the earlier ones leave the answer open:
 ///   (1) the end of the game for us (`win_stage`): had in one or forced within `win_depth` own moves: it is the answer and nothing else is made.
 ///   (2) the stake `Royal`: our leader's safety, read with no stretch (the pictures the driver gives are the other leader's ends: they say nothing of our safety; the stretch is asked of the roots of the end in stage (1) only). Its answer does not stop the reading where the danger is not urgent: a danger that needs an answer (`urgent`: the other side has its end of our leader in one own move, or the rules give it no move) is not skipped by a gain below it, but the gain must meet it (the stop of (3)); where the other side's end needs more than one own move the stage leaves the answer open and its plan is kept as the last resort.
@@ -365,7 +396,10 @@ pub fn analyse_staged<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: 
     for w in worth_stages(given) {
         let rs = seat.worth(w);
         let mut an = read_stage(g, board, state, asker, rs, judge, limits, mem, None);
-        let found = seat.answer_of(&an, urgent, false).or_else(|| if threat.is_none() { seat.answer_of(&an, urgent, true) } else { None });
+        let mut found = seat.answer_of(&an, urgent, false);
+        // PLAN 79.86: where the stage has no floor in one own move, the stretch for its roots of gain is asked (where the caller asks stretches at all): it ranks below a floor of the stage and above a threat and every lower stage
+        if found.is_none() && stretch.is_some() && limits.gain_depth > 0 { if let Some(gan) = seat.gain_stage(w, urgent, limits, mem) { return gan; } }
+        if found.is_none() && threat.is_none() { found = seat.answer_of(&an, urgent, true); }
         if let Some((i, e, plan, is_threat)) = found {
             let serves = an.read.root_ids.get(an.first_end[i] + e).copied().unwrap_or(0);
             an.read.plan = Some(Plan { steps: plan.iter().map(|&(from, to)| Step { from, to, serves }).collect() });

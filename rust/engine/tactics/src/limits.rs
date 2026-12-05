@@ -24,11 +24,15 @@ pub struct Limits {
     pub win_depth: u32,
     /// PLAN 79.83: the positions the stretch of the first stage may open
     pub win_nodes: u64,
+    /// PLAN 79.86: the own moves of a gain that a worth stage of the roots asks (the stretch for a root of gain: a taking that keeps its gain after every reply)
+    pub gain_depth: u32,
+    /// PLAN 79.86: the positions the stretch of a worth stage may open
+    pub gain_nodes: u64,
 }
 
 impl Default for Limits {
     fn default() -> Limits {
-        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_depth: WIN_DEPTH, win_nodes: WIN_NODES }
+        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_depth: WIN_DEPTH, win_nodes: WIN_NODES, gain_depth: GAIN_DEPTH, gain_nodes: GAIN_NODES }
     }
 }
 
@@ -55,6 +59,10 @@ pub const STRETCH_NODES: u64 = 1500;
 pub const WIN_DEPTH: u32 = 2;
 /// PLAN 79.83: the positions the stretch of the first stage may open in one analysis.
 pub const WIN_NODES: u64 = 1500;
+/// PLAN 79.86: the own moves of a gain the worth stages ask (the gain forced against every reply within this many own moves).
+pub const GAIN_DEPTH: u32 = 2;
+/// PLAN 79.86: the positions the stretch of a worth stage may open in one analysis.
+pub const GAIN_NODES: u64 = 1500;
 /// The nodes of the assignment of our units to the stops of a picture visited at most this many times for one picture (`subgoal::assign_stops`'s fuse, called from `drive::picture_way`).
 pub const PICTURE_ASSIGN_FUSE: u32 = 20_000;
 /// The nodes arrival's price of an end may use (the makers' `end_nodes`; a driver passes it to `drive::goal_at`, `held_goal`).

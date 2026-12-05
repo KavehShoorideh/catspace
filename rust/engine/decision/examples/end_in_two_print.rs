@@ -62,7 +62,7 @@ pub fn stage_one(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tacti
     let pic_time = std::cell::Cell::new(0.0f64);
     let pictures = |x: &<R as Game>::State| { let t = std::time::Instant::now(); let v = picture_asks(g, st, j, asker, leader, x).1; pic_time.set(pic_time.get() + t.elapsed().as_secs_f64()); v };
     let end_at = end_maker(g, st, asker, leader, &p, j);
-    let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at) };
+    let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
     let t = std::time::Instant::now();
     let (win, an) = win_stage(g, st, s, asker, gv, &p, j, *lim, &mut WorkingMemory::new(), Some(&setup));
     let all = t.elapsed().as_secs_f64();

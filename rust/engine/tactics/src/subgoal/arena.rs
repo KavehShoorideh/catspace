@@ -97,6 +97,7 @@ pub(super) struct Arena<'a, G: Game + cs_game::placed::Placed, J: Judge> {
     /** the numbers that bound work (limits.rs) */ pub lim: Limits,
     /** PLAN 79.78: the stretch search of the first root, its pictures and positions (stretch.rs) */ pub(super) st: Option<StretchRun<G::State>>,
     /** PLAN 79.83: the end of the game for us at a position, as one goal, where the caller gives it (`Stretching::end_at`): the floor of a stretch for the roots of the end is read against it at the last own move */ pub(super) end_at: Option<&'a dyn Fn(&G::State) -> Option<Goal>>,
+    /** PLAN 79.86: the gains on offer at a position (our move), as goals, where the caller gives them (`Stretching::gain_at`): the stretch for a root of GAIN reads its last own move against them */ pub(super) gain_at: Option<&'a dyn Fn(&G::State) -> Vec<Goal>>,
 }
 
 impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
@@ -108,7 +109,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         all.push(Formula::Lit(Lit::pos(cs_game::graph_facts::BEAR, &["?o", "?k", "?p", "?q"])));
         let wide = Rc::new(Formula::And(all));
         let idx = index_of(g, board, &s, &wide);
-        Arena { g, judge, prio, board, mem, rd: ReadStats::default(), terms: Terms::of(g), s, idx, wide, side, gn: vec![], mn: vec![], dn: vec![], roots: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), log: vec![], cache: RefCell::new(HashMap::new()), fuse: RefCell::new(0), lim: limits, st: None, end_at: None }
+        Arena { g, judge, prio, board, mem, rd: ReadStats::default(), terms: Terms::of(g), s, idx, wide, side, gn: vec![], mn: vec![], dn: vec![], roots: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), log: vec![], cache: RefCell::new(HashMap::new()), fuse: RefCell::new(0), lim: limits, st: None, end_at: None, gain_at: None }
     }
 
     /// Layer 1's rows of any board, as far as this analysis reads them.
@@ -557,7 +558,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             // PLAN 79.82: the end of the game for us had in ONE own move ends the game before anything else can happen: nothing is read after it (the item taken is put back, counted as left)
             if look && self.won_at_once().is_some() { parked.push(Item(k, sq, what)); break; }
             // PLAN 79.83: the same where the stretch for the roots of the end has settled (the end forced in more than one own move): nothing is read after it
-            if self.st.as_ref().is_some_and(|s| s.win && s.found.is_some()) { parked.push(Item(k, sq, what)); break; }
+            if self.st.as_ref().is_some_and(|s| s.forced() && s.found.is_some()) { parked.push(Item(k, sq, what)); break; }
             look = false;
             let d = match what {
                 What::Defect(d) => d,

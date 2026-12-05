@@ -59,7 +59,7 @@ fn the_corner_start_finds_a_drop_and_the_first_own_move_is_no_longer_no_plan() {
     let (goal, _) = held_goal(&g, &st, &j, 0, leader, &s, 3, END_NODES, &held).expect("a goal toward the held picture");
     let cell = std::cell::RefCell::new(Some(asks));
     let pictures = |_x: &<KernelGame as Game>::State| cell.borrow_mut().take().unwrap_or_default();
-    let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: None };
+    let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: None, gain_at: None };
     let lim = Limits { k: 3, nodes: 4000, stretch_depth: 1, stretch_nodes: 600, ..Limits::default() };
     let a = analyse(&g, &st, &s, 0, &[goal.clone()], &HOPEFUL_PRIORITY, &j, lim, &mut mem, Some(&setup));
     println!("OBS 79.76 2: verdict {} ; steps of the tree's means {}", a.shown[0].verdict.word(), a.steps.len());
