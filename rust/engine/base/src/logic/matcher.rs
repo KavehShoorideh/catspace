@@ -73,6 +73,12 @@ impl FactIndex {
         for f in facts { rows.entry(f.relation).or_default().push(f.args.clone()); }
         FactIndex { rows }
     }
+    /// The same index made from facts the caller no longer needs: each row's arguments are moved, not copied (PLAN 79.85).
+    pub fn from_facts(facts: Vec<Fact>) -> FactIndex {
+        let mut rows: IdMap<Sym, Vec<Vec<Sym>>> = IdMap::default();
+        for f in facts { rows.entry(f.relation).or_default().push(f.args); }
+        FactIndex { rows }
+    }
     pub fn rows(&self, relation: impl ToSym) -> &[Vec<Sym>] { self.rows.get(&relation.sym()).map(|v| v.as_slice()).unwrap_or(&[]) }
     pub fn contains(&self, relation: impl ToSym, args: &[Sym]) -> bool { self.rows(relation).iter().any(|r| r == args) }
     /// The relations that have a row, in the order of their text.

@@ -151,7 +151,7 @@ impl<'a, G: Game + Placed> Position<'a, G> {
         let mut m = 0u64;
         if !self.goals.is_empty() {
             let rows = self.reader.rows(self.keeper.live());
-            let idx = FactIndex::new(&rows);
+            let idx = FactIndex::from_facts(rows);
             for (i, s) in self.goals.iter().enumerate() {
                 let mut steps = 0u64;
                 if !s.bindings(&idx, 1, &mut steps).is_empty() { m |= 1 << i; }
@@ -199,7 +199,7 @@ impl<'a, G: Game + Placed> Position<'a, G> {
     fn bindings_here(&mut self, gi: usize) -> Vec<Binding> {
         if gi >= self.goals.len() { return vec![]; }
         let rows = self.reader.rows(self.keeper.live());
-        let idx = FactIndex::new(&rows);
+        let idx = FactIndex::from_facts(rows);
         let mut steps = 0u64;
         if self.goals[gi].pattern.is_empty() { vec![Binding::new()] } else { cs_rep::matcher::bindings_fused(&self.goals[gi].pattern, &Binding::new(), &idx, BINDINGS, &mut steps, u64::MAX).0 }
     }

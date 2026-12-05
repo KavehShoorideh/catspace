@@ -85,7 +85,7 @@ impl Need {
     /// Whether the need is well formed at the position.
     pub fn holding<G: Game + Placed>(&self, game: &G, board: &Static, state: &G::State) -> Holding {
         let rows = self.rows_at(game, board, state);
-        let idx = FactIndex::new(&rows);
+        let idx = FactIndex::from_facts(rows);
         let holds = |l: &Lit| { let mut steps = 0u64; !bindings_fused(std::slice::from_ref(l), &Binding::new(), &idx, 1, &mut steps, u64::MAX).0.is_empty() };
         if !self.open.is_empty() {
             // a place left open binds only with the other rows: the unmet rows are asked together, and say the same for each
