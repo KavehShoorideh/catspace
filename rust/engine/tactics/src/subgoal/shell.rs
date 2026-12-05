@@ -39,13 +39,16 @@
 //!   `Gathering { Off, On(&mut dyn Sink) }`, `Sink::write(Row)`, `Row`, `Label`, `label_in_game`: the rows, behind the switch.
 use crate::limits::Limits;
 use crate::roots::{holds_now, Candidate, Chosen, Held, Root};
-use crate::subgoal::{Analysis as Read, Goal, Key, Outlook, PictureAsk, Stake, Verdict};
+use crate::subgoal::{Analysis as Read, Goal, Key, Outlook, PictureAsk, Verdict};
 use cs_base::logic::{Arg, Formula};
 use cs_game::graph::Static;
 use cs_game::placed::{Place, Placed};
 use cs_game::{Game, Role};
 use cs_rep::serde_json::{json, Value};
 use cs_rep::working::{EntryId, WorkingMemory};
+use cs_value::worth::KindModel;
+use cs_value::{Assess, Question};
+pub use cs_value::{Chance as Outcomes, Unanswered};
 use std::collections::BTreeSet;
 
 /// The debt text of `EndInstances` (ledger row 94): said where the stand-in is named, and by `check_analysis_one_design.py`.
@@ -63,12 +66,12 @@ pub struct Near { pub moves: u32, pub read: bool }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Making { Whole, End, Safety, TheirUnits(i64), OwnUnits(i64), Gain(i64) }
 
-/// A PROPOSAL: the heap's item for a goal not yet read. `ours`: a goal of ours (else of the other side's); `key`: the key it waits with (stake times the placeholder chance over one own move on the one scale of single moves), None where the caller orders by nothing; `serves`: the entry of the goal it serves (None on main: a nearer picture's root is not made when it is proposed); `note`: how it was made; `refused`: why a proposer made nothing; `ask`: a nearer picture's ask for the stretch, which the arena opens.
+/// A PROPOSAL: the heap's item for a goal not yet read. `ours`: a goal of ours (else of the other side's); `gain`: what having it would add to the score of the game (the outcomes of the state it leaves less the outcomes now, `Worth`; None where the worth is unanswered: its gain is not had); `key`: the key it waits with (its chance by nearness, `Limits::unread_per_move`, times its gain, over its single moves on the one scale), None where the caller orders by nothing; `serves`: the entry of the goal it serves (None on main: a nearer picture's root is not made when it is proposed); `note`: how it was made; `refused`: why a proposer made nothing; `ask`: a nearer picture's ask for the stretch, which the arena opens.
 pub struct Proposal<'p, S> {
     pub aim: Making,
     pub goal: Option<Goal>,
     pub roots: Vec<Root>,
-    pub stake: Stake,
+    pub gain: Option<f64>,
     pub ours: bool,
     pub key: Option<Key>,
     pub serves: Option<EntryId>,
@@ -82,15 +85,15 @@ pub struct Proposal<'p, S> {
 impl<'p, S> Proposal<'p, S> {
     /// A proposal of a goal already made.
     pub fn whole(by: &'static str, goal: Goal, near: Near, note: String) -> Self {
-        Proposal { aim: Making::Whole, stake: goal.stake, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by, note, refused: None, ask: None }
+        Proposal { aim: Making::Whole, gain: None, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by, note, refused: None, ask: None }
     }
     /// A target not yet made (a root of plan 79.89): waits with its key.
-    pub fn target(by: &'static str, aim: Making, stake: Stake, ours: bool, key: Key, near: Near) -> Self {
-        Proposal { aim, goal: None, roots: vec![], stake, ours, key: Some(key), serves: None, near, by, note: String::new(), refused: None, ask: None }
+    pub fn target(by: &'static str, aim: Making, gain: Option<f64>, ours: bool, key: Option<Key>, near: Near) -> Self {
+        Proposal { aim, goal: None, roots: vec![], gain, ours, key, serves: None, near, by, note: String::new(), refused: None, ask: None }
     }
     /// A proposer that made nothing, and why.
     pub fn refused(by: &'static str, why: String) -> Self {
-        Proposal { aim: Making::Whole, goal: None, roots: vec![], stake: Stake::UNIT, ours: true, key: None, serves: None, near: Near { moves: 0, read: false }, by, note: String::new(), refused: Some(why), ask: None }
+        Proposal { aim: Making::Whole, goal: None, roots: vec![], gain: None, ours: true, key: None, serves: None, near: Near { moves: 0, read: false }, by, note: String::new(), refused: Some(why), ask: None }
     }
     /// The goals the proposal says, made or not: the goal, else the ends of the roots.
     pub fn goals(&self) -> Vec<&Goal> {
@@ -150,6 +153,84 @@ impl<'a, G: Game + Placed, J: crate::ledger::Judge> At<'a, G, J> {
     pub fn at<'b>(&self, state: &'b G::State) -> At<'b, G, J> where 'a: 'b { At { g: self.g, board: self.board, judge: self.judge, state, side: self.side, left: self.left } }
 }
 
+// ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.93: THE WORTH DOOR AND THE MIXTURE (SYSTEM_SPEC 11 "What is at stake is said in the outcomes of the game" with its confirmation; ledger rows 100, 99, 30, 60)
+
+/// The debt of the proposer of targets by gain (ledger rows 99 and 94, on Kaveh's word of 2026-12-05 that the gain of material is a hand-given stand-in): said by its `debt`, and by `check_analysis_one_design.py`.
+pub const TARGETS_BY_GAIN_DEBT: &str = "the kinds proposed are the end and the gain of a unit after the exchanges, given by hand; to be replaced by learned sub-goals, ledger rows 99 and 94";
+
+/// The debt of `ByUnits` (ledger row 94): said by its `debt`, and by `check_analysis_one_design.py`.
+pub const BY_UNITS_DEBT: &str = "reads the count of each kind of unit only; to be replaced by the worth learned from sets of facts, ledger row 94";
+
+/// THE WORTH DOOR: the one function from a state to the three chances of the game's outcomes for a side (layer 3's `Chance`, here `Outcomes`: no second type). `Unanswered` is a gap: the step's outcomes are then not had and it is said so, never a number. `debt`: what a stand-in stands for (None: no debt). Called by the proposer (the gain of a kind of goal), the searcher's gatherer (`moved`) and the decider (the state a step leaves).
+pub trait Worth<G: Game> {
+    fn name(&self) -> &'static str;
+    fn debt(&self) -> Option<&'static str>;
+    fn of(&self, g: &G, state: &G::State, side: Role) -> Result<Outcomes, Unanswered>;
+}
+
+/// THE ONE IMPLEMENTATION ON MAIN (DEBT: `BY_UNITS_DEBT`): layer 3's `Value` asked through `Assess`: the count of each kind of unit, ours less theirs, fitted on the RESULTS of games (`KindModel`, never assumed); a position the game has ended is not a value but the result of the game, said by the rules. Its table is made by `from_record` from a record that holds the fitted `KindModel`; none is written here.
+pub struct ByUnits { value: cs_value::worth::Value }
+
+impl ByUnits {
+    /// From a fitted table.
+    pub fn new(model: KindModel) -> ByUnits { ByUnits { value: cs_value::worth::Value { model } } }
+    /// From a record text that holds the table as a line `model<TAB>kind<TAB><json>` (the form of layer 3's fixture of the stored head: the count of the positions it was fitted on and its source are in the json). A record with no such line is `Unanswered`.
+    pub fn from_record(text: &str) -> Result<ByUnits, Unanswered> {
+        for line in text.lines() {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.len() == 3 && f[0] == "model" && f[1] == "kind" {
+                let v: Value = cs_rep::serde_json::from_str(f[2]).map_err(|e| Unanswered(format!("the table is not json: {e}")))?;
+                return KindModel::from_json(&v).map(ByUnits::new).map_err(Unanswered);
+            }
+        }
+        Err(Unanswered("the record holds no table of the kinds".into()))
+    }
+    /// The positions the table was fitted on and what it was fitted on, in words (for a print).
+    pub fn fitted_on(&self) -> (u64, &str) { (self.value.model.count, &self.value.model.source) }
+}
+
+impl<G: Game> Worth<G> for ByUnits {
+    fn name(&self) -> &'static str { "by_units" }
+    fn debt(&self) -> Option<&'static str> { Some(BY_UNITS_DEBT) }
+    fn of(&self, g: &G, state: &G::State, side: Role) -> Result<Outcomes, Unanswered> {
+        let _m = cs_base::meter::span(&crate::meter_points::WORTH_OF);
+        if let Some(out) = g.outcome(state) {
+            // the end of the game is the state where it is: the result the rules give
+            let mine = out.get(side).copied().unwrap_or(0);
+            let theirs = out.iter().enumerate().filter(|(r, _)| *r != side).map(|(_, v)| *v).max().unwrap_or(0);
+            return Ok(if mine > theirs { Outcomes { win: 1.0, draw: 0.0, loss: 0.0 } } else if mine < theirs { Outcomes { win: 0.0, draw: 0.0, loss: 1.0 } } else { Outcomes { win: 0.0, draw: 1.0, loss: 0.0 } });
+        }
+        Assess::<G>::assess(&self.value, &Question { game: g, state, side })?.chance.ok_or_else(|| Unanswered("the table gave no chances".into()))
+    }
+}
+
+/// A STEP'S OUTCOMES ARE A MIXTURE, NEVER A SUM OF STAKES (SYSTEM_SPEC 11, (e)): `p` the chance that our end is had through the step, `q` the chance that their end is had after it, `left` the outcomes of the state the step leaves. The one that lands earlier on the scale of single moves takes its share first: ours first gives p(1,0,0) + (1-p)[q(0,0,1) + (1-q) left]; theirs first gives q(0,0,1) + (1-q)[p(1,0,0) + (1-p) left]. The three chances sum to one where `left` does.
+pub fn mixture(p: f64, q: f64, ours_first: bool, left: Outcomes) -> Outcomes {
+    let (first, second) = if ours_first { (p, q) } else { (q, p) };
+    let after_first = 1.0 - first;
+    let after_both = after_first * (1.0 - second);
+    // `first` is the chance of the end that lands first, `second` of the other: an end of ours is a win, an end of theirs a loss
+    let (w1, l1) = if ours_first { (1.0, 0.0) } else { (0.0, 1.0) };
+    Outcomes { win: first * w1 + after_first * second * l1 + after_both * left.win, draw: after_both * left.draw, loss: first * l1 + after_first * second * w1 + after_both * left.loss }
+}
+
+/// The outcomes of a step, or none where `left` is not had and the state it leaves has a share in them (`Worth` unanswered: never a number in its place).
+pub fn step_outcomes(p: f64, q: f64, ours_first: bool, left: Option<Outcomes>) -> Option<Outcomes> {
+    match left {
+        Some(l) => Some(mixture(p, q, ours_first, l)),
+        None if (1.0 - p) * (1.0 - q) <= 0.0 => Some(mixture(p, q, ours_first, Outcomes { win: 0.0, draw: 0.0, loss: 0.0 })),
+        None => None,
+    }
+}
+
+/// What the proposals still unread could add, as the decider's `enough` is told: none left; the greatest expected gain (the chance a proposal is had by its nearness times the gain it would give); or a proposal whose gain is not had (nothing can then be said to be out of reach).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Unread { None, Lift(f64), Unknown }
+
+/// What the decider reads of the candidates so far: the score of the step that leads (None: no step has outcomes), the greatest score of any other step (or of the state now where there is none), and what a reading yet to be made could lift a dangerous step to.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Standing { pub best: Option<f64>, pub rival: Option<f64>, /** the greatest score a step other than the leading one could be lifted to by a reading that proves its line against every reply (its their-end read and standing): the proposals left are not enough while it is above the leading one's */ pub hope: Option<f64> }
+
 // ------------------------------------------------------------------------------------------------------------------------------ the doors
 
 /// THE PROPOSER (see the head).
@@ -174,10 +255,12 @@ pub trait Searcher<'p, G: Game + Placed, J: crate::ledger::Judge> {
 /// THE DECIDER (see the head): the key over both sides' goals; the stop belongs to it (SYSTEM_SPEC 11 "No depth number", (e)).
 pub trait Decider<G: Game + Placed, J: crate::ledger::Judge> {
     fn name(&self) -> &'static str;
+    /// PLAN 79.93: where the candidates stand now (the leading step's score and the closest rival's), the ones whose their-end reading was not made at the best they could have.
+    fn standing(&self, cands: &[Candidate], theirs: &[Option<Vec<Held>>]) -> Standing;
     /// The step to answer among the candidates the ways made (in the order they were made), the goals of the other side after a step read once and kept in `theirs`.
     fn choose(&self, at: &At<G, J>, mem: &mut WorkingMemory, cands: &[Candidate], theirs: &mut Vec<Option<Vec<Held>>>) -> Chosen;
-    /// Whether the reading may go no further: `best` the greatest key of ours so far, `unread` the greatest key a proposal left has, `spent` what was searched.
-    fn enough(&self, best: Option<Key>, unread: Option<Key>, spent: &Spent) -> bool;
+    /// Whether the reading may go no further (PLAN 79.93): `best` the score of the step that leads, `rival` the greatest score of any other step (or of the state now where there is none), `unread` the proposals left, `spent` what was searched. Enough when no proposal left could, at its chance and gain, lift any step's score above the choice's.
+    fn enough(&self, standing: &Standing, unread: Unread, spent: &Spent) -> bool;
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ the composition of proposers
@@ -196,7 +279,7 @@ impl<'p, 'd, G: Game + Placed, J: crate::ledger::Judge> Proposer<'p, G, J> for P
     fn debt(&self) -> Option<&'static str> { None }
     fn top(&self, at: &At<G, J>) -> Vec<Proposal<'p, G::State>> {
         let mut all: Vec<Proposal<'p, G::State>> = self.list.iter().flat_map(|p| p.top(at)).collect();
-        if all.iter().all(|p| p.key.is_some()) { all.sort_by(|a, b| b.key.cmp(&a.key)); }
+        all.sort_by(|a, b| b.key.cmp(&a.key));
         all
     }
     fn make(&self, at: &At<G, J>, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> {
@@ -211,20 +294,20 @@ impl<'p, 'd, G: Game + Placed, J: crate::ledger::Judge> Proposer<'p, G, J> for P
 
 /// What a row is labelled with (SYSTEM_SPEC 11 "A proposer of sub-goals and a searcher ...", two labels): SIMULATION, the searcher's calculation (interim data): what it answered, the single moves of its best way, what it gave up, the chance; or IN-GAME, what became of the goal in a game played or consumed (the real training data, not always there): had or not, after how many single moves.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Label { Simulation { found: &'static str, single_moves: Option<u32>, gives_up: Option<i64>, chance: Outlook }, InGame { had: bool, after_single_moves: Option<u32> } }
+pub enum Label { Simulation { found: &'static str, single_moves: Option<u32>, gives_up: Option<i64>, chance: Outlook, /** PLAN 79.93 (4b): the outcomes `Worth` gave for the state before the reading and the outcomes of the mixture after it (the p the reading set, the state it leaves): the stability of the worth, ledger row 101 */ moved: Option<(Outcomes, Outcomes)> }, InGame { had: bool, after_single_moves: Option<u32> } }
 
 /// One row: the proposal's formula free of place (the memory's own way of saying a read set free of place: every place a placeholder), who proposed it, how near it was said to be, its stake, and the label.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Row { pub goal: String, pub by: &'static str, pub near: Near, pub stake: Stake, pub label: Label }
+pub struct Row { pub goal: String, pub by: &'static str, pub near: Near, pub gain: Option<f64>, pub label: Label }
 
 impl Row {
     /// The row as one JSON value.
     pub fn json(&self) -> Value {
         let label = match &self.label {
-            Label::Simulation { found, single_moves, gives_up, chance } => json!({"kind": "simulation", "found": found, "single_moves": single_moves, "gives_up": gives_up, "chance": chance.word()}),
+            Label::Simulation { found, single_moves, gives_up, chance, moved } => json!({"kind": "simulation", "found": found, "single_moves": single_moves, "gives_up": gives_up, "chance": chance.word(), "moved": moved.map(|(b, a)| json!({"before": [b.win, b.draw, b.loss], "after": [a.win, a.draw, a.loss]}))}),
             Label::InGame { had, after_single_moves } => json!({"kind": "in_game", "had": had, "after_single_moves": after_single_moves}),
         };
-        json!({"goal": self.goal, "by": self.by, "near": {"moves": self.near.moves, "read": self.near.read}, "stake": self.stake.words(), "label": label})
+        json!({"goal": self.goal, "by": self.by, "near": {"moves": self.near.moves, "read": self.near.read}, "gain": self.gain.map(|g| format!("{g:.4}")), "label": label})
     }
     /// The row as one JSON line.
     pub fn line(&self) -> String { self.json().to_string() }
@@ -275,13 +358,13 @@ pub fn proposal_text<S>(p: &Proposal<S>, places: &[String]) -> String {
 }
 
 /// THE SIMULATION ROW, written when the searcher answers (the one place it is made): the proposal and what the searcher said.
-pub fn simulation_row<S>(p: &Proposal<S>, found: &Found, places: &[String]) -> Row {
+pub fn simulation_row<S>(p: &Proposal<S>, found: &Found, places: &[String], moved: Option<(Outcomes, Outcomes)>) -> Row {
     let (single_moves, gives_up, chance) = match found {
         Found::Options(ways) => (ways.iter().map(|w| w.single_moves).min(), ways.iter().map(|w| w.gives_up).max(), ways.iter().map(|w| w.chance).max_by_key(|c| match c { Outlook::Proven => 2, Outlook::Unread => 1, Outlook::Refuted => 0 }).unwrap_or(Outlook::Refuted)),
         Found::TooFar(_) => (None, None, Outlook::Unread),
         Found::Uncertain { chance, .. } => (None, None, *chance),
     };
-    Row { goal: proposal_text(p, places), by: p.by, near: p.near, stake: p.stake, label: Label::Simulation { found: found.kind(), single_moves, gives_up, chance } }
+    Row { goal: proposal_text(p, places), by: p.by, near: p.near, gain: p.gain, label: Label::Simulation { found: found.kind(), single_moves, gives_up, chance, moved } }
 }
 
 /// THE IN-GAME LABEL, one function (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN" (6)): `proposed` are the proposals of a position; `reached` the positions actually reached after it, one single move apart (`reached[0]` after one single move). A proposal is HAD at the first later position where its formula holds (layer 0's rows on that position's facts), with the single moves it took; it needs no searcher.
@@ -290,6 +373,6 @@ pub fn label_in_game<G: Game + Placed>(g: &G, board: &Static, proposed: &[Propos
     let set: BTreeSet<String> = places.iter().cloned().collect();
     proposed.iter().map(|p| {
         let at = reached.iter().position(|s| holds_now(g, board, s, &p.goal));
-        Row { goal: free_of_place(&p.goal.says, &set), by: p.by, near: p.near, stake: p.goal.stake, label: Label::InGame { had: at.is_some(), after_single_moves: at.map(|i| i as u32 + 1) } }
+        Row { goal: free_of_place(&p.goal.says, &set), by: p.by, near: p.near, gain: None, label: Label::InGame { had: at.is_some(), after_single_moves: at.map(|i| i as u32 + 1) } }
     }).collect()
 }

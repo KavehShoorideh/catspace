@@ -299,16 +299,16 @@ fn main() {
             let t0 = std::time::Instant::now();
             let t = plan_tree_stretch(&g, &st, &s, 0, Some(leader), Params { k, read_nodes: lim.nodes, nodes: WALK_NODES }, &j, &show, &mut mem, &make, Some(&setup), lim);
             println!("OBS 79.78 items: position {}; {} openings in all, {:.2} s; limits {:?}", args[1], t.root.openings.len(), t0.elapsed().as_secs_f64(), lim);
-            let keyr = |l: &cs_tactics::subgoal::ReadLog| match l.stake { cs_tactics::subgoal::Stake::Worth(w) => format!("{:.4}", w as f64 * l.chance / (l.made + l.distance).max(1) as f64), s => s.words() };
-            println!("OBS 79.78 items: order | kind | picture | made | distance | stake | chance | key = stake x chance / (made + distance)");
-            for l in t.root.openings.iter().take(n) { println!("OBS 79.78 item {:>3} | {} | {} | {} | {} | {} | {} | {}", l.order, l.what.word(), if l.picture.is_empty() { "-".to_string() } else { l.picture.clone() }, l.made, l.distance, l.stake.words(), l.chance, keyr(l)); }
+            let keyr = |l: &cs_tactics::subgoal::ReadLog| format!("{:.4}", l.chance / (l.made + l.distance).max(1) as f64);
+            println!("OBS 79.78 items: order | kind | picture | made | distance | chance | key = chance / (made + distance)");
+            for l in t.root.openings.iter().take(n) { println!("OBS 79.78 item {:>3} | {} | {} | {} | {} | {} | {}", l.order, l.what.word(), if l.picture.is_empty() { "-".to_string() } else { l.picture.clone() }, l.made, l.distance, l.chance, keyr(l)); }
             let pics_in_first: std::collections::BTreeSet<&str> = t.root.openings.iter().take(n).filter(|l| !l.picture.is_empty()).map(|l| l.picture.as_str()).collect();
             println!("OBS 79.78 items: the first {n} openings hold items of {} pictures: {:?}", pics_in_first.len(), pics_in_first);
             // the same table for the openings of a picture or a position only (the defects of the whole-plan reading come first where they are nearer)
             let stretch: Vec<&cs_tactics::subgoal::ReadLog> = t.root.openings.iter().filter(|l| !matches!(l.what, Opening::Defect(_))).collect();
             let pics_stretch: std::collections::BTreeSet<&str> = stretch.iter().take(n).map(|l| l.picture.as_str()).collect();
             println!("OBS 79.78 items: of the {} openings, {} are of a picture or a position; the first {} of those hold items of {} pictures: {:?}", t.root.openings.len(), stretch.len(), stretch.len().min(n), pics_stretch.len(), pics_stretch);
-            for l in stretch.iter().take(n) { println!("OBS 79.78 stretch item {:>3} | {} | {} | {} | {} | {} | {} | {}", l.order, l.what.word(), l.picture, l.made, l.distance, l.stake.words(), l.chance, keyr(l)); }
+            for l in stretch.iter().take(n) { println!("OBS 79.78 stretch item {:>3} | {} | {} | {} | {} | {} | {}", l.order, l.what.word(), l.picture, l.made, l.distance, l.chance, keyr(l)); }
             println!("{}", t.root.drop_text.lines().next().unwrap_or(""));
         }
         Some("lines") => {

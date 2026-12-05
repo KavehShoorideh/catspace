@@ -96,6 +96,24 @@ pub fn exchange<G: Game + Placed, J: Judge>(g: &G, s: &G::State, dest: Place, ju
     best
 }
 
+/// PLAN 79.93: THE EXCHANGE AT `dest` PLAYED OUT: the position at the end of the line `exchange` values (the side to move at `s` takes on `dest` while the best of its captures there is worth more than nought to it, then the other side, either free to stop). The choice of each capture is `exchange`'s own (the greatest of the capture's worth less what `exchange` says the other side then wins); nothing else is decided here. Called by `replies::state_left`.
+pub fn exchange_played<G: Game + Placed, J: Judge>(g: &G, s: &G::State, dest: Place, judge: &J, kinds: &[String]) -> G::State {
+    let mut now = s.clone();
+    loop {
+        let mut pick: Option<(i64, G::State)> = None;
+        for m in g.moves(&now) {
+            let (_, to) = g.move_ends(&now, &m);
+            if to != dest { continue; }
+            let (_, took) = g.move_info(&now, &m);
+            let Some(t) = took else { continue };
+            let q = g.apply(&now, &m);
+            let v = judge.worth(&kinds[t as usize]) - exchange(g, &q, dest, judge, kinds);
+            if v > 0 && pick.as_ref().is_none_or(|b| v > b.0) { pick = Some((v, q)); }
+        }
+        match pick { Some((_, q)) => now = q, None => return now }
+    }
+}
+
 struct Raw { first: (String, String), moves: Vec<(String, Place, Place)>, price: i64, binding: Vec<(String, String)> }
 
 fn named(b: &Binding) -> Vec<(String, String)> { b.iter().filter(|(k, _)| !k.text().starts_with('_')).map(|(k, v)| (k.to_string(), v.to_string())).collect() }

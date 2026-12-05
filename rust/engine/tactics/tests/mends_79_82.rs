@@ -11,6 +11,10 @@ use cs_tactics::roots::{decide, Given, Params};
 use cs_rep::working::WorkingMemory;
 use driver::{given, judge, leader_kind, world};
 
+/// PLAN 79.93: the worth door's one implementation on main, its table the one fitted on game results that layer 3's fixture holds (read, never written).
+fn worth() -> cs_tactics::subgoal::shell::ByUnits { cs_tactics::subgoal::shell::ByUnits::from_record(include_str!("../../value/tests/fixtures/value.fixture")).expect("the fitted table of layer 3's fixture") }
+
+
 fn setup() -> (KernelGame, cs_tactics::sheet::base_graph::Static, cs_tactics::ledger::Worth, u8, Given) {
     let (g, st) = world("chess");
     let leader = leader_kind(&g, "chess");
@@ -35,10 +39,10 @@ fn staged(fen: &str) -> (Option<String>, bool, usize, usize) {
     let s = KernelGame::from_fen("chess", fen).unwrap().initial();
     let asker = g.turn(&s);
     let p = Params { k: 3, end_nodes: 200_000, tree_nodes: 4000 };
-    let an = decide(&g, &st, &s, asker, &gv, &p, &j, Limits::default(), &mut WorkingMemory::new(), None);
+    let an = decide(&g, &st, &s, asker, &gv, &p, &j, &worth(), Limits::default(), &mut WorkingMemory::new(), None);
     let names = g.place_names();
     let step = an.read.plan.as_ref().and_then(|p| p.steps.first()).map(|x| format!("{}{}", names[x.from as usize], names[x.to as usize]));
-    let proven = an.decision.answer.as_ref().and_then(|c| c.ours).is_some_and(|k| k.stake == cs_tactics::subgoal::Stake::Royal && k.chance >= 1.0 && k.moves == 1);
+    let proven = an.decision.answer.as_ref().is_some_and(|c| c.row.p >= 1.0 && c.row.moves == 1);
     (step, proven, an.read.log.len(), an.decision.theirs.len())
 }
 

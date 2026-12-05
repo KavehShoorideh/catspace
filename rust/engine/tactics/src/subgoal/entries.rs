@@ -10,7 +10,7 @@
 //!   `ReadStats`   what was asked of the memory, what it held and what was read again.
 use super::asked::{Asked, Terms};
 use super::reading::{defects_asked, fingerprint, means_asked, parse, Defect, DefectKind, How, Means, Part};
-use super::{Became, Goal, Numbers, Outcome, Outlook, Stake};
+use super::{Became, Goal, Numbers, Outcome, Outlook};
 use crate::ledger::Judge;
 use cs_base::logic::{lits_of, FactIndex, Formula};
 use cs_game::graph::Static;
@@ -79,11 +79,10 @@ pub struct ReadStats {
 #[derive(Debug, Clone)]
 pub struct ReadMeans { pub id: EntryId, pub means: Means, pub defects: Vec<(EntryId, Defect)> }
 
-pub fn goal_json(g: &Goal) -> Value { json!({"side": g.side, "says": formula_to_json(&g.says), "stake": stake_json(g.stake)}) }
+pub fn goal_json(g: &Goal) -> Value { json!({"side": g.side, "says": formula_to_json(&g.says)}) }
 
 fn goal_from(v: &Value) -> Result<Goal, String> {
-    Ok(Goal { side: v.get("side").and_then(|x| x.as_u64()).ok_or("a goal has a side")? as Role, says: formula_from_json(v.get("says").ok_or("a goal says")?)?,
-        stake: match v.get("stake") { Some(Value::String(_)) => Stake::Royal, Some(x) => Stake::Worth(x.as_i64().ok_or("a stake is a number")?), None => Stake::UNIT } })
+    Ok(Goal { side: v.get("side").and_then(|x| x.as_u64()).ok_or("a goal has a side")? as Role, says: formula_from_json(v.get("says").ok_or("a goal says")?)? })
 }
 
 /// What the rules say of the means' step now, as a code: bit 0 the step may be made, bit 1 the board the unit would stand on (when the step may not be made) is a position the game accepts. These are the game's own answers about a board that is not the one of the rows (layer 2 names no row for them), so they are asked again of a held means; see the head.
@@ -125,8 +124,8 @@ fn text_entry(owner: &str, id: String, pattern: Vec<Lit>, kind: &str, term: &Val
     Entry::new(st, owner, kind).depending_on(depends)
 }
 
-/// The text a goal is known by: its side, stake and formula.
-pub fn goal_text(goal: &Goal) -> String { format!("goal|{}|{}|{:?}", goal.side, goal.stake.words(), goal.says) }
+/// The text a goal is known by: its side and formula.
+pub fn goal_text(goal: &Goal) -> String { format!("goal|{}|{:?}", goal.side, goal.says) }
 
 /// An entry of this layer: known by its name `ctx` (what it is), saying `term`, and reading what its reading recorded (`read`: the record of the memory's reader; none yet where it has not been read). No read set is written here: the pattern is the name's marker and the record, nothing else.
 fn named_entry(owner: &str, ctx: String, kind: &str, term: &Value, read: Option<&Read>, depends: &[EntryId]) -> Entry {
@@ -141,10 +140,10 @@ pub fn goal_id(mem: &mut WorkingMemory, goal: &Goal) -> Result<(EntryId, bool), 
 }
 
 /// PLAN 79.89 (SYSTEM_SPEC 11, ledger row 93): A GOAL AS THE DECISION READ IT, kept in the memory under the owner of its side (`WorkingMemory::owner_of_side`: ours, or the part for the other side): its label, stake, what the reading said (`Outlook`), the own moves and the single moves, and the step of ours it was read after; it DEPENDS on the entries of the reading that set its chance, so a move that marks what that reading read marks it. Put once by its name and replaced where it changes; returns its id. The goals the arena reads are entries already (`goal_id`); this is for a goal that is read, kept and asked again by whoever decides and that no arena holds.
-pub fn keep_held(mem: &mut WorkingMemory, side: Role, label: &str, stake: Stake, outlook: Outlook, own_moves: u32, moves: u32, step: Option<(Place, Place)>, depends: &[EntryId]) -> Result<EntryId, String> {
+pub fn keep_held(mem: &mut WorkingMemory, side: Role, label: &str, gain: Option<f64>, outlook: Outlook, own_moves: u32, moves: u32, step: Option<(Place, Place)>, depends: &[EntryId]) -> Result<EntryId, String> {
     let owner = mem.owner_of_side(side, OWNER, OWNER_THEIRS);
     let ctx = format!("held|{side}|{label}|{step:?}");
-    let term = json!({"label": label, "stake": stake_json(stake), "chance": outlook.word(), "own_moves": own_moves, "moves": moves, "step": step.map(|s| json!([s.0, s.1]))});
+    let term = json!({"label": label, "gain": gain.map(|g| format!("{g:.4}")), "chance": outlook.word(), "own_moves": own_moves, "moves": moves, "step": step.map(|s| json!([s.0, s.1]))});
     let (id, _) = mem.put_named(named_entry(owner, ctx.clone(), "held", &term, None, &[]))?;
     settle_entry(mem, id, named_entry(owner, ctx, "held", &term, None, depends))?;
     Ok(id)
@@ -176,7 +175,7 @@ fn write_defects<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, t: 
     st.means_read += 1;
     let (ds, mread) = {
         let rd = mem.reader(idx);
-        let ds = { let a = Asked::new(&rd, t, board); defects_asked(g, s, idx, goal.side, part, keeps, goal.stake, m, judge, index_after, &a) };
+        let ds = { let a = Asked::new(&rd, t, board); defects_asked(g, s, idx, goal.side, part, keeps, m, judge, index_after, &a) };
         // the means reads its own step and everything the reading of its defects asked: a defect that is not there now (nothing bears on the stop) comes into being by a row that only the whole reading names
         let mut all = read_means(mem, idx, t, board, goal.side, m);
         for l in rd.finish().pattern { if !all.pattern.contains(&l) { all.pattern.push(l); } }
@@ -302,12 +301,10 @@ pub fn parts_of<G: Game + Placed>(g: &G, goal: &Goal) -> Vec<Part> { parse(g, &g
 
 // ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.78: what became of a goal
 
-fn stake_json(s: Stake) -> Value { match s { Stake::Royal => json!("royal"), Stake::Worth(w) => json!(w) } }
-
 /// An outcome as JSON (the row the driver writes): its kind, stake, numbers, the own moves made on the way, and what became of it.
 pub fn outcome_json(o: &Outcome) -> Value {
     let became = match o.became { Became::Had { own_moves } => json!({"k": "had", "own_moves": own_moves}), Became::NotHad => json!({"k": "not_had"}), Became::Left => json!({"k": "left"}) };
-    json!({"kind": o.kind, "stake": stake_json(o.stake), "numbers": {"unmet": o.numbers.unmet, "parts": o.numbers.parts, "own_needed": o.numbers.own_needed, "maker": o.numbers.maker}, "made": o.made, "became": became, "chance": o.outlook.word()})
+    json!({"kind": o.kind, "numbers": {"unmet": o.numbers.unmet, "parts": o.numbers.parts, "own_needed": o.numbers.own_needed, "maker": o.numbers.maker}, "made": o.made, "became": became, "chance": o.outlook.word()})
 }
 
 fn outcome_from(v: &Value) -> Option<Outcome> {
@@ -316,8 +313,7 @@ fn outcome_from(v: &Value) -> Option<Outcome> {
     let numbers = Numbers { unmet: nums.get("unmet")?.as_u64()? as u32, parts: nums.get("parts")?.as_u64()? as u32, own_needed: nums.get("own_needed").and_then(|x| x.as_u64()).map(|x| x as u32), maker };
     let b = v.get("became")?;
     let became = match b.get("k")?.as_str()? { "had" => Became::Had { own_moves: b.get("own_moves")?.as_u64()? as u32 }, "not_had" => Became::NotHad, _ => Became::Left };
-    let stake = match v.get("stake")? { Value::String(_) => Stake::Royal, x => Stake::Worth(x.as_i64()?) };
-    Some(Outcome { kind: v.get("kind")?.as_str()?.to_string(), stake, numbers, made: v.get("made")?.as_u64()? as u32, became, outlook: Outlook::from_word(v.get("chance").and_then(|x| x.as_str()).unwrap_or("unread")) })
+    Some(Outcome { kind: v.get("kind")?.as_str()?.to_string(), numbers, made: v.get("made")?.as_u64()? as u32, became, outlook: Outlook::from_word(v.get("chance").and_then(|x| x.as_str()).unwrap_or("unread")) })
 }
 
 /// What became of the goal of this entry (None where the entry was not settled by a reading).

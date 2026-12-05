@@ -12,8 +12,12 @@ use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::Limits;
 use cs_tactics::roots::{decide, end_maker, Analysis, Given, Params};
-use cs_tactics::subgoal::{analyse, defects, index_of, means_lazy, parse, DefectKind, Drop, Goal, Stake, Stretching, HOPEFUL_PRIORITY, How};
+use cs_tactics::subgoal::{analyse, defects, index_of, means_lazy, parse, DefectKind, Drop, Goal, Stretching, HOPEFUL_PRIORITY, How};
 use driver::{given, judge, leader_kind, world};
+
+/// PLAN 79.93: the worth door's one implementation on main, its table the one fitted on game results that layer 3's fixture holds (read, never written).
+fn worth() -> cs_tactics::subgoal::shell::ByUnits { cs_tactics::subgoal::shell::ByUnits::from_record(include_str!("../../value/tests/fixtures/value.fixture")).expect("the fitted table of layer 3's fixture") }
+
 
 fn setup() -> (KernelGame, cs_tactics::sheet::base_graph::Static, cs_tactics::ledger::Worth, u8, Given) {
     let (g, st) = world("chess");
@@ -32,7 +36,7 @@ fn staged(fen: &str) -> (Option<String>, Analysis, Option<i64>) {
     let pictures = |x: &<KernelGame as Game>::State| picture_asks(&g, &st, &j, asker, leader, x).1;
     let end_at = end_maker(&g, &st, asker, leader, &p, &j);
     let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
-    let an = decide(&g, &st, &s, asker, &gv, &p, &j, Limits::default(), &mut WorkingMemory::new(), Some(&setup));
+    let an = decide(&g, &st, &s, asker, &gv, &p, &j, &worth(), Limits::default(), &mut WorkingMemory::new(), Some(&setup));
     let names = g.place_names();
     let step = an.read.plan.as_ref().and_then(|p| p.steps.first()).map(|x| format!("{}{}", names[x.from as usize], names[x.to as usize]));
     let gain = match an.read.stretches.first() { Some(Some(Drop::Found(f))) => f.gain, _ => None };
@@ -56,13 +60,13 @@ fn a_taking_is_not_lost_at_its_stop_by_what_it_took() {
     let part = &parse(&g, &goal.says).parts[0];
     let m = means_lazy(&g, &s, 1, part, 1, false).into_iter().find(|m| matches!(m.how, How::Step) && g.place_names()[m.from as usize] == "b6").expect("the queen's step is a means");
     let index_after = |x: &<KernelGame as Game>::State| index_of(&g, &st, x, &goal.says);
-    let ds = defects(&g, &s, &idx, 1, part, &[], Stake::UNIT, &m, &j, &index_after);
+    let ds = defects(&g, &s, &idx, 1, part, &[], &m, &j, &index_after);
     assert!(!ds.iter().any(|d| d.kind == DefectKind::StopLost), "the stop is not lost: the step took more than the exchange there wins back; defects {:?}", ds.iter().map(|d| d.kind).collect::<Vec<_>>());
     let t = analyse(&g, &st, &s, 1, &[goal], &HOPEFUL_PRIORITY, &j, Limits::new(3, 4000), &mut WorkingMemory::new(), None).shown.remove(0);
     assert!(t.verdict.cost().is_some_and(|c| c >= 1), "the taking has a plan: {}", t.verdict.word());
     let (step, an, _) = staged(TAKING_COVERED);
     assert_eq!(step.as_deref(), Some("b6e6"));
-    assert!(an.roots.iter().all(|r| r.stake == Stake::Worth(9)), "the stage of the unit taken answered");
+    assert!(an.roots.iter().all(|r| r.worth == Some(9)), "the stage of the unit taken answered");
 }
 
 /// (M1) A step that bears on the other side's leader and leaves a unit behind it (or one it must leave unguarded) to be taken after every reply: the leader's picture makes it a candidate of the first own move; the stretch's gain is the worth of the unit taken.

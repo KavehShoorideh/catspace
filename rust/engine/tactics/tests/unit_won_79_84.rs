@@ -9,8 +9,11 @@ use cs_rep::working::WorkingMemory;
 use cs_tactics::limits::Limits;
 use cs_tactics::roots::{decide, Analysis, Given, Params};
 use cs_tactics::subgoal::replies::gain_kept;
-use cs_tactics::subgoal::Stake;
 use driver::{given, judge, leader_kind, world};
+
+/// PLAN 79.93: the worth door's one implementation on main, its table the one fitted on game results that layer 3's fixture holds (read, never written).
+fn worth() -> cs_tactics::subgoal::shell::ByUnits { cs_tactics::subgoal::shell::ByUnits::from_record(include_str!("../../value/tests/fixtures/value.fixture")).expect("the fitted table of layer 3's fixture") }
+
 
 fn setup() -> (KernelGame, cs_tactics::sheet::base_graph::Static, cs_tactics::ledger::Worth, u8, Given) {
     let (g, st) = world("chess");
@@ -26,7 +29,7 @@ fn staged(fen: &str) -> (Option<String>, Analysis) {
     let s = KernelGame::from_fen("chess", fen).unwrap().initial();
     let asker = g.turn(&s);
     let p = Params { k: 3, end_nodes: 200_000, tree_nodes: 4000 };
-    let an = decide(&g, &st, &s, asker, &gv, &p, &j, Limits::default(), &mut WorkingMemory::new(), None);
+    let an = decide(&g, &st, &s, asker, &gv, &p, &j, &worth(), Limits::default(), &mut WorkingMemory::new(), None);
     let names = g.place_names();
     let step = an.read.plan.as_ref().and_then(|p| p.steps.first()).map(|x| format!("{}{}", names[x.from as usize], names[x.to as usize]));
     (step, an)
@@ -37,7 +40,7 @@ fn staged(fen: &str) -> (Option<String>, Analysis) {
 fn a_gain_on_offer_is_a_root_even_where_the_other_side_has_no_move_to_read() {
     let (step, an) = staged("8/8/2k5/P1p5/2K5/4np2/8/3N4 w - - 1 55");
     assert_eq!(step.as_deref(), Some("d1e3"));
-    assert!(an.roots.iter().any(|r| r.stake == Stake::Worth(3) && r.ends.len() == 1 && r.ticked.is_none()), "the unit taken has a root with an end");
+    assert!(an.roots.iter().any(|r| r.worth == Some(3) && r.ends.len() == 1 && r.ticked.is_none()), "the unit taken has a root with an end");
 }
 
 /// (a), (d): a gain of the greatest worth on offer: the stage of that worth answers and no stage below it is made (every root of the answer is of that stake).
@@ -45,7 +48,7 @@ fn a_gain_on_offer_is_a_root_even_where_the_other_side_has_no_move_to_read() {
 fn a_gain_on_offer_is_answered_by_its_stage_and_the_stages_below_are_not_made() {
     let (step, an) = staged("1k1rq1nr/pp5p/2nb1p2/2pN3Q/3pPB1P/3P3B/PPP5/R4K1R b - - 1 20");
     assert_eq!(step.as_deref(), Some("e8h5"));
-    assert!(an.roots.iter().all(|r| r.stake == Stake::Worth(9)), "only the stage of the worth that answers was made");
+    assert!(an.roots.iter().all(|r| r.worth == Some(9)), "only the stage of the worth that answers was made");
 }
 
 /// (c): the other side has its end of our leader in one own move; the gain that takes the unit that threatens it meets the danger and is the answer, before the answer of the stake `Royal` (which was another step).

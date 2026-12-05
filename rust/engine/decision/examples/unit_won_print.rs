@@ -16,7 +16,7 @@ use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::{Limits, PUZZLE_END_NODES, PUZZLE_SECONDS, PUZZLE_TREE_NODES};
 use cs_tactics::ledger::Judge;
 use cs_tactics::roots::{decide, end_maker, roots, win_roots, Given, Params, Why};
-use cs_tactics::subgoal::{Stake, Stretching};
+use cs_tactics::subgoal::Stretching;
 use puzzle::driver::{given, judge, leader_kind, world};
 use puzzle::{records_of, ruled, Record, GAME, R};
 use rayon::prelude::*;
@@ -133,7 +133,7 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     let end_at = end_maker(g, st, asker, leader, &p, j);
     let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
     let t_an = std::time::Instant::now();
-    let staged = decide(g, st, &s, asker, gv, &p, j, *lim, &mut WorkingMemory::new(), Some(&setup));
+    let staged = decide(g, st, &s, asker, gv, &p, j, &puzzle::worth(), *lim, &mut WorkingMemory::new(), Some(&setup));
     d.phases[2] = t_an.elapsed().as_secs_f64();
     // the seconds are the reasoning's own (the staged analysis); the makers timed apart above are a measure beside, not part of them
     d.seconds = d.phases[2];
@@ -155,7 +155,7 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     for (i, r) in staged.roots.iter().enumerate() { for e in 0..r.ends.len() { by_end.push((i, e)); } }
     for (i, r) in staged.roots.iter().enumerate() {
         let shown = if r.ends.is_empty() { "-".to_string() } else { staged.shown(i).iter().map(|t| format!("{}{}", t.verdict.word(), t.verdict.cost().map(|c| format!("({c})")).unwrap_or_default())).collect::<Vec<_>>().join(",") };
-        d.lines.push(format!("  root {i} [{:?}] {} | {} ends | {} | {}", r.stake, r.label, r.ends.len(), r.ticked.clone().unwrap_or_else(|| shown), r.notes.join("; ")));
+        d.lines.push(format!("  root {i} [worth {:?}] {} | {} ends | {} | {}", r.worth, r.label, r.ends.len(), r.ticked.clone().unwrap_or_else(|| shown), r.notes.join("; ")));
     }
     let serves = an.plan.as_ref().and_then(|p| p.steps.first()).map(|x| x.serves);
     let answered: Option<(usize, usize)> = serves.and_then(|sv| an.root_ids.iter().position(|e| *e == sv)).and_then(|k| by_end.get(k).copied());
@@ -164,10 +164,10 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     if let Some(ans) = &first { let in_steps = an.steps.contains(ans); let in_plans = an.plans.iter().any(|pl| pl.first() == Some(ans)); d.lines.push(format!("answer step among the arena's first steps {in_steps}, among the plans' first steps {in_plans}")); }
     if let Some(rec_step) = places.iter().position(|p| p == &d.answer[..2]).zip(places.iter().position(|p| p == &d.answer[2..4])) { let rs = (rec_step.0 as Place, rec_step.1 as Place); d.lines.push(format!("record step among the arena's first steps {}; among the plans' first steps {}", an.steps.contains(&rs), an.plans.iter().any(|pl| pl.first() == Some(&rs)))); }
     let mut opened: BTreeMap<String, usize> = BTreeMap::new();
-    for l in &an.log { *opened.entry(format!("{}@{:?}", l.what.word(), l.stake)).or_default() += 1; }
+    for l in &an.log { *opened.entry(format!("{}", l.what.word())).or_default() += 1; }
     d.lines.push(format!("openings {} {:?}; stopped {}; roots made {} (the maker of the roots {:.2} s, of the end alone {:.2} s; the staged analysis {:.2} s)", an.log.len(), opened, an.stats.stopped, d.roots_made, d.phases[1], d.phases[0], d.phases[2]));
     // the cause
-    let sub_of_root = |i: usize| -> String { let r = &staged.roots[i]; format!("{} [{:?}]", r.label, r.stake) };
+    let sub_of_root = |i: usize| -> String { let r = &staged.roots[i]; format!("{} [worth {:?}]", r.label, r.worth) };
     d.slow = d.seconds > PUZZLE_SECONDS;
     if passes { d.ok = !d.slow; d.cause = "right".into(); return d; }
     if an.won.is_some() { d.cause = "end_stage_answered".into(); d.sub = format!("the end of the game said; step {:?}", d.step); return d; }
@@ -178,7 +178,7 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
             let full = all_roots.iter().find(|r| matches!(&r.why, Why::TheirUnit { kind, at: a } if *kind == k && *a == at));
             match full {
                 None => { d.cause = "no_root_for_unit".into(); d.sub = format!("no root names the {} of the line at {}", kinds[k as usize], places[at as usize]); }
-                Some(r) => { d.cause = "earlier_stage_answered".into(); d.sub = format!("the unit's root {} [{:?}] ticked {:?} was not made: the answer came from {}", r.label, r.stake, r.ticked, answered.map(|(a, _)| sub_of_root(a)).unwrap_or_else(|| "no root".into())); }
+                Some(r) => { d.cause = "earlier_stage_answered".into(); d.sub = format!("the unit's root {} [worth {:?}] ticked {:?} was not made: the answer came from {}", r.label, r.worth, r.ticked, answered.map(|(a, _)| sub_of_root(a)).unwrap_or_else(|| "no root".into())); }
             }
         }
         Some(i) => {
@@ -188,7 +188,6 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
             else { match answered { Some((a, _)) if a != i => { d.cause = "other_root_answered".into(); d.sub = format!("answered: {}; the unit's root: {}", sub_of_root(a), sub_of_root(i)); } Some(_) => { d.cause = "answer_not_forcing".into(); d.sub = sub_of_root(i); } None => { d.cause = "no_answer".into(); d.sub = sub_of_root(i); } } }
         }
     }
-    let _ = Stake::UNIT;
     d
 }
 

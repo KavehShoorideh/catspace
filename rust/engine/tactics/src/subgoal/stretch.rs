@@ -17,7 +17,7 @@ use super::drop::{Drop, DropStats, Found, Measure, NodeReader, Numbers, Read, St
 use super::replies::{replies, Class};
 use super::entries::means_at;
 use super::reading::{ends_without_our_win, parse, How};
-use super::{change_of, facts_of, index_of, Analysis, Became, Goal, Limits, Open, Opening, Outlook, Priority, Stake, HOPEFUL_PRIORITY};
+use super::{change_of, facts_of, index_of, Analysis, Became, Goal, Limits, Open, Opening, Outlook, Priority, HOPEFUL_PRIORITY};
 use crate::ledger::Judge;
 use crate::progress::whole_key;
 use cs_game::graph::Static;
@@ -114,15 +114,14 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         let measure = st.measure.clone().or_else(|| tech.map(|t| t.measure.clone())).unwrap_or_else(|| if asks.iter().any(|a| a.numbers.get("total").is_some()) { Measure::distance() } else { Measure::plain() });
         let now = asks.iter().map(|a| measure.value(&a.numbers)).filter(|v| matches!(v, Value::At(_))).min().unwrap_or(Value::Unknown);
         let (target, carried) = match self.mem.target_of(&st.key).map(Value::At) { Some(t) if now >= t => (t, true), _ => (now.clone(), false) };
-        let stake = self.gn[root].goal.stake;
         let mut run = StretchRun { root, gain, win: st.end_at.is_some(), key: st.key.clone(), target_kind: st.target, measure, tech: tech.is_some(), depth, budget: self.lim.stretch_nodes, used: 0, target, carried, now, root_key: whole_key(self.g, &self.s), pics: vec![], pos: vec![], numbers: vec![], names: vec![], found: None, stats: DropStats::default(), opened: 0 };
         for (i, a) in asks.iter().enumerate() {
-            let gi = self.make_picture_goal(Goal { side: a.goal.side, says: a.goal.says.clone(), stake });
+            let gi = self.make_picture_goal(Goal { side: a.goal.side, says: a.goal.says.clone() });
             run.pics.push(Pic { ask: i, gn: gi, state: PicState::Waiting, root_pos: None });
             run.numbers.push(a.numbers.clone());
             run.names.push(a.name.clone());
         }
-        let items: Vec<(usize, Open)> = asks.iter().enumerate().map(|(i, a)| (i, Open { what: Opening::Picture, alts: 0, stake, outlook: Outlook::Unread, made: 0, distance: dist_of(&a.numbers), depth: 0, replies: 0, numbers: a.numbers.clone() })).collect();
+        let items: Vec<(usize, Open)> = asks.iter().enumerate().map(|(i, a)| (i, Open { what: Opening::Picture, alts: 0, outlook: Outlook::Unread, made: 0, distance: dist_of(&a.numbers), depth: 0, replies: 0, numbers: a.numbers.clone() })).collect();
         self.st = Some(run);
         for (i, o) in items { self.push_item(&o, What::Picture(i)); }
     }
@@ -158,8 +157,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         };
         let name = self.st.as_ref().map(|s| s.names[pic].clone()).unwrap_or_default();
         let order = self.log.len() + 1;
-        let stake = self.gn[root].goal.stake;
-        self.log.push(super::ReadLog { order, end: 0, what: if matches!(what, What::Picture(_)) { Opening::Picture } else { Opening::Position }, picture: name, goal: String::new(), stake, made, distance, chance: k.chance });
+        self.log.push(super::ReadLog { order, end: 0, what: if matches!(what, What::Picture(_)) { Opening::Picture } else { Opening::Position }, picture: name, goal: String::new(), made, distance, chance: k.chance });
         self.stats.stretch_opened += 1;
         if let Some(s) = self.st.as_mut() { s.used += 1; }
         match what {
@@ -236,8 +234,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                 let hint = st.pos[pp].hint_dist();
                 let i = st.pos.len();
                 st.pos.push(Pos { pic, state, own, trail, parent, goal: None, value: Value::Unknown, by_value: false, status: PS::Pending, expanded: false, moves: vec![], toward: vec![], numbers_cache: None, read: false, hint, net: 0, floors: vec![] });
-                let stake = self.gn[st.root].goal.stake;
-                let o = Open { what: Opening::Position, alts: 0, stake, outlook: Outlook::Unread, made: own, distance: hint, depth: own, replies: 0, numbers: Numbers::default() };
+                let o = Open { what: Opening::Position, alts: 0, outlook: Outlook::Unread, made: own, distance: hint, depth: own, replies: 0, numbers: Numbers::default() };
                 self.push_item(&o, What::Position(i));
                 return i;
             }
@@ -251,10 +248,10 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             Read::Floor => (None, None, vec![], true),
             Read::Unknown => (None, None, vec![], false),
         };
-        let (value, target, depth, stake) = {
+        let (value, target, depth) = {
             let st = self.st.as_ref().expect("a stretch");
             let value = if floor { Value::Floor } else { match &numbers { Some(n) => st.measure.value(n), None => Value::Unknown } };
-            (value, st.target.clone(), st.depth, self.gn[st.root].goal.stake)
+            (value, st.target.clone(), st.depth)
         };
         // PLAN 79.83: for the roots of the end the picture's count at nought is not the floor
         let by_value = !self.st.as_ref().is_some_and(|s| s.forced()) && (floor || value < target);
@@ -267,7 +264,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         st.pos.push(Pos { pic, state, own, trail, parent, goal, value, by_value, status, expanded: false, moves: vec![], toward, numbers_cache: numbers.clone(), read: true, hint: 0, net: 0, floors: vec![] });
         st.stats.nodes += 1;
         if status == PS::Pending && parent.is_some() {
-            let o = Open { what: Opening::Position, alts: 0, stake, outlook: Outlook::Unread, made: own, distance: dist, depth: own, replies: 0, numbers: numbers.unwrap_or_default() };
+            let o = Open { what: Opening::Position, alts: 0, outlook: Outlook::Unread, made: own, distance: dist, depth: own, replies: 0, numbers: numbers.unwrap_or_default() };
             self.push_item(&o, What::Position(i));
         }
         i
@@ -345,7 +342,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         }
         if !self.st.as_ref().expect("a stretch").pos[pi].read && !self.read_pos(pi, asks) { self.settle_up(pi); return; }
         let (state, own, trail, pic, goal, toward, floors, net) = { let p = &self.st.as_ref().expect("a stretch").pos[pi]; (p.state.clone(), p.own, p.trail.clone(), p.pic, p.goal.clone(), p.toward.clone(), p.floors.clone(), p.net) };
-        let (gain_mode, depth, stake_w) = { let st = self.st.as_ref().expect("a stretch"); (st.gain, st.depth, match self.gn[st.root].goal.stake { Stake::Worth(w) => w, _ => 0 }) };
+        let (gain_mode, depth, stake_w) = { let st = self.st.as_ref().expect("a stretch"); (st.gain, st.depth, self.lim.gain_least) };
         let kinds = self.g.kind_names();
         let judge = self.judge;
         let worth_of = |k: Option<Kind>| -> i64 { k.map(|k| judge.worth(&kinds[k as usize])).unwrap_or(0) };
@@ -370,7 +367,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             let lacks: Vec<&super::reading::Part> = parsed.parts.iter().filter(|p| !p.holds_in(self.g, &idx)).collect();
             for part in lacks.iter().copied() {
                 // the goal the arena would read for this lack: the whole goal where one row lacks, the row with the rows that hold where several do
-                let asked = if lacks.len() == 1 { goal.clone() } else { let mut conj = vec![part.formula(self.g)]; conj.extend(keeps.iter().cloned().map(Formula::Lit)); Goal { side: goal.side, says: if conj.len() == 1 { conj.remove(0) } else { Formula::And(conj) }, stake: goal.stake } };
+                let asked = if lacks.len() == 1 { goal.clone() } else { let mut conj = vec![part.formula(self.g)]; conj.extend(keeps.iter().cloned().map(Formula::Lit)); Goal { side: goal.side, says: if conj.len() == 1 { conj.remove(0) } else { Formula::And(conj) } } };
                 let listed = means_at(self.mem, &mut self.rd, self.g, &self.terms, self.board, &state, &idx, &asked, part, &keeps, left).unwrap_or_default();
                 for m in listed {
                     let st1 = match m.how { How::Step => (m.from, m.stop), How::Far { via } => (m.from, via), How::Stay { .. } => continue };
@@ -718,7 +715,7 @@ impl<'x, G: Game + Placed, J: Judge> Probe<'x, G, J> {
         let make = move |_s: &G::State| -> Vec<PictureAsk<G::State>> { let r = reader.clone(); vec![PictureAsk { name: name.clone(), place, goal: goal.clone(), numbers: numbers.clone(), reader: Box::new(move |s: &G::State| r(s)) }] };
         let st = Stretching { key: format!("probe{}", self.asked), goal_kind: "probe".into(), target: None, technique: None, measure: Some(m.clone()), pictures: &make, show: None, end_at: None, gain_at: None };
         let lim = Limits { stretch_depth: d, stretch_nodes: self.nodes, ..self.limits };
-        let an: Analysis = super::analyse(self.g, self.board, &self.state, self.side, &[Goal { side: self.side, says: self.goal.says.clone(), stake: Stake::UNIT }], &HOPEFUL_PRIORITY as &dyn Priority, self.judge, lim, self.mem, Some(&st));
+        let an: Analysis = super::analyse(self.g, self.board, &self.state, self.side, &[Goal { side: self.side, says: self.goal.says.clone(), }], &HOPEFUL_PRIORITY as &dyn Priority, self.judge, lim, self.mem, Some(&st));
         match an.stretches.into_iter().next().flatten() {
             Some(Drop::Found(f)) => { self.last = f.stats.clone(); Answer::Drop(f.own_moves) }
             Some(Drop::Silent { stats, .. }) => { self.last = stats; Answer::None }

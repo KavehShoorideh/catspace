@@ -153,7 +153,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let root = self.root_of(g);
         // PLAN 79.79 STEP 5, the ONE place a defect's distance is set: a defect is counted at the own moves made on the way plus the distance of the GOAL IT SERVES, not at the moves of its own removal; where its root has no whole plan yet and pictures of it are held, that distance is the nearest picture's total (a defect near a far goal is not nearer for being small)
         let (made, distance) = match self.picture_distance(root) { Some(total) if self.exact_g(root).is_none() => (add(self.ctx(g), self.mn[m].own), total), _ => (0, moves) };
-        Open { what: Opening::Defect(self.dn[d].defect.kind), alts: self.dn[d].defect.alts.len(), stake: self.gn[root].goal.stake, outlook: Outlook::Unread, made, distance, depth: self.gn[g].depth, replies: 0, numbers: Numbers::default() }
+        Open { what: Opening::Defect(self.dn[d].defect.kind), alts: self.dn[d].defect.alts.len(), outlook: Outlook::Unread, made, distance, depth: self.gn[g].depth, replies: 0, numbers: Numbers::default() }
     }
     /// How far the goal of a defect is, asked of the memory (the goal's entry keeps its start and its best).
     fn far_of(&mut self, g: usize, own_needed: u32) -> HowFar {
@@ -175,7 +175,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
     /// PLAN 79.81: THE KEY OF WHAT A ROOT HAS SETTLED, as the one `Priority` gives it to an item of its stake whose moves are the own moves of the answer (a whole plan, or the stretch found) and nothing still to go; None where the root has no answer yet. An open item with no better key cannot better the answer.
     pub(super) fn settled_key(&self, root: usize) -> Option<super::Key> {
         let cost = match self.exact_g(root) { Some(c) => c, None => match &self.st { Some(st) if st.root == root => st.found.map(|f| f.2)?, _ => return None } };
-        let o = Open { what: Opening::Position, alts: 0, stake: self.gn[root].goal.stake, outlook: Outlook::Proven, made: cost, distance: 0, depth: 0, replies: 0, numbers: Numbers::default() };
+        let o = Open { what: Opening::Position, alts: 0, outlook: Outlook::Proven, made: cost, distance: 0, depth: 0, replies: 0, numbers: Numbers::default() };
         let blank = HowFar { progress: 0.0, own_needed: None, slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0, unmet: 0, parts: 0 };
         Some(self.prio.key(&o, &blank))
     }
@@ -236,7 +236,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
                     conj.extend(keeps.iter().cloned().map(Formula::Lit));
                     let more: Vec<Formula> = linked_rows(&parsed, k).into_iter().map(|x| x.1).filter(|f| !conj.contains(f) && !keeps.iter().any(|kp| Formula::Lit(kp.clone()) == *f)).collect();
                     conj.extend(more);
-                    let part = Goal { side: goal.side, says: if conj.len() == 1 { conj.remove(0) } else { Formula::And(conj) }, stake: goal.stake };
+                    let part = Goal { side: goal.side, says: if conj.len() == 1 { conj.remove(0) } else { Formula::And(conj) } };
                     kids.push(self.make_goal(part, left, Up::Part(i), read_key, read_order));
                 }
                 self.gn[i].parts = kids;
@@ -267,7 +267,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         // the two-step means are made only where no one-move means is free of defects (plan 79.71 A); they are not kept in the memory (debt)
         if left >= 2 && !read.iter().any(|(m, d, _, _)| d.is_empty() && matches!(m.how, How::Step)) {
             for m in means_lazy(self.g, &self.s, goal.side, &part, left, true).into_iter().filter(|m| matches!(m.how, How::Far { .. })) {
-                let d = defects(self.g, &self.s, &self.idx, goal.side, &part, &keeps, goal.stake, &m, self.judge, &ia);
+                let d = defects(self.g, &self.s, &self.idx, goal.side, &part, &keeps, &m, self.judge, &ia);
                 self.stats.far_made += 1;
                 let n = d.len();
                 read.push((m, d, None, vec![None; n]));
@@ -312,7 +312,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         self.reads += 1;
         self.stats.read += 1;
         self.dn[d].read = true;
-        self.log.push(ReadLog { order, end: self.roots.iter().position(|&r| r == self.root_of(g)).unwrap_or(0), what: Opening::Defect(self.dn[d].defect.kind), picture: String::new(), goal: self.gn[g].goal.says_words(), stake: key.stake, made: 0, distance: key.moves, chance: key.chance });
+        self.log.push(ReadLog { order, end: self.roots.iter().position(|&r| r == self.root_of(g)).unwrap_or(0), what: Opening::Defect(self.dn[d].defect.kind), picture: String::new(), goal: self.gn[g].goal.says_words(), made: 0, distance: key.moves, chance: key.chance });
         let alts = self.dn[d].defect.alts.clone();
         let mut made = vec![];
         for a in alts { made.push(self.make_goal(a, room, Up::Defect(d), Some(key), order)); }
@@ -341,7 +341,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let Some(k) = gn.lack else { return false };
         let ia = |st: &G::State| self.rows_of(st);
         // the defect stands, or the removal leaves the unit no longer bearing on the target from its stop (a removal that does not leave the aim holding mends nothing)
-        reread(self.g, cur, gn.goal.side, &gn.parsed.parts[k], &gn.keeps, gn.goal.stake, &mn.means, self.judge, &ia).iter().any(|x| x.kind == d.kind && (d.kind != DefectKind::LineShut || x.at == d.at)) || !would_bear(self.g, cur, &gn.parsed.parts[k], &mn.means)
+        reread(self.g, cur, gn.goal.side, &gn.parsed.parts[k], &gn.keeps, &mn.means, self.judge, &ia).iter().any(|x| x.kind == d.kind && (d.kind != DefectKind::LineShut || x.at == d.at)) || !would_bear(self.g, cur, &gn.parsed.parts[k], &mn.means)
     }
 
     /// The plan of a means: every defect's goal (the cheapest candidate whose steps can be made on the board the earlier ones leave and after which the defect no longer stands), then the means' own step, read again on that board. Mended is not assumed.
@@ -371,7 +371,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         if !n.defects.is_empty() {
             let Some(k) = gn.lack else { return None };
             let ia = |st: &G::State| self.rows_of(st);
-            if !reread(self.g, &cur, side, &gn.parsed.parts[k], &gn.keeps, gn.goal.stake, &n.means, self.judge, &ia).is_empty() { return None; }
+            if !reread(self.g, &cur, side, &gn.parsed.parts[k], &gn.keeps, &n.means, self.judge, &ia).is_empty() { return None; }
         }
         let unit = match n.means.how { How::Step => { plan.push((n.means.from, n.means.stop)); (n.means.from, n.means.stop) } How::Far { via } => { plan.push((via, n.means.stop)); (n.means.from, n.means.stop) } How::Stay { .. } => (n.means.from, n.means.stop) };
         Some(Cand { cost: plan.len() as u32, plan, units: vec![unit], via: Some(m) })
@@ -482,7 +482,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
                 let Some(kk) = gn.lack else { return true };
                 let Some(before) = start_of(self.g, s, side) else { return false };
                 let ia = |st: &G::State| self.rows_of(st);
-                reread(self.g, &before, side, &gn.parsed.parts[kk], &gn.keeps, gn.goal.stake, &mn.means, self.judge, &ia).iter().all(|d| d.kind == DefectKind::LetsFall)
+                reread(self.g, &before, side, &gn.parsed.parts[kk], &gn.keeps, &mn.means, self.judge, &ia).iter().all(|d| d.kind == DefectKind::LetsFall)
             });
             if !ready { continue; }
             done.push(k);
@@ -591,7 +591,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
 
     /// PLAN 79.89: THE KEY OF A ROOT'S CHEAPEST WAY, said once: stake times chance over the single moves of `own_moves` own moves of ours (`single_moves`); nothing was read against the replies of the other side, so its outlook is unread. The answer of `analyse` is the root of the greatest of these (the stretch's settled goal is proven and has its own key, `settled_key`).
     pub(super) fn root_key(&self, root: usize, own_moves: u32) -> super::Key {
-        let o = Open { what: Opening::Position, alts: 0, stake: self.gn[root].goal.stake, outlook: Outlook::Unread, made: 0, distance: super::single_moves(true, own_moves, false), depth: 0, replies: 0, numbers: Numbers::default() };
+        let o = Open { what: Opening::Position, alts: 0, outlook: Outlook::Unread, made: 0, distance: super::single_moves(true, own_moves, false), depth: 0, replies: 0, numbers: Numbers::default() };
         let blank = HowFar { progress: 0.0, own_needed: None, slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0, unmet: 0, parts: 0 };
         self.prio.key(&o, &blank)
     }
@@ -644,7 +644,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             (Became::NotHad, _, _) => Outlook::Refuted,
             (Became::Left, _, _) => Outlook::Unread,
         };
-        Outcome { kind, stake: n.goal.stake, numbers, made, became, outlook }
+        Outcome { kind, numbers, made, became, outlook }
     }
 
     /// After the reading: every goal's dependencies are written into the memory and the verdict with them, and what became of each goal (`Outcome`) is part of its entry.

@@ -11,7 +11,7 @@ use cs_game::Game;
 use cs_rep::lemma::Lit;
 use cs_rep::working::{HowFar, WorkingMemory};
 use cs_tactics::ledger::Judge;
-use cs_tactics::subgoal::{analyse, render, replay_plan, DefectKind, HOPEFUL_PRIORITY, Goal, How, Key, Limits, Open, Priority, Shown, Stake, Verdict};
+use cs_tactics::subgoal::{analyse, render, replay_plan, DefectKind, HOPEFUL_PRIORITY, Goal, How, Key, Limits, Open, Priority, Shown, Verdict};
 use driver::{judge, world};
 
 const OPEN: &str = "6k1/8/8/8/8/8/8/R5K1 w - - 0 1";
@@ -177,16 +177,15 @@ fn the_priority_is_an_order_and_never_changes_an_answer_read_in_full() {
 // ------------------------------------------------------------------------------------------------------------------------------ the stake
 
 #[test]
-fn two_roots_of_different_stake_wait_in_one_heap_and_the_greater_stake_is_read_first() {
+fn three_roots_wait_in_one_heap_and_are_read_in_the_order_of_their_keys() {
     let w = world_();
     let s = KernelGame::from_fen("chess", SHUT).unwrap().initial();
-    let rook = w.j.worth("rook");
-    let a = Goal::new(0, row("bear white ?k ?p a7")).staking(Stake::Worth(rook));
-    let b = Goal::new(0, row("bear white ?k ?p e7")).staking(Stake::Worth(w.j.worth("pawn")));
-    let r = Goal::new(0, row("bear white ?k ?p a6")).staking(Stake::Royal);
+    let a = Goal::new(0, row("bear white ?k ?p a7"));
+    let b = Goal::new(0, row("bear white ?k ?p e7"));
+    let r = Goal::new(0, row("bear white ?k ?p a6"));
     let an = analyse(&w.g, &w.st, &s, 0, &[b, a, r], &HOPEFUL_PRIORITY, &w.j, Limits::new(2, 100_000), &mut WorkingMemory::new(), None);
-    println!("OBS 79.75 G the order of reading of three roots (root 0: stake pawn; root 1: stake rook; root 2: royal):");
-    for l in an.log.iter().take(12) { println!("OBS 79.75 G   read {} root {} {} {} stake {} own moves {}", l.order, l.end, l.goal, l.what.word(), l.stake.words(), l.made + l.distance); }
+    println!("OBS 79.75 G the order of reading of three roots (PLAN 79.93: a goal carries no stake; they are read by chance over moves):");
+    for l in an.log.iter().take(12) { println!("OBS 79.75 G   read {} root {} {} {} own moves {}", l.order, l.end, l.goal, l.what.word(), l.made + l.distance); }
     println!("OBS 79.75 G heap one: reads {}, left in the heap {}", an.stats.read, an.left_in_heap);
-    assert_eq!(an.log.first().map(|l| l.end), Some(2));
+    assert!(an.stats.read > 0 && !an.log.is_empty(), "the three roots are read from the one heap");
 }

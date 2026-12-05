@@ -13,14 +13,14 @@
 //!   limits.rs    PLAN 79.78 (ledger row 87): the ONE file of the numbers that bound work (`Limits` and the named constants).
 //!
 //! THE INTERFACE (as the plan wrote it, with the changes marked CHANGED and the reason in the BUILT note).
-//!   `Goal { side: Role, says: Formula, stake: Stake }`   the ONE form of a goal. A lack is a formula of one literal; an end is an 'and'; a row that must go on holding is a conjunct that holds; "another unit than this one" is said with layer 0's `differ`; the other side's goal is `Not` of ours. Nothing else.
+//!   `Goal { side: Role, says: Formula }`   the ONE form of a goal. A lack is a formula of one literal; an end is an 'and'; a row that must go on holding is a conjunct that holds; "another unit than this one" is said with layer 0's `differ`; the other side's goal is `Not` of ours. Nothing else.
 //!   `analyse(game, board, state, side, roots, priority, judge, limits, memory, stretch) -> Analysis`   (CHANGED: `judge`, the given worths for the exchange, is an argument; the plan left it out; 79.78: `stretch: Option<&Stretching>` is the stretch search of 79.76 and 79.77, asked beside the analysis then and now an argument of it) reads the position into the memory and returns `Analysis { root_ids, plan, left_in_heap, stats, goals, stretches, .. }`.
 //!       Asked again after `memory.step(change)` it reads again only what the change marked and what the heap then reaches.
 //!   `Plan { steps: Vec<Step> }`, `Step { from, to, serves: EntryId }`   every step playable on the board the steps before it leave, read there.
 //!   `how_far(id, memory) -> Option<HowFar>`   the memory's, asked for any goal of the arena.
-//!   `Priority::key(&Open, &HowFar) -> Key`   the one order; `StakeChanceOverMoves { chance }` the one implementation (79.78: stake times chance over the own moves made plus the distance still to go; the replies a gap takes for granted and the own moves since the best enter the key here and nowhere else).
+//!   `Priority::key(&Open, &HowFar) -> Key`   the one order; `GainChanceOverMoves { chance }` the one implementation (79.78: stake, 79.93: gain, times chance over the own moves made plus the distance still to go; the replies a gap takes for granted and the own moves since the best enter the key here and nowhere else).
 //!   `Chance::of(kind, &Numbers) -> f64`   the chance of an opening coming out (ledger row 86); `Hopeful` is the one implementation and returns one: a PLACEHOLDER, to be replaced by the table sleep counts. No other place in the layer holds a chance or a discount.
-//!   `Outcome { kind, stake, numbers, made, became }` and `outcomes_of(memory, &ids)`   what became of every goal opened (`Became::Had { own_moves } | NotHad | Left`), read from the memory's entries (a goal's verdict is part of its entry); the driver writes the rows.
+//!   `Outcome { kind, numbers, made, became }` and `outcomes_of(memory, &ids)`   what became of every goal opened (`Became::Had { own_moves } | NotHad | Left`), read from the memory's entries (a goal's verdict is part of its entry); the driver writes the rows.
 //!       (CHANGED: the 79.70 `order` of the means inside a goal is gone: there is no second expansion order.)
 //!   `replies(game, board, after, goal, rest, target, judge) -> (Vec<Reply>, usize)`   (replies.rs) the other side's means toward `Not(goal.says)`, every legal reply classed once.
 //!   NOT BUILT (said, failing loudly where reached): GAPS (a condition with the board beyond it, `step_gap` of the memory is not called), KEEP as a goal that holds and the move is ours (the stretch asks the memory for the moves that keep; the arena does not), 'or' of formulas that are not rows, a stretch under a goal that is not a root.
@@ -57,31 +57,15 @@ use cs_rep::working::{EntryId, HowFar, WorkingMemory};
 
 // ------------------------------------------------------------------------------------------------------------------------------ the goal
 
-/// A goal: a side, what it says (a formula of layer 0 over layer 1's rows) and what having it gives. The ONE form.
+/// A goal: a side and what it says (a formula of layer 0 over layer 1's rows). The ONE form. PLAN 79.93: it carries no stake: what having a goal gives is the outcomes of the state in which it is had (`shell::Worth`), said where goals are compared (the proposals and the choice of `roots.rs`), never in the goal.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Goal { pub side: Role, pub says: Formula, pub stake: Stake }
-
-/// WHAT HAVING THE GOAL GIVES (SYSTEM_SPEC 11, "The heap's key is weighted by the stake"): a worth (the caller's, from the given worths) or `Royal`, above every sum of worths (an ordered pair, no large number chosen). It orders the reading only; it is never the value of a move.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Stake { Worth(i64), Royal }
-
-impl Stake {
-    /// The neutral weight a goal has when the caller gives none.
-    pub const UNIT: Stake = Stake::Worth(1);
-    /// What is left of the stake after the plan gives up `price` on the way.
-    pub fn less(self, price: i64) -> Stake { match self { Stake::Worth(w) => Stake::Worth((w - price).max(0)), s => s } }
-    pub fn words(self) -> String { match self { Stake::Worth(w) => w.to_string(), Stake::Royal => "royal".into() } }
-    /// Whether the stake is above every worth (the royal kind, or the end of the game).
-    pub fn is_royal(self) -> bool { matches!(self, Stake::Royal) }
-}
+pub struct Goal { pub side: Role, pub says: Formula }
 
 impl Goal {
     /// A goal of one literal row.
-    pub fn new(side: Role, row: Lit) -> Goal { Goal { side, says: Formula::Lit(row), stake: Stake::UNIT } }
+    pub fn new(side: Role, row: Lit) -> Goal { Goal { side, says: Formula::Lit(row) } }
     /// A goal that says a formula.
-    pub fn says(side: Role, says: Formula) -> Goal { Goal { side, says, stake: Stake::UNIT } }
-    /// The same goal with the stake.
-    pub fn staking(mut self, stake: Stake) -> Goal { self.stake = stake; self }
+    pub fn says(side: Role, says: Formula) -> Goal { Goal { side, says } }
     /// The same goal with rows that must go on holding as conjuncts (rows that hold now are kept; a row that does not is a lack of the goal).
     pub fn keeping(mut self, rows: Vec<Lit>) -> Goal {
         if rows.is_empty() { return self; }
@@ -129,33 +113,37 @@ impl Opening {
     pub fn word(self) -> String { match self { Opening::Defect(k) => format!("defect:{}", k.word()), Opening::Picture => "picture".into(), Opening::Position => "position".into() } }
 }
 
-/// What the priority is shown of an open item: the whole chain above it (a means needs ALL its defects removed, a goal needs ONE of its means), the stake of the root, how many rows could remove it, the own moves MADE on the way to it and the DISTANCE still to go (for a defect: the own moves of the cheapest plan through it, none made; for a position on a stretch: the total of the picture's distance there, the own moves of the stretch made), and (from a gap) the replies taken for granted. `numbers` are what its maker named (empty for a defect).
+/// What the priority is shown of an open item: the whole chain above it (a means needs ALL its defects removed, a goal needs ONE of its means), how many rows could remove it, the own moves MADE on the way to it and the DISTANCE still to go (for a defect: the own moves of the cheapest plan through it, none made; for a position on a stretch: the total of the picture's distance there, the own moves of the stretch made), and (from a gap) the replies taken for granted. `numbers` are what its maker named (empty for a defect).
 #[derive(Debug, Clone)]
-pub struct Open { pub what: Opening, pub alts: usize, pub stake: Stake, /** PLAN 79.89: what the reading says of the goal this item belongs to (`Chance::of` turns it into the chance of the key) */ pub outlook: Outlook, /** own moves made on the way */ pub made: u32, /** the distance in moves still to go */ pub distance: u32, pub depth: u32, pub replies: u32, pub numbers: Numbers }
+pub struct Open { pub what: Opening, pub alts: usize, /** PLAN 79.89: what the reading says of the goal this item belongs to (`Chance::of` turns it into the chance of the key) */ pub outlook: Outlook, /** own moves made on the way */ pub made: u32, /** the distance in moves still to go */ pub distance: u32, pub depth: u32, pub replies: u32, pub numbers: Numbers }
 
 impl Open {
     /// The own moves made and the distance still to go.
     pub fn moves(&self) -> u32 { self.made.saturating_add(self.distance) }
 }
 
-/// The key: stake times chance over moves (the greater ratio first; the royal stake above every worth, among royal ones the greater chance over the moves), then, inside one means, the defect with fewer rows that could remove it (the least likely to be removed) first.
+/// The key: gain times chance over moves (the greater ratio first), then, inside one means, the defect with fewer rows that could remove it (the least likely to be removed) first. PLAN 79.93: `gain` is what having the goal adds to the score of the game (`Outcomes::score`, SYSTEM_SPEC 11 "What is at stake is said in the outcomes of the game"): the key is the ORDER of reading and never the value of a move. Inside the arena (one reading, whose goals are all of one proposal) every item has gain one, so it orders by chance over moves as it always did; the proposals and the goals of the decision carry their own gain (`Key::of`). A goal of chance nought or of gain not above nought has the least key.
 #[derive(Debug, Clone, Copy)]
-pub struct Key { pub stake: Stake, pub chance: f64, pub moves: u32, pub within: u32 }
+pub struct Key { pub gain: f64, pub chance: f64, pub moves: u32, pub within: u32 }
+
+impl Key {
+    /// The key of a goal of this gain and chance, over this many single moves.
+    pub fn of(gain: f64, chance: f64, moves: u32) -> Key { Key { gain, chance, moves, within: 0 } }
+    /// The expected gain, before it is divided by the moves.
+    pub fn expected(&self) -> f64 { self.gain * self.chance }
+    /// Whether the key is of a goal that can add nothing (chance nought, or a gain not above nought).
+    pub fn dead(&self) -> bool { self.chance <= 0.0 || self.gain <= 0.0 }
+}
 
 impl Ord for Key {
     fn cmp(&self, o: &Key) -> std::cmp::Ordering {
         use std::cmp::Ordering::*;
         let (sm, om) = (self.moves as f64, o.moves as f64);
-        // PLAN 79.89: a goal refuted has chance nought: its key is nought whatever its stake (the royal stake is above every worth only where a chance is left)
-        let first = match (self.stake, o.stake) {
-            _ if self.chance <= 0.0 && o.chance <= 0.0 => Equal,
-            _ if self.chance <= 0.0 => Less,
-            _ if o.chance <= 0.0 => Greater,
-            (a, b) if a.is_royal() && b.is_royal() => (self.chance * om).partial_cmp(&(o.chance * sm)).unwrap_or(Equal),
-            (a, _) if a.is_royal() => Greater,
-            (_, b) if b.is_royal() => Less,
-            (Stake::Worth(a), Stake::Worth(b)) => (a as f64 * self.chance * om).partial_cmp(&(b as f64 * o.chance * sm)).unwrap_or(Equal),
-            _ => Equal,
+        let first = match (self.dead(), o.dead()) {
+            (true, true) => Equal,
+            (true, false) => Less,
+            (false, true) => Greater,
+            _ => (self.expected() * om).partial_cmp(&(o.expected() * sm)).unwrap_or(Equal),
         };
         first.then(o.within.cmp(&self.within))
     }
@@ -171,6 +159,10 @@ pub trait Chance {
     fn unread(&self, kind: &str, numbers: &Numbers) -> f64;
     /// PLAN 79.89: the chance the reading sets: one where it is proven, nought where it is refuted, `unread` where it is not read.
     fn of(&self, outlook: Outlook, kind: &str, numbers: &Numbers) -> f64 { match outlook { Outlook::Proven => 1.0, Outlook::Refuted => 0.0, Outlook::Unread => self.unread(kind, numbers) } }
+    /// PLAN 79.93: the chance of a goal not yet read, by its nearness: `per_move` (`Limits::unread_per_move`) to the power of the own moves its proposer says it needs. Used by the proposals and the decision, never by the arena's own heap (that is `unread`).
+    fn unread_by_near(&self, near: u32, per_move: f64) -> f64 { per_move.powi(near as i32) }
+    /// PLAN 79.93: the chance a reading sets for a goal that needs `near` own moves: one proven, nought refuted, `unread_by_near` unread.
+    fn set_by(&self, outlook: Outlook, near: u32, per_move: f64) -> f64 { match outlook { Outlook::Proven => 1.0, Outlook::Refuted => 0.0, Outlook::Unread => self.unread_by_near(near, per_move) } }
 }
 
 /// PLACEHOLDER: the chance is one for everything, said so. To be replaced by the table every sleep counts from the written-out outcomes (`Outcome`); a goal with no count starts hopeful so that it is tried. This is the ONE implementation of `Chance` in the layer.
@@ -188,18 +180,18 @@ pub trait Priority {
     fn key(&self, open: &Open, far: &HowFar) -> Key;
 }
 
-/// Stake times chance over moves: the own moves made plus the distance still to go, the replies a gap takes for granted and the own moves made since the best the goal reached. The ONE implementation of `Priority`.
-pub struct StakeChanceOverMoves<'a> { pub chance: &'a dyn Chance }
+/// Gain times chance over moves: the own moves made plus the distance still to go, the replies a gap takes for granted and the own moves made since the best the goal reached. The ONE implementation of `Priority`.
+pub struct GainChanceOverMoves<'a> { pub chance: &'a dyn Chance }
 
 /// The priority with the placeholder chance (what every caller that has no table gives).
-pub const HOPEFUL_PRIORITY: StakeChanceOverMoves<'static> = StakeChanceOverMoves { chance: &Hopeful };
+pub const HOPEFUL_PRIORITY: GainChanceOverMoves<'static> = GainChanceOverMoves { chance: &Hopeful };
 
-impl Priority for StakeChanceOverMoves<'_> {
-    fn name(&self) -> &'static str { "stake_chance_over_moves" }
+impl Priority for GainChanceOverMoves<'_> {
+    fn name(&self) -> &'static str { "gain_chance_over_moves" }
     fn key(&self, o: &Open, far: &HowFar) -> Key {
         let numbers = match o.what { Opening::Defect(_) => Numbers { unmet: far.unmet, parts: far.parts, own_needed: far.own_needed, maker: vec![] }, _ => o.numbers.clone() };
         let chance = self.chance.of(o.outlook, &o.what.word(), &numbers);
-        Key { stake: o.stake, chance, moves: o.moves().saturating_add(o.replies).saturating_add(far.since), within: o.alts as u32 }
+        Key { gain: 1.0, chance, moves: o.moves().saturating_add(o.replies).saturating_add(far.since), within: o.alts as u32 }
     }
 }
 
@@ -252,9 +244,9 @@ impl Verdict {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Stats { pub goals: u64, pub means: u64, pub defects: u64, pub cut_limit: u64, pub cut_budget: u64, pub loops: u64, /** defects read, defects left in the heap, defects dropped because their key was no better than a plan found */ pub read: u64, pub heap_left: u64, pub pruned: u64, /** two-step means made because no one-move means was free of defects */ pub far_made: u64, /** readings of an 'and' whose assignments hit the named fuse */ pub assign_fuse: u64, /** PLAN 79.78: the pictures and the positions of stretches opened, and the items of stretches left in the heap */ pub stretch_opened: u64, pub stretch_left: u64, /** PLAN 79.81: defects not read because their key was no better than the key of what their root had settled */ pub stopped: u64 }
 
-/// One opening in the order of the heap's giving: the root it belongs to, what it is (a defect, a picture, a position), the picture it is on (the place's name, empty for a defect), the goal, the stake, the own moves made and the distance to go, and the key's ratio (stake times chance over moves; a royal stake says 0).
+/// One opening in the order of the heap's giving: the root it belongs to, what it is (a defect, a picture, a position), the picture it is on (the place's name, empty for a defect), the goal, the own moves made and the distance to go, and the chance.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ReadLog { pub order: usize, pub end: usize, pub what: Opening, pub picture: String, pub goal: String, pub stake: Stake, pub made: u32, pub distance: u32, pub chance: f64 }
+pub struct ReadLog { pub order: usize, pub end: usize, pub what: Opening, pub picture: String, pub goal: String, pub made: u32, pub distance: u32, pub chance: f64 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ what became of a goal
 
@@ -266,9 +258,9 @@ impl Became {
     pub fn word(self) -> &'static str { match self { Became::Had { .. } => "had", Became::NotHad => "not_had", Became::Left => "left" } }
 }
 
-/// One goal opened, given back: its kind (`removal:<defect>`, `part`, `picture`, `root`), the stake it had, the numbers its maker named, the own moves made on the way to it, and what became of it. The driver writes these as rows; sleep counts them into the table that replaces `Hopeful`. Nothing is written to the real store.
+/// One goal opened, given back: its kind (`removal:<defect>`, `part`, `picture`, `root`), the numbers its maker named, the own moves made on the way to it, and what became of it. The driver writes these as rows; sleep counts them into the table that replaces `Hopeful`. Nothing is written to the real store.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Outcome { pub kind: String, pub stake: Stake, pub numbers: Numbers, pub made: u32, pub became: Became, /** PLAN 79.89: what the reading said of the goal, kept in its entry */ pub outlook: Outlook }
+pub struct Outcome { pub kind: String, pub numbers: Numbers, pub made: u32, pub became: Became, /** PLAN 79.89: what the reading said of the goal, kept in its entry */ pub outlook: Outlook }
 
 impl Outcome {
     /// The row as one JSON line.
@@ -452,7 +444,7 @@ impl<'g, 'r, 'p, G: Game + Placed, J: Judge> shell::Searcher<'p, G, J> for Arena
                 None => shell::Searched { found: shell::Found::Options(vec![]), read: None },
             },
         };
-        if !p.goals().is_empty() { let found = &searched.found; self.gather.write(|| shell::simulation_row(p, found, &at.g.place_names())); }
+        if !p.goals().is_empty() { let found = &searched.found; self.gather.write(|| shell::simulation_row(p, found, &at.g.place_names(), self.roots.as_ref().and_then(|r| r.moved(found)))); }
         searched
     }
 }

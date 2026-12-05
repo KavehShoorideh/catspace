@@ -30,3 +30,7 @@ pub static SEARCHER_SEARCH: Point = Point::new("tactics.searcher_search", 4);
 pub static DECIDER_CHOOSE: Point = Point::new("tactics.decider_choose", 4);
 pub static DECIDER_ENOUGH: Point = Point::new("tactics.decider_enough", 4);
 pub static GATHER_ROW: Point = Point::new("tactics.gather_row", 4);
+
+// PLAN 79.93: the worth door (shell.rs `Worth`) and the state a step leaves (replies.rs `state_left`).
+pub static WORTH_OF: Point = Point::new("tactics.worth_of", 4);
+pub static STATE_LEFT: Point = Point::new("tactics.state_left", 4);
