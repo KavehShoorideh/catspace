@@ -76,7 +76,7 @@ pub struct Touched { pub marked: Vec<EntryId>, pub looked_at: usize }
 pub struct Stepped { pub node: usize, pub touched: Touched }
 
 #[derive(Debug, Clone, PartialEq)]
-struct Slot { entry: Entry, meetings: u64, marked: bool, at: usize }
+struct Slot { entry: Entry, meetings: u64, marked: bool, /** marked by a change of a row it read (not only through what it depends on) */ direct: bool, at: usize }
 
 #[derive(Debug, Clone, PartialEq)]
 struct Node { edge: Edge, journal: Vec<(EntryId, Option<Slot>)>, next_before: EntryId, marked: Vec<EntryId> }
@@ -95,6 +95,10 @@ pub struct WorkingMemory {
     /// per (relation, arity), the masks of bound arguments in use, with how many literals use each
     masks: IdMap<(Sym, usize), BTreeMap<u64, usize>>,
     by_key: BTreeMap<String, BTreeSet<EntryId>>,
+    /** PLAN 79.79: an entry by its name (kind, owner, statement id, supposed): `put_named` finds it without comparing patterns, since an entry's pattern is what it read, not what it is */
+    by_name: BTreeMap<(String, String, String, bool), EntryId>,
+    /** PLAN 79.79: the causes of the `wide` calls an entry's last reading made (a table for the print and the test; overwritten at each reading) */
+    wides: BTreeMap<EntryId, Vec<String>>,
     dependents: BTreeMap<EntryId, BTreeSet<EntryId>>,
     path: Vec<Node>,
     /// PLAN 79.74 J, I: what the walk keeps beside the path (kept in step with it: one `Aux` a node), the goals being asked now, the visits of the walk, the entries said to need themselves
@@ -124,6 +128,8 @@ impl WorkingMemory {
     pub fn meetings_total(&self) -> u64 { self.slots.values().map(|s| s.meetings).sum() }
     pub fn dependents_of(&self, id: EntryId) -> Vec<EntryId> { self.dependents.get(&id).map(|s| s.iter().copied().collect()).unwrap_or_default() }
     pub fn marked(&self, id: EntryId) -> bool { self.marked.contains(&id) }
+    /// Whether the entry was marked by a change of a row it itself read (not only because an entry it depends on was marked): a goal marked only through its means reads again only those.
+    pub fn marked_directly(&self, id: EntryId) -> bool { self.slots.get(&id).is_some_and(|s| s.marked && s.direct) }
     pub fn marked_ids(&self) -> Vec<EntryId> { self.marked.iter().copied().collect() }
     /// The edge into the node at `depth` (1 is the first step; None at the root or beyond the path).
     pub fn edge(&self, depth: usize) -> Option<&Edge> { depth.checked_sub(1).and_then(|i| self.path.get(i)).map(|n| &n.edge) }
@@ -154,6 +160,7 @@ impl WorkingMemory {
         }
         for k in &s.entry.statement.also { self.by_key.entry(k.clone()).or_default().insert(id); }
         for d in &s.entry.depends_on { self.dependents.entry(*d).or_default().insert(id); }
+        self.by_name.insert((s.entry.kind.clone(), s.entry.owner.clone(), s.entry.statement.id.clone(), s.entry.supposed), id);
         self.by_kind.entry(s.entry.kind.clone()).or_default().insert(id);
         self.by_owner.entry(s.entry.owner.clone()).or_default().insert(id);
         if s.marked { self.marked.insert(id); }
@@ -168,6 +175,7 @@ impl WorkingMemory {
         }
         for k in &s.entry.statement.also { drop_from(&mut self.by_key, k, id); }
         for d in &s.entry.depends_on { drop_from(&mut self.dependents, d, id); }
+        { let k = (s.entry.kind.clone(), s.entry.owner.clone(), s.entry.statement.id.clone(), s.entry.supposed); if self.by_name.get(&k) == Some(&id) { self.by_name.remove(&k); } }
         drop_from(&mut self.by_kind, &s.entry.kind, id);
         drop_from(&mut self.by_owner, &s.entry.owner, id);
         self.marked.remove(&id);
@@ -210,7 +218,7 @@ impl WorkingMemory {
         self.next += 1;
         if e.statement.id.is_empty() { e.statement.id = format!("e{id}"); }
         let at = self.depth();
-        self.write_slot(id, Some(Slot { entry: e, meetings: 0, marked: false, at }));
+        self.write_slot(id, Some(Slot { entry: e, meetings: 0, marked: false, direct: false, at }));
         Ok(id)
     }
 
@@ -224,17 +232,21 @@ impl WorkingMemory {
 
     // ------------------------------------------------------------------------------------------------ events
 
-    fn mark_chain(&mut self, roots: Vec<EntryId>, mut t: Touched) -> Touched {
+    fn mark_chain(&mut self, roots: Vec<EntryId>, mut t: Touched, direct: bool) -> Touched {
+        let direct_ids: BTreeSet<EntryId> = if direct { roots.iter().copied().collect() } else { BTreeSet::new() };
         let mut seen: BTreeSet<EntryId> = BTreeSet::new();
         let mut todo = roots;
         while let Some(id) = todo.pop() {
             if !seen.insert(id) { continue; }
             t.looked_at += 1;
-            if !self.slots[&id].marked {
+            let is_direct = direct_ids.contains(&id);
+            if !self.slots[&id].marked || (is_direct && !self.slots[&id].direct) {
+                let newly = !self.slots[&id].marked;
                 let mut s = self.slots[&id].clone();
                 s.marked = true;
+                s.direct |= is_direct;
                 self.write_slot(id, Some(s));
-                t.marked.push(id);
+                if newly { t.marked.push(id); }
             }
             todo.extend(self.dependents.get(&id).into_iter().flatten().copied());
         }
@@ -248,7 +260,7 @@ impl WorkingMemory {
         for k in &c.keys { if let Some(s) = self.by_key.get(k) { cand.extend(s.iter().copied()); } }
         let t = Touched { marked: vec![], looked_at: cand.len() };
         let hit: Vec<EntryId> = cand.into_iter().filter(|id| self.slots[id].entry.statement.falls_by(c)).collect();
-        self.mark_chain(hit, t)
+        self.mark_chain(hit, t, true)
     }
 
     /// The owner read the entry again and it stands (true if it was marked). Its `supposed` mark is set to what the tree now says.
@@ -256,6 +268,7 @@ impl WorkingMemory {
         let mut s = self.slots.get(&id).cloned().ok_or_else(|| format!("{id}: no such entry"))?;
         let was = s.marked;
         s.marked = false;
+        s.direct = false;
         s.entry.supposed = self.is_supposed(s.at);
         if s != self.slots[&id] { self.write_slot(id, Some(s)); }
         Ok(was)
@@ -273,9 +286,9 @@ impl WorkingMemory {
         while let Some(x) = todo.pop() { if below.insert(x) { todo.extend(self.dependents.get(&x).into_iter().flatten().copied()); } }
         if e.depends_on.iter().any(|d| below.contains(d)) { return Err(format!("{id}: it would depend on itself")); }
         e.supposed = self.is_supposed(old.at);
-        self.write_slot(id, Some(Slot { entry: e, meetings: old.meetings, marked: false, at: old.at }));
+        self.write_slot(id, Some(Slot { entry: e, meetings: old.meetings, marked: false, direct: false, at: old.at }));
         let roots: Vec<EntryId> = self.dependents.get(&id).into_iter().flatten().copied().collect();
-        Ok(self.mark_chain(roots, Touched::default()))
+        Ok(self.mark_chain(roots, Touched::default(), false))
     }
 
     // ------------------------------------------------------------------------------------------------ the tree of changes
@@ -317,7 +330,7 @@ impl WorkingMemory {
     // ------------------------------------------------------------------------------------------------ the written form
 
     pub fn to_json(&self) -> Value {
-        let slot = |s: &Slot, id: EntryId| json!({"id": id, "entry": s.entry.to_json(), "meetings": s.meetings, "marked": s.marked, "at": s.at});
+        let slot = |s: &Slot, id: EntryId| json!({"id": id, "entry": s.entry.to_json(), "meetings": s.meetings, "marked": s.marked, "direct": s.direct, "at": s.at});
         json!({"format": 1, "next": self.next,
                "entries": self.slots.iter().map(|(id, s)| slot(s, *id)).collect::<Vec<_>>(),
                "path": self.path.iter().map(|n| json!({"edge": edge_to_json(&n.edge), "next_before": n.next_before, "marked": n.marked,
@@ -328,7 +341,7 @@ impl WorkingMemory {
         fn slot_from(v: &Value) -> Result<(EntryId, Slot), String> {
             let id = v.get("id").and_then(|x| x.as_u64()).ok_or("a slot has an id")?;
             Ok((id, Slot { entry: Entry::from_json(v.get("entry").ok_or("a slot has an entry")?)?, meetings: v.get("meetings").and_then(|x| x.as_u64()).ok_or("a slot has meetings")?,
-                           marked: v.get("marked").and_then(|x| x.as_bool()).ok_or("a slot has marked")?, at: v.get("at").and_then(|x| x.as_u64()).ok_or("a slot has at")? as usize }))
+                           marked: v.get("marked").and_then(|x| x.as_bool()).ok_or("a slot has marked")?, direct: v.get("direct").and_then(|x| x.as_bool()).unwrap_or(false), at: v.get("at").and_then(|x| x.as_u64()).ok_or("a slot has at")? as usize }))
         }
         if v.get("format").and_then(|x| x.as_u64()) != Some(1) { return Err("the working memory format is 1".into()); }
         let mut m = WorkingMemory { next: v.get("next").and_then(|x| x.as_u64()).ok_or("a memory has next")?, ..WorkingMemory::default() };
@@ -545,4 +558,107 @@ impl WorkingMemory {
         if let Some(a) = self.aux.last_mut() { a.targets.push((key.to_string(), old)); }
         self.targets.insert(key.to_string(), value);
     }
+}
+
+// ---------------------------------------------------------------------------------------------------- PLAN 79.79: THE RECORDING READER (methods of the core object; added only)
+// SYSTEM_SPEC 11 block "A fact is held as numbers, not as text ... an entry's read set is what it asked, recorded by the memory, not what it declares"; ledger row 89; piece: the memory, layer 1.
+// INTERFACE (written before the body; game-free: it knows rows and relations, nothing of what an entry means).
+//   `WorkingMemory::reader(&self, idx: &FactIndex) -> Reader`   handed out while an entry is being read. An entry never reads the rows itself: it asks the reader, and the reader RECORDS what was asked.
+//   POINTED questions (the only ones an entry of kind means or defect may ask):
+//     `Reader::rows(relation, &[Option<Sym>]) -> Vec<Vec<Sym>>`   the rows of a relation with the given arguments fixed (a None is left open); records that literal.
+//     `Reader::holds(&Fact) -> bool`                              whether one row holds; records it.
+//     `Reader::note(relation, &[Option<Sym>])`                    an answer layer 2 gave about another place (reach, bearing, a step) named by the rows it depended on: the caller says which rows; the reader records them. Where layer 2 cannot name them the caller notes the places the question ranged over.
+//   `Reader::wide(cause, relation, arity) -> Vec<Vec<Sym>>`        a question over a WHOLE relation or a whole side: a separate call, COUNTED and named with its cause; recorded as the literal with no argument fixed. `wide_note(cause, relation, fixed)` is the same over an answer of layer 2.
+//   `Reader::finish() -> Read { pattern: Vec<Lit>, wides: Vec<String> }`  the record. `WorkingMemory::finish_read(id, &Read)` keeps the causes of the wide calls beside the entry (`wide_causes_of`, `wide_entries`); the owner writes `Read::pattern` as the entry's pattern (what it read), so that `touch` marks it.
+//   `put_named(Entry) -> (EntryId, bool)`   an entry known by its name (kind, owner, statement id, supposed), put once, meetings counted; its pattern is not compared, because the pattern is what it read and changes at each reading. `marked_directly(id)`: marked by a row it read, not only through what it depends on.
+use crate::lemma::Arg;
+
+/// What a reading recorded: the literals of the rows asked (a fixed argument a constant, an open one a placeholder, none repeated) and the causes of its wide calls.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Read { pub pattern: Vec<Lit>, pub wides: Vec<String> }
+
+/// The reader of one entry's reading (see the interface above). It answers from the rows of a position and records every question.
+pub struct Reader<'a> { idx: &'a cs_base::logic::FactIndex, rec: std::cell::RefCell<Recorded> }
+
+#[derive(Default)]
+struct Recorded { seen: IdMap<RowKey, ()>, lits: Vec<Lit>, wides: Vec<String>, sec_seen: IdMap<RowKey, ()>, sec_lits: Vec<Lit> }
+
+impl<'a> Reader<'a> {
+    pub fn new(idx: &'a cs_base::logic::FactIndex) -> Reader<'a> { Reader { idx, rec: std::cell::RefCell::new(Recorded::default()) } }
+    fn lit(relation: Sym, fixed: &[Option<Sym>]) -> Lit {
+        let args = fixed.iter().enumerate().map(|(i, a)| match a { Some(c) => Arg::Const(*c), None => Arg::Var(Sym::of(&format!("r{i}"))) }).collect();
+        Lit { neg: false, relation, args }
+    }
+    fn record(&self, relation: Sym, fixed: &[Option<Sym>]) {
+        let l = Reader::lit(relation, fixed);
+        let k = row_key(&l);
+        let mut r = self.rec.borrow_mut();
+        if r.sec_seen.insert(k.clone(), ()).is_none() { r.sec_lits.push(l.clone()); }
+        if r.seen.insert(k, ()).is_none() { r.lits.push(l); }
+    }
+    /// Record the rows an answer of another place depended on (see the interface).
+    pub fn note(&self, relation: Sym, fixed: &[Option<Sym>]) { self.record(relation, fixed); }
+    /// The rows of a relation with the given arguments fixed; the literal is recorded.
+    pub fn rows(&self, relation: Sym, fixed: &[Option<Sym>]) -> Vec<Vec<Sym>> {
+        self.record(relation, fixed);
+        self.idx.rows(relation).iter().filter(|r| r.len() == fixed.len() && fixed.iter().zip(r.iter()).all(|(f, v)| f.is_none_or(|c| c == *v))).cloned().collect()
+    }
+    /// Whether one row holds; the row is recorded.
+    pub fn holds(&self, f: &Fact) -> bool {
+        let fixed: Vec<Option<Sym>> = f.args.iter().map(|a| Some(*a)).collect();
+        self.record(f.relation, &fixed);
+        self.idx.contains(f.relation, &f.args)
+    }
+    /// A question over a whole relation: counted, named with its cause, recorded as the literal with nothing fixed.
+    pub fn wide(&self, cause: &str, relation: Sym, arity: usize) -> Vec<Vec<Sym>> {
+        self.record(relation, &vec![None; arity]);
+        self.rec.borrow_mut().wides.push(cause.to_string());
+        self.idx.rows(relation).iter().filter(|r| r.len() == arity).cloned().collect()
+    }
+    /// A wide call made over an answer of layer 2 (a whole side, a whole board): counted and named, the literal recorded.
+    pub fn wide_note(&self, cause: &str, relation: Sym, fixed: &[Option<Sym>]) {
+        self.record(relation, fixed);
+        self.rec.borrow_mut().wides.push(cause.to_string());
+    }
+    /// Start a SECTION of the record (what one defect of a means read): what is asked from here on is also kept apart, whether or not it was asked before.
+    pub fn section_begin(&self) { let mut r = self.rec.borrow_mut(); r.sec_seen.clear(); r.sec_lits.clear(); }
+    /// What was asked since `section_begin`, in the order asked.
+    pub fn section(&self) -> Vec<Lit> { self.rec.borrow().sec_lits.clone() }
+    /// The record: what was asked, in the order it was first asked.
+    pub fn finish(self) -> Read { let r = self.rec.into_inner(); Read { pattern: r.lits, wides: r.wides } }
+}
+
+impl WorkingMemory {
+    /// The reader handed out while an entry is read, over the rows of the position `idx`.
+    pub fn reader<'a>(&self, idx: &'a cs_base::logic::FactIndex) -> Reader<'a> { Reader::new(idx) }
+
+    /// An entry known by its name (kind, owner, statement id, supposed): put once, the meeting counted when it is met again. Returns the id and whether it was new. Its pattern is NOT compared (it is what the entry read and changes with each reading).
+    pub fn put_named(&mut self, mut e: Entry) -> Result<(EntryId, bool), String> {
+        e.statement.validate()?;
+        e.depends_on.sort();
+        e.depends_on.dedup();
+        self.check_depends(&e.depends_on)?;
+        e.supposed = self.is_supposed(self.depth());
+        let key = (e.kind.clone(), e.owner.clone(), e.statement.id.clone(), e.supposed);
+        if let Some(&id) = self.by_name.get(&key) {
+            let mut s = self.slots[&id].clone();
+            s.meetings += 1;
+            self.write_slot(id, Some(s));
+            return Ok((id, false));
+        }
+        let id = self.next;
+        self.next += 1;
+        let at = self.depth();
+        self.write_slot(id, Some(Slot { entry: e, meetings: 0, marked: false, direct: false, at }));
+        Ok((id, true))
+    }
+
+    /// Keep the causes of the wide calls of an entry's last reading (replacing those of the reading before).
+    pub fn finish_read(&mut self, id: EntryId, read: &Read) {
+        if read.wides.is_empty() { self.wides.remove(&id); } else { self.wides.insert(id, read.wides.clone()); }
+    }
+    /// The causes of the wide calls the entry's last reading made.
+    pub fn wide_causes_of(&self, id: EntryId) -> &[String] { self.wides.get(&id).map(|v| v.as_slice()).unwrap_or(&[]) }
+    /// Every entry held that made a wide call, with its kind and causes.
+    pub fn wide_entries(&self) -> Vec<(EntryId, String, Vec<String>)> { self.wides.iter().filter_map(|(id, c)| self.slots.get(id).map(|s| (*id, s.entry.kind.clone(), c.clone()))).collect() }
 }

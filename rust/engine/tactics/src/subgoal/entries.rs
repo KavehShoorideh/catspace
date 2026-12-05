@@ -8,20 +8,20 @@
 //!   `settle(mem, ...)`   after a reading: the entries' dependencies are written (goal on means, means on defects, defect on the goals that remove it) and the marks of what was read are cleared; the verdict and (PLAN 79.78) what became of the goal are part of its entry.
 //!   `outcome_of(mem, id) -> Option<Outcome>`, `outcomes_of(mem, &ids)`   what became of a goal, read back from its entry (the walk gathers them; the driver writes the rows).
 //!   `ReadStats`   what was asked of the memory, what it held and what was read again.
-use super::reading::{defects, means_lazy, parse, Defect, DefectKind, How, Means, Part};
+use super::asked::{Asked, Terms};
+use super::reading::{defects_asked, fingerprint, means_asked, parse, Defect, DefectKind, How, Means, Part};
 use super::{Became, Goal, Numbers, Outcome, Stake};
 use crate::ledger::Judge;
 use cs_base::logic::{lits_of, FactIndex, Formula};
 use cs_game::graph::Static;
-use cs_game::graph_facts::{FactReader, BEAR, MAY_MOVE};
+use cs_game::graph_facts::FactReader;
 use cs_game::keeper::GraphKeeper;
 use cs_game::placed::{Place, Placed};
 use cs_game::{Game, Role};
-use cs_rep::fact::UNIT;
-use cs_rep::lemma::{Arg, Lit};
+use cs_rep::lemma::Lit;
 use cs_rep::serde_json::{json, Value};
 use cs_rep::statement::{Change, Holder, Says, Standing, Statement};
-use cs_rep::working::{formula_from_json, formula_to_json, Entry, EntryId, WorkingMemory};
+use cs_rep::working::{formula_from_json, formula_to_json, Entry, EntryId, Read, WorkingMemory};
 
 /// The owner of every entry this layer writes.
 pub const OWNER: &str = "tactics";
@@ -58,6 +58,10 @@ pub struct ReadStats {
     pub reread: u64,
     /// goals that asked for themselves (a cycle among the entries)
     pub circular: u64,
+    /// PLAN 79.79 step 4: goals asked of the memory at a position on a stretch, those whose list was read (again) and those held from the node above
+    pub pos_asked: u64,
+    pub pos_read: u64,
+    pub pos_held: u64,
 }
 
 /// What `read_goal` returns for one means: its entry, the means, and the defects each with its entry.
@@ -71,15 +75,18 @@ fn goal_from(v: &Value) -> Result<Goal, String> {
         stake: match v.get("stake") { Some(Value::String(_)) => Stake::Royal, Some(x) => Stake::Worth(x.as_i64().ok_or("a stake is a number")?), None => Stake::UNIT } })
 }
 
-/// Whether the rules let the means' step be made now (the game's own answer: layer 1 has no row for it yet, so it is asked again of a held means; see the head).
-fn step_legal<G: Game + Placed>(g: &G, s: &G::State, side: Role, m: &Means) -> bool {
-    let Some(b) = (if g.mover(s) == Some(side) { Some(s.clone()) } else { g.pass(s) }) else { return false };
-    match m.how { How::Step => g.find_step(&b, m.from, m.stop).is_some(), How::Far { .. } | How::Stay { .. } => true }
+/// What the rules say of the means' step now, as a code: bit 0 the step may be made, bit 1 the board the unit would stand on (when the step may not be made) is a position the game accepts. These are the game's own answers about a board that is not the one of the rows (layer 2 names no row for them), so they are asked again of a held means; see the head.
+fn step_code<G: Game + Placed>(g: &G, s: &G::State, side: Role, m: &Means) -> u8 {
+    let Some(b) = (if g.mover(s) == Some(side) { Some(s.clone()) } else { g.pass(s) }) else { return 0 };
+    match m.how {
+        How::Step => if g.find_step(&b, m.from, m.stop).is_some() { 3 } else if g.relocate(s, m.from, m.stop).and_then(|r| g.pass(&r)).is_some() { 2 } else { 0 },
+        How::Far { .. } | How::Stay { .. } => 3,
+    }
 }
 
-fn means_json(m: &Means, defects: &[EntryId], legal: bool) -> Value {
+fn means_json(m: &Means, defects: &[EntryId], legal: u8, print: &str, read: bool) -> Value {
     let how = match m.how { How::Step => json!({"k": "step"}), How::Far { via } => json!({"k": "far", "via": via}), How::Stay { shut_by } => json!({"k": "stay", "by": shut_by}) };
-    json!({"kind": m.kind, "from": m.from, "stop": m.stop, "how": how, "defects": defects, "legal": legal})
+    json!({"kind": m.kind, "from": m.from, "stop": m.stop, "how": how, "defects": defects, "legal": legal, "print": print, "read": read})
 }
 
 fn means_from(v: &Value) -> Result<(Means, Vec<EntryId>), String> {
@@ -107,113 +114,129 @@ fn text_entry(id: String, pattern: Vec<Lit>, kind: &str, term: &Value, depends: 
     Entry::new(st, OWNER, kind).depending_on(depends)
 }
 
-struct Words { roles: Vec<String>, places: Vec<String> }
-
-fn place_lits(w: &Words, p: Place) -> [Lit; 2] { [Lit::pos(UNIT, &["?o", "?k", w.places[p as usize].as_str()]), Lit::pos(BEAR, &["?o", "?k", "?p", w.places[p as usize].as_str()])] }
-
-/// The places a line to the target runs over: the units standing there can shut a bearer's line to it.
-fn block_set(board: &Static, nplaces: usize, target: Place) -> Vec<Place> {
-    let mut v: Vec<Place> = vec![target];
-    for a in 0..nplaces as Place { if a == target { continue; } for l in board.board().common_lines(a, target) { for q in board.board().strictly_between(l, a, target) { if !v.contains(&q) { v.push(q); } } } }
-    v
-}
-
-/// The places a goal's literal rows are about (their last argument, where it is a place).
-fn targets_of<G: Game + Placed>(g: &G, says: &Formula) -> Vec<Place> {
-    let places = g.place_names();
-    let mut v: Vec<Place> = vec![];
-    for l in lits_of(says) { if l.is_differ() { continue; } if let Some(Arg::Const(c)) = l.args.last() { if let Some(p) = places.iter().position(|x| x == c) { if !v.contains(&(p as Place)) { v.push(p as Place); } } } }
-    v
-}
-
 /// The text a goal is known by: its side, stake and formula.
 pub fn goal_text(goal: &Goal) -> String { format!("goal|{}|{}|{:?}", goal.side, goal.stake.words(), goal.says) }
 
-/// The goal's own entry (no reading): its id, and whether it was new. A goal reads the units of its own side (which units there are) and the places a line to its target runs over; it reads no row of its own.
-pub fn goal_id<G: Game + Placed>(mem: &mut WorkingMemory, g: &G, board: &Static, goal: &Goal) -> Result<(EntryId, bool), String> {
-    let w = Words { roles: g.roles(), places: g.place_names() };
-    let ctx = goal_text(goal);
-    let mut pattern = vec![Lit::pos("with", &[ctx.as_str()]), Lit::pos(UNIT, &[w.roles[goal.side].as_str(), "?k", "?p"])];
-    for t in targets_of(g, &goal.says) { for x in block_set(board, w.places.len(), t) { pattern.push(Lit::pos(UNIT, &["?o", "?k", w.places[x as usize].as_str()])); } }
-    pattern.sort_by_key(|l| format!("{l:?}"));
-    pattern.dedup();
-    let before = mem.len();
-    let id = mem.put(text_entry(ctx, pattern, "goal", &json!({"means": null}), &[])).map_err(|e| format!("goal: {e}"))?;
-    Ok((id, mem.len() > before))
-}
-
-fn means_entry<G: Game + Placed>(g: &G, board: &Static, s: &G::State, goal: &Goal, m: &Means, keeps: &[Lit], defects_ids: &[EntryId]) -> Entry {
-    let w = Words { roles: g.roles(), places: g.place_names() };
-    let kinds = g.kind_names();
-    let ctx = format!("{}|{:?}", goal_text(goal), m);
-    let (from, stop) = (w.places[m.from as usize].as_str(), w.places[m.stop as usize].as_str());
-    let mut pattern = vec![Lit::pos("with", &[ctx.as_str()]), Lit::pos(UNIT, &[w.roles[goal.side].as_str(), kinds[m.kind as usize].as_str(), from]), Lit::pos(MAY_MOVE, &[w.roles[goal.side].as_str(), kinds[m.kind as usize].as_str(), from, stop]), Lit::pos(UNIT, &["?o", "?k", stop]), Lit::pos(BEAR, &["?o", "?k", "?p", stop])];
-    // the rows that must go on holding are read by the means too: a unit that leaves lets one fall
-    pattern.extend(keeps.iter().map(|l| Lit { neg: false, ..l.clone() }));
-    // the exchange at the stop reads who stands on the lines to it
-    for x in block_set(board, w.places.len(), m.stop) { pattern.push(Lit::pos(UNIT, &["?o", "?k", w.places[x as usize].as_str()])); }
-    for l in board.board().common_lines(m.from, m.stop) { for q in board.board().strictly_between(l, m.from, m.stop) { pattern.push(Lit::pos(UNIT, &["?o", "?k", w.places[q as usize].as_str()])); } }
-    match m.how { How::Far { via } => pattern.push(Lit::pos(UNIT, &["?o", "?k", w.places[via as usize].as_str()])), How::Stay { shut_by } => pattern.push(Lit::pos(UNIT, &["?o", "?k", w.places[shut_by as usize].as_str()])), How::Step => {} }
-    text_entry(ctx, pattern, "means", &means_json(m, defects_ids, step_legal(g, s, goal.side, m)), &[])
-}
-
-fn defect_entry<G: Game + Placed>(g: &G, board: &Static, goal: &Goal, m: &Means, d: &Defect, keeps: &[Lit], depends: &[EntryId]) -> Entry {
-    let w = Words { roles: g.roles(), places: g.place_names() };
-    let ctx = format!("{}|{:?}|{:?}", goal_text(goal), m, d);
+/// An entry of this layer: known by its name `ctx` (what it is), saying `term`, and reading what its reading recorded (`read`: the record of the memory's reader; none yet where it has not been read). No read set is written here: the pattern is the name's marker and the record, nothing else.
+fn named_entry(ctx: String, kind: &str, term: &Value, read: Option<&Read>, depends: &[EntryId]) -> Entry {
     let mut pattern = vec![Lit::pos("with", &[ctx.as_str()])];
-    for &p in d.at.iter().chain([m.stop].iter()) { pattern.extend(place_lits(&w, p)); }
-    pattern.extend(keeps.iter().map(|l| Lit { neg: false, ..l.clone() }));
-    if matches!(d.kind, DefectKind::LetsFall | DefectKind::NotMended) { for t in targets_of(g, &goal.says) { for x in block_set(board, w.places.len(), t) { pattern.push(Lit::pos(UNIT, &["?o", "?k", w.places[x as usize].as_str()])); } } }
-    text_entry(ctx, pattern, "defect", &defect_json(d), depends)
+    if let Some(r) = read { pattern.extend(r.pattern.iter().cloned()); }
+    text_entry(ctx, pattern, kind, term, depends)
 }
 
-/// The defects of one means read (the game's `defects`) and written as entries; the means' entry says them.
+/// The goal's own entry (no reading): its id, and whether it was new. A goal reads NO row of its own: what it depends on are its means and parts, written by `settle`; the rows its list of means asked are recorded when the list is read (`read_goal`).
+pub fn goal_id(mem: &mut WorkingMemory, goal: &Goal) -> Result<(EntryId, bool), String> {
+    mem.put_named(named_entry(goal_text(goal), "goal", &json!({"means": null}), None, &[])).map_err(|e| format!("goal: {e}"))
+}
+
+/// Put an entry where it stands, or replace it where what it says or what it read changed; where nothing changed it is only cleared (the owner read it again and it stands).
+fn settle_entry(mem: &mut WorkingMemory, id: EntryId, e: Entry) -> Result<(), String> {
+    if mem.get(id) == Some(&e) { mem.clear(id)?; } else { mem.replace(id, e)?; }
+    Ok(())
+}
+
+/// What a means is known by: the goal, the lack it serves (the part and the rows that must go on holding: the defects' removals carry them) and the means.
+fn means_ctx(goal: &Goal, part: &Part, keeps: &[Lit], m: &Means) -> String { format!("{}|{:?}|{:?}|{:?}", goal_text(goal), part, keeps, m) }
+
+/// What one means reads: the unit's own place, the stop and the places between (and the place a far means goes through, the place that shuts a means that stays): asked through a reader of the position, nothing else.
+fn read_means(mem: &WorkingMemory, idx: &FactIndex, t: &Terms, board: &Static, side: Role, m: &Means) -> Read {
+    let rd = mem.reader(idx);
+    {
+        let a = Asked::new(&rd, t, board);
+        a.step(side, m.kind, m.from, m.stop);
+        match m.how { How::Far { via } => { a.unit_at(via); a.line(m.from, via); a.line(via, m.stop); } How::Stay { shut_by } => { a.unit_at(shut_by); a.line(m.from, shut_by); } How::Step => {} }
+    }
+    rd.finish()
+}
+
+/// The defects of one means read THROUGH THE READER (the game's `defects`, every question recorded) and written as entries; the means' entry says them and carries what it read itself.
 #[allow(clippy::too_many_arguments)]
-fn write_defects<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, board: &Static, s: &G::State, idx: &FactIndex, goal: &Goal, part: &Part, keeps: &[Lit], mid: EntryId, m: &Means, judge: &J, index_after: &dyn Fn(&G::State) -> FactIndex, st: &mut ReadStats) -> Result<Vec<(EntryId, Defect)>, String> {
+fn write_defects<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, t: &Terms, board: &Static, s: &G::State, idx: &FactIndex, goal: &Goal, part: &Part, keeps: &[Lit], mid: EntryId, m: &Means, judge: &J, index_after: &dyn Fn(&G::State) -> FactIndex, st: &mut ReadStats) -> Result<Vec<(EntryId, Defect)>, String> {
     st.means_read += 1;
-    let ds = defects(g, s, idx, goal.side, part, keeps, goal.stake, m, judge, index_after);
+    let (ds, mread) = {
+        let rd = mem.reader(idx);
+        let ds = { let a = Asked::new(&rd, t, board); defects_asked(g, s, idx, goal.side, part, keeps, goal.stake, m, judge, index_after, &a) };
+        // the means reads its own step and everything the reading of its defects asked: a defect that is not there now (nothing bears on the stop) comes into being by a row that only the whole reading names
+        let mut all = read_means(mem, idx, t, board, goal.side, m);
+        for l in rd.finish().pattern { if !all.pattern.contains(&l) { all.pattern.push(l); } }
+        (ds, all)
+    };
+    let mctx = means_ctx(goal, part, keeps, m);
     let mut out = vec![];
-    for d in ds { let id = mem.put(defect_entry(g, board, goal, m, &d, keeps, &[]))?; mem.clear(id)?; out.push((id, d)); }
+    for (d, reads) in ds {
+        let ctx = format!("{mctx}|{d:?}");
+        let read = Read { pattern: reads, wides: vec![] };
+        let (id, _) = mem.put_named(named_entry(ctx.clone(), "defect", &defect_json(&d), None, &[]))?;
+        let kept: Vec<EntryId> = mem.get(id).map(|e| e.depends_on.clone()).unwrap_or_default();
+        settle_entry(mem, id, named_entry(ctx, "defect", &defect_json(&d), Some(&read), &kept))?;
+        mem.finish_read(id, &read);
+        out.push((id, d));
+    }
     let ids: Vec<EntryId> = out.iter().map(|x| x.0).collect();
-    mem.replace(mid, means_entry(g, board, s, goal, m, keeps, &ids))?;
+    let kept: Vec<EntryId> = mem.get(mid).map(|e| e.depends_on.clone()).unwrap_or_default();
+    settle_entry(mem, mid, named_entry(mctx, "means", &means_json(m, &ids, step_code(g, s, goal.side, m), &fingerprint(g, s, goal.side, m, judge), true), Some(&mread), &kept))?;
+    mem.finish_read(mid, &mread);
     for id in &ids { mem.clear(*id)?; }
     Ok(out)
 }
 
-/// READ A LITERAL GOAL THROUGH THE MEMORY (see the header): `part` is its one lack, `keeps` the rows that must go on holding. Returns the goal's entry and its means in order, each with its defects.
+/// THE LIST OF MEANS OF A GOAL, through the memory (shared by `read_goal` and the stretch's positions): the goal's entry holds the list read for one lack; it lists again only where a row its LIST read (the units of its side, what shuts a line to its target) changed, and the means that are new are put as entries (their defects not yet read). Returns the goal's entry and its means' ids.
 #[allow(clippy::too_many_arguments)]
-pub fn read_goal<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, st: &mut ReadStats, g: &G, board: &Static, s: &G::State, idx: &FactIndex, goal: &Goal, part: &Part, keeps: &[Lit], left: u32, judge: &J, index_after: &dyn Fn(&G::State) -> FactIndex) -> Result<(EntryId, Vec<ReadMeans>), String> {
-    st.asked += 1;
-    let (eg, fresh) = goal_id(mem, g, board, goal)?;
-    let unread = term_of(mem.get(eg).ok_or("the goal entry")?)?.get("means").is_none_or(|x| x.is_null());
-    let relist = fresh || unread || mem.marked(eg);
+fn list_of<G: Game + Placed>(mem: &mut WorkingMemory, st: &mut ReadStats, g: &G, t: &Terms, board: &Static, s: &G::State, idx: &FactIndex, goal: &Goal, part: &Part, keeps: &[Lit], left: u32, at_stretch: bool) -> Result<(EntryId, Vec<EntryId>), String> {
+    if at_stretch { st.pos_asked += 1; } else { st.asked += 1; }
+    let (eg, fresh) = goal_id(mem, goal)?;
+    // the list is for the lack it was read for (a goal of several rows lacks a different one as rows come to hold)
+    let lack_key = format!("{part:?}|{keeps:?}");
+    let term0 = term_of(mem.get(eg).ok_or("the goal entry")?)?;
+    let unread = term0.get("means").is_none_or(|x| x.is_null()) || term0.get("lack").and_then(|x| x.as_str()) != Some(lack_key.as_str());
+    let relist = fresh || unread || mem.marked_directly(eg);
     let mut ids: Vec<EntryId> = vec![];
     if relist {
-        st.lists += 1;
-        if unread || fresh { st.fresh += 1; } else { st.reread += 1; }
-        for m in means_lazy(g, s, goal.side, part, left, false) {
-            let before = mem.len();
-            let id = mem.put(means_entry(g, board, s, goal, &m, keeps, &[]))?;
-            if mem.len() > before { write_defects(mem, g, board, s, idx, goal, part, keeps, id, &m, judge, index_after, st)?; }
+        if at_stretch { st.pos_read += 1; } else { st.lists += 1; if unread || fresh { st.fresh += 1; } else { st.reread += 1; } }
+        let rd = mem.reader(idx);
+        let listed = { let a = Asked::new(&rd, t, board); means_asked(g, s, goal.side, part, left, false, &a) };
+        let read = rd.finish();
+        for m in listed {
+            let ctx = means_ctx(goal, part, keeps, &m);
+            let (id, _) = mem.put_named(named_entry(ctx, "means", &means_json(&m, &[], step_code(g, s, goal.side, &m), "", false), None, &[]))?;
             if !ids.contains(&id) { ids.push(id); }
         }
         let e = mem.get(eg).cloned().ok_or("the goal entry")?;
-        mem.replace(eg, text_entry(e.statement.id.clone(), e.statement.pattern.clone(), "goal", &json!({"means": ids}), &[]))?;
+        let deps = e.depends_on.clone();
+        settle_entry(mem, eg, named_entry(e.statement.id.clone(), "goal", &json!({"means": ids, "lack": lack_key}), Some(&read), &deps))?;
+        mem.finish_read(eg, &read);
     } else {
-        st.held += 1;
+        if at_stretch { st.pos_held += 1; } else { st.held += 1; }
         let term = term_of(mem.get(eg).ok_or("the goal entry")?)?;
         ids = term.get("means").and_then(|x| x.as_array()).ok_or("means")?.iter().map(|x| x.as_u64().ok_or("an id")).collect::<Result<Vec<_>, _>>()?;
     }
+    Ok((eg, ids))
+}
+
+/// PLAN 79.79 STEP 4: THE MEANS OF A GOAL AT A POSITION ON A STRETCH, from the memory at that node (the caller has made the node's `step`s): the goal's entry is held from the node above and is listed again only where the steps and the replies marked what its list read. The stretch asks nothing of the means generator itself.
+#[allow(clippy::too_many_arguments)]
+pub fn means_at<G: Game + Placed>(mem: &mut WorkingMemory, st: &mut ReadStats, g: &G, t: &Terms, board: &Static, s: &G::State, idx: &FactIndex, goal: &Goal, part: &Part, keeps: &[Lit], left: u32) -> Result<Vec<Means>, String> {
+    let (_, ids) = list_of(mem, st, g, t, board, s, idx, goal, part, keeps, left, true)?;
+    ids.iter().map(|id| means_from(&term_of(mem.get(*id).ok_or("a means entry")?)?).map(|x| x.0)).collect()
+}
+
+/// READ A LITERAL GOAL THROUGH THE MEMORY (see the header): `part` is its one lack, `keeps` the rows that must go on holding. Returns the goal's entry and its means in order, each with its defects.
+/// A goal marked by a row its LIST read lists its means again; a goal marked only through its means or defects reads again only the marked ones.
+#[allow(clippy::too_many_arguments)]
+pub fn read_goal<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, st: &mut ReadStats, g: &G, t: &Terms, board: &Static, s: &G::State, idx: &FactIndex, goal: &Goal, part: &Part, keeps: &[Lit], left: u32, judge: &J, index_after: &dyn Fn(&G::State) -> FactIndex) -> Result<(EntryId, Vec<ReadMeans>), String> {
+    let (eg, ids) = list_of(mem, st, g, t, board, s, idx, goal, part, keeps, left, false)?;
     let mut out = vec![];
     for id in ids {
         let (m, dids) = means_from(&term_of(mem.get(id).ok_or("a means entry")?)?)?;
         // a held means whose step the rules no longer (or now) let be made is read again like a marked one
-        let legal_then = term_of(mem.get(id).ok_or("a means entry")?)?.get("legal").and_then(|x| x.as_bool()).unwrap_or(true);
-        let stale = legal_then != step_legal(g, s, goal.side, &m);
+        let legal_then = term_of(mem.get(id).ok_or("a means entry")?)?.get("legal").and_then(|x| x.as_u64()).unwrap_or(3) as u8;
+        let print_then = term_of(mem.get(id).ok_or("a means entry")?)?.get("print").and_then(|x| x.as_str().map(|y| y.to_string())).unwrap_or_default();
+        let read_then = term_of(mem.get(id).ok_or("a means entry")?)?.get("read").and_then(|x| x.as_bool()).unwrap_or(false);
+        let stale = !read_then || legal_then != step_code(g, s, goal.side, &m) || print_then != fingerprint(g, s, goal.side, &m, judge);
         let marked = stale || mem.marked(id) || dids.iter().any(|d| mem.marked(*d));
         if marked {
-            st.reread += (mem.marked(id) as u64) + dids.iter().filter(|d| mem.marked(**d)).count() as u64;
-            let ds = write_defects(mem, g, board, s, idx, goal, part, keeps, id, &m, judge, index_after, st)?;
+            if read_then { st.reread += (mem.marked(id) as u64) + dids.iter().filter(|d| mem.marked(**d)).count() as u64; }
+            let ds = write_defects(mem, g, t, board, s, idx, goal, part, keeps, id, &m, judge, index_after, st)?;
             out.push(ReadMeans { id, means: m, defects: ds });
         } else {
             st.means_held += 1;
@@ -243,23 +266,14 @@ pub fn settle<G: Game + Placed>(mem: &mut WorkingMemory, g: &G, board: &Static, 
         if let Some(e) = mem.get(eg).cloned() {
             let mut deps: Vec<EntryId> = s.means.iter().filter_map(|m| m.0).collect();
             deps.extend(s.parts.iter().flatten().copied());
-            let term = json!({"means": term_of(&e).ok().and_then(|t| t.get("means").cloned()).unwrap_or(Value::Null), "verdict": s.verdict, "goal": goal_json(goal), "outcome": outcome_json(&s.outcome)});
+            let held = term_of(&e).ok();
+            let term = json!({"means": held.as_ref().and_then(|t| t.get("means").cloned()).unwrap_or(Value::Null), "lack": held.as_ref().and_then(|t| t.get("lack").cloned()).unwrap_or(Value::Null), "verdict": s.verdict, "goal": goal_json(goal), "outcome": outcome_json(&s.outcome)});
             let _ = mem.replace(eg, text_entry(e.statement.id.clone(), e.statement.pattern.clone(), "goal", &term, &deps));
             touched.push(eg);
         }
     }
     let _ = (g, board);
     for id in touched { let _ = mem.clear(id); }
-}
-
-/// A goal as an entry for a print or a measure that wants one without reading it (an 'and' goal and the makers' goals): its rows the formula reads, owner `OWNER`.
-pub fn goal_entry(mem: &mut WorkingMemory, formula: &Formula, kind: &str, depends: &[EntryId]) -> Result<EntryId, String> {
-    let mut pattern: Vec<Lit> = lits_of(formula).into_iter().filter(|l| !l.is_differ()).map(|l| Lit { neg: false, ..l }).collect();
-    pattern.sort_by_key(|l| format!("{l:?}"));
-    pattern.dedup();
-    let text: Vec<String> = pattern.iter().map(|l| format!("{l:?}")).collect();
-    let st = Statement { id: format!("{kind}:{}", text.join("&")), pattern, says: Says::Holds, standing: Standing::Fact, holder: Holder::Ours, also: vec![] };
-    mem.put(Entry::new(st, OWNER, kind).depending_on(depends))
 }
 
 /// The parts of a goal (a convenience for the arena: the parse and nothing more).

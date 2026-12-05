@@ -2,6 +2,7 @@
 //! A node is a GOAL (a literal has MEANS; an 'and' has its PARTS HAD TOGETHER), a MEANS with its DEFECTS, or a DEFECT with the goals that remove it. The open defects of every goal of every root wait in ONE `BinaryHeap`; there is no second expansion
 //! order and no recursion that plans. An 'and' is had together HERE: its parts are goals of the same arena, read from the same heap; the assignment of one means to each part (a unit to one stop, a place to one unit, a unit that serves several parts from one stop counted once), the order of the
 //! steps (each playable on the board the ones before it leave) and the read of every row on the board after the steps are made from the parts' plans when the verdict is asked (`cands_g`). Every goal, means and defect is an entry of the working memory (`entries.rs`).
+use super::asked::Terms;
 use super::entries::{goal_id, index_of, read_goal, settle, ReadStats, Settle};
 use super::reading::{defects, means_lazy, parse, play_plan, reread, start_of, would_bear, Defect, DefectKind, How, Means, Parsed};
 use super::stretch::{PictureAsk, StretchRun};
@@ -80,7 +81,7 @@ pub fn assign_stops(lists: &[Vec<(Place, Place, u32)>], fuse: u32) -> (Option<(u
 
 pub(super) struct Arena<'a, G: Game + cs_game::placed::Placed, J: Judge> {
     pub g: &'a G, pub judge: &'a J, pub prio: &'a dyn Priority, pub board: &'a Static, pub mem: &'a mut WorkingMemory,
-    pub rd: ReadStats, pub s: G::State, pub idx: FactIndex, pub wide: Rc<Formula>, pub side: Role,
+    pub rd: ReadStats, pub terms: Terms, pub s: G::State, pub idx: FactIndex, pub wide: Rc<Formula>, pub side: Role,
     pub gn: Vec<Gn>, pub mn: Vec<Mn>, pub dn: Vec<Dn>, pub roots: Vec<usize>,
     pub used: u64, pub budget: u64, pub stats: Stats, pub seq: u64, pub reads: usize, pub(super) heap: BinaryHeap<Item>, pub log: Vec<ReadLog>,
     cache: RefCell<HashMap<usize, Vec<Cand>>>, fuse: RefCell<u64>,
@@ -97,7 +98,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         all.push(Formula::Lit(Lit::pos(cs_game::graph_facts::BEAR, &["?o", "?k", "?p", "?q"])));
         let wide = Rc::new(Formula::And(all));
         let idx = index_of(g, board, &s, &wide);
-        Arena { g, judge, prio, board, mem, rd: ReadStats::default(), s, idx, wide, side, gn: vec![], mn: vec![], dn: vec![], roots: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), log: vec![], cache: RefCell::new(HashMap::new()), fuse: RefCell::new(0), lim: limits, st: None }
+        Arena { g, judge, prio, board, mem, rd: ReadStats::default(), terms: Terms::of(g), s, idx, wide, side, gn: vec![], mn: vec![], dn: vec![], roots: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), log: vec![], cache: RefCell::new(HashMap::new()), fuse: RefCell::new(0), lim: limits, st: None }
     }
 
     /// Layer 1's rows of any board, as far as this analysis reads them.
@@ -138,7 +139,10 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let g = self.mn[m].g;
         let sib = self.mn[m].defects.iter().filter(|&&x| x != d).fold(0, |a, &x| add(a, self.lb_d(x)));
         let moves = add(add(add(self.ctx(g), self.mn[m].own), sib), self.lb_d(d));
-        Open { what: Opening::Defect(self.dn[d].defect.kind), alts: self.dn[d].defect.alts.len(), stake: self.gn[self.root_of(g)].goal.stake, made: 0, distance: moves, depth: self.gn[g].depth, replies: 0, numbers: Numbers::default() }
+        let root = self.root_of(g);
+        // PLAN 79.79 STEP 5, the ONE place a defect's distance is set: a defect is counted at the own moves made on the way plus the distance of the GOAL IT SERVES, not at the moves of its own removal; where its root has no whole plan yet and pictures of it are held, that distance is the nearest picture's total (a defect near a far goal is not nearer for being small)
+        let (made, distance) = (0, moves);
+        Open { what: Opening::Defect(self.dn[d].defect.kind), alts: self.dn[d].defect.alts.len(), stake: self.gn[root].goal.stake, made, distance, depth: self.gn[g].depth, replies: 0, numbers: Numbers::default() }
     }
     /// How far the goal of a defect is, asked of the memory (the goal's entry keeps its start and its best).
     fn far_of(&mut self, g: usize, own_needed: u32) -> HowFar {
@@ -188,7 +192,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let others_ok = parsed.others.iter().all(|f| holds(f, &Binding::new(), &self.idx).unwrap_or(false));
         let lacks: Vec<usize> = (0..parsed.parts.len()).filter(|&k| !holding[k]).collect();
         let keeps: Vec<Lit> = (0..parsed.parts.len()).filter(|&k| holding[k]).map(|k| parsed.parts[k].row.clone()).collect();
-        let eid = goal_id(self.mem, self.g, self.board, &goal).ok().map(|x| x.0);
+        let eid = goal_id(self.mem, &goal).ok().map(|x| x.0);
         let chain = self.chain_of(up);
         let circular = match eid { Some(e) => self.mem.ask(e, &chain), None => false };
         if circular { if let Some(e) = eid { self.mem.mark_circular(e); } self.rd.circular += 1; }
@@ -230,7 +234,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let keeps = self.gn[i].keeps.clone();
         let (wide, g, board) = (self.wide.clone(), self.g, self.board);
         let ia = move |st: &G::State| index_of(g, board, st, &wide);
-        let (_, rms) = read_goal(self.mem, &mut self.rd, self.g, self.board, &self.s, &self.idx, &goal, &part, &keeps, left, self.judge, &ia).expect("the memory reads a goal");
+        let (_, rms) = read_goal(self.mem, &mut self.rd, self.g, &self.terms, self.board, &self.s, &self.idx, &goal, &part, &keeps, left, self.judge, &ia).expect("the memory reads a goal");
         let mut read: Vec<(Means, Vec<Defect>, Option<EntryId>, Vec<Option<EntryId>>)> = rms.into_iter().map(|r| (r.means, r.defects.iter().map(|d| d.1.clone()).collect(), Some(r.id), r.defects.iter().map(|d| Some(d.0)).collect())).collect();
         // the two-step means are made only where no one-move means is free of defects (plan 79.71 A); they are not kept in the memory (debt)
         if left >= 2 && !read.iter().any(|(m, d, _, _)| d.is_empty() && matches!(m.how, How::Step)) {

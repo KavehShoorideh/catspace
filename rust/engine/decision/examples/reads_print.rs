@@ -56,9 +56,17 @@ fn report(label: &str, fen: &str) {
     let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None };
     let lim = Limits { k: 3, nodes: 500, stretch_depth: 2, stretch_nodes: 600, ..Limits::default() };
     let a = analyse(&g, &st, &s, 0, &[goal], &HOPEFUL_PRIORITY, &j, lim, &mut mem, Some(&setup));
+    // PLAN 79.79 step 4: the positions of the stretch read from the memory beside a fresh reading of each
+    println!("OBS 79.79 {label}: stretch positions: the memory was asked for the means of {} goals at positions of the stretch; read {} lists, held {} from the node above (a fresh reading of each position reads {})", a.read.pos_asked, a.read.pos_read, a.read.pos_held, a.read.pos_asked);
+    println!("OBS 79.79 {label}: the arena's goals: asked {}, lists read {}, held {}; means read {}, held {}; marked entries read again {}", a.read.asked, a.read.lists, a.read.held, a.read.means_read, a.read.means_held, a.read.reread);
     let facts = { let keeper = GraphKeeper::new(&st, &g, &s); FactReader::new(st.board(), None).facts(keeper.live()) };
     let ids = mem.by_owner("tactics");
     println!("OBS 79.79 {label}: position {fen}; {} rows in the position; {} entries of the analysis ({} goals opened, verdict {})", facts.len(), ids.len(), a.goals.len(), a.shown[0].verdict.word());
+    // every wide call that remains, with its cause and the kind of entry that made it
+    let mut wide_by: BTreeMap<(String, String), usize> = BTreeMap::new();
+    for (_, kind, causes) in mem.wide_entries() { for c in causes { *wide_by.entry((kind.clone(), c)).or_insert(0) += 1; } }
+    if wide_by.is_empty() { println!("OBS 79.79 {label}: wide calls: none"); }
+    for ((kind, cause), n) in &wide_by { println!("OBS 79.79 {label}: wide calls: {n} entries of kind {kind} asked a whole side or relation; cause: {cause}"); }
     let mut by: BTreeMap<String, Vec<EntryId>> = BTreeMap::new();
     for &id in &ids { by.entry(class_of(&mem, id)).or_default().push(id); }
     for (k, v) in &by {
