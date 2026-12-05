@@ -10,7 +10,7 @@ use crate::arrival::exchange;
 use crate::endpicture::{end_goal, imagine_nearest, Ask, EndAsk, ImaginedEnd, Limits as EndLimits, Target};
 use crate::ledger::Judge;
 use crate::subgoal::reading::{ends_without_our_win, parse, start_of};
-use crate::subgoal::replies::{exchange_loss, gain_kept};
+use crate::subgoal::replies::{exchange_loss, gain_kept, gain_left};
 use crate::subgoal::{analyse as analyse_goals, index_of, Analysis as Read, Drop, Goal, Limits, Numbers, PictureAsk, Plan, Read as Reading, Shown, Step, Stake, Stretching, HOPEFUL_PRIORITY};
 use cs_base::logic::Formula;
 use cs_game::graph::Static;
@@ -319,6 +319,16 @@ fn read_stage<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::Stat
 }
 
 impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
+    /// PLAN 79.87: the least gain of the floor `f` that `answer_of` found: what is left of the taking after the replies (`replies::gain_left`) where its step takes the unit its root is about, nought where it is a save of a unit of ours (or anything else that takes nothing).
+    fn floor_gain(&self, an: &Analysis, f: &(usize, usize, Vec<(Place, Place)>, bool)) -> i64 {
+        let (Why::TheirUnit { at, .. }, Stake::Worth(w)) = (an.roots[f.0].why.clone(), an.roots[f.0].stake) else { return 0 };
+        let (from, to) = f.2[0];
+        if to != at { return 0 }
+        let Some(m) = self.g.find_step(&self.mine, from, to) else { return 0 };
+        let after = self.g.apply(&self.mine, &m);
+        gain_left(self.g, self.judge, &after, self.asker, at, w).unwrap_or(0)
+    }
+
     /// PLAN 79.84, THE STOP OF A STAGE, SAID ONCE: the first root of the stage, in the order of the stake, with an end that has a plan whose first step is an answer; None where the stage leaves the answer open. A step is an answer when (1) the rules do not end the game without our win after it, (2) where it takes the unit its root is about, the gain is KEPT (`replies::gain_kept`: no reply of the other side wins back as much), and (3) where `urgent` (the other side has the end of our leader in one own move, or the rules give it no move to read), the other side has not that end after it either (`threatened_after`). Returns (root, end, the plan, whether it is a threat).
     fn answer_of(&self, an: &Analysis, urgent: bool, threats: bool) -> Option<(usize, usize, Vec<(Place, Place)>, bool)> {
         for (i, r) in an.roots.iter().enumerate() {
@@ -362,6 +372,8 @@ impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
         let mut pics: Vec<(String, Place, Goal)> = vec![];
         for r in &rs { if let Why::TheirUnit { at, .. } = r.why { for e in &r.ends { pics.push((places[at as usize].clone(), at, e.clone())); } } }
         if pics.is_empty() { return None; }
+        // PLAN 79.87: THE OTHER SIDE'S LEADER is a root too (the stake `Win`, the root of `win_roots`): a step of ours that bears on it forces the other side's reply (it has to answer for its leader), so the replies to it are few and every one is read; its picture is that a unit of ours bears on the place the leader stands on. Its steps are candidates of the first own move only (the leader moves, its place is stale after a reply).
+        for at in self.units(&self.mine, self.foe, self.given.leader) { pics.push((places[at as usize].clone(), at, Goal::new(self.asker, bear_goal(g, self.asker, at, &places)).staking(Stake::Worth(w)))); }
         let pictures = |_s: &G::State| -> Vec<PictureAsk<G::State>> {
             pics.iter().map(|(name, place, goal)| {
                 let idx = index_of(g, board, &self.mine, &goal.says);
@@ -403,8 +415,14 @@ pub fn analyse_staged<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: 
         let rs = seat.worth(w);
         let mut an = read_stage(g, board, state, asker, rs, judge, limits, mem, None);
         let mut found = seat.answer_of(&an, urgent, false);
-        // PLAN 79.86: where the stage has no floor in one own move, the stretch for its roots of gain is asked (where the caller asks stretches at all): it ranks below a floor of the stage and above a threat and every lower stage
-        if found.is_none() && stretch.is_some() && limits.gain_depth > 0 { if let Some(gan) = seat.gain_stage(w, urgent, limits, mem) { return gan; } }
+        // PLAN 79.86: where the stage has no floor in one own move, the stretch for its roots of gain is asked (where the caller asks stretches at all): it ranks below a floor of the stage and above a threat and every lower stage.
+        // PLAN 79.87: it is asked where the stage HAS a floor too, and the GREATER least gain answers (a save of a unit of ours gains nothing; a taking gains what is left of it, `replies::gain_left`; a tie is the floor, which is read in one own move): the first floor found is not taken because it was found first.
+        if stretch.is_some() && limits.gain_depth > 0 {
+            if let Some(gan) = seat.gain_stage(w, urgent, limits, mem) {
+                let line = match gan.read.stretches.first() { Some(Some(Drop::Found(f))) => f.gain.unwrap_or(0), _ => 0 };
+                if found.as_ref().map_or(true, |f| line > seat.floor_gain(&an, f)) { return gan; }
+            }
+        }
         if found.is_none() && threat.is_none() { found = seat.answer_of(&an, urgent, true); }
         if let Some((i, e, plan, is_threat)) = found {
             let serves = an.read.root_ids.get(an.first_end[i] + e).copied().unwrap_or(0);

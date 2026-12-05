@@ -245,9 +245,9 @@ pub fn ends_without_our_win<G: Game>(g: &G, after: &G::State, side: Role) -> Opt
     }
 }
 
-/// What the exchange at `stop` costs the side that stands there on the board `q` (the other side to move), and which of the other side's units bear on it: None where it costs nothing. The one reading of the exchange, shared by the defects and by the question asked again of a held means (`fingerprint`).
-fn lost_at<G: Game + Placed, J: Judge>(g: &G, q: &G::State, side: Role, stop: Place, judge: &J, kinds: &[String]) -> Option<(i64, Vec<Place>)> {
-    let price = exchange(g, q, stop, judge, kinds);
+/// What the exchange at `stop` costs the side that stands there on the board `q` (the other side to move), LESS WHAT THE STEP TOOK THERE (`took`: PLAN 79.87, SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 91, 73: a taking is lost at its stop only by what the other side wins there beyond what the step took), and which of the other side's units bear on it: None where it costs nothing. The one reading of the exchange, shared by the defects and by the question asked again of a held means (`fingerprint`).
+fn lost_at<G: Game + Placed, J: Judge>(g: &G, q: &G::State, side: Role, stop: Place, took: i64, judge: &J, kinds: &[String]) -> Option<(i64, Vec<Place>)> {
+    let price = exchange(g, q, stop, judge, kinds) - took;
     if price <= 0 { return None; }
     let foe = g.other(side);
     let bearers: Vec<Place> = g.cells(q).into_iter().filter(|c| c.0 == foe && g.bearing_from(q, c.0, c.1, c.2).contains(&stop)).map(|c| c.2).collect();
@@ -263,7 +263,12 @@ fn stop_board<G: Game + Placed>(g: &G, s: &G::State, from: Place, stop: Place) -
 pub fn fingerprint<G: Game + Placed, J: Judge>(g: &G, s: &G::State, side: Role, m: &Means, judge: &J) -> String {
     let (from, stop) = match m.how { How::Step => (m.from, m.stop), How::Far { via } => (via, m.stop), How::Stay { .. } => return String::new() };
     let kinds = g.kind_names();
-    match stop_board(g, s, from, stop) { None => "none".into(), Some(q) => format!("{:?} {:?}", lost_at(g, &q, side, stop, judge, &kinds), ends_without_our_win(g, &q, side)) }
+    match stop_board(g, s, from, stop) { None => "none".into(), Some(q) => format!("{:?} {:?}", lost_at(g, &q, side, stop, took_at(g, s, from, stop, judge, &kinds), judge, &kinds), ends_without_our_win(g, &q, side)) }
+}
+
+/// PLAN 79.87: what the step from `from` to `stop` at `s` takes, by the judge's worth of the unit taken (nought where it takes nothing or there is no such step).
+fn took_at<G: Game + Placed, J: Judge>(g: &G, s: &G::State, from: Place, stop: Place, judge: &J, kinds: &[String]) -> i64 {
+    g.find_step(s, from, stop).and_then(|m| g.move_info(s, &m).1).map(|k| judge.worth(&kinds[k as usize])).unwrap_or(0)
 }
 
 /// The defects of ONE STEP of a unit of `side` from `from` to `stop`, on the board `s` where it is the side's turn (`idx`: layer 1's rows of `s`, as far as `keeps` read them). `origin`: where the unit stood at the root.
@@ -300,7 +305,7 @@ fn step_defects<G: Game + Placed, J: Judge>(g: &G, n: &Names, s: &G::State, idx:
     if ends_without_our_win(g, &q, side).is_some() { out.push((Defect { kind: DefectKind::GameEnds, at: vec![stop], held: vec![], price: 0, alts: vec![] }, own())); }
     // the stop is lost by the exchange: the other side's units that bear on it, and a bearer of ours that is not the unit itself
     begin();
-    if let Some((price, bearers)) = lost_at(g, &q, side, stop, judge, &n.kinds) {
+    if let Some((price, bearers)) = lost_at(g, &q, side, stop, took_at(g, s, from, stop, judge, &n.kinds), judge, &n.kinds) {
         // the exchange at the stop that costs something reads who bears on the stop, what shuts those lines and the place the unit leaves; that it costs nothing (or something) is the rules' answer about the board after the step, asked again of a held means (`fingerprint`)
         if let Some(a) = a { a.bears_on(stop); a.block(stop); a.unit_at(from); }
         let st = stake.less(price);

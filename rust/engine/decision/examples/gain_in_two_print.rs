@@ -98,11 +98,15 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     let cands = candidates(g, st, &s, asker, gv, &p, j);
     d.lines.push(format!("candidates (worth, step, root): {}", cands.iter().map(|c| format!("{} {} [{}]", c.0, text(&places, c.1, c.2), c.3)).collect::<Vec<_>>().join("; ")));
     let Some(rs) = rec_step else { d.cause = "unread".into(); return d };
+    let kinds_of_ours = |t: Option<u8>| t.map(|k| j.worth(&kinds[k as usize])).unwrap_or(0);
+    // PLAN 79.87: what the record's step leaves the other side to choose from (the tree reads every reply; a step that leaves few is the narrow line the heap reads cheaply)
+    if let Some(m1) = g.find_step(&s, rs.0, rs.1) { let a1 = g.apply(&s, &m1); d.lines.push(format!("the record's step {} takes {} and leaves the other side {} legal replies", d.answer, kinds_of_ours(g.move_info(&s, &m1).1), g.moves(&a1).len())); }
     let named = cands.iter().find(|c| c.1 == rs.0 && c.2 == rs.1);
     let Some(nm) = named else { d.cause = "step_not_candidate".into(); d.sub = format!("no root of a unit of theirs names {} among the first steps of its ways; the answer: stage [{stage}], {kind_of_step}", d.answer); return d };
     let Some(m1) = g.find_step(&s, rs.0, rs.1) else { d.cause = "unread".into(); return d };
     let s1 = g.apply(&s, &m1);
-    let kinds_of_ours = |t: Option<u8>| t.map(|k| j.worth(&kinds[k as usize])).unwrap_or(0);
+    // PLAN 79.87: what the record's own step took counts in the line's gain (the line's gain is what our steps took less what the replies took from us)
+    let took0 = kinds_of_ours(g.move_info(&s, &m1).1);
     let (mut seen, mut unseen) = (0usize, vec![]);
     for r in g.moves(&s1) {
         let rname = g.move_name(&s1, &r);
@@ -110,8 +114,8 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
         let lost = kinds_of_ours(g.move_info(&s1, &r).1);
         if let Some(o) = g.outcome(&s2) { if o[asker] > o[g.other(asker)] { seen += 1; } else { unseen.push(format!("{rname} (the game ends against us)")); } continue; }
         let Some(x) = start_of(g, &s2, asker) else { unseen.push(format!("{rname} (no move for us)")); continue };
-        match gain_seen(g, st, &x, asker, gv, &p, j, least, lost) {
-            Some((f, t, w)) => { seen += 1; d.lines.push(format!("  after {rname}: a taking {} of worth {w} keeps the gain (the reply took {lost} from us)", text(&places, f, t))); }
+        match gain_seen(g, st, &x, asker, gv, &p, j, least, lost - took0) {
+            Some((f, t, w)) => { seen += 1; d.lines.push(format!("  after {rname}: a taking {} of worth {w} keeps the gain (our step took {took0}, the reply took {lost} from us)", text(&places, f, t))); }
             None => unseen.push(format!("{rname} (took {lost} from us)")),
         }
     }

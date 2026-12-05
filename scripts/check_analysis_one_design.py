@@ -166,5 +166,14 @@ check("a `Root` is made only in roots.rs", rootmade == ["roots.rs"], str(rootmad
 memo = sorted({f for f, n, l in alltac if re.search(r"RefCell<HashMap<usize, Vec<Cand>>>", l)})
 forget = [(f, n) for f, n, l in alltac if re.search(r"\bfn forget_above\b", l)]
 check("the memo of ways is held and dropped by the arena alone (one memo, one place that drops it)", memo == ["arena.rs"] and len(forget) == 1 and forget[0][0] == "arena.rs", f"{memo} {forget}")
+# PLAN 79.87: what is left of a taking's gain is ONE function (`gain_left`, replies.rs: `gain_kept` only asks whether it is above nought), asked by the stage that ranks a plain floor against the stretch (roots.rs) and by no one else; the exchange at a stop of a step is read in ONE place that takes what the step took (`lost_at`, reading.rs); the roots' stage never opens a second pass beside the heap
+left_defs = [(f, n) for f, n, l in alltac if re.search(r"\bfn gain_left\b", l)]
+check("what is left of a taking's gain is one function (`gain_left`, replies.rs)", len(left_defs) == 1 and left_defs[0][0] == "replies.rs", str(left_defs))
+left_calls = sorted({f for f, n, l in alltac if "gain_left(" in l and "fn gain_left" not in l and not l.strip().startswith("use ")})
+check("`gain_left` is called by `gain_kept` (replies.rs) and by the roots' stage (roots.rs) and by no one else", left_calls == ["replies.rs", "roots.rs"], str(left_calls))
+lost_at_defs = [(f, n, l) for f, n, l in alltac if re.search(r"\bfn lost_at\b", l) and f == "reading.rs"]
+check("the exchange at the stop of a step is read in ONE function that is given what the step took (`lost_at(..., took, ...)`, reading.rs)", len(lost_at_defs) == 1 and lost_at_defs[0][0] == "reading.rs" and "took: i64" in lost_at_defs[0][2], str([(f, n) for f, n, _ in lost_at_defs]))
+exch_calls = sorted({f for f, n, l in alltac if re.search(r"(?<![\w:.])exchange\(", l) and "fn exchange" not in l})
+check("no second function of the exchange in the analysis: `exchange` is `arrival::exchange` (arrival.rs) and every other file only calls it", not any(re.search(r"\bfn exchange\b", l) for f, n, l in alltac if f != "arrival.rs"), str(exch_calls))
 print("RESULT:", "ALL CHECKS PASS" if not failed else f"FAILED: {failed}")
 sys.exit(1 if failed else 0)
