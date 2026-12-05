@@ -412,6 +412,51 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
     Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, plans, stretches: asked, goals, log, hold, won: won_at, trace }
 }
 
+// ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.91: THE SEARCHER (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN" (3); ledger rows 96, 95)
+
+/// THE SEARCHER ON MAIN, ONE (`shell::Searcher`): the arena's plan and the stretch against every reply. `search` takes a made proposal and answers with the three answers of the shell and the reading they were taken from. A proposal that is a goal (the walk's) is read by `analyse` (the one arena, the one heap, the stretch asked of the nearer pictures the proposer gave); a proposal of roots (a root of `decide`) is read by `roots::RootsReading`. Behaviour is `analyse`'s: nothing is read that was not read before. Rows: where the gatherer is on, one SIMULATION row is written when the searcher answers.
+pub struct ArenaSearcher<'g, 'r, 'p, G: Game + Placed, J: Judge> {
+    /// the caller's stretch, whose pictures are the proposer's `below`
+    pub stretch: Option<&'r Stretching<'p, G::State>>,
+    /// the reading of roots (`decide` gives it; the walk does not)
+    pub roots: Option<crate::roots::RootsReading<'r, G, J>>,
+    pub gather: shell::Gathering<'g>,
+}
+
+/// The ways a reading of one goal gives: each whole plan of the goal (the cheapest first), its chance proven where a stretch was settled against every reply, else unread (nothing was read against the replies).
+fn ways_of_reading(an: &Analysis) -> Vec<shell::Way> {
+    let chance = if matches!(an.stretches.first(), Some(Some(Drop::Found(_)))) { Outlook::Proven } else { Outlook::Unread };
+    let serves = an.root_ids.first().copied().unwrap_or(0);
+    let mut plans: Vec<Vec<(Place, Place)>> = an.plans.clone();
+    if plans.is_empty() { if let Some(p) = &an.plan { plans.push(p.steps.iter().map(|s| (s.from, s.to)).collect()); } }
+    plans.into_iter().filter(|p| !p.is_empty()).map(|plan| shell::Way { first: plan[0], single_moves: single_moves(true, plan.len() as u32, false), gives_up: 0, chance, plan, serves, held: None }).collect()
+}
+
+impl<'g, 'r, 'p, G: Game + Placed, J: Judge> shell::Searcher<'p, G, J> for ArenaSearcher<'g, 'r, 'p, G, J> {
+    fn name(&self) -> &'static str { "arena" }
+    fn search(&mut self, at: &shell::At<G, J>, mem: &mut WorkingMemory, p: &shell::Proposal<'p, G::State>, below: &dyn Fn(&G::State) -> Vec<shell::Proposal<'p, G::State>>, limits: &Limits) -> shell::Searched {
+        // the stretch of the caller, its pictures the nearer sub-goals the proposer gives where the arena asks for them
+        let pictures = |s: &G::State| -> Vec<PictureAsk<G::State>> { below(s).into_iter().filter_map(|q| q.ask).collect() };
+        let st = self.stretch.map(|st| Stretching { key: st.key.clone(), goal_kind: st.goal_kind.clone(), target: st.target, technique: st.technique.clone(), measure: st.measure.clone(), pictures: &pictures, show: st.show, end_at: st.end_at, gain_at: st.gain_at });
+        let searched = match p.aim {
+            shell::Making::Whole => match &p.goal {
+                Some(goal) => {
+                    let an = analyse(at.g, at.board, at.state, at.side, std::slice::from_ref(goal), &HOPEFUL_PRIORITY, at.judge, *limits, mem, st.as_ref());
+                    let found = shell::Found::of_reading(&an, ways_of_reading(&an), limits);
+                    shell::Searched { found, read: Some(an) }
+                }
+                None => shell::Searched { found: shell::Found::Options(vec![]), read: None },
+            },
+            _ => match &self.roots {
+                Some(r) => r.read(mem, p, limits, st.as_ref()),
+                None => shell::Searched { found: shell::Found::Options(vec![]), read: None },
+            },
+        };
+        if !p.goals().is_empty() { let found = &searched.found; self.gather.write(|| shell::simulation_row(p, found, &at.g.place_names())); }
+        searched
+    }
+}
+
 /// How far a goal is, asked of the memory for ANY goal of the arena by its entry (the goal's progress read from its formula, where it started, its best on the line).
 pub fn how_far(id: EntryId, memory: &WorkingMemory) -> Option<HowFar> { memory.far_of(id) }
 

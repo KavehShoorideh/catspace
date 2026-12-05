@@ -143,7 +143,7 @@ impl<'a, G: Game + Placed, J: crate::ledger::Judge> Clone for At<'a, G, J> { fn 
 impl<'a, G: Game + Placed, J: crate::ledger::Judge> Copy for At<'a, G, J> {}
 impl<'a, G: Game + Placed, J: crate::ledger::Judge> At<'a, G, J> {
     /// The same asked at another position.
-    pub fn at(&self, state: &'a G::State) -> Self { At { state, ..*self } }
+    pub fn at<'b>(&self, state: &'b G::State) -> At<'b, G, J> where 'a: 'b { At { g: self.g, board: self.board, judge: self.judge, state, side: self.side, left: self.left } }
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ the doors
