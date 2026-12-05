@@ -91,3 +91,9 @@ pub const PUZZLE_END_NODES: u64 = 200_000;
 pub const PUZZLE_TREE_NODES: u64 = 4000;
 /// PLAN 79.83: the own moves the end imagined at the LAST own move of a stretch for the end of the game may take (one own move is left there: `roots::end_maker`).
 pub const END_LEAF_K: u32 = 1;
+/// PLAN 79.93: the own moves a kind of unit is said to need, before anything is read, where the side that would take a unit of it bears on one now (it takes it next move). A guess, `Near::read` false; stands for the nearness a proposer will count (ledger rows 86 and 95).
+pub const NEAR_UNIT_BEARING: u32 = 1;
+/// PLAN 79.93: the same where no unit of the kind is borne on (to bear on it, then to take it).
+pub const NEAR_UNIT_FAR: u32 = 2;
+/// PLAN 79.93: the own moves their end of our leader is said to need before it is read (the nearest it can be: imagining it from their side costs more than the rest of a decision, so the order is given by this guess and the reading is made only when the order asks).
+pub const NEAR_THEIR_END: u32 = 1;

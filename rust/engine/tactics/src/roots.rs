@@ -372,9 +372,13 @@ pub struct StepRow { pub step: (Place, Place), pub name: String, pub p: f64, pub
 #[derive(Debug, Clone)]
 pub struct Choice { pub step: (Place, Place), pub name: String, pub row: StepRow, pub serving: Vec<Held>, pub against: Vec<Held> }
 
+/// ONE PROPOSAL AS THE DECISION HELD IT (for the print): what kind of goal it was (`aim`), whose, its nearness in own moves, the gain it would give if had, the chance its nearness gives, its key (chance times gain over its single moves) and the order it was read in (None: not read, nothing in the order asked for it).
+#[derive(Debug, Clone)]
+pub struct ProposalRow { pub aim: String, pub by: &'static str, pub ours: bool, pub near: u32, pub gain: Option<f64>, pub chance: Option<f64>, pub moves: Option<u32>, pub key: Option<f64>, pub read: Option<usize> }
+
 /// WHAT THE DECISION GIVES TO WHOEVER DECIDES: every goal of ours read, the goals of theirs read after the steps looked at, every candidate step with its mixture (`steps`, in the order they were made), the outcomes of the state now, the answer and the next best step.
 #[derive(Debug, Clone, Default)]
-pub struct Decision { pub ours: Vec<Held>, pub theirs: Vec<Held>, pub steps: Vec<StepRow>, pub now: Option<Outcomes>, pub answer: Option<Choice>, pub next: Option<Choice> }
+pub struct Decision { pub proposals: Vec<ProposalRow>, pub ours: Vec<Held>, pub theirs: Vec<Held>, pub steps: Vec<StepRow>, pub now: Option<Outcomes>, pub answer: Option<Choice>, pub next: Option<Choice> }
 
 /// What the decider's `choose` returns (plan 79.91, `shell::Decider`): the candidates best first (those whose outcomes are not had last), the index of the answer among them, and the whole `Decision` made of them.
 #[derive(Debug, Clone)]
@@ -529,11 +533,11 @@ impl<'a, G: Game + Placed, J: Judge> Cx<'a, G, J> {
         let (owner, striker, at_state) = if theirs { (seat.foe, self.asker, &seat.mine) } else { (self.asker, seat.foe, seat.theirs.as_ref()?) };
         let mut found = false;
         let mut gain: Option<f64> = None;
-        let mut near = 2u32;
+        let mut near = crate::limits::NEAR_UNIT_FAR;
         for kind in seat.group(w) {
             for at in seat.units(&seat.mine, owner, kind) {
                 found = true;
-                if self.g.strikes_place(at_state, striker, at) { near = 1; }
+                if self.g.strikes_place(at_state, striker, at) { near = crate::limits::NEAR_UNIT_BEARING; }
                 let s0 = self.now.map(|n| n.score());
                 let without = self.g.without(&seat.mine, at).and_then(|x| self.worth.of(self.g, &x, self.asker).ok()).map(|o| o.score());
                 if let (Some(s), Some(x)) = (s0, without) { let d = if theirs { x - s } else { s - x }; gain = Some(gain.map_or(d, |b: f64| b.max(d))); }
@@ -553,7 +557,7 @@ impl<'a, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for TargetsByGain<'a
         let (cx, by) = (self.cx, self.name());
         let mut out: Vec<Proposal<'p, G::State>> = vec![];
         // their end of our leader: its nearness is guessed at one own move (what imagining it from their side would say costs more than all the rest of a decision: the guess says `read: false`; the reading of it is made only when the order asks)
-        if cx.seat.theirs.is_some() && !cx.seat.units(&cx.seat.mine, cx.asker, cx.given.leader).is_empty() { out.push(cx.proposal(by, Making::Safety, cx.now.map(|n| n.score()), false, 1)); }
+        if cx.seat.theirs.is_some() && !cx.seat.units(&cx.seat.mine, cx.asker, cx.given.leader).is_empty() { out.push(cx.proposal(by, Making::Safety, cx.now.map(|n| n.score()), false, crate::limits::NEAR_THEIR_END)); }
         for w in worths_down(cx.given) {
             if let Some((gain, near)) = cx.units_of(w, true) {
                 out.push(cx.proposal(by, Making::TheirUnits(w), gain, true, near));
@@ -755,7 +759,7 @@ impl<'a, G: Game + Placed, J: Judge> Decider<G, J> for ByOutcomes<'a, G, J> {
         let answer = order.first().copied().filter(|&i| rd[i].row.outcomes.is_some());
         let choice = |ci: usize| -> Choice { let c = &cands[ci]; Choice { step: c.step, name: rd[ci].row.name.clone(), row: rd[ci].row.clone(), serving: c.held.clone(), against: theirs.get(ci).cloned().flatten().unwrap_or_default() } };
         let next = answer.and_then(|a| order.iter().copied().find(|&x| x != a && rd[x].row.outcomes.is_some()));
-        let decision = Decision { ours: cands.iter().flat_map(|c| c.held.iter().cloned()).collect(), theirs: theirs.iter().flatten().flatten().cloned().collect(), steps: rd.iter().map(|r| r.row.clone()).collect(), now: cx.now, answer: answer.map(choice), next: next.map(choice) };
+        let decision = Decision { proposals: vec![], ours: cands.iter().flat_map(|c| c.held.iter().cloned()).collect(), theirs: theirs.iter().flatten().flatten().cloned().collect(), steps: rd.iter().map(|r| r.row.clone()).collect(), now: cx.now, answer: answer.map(choice), next: next.map(choice) };
         Chosen { order, answer, decision }
     }
     /// No proposal left could lift a step above the choice: a step's score can rise by at most the expected gain of a proposal (its chance times its gain) and cannot pass one; the closest rival is the one asked, and the state now is always one (a step a proposal has yet to give starts from it).
@@ -807,6 +811,8 @@ pub fn decide_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, sta
     let mut spent = Spent::default();
     // the proposals not yet made, each with the key of its chance and gain; opened in the order of that key (equal keys in the order listed)
     let mut agenda: std::collections::VecDeque<Proposal<'p, G::State>> = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); proposer.top(&at).into() };
+    let mut proposals: Vec<ProposalRow> = agenda.iter().map(|x| ProposalRow { aim: format!("{:?}", x.aim), by: x.by, ours: x.ours, near: x.near.moves, gain: x.gain, chance: x.key.map(|k| k.chance), moves: x.key.map(|k| k.moves), key: x.key.map(|k| k.expected() / k.moves.max(1) as f64), read: None }).collect();
+    let mut taken = 0usize;
     let unread_of = |agenda: &std::collections::VecDeque<Proposal<'p, G::State>>| -> Unread {
         if agenda.is_empty() { return Unread::None; }
         if agenda.iter().any(|x| x.key.is_none()) { return Unread::Unknown; }
@@ -820,6 +826,8 @@ pub fn decide_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, sta
             if agenda.is_empty() || (c.answer.is_some() && decider.enough(&decider.standing(&cands, &theirs), unread_of(&agenda), &spent)) { break c; }
         }
         let Some(proposal) = agenda.pop_front() else { break { let _m = cs_base::meter::span(&crate::meter_points::DECIDER_CHOOSE); decider.choose(&at, mem, &cands, &mut theirs) } };
+        if let Some(row) = proposals.get_mut(taken) { row.read = Some(taken + 1); }
+        taken += 1;
         let proposal = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); proposer.make(&at, proposal) };
         // the nearer sub-goals are asked by the searcher where its reading needs them (what did not fit (a), shell.rs): the proposer's `below` at a position
         let below = |x: &G::State| -> Vec<Proposal<'p, G::State>> { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_BELOW); proposer.below(&at.at(x), &proposal, &TooFar { near: Near { moves: limits.k, read: false }, why: "asked with the goal: the arena reads the stretch in the same heap".into() }) };
@@ -831,7 +839,8 @@ pub fn decide_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, sta
             readings.push(roots_analysis(proposal.roots.clone(), read));
         }
     };
-    let Chosen { answer, decision, .. } = chosen;
+    let Chosen { answer, mut decision, .. } = chosen;
+    decision.proposals = proposals;
     let Some(a) = answer else {
         let mut an = readings.pop().unwrap_or_else(|| read_roots(g, board, state, asker, vec![], judge, limits, mem, None));
         an.decision = decision;

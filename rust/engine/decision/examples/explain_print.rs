@@ -11,13 +11,27 @@ use cs_game::Game;
 use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::{Limits, PUZZLE_END_NODES, PUZZLE_TREE_NODES};
-use cs_tactics::roots::{decide, end_maker, Given, Held, Params, StepRow};
+use cs_tactics::ledger::Judge;
+use cs_tactics::roots::{decide_through, end_maker, Candidate, Chosen, Doors, Given, Held, Params, StepRow};
 use cs_tactics::subgoal::entries::OWNER_THEIRS;
-use cs_tactics::subgoal::shell::Outcomes;
+use cs_tactics::subgoal::shell::{At, Decider, Gathering, Outcomes, Spent, Standing, Unread};
 use cs_tactics::subgoal::Stretching;
 use cs_rep::statement::Says;
 use puzzle::driver::{given, judge, leader_kind, world};
 use puzzle::{records_of, ruled, worth, GAME};
+
+/// `--all`: a decider for which it is never enough, so that every proposal is read and every step stands with its numbers (it chooses as the standard one does): what the print shows beside what the standard decider read.
+struct NeverEnough<'d, G: Game + Placed, J: Judge>(Box<dyn Decider<G, J> + 'd>);
+impl<'d, G: Game + Placed, J: Judge> Decider<G, J> for NeverEnough<'d, G, J> {
+    fn name(&self) -> &'static str { "never_enough" }
+    fn standing(&self, cands: &[Candidate], theirs: &[Option<Vec<Held>>]) -> Standing { self.0.standing(cands, theirs) }
+    fn choose(&self, at: &At<G, J>, mem: &mut cs_rep::working::WorkingMemory, cands: &[Candidate], theirs: &mut Vec<Option<Vec<Held>>>) -> Chosen { self.0.choose(at, mem, cands, theirs) }
+    fn enough(&self, _standing: &Standing, unread: Unread, _spent: &Spent) -> bool { unread == Unread::None }
+}
+
+type JudgeT = cs_tactics::ledger::Worth;
+fn d_std<'d, 'p>(d: Doors<'d, 'p, puzzle::R, JudgeT>) -> Doors<'d, 'p, puzzle::R, JudgeT> { d }
+fn d_all<'d, 'p>(d: Doors<'d, 'p, puzzle::R, JudgeT>) -> Doors<'d, 'p, puzzle::R, JudgeT> { Doors { decider: Box::new(NeverEnough(d.decider)), ..d } }
 
 fn three(o: &Option<Outcomes>) -> String { match o { Some(o) => format!("win {:.3} draw {:.3} loss {:.3} (score {:.3})", o.win, o.draw, o.loss, o.score()), None => "not had (the worth is unanswered)".into() } }
 
@@ -47,7 +61,7 @@ fn main() {
     let p = Params { k: lim.k, end_nodes: PUZZLE_END_NODES, tree_nodes: PUZZLE_TREE_NODES };
     let (count, source) = w.fitted_on();
     println!("OBS 79.93 the table `Worth` reads (by_units): fitted on {count} positions; {source}");
-    for id in &args[1..] {
+    for id in args[1..].iter().filter(|a| !a.starts_with("--")) {
         let Some(rec) = recs.iter().find(|r| &r.id == id) else { println!("no record {id}"); continue };
         let Ok(game) = KernelGame::from_fen(GAME, &rec.fen) else { continue };
         let s = game.initial();
@@ -58,9 +72,12 @@ fn main() {
         let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
         let mut mem = WorkingMemory::new();
         let t0 = std::time::Instant::now();
-        let an = decide(&g, &st, &s, asker, &gv, &p, &j, &w, lim, &mut mem, if std::env::var("NOSTRETCH").is_ok() { None } else { Some(&setup) });
+        let all = args.iter().any(|a| a == "--all");
+        let an = decide_through(&g, &st, &s, asker, &gv, &p, &j, &w, lim, &mut mem, if std::env::var("NOSTRETCH").is_ok() { None } else { Some(&setup) }, Gathering::Off, if all { &d_all } else { &d_std });
         println!("read in {:.2} s", t0.elapsed().as_secs_f64());
         println!("THE STATE NOW: {}", three(&an.decision.now));
+        println!("THE PROPOSALS, each a kind of goal by its nearest instance, in the order of their key (key = chance by nearness times gain over single moves; read as n: the order asked for it):");
+        for r in &an.decision.proposals { println!("  {:?} of {} | near {} own moves | gain {} | chance {} | key {} | {}", r.aim, if r.ours { "ours" } else { "theirs" }, r.near, r.gain.map(|g| format!("{g:+.3}")).unwrap_or_else(|| "not had".into()), r.chance.map(|c| format!("{c:.3}")).unwrap_or_else(|| "-".into()), r.key.map(|k| format!("{k:.4}")).unwrap_or_else(|| "-".into()), r.read.map(|n| format!("read as {n}")).unwrap_or_else(|| "not read".into())); }
         println!("GOALS OF OURS READ (one line each):");
         for h in &an.decision.ours { println!("  {}", held_line(h, &places)); }
         println!("GOALS OF THE OTHER SIDE, read after the steps looked at:");

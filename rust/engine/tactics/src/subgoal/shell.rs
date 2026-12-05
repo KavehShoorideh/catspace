@@ -6,16 +6,20 @@
 //!
 //! THE OWNER TABLE (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN", given back as the builder reads it; each line names the piece on main that it IS, and the door in front of it).
 //!   the proposal as a heap item          `Proposal` here; the roots not yet made of plan 79.89 are its `aim` (`Making`), their goals are made by `Proposer::make`
-//!   the proposer: targets by stake       `roots.rs` `Seat` (the one maker of roots), behind `TargetsByStake`         (no debt)
+//!   the proposer: targets by gain        `roots.rs` `Seat` (the one maker of roots), behind `TargetsByGain`          (DEBT, below; PLAN 79.93: ordered by chance by nearness times the gain in the outcomes of the game, no stake)
 //!   the proposer: instances of the end   `drive.rs` (`held_goal`, `goal_at`) and `roots.rs` `win_roots` (which asks `endpicture`), behind `EndInstances`   (DEBT, below)
 //!   the proposer: the same, nearer       `drive.rs` `picture_asks` (the pictures of a position, the stretch's items), behind `SameButNearer`                   (DEBT, below)
 //!   the searcher                         `subgoal/mod.rs` `ArenaSearcher`: the arena's plan (`analyse`, arena.rs, the ONE heap) and the stretch against every reply (stretch.rs, with the mirror replies.rs); the reading of roots is `roots.rs` `RootsReading`
 //!   the chance                           `subgoal/mod.rs` `Outlook` (the type of a way's chance and of an uncertain answer's: no second type), `Chance`, `Priority`
-//!   the decider                          `roots.rs` `ByKey` (`choose`, `theirs_after`, the stop of the loop); its output types `Decision`, `Held`, `Choice` are roots.rs's, kept
+//!   the decider                          `roots.rs` `ByOutcomes` (`choose`: the step of the greatest score of its mixture; `standing`, `enough`: the stop of the loop; `theirs_after`: their end after the step that leads); its output types `Decision`, `Held`, `Choice`, `StepRow`, `ProposalRow` are roots.rs's
+//!   the worth (PLAN 79.93)               `Worth` here, behind it `ByUnits` (layer 3's `Value` through `Assess`, its table fitted on results); the state a step leaves: `replies.rs` `state_left` (the exchange played out: `arrival::exchange_played`) and `roots.rs` `Cx::line_left` (the strategy the stretch proved, followed against the reply that leaves us least); the mixture `mixture` and `step_outcomes` here
 //!   the memory                           `cs_rep::working` (the other side's part is an owner of it); a proposal and its answer are entries as goals and their verdicts are; nothing is stored beside it
 //!   the gatherer                         here: `Gathering`, `Sink`, `Row`, `Label`, `label_in_game`; ONE writer of rows
 //!   the meter                            `cs_base::meter`; points `tactics.proposer_top`, `proposer_below`, `searcher_search`, `decider_choose`, `decider_enough`, `gather_row` (meter_points.rs)
 //! THE DEBTS (stand-ins with a known training; what replaces each):
+//!   `TargetsByGain` "the kinds proposed are the end and the gain of a unit after the exchanges, given by hand; to be replaced by learned sub-goals, ledger rows 99 and 94" (Kaveh 2026-12-05)
+//!   `ByUnits`       "reads the count of each kind of unit only; to be replaced by the worth learned from sets of facts, ledger row 94"
+//!   `Limits::unread_per_move` "stands for the counted chance that a goal of this kind at this nearness is had, from the gathered in-game rows, ledger rows 86 and 95"
 //!   `EndInstances`  "one hand-written statement about the leader; to be replaced by instances of any statement, ledger row 94"
 //!   `SameButNearer` "stands where mined sub-goals are proposed, ledger row 94"
 //! WHAT DID NOT FIT, and how it is said (each is a debt of a later plan, none is bent to fit):
@@ -29,6 +33,8 @@
 //!   (h) `roots::analyse` (the roots of a position read in one analysis, called by the print `subgoal_print` only) is a third entry that is not put behind the traits; it is neither door of the plan.
 //!   (i) A `refuted` that stands for a limit that ran out (79.89's defect, ledger row 98) is kept: the way carries `Outlook::Refuted` as before, the label of the answer is not changed to `TooFar` or `Uncertain` where an answer would change. The places are listed in the BUILT note of plan 79.91.
 //!   (j) The meter's point `tactics.end_read` no longer holds the making of the roots of the end (`win_roots`): that is the proposer's, `tactics.proposer_top`.
+//!
+//! PLAN 79.93 (SYSTEM_SPEC 11 "What is at stake is said in the outcomes of the game" with its confirmation; ledger rows 100, 99, 101): `Outcomes` is layer 3's `Chance { win, draw, loss }` (no second type); `trait Worth<G> { name, debt, of(g, state, side) -> Result<Outcomes, Unanswered> }` is the one function from a state to outcomes, `ByUnits` its one implementation; `mixture(p, q, ours_first, left) -> Outcomes` is a step's outcomes (never a sum of stakes); `Proposal` carries `gain` (what it would add to the score) in place of a stake; `Decider::standing`/`enough` are told what the proposals left could add (`Unread`); `Label::Simulation { moved }` gathers the stability. The doors are the three of 79.91 and the fourth, `Worth`, given to `decide_through` beside them.
 //!
 //! THE INTERFACE (the doors; what each takes, returns, who calls it).
 //!   `At { g, board, judge, state, side, left }`   the position a door is asked at: the game, its board, the judge of worths, the position, the side to move, the own moves left.
