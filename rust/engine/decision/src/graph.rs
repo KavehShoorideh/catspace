@@ -242,7 +242,7 @@ impl GraphSpec {
         let secs_facts = t0.elapsed().as_secs_f64();
         let mut b = Build::new(self, &self.base);
         for f in &facts {
-            if let Some(p) = self.plans.get(&f.relation) { if p.kind != KIND_STATIC { b.fact(&f.relation, &f.args, 1)?; } }
+            if let Some(p) = self.plans.get(f.relation.text()) { if p.kind != KIND_STATIC { b.fact(f.relation.text(), &f.args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), 1)?; } }
         }
         let moves = g.moves(s);
         let mut names = Vec::with_capacity(moves.len());
@@ -253,7 +253,7 @@ impl GraphSpec {
             let (r, a) = effects.of(&base_after(m))?;
             for (kind, rows) in [("removes", perspective(&r, &roles, me)), ("adds", perspective(&a, &roles, me))] {
                 for f in rows {
-                    let fi = b.fact(&f.relation, &f.args, 0)?;
+                    let fi = b.fact(f.relation.text(), &f.args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), 0)?;
                     b.edge(kind, mi as u32, fi);
                 }
             }

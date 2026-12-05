@@ -64,7 +64,7 @@ pub fn project<G: Game + Placed>(game: &G, board: &Static, state: &G::State, f: 
         // who bears (the units its binding names)
         let mut steps = 0u64;
         if let Ok((bs, _)) = answers(&Formula::Lit(Lit { neg: false, ..l.clone() }), &Binding::new(), &idx, 64, &mut steps) {
-            let mut v: Vec<Vec<(String, String)>> = bs.iter().map(|b| b.iter().map(|(k, x)| (k.clone(), x.clone())).collect()).collect();
+            let mut v: Vec<Vec<(String, String)>> = bs.iter().map(|b| b.iter().map(|(k, x)| (k.to_string(), x.to_string())).collect()).collect();
             v.sort();
             v.hash(&mut h);
         }

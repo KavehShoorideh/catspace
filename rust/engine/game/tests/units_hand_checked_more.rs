@@ -79,7 +79,7 @@ fn the_game_is_drawn_when_the_clock_reaches_a_hundred_and_not_before() {
 #[test]
 fn in_three_check_a_check_just_given_is_counted_into_the_next_state_and_not_into_the_one_it_was_given_in() {
     let (r, s) = open_game("3check", "4k3/8/8/8/8/8/8/R3K3 w - - 3+3 0 1");
-    let count = |s: &<R as Game>::State| -> Option<String> { Game::base_facts(&r, s).iter().find(|f| f.relation == "checks" && f.args[0] == "white").map(|f| f.args[1].clone()) };
+    let count = |s: &<R as Game>::State| -> Option<String> { Game::base_facts(&r, s).iter().find(|f| f.relation == "checks" && f.args[0] == "white").map(|f| f.args[1].to_string()) };
     assert_eq!(count(&s), Some("0".to_string()));
     let m = Game::find_move(&r, &s, "a1a8").unwrap();
     let checked = Game::apply(&r, &s, &m);

@@ -127,12 +127,12 @@ fn wdl(py: Python<'_>, variant: &str, fen: Option<&str>, moves: Vec<String>, sec
     d.set_item("draw", num("wdl", 1))?;
     d.set_item("loss", num("wdl", 2))?;
     d.set_item("n", num("wdl", 3))?;
-    d.set_item("sources", fact("wdl").and_then(|f| f.args.get(4)).cloned().unwrap_or_default())?;
+    d.set_item("sources", fact("wdl").and_then(|f| f.args.get(4)).map(|a| a.to_string()).unwrap_or_default())?;
     d.set_item("score", o.value.map(|v| v as f64 / cs_planning::wdl::SCORE_SCALE))?;
     d.set_item("sharpness", num("sharpness", 0))?;
-    let word = fact("sharpness").and_then(|f| f.args.get(1)).cloned().unwrap_or_default();
+    let word = fact("sharpness").and_then(|f| f.args.get(1)).map(|a| a.to_string()).unwrap_or_default();
     d.set_item("sharp", match word.as_str() { "sharp" => Some(true), "quiet" => Some(false), _ => None })?;
-    d.set_item("table_key", fact("table_hit").and_then(|f| f.args.first()).cloned())?;
+    d.set_item("table_key", fact("table_hit").and_then(|f| f.args.first()).map(|a| a.to_string()))?;
     d.set_item("table_counts", fact("table_hit").map(|f| (0..3).map(|i| f.args[i + 1].parse::<f64>().unwrap_or(0.0)).collect::<Vec<f64>>()))?;
     d.set_item("playouts", num("playouts", 0) as u64)?;
     d.set_item("cut", num("playouts", 1) as u64)?;
@@ -144,7 +144,7 @@ fn wdl(py: Python<'_>, variant: &str, fen: Option<&str>, moves: Vec<String>, sec
     for f in o.facts.iter().filter(|f| f.relation == "move_wdl") {
         let m = pyo3::types::PyDict::new(py);
         let p = |i: usize| f.args[i].parse::<f64>().unwrap_or(0.0);
-        m.set_item("move", f.args[0].clone())?;
+        m.set_item("move", f.args[0].to_string())?;
         m.set_item("win", p(1))?;
         m.set_item("draw", p(2))?;
         m.set_item("loss", p(3))?;
@@ -821,7 +821,7 @@ fn facts(variant: &str, spec: &str, vocabulary: &str, fen: Option<&str>, moves: 
     if base.is_empty() { return Err(pyo3::exceptions::PyValueError::new_err(format!("{variant} gives no facts (no description is certified for it)"))); }
     let mut fs = view.facts(&base).map_err(pyo3::exceptions::PyValueError::new_err)?;
     if perspective { if let Some(me) = g.mover(&s) { fs = cs_memory::perspective(&fs, &g.roles(), me); } }
-    Ok(fs.into_iter().map(|f| { let mut v = vec![f.relation]; v.extend(f.args); v }).collect())
+    Ok(fs.into_iter().map(|f| { let mut v = vec![f.relation.to_string()]; v.extend(f.args.iter().map(|a| a.to_string())); v }).collect())
 }
 
 thread_local! {
@@ -1209,8 +1209,8 @@ fn claim_toward(py: Python<'_>, variant: &str, store: &str, specs: HashMap<Strin
     d.set_item("claim_evaluations", stats.evaluations)?;
     d.set_item("claim_seconds", stats.seconds)?;
     d.set_item("candidates", names(&o.candidates))?;
-    d.set_item("refuted", o.facts.iter().filter(|f| f.relation == "refuted").map(|f| f.args[1].clone()).collect::<Vec<_>>())?;
-    d.set_item("spoke", o.facts.iter().filter(|f| f.relation == "spoke").map(|f| (f.args[0].clone(), f.args[1].parse::<u64>().unwrap_or(0))).collect::<Vec<_>>())?;
+    d.set_item("refuted", o.facts.iter().filter(|f| f.relation == "refuted").map(|f| f.args[1].to_string()).collect::<Vec<_>>())?;
+    d.set_item("spoke", o.facts.iter().filter(|f| f.relation == "spoke").map(|f| (f.args[0].to_string(), f.args[1].parse::<u64>().unwrap_or(0))).collect::<Vec<_>>())?;
     d.set_item("evidence", o.evidence.clone())?;
     d.set_item("parts", o.parts.iter().map(|p| (p.name.clone(), p.cost.nodes, p.cost.seconds)).collect::<Vec<_>>())?;
     Ok(d.into())

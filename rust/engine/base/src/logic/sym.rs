@@ -88,6 +88,9 @@ impl Sym {
     /// The number, for the one place in layer 0 that looks a placeholder up in a binding; never offered outside the crate (an order by number decides nothing).
     pub(crate) fn number(self) -> u32 { self.0 }
 
+    /// Read the text of the name as a number or other value (an edge: a fact that holds a count).
+    pub fn parse<F: std::str::FromStr>(self) -> Result<F, F::Err> { self.text().parse() }
+
     /// The text of the name (the same as `text`, for a caller that reads a name as it read a `String`).
     pub fn as_str(self) -> &'static str { self.text() }
 

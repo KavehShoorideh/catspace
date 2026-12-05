@@ -75,7 +75,7 @@ pub fn read_imagined<G: Game + Placed, J: Judge>(st: &Static, g: &G, s: &G::Stat
     let Some(side) = g.mover(s) else { return (names, logs, log) };
     let ctx = Imagining { game: g, board: st, names: &door.names, state: s, side, frames: &[], kit: &door.kit, budget: door.steps, deadline: Some(deadline) };
     let Some(mut sess) = Session::new(&ctx) else { return (names, logs, log) };
-    let binding_words = |b: &cs_rep::matcher::Binding| b.iter().filter(|(_, v)| door.names.place(v).is_ok()).map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" ");
+    let binding_words = |b: &cs_rep::matcher::Binding| b.iter().filter(|(_, v)| door.names.place(v.text()).is_ok()).map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" ");
     // THE FRAMES IN THE ORDER GIVEN, each supposed and then read before the next is supposed: the clock is spent in that order, so a frame given early is served first
     let (mut seen_made, mut seen_holds) = (0usize, 0usize);
     for (fi, f) in door.frames.iter().enumerate() {

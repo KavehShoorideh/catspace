@@ -221,9 +221,9 @@ impl<G: Game, R: Rollout + Clone, L: Leaf + Clone> Operator<G> for MctsOp<R, L> 
         out.depth = Some(r.depth);
         for (i, (v, mean)) in r.root.iter().enumerate() {
             let m = scaled(mean.get(role).copied().unwrap_or(DRAW));
-            out.facts.push(Fact { relation: "visits".into(), args: vec![i.to_string(), v.to_string(), m.to_string()] });
+            out.facts.push(Fact::of_texts("visits", vec![i.to_string(), v.to_string(), m.to_string()]));
         }
-        out.facts.push(Fact { relation: "playouts".into(), args: vec![r.playouts.to_string(), r.cut.to_string()] });
+        out.facts.push(Fact::of_texts("playouts", vec![r.playouts.to_string(), r.cut.to_string()]));
         for (i, (n, sec)) in r.batches.iter().enumerate() { out.part(format!("playouts {}..{}", i as u64 * BATCH, ((i as u64 + 1) * BATCH).min(r.playouts.max(1))), *n, *sec); }
         out.cost.nodes = r.nodes;
         out.cost.seconds = t0.elapsed().as_secs_f64();

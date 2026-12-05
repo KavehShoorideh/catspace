@@ -162,19 +162,19 @@ impl<R: Rollout + Clone, L: Leaf + Clone> WdlOp<R, L> {
 
     fn wdl_fact(w: &Wdl, sources: &str) -> Fact {
         let (a, b, c) = w.p().unwrap_or((0.0, 0.0, 0.0));
-        Fact { relation: "wdl".into(), args: vec![format!("{a:.4}"), format!("{b:.4}"), format!("{c:.4}"), format!("{:.1}", w.n()), sources.into()] }
+        Fact::of_texts("wdl", vec![format!("{a:.4}"), format!("{b:.4}"), format!("{c:.4}"), format!("{:.1}", w.n()), sources.to_string()])
     }
     fn move_fact(name: &str, w: &Wdl) -> Fact {
         let (a, b, c) = w.p().unwrap_or((0.0, 0.0, 0.0));
-        Fact { relation: "move_wdl".into(), args: vec![name.into(), format!("{a:.4}"), format!("{b:.4}"), format!("{c:.4}"), format!("{:.1}", w.n())] }
+        Fact::of_texts("move_wdl", vec![name.to_string(), format!("{a:.4}"), format!("{b:.4}"), format!("{c:.4}"), format!("{:.1}", w.n())])
     }
     /// The facts every reading carries: the pooled `wdl`, its `sharpness`, the `playouts` (playouts, cut) and, on a table hit, `table_hit` (key, then the row's counts).
     fn reading_facts(rd: &Reading, out: &mut Vec<Fact>) {
         out.push(WdlOp::<R, L>::wdl_fact(&rd.wdl, rd.sources()));
-        out.push(Fact { relation: "sharpness".into(), args: vec![format!("{:.4}", rd.wdl.sharpness()), word(sharp(&rd.wdl)).into()] });
+        out.push(Fact::of_texts("sharpness", vec![format!("{:.4}", rd.wdl.sharpness()), word(sharp(&rd.wdl)).to_string()]));
         let (p, c) = rd.search.as_ref().map_or((0, 0), |r| (r.playouts, r.cut));
-        out.push(Fact { relation: "playouts".into(), args: vec![p.to_string(), c.to_string()] });
-        if let Some((k, w, _)) = &rd.table { out.push(Fact { relation: "table_hit".into(), args: vec![k.clone(), format!("{}", w.win), format!("{}", w.draw), format!("{}", w.loss)] }); }
+        out.push(Fact::of_texts("playouts", vec![p.to_string(), c.to_string()]));
+        if let Some((k, w, _)) = &rd.table { out.push(Fact::of_texts("table_hit", vec![k.clone(), format!("{}", w.win), format!("{}", w.draw), format!("{}", w.loss)])); }
     }
     fn probs(w: &Wdl) -> String { let (a, b, c) = w.p().unwrap_or((0.0, 0.0, 0.0)); format!("win {a:.4} draw {b:.4} loss {c:.4}") }
     fn names(&self) -> String { format!("rollout {}, leaf {}{}", self.rollout.name(), self.leaf.name(), if self.leaf_note.is_empty() { String::new() } else { format!(" ({})", self.leaf_note) }) }

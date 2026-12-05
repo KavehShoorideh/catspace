@@ -44,6 +44,8 @@ pub struct Fact { pub relation: Sym, pub args: Vec<Sym> }
 
 impl Fact {
     pub fn new(relation: &str, args: &[&str]) -> Fact { Fact { relation: Sym::of(relation), args: args.iter().map(|a| Sym::of(a)).collect() } }
+    /// A fact from texts the caller holds as `String`s (or any text type): the edge where a row of text becomes a fact.
+    pub fn of_texts<S: AsRef<str>>(relation: &str, args: impl IntoIterator<Item = S>) -> Fact { Fact { relation: Sym::of(relation), args: args.into_iter().map(|a| Sym::of(a.as_ref())).collect() } }
 }
 
 /// The order of facts is by text (relation, then the arguments one by one), as it was when they were strings.

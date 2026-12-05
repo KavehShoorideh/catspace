@@ -161,7 +161,7 @@ fn rows_set(d: &Dec, rel: &str, rows: &[Vec<u32>], bad: &mut usize) -> BTreeSet<
 
 // ------------------------------------------------------------------------------------------------------------------------------------------ the states the questions are asked at
 
-fn pairs_of(facts: &[Fact]) -> Pairs { facts.iter().map(|x| (x.relation.clone(), x.args.clone())).collect() }
+fn pairs_of(facts: &[Fact]) -> Pairs { facts.iter().map(|x| (x.relation.to_string(), x.args.iter().map(|a| a.to_string()).collect())).collect() }
 
 fn place_chars(p: u16) -> (String, String) { (((b'a' + (p / 8) as u8) as char).to_string(), (p % 8 + 1).to_string()) }
 

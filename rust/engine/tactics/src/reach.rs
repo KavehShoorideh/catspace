@@ -314,7 +314,7 @@ pub(crate) struct Tree<'a, G: Game + Placed, J: Judge> {
     pub(crate) judge: &'a J,
 }
 
-fn consts(pattern: &[Lit]) -> Vec<String> { pattern.iter().flat_map(|l| l.args.iter().filter_map(|a| if let Arg::Const(c) = a { Some(c.clone()) } else { None })).collect() }
+fn consts(pattern: &[Lit]) -> Vec<String> { pattern.iter().flat_map(|l| l.args.iter().filter_map(|a| if let Arg::Const(c) = a { Some(c.to_string()) } else { None })).collect() }
 
 impl<'a, G: Game + Placed, J: Judge> Tree<'a, G, J> {
     pub(crate) fn new(a: &Ask<'a, G, J>, rising: Option<Rising<'a, G>>) -> Tree<'a, G, J> {

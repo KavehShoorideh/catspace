@@ -105,7 +105,7 @@ fn counts<T: Tr>(game: &str, depth_start: usize, depth_other: usize) {
     for (label, fen, counts) in &fx.perft {
         let depth = if label == "start" { depth_start } else { depth_other }.min(counts.len());
         let k = KernelGame::from_fen(game, fen).unwrap();
-        let facts: Vec<(String, Vec<String>)> = k.state_facts(&cs_game::Game::initial(&k)).into_iter().map(|f| (f.relation, f.args)).collect();
+        let facts: Vec<(String, Vec<String>)> = k.state_facts(&cs_game::Game::initial(&k)).into_iter().map(|f| (f.relation.to_string(), f.args.iter().map(|a| a.to_string()).collect())).collect();
         t.restart_t(&facts).unwrap();                                     // 2026-11-24 (plan 79.47): the module begun at the position's facts, as the kernel's `from_fen` begins the kernel
         let s = t.state_of_facts_t(&facts).unwrap();
         for d in 1..=depth {

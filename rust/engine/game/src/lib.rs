@@ -49,7 +49,7 @@ pub mod placed;       // plan 78.43: what stands where, what bears on what, from
 pub type Role = usize;
 
 // the fact, the vocabulary and the unit's declaration live in the representation crate below the rules (plan 79.21); re-exported so every `cs_game::Fact` keeps resolving
-pub use cs_rep::{Fact, UnitDecl, Vocabulary};
+pub use cs_rep::{Fact, Sym, UnitDecl, Vocabulary};
 
 /// THE GAME (see the module docstring).
 pub trait Game {

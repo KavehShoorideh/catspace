@@ -413,7 +413,7 @@ fn harness() {
                     let (ff, ft) = match &tree.body { Body::Own { from, to, .. } => (*from, *to), _ => (0, 0) };
                     let present: Vec<_> = ex.positions.iter().find(|p| p.depth == 0).map(|p| p.present.clone()).unwrap_or_default();
                     let fm = form::Form::of(&g, st.board(), &names, s, me, &ex.support, &present, (ff, ft), &sym);
-                    let own_ok = { let mut rows: Vec<cs_game::Fact> = (*ctx.facts(s)).clone(); rows.push(cs_game::Fact { relation: form::TEMPO.into(), args: vec![g.roles()[me].clone()] }); fm.absent_ok(&rows, &fm.binding, &g.roles()[me]) };
+                    let own_ok = { let mut rows: Vec<cs_game::Fact> = (*ctx.facts(s)).clone(); rows.push(cs_game::Fact::of_texts(form::TEMPO, vec![g.roles()[me].clone()])); fm.absent_ok(&rows, &fm.binding, &g.roles()[me]) };
                     row["form"] = json!({"key": fm.key, "pattern": fm.variants[0].iter().map(Lit::to_json).collect::<Vec<_>>(), "places": fm.places, "unit_places": fm.unit_places, "empty": fm.empty, "first": [fm.first.0, fm.first.1], "us": fm.us, "variants": fm.variants.len(), "amount": amount, "plies": plies, "own_absent_ok": own_ok});
                 }
             }
@@ -494,7 +494,7 @@ fn match_harness() {
             positions += 1;
             let root = value_at(&g, &rd, s, me);
             let mut base: Vec<cs_game::Fact> = (*ctx.facts(s)).clone();
-            base.push(cs_game::Fact { relation: form::TEMPO.into(), args: vec![g.roles()[me].clone()] });
+            base.push(cs_game::Fact::of_texts(form::TEMPO, vec![g.roles()[me].clone()]));
             let legal = g.moves(s);
             let mut per_form: std::collections::BTreeMap<usize, (std::collections::BTreeSet<Binding>, usize)> = std::collections::BTreeMap::new();
             for h in 0..sym.hand.len() {
@@ -517,7 +517,7 @@ fn match_harness() {
                     if !f.form.absent_ok(&base, b, &g.roles()[me]) { continue; }
                     absent_ok += 1;
                     let (Some(fa), Some(fb)) = (b.get(f.form.first.0.trim_start_matches('?')), b.get(f.form.first.1.trim_start_matches('?'))) else { continue };
-                    let (fp, tp) = (names.place(fa).unwrap(), names.place(fb).unwrap());
+                    let (fp, tp) = (names.place(&fa.to_string()).unwrap(), names.place(&fb.to_string()).unwrap());
                     let Some(m) = legal.iter().find(|m| g.move_ends(s, m) == (fp, tp)) else { no_move += 1; continue };
                     let s1 = g.apply(s, m);
                     tally.add(proof::fresh(&settings(&g, &st, &s1, &rd, me, vec![f.amount], root, fresh_nodes, 0, (f.plies - 1).max(0))));

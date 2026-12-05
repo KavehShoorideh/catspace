@@ -428,7 +428,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             let Some(e) = self.mem.get(id) else { continue };
             for l in &e.statement.pattern {
                 if l.relation == "with" || l.is_differ() { continue; }
-                let args: Vec<String> = l.args.iter().map(|a| match a { cs_base::logic::Arg::Const(c) if places.contains(c) => "_".to_string(), cs_base::logic::Arg::Const(c) => c.clone(), cs_base::logic::Arg::Var(_) => "?".to_string() }).collect();
+                let args: Vec<String> = l.args.iter().map(|a| match a { cs_base::logic::Arg::Const(c) if places.contains(c.text()) => "_".to_string(), cs_base::logic::Arg::Const(c) => c.to_string(), cs_base::logic::Arg::Var(_) => "?".to_string() }).collect();
                 out.insert(format!("{}|{}{}({})", e.kind, if l.neg { "not " } else { "" }, l.relation, args.join(",")));
             }
         }

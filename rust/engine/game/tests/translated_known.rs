@@ -23,8 +23,8 @@ fn chess960_known_cause_a_right_held_by_a_corner_unit_that_is_not_the_outermost(
     let ks = k.initial();
     let facts = k.state_facts(&ks);
     let mut t = chess960_fast::Game::make();
-    t.restart_t(&facts.iter().map(|f| (f.relation.clone(), f.args.clone())).collect::<Vec<_>>()).unwrap();
-    let ts = t.state_of_facts_t(&facts.iter().map(|f| (f.relation.clone(), f.args.clone())).collect::<Vec<_>>()).unwrap();
+    t.restart_t(&facts.iter().map(|f| (f.relation.to_string(), f.args.iter().map(|a| a.to_string()).collect::<Vec<_>>())).collect::<Vec<_>>()).unwrap();
+    let ts = t.state_of_facts_t(&facts.iter().map(|f| (f.relation.to_string(), f.args.iter().map(|a| a.to_string()).collect::<Vec<_>>())).collect::<Vec<_>>()).unwrap();
     let km: BTreeSet<String> = k.moves(&ks).iter().map(|m| spec_term(&k.move_name(&ks, m))).collect();
     let tm: BTreeSet<String> = t.moves_t(&ts).iter().map(|m| t.render_t(*m)).collect();
     let ev = evaluator_at(&text, &facts.iter().cloned().collect());

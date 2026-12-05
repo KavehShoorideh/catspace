@@ -60,7 +60,7 @@ fn rows_both<T: Tr>(t: &mut T, text: &str, pairs: &Pairs, rel: &str, arity: usiz
 fn pairs_of(k: &KernelGame, fen: &str, control_only: Option<&str>) -> (KernelGame, Pairs) {
     let kk = KernelGame::from_fen(&k.label, fen).unwrap();
     let facts = kk.state_facts(&kk.initial());
-    let mut v: Pairs = facts.iter().filter(|f| !(control_only.is_some() && (f.relation == "control" || f.relation == "ep_square"))).map(|f| (f.relation.clone(), f.args.clone())).collect();
+    let mut v: Pairs = facts.iter().filter(|f| !(control_only.is_some() && (f.relation == "control" || f.relation == "ep_square"))).map(|f| (f.relation.to_string(), f.args.iter().map(|a| a.to_string()).collect())).collect();
     if let Some(side) = control_only { v.push(("control".into(), vec![side.to_string()])); }
     (kk, v)
 }

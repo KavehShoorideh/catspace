@@ -75,7 +75,7 @@ impl Counts {
 /// What the evaluator is asked at the state of a disagreement.
 enum Probe { Turn, Ended, Result, Moves, Next(String) }
 
-fn facts_text(f: &BTreeSet<Fact>) -> String { f.iter().map(|x| format!("({} {})", x.relation, x.args.join(" "))).collect::<Vec<_>>().join(" ") }
+fn facts_text(f: &BTreeSet<Fact>) -> String { f.iter().map(|x| format!("({} {})", x.relation, x.args.iter().map(|a| a.text()).collect::<Vec<_>>().join(" "))).collect::<Vec<_>>().join(" ") }
 fn set_text(s: &BTreeSet<String>) -> String { s.iter().cloned().collect::<Vec<_>>().join(" ") }
 
 /// The class of a move term, for naming a cause (not a rule: the shape of the term and the number of files it crosses).
