@@ -1,0 +1,51 @@
+//! PLAN 79.81 (SYSTEM_SPEC 11 blocks "all open defects in one heap" (the stop), "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 71, 79, 83, 85). Tests of the piece only. This file names the game and its units (a test source, not a layer crate).
+#[path = "../examples/endpicture_print.rs"]
+mod driver;
+use cs_game::kernel::KernelGame;
+use cs_game::Game;
+use cs_rep::working::WorkingMemory;
+use cs_tactics::drive::{held_goal, hold_picture, picture_asks};
+use cs_tactics::limits::{Limits, END_NODES};
+use cs_tactics::subgoal::{analyse, Analysis, Stretching, HOPEFUL_PRIORITY};
+use driver::{judge, leader_kind, world};
+use std::cell::RefCell;
+
+/// The position the line comes to after the first step and the reply of the corner start.
+const SECOND: &str = "7K/8/8/2k5/R7/8/8/8 w - - 0 1";
+
+fn ask(fen: &str) -> Analysis {
+    let (g, st) = world("chess");
+    let j = judge("chess");
+    let leader = leader_kind(&g, "chess");
+    let s = KernelGame::from_fen("chess", fen).unwrap().initial();
+    let mut mem = WorkingMemory::new();
+    let (pics, asks) = picture_asks(&g, &st, &j, 0, leader, &s);
+    let held = hold_picture(&pics, &asks, "drive", &mut mem).expect("a held picture");
+    let (goal, _) = held_goal(&g, &st, &j, 0, leader, &s, 3, END_NODES, &held).expect("a goal toward the held picture");
+    let cell = RefCell::new(Some(asks));
+    let pictures = |_x: &<KernelGame as Game>::State| cell.borrow_mut().take().unwrap_or_default();
+    let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None };
+    let lim = Limits { k: 3, nodes: 500, ..Limits::default() };
+    analyse(&g, &st, &s, 0, &[goal], &HOPEFUL_PRIORITY, &j, lim, &mut mem, Some(&setup))
+}
+
+/// STEP 1: on the position after the first step of the corner start the heap opens fewer items than on main (322 there, counted by the same print before the change: OBS below), and the root's answer and its first step are the same (the drop, step 63 to 55, two own moves).
+#[test]
+fn the_reading_stops_when_the_root_has_its_answer() {
+    const OPENINGS_ON_MAIN: usize = 322;
+    let a = ask(SECOND);
+    let defects = a.log.iter().filter(|l| matches!(l.what, cs_tactics::subgoal::Opening::Defect(_))).count();
+    println!("OBS 79.81 stop {SECOND}: openings on main {OPENINGS_ON_MAIN}, now {} ({} defects); left in heap {}, stopped {}; verdict {:?}", a.log.len(), defects, a.left_in_heap, a.stats.stopped, a.shown[0].verdict);
+    assert!(a.log.len() < OPENINGS_ON_MAIN, "fewer openings than on main");
+    assert!(a.stats.stopped > 0, "the stop was what ended it");
+    assert_eq!(a.shown[0].verdict, cs_tactics::subgoal::Verdict::Drop { first: (63, 55), own_moves: 2 }, "the answer is the one of main");
+    assert_eq!(a.plan.as_ref().map(|p| (p.steps[0].from, p.steps[0].to)), Some((63, 55)));
+    assert!(a.left_in_heap > 0, "what was not read is counted as left");
+}
+
+/// The corner start itself, where the answer is one own move: the stop does not change it.
+#[test]
+fn a_one_move_answer_is_the_same() {
+    let a = ask("7K/8/8/3k4/8/8/8/R7 w - - 0 1");
+    assert_eq!(a.shown[0].verdict, cs_tactics::subgoal::Verdict::Drop { first: (0, 3), own_moves: 1 });
+}

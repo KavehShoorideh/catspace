@@ -222,7 +222,7 @@ impl Verdict {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Stats { pub goals: u64, pub means: u64, pub defects: u64, pub cut_limit: u64, pub cut_budget: u64, pub loops: u64, /** defects read, defects left in the heap, defects dropped because their key was no better than a plan found */ pub read: u64, pub heap_left: u64, pub pruned: u64, /** two-step means made because no one-move means was free of defects */ pub far_made: u64, /** readings of an 'and' whose assignments hit the named fuse */ pub assign_fuse: u64, /** PLAN 79.78: the pictures and the positions of stretches opened, and the items of stretches left in the heap */ pub stretch_opened: u64, pub stretch_left: u64 }
+pub struct Stats { pub goals: u64, pub means: u64, pub defects: u64, pub cut_limit: u64, pub cut_budget: u64, pub loops: u64, /** defects read, defects left in the heap, defects dropped because their key was no better than a plan found */ pub read: u64, pub heap_left: u64, pub pruned: u64, /** two-step means made because no one-move means was free of defects */ pub far_made: u64, /** readings of an 'and' whose assignments hit the named fuse */ pub assign_fuse: u64, /** PLAN 79.78: the pictures and the positions of stretches opened, and the items of stretches left in the heap */ pub stretch_opened: u64, pub stretch_left: u64, /** PLAN 79.81: defects not read because their key was no better than the key of what their root had settled */ pub stopped: u64 }
 
 /// One opening in the order of the heap's giving: the root it belongs to, what it is (a defect, a picture, a position), the picture it is on (the place's name, empty for a defect), the goal, the stake, the own moves made and the distance to go, and the key's ratio (stake times chance over moves; a royal stake says 0).
 #[derive(Debug, Clone, PartialEq)]
@@ -318,7 +318,7 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
     };
     let mut asked: Vec<Option<Drop>> = vec![None; roots.len()];
     if let Some(d) = stretched.take() {
-        let whole_fails = match &shown[0].verdict { Verdict::No(c) => matches!(c.leaf, Leaf::NoJoint | Leaf::NoMeans) && c.chain.is_empty(), Verdict::Cut(CutWhy::Limit) => true, _ => false };
+        let whole_fails = match &shown[0].verdict { Verdict::No(c) => matches!(c.leaf, Leaf::NoJoint | Leaf::NoMeans) && c.chain.is_empty(), Verdict::Cut(CutWhy::Limit) | Verdict::Cut(CutWhy::Heap) => true, _ => false };
         if whole_fails {
             match &d {
                 Drop::Found(f) => {
