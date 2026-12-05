@@ -11,7 +11,7 @@ use cs_rep::lemma::Lit;
 use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::Limits;
-use cs_tactics::roots::{analyse_staged, end_maker, Analysis, Given, Params};
+use cs_tactics::roots::{decide, end_maker, Analysis, Given, Params};
 use cs_tactics::subgoal::{analyse, defects, index_of, means_lazy, parse, DefectKind, Drop, Goal, Stake, Stretching, HOPEFUL_PRIORITY, How};
 use driver::{given, judge, leader_kind, world};
 
@@ -32,7 +32,7 @@ fn staged(fen: &str) -> (Option<String>, Analysis, Option<i64>) {
     let pictures = |x: &<KernelGame as Game>::State| picture_asks(&g, &st, &j, asker, leader, x).1;
     let end_at = end_maker(&g, &st, asker, leader, &p, &j);
     let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
-    let an = analyse_staged(&g, &st, &s, asker, &gv, &p, &j, Limits::default(), &mut WorkingMemory::new(), Some(&setup));
+    let an = decide(&g, &st, &s, asker, &gv, &p, &j, Limits::default(), &mut WorkingMemory::new(), Some(&setup));
     let names = g.place_names();
     let step = an.read.plan.as_ref().and_then(|p| p.steps.first()).map(|x| format!("{}{}", names[x.from as usize], names[x.to as usize]));
     let gain = match an.read.stretches.first() { Some(Some(Drop::Found(f))) => f.gain, _ => None };

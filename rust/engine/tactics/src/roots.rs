@@ -10,8 +10,9 @@ use crate::arrival::exchange;
 use crate::endpicture::{end_goal, imagine_nearest, Ask, EndAsk, ImaginedEnd, Limits as EndLimits, Target};
 use crate::ledger::Judge;
 use crate::subgoal::reading::{ends_without_our_win, parse, start_of};
-use crate::subgoal::replies::{exchange_loss, gain_kept};
-use crate::subgoal::{analyse as analyse_goals, index_of, Analysis as Read, Drop, Goal, Limits, Numbers, PictureAsk, Plan, Read as Reading, Shown, Step, Stake, Stretching, HOPEFUL_PRIORITY};
+use crate::subgoal::replies::{end_had, exchange_loss, gain_kept};
+use crate::subgoal::entries::keep_held as keep_entry;
+use crate::subgoal::{analyse as analyse_goals, index_of, single_moves, Analysis as Read, Drop, Goal, Key, Limits, Numbers, Open, Opening, Outlook, PictureAsk, Plan, Priority, Read as Reading, Shown, Step, Stake, Stretching, Verdict, HOPEFUL_PRIORITY};
 use cs_base::logic::Formula;
 use cs_game::graph::Static;
 use cs_game::graph_facts::BEAR;
@@ -19,7 +20,7 @@ use cs_game::placed::{Kind, Place, Placed};
 use cs_game::{Game, Role};
 use cs_rep::fact::UNIT;
 use cs_rep::lemma::Lit;
-use cs_rep::working::WorkingMemory;
+use cs_rep::working::{EntryId, HowFar, WorkingMemory};
 
 /// The given knowledge the roots are made from: the leader's kind and the worths of the other kinds.
 #[derive(Debug, Clone)]
@@ -69,7 +70,7 @@ pub fn nearest_end<G: Game + Placed, J: Judge>(g: &G, board: &Static, mine: &G::
     let kinds = g.kind_names();
     let list = imagine_nearest(&EndAsk { game: g, board, state: mine, asker, target: Target { side: foe, kind: leader, ask: Ask::Ended }, limits: end_limits, judge, prior: None, xray: true });
     let e = list.ends.first()?;
-    Some((end_of(g, asker, leader, e).staking(Stake::Win), format!("nearest imagined end: {} at {}, price {} own moves, {} lacks", kinds[leader as usize], e.at_name, e.price, e.lack_count)))
+    Some((end_of(g, asker, leader, e).staking(Stake::Royal), format!("nearest imagined end: {} at {}, price {} own moves, {} lacks", kinds[leader as usize], e.at_name, e.price, e.lack_count)))
 }
 
 /// PLAN 79.83: THE END AT A POSITION, for the driver's `Stretching::end_at` (the floor of the stretch for the roots of the end): a function from a position of the stretch (our move) to the end of the game for us there, as ONE goal (`nearest_end` read there with the limits of `p`), None where no end is imagined. The driver gives it beside its pictures; the first stage uses it at the last own move of the stretch.
@@ -89,7 +90,7 @@ pub fn win_roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::S
     let own_units = |s: &G::State, side: Role, kind: Kind| -> Vec<Place> { g.cells(s).into_iter().filter(|c| c.0 == side && c.1 == kind).map(|c| c.2).collect() };
     let end_limits = EndLimits { k: p.k, nodes: p.end_nodes };
     for at in own_units(state, foe, given.leader) {
-        let mut r = Root { why: Why::TheirLeader, label: format!("their {} on {}: our end", kinds[given.leader as usize], places[at as usize]), stake: Stake::Win, ticked: None, ends: vec![], notes: vec![], threat: None };
+        let mut r = Root { why: Why::TheirLeader, label: format!("their {} on {}: our end", kinds[given.leader as usize], places[at as usize]), stake: Stake::Royal, ticked: None, ends: vec![], notes: vec![], threat: None };
         match nearest_end(g, board, &mine, asker, given.leader, end_limits, judge) {
             None => r.ticked = Some("no end of it is imagined within k own moves".into()),
             Some((goal, note)) => { r.notes.push(note); r.ends = vec![goal]; }
@@ -152,11 +153,6 @@ impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
             }
         }
         out
-    }
-
-    /// PLAN 79.84: whether the other side has the end of our leader in ONE own move at `after` (the position our step leaves, the other side to move): the same root, made at that position (`leader_root`), says it has.
-    pub fn threatened_after(&self, after: &G::State) -> bool {
-        self.units(after, self.asker, self.given.leader).into_iter().any(|at| self.leader_root(after, at).threat == Some(1))
     }
 
     /// The roots of the stake `Worth(w)`: each unit of ours, then each of theirs, of the given worth `w` (the kinds that have it, in the order given).
@@ -237,13 +233,13 @@ impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
     /// PLAN 79.86: THE GAINS ON OFFER AT THIS POSITION (our move), as goals: for every given worth of at least `least`, the ends of the roots of theirs where a gain is on offer (a unit of ours stands where theirs stands), staked as the root is. The position's units are read as the roots read them (`their_units`): no kind is named. Called by `gain_floors` (the floor of the stretch for a root of gain).
     pub fn gains_on_offer(&self, least: i64) -> Vec<Goal> {
         let mut out = vec![];
-        for w in worth_stages(self.given).into_iter().filter(|w| *w >= least) { for (r, on) in self.their_units(w) { if on { out.extend(r.ends); } } }
+        for w in worths_down(self.given).into_iter().filter(|w| *w >= least) { for (r, on) in self.their_units(w) { if on { out.extend(r.ends); } } }
         out
     }
 }
 
 /// The distinct given worths, the greatest first: the stages below the leader's, one stake each.
-pub fn worth_stages(given: &Given) -> Vec<i64> {
+pub fn worths_down(given: &Given) -> Vec<i64> {
     let mut v: Vec<i64> = given.worths.iter().map(|w| w.1).collect();
     v.sort_by_key(|w| std::cmp::Reverse(*w));
     v.dedup();
@@ -255,13 +251,13 @@ pub fn roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State
     let Some(seat) = Seat::new(g, board, state, asker, given, p, judge) else { return vec![] };
     let mut out = seat.own_leader();
     out.extend(win_roots(g, board, state, asker, given, p, judge));
-    for w in worth_stages(given) { out.extend(seat.worth(w)); }
+    for w in worths_down(given) { out.extend(seat.worth(w)); }
     out
 }
 
 /// The roots and the one analysis of their ends.
 #[derive(Debug, Clone)]
-pub struct Analysis { pub roots: Vec<Root>, pub read: Read, /** per root: the index of its first end among the goals read */ pub first_end: Vec<usize> }
+pub struct Analysis { pub roots: Vec<Root>, pub read: Read, /** per root: the index of its first end among the goals read */ pub first_end: Vec<usize>, /** PLAN 79.89: what the decision read of both sides and its answer (empty where no decision was made) */ pub decision: Decision }
 
 impl Analysis {
     /// The shown goals of the ends of root `i`.
@@ -286,12 +282,12 @@ pub fn analyse<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::Sta
     let mut first_end = vec![];
     for r in &rs { first_end.push(all.len()); all.extend(r.ends.iter().cloned()); }
     let read = analyse_goals(g, board, state, asker, &all, &HOPEFUL_PRIORITY, judge, limits, mem, None);
-    Analysis { roots: rs, read, first_end }
+    Analysis { roots: rs, read, first_end, decision: Decision::default() }
 }
 
-/// PLAN 79.83: THE FIRST STAGE, the roots of the stake `Win` made and ONE analysis of their ends with the stretch for the end asked (`Limits::win_depth` own moves, `win_nodes` positions): the floor of the stretch is the end had in one own move with no answer (`replies::end_had`, the question `won_at_once` asks), the candidates of our step are the steps toward every picture of the end (`stretch`'s pictures), every legal reply is read. Returns the roots and the analysis (None where no root has an end to ask); `Read::won` says the end of the game for us is had (in one own move, or forced in up to `win_depth`), and then the plan's first step is the answer and `stretches[0]` holds the strategy tree (each reply and the end after it). `stretch`: the stretch search of the driver, as `analyse_staged` gets it.
+/// PLAN 79.83, NAMED FOR WHAT IT READS IN 79.89: THE END OF THE GAME FOR US, READ. The roots of the end (`win_roots`) and ONE analysis of their ends with the stretch for the end asked (`Limits::win_depth` own moves, `win_nodes` positions): the floor of the stretch is the end had with no answer (`replies::end_had`), the candidates of our step are the steps toward every picture of the end, every legal reply is read. Returns the roots and the analysis (None where no root has an end to ask); `Read::won` says the end of the game for us is PROVEN (forced in up to `win_depth` own moves) and the plan's first step is its first step. It says nothing of the order in which this and any other root are answered: that is the key's (`decide`). `stretch`: the stretch search of the driver.
 #[allow(clippy::too_many_arguments)]
-pub fn win_stage<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> (Vec<Root>, Option<Read>) {
+pub fn read_end<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> (Vec<Root>, Option<Read>) {
     let win = win_roots(g, board, state, asker, given, p, judge);
     let ends: Vec<Goal> = win.iter().flat_map(|r| r.ends.iter().cloned()).collect();
     if ends.is_empty() { return (win, None); }
@@ -300,75 +296,33 @@ pub fn win_stage<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::S
     (win, Some(read))
 }
 
-/// The analysis of the roots of the end alone, where the end of the game for us is had.
-fn won_analysis(win: Vec<Root>, read: Read) -> Analysis {
+/// The roots and the analysis that read them (the ends of all of them the roots of ONE analysis).
+fn roots_analysis(rs: Vec<Root>, read: Read) -> Analysis {
     let mut first_end = vec![];
     let mut at = 0;
-    for r in &win { first_end.push(at); at += r.ends.len(); }
-    Analysis { roots: win, read, first_end }
+    for r in &rs { first_end.push(at); at += r.ends.len(); }
+    Analysis { roots: rs, read, first_end, decision: Decision::default() }
 }
 
-/// The analysis of the ends of one stage's roots (all their ends the roots of ONE analysis; the memory `mem` is carried).
+/// The analysis of the ends of some roots (all their ends the roots of ONE analysis; the memory `mem` is carried).
 #[allow(clippy::too_many_arguments)]
-fn read_stage<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, rs: Vec<Root>, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
+fn read_roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, rs: Vec<Root>, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
     let mut all: Vec<Goal> = vec![];
-    let mut first_end = vec![];
-    for r in &rs { first_end.push(all.len()); all.extend(r.ends.iter().cloned()); }
+    for r in &rs { all.extend(r.ends.iter().cloned()); }
     let read = analyse_goals(g, board, state, asker, &all, &HOPEFUL_PRIORITY, judge, limits, mem, stretch);
-    Analysis { roots: rs, read, first_end }
+    roots_analysis(rs, read)
 }
 
 impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
-    /// PLAN 79.84, THE STOP OF A STAGE, SAID ONCE: the first root of the stage, in the order of the stake, with an end that has a plan whose first step is an answer; None where the stage leaves the answer open. A step is an answer when (1) the rules do not end the game without our win after it, (2) where it takes the unit its root is about, the gain is KEPT (`replies::gain_kept`: no reply of the other side wins back as much), and (3) where `urgent` (the other side has the end of our leader in one own move, or the rules give it no move to read), the other side has not that end after it either (`threatened_after`). Returns (root, end, the plan, whether it is a threat).
-    fn answer_of(&self, an: &Analysis, urgent: bool, threats: bool) -> Option<(usize, usize, Vec<(Place, Place)>, bool, i64)> {
-        let mut best: Option<(usize, usize, Vec<(Place, Place)>, bool, i64)> = None;
-        for (i, r) in an.roots.iter().enumerate() {
-            if r.ticked.is_some() { continue; }
-            let mut cands: Vec<(u32, usize)> = an.shown(i).iter().enumerate().filter(|(_, t)| !t.plan.is_empty()).filter_map(|(e, t)| t.verdict.cost().filter(|c| *c > 0).map(|c| (c, e))).collect();
-            cands.sort();
-            for (_, e) in cands {
-                let plan = &an.shown(i)[e].plan;
-                let (f, t) = plan[0];
-                let Some(m) = self.g.find_step(&self.mine, f, t) else { continue };
-                let after = self.g.apply(&self.mine, &m);
-                if ends_without_our_win(self.g, &after, self.asker).is_some() { continue; }
-                // PLAN 79.86: a step for a unit of ours that the other side bears on NOW (the exchange lost) is a floor only where what our units lose by the exchange after it (`replies::exchange_loss`) is not more than the step took: saving the unit by a step that gives more up than it takes is not a floor
-                if matches!(r.why, Why::OwnUnit { .. }) && r.threat == Some(0) {
-                    let kinds = self.g.kind_names();
-                    let took = self.g.move_info(&self.mine, &m).1.map(|k| self.judge.worth(&kinds[k as usize])).unwrap_or(0);
-                    if exchange_loss(self.g, self.judge, &after, self.asker) > took { continue; }
-                }
-                let mut is_threat = matches!(r.why, Why::OwnUnit { .. }) && r.threat.is_some_and(|c| c >= 1);
-                if is_threat && !threats { continue; }
-                if let (Why::TheirUnit { at, .. }, Stake::Worth(w)) = (&r.why, r.stake) {
-                    // a step that does not take the unit is a THREAT, not a gain: nothing says yet that the other side has no reply that saves it (that is the stretch's floor, owed); it is an answer only as the last resort (`threats`)
-                    if t != *at && !threats { continue; }
-                    is_threat = t != *at;
-                    if t == *at && !gain_kept(self.g, self.judge, &after, self.asker, *at, w) { continue; }
-                }
-                if urgent && self.threatened_after(&after) { continue; }
-                // PLAN 79.87: the floor's NET GAIN: what the step took less what the other side wins by the exchange at any unit of ours after it (`replies::exchange_loss`, the one function). Where a last resort is asked (`threats`) or the floor is a threat the first found answers as it did; else the stage's answer is the floor of the GREATEST net gain, the earlier root (ours before theirs) at a tie: the first floor found is not taken because it was found first.
-                let took = self.g.move_info(&self.mine, &m).1.map(|k| self.judge.worth(&self.g.kind_names()[k as usize])).unwrap_or(0);
-                let net = took - exchange_loss(self.g, self.judge, &after, self.asker);
-                if threats || is_threat { return Some((i, e, plan.clone(), is_threat, net)); }
-                if best.as_ref().is_none_or(|b| net > b.4) { best = Some((i, e, plan.clone(), is_threat, net)); }
-                break;
-            }
-        }
-        best
-    }
-}
-
-impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
-    /// PLAN 79.86, THE STRETCH FOR A ROOT OF GAIN, asked of a worth stage `w` that has no floor in one own move (SYSTEM_SPEC 11 "The roots are made and read stage by stage from the stake down", "The end of the game for us, forced within the limit", "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 91, 90, 85, 68). The roots of THEIR units of the worth (`their_roots`) are the roots of ONE analysis; each one's end is the picture of the stretch (the root's own goal, no end is imagined: it is not a maker of pictures of a new kind), so the candidates of our first step are the first steps of the ways of those roots, from the memory, and no other; every legal reply is read by the stretch (`subgoal::stretch`, the one stretch search, the one heap, the mirror); the floor of a position after a reply is a taking by us that keeps its gain (`replies::gain_taken`) where the units stand THEN: the gains on offer there are the roots' own maker at that position (`gains_on_offer`), so a step that bears on two is found because whichever the other side saves the other is taken, and nothing here says two. Takes: the worth, whether the danger to our leader is urgent, the limits (`gain_depth`, `gain_nodes`), the memory. Returns the analysis of those roots where the stretch is settled and its first step passes the stage's own tests (the game does not end without our win after it; where urgent the other side has not its end of our leader in one own move after it), else None. The tree of replies is in `Analysis::read.stretches[0]`, the least gain over the replies in `Found::gain`.
-    fn gain_stage(&self, w: i64, urgent: bool, limits: Limits, mem: &mut WorkingMemory) -> Option<Analysis> {
+    /// PLAN 79.86, THE STRETCH FOR A ROOT OF GAIN, asked of a worth `w` (SYSTEM_SPEC 11 "The roots are made and read stage by stage from the stake down", "The end of the game for us, forced within the limit", "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 91, 90, 85, 68). The roots of THEIR units of the worth (`their_roots`) are the roots of ONE analysis; each one's end is the picture of the stretch (the root's own goal, no end is imagined), so the candidates of our first step are the first steps of the ways of those roots, from the memory, and no other; every legal reply is read by the stretch (`subgoal::stretch`, the one stretch search, the one heap, the mirror); the floor of a position after a reply is a taking by us that keeps its gain (`replies::gain_taken`) where the units stand THEN: the gains on offer there are the roots' own maker at that position (`gains_on_offer`), so a step that bears on two is found because whichever the other side saves the other is taken, and nothing here says two. Takes: the worth, the limits (`gain_depth`, `gain_nodes`), the memory. Returns the analysis of those roots where the stretch is settled and its first step is not one after which the game ends without our win, else None. PLAN 79.89: whether the other side then has a goal of its own is not asked here (a line settled against every reply has read them all); the decision reads it for a step that is not such a line. The tree of replies is in `Analysis::read.stretches[0]`, the least gain over the replies in `Found::gain`.
+    fn gain_read(&self, w: i64, limits: Limits, mem: &mut WorkingMemory) -> Option<Analysis> {
         let (g, board, judge) = (self.g, self.board, self.judge);
         let rs = self.their_roots(w);
         let places = g.place_names();
         let mut pics: Vec<(String, Place, Goal)> = vec![];
         for r in &rs { if let Why::TheirUnit { at, .. } = r.why { for e in &r.ends { pics.push((places[at as usize].clone(), at, e.clone())); } } }
         if pics.is_empty() { return None; }
-        // PLAN 79.87: THE OTHER SIDE'S LEADER is a root too (the stake `Win`, the root of `win_roots`): a step of ours that bears on it forces the other side's reply (it has to answer for its leader), so the replies to it are few and every one is read; its picture is that a unit of ours bears on the place the leader stands on. Its steps are candidates of the first own move only (the leader moves, its place is stale after a reply).
+        // PLAN 79.87: THE OTHER SIDE'S LEADER is a root too: a step of ours that bears on it forces the other side's reply (it has to answer for its leader), so the replies to it are few and every one is read; its picture is that a unit of ours bears on the place the leader stands on. Its steps are candidates of the first own move only (the leader moves, its place is stale after a reply).
         for at in self.units(&self.mine, self.foe, self.given.leader) { pics.push((places[at as usize].clone(), at, Goal::new(self.asker, bear_goal(g, self.asker, at, &places)).staking(Stake::Worth(w)))); }
         let pictures = |_s: &G::State| -> Vec<PictureAsk<G::State>> {
             pics.iter().map(|(name, place, goal)| {
@@ -381,54 +335,223 @@ impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
         let gains = |x: &G::State| -> Vec<Goal> { match Seat::new(g, board, x, self.asker, self.given, self.p, judge) { Some(seat) => seat.gains_on_offer(w), None => vec![] } };
         let st = Stretching { key: "gain".into(), goal_kind: "gain".into(), target: None, technique: None, measure: None, pictures: &pictures, show: None, end_at: None, gain_at: Some(&gains) };
         let lim = Limits { stretch_depth: limits.gain_depth, stretch_nodes: limits.gain_nodes, ..limits };
-        let an = read_stage(g, board, &self.mine, self.asker, rs, judge, lim, mem, Some(&st));
+        let an = read_roots(g, board, &self.mine, self.asker, rs, judge, lim, mem, Some(&st));
         let Some(Some(Drop::Found(f))) = an.read.stretches.first() else { return None };
         let (from, to) = f.first;
         let m = g.find_step(&self.mine, from, to)?;
         let after = g.apply(&self.mine, &m);
         if ends_without_our_win(g, &after, self.asker).is_some() { return None; }
-        if urgent && self.threatened_after(&after) { return None; }
         Some(an)
     }
 }
 
-/// PLAN 79.82, 79.84: THE ROOTS AND THEIR ANALYSIS, STAGE BY STAGE FROM THE STAKE DOWN (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN", the roots from the stake down; ledger rows 73, 71, 79, 90). The roots of ONE stake are made and read at a time, and a later stage is made only where the earlier ones leave the answer open:
-///   (1) the end of the game for us (`win_stage`): had in one or forced within `win_depth` own moves: it is the answer and nothing else is made.
-///   (2) the stake `Royal`: our leader's safety, read with no stretch (the pictures the driver gives are the other leader's ends: they say nothing of our safety; the stretch is asked of the roots of the end in stage (1) only). Its answer does not stop the reading where the danger is not urgent: a danger that needs an answer (`urgent`: the other side has its end of our leader in one own move, or the rules give it no move) is not skipped by a gain below it, but the gain must meet it (the stop of (3)); where the other side's end needs more than one own move the stage leaves the answer open and its plan is kept as the last resort.
-///   (3) each given worth, the greatest first, our units before theirs (`Seat::worth`, no stretch: the pictures of the driver are the other leader's): the stage answers where `answer_of` finds a root with a plan whose first step the floor of its stake holds. A stage that does not answer leaves the next stage to be made. THE STOP PER STAGE, in words: a stage answers only with a step that is a floor of its stake: the taking of a unit whose gain is kept after every reply, a step for a unit of ours that the other side bears on NOW with the exchange lost (it holds now), and, where the danger to our leader is urgent, a step after which the other side has not its end in one. A step that only bears on a unit of theirs (a threat: it may step away) or that only guards a unit of ours that nothing bears on yet (the other side needs a move first) is NOT a floor: the first such step is kept as the last resort while the stages below are made for a floor; the answer of the stage `Royal` is the last of all.
-///   Where no stage answers the answer of (2) stands (its plan or its hold). `stretch`: the stretch search of the driver, asked of the roots of the end in stage (1) only. The returned `Analysis` is that of the stage that answered.
+// ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.89: THE ANSWER COMES OUT OF THE KEY
+
+/// A GOAL OF EITHER SIDE AS THE DECISION READS IT (SYSTEM_SPEC 11 "The answer comes out of the key", "What is known from having read a position is held in the working memory; ... a decision reads both sides"; ledger rows 92, 93): whose it is, what it is, its stake, what the reading said of it (`outlook`), the own moves it takes, the SINGLE moves of the one scale (`single_moves`), the key those make (stake times chance over moves, the chance `Chance::of` gives the outlook), the step of ours it is read for (ours: the first step it is served by; theirs: the step of ours after which it stands), and whether it was settled inside a line proven against every reply (`forced`).
+#[derive(Debug, Clone)]
+pub struct Held { pub side: Role, pub label: String, pub stake: Stake, pub outlook: Outlook, pub own_moves: u32, pub moves: u32, pub key: Key, pub step: Option<(Place, Place)>, pub forced: bool }
+
+/// A step of ours chosen or next best: its keys as the answer's rule reads them (ours: the greatest key of a goal of ours it serves, None where it serves none that is an end or a gain; theirs: the greatest key of a goal of theirs still standing after it, None where none stands) and the goals of both sides that made them.
+#[derive(Debug, Clone)]
+pub struct Choice { pub step: (Place, Place), pub name: String, pub ours: Option<Key>, pub theirs: Option<Key>, pub serving: Vec<Held>, pub against: Vec<Held> }
+
+/// WHAT THE DECISION GIVES TO WHOEVER DECIDES: every goal of ours read (with its key), the goals of theirs read after the steps looked at (with their keys), the answer and the next best step.
+#[derive(Debug, Clone, Default)]
+pub struct Decision { pub ours: Vec<Held>, pub theirs: Vec<Held>, pub answer: Option<Choice>, pub next: Option<Choice> }
+
+fn blank_far() -> HowFar { HowFar { progress: 0.0, own_needed: None, slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0, unmet: 0, parts: 0 } }
+
+/// The key of a goal, said once: stake times the chance the outlook gives over the single moves (`single_moves`). `unread_chance` says the key the goal would have had unread (the placeholder chance), which orders what the reading refuted among themselves.
+fn held_of(side: Role, ours: bool, label: String, stake: Stake, outlook: Outlook, own_moves: u32, step: Option<(Place, Place)>, forced: bool) -> Held {
+    let moves = single_moves(ours, own_moves, outlook == Outlook::Proven);
+    let o = Open { what: Opening::Position, alts: 0, stake, outlook, made: 0, distance: moves, depth: 0, replies: 0, numbers: Numbers::default() };
+    Held { side, label, stake, outlook, own_moves, moves, key: HOPEFUL_PRIORITY.key(&o, &blank_far()), step, forced }
+}
+
+/// The goal of the other side is kept in the memory's part for it (`entries::keep_held`), depending on the entries of the reading that set its chance, so that a move marking what that reading read marks it.
+fn keep_held(mem: &mut WorkingMemory, h: &Held, depends: &[EntryId]) {
+    let _ = keep_entry(mem, h.side, &h.label, h.stake, h.outlook, h.own_moves, h.moves, h.step, depends);
+}
+
+fn hope_of(h: &Held) -> Key {
+    let o = Open { what: Opening::Position, alts: 0, stake: h.stake, outlook: Outlook::Unread, made: 0, distance: h.moves, depth: 0, replies: 0, numbers: Numbers::default() };
+    HOPEFUL_PRIORITY.key(&o, &blank_far())
+}
+
+/// A step of ours with the goals it serves and the reading whose plan it is.
+struct Cand { step: (Place, Place), plan: Vec<(Place, Place)>, reading: usize, serves: EntryId, held: Vec<Held> }
+
+impl Cand {
+    fn ours(&self) -> Option<Key> { self.held.iter().map(|h| h.key).max() }
+    fn hope(&self) -> Option<Key> { self.held.iter().map(hope_of).max() }
+    fn forced(&self) -> bool { self.held.iter().any(|h| h.forced && h.outlook == Outlook::Proven) }
+}
+
+fn add_cand(cands: &mut Vec<Cand>, step: (Place, Place), plan: Vec<(Place, Place)>, reading: usize, serves: EntryId, held: Option<Held>) {
+    match cands.iter_mut().find(|c| c.step == step) {
+        Some(c) => { if let Some(h) = held { if c.held.iter().all(|x| x.key < h.key) { c.plan = plan; c.reading = reading; c.serves = serves; } c.held.push(h); } }
+        None => cands.push(Cand { step, plan, reading, serves, held: held.into_iter().collect() }),
+    }
+}
+
+/// THE GOALS OF THE OTHER SIDE STANDING AFTER OUR STEP, read at that position (SYSTEM_SPEC 11 "The answer comes out of the key", (e)): its end of our leader (the stretch for the end asked FROM ITS SIDE at `after`: proven where forced within `win_depth` of its own moves against every reply of ours, refuted where the reading found none) and its gain of a unit of ours (the exchange it wins at once, `replies::exchange_loss`, proven, one own move). Each is kept in the memory's part for the other side (`entries::keep_held`). The functions it uses are the ones the roots use. `asked`: whether stretches are asked at all (else its end is read by the tree only, unread beyond one own move).
 #[allow(clippy::too_many_arguments)]
-pub fn analyse_staged<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
-    let (win, first) = win_stage(g, board, state, asker, given, p, judge, limits, mem, stretch);
-    // the roots of the end are read ONCE, in the first stage: a plan they have that does not force the end is kept as the last resort, not read again with the stakes below
-    let end_plan: Option<Analysis> = match first { Some(read) => { if read.won.is_some() { return won_analysis(win, read); } if read.plan.is_some() { Some(won_analysis(win, read)) } else { None } } None => None };
-    let Some(seat) = Seat::new(g, board, state, asker, given, p, judge) else { return end_plan.unwrap_or_else(|| read_stage(g, board, state, asker, vec![], judge, limits, mem, None)) };
-    let royal = read_stage(g, board, state, asker, seat.own_leader(), judge, limits, mem, None);
-    let urgent = seat.theirs.is_none() || royal.roots.iter().any(|r| r.threat == Some(1));
-    // the first threat that answers a stage (the last resort: a step toward a gain that nothing yet holds), kept while the stages below are read for a floor that holds
-    let mut threat: Option<Analysis> = None;
-    for w in worth_stages(given) {
-        let rs = seat.worth(w);
-        let mut an = read_stage(g, board, state, asker, rs, judge, limits, mem, None);
-        let mut found = seat.answer_of(&an, urgent, false);
-        // PLAN 79.86: where the stage has no floor in one own move, the stretch for its roots of gain is asked (where the caller asks stretches at all): it ranks below a floor of the stage and above a threat and every lower stage.
-        // PLAN 79.87: it is asked where the stage HAS a floor too, and the GREATER least gain answers (a save of a unit of ours gains nothing; a floor's net gain is what it took less what the exchange then wins at our units, `replies::exchange_loss`; a tie is the floor, which is read in one own move): the first floor found is not taken because it was found first.
-        if stretch.is_some() && limits.gain_depth > 0 {
-            if let Some(gan) = seat.gain_stage(w, urgent, limits, mem) {
-                let line = match gan.read.stretches.first() { Some(Some(Drop::Found(f))) => f.gain.unwrap_or(0), _ => 0 };
-                if found.as_ref().map_or(true, |f| line > f.4) { return gan; }
+pub fn theirs_after<G: Game + Placed, J: Judge>(g: &G, board: &Static, after: &G::State, step: (Place, Place), asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory, asked: bool) -> Vec<Held> {
+    let foe = g.other(asker);
+    let mut out: Vec<Held> = vec![];
+    if g.outcome(after).is_some() { return out; }
+    let loss = exchange_loss(g, judge, after, asker);
+    if loss > 0 { out.push(held_of(foe, false, "their gain of a unit of ours by the exchange".into(), Stake::Worth(loss), Outlook::Proven, 1, Some(step), false)); }
+    if asked {
+        let leader = given.leader;
+        let pictures = |x: &G::State| crate::drive::picture_asks(g, board, judge, foe, leader, x).1;
+        let end_at = end_maker(g, board, foe, leader, p, judge);
+        let st = Stretching { key: "theirs".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
+        let (rs, first) = read_end(g, board, after, foe, given, p, judge, limits, mem, Some(&st));
+        if rs.iter().any(|r| r.ticked.is_none()) {
+            let (outlook, own, ids) = match &first { Some(read) if read.won.is_some() => (Outlook::Proven, match read.shown.first().map(|s| &s.verdict) { Some(Verdict::Drop { own_moves, .. }) => *own_moves, _ => 1 }, read.root_ids.clone()), Some(read) => (Outlook::Refuted, 1, read.root_ids.clone()), None => (Outlook::Refuted, 1, vec![]) };
+            let h = held_of(foe, false, "their end of our leader, read from their side".into(), Stake::Royal, outlook, own, Some(step), false);
+            keep_held(mem, &h, &ids);
+            out.push(h);
+        }
+    } else {
+        let rs = win_roots(g, board, after, foe, given, p, judge);
+        if rs.iter().any(|r| r.ticked.is_none()) {
+            let an = read_roots(g, board, after, foe, rs, judge, limits, mem, None);
+            let c = an.read.shown.iter().filter_map(|s| s.verdict.cost()).filter(|c| *c > 0).min();
+            if let Some(c) = c {
+                let h = held_of(foe, false, "their end of our leader, the tree only".into(), Stake::Royal, if c == 1 { Outlook::Proven } else { Outlook::Unread }, c, Some(step), false);
+                keep_held(mem, &h, &an.read.root_ids);
+                out.push(h);
             }
         }
-        if found.is_none() && threat.is_none() { found = seat.answer_of(&an, urgent, true); }
-        if let Some((i, e, plan, is_threat, _)) = found {
+    }
+    out
+}
+
+/// THE DECISION (SYSTEM_SPEC 11 "The answer comes out of the key"; "What is known from having read a position ... a decision reads both sides"; ledger rows 92, 93; plan 79.89). Nothing here says that the end of the game comes first, that a gain kept comes before a threat, or that a danger is met: each is a comparison of keys, stake times chance over the single moves, the chance what the reading set (`Outlook`).
+///   THE GOALS OF OURS that are ends or gains are read: the end of their leader (`read_end`, the stretch for the end: proven where forced), each unit of theirs (the plain reading of its root: the taking is proven where the gain is kept after every reply, `replies::gain_kept`, refuted where it is not; a step that only bears on the unit is refuted where the stretch for gain was asked and found no forced gain, else unread) and the stretch for a gain forced in two own moves (`Seat::gain_read`: proven). The roots that only meet a danger to us (our leader's safety, a unit of ours borne on) give steps and no key of ours: they are what the answer's second rule uses.
+///   EACH STEP of those readings has `ours`: the greatest key of a goal of ours it serves. THE ANSWER is the step of greatest `ours` unless the goals of the other side standing after it (`theirs_after`, read for that step alone and in that order) have a key above it; then the step with the least `theirs`, and among equals the greatest `ours`. A step that begins a line proven against every reply has no `theirs` (every reply was read). Equal keys keep the order the goals were read in; a key of nought (refuted) orders by the key the goal would have had unread.
+///   THE STOP, in the key's terms: a step is looked at, and its `theirs` read, only in the order of `ours`; the first that has no goal of theirs above it answers and nothing below it is read.
+///   Returns the analysis (roots and reading) that holds the answer's plan, with the whole `Decision` in it. `stretch`: the stretch search of the driver (its `end_at` asks the end; where it is None no stretch is asked).
+#[allow(clippy::too_many_arguments)]
+pub fn decide<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
+    mem.set_us(asker);
+    let Some(seat) = Seat::new(g, board, state, asker, given, p, judge) else { return read_roots(g, board, state, asker, vec![], judge, limits, mem, None) };
+    let asked = stretch.is_some();
+    let gain_asked = asked && limits.gain_depth > 0;
+    let places = g.place_names();
+    let step_ok = |f: Place, t: Place| -> Option<G::State> { let m = g.find_step(&seat.mine, f, t)?; let after = g.apply(&seat.mine, &m); if ends_without_our_win(g, &after, asker).is_some() { None } else { Some(after) } };
+    let mut readings: Vec<Analysis> = vec![];
+    let mut cands: Vec<Cand> = vec![];
+    // (1) the end of their leader
+    let (win, first) = read_end(g, board, state, asker, given, p, judge, limits, mem, stretch);
+    if let Some(read) = first {
+        let an = roots_analysis(win, read);
+        let ri = readings.len();
+        // the end in ONE own move is proven where the other side has no answer after the step (`replies::end_had`, the one question the stretch asks at its floors): the reading sets the chance and no rule answers it first. The ways of the root are those the arena read (`read.plans`, the cheapest first).
+        let end_goal = an.roots.iter().find(|r| r.ticked.is_none()).and_then(|r| r.ends.first().cloned().map(|e| (r.label.clone(), e)));
+        if let Some((label, eg)) = &end_goal {
+            for pl in an.read.plans.iter().filter(|pl| pl.len() == 1) {
+                let step = pl[0];
+                let Some(after) = step_ok(step.0, step.1) else { continue };
+                if !end_had(g, board, judge, &after, eg) { continue; }
+                let serves = an.read.plan.as_ref().and_then(|p| p.steps.first()).map(|s| s.serves).unwrap_or(0);
+                add_cand(&mut cands, step, vec![step], ri, serves, Some(held_of(asker, true, label.clone(), Stake::Royal, Outlook::Proven, 1, Some(step), true)));
+            }
+        }
+        // the end forced in more own moves: the stretch settled against every reply
+        let proven_step = if an.read.won.is_some() { an.read.plan.as_ref().and_then(|pl| pl.steps.first()).map(|s| ((s.from, s.to), s.serves)) } else { None };
+        if let Some((step, serves)) = proven_step {
+            let own = match an.read.shown.first().map(|s| &s.verdict) { Some(Verdict::Drop { own_moves, .. }) => *own_moves, _ => 1 };
+            add_cand(&mut cands, step, vec![step], ri, serves, Some(held_of(asker, true, an.roots.first().map(|r| r.label.clone()).unwrap_or_default(), Stake::Royal, Outlook::Proven, own, Some(step), true)));
+        }
+        // the other whole ways of the end: no reply was read against them (refuted where the stretch for the end was asked and found none forced, else unread)
+        for (i, r) in an.roots.iter().enumerate() {
+            if r.ticked.is_some() { continue; }
+            for (e, sh) in an.shown(i).iter().enumerate() {
+                let Some(c) = sh.verdict.cost().filter(|c| *c > 0) else { continue };
+                let Some(&step) = sh.plan.first() else { continue };
+                if step_ok(step.0, step.1).is_none() { continue; }
+                let serves = an.read.root_ids.get(an.first_end[i] + e).copied().unwrap_or(0);
+                add_cand(&mut cands, step, sh.plan.clone(), ri, serves, Some(held_of(asker, true, r.label.clone(), Stake::Royal, if asked { Outlook::Refuted } else { Outlook::Unread }, c, Some(step), false)));
+            }
+        }
+        readings.push(an);
+    }
+    // (2) the roots that meet a danger to us, and the units of theirs: ONE reading of all their ends in one arena
+    let mut rs = seat.own_leader();
+    for w in worths_down(given) { rs.extend(seat.worth(w)); }
+    let an = read_roots(g, board, state, asker, rs, judge, limits, mem, None);
+    let ri = readings.len();
+    for (i, r) in an.roots.iter().enumerate() {
+        if r.ticked.is_some() { continue; }
+        for (e, sh) in an.shown(i).iter().enumerate() {
+            let Some(c) = sh.verdict.cost().filter(|c| *c > 0) else { continue };
+            let Some(&step) = sh.plan.first() else { continue };
+            let Some(after) = step_ok(step.0, step.1) else { continue };
             let serves = an.read.root_ids.get(an.first_end[i] + e).copied().unwrap_or(0);
-            an.read.plan = Some(Plan { steps: plan.iter().map(|&(from, to)| Step { from, to, serves }).collect() });
-            an.read.plans = vec![plan];
-            if !is_threat { return an; }
-            threat = Some(an);
+            let held = match (&r.why, r.stake) {
+                (Why::TheirUnit { at, .. }, Stake::Worth(w)) => {
+                    let (outlook, own) = if step.1 == *at { (if gain_kept(g, judge, &after, asker, *at, w) { Outlook::Proven } else { Outlook::Refuted }, 1) } else { (if gain_asked { Outlook::Refuted } else { Outlook::Unread }, c) };
+                    Some(held_of(asker, true, r.label.clone(), r.stake, outlook, own, Some(step), false))
+                }
+                _ => None,
+            };
+            add_cand(&mut cands, step, sh.plan.clone(), ri, serves, held);
         }
     }
-    threat.unwrap_or_else(|| if royal.read.plan.is_none() { end_plan.unwrap_or(royal) } else { royal })
+    readings.push(an);
+    // (3) a gain forced in two own moves: the stretch for it, per worth
+    if gain_asked {
+        for w in worths_down(given) {
+            let Some(an) = seat.gain_read(w, limits, mem) else { continue };
+            let Some(Some(Drop::Found(f))) = an.read.stretches.first() else { continue };
+            let gain = f.gain.unwrap_or(0);
+            if gain <= 0 { continue; }
+            let (step, own) = (f.first, f.own_moves);
+            let serves = an.read.root_ids.first().copied().unwrap_or(0);
+            let ri = readings.len();
+            add_cand(&mut cands, step, vec![step], ri, serves, Some(held_of(asker, true, format!("a gain of {gain} forced against every reply (worth {w})"), if gain == i64::MAX { Stake::Royal } else { Stake::Worth(gain) }, Outlook::Proven, own, Some(step), true)));
+            readings.push(an);
+        }
+    }
+    // the answer
+    let mut order: Vec<usize> = (0..cands.len()).collect();
+    order.sort_by(|&a, &b| cands[b].ours().cmp(&cands[a].ours()).then(cands[b].hope().cmp(&cands[a].hope())).then(a.cmp(&b)));
+    let mut theirs: Vec<Option<Vec<Held>>> = (0..cands.len()).map(|_| None).collect();
+    let mut looked: Vec<usize> = vec![];
+    let mut answer: Option<usize> = None;
+    for &ci in &order {
+        let th = if cands[ci].forced() { vec![] } else {
+            match step_ok(cands[ci].step.0, cands[ci].step.1) {
+                Some(after) => theirs_after(g, board, &after, cands[ci].step, asker, given, p, judge, limits, mem, asked),
+                None => vec![],
+            }
+        };
+        let tk = th.iter().map(|h| h.key).max().filter(|k| k.chance > 0.0);
+        let ok = match (tk, cands[ci].ours()) { (None, _) => true, (Some(t), Some(o)) => t <= o, (Some(_), None) => false };
+        theirs[ci] = Some(th);
+        looked.push(ci);
+        if ok { answer = Some(ci); break; }
+    }
+    let tmax = |th: &Option<Vec<Held>>| -> Option<Key> { th.as_ref().and_then(|v| v.iter().map(|h| h.key).max()).filter(|k| k.chance > 0.0) };
+    if answer.is_none() { answer = looked.iter().copied().min_by(|&a, &b| tmax(&theirs[a]).cmp(&tmax(&theirs[b])).then(order.iter().position(|&x| x == a).cmp(&order.iter().position(|&x| x == b)))); }
+    // the next best step is shown with its own keys too: its `theirs` is read if it was not
+    let next_ci = answer.and_then(|a| order.iter().copied().find(|&x| x != a));
+    let choice = |ci: usize| -> Choice { let c = &cands[ci]; Choice { step: c.step, name: format!("{}{}", places[c.step.0 as usize], places[c.step.1 as usize]), ours: c.ours(), theirs: tmax(&theirs[ci]), serving: c.held.clone(), against: theirs[ci].clone().unwrap_or_default() } };
+    let decision = Decision { ours: cands.iter().flat_map(|c| c.held.iter().cloned()).collect(), theirs: theirs.iter().flatten().flatten().cloned().collect(), answer: answer.map(&choice), next: next_ci.map(&choice) };
+    let Some(a) = answer else {
+        let mut an = readings.pop().expect("the plain reading was made");
+        an.decision = decision;
+        return an;
+    };
+    let c = &cands[a];
+    let mut an = readings.swap_remove(c.reading);
+    an.read.plan = Some(Plan { steps: c.plan.iter().map(|&(from, to)| Step { from, to, serves: c.serves }).collect() });
+    an.read.plans = vec![c.plan.clone()];
+    an.decision = decision;
+    an
 }
 
 /// Whether a shown goal has a verdict that says a plan.

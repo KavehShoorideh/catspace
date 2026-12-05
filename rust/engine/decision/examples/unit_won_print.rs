@@ -3,7 +3,7 @@
 //! THE REFEREE (the rules and the given worths, here only; the reasoning never asks it anything): `referee_value(game, state, mover, step)` is the material the mover is ahead after the step, by negamax over the line's own length (`REFEREE_PLIES`, the record's line is three plies) with a quiet-ing search of captures at the leaf (a plain exchange count), the worths those of the judge (the GIVEN `worth.json`), a finished game worth plus or minus `REFEREE_END`, as a difference to the position's own material. A step passes where its value is not below the value of the record's first step by the same count.
 //! INTERFACE.
 //!   cargo run --release -p cs_decision --example unit_won_print -- <file.json> [count] [--verbose] [--only ID]
-//!   `diagnose(game, board, judge, leader, given, record, limits) -> Diagnosis`   for one record: the roots (made by `roots::analyse_staged`) with the unit the record's line wins, whether a root was made for it, whether it had a plan, which root's plan was answered and why it came first, whether the record's step is among the candidate steps, where the time went.
+//!   `diagnose(game, board, judge, leader, given, record, limits) -> Diagnosis`   for one record: the roots (made by `roots::decide`) with the unit the record's line wins, whether a root was made for it, whether it had a plan, which root's plan was answered and why it came first, whether the record's step is among the candidate steps, where the time went.
 //!   The codes of `cause`, in the order they are decided: `right`; `no_unit_won` (the record's line takes no unit; not of the property); `end_stage_answered` (the stage of the end of the game for us answered); `unit_root_ticked` (a root for the unit exists and is ticked: `sub` says why); `no_root_for_unit` (no root names the unit: the unit is not at its place or the roots do not reach it); `unit_root_no_plan` (the root has an end and no end of it has a plan); `other_root_answered` (the unit's root has a plan, another root's plan was the answer: `sub` says which and its stake); `answer_not_forcing` (the unit's root's plan is the answer and it fails the referee); `no_answer` (nothing answered).
 #![allow(dead_code)]
 #[path = "puzzle_print.rs"]
@@ -15,7 +15,7 @@ use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::{Limits, PUZZLE_END_NODES, PUZZLE_SECONDS, PUZZLE_TREE_NODES};
 use cs_tactics::ledger::Judge;
-use cs_tactics::roots::{analyse_staged, end_maker, roots, win_roots, Given, Params, Why};
+use cs_tactics::roots::{decide, end_maker, roots, win_roots, Given, Params, Why};
 use cs_tactics::subgoal::{Stake, Stretching};
 use puzzle::driver::{given, judge, leader_kind, world};
 use puzzle::{records_of, ruled, Record, GAME, R};
@@ -133,7 +133,7 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     let end_at = end_maker(g, st, asker, leader, &p, j);
     let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
     let t_an = std::time::Instant::now();
-    let staged = analyse_staged(g, st, &s, asker, gv, &p, j, *lim, &mut WorkingMemory::new(), Some(&setup));
+    let staged = decide(g, st, &s, asker, gv, &p, j, *lim, &mut WorkingMemory::new(), Some(&setup));
     d.phases[2] = t_an.elapsed().as_secs_f64();
     // the seconds are the reasoning's own (the staged analysis); the makers timed apart above are a measure beside, not part of them
     d.seconds = d.phases[2];

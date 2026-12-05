@@ -109,13 +109,13 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     pub(super) fn begin_stretch(&mut self, st: &Stretching<G::State>, asks: &[PictureAsk<G::State>], root: usize) {
         let units: Vec<String> = { let kinds = self.g.kind_names(); let mut v: Vec<String> = self.g.cells(&self.s).into_iter().map(|c| kinds[c.1 as usize].clone()).collect(); v.sort(); v };
         let gain = st.gain_at.is_some();
-        let tech = st.technique.as_ref().filter(|t| t.goal_kind == st.goal_kind && t.units == units && self.gn[root].goal.stake != Stake::Win && !gain);
+        let tech = st.technique.as_ref().filter(|t| t.goal_kind == st.goal_kind && t.units == units && st.end_at.is_none() && !gain);
         let depth = tech.map(|t| t.depth.min(self.lim.stretch_depth).max(1)).unwrap_or(self.lim.stretch_depth);
         let measure = st.measure.clone().or_else(|| tech.map(|t| t.measure.clone())).unwrap_or_else(|| if asks.iter().any(|a| a.numbers.get("total").is_some()) { Measure::distance() } else { Measure::plain() });
         let now = asks.iter().map(|a| measure.value(&a.numbers)).filter(|v| matches!(v, Value::At(_))).min().unwrap_or(Value::Unknown);
         let (target, carried) = match self.mem.target_of(&st.key).map(Value::At) { Some(t) if now >= t => (t, true), _ => (now.clone(), false) };
         let stake = self.gn[root].goal.stake;
-        let mut run = StretchRun { root, gain, win: stake == Stake::Win, key: st.key.clone(), target_kind: st.target, measure, tech: tech.is_some(), depth, budget: self.lim.stretch_nodes, used: 0, target, carried, now, root_key: whole_key(self.g, &self.s), pics: vec![], pos: vec![], numbers: vec![], names: vec![], found: None, stats: DropStats::default(), opened: 0 };
+        let mut run = StretchRun { root, gain, win: st.end_at.is_some(), key: st.key.clone(), target_kind: st.target, measure, tech: tech.is_some(), depth, budget: self.lim.stretch_nodes, used: 0, target, carried, now, root_key: whole_key(self.g, &self.s), pics: vec![], pos: vec![], numbers: vec![], names: vec![], found: None, stats: DropStats::default(), opened: 0 };
         for (i, a) in asks.iter().enumerate() {
             let gi = self.make_picture_goal(Goal { side: a.goal.side, says: a.goal.says.clone(), stake });
             run.pics.push(Pic { ask: i, gn: gi, state: PicState::Waiting, root_pos: None });

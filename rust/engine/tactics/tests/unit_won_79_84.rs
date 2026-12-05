@@ -1,4 +1,4 @@
-//! PLAN 79.84 STEPS 2 AND 3 (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN", the roots from the stake down, "The heap's key is weighted by the stake"; ledger rows 73, 71, 79, 86, 90). Tests of the piece only: the stages of `roots::analyse_staged` and the floor of a gain, each on a record of the dev set that failed for a different cause before. This file names the game (a test source, not a layer crate).
+//! PLAN 79.84 STEPS 2 AND 3 (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN", the roots from the stake down, "The heap's key is weighted by the stake"; ledger rows 73, 71, 79, 86, 90). Tests of the piece only: the stages of `roots::decide` and the floor of a gain, each on a record of the dev set that failed for a different cause before. This file names the game (a test source, not a layer crate).
 //! The causes (the table of `unit_won_print`, before): (a) a gain on offer was a tick, no root: the unit the line takes had no goal; (b) a position where the rules give the other side no move had no roots at all; (c) a danger of the stake `Royal` was answered before any gain although a gain that meets it exists; (d) every root of every stake was made and read before the answer was taken (here: only the stage that answers is made).
 #[path = "../examples/endpicture_print.rs"]
 mod driver;
@@ -7,7 +7,7 @@ use cs_game::placed::Placed;
 use cs_game::Game;
 use cs_rep::working::WorkingMemory;
 use cs_tactics::limits::Limits;
-use cs_tactics::roots::{analyse_staged, Analysis, Given, Params};
+use cs_tactics::roots::{decide, Analysis, Given, Params};
 use cs_tactics::subgoal::replies::gain_kept;
 use cs_tactics::subgoal::Stake;
 use driver::{given, judge, leader_kind, world};
@@ -26,7 +26,7 @@ fn staged(fen: &str) -> (Option<String>, Analysis) {
     let s = KernelGame::from_fen("chess", fen).unwrap().initial();
     let asker = g.turn(&s);
     let p = Params { k: 3, end_nodes: 200_000, tree_nodes: 4000 };
-    let an = analyse_staged(&g, &st, &s, asker, &gv, &p, &j, Limits::default(), &mut WorkingMemory::new(), None);
+    let an = decide(&g, &st, &s, asker, &gv, &p, &j, Limits::default(), &mut WorkingMemory::new(), None);
     let names = g.place_names();
     let step = an.read.plan.as_ref().and_then(|p| p.steps.first()).map(|x| format!("{}{}", names[x.from as usize], names[x.to as usize]));
     (step, an)

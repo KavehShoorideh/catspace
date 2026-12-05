@@ -1,5 +1,5 @@
 //! PLAN 79.86 STEPS 3 AND 4 (SYSTEM_SPEC 11 blocks "The roots are made and read stage by stage from the stake down", "The end of the game for us, forced within the limit", "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 91, 90, 85, 68). Tests of the piece only (this file names the game: a test source).
-//! The stretch for a root of gain (`roots::analyse_staged` asks it of a worth stage that has no floor in one own move): its first step is the stage's answer, the tree of replies is in `Analysis::read.stretches[0]`, each legal reply carries a taking of ours that keeps its gain, and `Found::gain` is the least gain over the replies.
+//! The stretch for a root of gain (`roots::decide` asks it of a worth stage that has no floor in one own move): its first step is the stage's answer, the tree of replies is in `Analysis::read.stretches[0]`, each legal reply carries a taking of ours that keeps its gain, and `Found::gain` is the least gain over the replies.
 //! Three records of different causes (the table of `gain_in_two_print`, before: the step is named by a root of theirs and a kept gain is seen after every reply, the answer was another's): a step that checks and takes the unit it was not borne on by; a quiet step toward two units; a step that bears on a unit of the greatest worth.
 #[path = "../examples/endpicture_print.rs"]
 mod driver;
@@ -9,7 +9,7 @@ use cs_game::Game;
 use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::Limits;
-use cs_tactics::roots::{analyse_staged, end_maker, Analysis, Given, Params};
+use cs_tactics::roots::{decide, end_maker, Analysis, Given, Params};
 use cs_tactics::subgoal::{Drop, Stake, Strat, Stretching};
 use driver::{given, judge, leader_kind, world};
 
@@ -30,7 +30,7 @@ fn staged(fen: &str) -> (Option<String>, Analysis, Option<Strat>, Option<i64>, u
     let pictures = |x: &<KernelGame as Game>::State| picture_asks(&g, &st, &j, asker, leader, x).1;
     let end_at = end_maker(&g, &st, asker, leader, &p, &j);
     let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
-    let an = analyse_staged(&g, &st, &s, asker, &gv, &p, &j, Limits::default(), &mut WorkingMemory::new(), Some(&setup));
+    let an = decide(&g, &st, &s, asker, &gv, &p, &j, Limits::default(), &mut WorkingMemory::new(), Some(&setup));
     let names = g.place_names();
     let step = an.read.plan.as_ref().and_then(|p| p.steps.first()).map(|x| format!("{}{}", names[x.from as usize], names[x.to as usize]));
     let (strat, gain) = match an.read.stretches.first() { Some(Some(Drop::Found(f))) => (Some(f.strat.clone()), f.gain), _ => (None, None) };

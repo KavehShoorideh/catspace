@@ -7,7 +7,7 @@ use cs_game::placed::Placed;
 use cs_game::Game;
 use cs_tactics::endpicture::{imagine_end, imagine_nearest, Ask, EndAsk, Limits as EndLimits, Target};
 use cs_tactics::limits::Limits;
-use cs_tactics::roots::{analyse_staged, Given, Params};
+use cs_tactics::roots::{decide, Given, Params};
 use cs_rep::working::WorkingMemory;
 use driver::{given, judge, leader_kind, world};
 
@@ -35,7 +35,7 @@ fn staged(fen: &str) -> (Option<String>, bool, usize) {
     let s = KernelGame::from_fen("chess", fen).unwrap().initial();
     let asker = g.turn(&s);
     let p = Params { k: 3, end_nodes: 200_000, tree_nodes: 4000 };
-    let an = analyse_staged(&g, &st, &s, asker, &gv, &p, &j, Limits::default(), &mut WorkingMemory::new(), None);
+    let an = decide(&g, &st, &s, asker, &gv, &p, &j, Limits::default(), &mut WorkingMemory::new(), None);
     let names = g.place_names();
     let step = an.read.plan.as_ref().and_then(|p| p.steps.first()).map(|x| format!("{}{}", names[x.from as usize], names[x.to as usize]));
     (step, an.read.won.is_some(), an.read.log.len())

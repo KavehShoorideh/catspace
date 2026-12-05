@@ -108,6 +108,8 @@ pub struct WorkingMemory {
     circular: BTreeSet<EntryId>,
     /** PLAN 79.76: the best value of a measure kept for a root, carried until got below (undone by `back`) */
     targets: BTreeMap<String, Vec<i64>>,
+    /** PLAN 79.89 (SYSTEM_SPEC 11, ledger row 93): the side this memory is kept FOR; what the memory knows about the other side is marked as theirs by its owner (the part of their own, `by_owner`): the owner of an entry is chosen by whose it is through `owner_of_side`. None: every entry is ours (as before). */
+    us: Option<usize>,
 }
 
 fn row_key(l: &Lit) -> RowKey {
@@ -118,6 +120,11 @@ fn row_key(l: &Lit) -> RowKey {
 
 impl WorkingMemory {
     pub fn new() -> WorkingMemory { WorkingMemory::default() }
+    /// PLAN 79.89: say which side the memory is kept for (the asker's); the entries about the other side are then marked as theirs (`owner_of_side`).
+    pub fn set_us(&mut self, side: usize) { self.us = Some(side); }
+    pub fn us(&self) -> Option<usize> { self.us }
+    /// PLAN 79.89: the owner an entry about `side` is put under: `ours` where the side is the one the memory is kept for (or none is said), else `theirs`: the part of the memory for the other side and everything about it. The same entry form and the same readers; only the owner differs, so `by_owner(theirs)` lists the other side's part.
+    pub fn owner_of_side<'a>(&self, side: usize, ours: &'a str, theirs: &'a str) -> &'a str { match self.us { Some(us) if us != side => theirs, _ => ours } }
     pub fn len(&self) -> usize { self.slots.len() }
     pub fn is_empty(&self) -> bool { self.slots.is_empty() }
     pub fn depth(&self) -> usize { self.path.len() }

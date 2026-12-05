@@ -6,7 +6,7 @@ use super::asked::Terms;
 use super::entries::{goal_id, index_of, read_goal, settle, ReadStats, Settle};
 use super::reading::{defects, means_lazy, parse, play_plan, reread, start_of, would_bear, Defect, DefectKind, How, Means, Parsed};
 use super::stretch::{PictureAsk, StretchRun};
-use super::{Became, Cause, Goal, Leaf, Limits, Numbers, Open, Opening, Outcome, Outlook, Priority, ReadLog, Stake, Stats};
+use super::{Became, Cause, Goal, Leaf, Limits, Numbers, Open, Opening, Outcome, Outlook, Priority, ReadLog, Stats};
 use crate::ledger::Judge;
 use cs_base::logic::{holds, Binding, FactIndex, Formula, Sym};
 use cs_rep::lemma::Arg;
@@ -553,13 +553,9 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
     /// THE ONE HEAP, READ: the best item of any kind, whichever root and whichever picture, is opened; after every opening the heap gives the next best (a defect of a means, a picture of a root, a position on a stretch), so a search is left for a better item and taken up again. An item whose kind has spent its budget is parked and goes back into the heap at the end (it is counted as left).
     pub fn run(&mut self, asks: &[PictureAsk<'_, G::State>]) {
         let mut parked: Vec<Item> = vec![];
-        let mut look = true;
         while let Some(Item(k, sq, what)) = self.heap.pop() {
-            // PLAN 79.82: the end of the game for us had in ONE own move ends the game before anything else can happen: nothing is read after it (the item taken is put back, counted as left)
-            if look && self.won_at_once().is_some() { parked.push(Item(k, sq, what)); break; }
-            // PLAN 79.83: the same where the stretch for the roots of the end has settled (the end forced in more than one own move): nothing is read after it
+            // PLAN 79.89 (SYSTEM_SPEC 11 "The reading stops when a root has its answer"): a stretch asked to be FORCED that has settled has a goal PROVEN with its first step to go: its key is stake, chance one, one move, and no item left in the heap can be above that (the items of its pictures have more moves and an unread chance); nothing is read after it
             if self.st.as_ref().is_some_and(|s| s.forced() && s.found.is_some()) { parked.push(Item(k, sq, what)); break; }
-            look = false;
             let d = match what {
                 What::Defect(d) => d,
                 What::Picture(_) | What::Position(_) => { self.stretch_item(Item(k, sq, what), asks, &mut parked); continue; }
@@ -583,7 +579,6 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             if let Some(c) = self.exact_g(root) { if o.moves() >= c { self.stats.pruned += 1; continue; } }
             if self.used >= self.budget { self.seq += 1; let sq = self.seq; parked.push(Item(kf, sq, what)); continue; }
             self.read_defect(d, kf);
-            look = self.gn[self.root_of(g)].goal.stake == Stake::Win;
         }
         for it in parked { self.heap.push(it); }
         let left: Vec<What> = self.heap.iter().map(|it| it.2).collect();
@@ -592,13 +587,11 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         self.stats.assign_fuse = *self.fuse.borrow();
     }
 
-    /// PLAN 79.82: THE ROOT THAT HAS THE END OF THE GAME FOR US IN ONE OWN MOVE, and the way: a root of the stake `Win` with a way of one own move (each defect of it read) after which the other side has NO ANSWER, read by the mirror (`replies`: the other side's means toward the negation of the goal, each legal reply classed by the row of the goal it makes false: the bearer taken, a unit put between, the leader stepping away; a unit that may not move because it shields its leader has no legal reply, which layer 2 says). The answer is that root's plan before any other root's (`analyse`), and the reading stops at it (`run`).
-    pub fn won_at_once(&self) -> Option<(usize, Cand)> {
-        for &r in &self.roots {
-            if self.gn[r].goal.stake != Stake::Win || self.lb_g(r) > 1 || !self.has_way(r) { continue; }
-            for c in self.cands_g(r).into_iter().filter(|c| c.cost == 1 && c.plan.len() == 1) { if self.unanswered(r, &c) { return Some((r, c)); } }
-        }
-        None
+    /// PLAN 79.89: THE KEY OF A ROOT'S CHEAPEST WAY, said once: stake times chance over the single moves of `own_moves` own moves of ours (`single_moves`); nothing was read against the replies of the other side, so its outlook is unread. The answer of `analyse` is the root of the greatest of these (the stretch's settled goal is proven and has its own key, `settled_key`).
+    pub(super) fn root_key(&self, root: usize, own_moves: u32) -> super::Key {
+        let o = Open { what: Opening::Position, alts: 0, stake: self.gn[root].goal.stake, outlook: Outlook::Unread, made: 0, distance: super::single_moves(true, own_moves, false), depth: 0, replies: 0, numbers: Numbers::default() };
+        let blank = HowFar { progress: 0.0, own_needed: None, slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0, unmet: 0, parts: 0 };
+        self.prio.key(&o, &blank)
     }
 
     /// PLAN 79.84, THE CHEAP NECESSARY CONDITION OF A WAY (a speed, never a verdict): whether goal `i` can have a way at all as the arena stands, which is when it holds, or some means of it is alive with every defect read and a goal that can have a way among the defect's removals, or every part of it has a live means or can have a way. `cands_g` composes and replays every way and its memo is dropped at every opening, so `won_at_once`, asked after each defect of a root of the stake `Win` is read, asks this first, and the bound `lb_g` (a way of ONE own move has a bound of at most one); it returns false only where `cands_g` would return nothing.
@@ -610,14 +603,6 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             Gs::Parts => !n.parts.is_empty() && n.parts.iter().all(|&p| self.gn[p].state == Gs::Holds || self.gn[p].means.iter().any(|&m| self.mn[m].dead.is_none() && !self.mn[m].over) || self.has_way(p)),
             _ => false,
         }
-    }
-
-    /// Whether the other side has no answer to the one step of `c` for the goal of root `r`: no legal reply makes a row of the goal false (the mirror's reading of each reply).
-    fn unanswered(&self, r: usize, c: &Cand) -> bool {
-        let (f, t) = c.plan[0];
-        let Some(m) = self.g.find_step(&self.s, f, t) else { return false };
-        let after = self.g.apply(&self.s, &m);
-        super::replies::end_had(self.g, self.board, self.judge, &after, &self.gn[r].goal)
     }
 
     /// PLAN 79.76: the first steps of the means of the whole arena that the rules let be made now: a unit's step onto its stop, or onto the place it first goes through (a far means); a unit that stays has none (the removal of what shuts it is a goal of the arena, with its own means). THE MOVES OF A DROP come from here.
