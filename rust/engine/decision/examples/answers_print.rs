@@ -88,15 +88,20 @@ pub fn times_line(name: &str, secs: &[f64]) -> String {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let (Some(mode), Some(path)) = (args.first(), args.get(1)) else { eprintln!("usage: answers_print write|check <answers.json> [<times.txt>] [--only <fixture>]"); return; };
+    let (Some(mode), Some(path)) = (args.first(), args.get(1)) else { eprintln!("usage: answers_print write|check <answers.json> [<times.txt>] [--only <fixture>] [--ids a,b] [--repeat N]  (the last two for a profile)"); return; };
     let only = args.iter().position(|a| a == "--only").and_then(|i| args.get(i + 1)).cloned();
+    let ids: Option<Vec<String>> = args.iter().position(|a| a == "--ids").and_then(|i| args.get(i + 1)).map(|x| x.split(',').map(|y| y.to_string()).collect());
+    let repeat: usize = args.iter().position(|a| a == "--repeat").and_then(|i| args.get(i + 1)).and_then(|x| x.parse().ok()).unwrap_or(1);
     let times_path = args.get(2).filter(|a| !a.starts_with("--")).cloned();
     let before = if mode == "check" { Some(rows_of_json(&std::fs::read_to_string(path).expect("the answers file"))) } else { None };
     let (mut all, mut lines, mut per_record, mut differing) = (vec![], vec![], vec![], 0usize);
     let mut same = 0usize;
     for (name, text) in FIXTURES {
         if only.as_ref().is_some_and(|o| o != name) { continue; }
-        let (rows, secs) = answers_of(text);
+        let mut recs = records_of(text).unwrap();
+        if let Some(ids) = &ids { recs.retain(|r| ids.iter().any(|i| *i == r.id)); }
+        let (mut rows, mut secs) = (vec![], vec![]);
+        for _ in 0..repeat { let (r, t) = answers_of_records(&recs); rows = r; secs.extend(t); }
         lines.push(times_line(name, &secs));
         println!("{}", lines.last().unwrap());
         for (r, t) in rows.iter().zip(secs.iter()) { per_record.push(format!("{name} {} {:.3}", r.id, t)); }
