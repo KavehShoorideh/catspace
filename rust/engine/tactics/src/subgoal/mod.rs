@@ -31,10 +31,10 @@ pub mod reading;
 pub mod replies;
 pub mod show;
 
-pub use arena::Cand;
+pub use arena::{assign_stops, Cand};
 pub use drop::{drop_search, Answer, Drop, DropStats, DropWith, Found, Measure, NodeReader, Numbers, Probe, Read, Technique, Value};
 pub use entries::{change_of, goal_entry, goal_id, index_of, ReadStats};
-pub use reading::{defects, means_lazy, parse, play_plan, replay, reread, start_of, DefectKind, Defect, How, Means, Part, Replay};
+pub use reading::{defects, means_lazy, stops_lazy, parse, Shape, play_plan, replay, reread, start_of, DefectKind, Defect, How, Means, Part, Replay};
 pub use show::{render, Shown, ShownDefect, ShownMeans, Status};
 
 use crate::ledger::Judge;

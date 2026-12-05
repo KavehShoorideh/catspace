@@ -307,8 +307,7 @@ fn variant_stands<G: Game + Placed>(g: &G, st: &Static, q: Place, v: &Variant, w
     let get = |n: &str| w.binding.iter().find(|(k, _)| k == n).map(|(_, v)| v.clone());
     let (Some(xk), Some(xp)) = (get("xk"), get("xp")) else { return false };
     let (Some(k), Some(p)) = (kinds.iter().position(|x| *x == xk), places.iter().position(|x| *x == xp)) else { return false };
-    let (i, j) = (st.index_on(v.line, p as Place), st.index_on(v.line, q));
-    i >= 0 && j >= 0 && (i - j).abs() >= 2 && st.continues(k as Kind, v.line, j > i)
+    runs_on(g, st, q, v.line, k as Kind, p as Place)
 }
 
 /// What making ONE candidate end gave (the place the target stands on or may step to): the end listed or why it was left, the places its reading looked at (the READ SET, part A of 79.69), the arrival's positions spent.
@@ -425,6 +424,30 @@ pub fn imagine_at<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>, q: Place, budget
     if part.occupant[q as usize] != 0 && q != c.at { return (None, 0); }
     let m = make_candidate(a, &part, c.at, c.dirs, &c.borne, &c.here, q, None, 0, budget);
     (m.listed, m.nodes)
+}
+
+/// PLAN 79.77: ONE READING OF THE PICTURE OF AN END AT A PLACE, WITHOUT ITS PRICE: the need (the lacks first, `lack_count` of them, then the closed places kept closed) and the line it runs on through the target, if it is a variant (`line`, a line of the board by number).
+#[derive(Debug, Clone)]
+pub struct PictureNeed { pub need: Need, pub lack_count: usize, pub line: Option<u32> }
+
+/// PLAN 79.77: THE PICTURE OF AN END AT ANY PLACE `q` WITHOUT ITS PRICE: the rows of the end with the target supposed on `q`, read from the position as it stands (the direct reading first, then one for each line through `q` that has a free neighbour to be closed by a run-on, as `make_candidate` makes them) and NOT asked of arrival: the distance of a picture is read by `drive::picture_far` in moves of the units, not by arrival's roll cut at the limit `k`. Empty where the picture is not read or the place is held by a unit (the target's own place excepted).
+pub fn picture_at<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>, q: Place) -> Vec<PictureNeed> {
+    let part = a.board.position(a.game, a.state);
+    let Ok(c) = candidates(a, &part) else { return vec![] };
+    if part.occupant[q as usize] != 0 && q != c.at { return vec![]; }
+    let a_name = a.game.roles()[a.asker].clone();
+    let rows = if q == c.at { c.here } else { read_rows(a.board, &part, a.target.side, c.dirs, c.at, q, &c.borne) };
+    let st = a.board;
+    let mut variants: Vec<Option<Variant>> = vec![None];
+    for &(l, _) in &st.place_lines[q as usize] { variants.push(Some(Variant { line: l, line_id: st.nodes[st.line_node[l as usize] as usize].id.clone() })); }
+    variants.into_iter().filter_map(|v| need_of(a.game, st, &part, a.asker, &a_name, &a.target, c.at, q, &rows, c.dirs, v.as_ref()).map(|(need, lack_count)| PictureNeed { need, lack_count, line: v.map(|x| x.line) })).collect()
+}
+
+/// PLAN 79.77: whether a unit of `kind` standing on `stop` closes the places on `line` next to `q` by running on through the target (the rule of a variant, the one copy `variant_stands` reads): it is on the line, not next to `q`, and its kind continues along the line in that heading.
+pub fn runs_on<G: Game + Placed>(g: &G, st: &Static, q: Place, line: u32, kind: Kind, stop: Place) -> bool {
+    let _ = g;
+    let (i, j) = (st.index_on(line, stop), st.index_on(line, q));
+    i >= 0 && j >= 0 && (i - j).abs() >= 2 && st.continues(kind, line, j > i)
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.69 PART A: THE IMAGINED END CARRIED, NOT REMADE
@@ -560,10 +583,13 @@ pub fn lists_equal(x: &EndList, y: &EndList) -> Vec<String> {
 
 /// THE END OF A LEADER AS ONE GOAL of the asker (plan 79.75 step 4; SYSTEM_SPEC 11 table row "The makers of goals"): the picture's rows (the lacks that do not hold, the closed places kept closed) and the row that the leader stands where the end puts it, as an 'and' of layer 0.
 /// A maker returns a formula and what it read; the tree plans it (the price by the roll of moves stays only as the order the ends are listed in and as the check of a measure).
-pub fn end_goal<G: Game + Placed>(g: &G, asker: Role, leader: Kind, e: &ImaginedEnd) -> crate::subgoal::Goal {
+pub fn end_goal<G: Game + Placed>(g: &G, asker: Role, leader: Kind, e: &ImaginedEnd) -> crate::subgoal::Goal { end_goal_rows(g, asker, leader, &e.need, e.at) }
+
+/// The end as one goal from a need and the place the target stands on (the one body of `end_goal`; PLAN 79.77: a picture without a price has no `ImaginedEnd`).
+pub fn end_goal_rows<G: Game + Placed>(g: &G, asker: Role, leader: Kind, need: &Need, at: Place) -> crate::subgoal::Goal {
     use cs_base::logic::Formula;
     let (roles, kinds, places) = (g.roles(), g.kind_names(), g.place_names());
-    let mut rows: Vec<Formula> = e.need.unmet.iter().cloned().map(Formula::Lit).collect();
-    rows.push(Formula::Lit(Lit::pos(UNIT, &[roles[g.other(asker)].as_str(), kinds[leader as usize].as_str(), places[e.at as usize].as_str()])));
+    let mut rows: Vec<Formula> = need.unmet.iter().cloned().map(Formula::Lit).collect();
+    rows.push(Formula::Lit(Lit::pos(UNIT, &[roles[g.other(asker)].as_str(), kinds[leader as usize].as_str(), places[at as usize].as_str()])));
     crate::subgoal::Goal::says(asker, Formula::And(rows))
 }

@@ -8,10 +8,10 @@
 //!   `driving_goal(game, board, judge, side, leader, state, k, nodes) -> Result<Driving, String>`   the goal at a position where it is our move; the Err says why there is none. `Driving { goal, here, set, dist_here, places, covered, held, lacks, ahead, rows }`: `goal` is the formula; where it holds already `ahead` is the end at the nearest place the leader is then driven to, as one goal that
 //!       keeps every row of the driving goal.
 //!   Called by: tactics/src/plantree.rs (through the caller's maker), tactics/tests/drive_79_75.rs, the print drivers.
-use crate::endpicture::{end_goal, imagine_at, Ask, EndAsk, Limits as EndLimits, Target};
+use crate::endpicture::{end_goal, end_goal_rows, imagine_at, picture_at, runs_on, Ask, EndAsk, Limits as EndLimits, Target};
 use crate::ledger::Judge;
-use crate::region::{region, step_distance};
-use crate::subgoal::{Goal, Read};
+use crate::region::{region, region_with, step_distance};
+use crate::subgoal::{assign_stops, index_of, parse, stops_lazy, Goal, How, Read, Shape};
 use cs_base::logic::{Domain, Formula};
 use cs_game::graph::Static;
 use cs_game::graph_facts::BEAR;
@@ -19,6 +19,7 @@ use cs_game::placed::{Kind, Place, Placed};
 use cs_game::{Game, Role};
 use cs_rep::fact::UNIT;
 use cs_rep::lemma::Lit;
+use cs_rep::working::WorkingMemory;
 
 /// The places an end can be had at.
 #[derive(Debug, Clone, Default)]
@@ -54,6 +55,100 @@ pub struct Driving {
 #[derive(Debug, Clone)]
 pub struct Ahead { pub at: Place, pub price: u32, pub goal: Goal }
 
+
+// ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.77: THE PICTURE AND ITS DISTANCE IN MOVES
+
+/// ONE IMAGINED END of the other side's leader at one place, as `endpicture` makes it (`picture_at`, `end_goal_rows`); nothing new is imagined, it is named so that it can be held. `goal` is the end as a formula (the rows of the picture and the row that the leader stands there), `read` the places its rows name.
+#[derive(Debug, Clone)]
+pub struct Picture { pub place: Place, pub goal: Goal, pub read: Vec<Place> }
+
+/// THE DISTANCE, in moves of the units, from a position to a picture (SYSTEM_SPEC 11 block "The number that must fall is the distance to the nearest imagined end"): `ours` the own moves our units need to stand as the picture has them, `farthest` the greatest step distance from the picture's place that the driven unit can still stay at, `total` the sum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PictureFar { pub ours: u32, pub farthest: u32, pub total: u32 }
+
+/// A named fuse: the nodes of the assignment of units to stops visited at most this many times for one picture (the arena's `assign_stops`).
+pub const PICTURE_FUSE: u32 = 20_000;
+
+/// THE PICTURES of a position: the picture of the end of the other side's leader at every place it could stand on (the places no unit holds, its own place included), as `endpicture::picture_at` reads them from the position as it stands, in the order of the places. NOT limited by a price: the pictures `end_set` lists are those within the limit's own moves of arrival's roll, and a picture is a far picture when our units are far (the distance in moves is read by `picture_far`, which says None for a picture our units cannot make). The floor (the end had whole within the limit) is `end_set`'s and the tree's.
+#[allow(clippy::too_many_arguments)]
+pub fn pictures<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, side: Role, leader: Kind, s: &G::State) -> Vec<Picture> {
+    let foe = g.other(side);
+    let a = EndAsk { game: g, board, state: s, asker: side, target: Target { side: foe, kind: leader, ask: Ask::Ended }, limits: EndLimits { k: 0, nodes: 0 }, judge, prior: None, xray: true };
+    let n = g.place_names().len();
+    let pl = g.place_names();
+    let mut out = vec![];
+    for q in 0..n as Place {
+        let Some(first) = picture_at(&a, q).into_iter().find(|x| x.line.is_none()) else { continue };
+        let need = first.need;
+        let mut read: Vec<Place> = vec![q];
+        for l in &need.unmet { if let Some(cs_rep::lemma::Arg::Const(c)) = l.args.last() { if let Some(i) = pl.iter().position(|x| x == c) { read.push(i as Place); } } }
+        read.sort_unstable();
+        read.dedup();
+        out.push(Picture { place: q, goal: end_goal_rows(g, side, leader, &need, q), read });
+    }
+    out
+}
+
+/// THE DRIVEN UNIT as a position has it: where the other side's leader stands and its region (`region::region` over the whole board, with the leader's owner to move, what we bear on leaves it), the same for every picture of the position.
+#[derive(Debug, Clone)]
+pub struct Driven<S> { pub here: Place, pub region: Vec<Place>, /** the position with the leader's owner to move (a board with the leader supposed in check is a position only so) */ pub base: S }
+
+pub fn driven<G: Game + Placed, J: Judge>(g: &G, judge: &J, side: Role, leader: Kind, s: &G::State) -> Option<Driven<G::State>> {
+    let foe = g.other(side);
+    let here = g.cells(s).into_iter().find(|c| c.0 == foe && c.1 == leader).map(|c| c.2)?;
+    let n = g.place_names().len();
+    let sf = if g.mover(s) == Some(foe) { s.clone() } else { g.pass(s)? };
+    let mut region = region_with(g, &sf, here, n as u32, judge, false);
+    region.push(here);
+    Some(Driven { here, region, base: sf })
+}
+
+/// THE DISTANCE OF A POSITION TO A PICTURE (see `PictureFar`). `s`: the position (either side to move). It plans nothing: it reads.
+///   `ours`: the driven unit is supposed on the picture's place (`Placed::relocate`); the rows of the picture about our units that do not hold on that board are the parts to be had; each part's stops are the means' (`subgoal::stops_lazy`, the one generator), the own moves to a stop are the game's `reach_from` repeated from place to place (`region::step_distance`), not cut at the tree's limit; the units are given to the stops by the arena's ONE assignment (`subgoal::assign_stops`: a unit to one stop, a stop holds one unit, a unit that serves several rows from one stop counted once).
+///   `farthest`: over the driven unit's region as it stands (`Driven`) and the place it stands on, the greatest `region::step_distance` from the picture's place.
+///   None where the picture cannot be put on the board, or some part has no stop for our units (the picture cannot be made by the units we have), or the driven unit cannot reach the picture's place.
+#[allow(clippy::too_many_arguments)]
+pub fn picture_far<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, side: Role, leader: Kind, picture: &Picture, s: &G::State, driven: &Driven<G::State>) -> Option<PictureFar> {
+    let here = driven.here;
+    let bs = if here == picture.place { driven.base.clone() } else { g.relocate(&driven.base, here, picture.place)? };
+    // OURS: the picture is read AGAIN on the board with the driven unit on its place (a line that runs on through it is read there, each line a reading of its own); each reading's rows, the lacks and the closed places that must stay closed, are the parts: a unit that holds one now may stay (no move), or go and then another must hold it
+    let a = EndAsk { game: g, board, state: &bs, asker: side, target: Target { side: g.other(side), kind: leader, ask: Ask::Ended }, limits: EndLimits { k: 0, nodes: 0 }, judge, prior: None, xray: true };
+    let mut ours: Option<u32> = None;
+    let mut dist_of: std::collections::HashMap<Place, Vec<Option<u32>>> = std::collections::HashMap::new();
+    for pn in picture_at(&a, picture.place) {
+        let rows = Formula::And(pn.need.unmet.iter().cloned().map(Formula::Lit).collect());
+        let parsed = parse(g, &rows);
+        let mut lists: Vec<Vec<(Place, Place, u32)>> = vec![];
+        for part in parsed.parts.iter() {
+            let mine = match &part.shape { Some(Shape::Bear { owner, .. }) => *owner == side, _ => false };
+            if !mine { continue; }
+            // the row of a run-on reading is borne on along its line only by a unit that runs on through the target from where it stands
+            let along = |kind: Kind, stop: Place| -> bool { match (pn.line, part.row.args.get(1)) { (Some(line), Some(cs_rep::lemma::Arg::Var(v))) if v == "xk" => runs_on(g, board, picture.place, line, kind, stop), _ => true } };
+            let mut list: Vec<(Place, Place, u32)> = vec![];
+            // the units that bear on the row now stay for nothing
+            if let Some(Shape::Bear { target, .. }) = &part.shape { for (o, k, p0) in g.cells(&bs) { if o == side && Some(p0) != part.except && g.bearing_from(&bs, o, k, p0).contains(target) && along(k, p0) { list.push((p0, p0, 0)); } } }
+            for m in stops_lazy(g, &bs, side, part) {
+                if m.stop == picture.place || !along(m.kind, m.stop) { continue; }
+                let cost = match m.how {
+                    How::Stay { .. } => 1,
+                    How::Step | How::Far { .. } => { let d = dist_of.entry(m.from).or_insert_with(|| step_distance(g, &bs, m.from, &[m.from])); match (d[m.stop as usize], m.how) { (Some(x), _) => x, (None, How::Step) => 1, (None, _) => continue } }
+                };
+                list.push((m.from, m.stop, cost));
+            }
+            lists.push(list);
+        }
+        let got = if lists.is_empty() { Some(0) } else { assign_stops(&lists, PICTURE_FUSE).0.map(|x| x.0) };
+        ours = match (ours, got) { (Some(x), Some(y)) => Some(x.min(y)), (x, None) => x, (None, y) => y };
+    }
+    let ours = ours?;
+    // FARTHEST: the greatest steps from the picture's place over the places the driven unit can still stay at
+    let dist = step_distance(g, s, here, &[picture.place]);
+    // the place the unit stands on is its own: the breadth first search does not step onto it, so its distance is one more than its nearest neighbour's (as `read_drive` reads it)
+    let dist_here = if here == picture.place { 0 } else { g.bearing_from(s, g.other(side), leader, here).iter().filter_map(|p| dist[*p as usize]).min()? + 1 };
+    let farthest = driven.region.iter().filter(|p| **p != here).filter_map(|p| dist[*p as usize]).chain(std::iter::once(dist_here)).max()?;
+    Some(PictureFar { ours, farthest, total: ours + farthest })
+}
+
 fn names<G: Game + Placed>(g: &G) -> (Vec<String>, Vec<String>, Vec<String>) { (g.roles(), g.kind_names(), g.place_names()) }
 
 /// THE SET of places where an end can be had (see the head).
@@ -74,7 +169,7 @@ pub fn end_set<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, sid
         out.tried += 1;
         let (e, used) = imagine_at(&a, q, nodes - spent);
         spent += used;
-        if let Some(e) = e { out.places.push((q, e.price)); }
+        if let Some(e) = e { out.places.push((q, e.price)) }
     }
     out.nodes = spent;
     out
