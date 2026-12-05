@@ -326,11 +326,10 @@ impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
 #[allow(clippy::too_many_arguments)]
 pub fn analyse_staged<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
     let (win, first) = win_stage(g, board, state, asker, given, p, judge, limits, mem, stretch);
-    if let Some(read) = first { if read.won.is_some() { return won_analysis(win, read); } }
-    let Some(seat) = Seat::new(g, board, state, asker, given, p, judge) else { return read_stage(g, board, state, asker, vec![], judge, limits, mem, None) };
-    let mut royal = seat.own_leader();
-    royal.extend(win);
-    let royal = read_stage(g, board, state, asker, royal, judge, limits, mem, stretch);
+    // the roots of the end are read ONCE, in the first stage: a plan they have that does not force the end is kept as the last resort, not read again with the stakes below
+    let end_plan: Option<Analysis> = match first { Some(read) => { if read.won.is_some() { return won_analysis(win, read); } if read.plan.is_some() { Some(won_analysis(win, read)) } else { None } } None => None };
+    let Some(seat) = Seat::new(g, board, state, asker, given, p, judge) else { return end_plan.unwrap_or_else(|| read_stage(g, board, state, asker, vec![], judge, limits, mem, None)) };
+    let royal = read_stage(g, board, state, asker, seat.own_leader(), judge, limits, mem, stretch);
     let urgent = seat.theirs.is_none() || royal.roots.iter().any(|r| r.threat == Some(1));
     // the first threat that answers a stage (the last resort: a step toward a gain that nothing yet holds), kept while the stages below are read for a floor that holds
     let mut threat: Option<Analysis> = None;
@@ -346,7 +345,7 @@ pub fn analyse_staged<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: 
             threat = Some(an);
         }
     }
-    threat.unwrap_or(royal)
+    threat.unwrap_or_else(|| if royal.read.plan.is_none() { end_plan.unwrap_or(royal) } else { royal })
 }
 
 /// Whether a shown goal has a verdict that says a plan.

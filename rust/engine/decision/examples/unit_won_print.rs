@@ -105,7 +105,7 @@ fn unit_won(g: &R, s: &State, rec: &Record, solution: &[String]) -> Option<(Kind
     None
 }
 
-fn solution_of(path_text: &str, id: &str) -> Vec<String> {
+pub fn solution_of(path_text: &str, id: &str) -> Vec<String> {
     let v: cs_rep::serde_json::Value = cs_rep::serde_json::from_str(path_text).unwrap();
     v.as_array().unwrap().iter().find(|r| r["id"].as_str() == Some(id)).and_then(|r| r["solution"].as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|y| y.to_string())).collect()).unwrap_or_default()
 }
@@ -135,7 +135,9 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     let t_an = std::time::Instant::now();
     let staged = analyse_staged(g, st, &s, asker, gv, &p, j, *lim, &mut WorkingMemory::new(), Some(&setup));
     d.phases[2] = t_an.elapsed().as_secs_f64();
-    d.seconds = t0.elapsed().as_secs_f64();
+    // the seconds are the reasoning's own (the staged analysis); the makers timed apart above are a measure beside, not part of them
+    d.seconds = d.phases[2];
+    let _ = t0;
     let an = &staged.read;
     d.openings = an.log.len();
     let first = an.plan.as_ref().and_then(|p| p.steps.first()).map(|x| (x.from, x.to));
