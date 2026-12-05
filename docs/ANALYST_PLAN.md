@@ -19326,3 +19326,30 @@ CHOICES THE SPEC DOES NOT SAY: (1) the stop reads a root whose key is NOT BELOW 
 THE LAZY ROOTS (commit db4ecb8a, apart so that it can be taken out): a root not yet made waits in a list ordered by its key (`agenda_key`), is made when its turn comes, and the reading goes on only while a root left has a key not below the greatest `ours`. NOT as the plan said: the items are NOT items of the arena's heap (`Opening::Root` is not built): the end and the stretch for a gain each need a stretch of their own and the arena has one stretch, so the readings are several arenas, ordered by this one key. TAKING IT OUT (the eager `decide` of ee281273) changes nothing in the counts (100, 95, 91, 97, 97, `n1_*`) and the time: seconds a record median, most, one core, lazy against eager: end in one 0.07, 0.35 against 0.95, 2.93; a unit won 1.50, 22.56 against 3.12, 24.00; gain in two 1.52, 11.91 against 2.37, 20.34; easy 0.20, 8.46 against 1.14, 9.18.
 OWNER TABLE (one design): the heap `subgoal/arena.rs` (the only BinaryHeap; stretch_79_78 test); the goal form `Goal`; the stretch search `subgoal/stretch.rs`; the mirror `replies.rs` (`end_had`, `gain_kept`, `gain_taken`, `exchange_loss`); the maker of roots `Seat` (roots.rs); the exchange `arrival::exchange`; the memory `cs_rep::working` (the other side's part is an owner of it). SECOND COPIES, listed: (a) the arena is made once per reading (the end, each worth's units, each gain stretch, the other side's end): several instances of the one, not a second heap type; (b) the list of roots not yet made in `decide` is an ordering of readings beside the arena's heap; (c) a key is built from an `Open` in four places (`Arena::root_key`, `held_of`, `hope_of`, `agenda_key`), all through the one `Priority`; (d) `Held`/`Choice`/`Decision` are values `decide` makes for whoever decides, the goals of ours are not entries of their own (their chance is in the goal's entry); the other side's goals are both; (e) `Change::between` beside `Change::between_sorted` (79.88, not mine).
 NOT BUILT, said: the other side's goal found again at a position that agrees on its read set (the entries are kept and depend on their reading, nothing asks for them again); the other side's gain forced in two own moves; the roots as items of the arena's heap; the picture's reading as an entry (the plan after this one). Limits: none added (`limits.rs` untouched). Hashed files: none touched. Not merged.
+
+
+## 79.89 READ (2026-12-05, the main agent, within Kaveh's go for plans 79.89 to 79.92; one run each, a direction; files under artifacts/experiments/assembled_79_89/, untracked)
+
+MERGED (both sides had appended to this file; both kept). Checked: no trailers, no hashed or protected file touched, dated docs only appended; check_analysis_one_design.py passes; the whole workspace builds.
+
+THE KEPT FRESH SETS (`puzzle_print <file> 100`, first step equal to the record's, of 100 records each; 79.87 beside it):
+  end in one own move: 99 (79.87: 99); median 0.11 s a record.
+  end in two own moves: 98 (98); median 0.19 s.
+  a unit left loose, short: 89 (83); median 2.67 s; one record over the limit of 30 s (30.24 s).
+  a double attack, short: 96 (92); median 2.25 s.
+  end in three own moves: 29 (20); median 3.11 s; one record over the limit (31.69 s).
+  easy of any kind: 83 (82); median 0.23 s.
+No count fell with the three hand-written things removed. That is the property of the plan on draws the builder never saw.
+
+THE 12 HELD LINES: 0 differ; 345.65 s one after another. THE GAME TEST (`run 60 72 3`): 60 of 60 starts of the strongest unit end in the end of the game (median 11 own moves, most 30), 49 of 60 of the long-moving unit (median 16, most 48; 8 spiral, 2 no plan, 1 over at the count of moves); 5 min 2 s. The same as 79.88, as it must be: the walk does not go through `decide` (below).
+
+WHAT IS NOT AS THE BLOCK SAYS (the main agent's reading of the code and the builder's report):
+  (1) THE WALK CALLS `analyse`, NOT `decide`. The plan said one place. There are two doors; the game test therefore says nothing about the key. The shell plan (79.91) has one decider; it must close this.
+  (2) The roots not yet made wait in a sorted list in `decide`, beside the arena's heap, and each reading is an arena of its own. "One heap" is not true of roots.
+  (3) The stop reads items whose key is not below the answer's (strictly above lost 2 of the units-won fixture).
+  (4) A step that only bears on a unit is `Refuted` where no gain is forced within the limit, so the placeholder is never used for a unit and an even exchange has the key nought; a quiet step that loses nothing is chosen before it. Three fixture rows are newly missed (two of them this, one untraced), nine newly right. This is not a rule added, but it is a choice that shapes play and Kaveh has not seen it.
+  (5) The other side's gain forced in two own moves is not read; their end is read for their next own move only where no stretch is given.
+  (6) `choose` takes the first step, in the order of our key, that no goal of theirs stands above; the least of theirs only where none passes. As proposed (g), not confirmed.
+
+SECOND COPIES (the builder's table, agreed): arenas per reading; the list of unmade roots; keys made from an `Open` in four places through the one `Priority`; `Held`/`Choice`/`Decision` values beside the entries; `Change::between` beside `between_sorted`.
+
