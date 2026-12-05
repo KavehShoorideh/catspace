@@ -37132,3 +37132,8 @@ RESULT (one run each, directions only; artifacts/experiments/plan_79_85/): the f
 ## 2026-12-05 07:30 plan 79.86 (branch plan-79-86; SYSTEM_SPEC 11, the roots stage by stage; ledger rows 91, 90, 85, 68)
 WHAT: the lines of the walk do not differ on the two starts of step 1; the stretch for a root of gain (the stretch's own mode, floor `gain_taken`, candidates from the roots of their units, gains on offer read at each position); a step for a unit of ours is a floor only where what our units lose after it is not more than it took (`exchange_loss`).
 RESULT (one run each, directions only; artifacts/experiments/plan_79_86/): dev set of 100, first step equals the record or passes the referee 30 before and 89 after; seconds a record median 2.69, most 9.99; 7 of 303 answers changed, 6 for the better. Not merged.
+
+
+## 2026-12-05 07:49 plan 79.87 (branch plan-79-87; SYSTEM_SPEC 11, the roots stage by stage; ledger rows 91, 90, 85, 73, 87, 88)
+WHAT: the other side of the game driver bounded by nodes (OPPONENT_NODES, one start twice gives one line); a taking lost at its stop only beyond what it took; the other leader a picture of the stretch for gain; the stretch asked beside a floor, the greater net gain answers.
+RESULT (one run each, directions only; artifacts/experiments/plan_79_87/): easy dev set of 100, first step equals the record or passes the referee 85 before and 96 after; seconds a record median 0.39, most 6.03; 15 of 303 answers changed. Not merged.
