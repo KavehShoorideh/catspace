@@ -1,0 +1,118 @@
+//! PLAN 79.81 STEP 4, THE PRINT THAT ASKS THE CORE SIMPLE PUZZLES (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 71, 79, 83, 85; piece: tactical reasoner). A printing driver, a MEASURE: nothing in the reasoning reads the answer. It names the game (allowed in an example driver).
+//! INTERFACE.
+//!   cargo run --release -p cs_decision --example puzzle_print -- <file.json> [count] [--k N] [--seconds S] [--verbose]
+//!   The file is a JSON list of records {id, fen, answer, themes, ...} (other keys are ignored): `fen` the position (the side to move is the solver), `answer` the first move as the from-place then the to-place (a fifth letter, a promotion, is not compared: a step is a from-place and a to-place).
+//!   `ask_record(game, board, judge, record, limits, k) -> Answered`   for one record: the roots of the solver (`roots::roots`, both sides from the stake down), ALL their ends as the roots of ONE `subgoal::analyse` with the stretch as the walk's driver gives it (the pictures of the position); the first step of the answer is the plan's (a whole plan, the stretch's first step, or the hold's), its kind is the verdict's.
+//!   Prints one line a record (the first step, the answer, whether they are equal, the kind of the verdict, the seconds) and OBS lines: asked, first step right, right and asked by kind of verdict, none, the seconds at the median and the most. A puzzle that took more than `limits::PUZZLE_SECONDS` counts as none. All cores (one puzzle a worker).
+#![allow(dead_code)]
+#[path = "../../tactics/examples/endpicture_print.rs"]
+pub mod driver;
+use cs_game::kernel::KernelGame;
+use cs_game::placed::Placed;
+use cs_game::rules::Ruled;
+use cs_game::Game;
+use cs_rep::serde_json::Value;
+use cs_rep::working::WorkingMemory;
+use cs_tactics::drive::picture_asks;
+use cs_tactics::limits::{Limits, PUZZLE_END_NODES, PUZZLE_SECONDS, PUZZLE_TREE_NODES};
+use cs_tactics::roots::{roots, Given, Params};
+use cs_tactics::subgoal::{analyse, Goal, Stretching, Verdict, HOPEFUL_PRIORITY};
+pub use driver::GAME;
+use driver::{given, judge, leader_kind, world, ROOT};
+use rayon::prelude::*;
+use std::collections::BTreeMap;
+
+pub type R = Ruled<KernelGame>;
+
+pub fn ruled() -> R { Ruled::open(KernelGame::new(GAME, 518).unwrap(), GAME, std::path::Path::new(ROOT), "learned/chess/graph_vocabulary.json").unwrap() }
+
+/// One record of a puzzle file.
+#[derive(Debug, Clone)]
+pub struct Record { pub id: String, pub fen: String, pub answer: String, pub themes: Vec<String> }
+
+pub fn records_of(text: &str) -> Result<Vec<Record>, String> {
+    let v: Value = cs_rep::serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let list = v.as_array().ok_or("the file is not a list of records")?;
+    list.iter().map(|r| {
+        let s = |k: &str| r.get(k).and_then(|x| x.as_str()).map(|x| x.to_string()).ok_or(format!("a record has no `{k}`"));
+        Ok(Record { id: s("id")?, fen: s("fen")?, answer: s("answer")?, themes: r.get("themes").and_then(|t| t.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|y| y.to_string())).collect()).unwrap_or_default() })
+    }).collect()
+}
+
+/// What the core said of one record: the first step as names (None: no answer), the kind of the answer (`plan`, `stretch`, `hold`, `none`), the verdict's word, whether the first step equals the answer, the seconds.
+#[derive(Debug, Clone)]
+pub struct Answered { pub id: String, pub step: Option<String>, pub kind: &'static str, pub verdict: String, pub right: bool, pub seconds: f64, pub late: bool, pub note: String }
+
+/// The step as the file writes a move: the from-place then the to-place.
+fn step_text(places: &[String], from: u16, to: u16) -> String { format!("{}{}", places[from as usize], places[to as usize]) }
+
+/// ASK ONE RECORD (see the head). The answer is read after the analysis, never inside it.
+pub fn ask_record(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactics::ledger::Worth, leader: u8, gv: &Given, rec: &Record, lim: &Limits) -> Answered {
+    let t0 = std::time::Instant::now();
+    let blank = |note: String| Answered { id: rec.id.clone(), step: None, kind: "none", verdict: "-".into(), right: false, seconds: t0.elapsed().as_secs_f64(), late: false, note };
+    let Ok(game) = KernelGame::from_fen(GAME, &rec.fen) else { return blank("the position could not be read".into()) };
+    let s = game.initial();
+    let Some(asker) = g.mover(&s) else { return blank("the game is over".into()) };
+    let places = g.place_names();
+    let p = Params { k: lim.k, end_nodes: PUZZLE_END_NODES, tree_nodes: PUZZLE_TREE_NODES };
+    let rs = roots(g, st, &s, asker, gv, &p, j);
+    let ends: Vec<Goal> = rs.iter().flat_map(|r| r.ends.iter().cloned()).collect();
+    if ends.is_empty() { return blank(format!("no root has an end to ask ({} roots, all ticked)", rs.len())); }
+    let (_pics, asks0) = picture_asks(g, st, j, asker, leader, &s);
+    let cell = std::cell::RefCell::new(Some(asks0));
+    let pictures = |x: &<R as Game>::State| cell.borrow_mut().take().unwrap_or_else(|| picture_asks(g, st, j, asker, leader, x).1);
+    let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None };
+    let mut mem = WorkingMemory::new();
+    let an = analyse(g, st, &s, asker, &ends, &HOPEFUL_PRIORITY, j, *lim, &mut mem, Some(&setup));
+    let seconds = t0.elapsed().as_secs_f64();
+    let late = seconds > PUZZLE_SECONDS;
+    // the root whose plan is the analysis's: the first with a plan; its verdict gives the kind
+    let first = an.plan.as_ref().and_then(|p| p.steps.first()).map(|x| (x.from, x.to));
+    let from_shown = an.shown.iter().find(|t| !t.plan.is_empty());
+    let verdict = from_shown.map(|t| t.verdict.word().to_string()).unwrap_or_else(|| an.shown.first().map(|t| t.verdict.word().to_string()).unwrap_or_else(|| "-".into()));
+    let kind: &'static str = match (first, from_shown.map(|t| &t.verdict)) { (None, _) => "none", (_, Some(Verdict::Drop { .. })) => "stretch", (_, Some(Verdict::Hold { .. })) => "hold", _ => "plan" };
+    let text = first.map(|(f, t)| step_text(&places, f, t));
+    let (kind, text) = if late { ("none", None) } else { (kind, text) };
+    // the answer is compared here, after the reading: from-place and to-place (a promotion letter is not compared)
+    let right = text.as_ref().is_some_and(|x| rec.answer.len() >= 4 && rec.answer[..4] == x[..]);
+    Answered { id: rec.id.clone(), step: text, kind, verdict, right, seconds, late, note: format!("{} roots, {} ends, {} openings, stopped {}", rs.len(), ends.len(), an.log.len(), an.stats.stopped) }
+}
+
+/// The OBS lines of a list of answers.
+pub fn summary(out: &[Answered]) -> Vec<String> {
+    let mut lines = vec![];
+    let right = out.iter().filter(|a| a.right).count();
+    lines.push(format!("OBS 79.81 puzzles: asked {}; first step right {}; none {}", out.len(), right, out.iter().filter(|a| a.kind == "none").count()));
+    let mut by: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+    for a in out { let e = by.entry(a.kind).or_default(); e.0 += 1; if a.right { e.1 += 1; } }
+    for (k, (n, r)) in &by { lines.push(format!("OBS 79.81 puzzles: verdict kind {k}: asked {n}, right {r}")); }
+    let mut secs: Vec<f64> = out.iter().map(|a| a.seconds).collect();
+    secs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    if !secs.is_empty() { lines.push(format!("OBS 79.81 puzzles: seconds a puzzle: median {:.2}, most {:.2}; over the limit of {PUZZLE_SECONDS} s: {}", secs[secs.len() / 2], secs[secs.len() - 1], out.iter().filter(|a| a.late).count())); }
+    lines
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Some(path) = args.first() else { eprintln!("usage: puzzle_print <file.json> [count] [--k N] [--verbose]"); return; };
+    let flag = |f: &str| args.iter().position(|a| a == f).and_then(|i| args.get(i + 1)).cloned();
+    let count: Option<usize> = args.get(1).and_then(|x| x.parse().ok());
+    let k: u32 = flag("--k").and_then(|x| x.parse().ok()).unwrap_or(Limits::default().k);
+    let text = std::fs::read_to_string(path).expect("the puzzle file");
+    let mut recs = records_of(&text).expect("records");
+    if let Some(n) = count { recs.truncate(n); }
+    let lim = Limits { k, ..Limits::default() };
+    let t0 = std::time::Instant::now();
+    let bare = KernelGame::new(GAME, 518).unwrap();
+    let leader = leader_kind(&bare, GAME);
+    let kinds = bare.kind_names();
+    let worths: Vec<(u8, i64)> = given(GAME, "worth.json")["heads"]["odds_effect"]["kind_values"].as_object().unwrap().iter().filter_map(|(n, v)| kinds.iter().position(|x| x == n).map(|i| (i as u8, v.as_i64().unwrap()))).filter(|(i, _)| *i != leader).collect();
+    let gv = Given { leader, worths };
+    println!("OBS given: leader kind {}; the answer is compared after the reading; limits {:?}", kinds[leader as usize], lim);
+    let out: Vec<Answered> = recs.par_iter().map(|r| { let g = ruled(); let (_, st) = world(GAME); ask_record(&g, &st, &judge(GAME), leader, &gv, r, &lim) }).collect();
+    for (r, a) in recs.iter().zip(out.iter()) {
+        println!("{} | step {} | answer {} | {} | kind {} (verdict {}) | {:.2} s | {} | themes {:?}", a.id, a.step.clone().unwrap_or_else(|| "-".into()), r.answer, if a.right { "EQUAL" } else { "differs" }, a.kind, a.verdict, a.seconds, a.note, r.themes);
+    }
+    for l in summary(&out) { println!("{l}"); }
+    println!("OBS 79.81 puzzles: {:.1} s in all (parallel over the puzzles)", t0.elapsed().as_secs_f64());
+}

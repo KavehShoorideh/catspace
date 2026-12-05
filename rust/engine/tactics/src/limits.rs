@@ -59,3 +59,9 @@ pub const LINE_MOVES: usize = 30;
 pub const PRINT_OPENINGS: usize = 30;
 /// The seconds the other side's plain search is given a move in a driver's played line (the opponent's, not a bound on the reasoning of this layer).
 pub const OPPONENT_SECONDS: f64 = 0.05;
+/// PLAN 79.81: the seconds one puzzle of `decision/examples/puzzle_print.rs` may take; a puzzle that took longer counts as none (measured after the fact: the reading itself is bounded by its own budgets).
+pub const PUZZLE_SECONDS: f64 = 30.0;
+/// PLAN 79.81: the nodes the imagined end of a root may use when `puzzle_print` makes the roots of a position (`roots::Params::end_nodes`).
+pub const PUZZLE_END_NODES: u64 = 200_000;
+/// PLAN 79.81: the nodes the other side's reading of a root may use when `puzzle_print` makes the roots (`roots::Params::tree_nodes`).
+pub const PUZZLE_TREE_NODES: u64 = 4000;

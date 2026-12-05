@@ -121,5 +121,17 @@ check("picture_far gives the units to stops by the arena's assign_stops and read
 check("picture_far calls region and step_distance (no second region or distance function)", any("region_with(" in l for l in dr) and sum("step_distance(" in l for l in dr) >= 2 and not any(re.search(r"\bfn (region|step_distance|bfs|distance)\b", l) for l in dr), "called, none defined in drive.rs")
 check("the held picture is asked of the memory (target_of, set_target under the root's key)", any("mem.target_of(&held_key" in l for l in dr) and any("mem.set_target(&held_key" in l for l in dr), "held_key read and set")
 check("no history beside the working memory for the held picture (no static, no thread_local, no RefCell in drive.rs)", not any(re.search(r"\bstatic mut\b|thread_local|RefCell|lazy_static", l) for l in dr), "none found")
+# PLAN 79.81 (6): the test of a game that ends without our win is in ONE function, called by the plan, the stretch and the hold; no numbered patience in the walk
+defs = [(f, n) for f, n, l in alltac if re.search(r"\bfn ends_without_our_win\b", l)]
+check("`ends_without_our_win` is defined once, in reading.rs", len(defs) == 1 and defs[0][0] == "reading.rs", str(defs))
+calls81 = {f: sum(1 for f2, n, l in alltac if f2 == f and "ends_without_our_win(" in l and "fn ends_without_our_win" not in l) for f in ("reading.rs", "stretch.rs", "arena.rs")}
+check("it is called for a step of a whole plan (reading.rs, the defects of a step; arena.rs, the first steps), of a stretch and of a hold (stretch.rs, the steps the hold chooses among)", all(v >= 1 for v in calls81.values()) and any("fn find_hold" in l for n, l in code_lines(TAC / "subgoal/stretch.rs")), str(calls81))
+inline = [(f, n) for f, n, l in alltac if f in ("stretch.rs", "plantree.rs", "arena.rs") and re.search(r"moves\(&s1\)\.is_empty\(\)|reps\.is_empty\(\)", l)]
+check("no second test of 'the other side has no move' in the stretch, the walk or the arena", not inline, str(inline))
+holds = [(f, n) for f, n, l in alltac if re.search(r"\bfn find_hold\b", l)]
+check("one function gives the holding step (stretch.rs), and the walk plays it as it plays a plan's first step (no hold logic in plantree.rs)", len(holds) == 1 and holds[0][0] == "stretch.rs" and not any(re.search(r"find_hold|fn hold", l) for n, l in code_lines(TAC / "plantree.rs")), str(holds))
+pat = [(p.name, n, l.strip()[:80]) for p in FILES for n, l in enumerate(p.read_text().splitlines(), 1) if re.search(r"patience|PATIENCE", l)]
+nums = [(n, l.strip()[:80]) for n, l in code_lines(TAC / "plantree.rs") if re.search(r"\bconst\s+\w+\s*:\s*(u32|u64|usize|i64|f64)\s*=", l)]
+check("no numbered patience in the walk or the analysis (the line ends by the memory's spiral and the game's slack)", not pat and not nums, f"{pat} {nums}")
 print("RESULT:", "ALL CHECKS PASS" if not failed else f"FAILED: {failed}")
 sys.exit(1 if failed else 0)
