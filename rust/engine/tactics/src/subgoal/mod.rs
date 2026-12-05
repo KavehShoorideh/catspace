@@ -62,14 +62,16 @@ pub struct Goal { pub side: Role, pub says: Formula, pub stake: Stake }
 
 /// WHAT HAVING THE GOAL GIVES (SYSTEM_SPEC 11, "The heap's key is weighted by the stake"): a worth (the caller's, from the given worths) or `Royal`, above every sum of worths (an ordered pair, no large number chosen). It orders the reading only; it is never the value of a move.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Stake { Worth(i64), Royal }
+pub enum Stake { Worth(i64), Royal, /** PLAN 79.82: what the end of the game for us gives: read as `Royal` is read (the key does not tell them apart); it differs only in the ANSWER: where it is had in ONE own move nothing can happen before it, so it is answered first and the reading stops */ Win }
 
 impl Stake {
     /// The neutral weight a goal has when the caller gives none.
     pub const UNIT: Stake = Stake::Worth(1);
     /// What is left of the stake after the plan gives up `price` on the way.
-    pub fn less(self, price: i64) -> Stake { match self { Stake::Worth(w) => Stake::Worth((w - price).max(0)), Stake::Royal => Stake::Royal } }
-    pub fn words(self) -> String { match self { Stake::Worth(w) => w.to_string(), Stake::Royal => "royal".into() } }
+    pub fn less(self, price: i64) -> Stake { match self { Stake::Worth(w) => Stake::Worth((w - price).max(0)), s => s } }
+    pub fn words(self) -> String { match self { Stake::Worth(w) => w.to_string(), Stake::Royal => "royal".into(), Stake::Win => "win".into() } }
+    /// Whether the stake is above every worth (the royal kind, or the end of the game).
+    pub fn is_royal(self) -> bool { matches!(self, Stake::Royal | Stake::Win) }
 }
 
 impl Goal {
@@ -129,10 +131,11 @@ impl Ord for Key {
         use std::cmp::Ordering::*;
         let (sm, om) = (self.moves as f64, o.moves as f64);
         let first = match (self.stake, o.stake) {
-            (Stake::Royal, Stake::Royal) => (self.chance * om).partial_cmp(&(o.chance * sm)).unwrap_or(Equal),
-            (Stake::Royal, _) => Greater,
-            (_, Stake::Royal) => Less,
+            (a, b) if a.is_royal() && b.is_royal() => (self.chance * om).partial_cmp(&(o.chance * sm)).unwrap_or(Equal),
+            (a, _) if a.is_royal() => Greater,
+            (_, b) if b.is_royal() => Less,
             (Stake::Worth(a), Stake::Worth(b)) => (a as f64 * self.chance * om).partial_cmp(&(b as f64 * o.chance * sm)).unwrap_or(Equal),
+            _ => Equal,
         };
         first.then(o.within.cmp(&self.within))
     }
@@ -284,6 +287,8 @@ pub struct Analysis {
     pub log: Vec<ReadLog>,
     /// PLAN 79.81: the holding step the tree gives where the root's stretch is silent and there is no whole plan (the verdict is then `Hold`; the plan is that step; the carried target is not changed)
     pub hold: Option<Hold>,
+    /// PLAN 79.82: the root (an index into the roots given) that has the end of the game for us in one own move, after which the other side has no answer: its plan is the answer and nothing was read after it
+    pub won: Option<usize>,
 }
 
 /// PLAN 79.81: A HOLDING STEP (the KEEP of the design; SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"): among our steps at the root position (the stretch's candidates), one after which, against EVERY legal reply, the measure's first number is not above its value now, no unit of ours is lost, the game does not end without our win and the position has not come round; the one with the lowest worst value after the replies (the measure's tuple: the total, then ours), then the fewest steps the other side's unit of the target kind can still make. `picture` is the picture whose value was held, `worst` the greatest value after any reply, `now` the value at the root.
@@ -295,11 +300,11 @@ pub struct Hold { pub first: (Place, Place), pub name: String, pub picture: Stri
 pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::State, side: Role, roots: &[Goal], priority: &dyn Priority, judge: &J, limits: Limits, memory: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
     let Some(s0) = start_of(game, state, side) else {
         let shown = roots.iter().map(|r| Shown::cut(r.clone(), limits.k, CutWhy::NoPass)).collect();
-        return Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], plans: vec![], stretches: vec![], goals: vec![], log: vec![], hold: None };
+        return Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], plans: vec![], stretches: vec![], goals: vec![], log: vec![], hold: None, won: None };
     };
     let asking = stretch.filter(|_| limits.stretch_depth > 0 && !roots.is_empty());
     let asks: Vec<PictureAsk<G::State>> = match asking { Some(st) => (st.pictures)(&s0), None => vec![] };
-    let (root_ids, mut plan, mut shown, steps, plans, left_in_heap, stats, read, log, goals, mut stretched, held) = {
+    let (root_ids, mut plan, mut shown, steps, plans, left_in_heap, stats, read, log, goals, mut stretched, held, won_at) = {
         let mut a = Arena::new(game, judge, priority, board, memory, s0.clone(), side, roots, limits);
         for r in roots { let i = a.make_goal(r.clone(), limits.k, Up::Root, None, 0); a.roots.push(i); }
         if let Some(st) = asking { if !asks.is_empty() { let root = a.roots[0]; a.begin_stretch(st, &asks, root); } }
@@ -309,8 +314,13 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
         let root_ids: Vec<EntryId> = a.roots.iter().filter_map(|&i| a.gn[i].eid).collect();
         let mut plan = None;
         let mut plans: Vec<Vec<(Place, Place)>> = vec![];
-        for &i in &a.roots {
-            let cs: Vec<Cand> = a.cands_g(i).into_iter().filter(|c| c.cost > 0).collect();
+        // PLAN 79.82: the root that has the end of the game for us in one own move is answered before every other root
+        let mut order: Vec<usize> = a.roots.clone();
+        let won = a.won_at_once();
+        if let Some((w, _)) = &won { order.retain(|&r| r != *w); order.insert(0, *w); }
+        for &i in &order {
+            let mut cs: Vec<Cand> = a.cands_g(i).into_iter().filter(|c| c.cost > 0).collect();
+            if let Some((w, c)) = &won { if i == *w { cs.retain(|x| x.plan != c.plan); cs.insert(0, c.clone()); } }
             if let Some(c) = cs.first() {
                 let serves = a.gn[i].eid.unwrap_or(0);
                 plan = Some(Plan { steps: c.plan.iter().map(|&(from, to)| Step { from, to, serves }).collect() });
@@ -319,11 +329,13 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
             }
         }
         let steps = a.first_steps();
-        let stretched = a.finish_stretch(asking, &asks);
+        let won_at = won.as_ref().and_then(|(w, _)| a.roots.iter().position(|r| r == w));
+        // where the end of the game is had in one own move nothing is read after it, a stretch included
+        let stretched = if won.is_some() { None } else { a.finish_stretch(asking, &asks) };
         let held = if matches!(stretched, Some(Drop::Silent { .. })) { a.find_hold() } else { None };
         let mut goals: Vec<EntryId> = vec![];
         for n in &a.gn { if let Some(e) = n.eid { if !goals.contains(&e) { goals.push(e); } } }
-        (root_ids, plan, shown, steps, plans, a.stats.heap_left, a.stats, a.rd, std::mem::take(&mut a.log), goals, stretched, held)
+        (root_ids, plan, shown, steps, plans, a.stats.heap_left, a.stats, a.rd, std::mem::take(&mut a.log), goals, stretched, held, won_at)
     };
     let mut asked: Vec<Option<Drop>> = vec![None; roots.len()];
     let mut hold: Option<Hold> = None;
@@ -350,7 +362,7 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
             asked[0] = Some(d);
         }
     }
-    Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, plans, stretches: asked, goals, log, hold }
+    Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, plans, stretches: asked, goals, log, hold, won: won_at }
 }
 
 /// How far a goal is, asked of the memory for ANY goal of the arena by its entry (the goal's progress read from its formula, where it started, its best on the line).

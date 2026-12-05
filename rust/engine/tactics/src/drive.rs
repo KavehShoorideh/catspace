@@ -129,7 +129,7 @@ pub fn picture_way<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J,
             let mine = match &part.shape { Some(Shape::Bear { owner, .. }) => *owner == side, _ => false };
             if !mine { continue; }
             // the row of a run-on reading is borne on along its line only by a unit that runs on through the target from where it stands
-            let along = |kind: Kind, stop: Place| -> bool { match (pn.line, part.row.args.get(1)) { (Some(line), Some(cs_rep::lemma::Arg::Var(v))) if v == "xk" => runs_on(g, board, picture.place, line, kind, stop), _ => true } };
+            let along = |kind: Kind, stop: Place| -> bool { match (pn.line, part.row.args.get(1)) { (Some(line), Some(cs_rep::lemma::Arg::Var(v))) if v == "xk" => runs_on(g, board, picture.place, line, pn.low.unwrap_or(true), kind, stop), _ => true } };
             let mut list: Vec<(Place, Place, u32)> = vec![];
             // the units that bear on the row now stay for nothing
             if let Some(Shape::Bear { target, .. }) = &part.shape { for (o, k, p0) in g.cells(&bs) { if o == side && Some(p0) != part.except && g.bearing_from(&bs, o, k, p0).contains(target) && along(k, p0) { list.push((p0, p0, 0)); } } }

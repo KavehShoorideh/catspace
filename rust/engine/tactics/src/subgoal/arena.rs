@@ -5,10 +5,12 @@
 use super::asked::Terms;
 use super::entries::{goal_id, index_of, read_goal, settle, ReadStats, Settle};
 use super::reading::{defects, means_lazy, parse, play_plan, reread, start_of, would_bear, Defect, DefectKind, How, Means, Parsed};
+use super::replies::replies;
 use super::stretch::{PictureAsk, StretchRun};
-use super::{Became, Cause, Goal, Leaf, Limits, Numbers, Open, Opening, Outcome, Priority, ReadLog, Stats};
+use super::{Became, Cause, Goal, Leaf, Limits, Numbers, Open, Opening, Outcome, Priority, ReadLog, Stake, Stats};
 use crate::ledger::Judge;
-use cs_base::logic::{holds, Binding, FactIndex, Formula};
+use cs_base::logic::{holds, Binding, FactIndex, Formula, Sym};
+use cs_rep::lemma::Arg;
 use cs_game::graph::Static;
 use cs_game::placed::Place;
 use cs_game::{Game, Role};
@@ -46,6 +48,14 @@ impl PartialOrd for Item { fn partial_cmp(&self, o: &Item) -> Option<Ordering> {
 impl Ord for Item { fn cmp(&self, o: &Item) -> Ordering { self.0.cmp(&o.0).then(o.1.cmp(&self.1)) } }
 
 fn add(a: u32, b: u32) -> u32 { (a + b).min(INF) }
+
+/// PLAN 79.82: THE ROWS OF A GOAL THAT NAME THE UNIT OF A PART ARE READ WITH IT. A row that is not a literal about a unit (a static row of the graph such as `on_line(?xp, L)`) and that names the place variable of the part's unit (the third argument of its row) is `linked` to the part: the unit's stop must satisfy it. Read apart from the part it holds of any place and says nothing (the line a bearer must stand on was not enforced).
+pub(super) fn linked_rows(parsed: &Parsed, k: usize) -> Vec<(Sym, Formula)> {
+    let Some(Arg::Var(v)) = parsed.parts[k].row.args.get(2) else { return vec![] };
+    let mut out: Vec<(Sym, Formula)> = parsed.others.iter().filter(|f| f.free_vars().contains(v)).map(|f| (*v, f.clone())).collect();
+    for (j, p) in parsed.parts.iter().enumerate() { if j != k && p.shape.is_none() && p.row.vars().contains(v) { out.push((*v, Formula::Lit(p.row.clone()))); } }
+    out
+}
 
 /// THE RULE OF AN ASSIGNMENT, written once: a unit goes to one stop and a stop holds one unit (two (from, stop) pairs clash when exactly one of the two ends is shared); the same pair twice is one unit serving two rows from one stop, counted once.
 pub(super) fn clash(a: (Place, Place), b: (Place, Place)) -> bool { (a.0 == b.0) != (a.1 == b.1) }
@@ -222,6 +232,8 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
                 for &k in &lacks {
                     let mut conj = vec![parsed.parts[k].formula(self.g)];
                     conj.extend(keeps.iter().cloned().map(Formula::Lit));
+                    let more: Vec<Formula> = linked_rows(&parsed, k).into_iter().map(|x| x.1).filter(|f| !conj.contains(f) && !keeps.iter().any(|kp| Formula::Lit(kp.clone()) == *f)).collect();
+                    conj.extend(more);
                     let part = Goal { side: goal.side, says: if conj.len() == 1 { conj.remove(0) } else { Formula::And(conj) }, stake: goal.stake };
                     kids.push(self.make_goal(part, left, Up::Part(i), read_key, read_order));
                 }
@@ -244,6 +256,12 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let ia = move |st: &G::State| index_of(g, board, st, &wide);
         let (_, rms) = read_goal(self.mem, &mut self.rd, self.g, &self.terms, self.board, &self.s, &self.idx, &goal, &part, &keeps, left, self.judge, &ia).expect("the memory reads a goal");
         let mut read: Vec<(Means, Vec<Defect>, Option<EntryId>, Vec<Option<EntryId>>)> = rms.into_iter().map(|r| (r.means, r.defects.iter().map(|d| d.1.clone()).collect(), Some(r.id), r.defects.iter().map(|d| Some(d.0)).collect())).collect();
+        // PLAN 79.82: a means whose stop does not satisfy the rows linked to the part is not a means of the goal
+        let linked = linked_rows(&self.gn[i].parsed, k);
+        if !linked.is_empty() {
+            let names = self.g.place_names();
+            read.retain(|(m, _, _, _)| linked.iter().all(|(v, f)| { let mut b = Binding::new(); b.insert(*v, Sym::of(&names[m.stop as usize])); holds(f, &b, &self.idx).unwrap_or(false) }));
+        }
         // the two-step means are made only where no one-move means is free of defects (plan 79.71 A); they are not kept in the memory (debt)
         if left >= 2 && !read.iter().any(|(m, d, _, _)| d.is_empty() && matches!(m.how, How::Step)) {
             for m in means_lazy(self.g, &self.s, goal.side, &part, left, true).into_iter().filter(|m| matches!(m.how, How::Far { .. })) {
@@ -370,7 +388,8 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let n = &self.gn[i];
         if n.parts.is_empty() { return vec![]; }
         let mut out: Vec<Cand> = vec![];
-        let mut tried = 0u32;
+        // PLAN 79.82: each way of composing has its OWN count against the fuse (the one count was spent by (a) on assignments that cannot stand, and (b) never ran)
+        let (mut tried, mut tried_b) = (0u32, 0u32);
         // (a)
         let mean_lists: Vec<Vec<usize>> = n.parts.iter().map(|&p| self.gn[p].means.iter().copied().filter(|&m| self.mn[m].dead.is_none() && !self.mn[m].over).collect()).collect();
         if mean_lists.iter().all(|l| !l.is_empty()) {
@@ -383,9 +402,9 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let lists: Vec<Vec<Cand>> = n.parts.iter().map(|&p| self.cands_g(p)).collect();
         if !lists.iter().any(|l| l.is_empty()) {
             let mut chosen: Vec<usize> = vec![];
-            self.combine(i, &lists, &mut chosen, &mut out, &mut tried);
+            self.combine(i, &lists, &mut chosen, &mut out, &mut tried_b);
         }
-        if tried >= self.lim.assign_fuse { *self.fuse.borrow_mut() += 1; }
+        if tried >= self.lim.assign_fuse || tried_b >= self.lim.assign_fuse { *self.fuse.borrow_mut() += 1; }
         out.sort_by_key(|c| c.cost);
         out
     }
@@ -429,7 +448,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let mut plan: Vec<(Place, Place)> = vec![];
         let end = self.order_steps(&self.s, side, &steps, &mut vec![], &mut plan)?;
         let idx = self.rows_of(&end);
-        if !n.parsed.parts.iter().all(|p| p.holds_in(self.g, &idx)) || !n.parsed.others.iter().all(|f| holds(f, &Binding::new(), &idx).unwrap_or(false)) { return None; }
+        if !n.parsed.parts.iter().all(|p| p.holds_in(self.g, &idx)) || !n.parsed.others.iter().all(|f| holds(f, &Binding::new(), &idx).unwrap_or(false)) || !holds(&n.goal.says, &Binding::new(), &idx).unwrap_or(false) { return None; }
         Some(Cand { cost: plan.len() as u32, plan, units, via: None })
     }
 
@@ -497,7 +516,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         if plan.len() as u32 > n.left { return None; }
         // every row of the goal, read on the board after the steps
         let idx = self.rows_of(&end);
-        if !n.parsed.parts.iter().all(|p| p.holds_in(self.g, &idx)) || !n.parsed.others.iter().all(|f| holds(f, &Binding::new(), &idx).unwrap_or(false)) { return None; }
+        if !n.parsed.parts.iter().all(|p| p.holds_in(self.g, &idx)) || !n.parsed.others.iter().all(|f| holds(f, &Binding::new(), &idx).unwrap_or(false)) || !holds(&n.goal.says, &Binding::new(), &idx).unwrap_or(false) { return None; }
         Some(Cand { cost: plan.len() as u32, plan, units, via: None })
     }
 
@@ -519,7 +538,11 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
     /// THE ONE HEAP, READ: the best item of any kind, whichever root and whichever picture, is opened; after every opening the heap gives the next best (a defect of a means, a picture of a root, a position on a stretch), so a search is left for a better item and taken up again. An item whose kind has spent its budget is parked and goes back into the heap at the end (it is counted as left).
     pub fn run(&mut self, asks: &[PictureAsk<'_, G::State>]) {
         let mut parked: Vec<Item> = vec![];
+        let mut look = true;
         while let Some(Item(k, sq, what)) = self.heap.pop() {
+            // PLAN 79.82: the end of the game for us had in ONE own move ends the game before anything else can happen: nothing is read after it (the item taken is put back, counted as left)
+            if look && self.won_at_once().is_some() { parked.push(Item(k, sq, what)); break; }
+            look = false;
             let d = match what {
                 What::Defect(d) => d,
                 What::Picture(_) | What::Position(_) => { self.stretch_item(Item(k, sq, what), asks, &mut parked); continue; }
@@ -543,12 +566,31 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             if let Some(c) = self.exact_g(root) { if o.moves() >= c { self.stats.pruned += 1; continue; } }
             if self.used >= self.budget { self.seq += 1; let sq = self.seq; parked.push(Item(kf, sq, what)); continue; }
             self.read_defect(d, kf);
+            look = self.gn[self.root_of(g)].goal.stake == Stake::Win;
         }
         for it in parked { self.heap.push(it); }
         let left: Vec<What> = self.heap.iter().map(|it| it.2).collect();
         self.stats.heap_left = left.iter().filter(|w| match w { What::Defect(d) => { let d = *d; let m = self.dn[d].m; !self.dn[d].read && self.mn[m].dead.is_none() && !self.mn[m].over && self.open(d).distance < INF } _ => false }).count() as u64;
         self.stats.stretch_left = left.iter().filter(|w| !matches!(w, What::Defect(_))).count() as u64;
         self.stats.assign_fuse = *self.fuse.borrow();
+    }
+
+    /// PLAN 79.82: THE ROOT THAT HAS THE END OF THE GAME FOR US IN ONE OWN MOVE, and the way: a root of the stake `Win` with a way of one own move (each defect of it read) after which the other side has NO ANSWER, read by the mirror (`replies`: the other side's means toward the negation of the goal, each legal reply classed by the row of the goal it makes false: the bearer taken, a unit put between, the leader stepping away; a unit that may not move because it shields its leader has no legal reply, which layer 2 says). The answer is that root's plan before any other root's (`analyse`), and the reading stops at it (`run`).
+    pub fn won_at_once(&self) -> Option<(usize, Cand)> {
+        for &r in &self.roots {
+            if self.gn[r].goal.stake != Stake::Win { continue; }
+            for c in self.cands_g(r).into_iter().filter(|c| c.cost == 1 && c.plan.len() == 1) { if self.unanswered(r, &c) { return Some((r, c)); } }
+        }
+        None
+    }
+
+    /// Whether the other side has no answer to the one step of `c` for the goal of root `r`: no legal reply makes a row of the goal false (the mirror's reading of each reply).
+    fn unanswered(&self, r: usize, c: &Cand) -> bool {
+        let (f, t) = c.plan[0];
+        let Some(m) = self.g.find_step(&self.s, f, t) else { return false };
+        let after = self.g.apply(&self.s, &m);
+        let (rs, _) = replies(self.g, self.board, &after, &self.gn[r].goal, &[], None, self.judge);
+        rs.iter().all(|x| x.labels.is_empty())
     }
 
     /// PLAN 79.76: the first steps of the means of the whole arena that the rules let be made now: a unit's step onto its stop, or onto the place it first goes through (a far means); a unit that stays has none (the removal of what shuts it is a goal of the arena, with its own means). THE MOVES OF A DROP come from here.

@@ -38,8 +38,9 @@ fn the_reading_stops_when_the_root_has_its_answer() {
     println!("OBS 79.81 stop {SECOND}: openings on main {OPENINGS_ON_MAIN}, now {} ({} defects); left in heap {}, stopped {}; verdict {:?}", a.log.len(), defects, a.left_in_heap, a.stats.stopped, a.shown[0].verdict);
     assert!(a.log.len() < OPENINGS_ON_MAIN, "fewer openings than on main");
     assert!(a.stats.stopped > 0, "the stop was what ended it");
-    assert_eq!(a.shown[0].verdict, cs_tactics::subgoal::Verdict::Drop { first: (63, 55), own_moves: 2 }, "the answer is the one of main");
-    assert_eq!(a.plan.as_ref().map(|p| (p.steps[0].from, p.steps[0].to)), Some((63, 55)));
+    // PLAN 79.82: the first step was (63, 55) on main; the end picture is now read with the place beyond the target closed by the run-on of the bearer also where another unit bears on it now, so the picture the stretch is held toward differs and the king's step is the diagonal one (nearer the other leader by the board's own distance); the drop is of the same two own moves
+    assert_eq!(a.shown[0].verdict, cs_tactics::subgoal::Verdict::Drop { first: (63, 54), own_moves: 2 }, "the answer is the one of 79.82 (see the note above)");
+    assert_eq!(a.plan.as_ref().map(|p| (p.steps[0].from, p.steps[0].to)), Some((63, 54)));
     assert!(a.left_in_heap > 0, "what was not read is counted as left");
 }
 
