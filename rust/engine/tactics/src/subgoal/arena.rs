@@ -141,7 +141,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let moves = add(add(add(self.ctx(g), self.mn[m].own), sib), self.lb_d(d));
         let root = self.root_of(g);
         // PLAN 79.79 STEP 5, the ONE place a defect's distance is set: a defect is counted at the own moves made on the way plus the distance of the GOAL IT SERVES, not at the moves of its own removal; where its root has no whole plan yet and pictures of it are held, that distance is the nearest picture's total (a defect near a far goal is not nearer for being small)
-        let (made, distance) = (0, moves);
+        let (made, distance) = match self.picture_distance(root) { Some(total) if self.exact_g(root).is_none() => (add(self.ctx(g), self.mn[m].own), total), _ => (0, moves) };
         Open { what: Opening::Defect(self.dn[d].defect.kind), alts: self.dn[d].defect.alts.len(), stake: self.gn[root].goal.stake, made, distance, depth: self.gn[g].depth, replies: 0, numbers: Numbers::default() }
     }
     /// How far the goal of a defect is, asked of the memory (the goal's entry keeps its start and its best).
