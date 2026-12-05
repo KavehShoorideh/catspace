@@ -238,8 +238,30 @@ fn ground(rel: &str, args: &[&str]) -> Lit { Lit::pos(rel, args) }
 /// (the run-on of `surround::borne_by`), which the graph's rows do not say for a place that is not yet borne on. The second way is made a variant of the need: its unmet rows are `bear(asker, ?xk, ?xp, place) & on_line(?xp, line)` for the target's place, and the neighbour on the FAR side of the line (the side the bearer is not on: the places beyond the target are read as the board would stand were the target gone from its place) is not a lack.
 /// PLAN 79.82: the variant has a side (`low`: the bearer stands on the lower-index side of the target's place along the line) and the NEAR neighbour stays a row like any other: a bearer that is not next to the place bears on it itself, a bearer next to the place stands on it and the row is held by ANOTHER unit of the asker (the target may not take a unit that is borne on), so a unit beside the target is read the same way as one far off.
 /// A way counts only where the kind that arrived stands on that side of the place, on the line, and continues along it in that heading.
+/// PLAN 79.82: the variant may also TAKE a neighbour: a place next to the target that its own side holds, and that a unit of the asker bears on, is closed whether the unit stays or is taken and the place then borne on; in the variant (`take`: the direction of the board) the place is a lack like any other (borne on, by another unit once the taker stands on it) and not a row that its own side's unit stays; a move may take one unit, so one place a variant, combined with a line.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Variant { pub line: u32, pub line_id: String, pub low: bool }
+pub struct Variant { pub line: Option<u32>, pub line_id: String, pub low: bool, pub take: Option<usize> }
+
+impl Variant {
+    /// The words of the variant for the need's id.
+    fn tag(&self) -> String { format!("{}{}", if self.line.is_some() { format!("~{}{}", self.line_id, if self.low { "<" } else { ">" }) } else { String::new() }, self.take.map(|d| format!("~take{d}")).unwrap_or_default()) }
+}
+
+/// THE VARIANTS OF THE PICTURE AT `q` (the one place they are made, read by `make_candidate` and `picture_at`): the direct reading first; one for each line through `q` and each side of it; one for each neighbour the leader's side holds that a unit of the asker bears on, alone and with each line.
+fn variants_at(st: &Static, part: &PositionPart, asker: Role, q: Place, rows: &Rows, dirs: Mask) -> Vec<Option<Variant>> {
+    let mut lines: Vec<(u32, String, bool)> = vec![];
+    for &(l, _) in &st.place_lines[q as usize] { for low in [true, false] { lines.push((l, st.nodes[st.line_node[l as usize] as usize].id.clone(), low)); } }
+    let mut out: Vec<Option<Variant>> = vec![None];
+    for (l, id, low) in &lines { out.push(Some(Variant { line: Some(*l), line_id: id.clone(), low: *low, take: None })); }
+    for d in 0..st.directions.len() {
+        if dirs >> d & 1 == 0 || rows.own >> d & 1 == 0 { continue; }
+        let Some(tp) = st.next[d][q as usize] else { continue };
+        if !part.bears().iter().any(|r| r.place == tp && part.units[r.unit].owner == asker) { continue; }
+        out.push(Some(Variant { line: None, line_id: String::new(), low: false, take: Some(d) }));
+        for (l, id, low) in &lines { out.push(Some(Variant { line: Some(*l), line_id: id.clone(), low: *low, take: Some(d) })); }
+    }
+    out
+}
 
 /// The need of one imagined end (see the header): the served statement says the target stands at `q` with its surroundings closed; `met` the rows that hold, `unmet` the lacks. None for a variant that does not apply (the place is borne on already, or no free neighbour lies on its line).
 #[allow(clippy::too_many_arguments)]
@@ -270,17 +292,20 @@ fn need_of<G: Game + Placed>(g: &G, st: &Static, part: &PositionPart, asker: Rol
         let bit = 1 << d;
         if rows.absent & bit != 0 { let r = ground(ON_EDGE, &[qn, dn.as_str()]); served.push(r.clone()); met.push(r); continue; }
         let tp = st.next[d][q as usize].expect("a place after");
+        // the place beyond the target on the line of the variant, from the side the bearer is on: closed by the run-on, whether it is free or borne on now
+        let far = variant.is_some_and(|v| v.line.is_some_and(|l| st.common_lines(q, tp).contains(&l) && (st.index_on(l, tp) > st.index_on(l, q)) == v.low));
         if rows.own & bit != 0 {
+            if variant.is_some_and(|v| v.take == Some(d)) { if !part.bears().iter().any(|r| r.place == tp && part.units[r.unit].owner == asker) { return None; } lack(tp, &mut unmet, &mut open, &mut served); continue; }
             let held = part.occupant[tp as usize];
             let ku = part.units[held as usize - 1].kind;
             let r = ground(UNIT, &[side, kinds[ku as usize].as_str(), places[tp as usize].as_str()]);
             served.push(r.clone()); met.push(r);
-        } else if rows.borne_by & bit != 0 {
+        } else if far { skipped += 1; }
+        else if rows.borne_by & bit != 0 {
             if part.bears().iter().any(|r| r.place == tp && part.units[r.unit].owner == asker) { kept.push(tp); } else { through.push(places[tp as usize].clone()); }
-        } else if variant.is_some_and(|v| st.common_lines(q, tp).contains(&v.line) && (st.index_on(v.line, tp) > st.index_on(v.line, q)) == v.low) { skipped += 1; }
-        else { lack(tp, &mut unmet, &mut open, &mut served); }
+        } else { lack(tp, &mut unmet, &mut open, &mut served); }
     }
-    if let Some(v) = variant {
+    if let Some(v) = variant.filter(|v| v.line.is_some()) {
         if rows.borne || skipped == 0 { return None; }
         let row = Lit::pos(BEAR, &[a_name, "?xk", "?xp", qn]);
         let on = Lit::pos(ON_LINE, &["?xp", v.line_id.as_str()]);
@@ -295,9 +320,10 @@ fn need_of<G: Game + Placed>(g: &G, st: &Static, part: &PositionPart, asker: Rol
     for p in kept { lack(p, &mut unmet, &mut open, &mut served); }
     let mut read = vec!["unit".to_string(), "bear".to_string(), "on_edge".to_string()];
     if q != from { read.push(format!("the {kind} steps from {} to {qn}: a row the asker must force", places[from as usize])); }
-    if let Some(v) = variant { read.push(format!("the free place on the far side on {} is closed by a unit that bears on {qn} along it from the {} side and continues along it", v.line_id, if v.low { "lower" } else { "higher" })); }
+    if let Some(v) = variant.filter(|v| v.line.is_some()) { read.push(format!("the place on the far side on {} is closed by a unit that bears on {qn} along it from the {} side and continues along it", v.line_id, if v.low { "lower" } else { "higher" })); }
+    if let Some(v) = variant.filter(|v| v.take.is_some()) { read.push(format!("the place held by the leader's own side to the {} is taken by a unit of ours or left, and borne on", st.directions[v.take.unwrap_or(0)])); }
     for p in through { read.push(format!("borne on through the {kind}'s own place: {p}")); }
-    let id = format!("end:{kind}@{qn}{}", variant.map(|v| format!("~{}{}", v.line_id, if v.low { "<" } else { ">" })).unwrap_or_default());
+    let id = format!("end:{kind}@{qn}{}", variant.map(|v| v.tag()).unwrap_or_default());
     let statement = Statement { id: id.clone(), pattern: served, says: Says::Holds, standing: Standing::Fact, holder: Holder::Ours, also: vec![] };
     Some((Need { id, side: a_name.to_string(), served: Some(statement), outcome: Some(format!("the {kind} of {side} at {qn}: every place around it closed, its own place borne on")), met, unmet, read, open, rises: None, frame: None }, lacks_n))
 }
@@ -305,10 +331,11 @@ fn need_of<G: Game + Placed>(g: &G, st: &Static, part: &PositionPart, asker: Rol
 /// Whether a way of a variant stands: the kind that arrived continues along the line in that heading and is not next to the place.
 fn variant_stands<G: Game + Placed>(g: &G, st: &Static, q: Place, v: &Variant, w: &Way) -> bool {
     let (kinds, places) = (g.kind_names(), g.place_names());
+    let Some(line) = v.line else { return true };
     let get = |n: &str| w.binding.iter().find(|(k, _)| k == n).map(|(_, v)| v.clone());
     let (Some(xk), Some(xp)) = (get("xk"), get("xp")) else { return false };
     let (Some(k), Some(p)) = (kinds.iter().position(|x| *x == xk), places.iter().position(|x| *x == xp)) else { return false };
-    runs_on(g, st, q, v.line, v.low, k as Kind, p as Place)
+    runs_on(g, st, q, line, v.low, k as Kind, p as Place)
 }
 
 /// What making ONE candidate end gave (the place the target stands on or may step to): the end listed or why it was left, the places its reading looked at (the READ SET, part A of 79.69), the arrival's positions spent.
@@ -331,8 +358,7 @@ fn make_candidate<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>, part: &PositionP
     let by_name = |n: &str| places.iter().position(|x| x == n).map(|i| i as Place);
     let mut spent = 0u64;
     // the variants: the direct reading first, then one for each line through the place that has a free neighbour to close by a run-on
-    let mut variants: Vec<Option<Variant>> = vec![None];
-    for &(l, _) in &st.place_lines[q as usize] { for low in [true, false] { variants.push(Some(Variant { line: l, line_id: st.nodes[st.line_node[l as usize] as usize].id.clone(), low })); } }
+    let variants = variants_at(st, part, a.asker, q, &rows, dirs);
     // (safe, price, ways, need, lacks): a way is safe when the other side wins nothing by the exchange where it lands
     let mut best: Option<(bool, u32, Vec<Way>, Need, usize)> = None;
     let mut cut = false;
@@ -439,9 +465,7 @@ pub fn picture_at<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>, q: Place) -> Vec
     let a_name = a.game.roles()[a.asker].clone();
     let rows = if q == c.at { c.here } else { read_rows(a.board, &part, a.target.side, c.dirs, c.at, q, &c.borne) };
     let st = a.board;
-    let mut variants: Vec<Option<Variant>> = vec![None];
-    for &(l, _) in &st.place_lines[q as usize] { for low in [true, false] { variants.push(Some(Variant { line: l, line_id: st.nodes[st.line_node[l as usize] as usize].id.clone(), low })); } }
-    variants.into_iter().filter_map(|v| need_of(a.game, st, &part, a.asker, &a_name, &a.target, c.at, q, &rows, c.dirs, v.as_ref()).map(|(need, lack_count)| PictureNeed { need, lack_count, line: v.as_ref().map(|x| x.line), low: v.map(|x| x.low) })).collect()
+    variants_at(st, &part, a.asker, q, &rows, c.dirs).into_iter().filter_map(|v| need_of(a.game, st, &part, a.asker, &a_name, &a.target, c.at, q, &rows, c.dirs, v.as_ref()).map(|(need, lack_count)| PictureNeed { need, lack_count, line: v.as_ref().and_then(|x| x.line), low: v.as_ref().map(|x| x.low) })).collect()
 }
 
 /// PLAN 79.77, 79.82: whether a unit of `kind` standing on `stop` closes the place beyond `q` on `line` by running on through the target (the rule of a variant, the one copy `variant_stands` reads): it is on the line on the side `low` of `q` (next to `q` or farther), and its kind continues along the line in that heading.

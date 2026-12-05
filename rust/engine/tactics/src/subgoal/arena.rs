@@ -8,7 +8,8 @@ use super::reading::{defects, means_lazy, parse, play_plan, reread, start_of, wo
 use super::stretch::{PictureAsk, StretchRun};
 use super::{Became, Cause, Goal, Leaf, Limits, Numbers, Open, Opening, Outcome, Priority, ReadLog, Stake, Stats};
 use crate::ledger::Judge;
-use cs_base::logic::{holds, Binding, FactIndex, Formula};
+use cs_base::logic::{holds, Binding, FactIndex, Formula, Sym};
+use cs_rep::lemma::Arg;
 use cs_game::graph::Static;
 use cs_game::placed::Place;
 use cs_game::{Game, Role};
@@ -46,6 +47,14 @@ impl PartialOrd for Item { fn partial_cmp(&self, o: &Item) -> Option<Ordering> {
 impl Ord for Item { fn cmp(&self, o: &Item) -> Ordering { self.0.cmp(&o.0).then(o.1.cmp(&self.1)) } }
 
 fn add(a: u32, b: u32) -> u32 { (a + b).min(INF) }
+
+/// PLAN 79.82: THE ROWS OF A GOAL THAT NAME THE UNIT OF A PART ARE READ WITH IT. A row that is not a literal about a unit (a static row of the graph such as `on_line(?xp, L)`) and that names the place variable of the part's unit (the third argument of its row) is `linked` to the part: the unit's stop must satisfy it. Read apart from the part it holds of any place and says nothing (the line a bearer must stand on was not enforced).
+pub(super) fn linked_rows(parsed: &Parsed, k: usize) -> Vec<(Sym, Formula)> {
+    let Some(Arg::Var(v)) = parsed.parts[k].row.args.get(2) else { return vec![] };
+    let mut out: Vec<(Sym, Formula)> = parsed.others.iter().filter(|f| f.free_vars().contains(v)).map(|f| (*v, f.clone())).collect();
+    for (j, p) in parsed.parts.iter().enumerate() { if j != k && p.shape.is_none() && p.row.vars().contains(v) { out.push((*v, Formula::Lit(p.row.clone()))); } }
+    out
+}
 
 /// THE RULE OF AN ASSIGNMENT, written once: a unit goes to one stop and a stop holds one unit (two (from, stop) pairs clash when exactly one of the two ends is shared); the same pair twice is one unit serving two rows from one stop, counted once.
 pub(super) fn clash(a: (Place, Place), b: (Place, Place)) -> bool { (a.0 == b.0) != (a.1 == b.1) }
@@ -222,6 +231,8 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
                 for &k in &lacks {
                     let mut conj = vec![parsed.parts[k].formula(self.g)];
                     conj.extend(keeps.iter().cloned().map(Formula::Lit));
+                    let more: Vec<Formula> = linked_rows(&parsed, k).into_iter().map(|x| x.1).filter(|f| !conj.contains(f) && !keeps.iter().any(|kp| Formula::Lit(kp.clone()) == *f)).collect();
+                    conj.extend(more);
                     let part = Goal { side: goal.side, says: if conj.len() == 1 { conj.remove(0) } else { Formula::And(conj) }, stake: goal.stake };
                     kids.push(self.make_goal(part, left, Up::Part(i), read_key, read_order));
                 }
@@ -244,6 +255,12 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let ia = move |st: &G::State| index_of(g, board, st, &wide);
         let (_, rms) = read_goal(self.mem, &mut self.rd, self.g, &self.terms, self.board, &self.s, &self.idx, &goal, &part, &keeps, left, self.judge, &ia).expect("the memory reads a goal");
         let mut read: Vec<(Means, Vec<Defect>, Option<EntryId>, Vec<Option<EntryId>>)> = rms.into_iter().map(|r| (r.means, r.defects.iter().map(|d| d.1.clone()).collect(), Some(r.id), r.defects.iter().map(|d| Some(d.0)).collect())).collect();
+        // PLAN 79.82: a means whose stop does not satisfy the rows linked to the part is not a means of the goal
+        let linked = linked_rows(&self.gn[i].parsed, k);
+        if !linked.is_empty() {
+            let names = self.g.place_names();
+            read.retain(|(m, _, _, _)| linked.iter().all(|(v, f)| { let mut b = Binding::new(); b.insert(*v, Sym::of(&names[m.stop as usize])); holds(f, &b, &self.idx).unwrap_or(false) }));
+        }
         // the two-step means are made only where no one-move means is free of defects (plan 79.71 A); they are not kept in the memory (debt)
         if left >= 2 && !read.iter().any(|(m, d, _, _)| d.is_empty() && matches!(m.how, How::Step)) {
             for m in means_lazy(self.g, &self.s, goal.side, &part, left, true).into_iter().filter(|m| matches!(m.how, How::Far { .. })) {
@@ -430,7 +447,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let mut plan: Vec<(Place, Place)> = vec![];
         let end = self.order_steps(&self.s, side, &steps, &mut vec![], &mut plan)?;
         let idx = self.rows_of(&end);
-        if !n.parsed.parts.iter().all(|p| p.holds_in(self.g, &idx)) || !n.parsed.others.iter().all(|f| holds(f, &Binding::new(), &idx).unwrap_or(false)) { return None; }
+        if !n.parsed.parts.iter().all(|p| p.holds_in(self.g, &idx)) || !n.parsed.others.iter().all(|f| holds(f, &Binding::new(), &idx).unwrap_or(false)) || !holds(&n.goal.says, &Binding::new(), &idx).unwrap_or(false) { return None; }
         Some(Cand { cost: plan.len() as u32, plan, units, via: None })
     }
 
@@ -498,7 +515,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         if plan.len() as u32 > n.left { return None; }
         // every row of the goal, read on the board after the steps
         let idx = self.rows_of(&end);
-        if !n.parsed.parts.iter().all(|p| p.holds_in(self.g, &idx)) || !n.parsed.others.iter().all(|f| holds(f, &Binding::new(), &idx).unwrap_or(false)) { return None; }
+        if !n.parsed.parts.iter().all(|p| p.holds_in(self.g, &idx)) || !n.parsed.others.iter().all(|f| holds(f, &Binding::new(), &idx).unwrap_or(false)) || !holds(&n.goal.says, &Binding::new(), &idx).unwrap_or(false) { return None; }
         Some(Cand { cost: plan.len() as u32, plan, units, via: None })
     }
 
