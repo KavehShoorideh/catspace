@@ -18907,3 +18907,43 @@ WHAT THE BUILD CHOSE that the plan did not say (accepted, written into SYSTEM_SP
 
 OWED from this plan: 3 dev records where no end is imagined within reach (the arrival finds no way though one exists in two own moves); the floor is rows and the mirror, so a false end is possible in principle (none on the dev set: every `won` was a forcing step by the referee); the stretch's sharing of a step between pictures holds for depth 2 only.
 
+
+## BASELINE after 79.83 (2026-12-05, the main agent; dev draws of seed 83, `puzzle_print <file> 100`, one run each, directions only; files artifacts/experiments/assembled_79_83/base_*.txt)
+
+| Set of 100 | First step equals the record | No step | Over 30 s | Seconds a puzzle, median and most |
+|---|---|---|---|---|
+| end in three | 12 | 16 | 15 | 8.29 and 159.05 |
+| a unit left to be taken, short line | 21 | 43 | 21 | 9.08 and 363.40 |
+| one unit bearing on two, short line | 21 | 25 | 24 | 13.14 and 394.94 |
+
+So the simplest gain of a unit is seen in about one position of five, and where the end of the game is not near the reading is slow: the second stage (every root of every unit) takes seconds to minutes. That is the next failing of the reasoning on simple positions, and it is one of time as much as of reading.
+
+
+## PLAN 79.84 (2026-12-05): a unit that can be won within two own moves is seen, and the roots below the end are read in time (SYSTEM_SPEC 11, blocks "THE ANALYSIS CORE, ONE DESIGN", the roots from the stake down, "The heap's key is weighted by the stake", "The reading stops when a root has its answer"; ledger rows 73, 71, 79, 86, 87, 90; piece: tactical reasoner, layer 4)
+
+WHY. The baseline above. Plans 79.82 and 79.83 worked by one method: first a table of causes in the tree's own words on a dev set, then each cause mended in the piece that owns it, generally. This plan applies it to the roots below the end of the game. It is written whole and is not amended while it is built.
+
+THE PROPERTY (dev set `data/derived/ledger_puzzles_rand83_100_hangingPiece_short.json`, copied to `rust/engine/decision/tests/fixtures/unit_won_79_84.json`). For every record: the first step of the analysis's answer equals the record's first step, or is a step after which, by the rules and the given worths as referee of the TEST ONLY (a plain exchange count over the record's line length is enough; say exactly what the referee is), our side is ahead by at least what the record's line wins. And: no record over PUZZLE_SECONDS. The count is printed as an OBS line before and after. It is a direction; a set of puzzles is a measure, never a thing to fit.
+
+READ FIRST: the 79.82 and 79.83 BUILT and READ notes and the baseline above; `rust/engine/tactics/src/roots.rs` (whole: `roots`, `win_stage`, `analyse_staged`, the worth roots, the ticks), `subgoal/{mod.rs, arena.rs, replies.rs, stretch.rs}`, `arrival.rs` (`exchange`), `endpicture.rs`, `limits.rs`; `decision/examples/{puzzle_print.rs, end_in_two_print.rs}`.
+
+THE INTERFACE (heads before bodies; a change is said with its reason). Through the owners of the one design: one heap, one goal form, one stretch search, one mirror, the roots' one maker. Nothing new where a piece exists.
+  THE STAGES of `analyse_staged` follow the roots' own order, the stake down (row 73): after the stage of the end of the game, the roots are MADE AND READ stage by stage, not all made before any is read; a stage is the roots of one stake (our leader's safety; then each worth, ours before theirs). A later stage is made only where the earlier ones leave the answer open. What "leaves open" means is the stop of row 79 said per stage, and must be said in the head: an earlier stage that finds a danger to us that needs an answer is not skipped by a gain below it; a gain is answered only with the mirror's reading that the other side has no reply that takes more back.
+  A GAIN of a unit as a root is what `roots` makes today for a unit of theirs (taken, by the exchange); the answer to it is checked against every reply by the stretch search as the end is (79.83), its floor the gain kept after the reply, said once beside `replies::end_had`. No second search.
+  TIME: where the table of causes shows the time is in making roots that are never read, the mend is the staging; where it is inside one maker, say which and mend it in its owner. Layers 0 to 2 may get a method (named in the report) where a hot path writes and parses text, as `move_ends` did in 79.83; nothing a certificate hashes is touched.
+  LIMITS: every number a named field or constant of `limits.rs`.
+
+WHAT IS ASKED, in this order; commit at each.
+(1) THE TABLE OF CAUSES FIRST, before any mend: a print (`unit_won_print`, an example driver) over the dev set: for each record, in the tree's own words: was a root made for the unit the record wins; did it have a plan; which root's plan was answered instead and why it came first; was the record's step a candidate; where the time went (roots made, roots read, openings, the slowest maker). Count the causes. Explain three records against the board.
+(2) The stages, with the stop said per stage. Tests on records of different causes; the end in one and end in two fixture tests still give their counts, with their times printed.
+(3) Each further cause mended in its owner, generally, each with a test on a record. A cause that would need a rule about a kind of unit or one record is NOT mended; it is listed.
+(4) The property as a test over the fixture (`decision/tests/unit_won_79_84.rs`), before and after, with the seconds a record.
+(5) `scripts/check_analysis_one_design.py` passes; add what the new pieces need (the floor of a gain is one function; the roots are made by one maker).
+(6) BUILT note appended to this file and a journal line; the owner table given back with every second copy listed.
+
+TESTS BY THE BUILDER: the piece only (the fixture property, unit tests, the scans, one or two prints). No sets of starts, no game runs, no fresh draws; never a file whose name holds `rand84`. The main agent measures on a fresh draw and runs the game test after the merge.
+
+NOT ASKED: the end in three own moves; one unit bearing on two as a notion of its own (it must come out of two roots of gain sharing a step, or not at all); the chance table; the holds; the wake's door; Lean; the real store; a change in layers 0 to 3 beyond a method said in the report.
+
+RULES OF THE BUILD: as plan 79.83.
+
