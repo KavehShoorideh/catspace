@@ -19142,3 +19142,53 @@ RULES OF THE BUILD: as plan 79.86.
 (3) THE MENDS, each in its owner. M0 `subgoal/reading.rs::lost_at` (the one reading of the exchange at a stop, now given what the step took; `took_at`): a stop is lost only by what the other side wins there beyond what the step took. Test: tactics/tests/easy_79_87.rs, the first. M1 `roots.rs::Seat::gain_stage`: the other leader's place is a picture of the stretch for gain (a unit of ours bears on it): its steps are candidates of the first own move, every reply read; the leader has no root of a worth, the stake `Win` is its own. Test: the second (two records). M2 `roots.rs::analyse_staged`: the stretch for gain is asked at a stage that has a floor too, and the GREATER least gain answers; the floors of a stage are ranked by one net gain (`answer_of`: what the step took less `exchange_loss` after it, the earlier root at a tie; the first floor found was taken before). Test: the third (two records) and the 79.86 test (a). `scripts/check_analysis_one_design.py`: two checks added (`lost_at` one function that takes `took`; no second function of the exchange).
 NOT MENDED, listed: OYxKz, 8N081, 15KDA (the record's line is not forced by the tree's own reading: after one reply no gain is kept; the answer is a trade or a threat answered); fRCGv, XFoT8's kind (an end in three, not asked); "the first forced gain of the STRETCH is taken, not the best" and "a step named by no root because the unit is already borne on" and "a gain after a reply read only as a retaking" were not seen in this table; a gain in three own moves (no limit changed).
 RESULT (one run each, directions only): the property on the dev set 85 before, 96 after (equal to the record's 85); seconds a record (parallel) median 0.39, most 6.03, none over 30 s (table_after.txt). Earlier fixtures: end in one 100, end in two 95, unit won 88 (86 before), gain in two (the 79.86 set) 95 (89 before), puzzle 3 of 3. Answers file: 15 of 303 rows changed (changed_records.txt): step changed in 6 (8nGkZ, 16uU4, JCVaM now the record's step; rZ6Nm 0 to 0, dzLb8 -1 to 0 by the referee, neither passes; A5YH4 the record's step 2 to e8e2 3: passes before and after) and kind or verdict only in 9; three rows (rZ6Nm, dzLb8, A5YH4) are outside the letter of the plan's rule. Not merged.
+
+
+## 79.87 READ (2026-12-05, the main agent; one run each, directions only; files under artifacts/experiments/assembled_79_87/, untracked)
+
+MERGED. Gates: check_analysis_one_design.py passes; the workspace builds whole; the builder ran all of cs_tactics' tests and the decision fixtures (end in one 100, end in two 95, unit won 88, gain in two 95, easy 96 by the referee, 85 equal to the record). Three rows of the answers file changed outside the letter of the plan's rule (two fail before and after, one passes before and after with a greater value); accepted, the file must say what the build answers.
+
+THE MEASURE, the kept draws (`puzzle_print <file> 100`):
+
+| Set of 100 | 79.86 | 79.87 | Seconds a puzzle, median and most |
+|---|---|---|---|
+| end in one | 99 | 99 | 0.10 and 0.68 |
+| end in two | 98 | 98 | 0.30 and 5.70 |
+| a unit left to be taken | 82 | 83 | 2.12 and 9.46 |
+| one unit bearing on two | 88 | 92 | 2.33 and 12.72 |
+| end in three | 15 | 20 | 2.28 and 11.04 |
+| easy, any kind, kept | 71 | 82 (5 no step) | 0.31 and 6.56 |
+
+THE GAME TEST, now with the other side bounded by nodes, run twice: the 120 lines are the same line for line in both runs. The strongest unit 60 of 60 (own moves median 11, most 30); the long-moving unit 49 of 60 (median 16, most 48; 8 spiral, 2 no plan, 1 over at the count). Each run took a little over nine minutes; a line of twenty own moves in these endings takes about forty seconds, two seconds a move with three units on the board.
+
+WHAT THE TABLE OF CAUSES SHOWED (the builder's, 15 failing dev records): 7 were a step that bears on the other leader with a unit behind it or left loose (no root named the step); 3 a taking refused because the stop was "lost" though it had taken more; 3 a plain save answered where a forced gain stood; 3 the record's line not forced by the tree's reading; 2 an end in three. One record (OYxKz) shows what is not built at all: the answer ignores what the other side threatens when no stage of ours answers.
+
+OWED: the answer to the other side's threat; three own moves (end in three 20 of 100); the walk of the game driver is slow and does not go through the stages; the 11 failing lines of the long-moving unit.
+
+NEXT: plan 79.88, the walk's time, now that its lines can be held equal. Then the failing lines of the long-moving unit; then three own moves; then the other side's threat.
+
+
+## PLAN 79.88 (2026-12-05): the walk is faster, its lines unchanged: the costs the profile of the game driver names are removed in their owners (SYSTEM_SPEC 11, blocks "Facts are numbers from one table of names", "Narrowness by construction", "THE ANALYSIS CORE, ONE DESIGN", "The reading stops when a root has its answer"; ledger rows 88, 89, 79, 87; pieces: layers 0, 1, 2 and the tactical reasoner, layer 4)
+
+WHY. Kaveh 2026-12-04: "Work on making iteration faster and more efficient". The 79.87 READ: the game test, the measure of every plan, takes nine minutes; a move with three units on the board takes two seconds. The main agent's sample of the game test (79.85 READ) names layer 0's matcher (`fits`), the statements' unifying, text of names and allocation, a path the puzzle fixtures of 79.85 did not walk. Since 79.87 the lines repeat, so "unchanged" can be held exactly. This plan is written whole and is not amended while it is built.
+
+THE PROPERTY. (a) THE LINES DO NOT CHANGE: for a fixed list of 12 starts (6 of each set, taken from the starts `subgoal_drive_print run 60 72 3` prints: the two longest, the two shortest that are over two own moves, one that ends in a spiral or no plan where there is one, one of median length), the played line (every own step and every reply) is the same before and after, held by a file written BEFORE any change and a test; and `answers_79_85` still passes (303 records). A difference is a defect of this plan. (b) THE TIME FALLS: the seconds of the 12 lines, one after another on one core, before and after, as OBS lines; each mend kept only if its own before and after show a gain.
+
+READ FIRST: the 79.80 and 79.85 BUILT and READ notes (three profiles and what was tried and reverted); `rust/engine/tactics/src/{plantree.rs, drive.rs, region.rs, endpicture.rs}`, `subgoal/` (all), `rust/engine/base/src/logic/` (matcher, sym), `rust/engine/rep/src/{statement.rs, working.rs}`, `rust/engine/game/src/{graph_facts.rs, keeper.rs, outside.rs}`; `decision/examples/{subgoal_drive_print.rs, answers_print.rs}`.
+
+WHAT IS ASKED, in this order; commit at each.
+(1) THE LINES FILE AND THE TIMES BEFORE: a mode of `subgoal_drive_print` (or a small print beside it) that plays the 12 starts one after another and writes each line as steps; the file committed as a fixture under `decision/tests/fixtures/`, with the test that plays them again and compares (`decision/tests/lines_79_88.rs`; if the whole takes over two minutes, the test holds the four shortest and the print checks all twelve). Before any change of the engine.
+(2) THE PROFILE of the walk on three of the lines (the longest of each set and a median one): macOS `sample` on a release build with debug symbols in a separate target dir, as 79.85 did; the table of the costliest functions with their inclusive share, and for the top three WHO CALLS THEM from the walk (the picture's distance, the region, the stretch, the hold, the reading of a goal); written into the BUILT note. Nothing is mended that the profile does not name.
+(3) THE MENDS, each in its owner, each with its own before and after, costliest first. To be confirmed by the profile and not assumed: a picture, a region or a distance asked again for a position already read on the same line (through the working memory's entries, the one history; NO new cache beside it); statements unified one by one where an index by relation would give the few that can match; names compared or ordered as text; allocation in the matcher's inner loop; a position rebuilt from a setup at every asked step.
+(4) The property (a) held by the test and the print; the times after beside the times before.
+(5) `scripts/check_analysis_one_design.py` and `tests/test_plan78.py` pass; all tests of cs_base, cs_rep, cs_game, cs_tactics pass; the decision fixtures keep their counts.
+(6) BUILT note and a journal line: the profile table, each mend with its gain, what was tried and reverted, what the profile names now.
+
+LOWER LAYERS: as plan 79.85 (layers 0 to 2 may be changed; a file the certificates hash or Cargo.lock only if the profile shows the cost is there and nowhere else can remove it, mechanical edits only, said in the report; `gdl/src/lib.rs` and `tactics/src/ledger.rs` not touched).
+
+TESTS BY THE BUILDER: the piece only: the 12 lines, the crates' tests, the fixtures, the scans. NOT the 60 starts; no fresh draws; never a file whose name holds `rand82`, `rand84` or `rand86`.
+
+NOT ASKED: any change of what is read or answered; new or changed limits; parallel reading inside a line; the walk through the stages; the failing lines; Lean; the real store.
+
+RULES OF THE BUILD: as plan 79.87.
+
