@@ -33,6 +33,9 @@ fn fits(lits: &[Lit], relation: Sym, args: &[Sym]) -> bool {
 #[derive(Clone, Copy)]
 struct Words { unit: Sym, bear: Sym, may_move: Sym, tempo: Sym, on_line: Sym, on_edge: Sym }
 
+/// PLAN 79.90 THE METER, layer 2: the facts of a position read off the graph by the reader.
+static FACTS_READ: cs_rep::meter::Point = cs_rep::meter::Point::new("graph.facts_read", 2);
+
 pub struct FactReader { keep: Option<Vec<Lit>>, words: Words, roles: Vec<Sym>, kinds: Vec<Sym>, places: Vec<Sym>, statics: Vec<Fact> }
 
 impl FactReader {
@@ -62,6 +65,7 @@ impl FactReader {
 
     /// The rows as they come (not sorted; a row may stand twice): what a join reads.
     pub fn rows(&self, live: &LiveGraph) -> Vec<Fact> {
+        let _m = cs_rep::meter::span(&FACTS_READ);
         let w = self.words;
         let mut out: Vec<Fact> = self.statics.clone();
         if let Some(t) = live.tempo() { let r = self.roles[t]; if self.wants(w.tempo, &[r]) { out.push(Fact { relation: w.tempo, args: vec![r] }); } }

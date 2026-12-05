@@ -66,6 +66,10 @@ pub trait Supported: Placed {
 
 type UnitKey = (usize, u8, Place);
 
+/// PLAN 79.90 THE METER, layer 2: a graph made by the keeper from nothing, and made again after a move (the calls into the rules it makes are counted at the `Ruled` door, inside these).
+static KEEPER_NEW: cs_rep::meter::Point = cs_rep::meter::Point::new("graph.keeper_new", 2);
+static KEEPER_MAKE: cs_rep::meter::Point = cs_rep::meter::Point::new("graph.keeper_make", 2);
+
 pub struct GraphKeeper {
     live: LiveGraph, asked: (usize, usize), rows: (usize, usize),
     /// plan 79.57: the support of each unit's answers (only on a keeper made by `new_supported`), and for each make the old values of the keys it changed (for undo)
@@ -75,6 +79,7 @@ pub struct GraphKeeper {
 impl GraphKeeper {
     #[track_caller]
     pub fn new<G: Game + Placed>(st: &Static, g: &G, s: &G::State) -> GraphKeeper {
+        let _m = cs_rep::meter::span(&KEEPER_NEW);
         if crate::graph::builds::on() { crate::graph::builds::note(std::panic::Location::caller(), g.key(s)); }          // a graph asked of the rules from nothing counts as a build
         let mover = g.mover(s);
         let mut units: Vec<LiveUnit> = g.cells(s).into_iter().map(|(owner, kind, at)| { let mut u = LiveUnit::new(owner, kind, at); u.slots[BEAR.slot as usize] = g.bearing_from(s, owner, kind, at); u.slots[MAY_MOVE.slot as usize] = g.reach_from(s, owner, kind, at); u }).collect();
@@ -90,6 +95,7 @@ impl GraphKeeper {
     pub fn into_live(self) -> LiveGraph { self.live }
 
     pub fn make<G: Game + Placed>(&mut self, st: &Static, g: &G, after: &G::State) {
+        let _m = cs_rep::meter::span(&KEEPER_MAKE);
         let mover = g.mover(after);
         let mut cells = g.cells(after);
         cells.sort_by_key(|(o, k, p)| (*o, *k, *p));

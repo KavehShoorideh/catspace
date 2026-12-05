@@ -52,3 +52,5 @@ pub mod working;
 pub use fact::{Fact, Sym, UnitDecl, Vocabulary};
 // plan 79.23: the one JSON of the layers above (a game's declaration file is read with it; no crate adds the dependency of its own)
 pub use serde_json;
+/// PLAN 79.90: the one meter (layer 0) reached through the layer-1 crate by the crates above that do not depend on cs_base themselves.
+pub use cs_base::meter;

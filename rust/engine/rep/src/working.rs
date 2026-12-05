@@ -30,6 +30,16 @@ use crate::fact::Fact;
 use crate::lemma::{Lit, LitJson};
 use crate::statement::{unifies, Change, Statement};
 use cs_base::logic::{Domain, Formula, IdMap};
+use cs_base::meter::{self, Point};
+
+/// PLAN 79.90 THE METER, layer 1: the memory's interface (a change touches, a step down and back up, what a change would mark, the reader asked, an entry found again or made anew).
+static TOUCH: Point = Point::new("memory.touch", 1);
+static STEP: Point = Point::new("memory.step", 1);
+static BACK: Point = Point::new("memory.back", 1);
+static WOULD_MARK: Point = Point::new("memory.would_mark", 1);
+static READER_ASKED: Point = Point::new("memory.reader_asked", 1);
+static ENTRY_FOUND: Point = Point::new("memory.entry_found_again", 1);
+static ENTRY_MADE: Point = Point::new("memory.entry_made_anew", 1);
 use cs_base::sets::Set;
 use cs_base::logic::Sym;
 use serde_json::{json, Value};
@@ -239,11 +249,13 @@ impl WorkingMemory {
         e.supposed = self.is_supposed(self.depth());
         let held = self.by_kind.get(&e.kind).into_iter().flatten().copied().find(|id| { let h = &self.slots[id].entry; h.owner == e.owner && h.supposed == e.supposed && h.statement.pattern == e.statement.pattern });
         if let Some(id) = held {
+            meter::count(&ENTRY_FOUND);
             let mut s = self.slots[&id].clone();
             s.meetings += 1;
             self.write_slot(id, Some(s));
             return Ok(id);
         }
+        meter::count(&ENTRY_MADE);
         let id = self.next;
         self.next += 1;
         if e.statement.id.is_empty() { e.statement.id = format!("e{id}"); }
@@ -285,6 +297,7 @@ impl WorkingMemory {
 
     /// A change of facts: mark the entries that read what it touched, then what depends on them, to the end of the chain. Nothing is removed or recomputed.
     pub fn touch(&mut self, c: &Change) -> Touched {
+        let _m = meter::span(&TOUCH);
         let (looked, hit) = self.falling(c);
         let t = Touched { marked: vec![], looked_at: looked };
         self.mark_chain(hit, t, true)
@@ -322,6 +335,7 @@ impl WorkingMemory {
 
     /// One edge down by a known change; the change touches, and the node records it all.
     pub fn step(&mut self, c: Change) -> Stepped {
+        let _m = meter::span(&STEP);
         self.path.push(Node { edge: Edge::Move(c.clone()), journal: vec![], next_before: self.next, marked: vec![] });
         self.aux.push(Aux::default());
         let touched = self.touch(&c);
@@ -347,6 +361,7 @@ impl WorkingMemory {
 
     /// Undo the last node exactly (false at the root).
     pub fn back(&mut self) -> bool {
+        let _m = meter::span(&BACK);
         let Some(n) = self.path.pop() else { return false };
         self.back_walk();
         for (id, old) in n.journal.into_iter().rev() { self.set_slot(id, old); }
@@ -560,6 +575,7 @@ pub fn parts_count(f: &Formula, idx: &cs_base::logic::FactIndex) -> (u32, u32) {
 impl WorkingMemory {
     /// What a change would mark, with nothing marked (the same walk as `touch`, read only).
     pub fn would_mark(&self, c: &Change) -> BTreeSet<EntryId> {
+        let _m = meter::span(&WOULD_MARK);
         let mut todo: Vec<EntryId> = self.falling(c).1;
         let mut seen: BTreeSet<EntryId> = BTreeSet::new();
         while let Some(id) = todo.pop() {
@@ -614,6 +630,7 @@ impl<'a> Reader<'a> {
         Lit { neg: false, relation, args }
     }
     fn record(&self, relation: Sym, fixed: &[Option<Sym>]) {
+        meter::count(&READER_ASKED);
         let l = Reader::lit(relation, fixed);
         let k = row_key(&l);
         let mut r = self.rec.borrow_mut();
@@ -665,11 +682,13 @@ impl WorkingMemory {
         e.supposed = self.is_supposed(self.depth());
         let key = (e.kind.clone(), e.owner.clone(), e.statement.id.clone(), e.supposed);
         if let Some(&id) = self.by_name.get(&key) {
+            meter::count(&ENTRY_FOUND);
             let mut s = self.slots[&id].clone();
             s.meetings += 1;
             self.write_slot(id, Some(s));
             return Ok((id, false));
         }
+        meter::count(&ENTRY_MADE);
         let id = self.next;
         self.next += 1;
         let at = self.depth();

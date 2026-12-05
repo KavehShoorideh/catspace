@@ -339,6 +339,7 @@ pub fn defects<G: Game + Placed, J: Judge>(g: &G, s: &G::State, idx: &FactIndex,
 /// PLAN 79.79: the same, ASKING THROUGH THE READER: each defect with the rows it read (the record of its part of the reading). The one generator.
 #[allow(clippy::too_many_arguments)]
 pub fn defects_asked<G: Game + Placed, J: Judge>(g: &G, s: &G::State, idx: &FactIndex, side: Role, part: &Part, keeps: &[Lit], stake: Stake, m: &Means, judge: &J, index_after: &dyn Fn(&G::State) -> FactIndex, a: &Asked) -> Vec<(Defect, Vec<Lit>)> {
+    let _m = cs_base::meter::span(&crate::meter_points::GOAL_READ_DEFECTS);
     defects_gen(g, s, idx, side, part, keeps, stake, m, judge, index_after, Some(a))
 }
 
