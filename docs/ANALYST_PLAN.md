@@ -19427,3 +19427,19 @@ The plan was written before plan 79.89 was built. What 79.89 left on main differ
   (5) `Decision`, `Held`, `Choice` of 79.89 are the decider's output types; kept, not doubled.
 THE METER (plan 79.90, merged) is `cs_base::meter` reached as `cs_rep::meter`; layer 4's points are in `tactics/src/meter_points.rs`; add `tactics.proposer_top`, `tactics.proposer_below`, `tactics.searcher_search`, `tactics.decider_choose`, `tactics.decider_enough`, `tactics.gather_row` there.
 
+
+## 79.90 READ (2026-12-05, the main agent, on Kaveh's word to go on; one run each, a direction; files under artifacts/experiments/assembled_79_90/, untracked)
+
+MERGED. Checked: no trailers; no hashed or protected file, no Cargo file touched; dated docs only appended; check_analysis_one_design.py passes; the workspace builds; `answers_79_85` and `meter_79_90` pass; the 12 held lines with the meter on: 0 differ. Kept fresh sets with the meter on: easy 83 of 100 (off: 83), a unit left loose 89, end in three 29: the counts of the 79.89 READ.
+
+THE COST OF THE METER (the builder's, one core, three rounds): off against the build before, 1 to 2 of a hundred slower; on against off, 24 to 36 of a hundred slower. Mine, eight cores, the easy fresh set: 14.4 s off, 16.3 s on. Times read with the meter on are for shares, not for the clock.
+
+WHERE THE TIME GOES (own seconds summed over the workers, meter on):
+  A unit left loose, 100 records (`hanging_on.txt`): layer 2 has 70.7 of a hundred parts, layer 4 18.5, layer 0 6.9, layer 1 3.9. Calls into the game's rules: 3295030302, about 33 million a record. The largest single point is `graph.keeper_make` (the facts of a position made): 27584622 calls, 185.2 s own of about 424 s. `graph.facts_read` 42.3 s.
+  BY WHAT ASKED FOR IT (whole time, the same run): `tactics.decide` 423.7 s; inside it `tactics.end_read` 314.1 s (the end of the game for us read, `tactics.end_imagined` 312.2 s of it over 3158 calls) and `tactics.theirs_after` 160.4 s (the other side's goals after our steps; it overlaps `end_read`, which it calls). So on records whose answer is the gain of a unit, about three parts in four of the time imagine and read ends of the game.
+  The 12 held lines (`lines_on.txt`, 235 own moves): layer 4 has 44.2 of a hundred parts, layer 2 38.5, layer 0 12.5, layer 1 4.7; calls into the rules 4800353120, about 20 million an own move. `tactics.stretch_position_expanded` has 182.9 s own of 479 s; `tactics.picture_read` 729318 calls.
+
+WHAT THIS SAYS FOR THE PLANS: (1) the facts of a position are made about 276 thousand times a record on the loose-unit set; a reading kept as an entry of the memory and found again (plan 79.92) and the change of a position applied to its facts instead of the facts made anew (rows 77, 89) are aimed at exactly this point. (2) The end of the game is read whole for every record and again after every candidate step, whatever the record is about; an order by the key with chances that are honest (row 98) is what should stop that, not a limit. (3) The count to watch from here on is `graph.keeper_make` per position analysed.
+
+NOT METERED: a caller that holds a bare kernel game without the `Ruled` door; five print drivers. Small points of tens of nanoseconds carry the clock's own cost; read them as counts.
+
