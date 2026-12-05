@@ -14,7 +14,8 @@
 use super::arena::{Arena, Gn, Gs, Item, Up, What};
 use super::drop::{Drop, DropStats, Found, Measure, NodeReader, Numbers, Read, Strat, StratReply, Technique, Value};
 use super::replies::{replies, Class};
-use super::reading::{means_lazy, parse, How};
+use super::entries::means_at;
+use super::reading::{parse, How};
 use super::{change_of, index_of, Analysis, Became, Goal, Limits, Open, Opening, Priority, Stake, HOPEFUL_PRIORITY};
 use crate::arrival::exchange;
 use crate::ledger::Judge;
@@ -22,6 +23,8 @@ use crate::progress::whole_key;
 use cs_game::graph::Static;
 use cs_game::placed::{Kind, Place, Placed};
 use cs_game::{Game, Role};
+use cs_base::logic::Formula;
+use cs_rep::lemma::Lit;
 use cs_rep::statement::Change;
 use cs_rep::working::{parts_count, Visit, WorkingMemory};
 use std::collections::{BTreeSet, HashMap};
@@ -104,9 +107,16 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         for (i, o) in items { self.push_item(&o, What::Picture(i)); }
     }
 
+    /// The distance of the nearest picture of the root (its total where the maker names one, else the parts unmet), None where the root has no picture still standing: what a defect of that root is counted at (arena.rs `open`).
+    pub(super) fn picture_distance(&self, root: usize) -> Option<u32> {
+        let st = self.st.as_ref()?;
+        if st.root != root { return None; }
+        st.pics.iter().filter(|p| p.state != PicState::Dead).map(|p| dist_of(&st.numbers[p.ask])).min()
+    }
+
     /// A picture's goal in the arena: a goal node that is not read (a stretch is looked for toward it), with its entry in the memory.
     fn make_picture_goal(&mut self, goal: Goal) -> usize {
-        let eid = super::entries::goal_id(self.mem, self.g, self.board, &goal).ok().map(|x| x.0);
+        let eid = super::entries::goal_id(self.mem, &goal).ok().map(|x| x.0);
         let i = self.gn.len();
         self.gn.push(Gn { goal, left: self.lim.k, depth: 0, up: Up::Root, state: Gs::Picture, parsed: Default::default(), lack: None, keeps: vec![], parts: vec![], means: vec![], read_key: None, read_order: 0, eid });
         i
@@ -240,10 +250,16 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         let mut cands: Vec<(Place, Place, bool)> = vec![];
         for &(f, t) in toward.iter() { if self.g.find_step(&state, f, t).is_some() && !cands.iter().any(|c| c.0 == f && c.1 == t) { cands.push((f, t, false)); } }
         if let Some(goal) = &goal {
-            // the first steps of the tree's means toward the parts the goal lacks here (the one generator, `means_lazy`)
+            // the first steps of the tree's means toward the parts the goal lacks here, FROM THE MEMORY at this node (PLAN 79.79 step 4: the goal's entry is held from the node above and is listed again only where the steps and the replies marked what its list read; the stretch does not call the means generator)
             let idx = index_of(self.g, self.board, &state, &goal.says);
-            for part in parse(self.g, &goal.says).parts.iter().filter(|p| !p.holds_in(self.g, &idx)) {
-                for m in means_lazy(self.g, &state, side, part, left, false) {
+            let parsed = parse(self.g, &goal.says);
+            let keeps: Vec<Lit> = parsed.parts.iter().filter(|p| p.holds_in(self.g, &idx)).map(|p| p.row.clone()).collect();
+            let lacks: Vec<&super::reading::Part> = parsed.parts.iter().filter(|p| !p.holds_in(self.g, &idx)).collect();
+            for part in lacks.iter().copied() {
+                // the goal the arena would read for this lack: the whole goal where one row lacks, the row with the rows that hold where several do
+                let asked = if lacks.len() == 1 { goal.clone() } else { let mut conj = vec![part.formula(self.g)]; conj.extend(keeps.iter().cloned().map(Formula::Lit)); Goal { side: goal.side, says: if conj.len() == 1 { conj.remove(0) } else { Formula::And(conj) }, stake: goal.stake } };
+                let listed = means_at(self.mem, &mut self.rd, self.g, &self.terms, self.board, &state, &idx, &asked, part, &keeps, left).unwrap_or_default();
+                for m in listed {
                     let st1 = match m.how { How::Step => (m.from, m.stop), How::Far { via } => (m.from, via), How::Stay { .. } => continue };
                     if self.g.find_step(&state, st1.0, st1.1).is_some() && !cands.iter().any(|c| c.0 == st1.0 && c.1 == st1.1) { cands.push((st1.0, st1.1, false)); }
                 }

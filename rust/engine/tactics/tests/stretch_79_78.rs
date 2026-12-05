@@ -181,3 +181,14 @@ fn the_walk_gives_an_outcome_for_every_goal_opened_and_rows_are_written() {
     assert!(written.lines().all(|l| l.contains("\"became\"")));
     println!("OBS 79.78 test: {rows} outcome rows over 3 own moves in {}", path.display());
 }
+
+/// PLAN 79.79 STEP 5: a defect of a root that has no whole plan is counted at the own moves made plus the distance of the nearest picture, not at the moves of its own removal: at the position after the first step, a picture is among the first 30 openings of the heap (before this, the near defects of the far goal came first and no picture was among them).
+#[test]
+fn a_picture_is_among_the_first_openings_where_a_far_goal_has_near_defects() {
+    let (g, st) = world("chess");
+    let (a, _, _) = corner(&g, &st, SECOND, 2, 600);
+    let first: Vec<&ReadLog> = a.log.iter().take(30).collect();
+    let n = first.iter().filter(|l| l.what == Opening::Picture).count();
+    println!("OBS 79.79 test: of the first {} openings of the heap {} are of a picture, {} of a defect", first.len(), n, first.iter().filter(|l| matches!(l.what, Opening::Defect(_))).count());
+    assert!(n >= 1, "a picture is among the first 30 openings");
+}

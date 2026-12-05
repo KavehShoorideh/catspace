@@ -7,6 +7,7 @@
 //!   `defects(game, state, idx, side, &Part, keeps, stake, &Means, judge) -> Vec<Defect>`   what stands against the means on the board `state` (`idx`: layer 1's rows of it): each an answer of the game or of the exchange, with the goals that would remove it (`alts`, each a `Goal`: a formula).
 //!   `reread(...)`   what still stands against the means' own step on the board the removals leave (mended is not assumed).
 //!   `play_plan`, `replay`   steps played on the boards they leave, the other side passing.
+use super::asked::Asked;
 use super::{Goal, Stake};
 use crate::arrival::exchange;
 use crate::ledger::Judge;
@@ -135,8 +136,11 @@ pub struct Defect { pub kind: DefectKind, pub at: Vec<Place>, pub held: Vec<(Rol
 
 // ------------------------------------------------------------------------------------------------------------------------------ the means
 
-fn to_stop<G: Game + Placed>(g: &G, s: &G::State, side: Role, kind: Kind, from: Place, stop: Place, left: u32, nplaces: usize, far_too: bool, any: bool, out: &mut Vec<Means>) {
+#[allow(clippy::too_many_arguments)]
+fn to_stop<G: Game + Placed>(g: &G, s: &G::State, side: Role, kind: Kind, from: Place, stop: Place, left: u32, nplaces: usize, far_too: bool, any: bool, a: Option<&Asked>, out: &mut Vec<Means>) {
     if from == stop { return; }
+    // what the step from here to the stop (its rule row, its places, the places between) read
+    if let Some(a) = a { a.step(side, kind, from, stop); }
     if g.find_step(s, from, stop).is_some() { out.push(Means { kind, from, stop, how: How::Step }); return; }
     let (why, _) = g.why_not(s, from, stop);
     let far = why == NoStep::MayNotMove && !g.reach_from(s, side, kind, from).contains(&stop);
@@ -144,6 +148,7 @@ fn to_stop<G: Game + Placed>(g: &G, s: &G::State, side: Role, kind: Kind, from: 
     // PLAN 79.77: the stop is named whatever its distance (`stops_lazy`); the caller reads the own moves to it from the game's `reach_from` repeated (`Far { via: from }` says only that it is not one step)
     if any { out.push(Means { kind, from, stop, how: How::Far { via: from } }); return; }
     if left < 2 || !far_too { return; }
+    if let Some(a) = a { a.block(stop); }
     let Some(lifted) = g.without(s, from) else { return };
     let near = g.reach_from(s, side, kind, from);
     for x in 0..nplaces as Place {
@@ -153,12 +158,15 @@ fn to_stop<G: Game + Placed>(g: &G, s: &G::State, side: Role, kind: Kind, from: 
 }
 
 /// EVERY MEANS of the part (see the header). `left`: the own moves still allowed; a `Far` means needs two and is made only when `far_too`.
-pub fn means_lazy<G: Game + Placed>(g: &G, s: &G::State, side: Role, part: &Part, left: u32, far_too: bool) -> Vec<Means> { means_gen(g, s, side, part, left, far_too, false) }
+pub fn means_lazy<G: Game + Placed>(g: &G, s: &G::State, side: Role, part: &Part, left: u32, far_too: bool) -> Vec<Means> { means_gen(g, s, side, part, left, far_too, false, None) }
+
+/// PLAN 79.79: the same generator, ASKING THROUGH THE READER (`asked.rs`): every question it puts is recorded as the rows the list depends on. The one generator; the record is the goal's read set.
+pub fn means_asked<G: Game + Placed>(g: &G, s: &G::State, side: Role, part: &Part, left: u32, far_too: bool, a: &Asked) -> Vec<Means> { means_gen(g, s, side, part, left, far_too, false, Some(a)) }
 
 /// PLAN 79.77: EVERY STOP of the part, whatever its distance (the picture's `ours`, drive.rs): as `means_lazy` but a stop that is not one step away is named once (`How::Far { via: from }`), not by the two-step reading; the caller reads the distance. The ONE generator of means: no second one.
-pub fn stops_lazy<G: Game + Placed>(g: &G, s: &G::State, side: Role, part: &Part) -> Vec<Means> { means_gen(g, s, side, part, u32::MAX, true, true) }
+pub fn stops_lazy<G: Game + Placed>(g: &G, s: &G::State, side: Role, part: &Part) -> Vec<Means> { means_gen(g, s, side, part, u32::MAX, true, true, None) }
 
-fn means_gen<G: Game + Placed>(g: &G, s: &G::State, side: Role, part: &Part, left: u32, far_too: bool, any: bool) -> Vec<Means> {
+fn means_gen<G: Game + Placed>(g: &G, s: &G::State, side: Role, part: &Part, left: u32, far_too: bool, any: bool, a: Option<&Asked>) -> Vec<Means> {
     let Some(sh) = &part.shape else { return vec![] };
     let nplaces = g.place_names().len();
     let cells = g.cells(s);
@@ -166,8 +174,12 @@ fn means_gen<G: Game + Placed>(g: &G, s: &G::State, side: Role, part: &Part, lef
     match sh.clone() {
         Shape::Bear { owner, kind, from, target } => {
             if owner != side { return out; }
+            // the list asks which units the side has (a whole side: one wide call) and what can shut a line to the target (pointed)
+            if let Some(a) = a { a.side_units(owner); a.block(target); }
             for &(o, k, p0) in &cells {
                 if o != owner || kind.is_some_and(|x| x != k) || from.is_some_and(|x| x != p0) || Some(p0) == part.except { continue; }
+                // the unit that stays: what shuts its line to the target is on the line between them
+                if let Some(a) = a { a.unit_at(p0); a.line(p0, target); }
                 for b in g.bearing_from(s, o, k, p0) {
                     if !cells.iter().any(|c| c.2 == b) { continue; }
                     let Some(w) = g.without(s, b) else { continue };
@@ -178,21 +190,26 @@ fn means_gen<G: Game + Placed>(g: &G, s: &G::State, side: Role, part: &Part, lef
                     if stop == p0 { continue; }
                     let bears = match &lifted { Some(l) => g.bearing_from(l, o, k, stop).contains(&target), None => g.relocate(s, p0, stop).is_some_and(|r| g.bearing_from(&r, o, k, stop).contains(&target)) };
                     if !bears { continue; }
-                    to_stop(g, s, o, k, p0, stop, left, nplaces, far_too, any, &mut out);
+                    to_stop(g, s, o, k, p0, stop, left, nplaces, far_too, any, a, &mut out);
                 }
             }
         }
         Shape::Unit { owner, kind, at, neg: false } => {
             let o = owner.unwrap_or(side);
             if o != side { return out; }
-            for &(co, k, p0) in &cells { if co == o && kind.is_none_or(|x| x == k) && Some(p0) != part.except { to_stop(g, s, o, k, p0, at, left, nplaces, far_too, any, &mut out); } }
+            if let Some(a) = a { a.side_units(o); a.unit_at(at); }
+            for &(co, k, p0) in &cells { if co == o && kind.is_none_or(|x| x == k) && Some(p0) != part.except { to_stop(g, s, o, k, p0, at, left, nplaces, far_too, any, a, &mut out); } }
         }
         Shape::Unit { owner, kind, at, neg: true } => {
+            if let Some(a) = a { a.unit_at(at); }
             let Some(&(occ, k, _)) = cells.iter().find(|c| c.2 == at && owner.is_none_or(|x| x == c.0) && kind.is_none_or(|x| x == c.1)) else { return out };
             if occ == side {
-                for z in g.reach_from(s, occ, k, at) { if z != at { out.push(Means { kind: k, from: at, stop: z, how: How::Step }); } }
+                let reach = g.reach_from(s, occ, k, at);
+                if let Some(a) = a { a.ranged(g, s, occ, k, at); }
+                for z in reach { if z != at { out.push(Means { kind: k, from: at, stop: z, how: How::Step }); } }
             } else {
-                for &(co, ck, p0) in &cells { if co == side && Some(p0) != part.except { to_stop(g, s, co, ck, p0, at, left, nplaces, far_too, any, &mut out); } }
+                if let Some(a) = a { a.side_units(side); }
+                for &(co, ck, p0) in &cells { if co == side && Some(p0) != part.except { to_stop(g, s, co, ck, p0, at, left, nplaces, far_too, any, a, &mut out); } }
             }
         }
     }
@@ -219,55 +236,113 @@ fn held_at<G: Game + Placed>(g: &G, s: &G::State, at: &[Place]) -> Vec<(Role, Ki
 /// The rows that hold on a board, asked of layer 1's rows of it (`idx`).
 fn row_in(idx: &FactIndex, row: &Lit) -> bool { holds(&Formula::Lit(row.clone()), &Binding::new(), idx).unwrap_or(false) }
 
+/// What the exchange at `stop` costs the side that stands there on the board `q` (the other side to move), and which of the other side's units bear on it: None where it costs nothing. The one reading of the exchange, shared by the defects and by the question asked again of a held means (`fingerprint`).
+fn lost_at<G: Game + Placed, J: Judge>(g: &G, q: &G::State, side: Role, stop: Place, judge: &J, kinds: &[String]) -> Option<(i64, Vec<Place>)> {
+    let price = exchange(g, q, stop, judge, kinds);
+    if price <= 0 { return None; }
+    let foe = g.other(side);
+    let bearers: Vec<Place> = g.cells(q).into_iter().filter(|c| c.0 == foe && g.bearing_from(q, c.0, c.1, c.2).contains(&stop)).map(|c| c.2).collect();
+    Some((price, bearers))
+}
+
+/// The board the unit stands on after its step: the step made, or (where it cannot be made) the position the game accepts with the unit on the stop and the other side to move.
+fn stop_board<G: Game + Placed>(g: &G, s: &G::State, from: Place, stop: Place) -> Option<G::State> {
+    match g.find_step(s, from, stop) { Some(m) => Some(g.apply(s, &m)), None => g.relocate(s, from, stop).and_then(|r| g.pass(&r)) }
+}
+
+/// PLAN 79.79: THE RULES' OWN ANSWERS ABOUT A BOARD THAT IS NOT THE POSITION'S (what the exchange at the stop would cost, who would bear on it), asked again of a held means: layer 2 names no row for them (they depend on what the rules allow on the board after the step, such as a unit that may not capture because it shields its leader), so the reader cannot record them. A held means whose fingerprint changed is read again.
+pub fn fingerprint<G: Game + Placed, J: Judge>(g: &G, s: &G::State, side: Role, m: &Means, judge: &J) -> String {
+    let (from, stop) = match m.how { How::Step => (m.from, m.stop), How::Far { via } => (via, m.stop), How::Stay { .. } => return String::new() };
+    let kinds = g.kind_names();
+    match stop_board(g, s, from, stop) { None => "none".into(), Some(q) => format!("{:?}", lost_at(g, &q, side, stop, judge, &kinds)) }
+}
+
 /// The defects of ONE STEP of a unit of `side` from `from` to `stop`, on the board `s` where it is the side's turn (`idx`: layer 1's rows of `s`, as far as `keeps` read them). `origin`: where the unit stood at the root.
+/// PLAN 79.79: with `a` (the reader of the means' defects) every question is recorded, and each defect comes with the rows IT read: those of the step itself, the rows that must go on holding (the removals carry them), and what its own answer asked (the exchange at the stop: who bears on it and what shuts those lines; a row that falls: what shuts a line to it).
 #[allow(clippy::too_many_arguments)]
-fn step_defects<G: Game + Placed, J: Judge>(g: &G, n: &Names, s: &G::State, idx: &FactIndex, side: Role, from: Place, stop: Place, origin: Place, keeps: &[Lit], stake: Stake, judge: &J, index_after: &dyn Fn(&G::State) -> FactIndex) -> Vec<Defect> {
-    let mut out: Vec<Defect> = vec![];
+fn step_defects<G: Game + Placed, J: Judge>(g: &G, n: &Names, s: &G::State, idx: &FactIndex, side: Role, from: Place, stop: Place, origin: Place, keeps: &[Lit], stake: Stake, judge: &J, index_after: &dyn Fn(&G::State) -> FactIndex, a: Option<&Asked>) -> Vec<(Defect, Vec<Lit>)> {
+    let mut out: Vec<(Defect, Vec<Lit>)> = vec![];
+    // the step's own reads and the rows that must go on holding are read by every defect of the means
+    let base: Vec<Lit> = match a {
+        Some(a) => {
+            a.rd.section_begin();
+            match g.kind_at(s, from) { Some(k) => a.step(side, k, from, stop), None => { a.unit_at(from); a.unit_at(stop); a.line(from, stop); } }
+            for row in keeps { a.row(row); }
+            a.rd.section()
+        }
+        None => vec![],
+    };
+    let begin = || if let Some(a) = a { a.rd.section_begin(); };
+    let own = || -> Vec<Lit> { let mut v = base.clone(); if let Some(a) = a { v.extend(a.rd.section()); } v };
     let step = g.find_step(s, from, stop);
     let after: Option<G::State> = match &step { Some(m) => Some(g.apply(s, m)), None => g.relocate(s, from, stop).and_then(|r| g.pass(&r)) };
     if step.is_none() {
         let (why, at) = g.why_not(s, from, stop);
         match why {
-            NoStep::LineShut => for q in at { out.push(Defect { kind: DefectKind::LineShut, at: vec![q], held: held_at(g, s, &[q]), price: 0, alts: vec![removal(n, side, empty_row(n, q), None, keeps, stake)] }); },
-            NoStep::PlaceTaken => out.push(Defect { kind: DefectKind::PlaceTaken, at: at.clone(), held: held_at(g, s, &at), price: 0, alts: vec![removal(n, side, empty_row(n, stop), None, keeps, stake)] }),
-            NoStep::UnitGone => out.push(Defect { kind: DefectKind::UnitGone, at: vec![from], held: vec![], price: 0, alts: vec![] }),
-            NoStep::MayNotMove => out.push(Defect { kind: DefectKind::MayNotMove, at: vec![from], held: vec![], price: 0, alts: vec![] }),
+            NoStep::LineShut => for q in at { out.push((Defect { kind: DefectKind::LineShut, at: vec![q], held: held_at(g, s, &[q]), price: 0, alts: vec![removal(n, side, empty_row(n, q), None, keeps, stake)] }, own())); },
+            NoStep::PlaceTaken => out.push((Defect { kind: DefectKind::PlaceTaken, at: at.clone(), held: held_at(g, s, &at), price: 0, alts: vec![removal(n, side, empty_row(n, stop), None, keeps, stake)] }, own())),
+            NoStep::UnitGone => out.push((Defect { kind: DefectKind::UnitGone, at: vec![from], held: vec![], price: 0, alts: vec![] }, own())),
+            NoStep::MayNotMove => out.push((Defect { kind: DefectKind::MayNotMove, at: vec![from], held: vec![], price: 0, alts: vec![] }, own())),
         }
     }
     let Some(q) = after else { return out };
     // the stop is lost by the exchange: the other side's units that bear on it, and a bearer of ours that is not the unit itself
-    let price = exchange(g, &q, stop, judge, &n.kinds);
-    if price > 0 {
-        let foe = g.other(side);
-        let bearers: Vec<Place> = g.cells(&q).into_iter().filter(|c| c.0 == foe && g.bearing_from(&q, c.0, c.1, c.2).contains(&stop)).map(|c| c.2).collect();
+    begin();
+    if let Some((price, bearers)) = lost_at(g, &q, side, stop, judge, &n.kinds) {
+        // the exchange at the stop that costs something reads who bears on the stop, what shuts those lines and the place the unit leaves; that it costs nothing (or something) is the rules' answer about the board after the step, asked again of a held means (`fingerprint`)
+        if let Some(a) = a { a.bears_on(stop); a.block(stop); a.unit_at(from); }
         let st = stake.less(price);
         let mut alts: Vec<Goal> = bearers.iter().map(|&b| removal(n, side, empty_row(n, b), None, keeps, st)).collect();
         alts.push(removal(n, side, bear_row(n, side, stop), Some(origin), keeps, st));
-        out.push(Defect { kind: DefectKind::StopLost, at: bearers.clone(), held: held_at(g, &q, &bearers), price, alts });
+        out.push((Defect { kind: DefectKind::StopLost, at: bearers.clone(), held: held_at(g, &q, &bearers), price, alts }, own()));
     }
     // in leaving, the unit lets a row fall that must go on holding (read only for rows that hold now)
     if !keeps.is_empty() {
+        begin();
+        // what the board after the step holds is the game's answer: it depends on what shuts the lines to the places the rows name
+        if let Some(a) = a { for row in keeps { a.row_places(row); } }
         let iq = index_after(&q);
         for row in keeps {
-            if row_in(idx, row) && !row_in(&iq, row) { out.push(Defect { kind: DefectKind::LetsFall, at: vec![from], held: vec![], price: 0, alts: vec![removal(n, side, row.clone(), Some(origin), &[], stake)] }); }
+            let holds_now = match a { Some(a) => row_via(a, idx, row), None => row_in(idx, row) };
+            if holds_now && !row_in(&iq, row) { out.push((Defect { kind: DefectKind::LetsFall, at: vec![from], held: vec![], price: 0, alts: vec![removal(n, side, row.clone(), Some(origin), &[], stake)] }, own())); }
         }
     }
     out
 }
 
+/// Whether a row that must go on holding holds on the board of the position, asked of the reader (recorded).
+fn row_via(a: &Asked, idx: &FactIndex, row: &Lit) -> bool { a.row(row); row_in(idx, row) }
+
 /// WHAT STANDS AGAINST THE MEANS NOW (see the header).
 #[allow(clippy::too_many_arguments)]
 pub fn defects<G: Game + Placed, J: Judge>(g: &G, s: &G::State, idx: &FactIndex, side: Role, part: &Part, keeps: &[Lit], stake: Stake, m: &Means, judge: &J, index_after: &dyn Fn(&G::State) -> FactIndex) -> Vec<Defect> {
+    defects_gen(g, s, idx, side, part, keeps, stake, m, judge, index_after, None).into_iter().map(|d| d.0).collect()
+}
+
+/// PLAN 79.79: the same, ASKING THROUGH THE READER: each defect with the rows it read (the record of its part of the reading). The one generator.
+#[allow(clippy::too_many_arguments)]
+pub fn defects_asked<G: Game + Placed, J: Judge>(g: &G, s: &G::State, idx: &FactIndex, side: Role, part: &Part, keeps: &[Lit], stake: Stake, m: &Means, judge: &J, index_after: &dyn Fn(&G::State) -> FactIndex, a: &Asked) -> Vec<(Defect, Vec<Lit>)> {
+    defects_gen(g, s, idx, side, part, keeps, stake, m, judge, index_after, Some(a))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn defects_gen<G: Game + Placed, J: Judge>(g: &G, s: &G::State, idx: &FactIndex, side: Role, part: &Part, keeps: &[Lit], stake: Stake, m: &Means, judge: &J, index_after: &dyn Fn(&G::State) -> FactIndex, a: Option<&Asked>) -> Vec<(Defect, Vec<Lit>)> {
     let n = names(g);
     let _ = part;
     match m.how {
-        How::Step => step_defects(g, &n, s, idx, side, m.from, m.stop, m.from, keeps, stake, judge, index_after),
+        How::Step => step_defects(g, &n, s, idx, side, m.from, m.stop, m.from, keeps, stake, judge, index_after, a),
         How::Far { via } => {
-            let mut out = vec![Defect { kind: DefectKind::Far, at: vec![via], held: held_at(g, s, &[via]), price: 0, alts: vec![removal(&n, side, stand_row(&n, side, m.kind, via), None, keeps, stake)] }];
-            if let Some(r) = g.relocate(s, m.from, via) { let ir = index_after(&r); out.extend(step_defects(g, &n, &r, &ir, side, via, m.stop, m.from, keeps, stake, judge, index_after)); }
+            if let Some(a) = a { a.rd.section_begin(); a.unit_at(via); a.line(m.from, via); }
+            let far_reads = match a { Some(a) => a.rd.section(), None => vec![] };
+            let mut out = vec![(Defect { kind: DefectKind::Far, at: vec![via], held: held_at(g, s, &[via]), price: 0, alts: vec![removal(&n, side, stand_row(&n, side, m.kind, via), None, keeps, stake)] }, far_reads)];
+            if let Some(r) = g.relocate(s, m.from, via) { let ir = index_after(&r); out.extend(step_defects(g, &n, &r, &ir, side, via, m.stop, m.from, keeps, stake, judge, index_after, a)); }
             out
         }
-        How::Stay { shut_by } => vec![Defect { kind: DefectKind::ShutBy, at: vec![shut_by], held: held_at(g, s, &[shut_by]), price: 0, alts: vec![removal(&n, side, empty_row(&n, shut_by), None, keeps, stake)] }],
+        How::Stay { shut_by } => {
+            if let Some(a) = a { a.rd.section_begin(); a.unit_at(shut_by); a.unit_at(m.from); a.line(m.from, shut_by); for row in keeps { a.row(row); } }
+            let reads = match a { Some(a) => a.rd.section(), None => vec![] };
+            vec![(Defect { kind: DefectKind::ShutBy, at: vec![shut_by], held: held_at(g, s, &[shut_by]), price: 0, alts: vec![removal(&n, side, empty_row(&n, shut_by), None, keeps, stake)] }, reads)]
+        }
     }
 }
 
@@ -282,8 +357,8 @@ pub fn reread<G: Game + Placed, J: Judge>(g: &G, s: &G::State, side: Role, part:
     let n = names(g);
     let idx = index_after(s);
     match m.how {
-        How::Step => step_defects(g, &n, s, &idx, side, m.from, m.stop, m.from, keeps, stake, judge, index_after),
-        How::Far { via } => step_defects(g, &n, s, &idx, side, via, m.stop, m.from, keeps, stake, judge, index_after),
+        How::Step => step_defects(g, &n, s, &idx, side, m.from, m.stop, m.from, keeps, stake, judge, index_after, None).into_iter().map(|d| d.0).collect(),
+        How::Far { via } => step_defects(g, &n, s, &idx, side, via, m.stop, m.from, keeps, stake, judge, index_after, None).into_iter().map(|d| d.0).collect(),
         // a unit that stays: the place the removal emptied must leave it bearing on the target
         How::Stay { .. } => if would_bear(g, s, part, m) { vec![] } else { vec![Defect { kind: DefectKind::NotMended, at: vec![m.from], held: vec![], price: 0, alts: vec![] }] },
     }
@@ -331,8 +406,8 @@ pub fn replay<G: Game + Placed, J: Judge>(g: &G, state: &G::State, goal: &Goal, 
         if g.mover(&s) != Some(side) { match g.pass(&s) { Some(x) => s = x, None => { r.playable = false; return r } } }
         if g.kind_at(&s, from).is_none() { r.playable = false; return r; }
         let idx = index_after(&s);
-        let ds = step_defects(g, &n, &s, &idx, side, from, to, from, &[], Stake::UNIT, judge, index_after);
-        r.reread.push(ds.iter().map(|d| d.kind).collect());
+        let ds = step_defects(g, &n, &s, &idx, side, from, to, from, &[], Stake::UNIT, judge, index_after, None);
+        r.reread.push(ds.iter().map(|d| d.0.kind).collect());
         let Some(m) = g.find_step(&s, from, to) else { r.playable = false; return r };
         r.names.push(g.move_name(&s, &m));
         s = g.apply(&s, &m);

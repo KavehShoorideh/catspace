@@ -65,6 +65,22 @@ print("INFO functions that read whether a row holds:", shapes)
 ent = (TAC / "subgoal/entries.rs").read_text()
 check("a goal entry is settled with dependencies on its means and parts", "deps.extend(s.parts" in ent and "mem.replace(eg" in ent, "settle writes them")
 
+sl = [l for n, l in code_lines(TAC / "subgoal/stretch.rs")]
+# PLAN 79.79 (7): an entry's read set is what it asked, recorded by the memory's reader; none written by hand; no whole relation read by an entry; the stretch asks the memory, not the generator
+asked_src = (TAC / "subgoal/asked.rs").read_text()
+ent_code = [l for n, l in code_lines(TAC / "subgoal/entries.rs")]
+hand = [l.strip()[:90] for l in ent_code if re.search(r"block_set|place_lits|targets_of|fn means_entry|fn defect_entry|goal_entry|Lit::pos\(", l) and '"with"' not in l]
+check("no read set is written by hand in entries.rs (the pattern of an entry is its name and the reader's record)", not hand and any("named_entry(" in l for l in ent_code), f"{hand}")
+whole = [(p.name, n, l.strip()[:80]) for p in FILES for n, l in code_lines(p) if p.name not in ("asked.rs",) and re.search(r"\.wide\(|\.wide_note\(|idx\.rows\(|index\.rows\(", l)]
+check("no entry of the module reads a whole relation or a whole side outside asked.rs (the wide read is the reader's, counted)", not whole, str(whole))
+wides = [n for n, l in code_lines(TAC / "subgoal/asked.rs") if "wide_note(" in l or ".wide(" in l]
+check("the wide call that remains is ONE, in asked.rs (`side_units`: the units of the side, asked by the list of means of a goal), with its cause named", len(wides) == 1 and "CAUSE_OWN_UNITS" in asked_src, f"lines {wides}")
+sidecalls = [(p.name, n) for p in FILES for n, l in code_lines(p) if "side_units(" in l and p.name != "asked.rs"]
+check("`side_units` is asked only inside the generator of the list of means (reading.rs `means_gen`)", all(f == "reading.rs" for f, n in sidecalls) and sidecalls, str(sidecalls))
+stretch_gen = [(n, l.strip()[:80]) for n, l in code_lines(TAC / "subgoal/stretch.rs") if re.search(r"means_lazy|means_asked|stops_lazy|means_gen", l)]
+check("the stretch calls the means generator only through the memory's entries (`means_at`)", not stretch_gen and any("means_at(" in l for l in sl), str(stretch_gen))
+gen_calls = [(p.name, n) for p in FILES for n, l in code_lines(p) if re.search(r"\bmeans_lazy\(|\bmeans_asked\(", l) and "fn " not in l]
+print("INFO calls of the means generator by file (the arena's far means, which the memory does not keep, and the other side's replies stand; the entries' list reads through the reader):", gen_calls)
 cache = [(p.name, n, l.strip()[:90]) for p in FILES for n, l in code_lines(p) if re.search(r"cache\s*:\s*RefCell<HashMap", l)]
 print("INFO a private cache of a goal's answer STILL STANDS (the candidates of a goal, memoised until the arena changes, one analysis long, not across positions; the memory carries the entries across positions):", cache)
 # PLAN 79.76 (7), as PLAN 79.78 stands: the stretch is INSIDE the one module and plans no second way

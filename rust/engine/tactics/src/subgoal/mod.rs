@@ -28,6 +28,7 @@
 //!
 //! INSIDE. A node is a GOAL (a literal has MEANS; an 'and' has parts HAD TOGETHER), a MEANS with its DEFECTS (each an answer of the game or of the exchange, each with the goals that remove it), all in ONE arena; everything open waits in ONE `BinaryHeap` with the one key; every defect becomes a goal and nothing is refused for a defect.
 pub mod arena;
+pub mod asked;
 pub mod drop;
 pub mod entries;
 pub mod reading;
@@ -39,8 +40,8 @@ pub use arena::{assign_stops, Cand};
 pub use drop::{Drop, DropStats, Found, Measure, NodeReader, Numbers, Read, Strat, StratReply, Technique, Value};
 pub use crate::limits::Limits;
 pub use stretch::{Answer, PictureAsk, Probe, Stretching};
-pub use entries::{change_of, goal_entry, goal_id, index_of, outcome_of, outcomes_of, ReadStats};
-pub use reading::{defects, means_lazy, stops_lazy, parse, Shape, play_plan, replay, reread, start_of, DefectKind, Defect, How, Means, Part, Replay};
+pub use entries::{change_of, goal_id, index_of, outcome_of, outcomes_of, ReadStats};
+pub use reading::{defects, defects_asked, means_asked, means_lazy, stops_lazy, parse, Shape, play_plan, replay, reread, start_of, DefectKind, Defect, How, Means, Part, Replay};
 pub use show::{render, Shown, ShownDefect, ShownMeans, Status};
 
 use crate::ledger::Judge;
