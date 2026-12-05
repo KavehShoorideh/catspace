@@ -8,14 +8,30 @@ use cs_rep::working::{HowFar, WorkingMemory};
 use cs_tactics::drive::{held_goal, hold_picture, picture_asks};
 use cs_tactics::limits::{Limits, END_NODES};
 use cs_tactics::plantree::{plan_tree_stretch, Params};
-use cs_tactics::subgoal::{analyse, Analysis, Became, Chance, Drop, Hopeful, Numbers, Open, Opening, Priority, ReadLog, Stake, Stretching, StakeChanceOverMoves, Verdict, HOPEFUL_PRIORITY};
+use cs_tactics::subgoal::{analyse, single_moves, Analysis, Became, Chance, Drop, Hopeful, Numbers, Open, Opening, Outlook, Priority, ReadLog, Stake, Stretching, StakeChanceOverMoves, Verdict, HOPEFUL_PRIORITY};
 use driver::{judge, leader_kind, world};
 use std::cell::RefCell;
 use std::path::PathBuf;
 
 fn blank() -> HowFar { HowFar { progress: 0.0, own_needed: None, slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0, unmet: 0, parts: 0 } }
 
-fn open(made: u32, distance: u32, stake: Stake) -> Open { Open { what: Opening::Position, alts: 0, stake, made, distance, depth: 0, replies: 0, numbers: Numbers::default() } }
+fn open(made: u32, distance: u32, stake: Stake) -> Open { Open { what: Opening::Position, alts: 0, stake, outlook: Outlook::Unread, made, distance, depth: 0, replies: 0, numbers: Numbers::default() } }
+
+/// PLAN 79.89 STEP 2 (SYSTEM_SPEC 11 "The answer comes out of the key"; ledger row 92): the chance is what the reading set. A proven goal's key is above an unread one of the same stake and moves, a refuted one is below both whatever its stake, and a goal of ours with its next move is above a goal of theirs with its next move at one stake (the one scale of single moves).
+#[test]
+fn a_proven_goal_is_above_an_unread_one_a_refuted_one_is_below_both_and_ours_next_move_is_above_theirs() {
+    let p = StakeChanceOverMoves { chance: &Hopeful };
+    let k = |o: &Open| p.key(o, &blank());
+    let with = |stake: Stake, outlook: Outlook, ours: bool, own: u32, proven: bool| Open { outlook, ..open(0, single_moves(ours, own, proven), stake) };
+    // (n, 1): chance one over the moves; unread has the placeholder one, so the equal case is equal and the refuted is below
+    assert!(k(&with(Stake::Worth(3), Outlook::Proven, true, 2, true)) > k(&with(Stake::Worth(3), Outlook::Unread, true, 2, false)), "proven forced has one move to go, unread two own moves have three");
+    assert!(k(&with(Stake::Worth(3), Outlook::Unread, true, 1, false)) > k(&with(Stake::Worth(3), Outlook::Refuted, true, 1, false)));
+    assert!(k(&with(Stake::Royal, Outlook::Refuted, true, 1, false)) < k(&with(Stake::Worth(1), Outlook::Unread, true, 9, false)), "a royal goal that is refuted is below any worth that has a chance");
+    assert!(k(&with(Stake::Worth(3), Outlook::Proven, true, 1, false)) > k(&with(Stake::Worth(3), Outlook::Proven, false, 1, false)), "ours with the next move is above theirs with the next move at one stake");
+    assert_eq!((single_moves(true, 1, false), single_moves(true, 2, false), single_moves(false, 1, false), single_moves(false, 2, false), single_moves(true, 5, true), single_moves(false, 5, true)), (1, 3, 2, 4, 1, 2));
+    assert_eq!(Hopeful.of(Outlook::Proven, "position", &Numbers::default()), 1.0);
+    assert_eq!(Hopeful.of(Outlook::Refuted, "position", &Numbers::default()), 0.0);
+}
 
 /// STEP 1: the key falls as the distance grows and rises with the stake; the own moves made count against it as the distance does.
 #[test]
@@ -28,7 +44,7 @@ fn the_key_falls_as_the_distance_grows_and_rises_with_the_stake() {
     assert!(k(&open(0, 4, Stake::Worth(3))) > k(&open(0, 4, Stake::Worth(1))), "a greater stake is read first");
     assert!(k(&open(0, 9, Stake::Royal)) > k(&open(0, 1, Stake::Worth(1_000_000))), "the royal stake is above every worth");
     assert!(k(&open(0, 2, Stake::Royal)) > k(&open(0, 6, Stake::Royal)), "among royal ones the nearer first");
-    assert_eq!(Hopeful.of("position", &Numbers::default()), 1.0, "the placeholder is one for everything");
+    assert_eq!(Hopeful.of(Outlook::Unread, "position", &Numbers::default()), 1.0, "the placeholder is one for a goal not read");
     assert!(Hopeful.name().contains("PLACEHOLDER"), "and says so");
 }
 

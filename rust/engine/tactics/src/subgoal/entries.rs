@@ -10,7 +10,7 @@
 //!   `ReadStats`   what was asked of the memory, what it held and what was read again.
 use super::asked::{Asked, Terms};
 use super::reading::{defects_asked, fingerprint, means_asked, parse, Defect, DefectKind, How, Means, Part};
-use super::{Became, Goal, Numbers, Outcome, Stake};
+use super::{Became, Goal, Numbers, Outcome, Outlook, Stake};
 use crate::ledger::Judge;
 use cs_base::logic::{lits_of, FactIndex, Formula};
 use cs_game::graph::Static;
@@ -292,7 +292,7 @@ fn stake_json(s: Stake) -> Value { match s { Stake::Royal => json!("royal"), Sta
 /// An outcome as JSON (the row the driver writes): its kind, stake, numbers, the own moves made on the way, and what became of it.
 pub fn outcome_json(o: &Outcome) -> Value {
     let became = match o.became { Became::Had { own_moves } => json!({"k": "had", "own_moves": own_moves}), Became::NotHad => json!({"k": "not_had"}), Became::Left => json!({"k": "left"}) };
-    json!({"kind": o.kind, "stake": stake_json(o.stake), "numbers": {"unmet": o.numbers.unmet, "parts": o.numbers.parts, "own_needed": o.numbers.own_needed, "maker": o.numbers.maker}, "made": o.made, "became": became})
+    json!({"kind": o.kind, "stake": stake_json(o.stake), "numbers": {"unmet": o.numbers.unmet, "parts": o.numbers.parts, "own_needed": o.numbers.own_needed, "maker": o.numbers.maker}, "made": o.made, "became": became, "chance": o.outlook.word()})
 }
 
 fn outcome_from(v: &Value) -> Option<Outcome> {
@@ -302,7 +302,7 @@ fn outcome_from(v: &Value) -> Option<Outcome> {
     let b = v.get("became")?;
     let became = match b.get("k")?.as_str()? { "had" => Became::Had { own_moves: b.get("own_moves")?.as_u64()? as u32 }, "not_had" => Became::NotHad, _ => Became::Left };
     let stake = match v.get("stake")? { Value::String(w) => if w == "win" { Stake::Win } else { Stake::Royal }, x => Stake::Worth(x.as_i64()?) };
-    Some(Outcome { kind: v.get("kind")?.as_str()?.to_string(), stake, numbers, made: v.get("made")?.as_u64()? as u32, became })
+    Some(Outcome { kind: v.get("kind")?.as_str()?.to_string(), stake, numbers, made: v.get("made")?.as_u64()? as u32, became, outlook: Outlook::from_word(v.get("chance").and_then(|x| x.as_str()).unwrap_or("unread")) })
 }
 
 /// What became of the goal of this entry (None where the entry was not settled by a reading).

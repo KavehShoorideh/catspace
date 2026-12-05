@@ -6,7 +6,7 @@ use super::asked::Terms;
 use super::entries::{goal_id, index_of, read_goal, settle, ReadStats, Settle};
 use super::reading::{defects, means_lazy, parse, play_plan, reread, start_of, would_bear, Defect, DefectKind, How, Means, Parsed};
 use super::stretch::{PictureAsk, StretchRun};
-use super::{Became, Cause, Goal, Leaf, Limits, Numbers, Open, Opening, Outcome, Priority, ReadLog, Stake, Stats};
+use super::{Became, Cause, Goal, Leaf, Limits, Numbers, Open, Opening, Outcome, Outlook, Priority, ReadLog, Stake, Stats};
 use crate::ledger::Judge;
 use cs_base::logic::{holds, Binding, FactIndex, Formula, Sym};
 use cs_rep::lemma::Arg;
@@ -153,7 +153,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let root = self.root_of(g);
         // PLAN 79.79 STEP 5, the ONE place a defect's distance is set: a defect is counted at the own moves made on the way plus the distance of the GOAL IT SERVES, not at the moves of its own removal; where its root has no whole plan yet and pictures of it are held, that distance is the nearest picture's total (a defect near a far goal is not nearer for being small)
         let (made, distance) = match self.picture_distance(root) { Some(total) if self.exact_g(root).is_none() => (add(self.ctx(g), self.mn[m].own), total), _ => (0, moves) };
-        Open { what: Opening::Defect(self.dn[d].defect.kind), alts: self.dn[d].defect.alts.len(), stake: self.gn[root].goal.stake, made, distance, depth: self.gn[g].depth, replies: 0, numbers: Numbers::default() }
+        Open { what: Opening::Defect(self.dn[d].defect.kind), alts: self.dn[d].defect.alts.len(), stake: self.gn[root].goal.stake, outlook: Outlook::Unread, made, distance, depth: self.gn[g].depth, replies: 0, numbers: Numbers::default() }
     }
     /// How far the goal of a defect is, asked of the memory (the goal's entry keeps its start and its best).
     fn far_of(&mut self, g: usize, own_needed: u32) -> HowFar {
@@ -175,7 +175,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
     /// PLAN 79.81: THE KEY OF WHAT A ROOT HAS SETTLED, as the one `Priority` gives it to an item of its stake whose moves are the own moves of the answer (a whole plan, or the stretch found) and nothing still to go; None where the root has no answer yet. An open item with no better key cannot better the answer.
     pub(super) fn settled_key(&self, root: usize) -> Option<super::Key> {
         let cost = match self.exact_g(root) { Some(c) => c, None => match &self.st { Some(st) if st.root == root => st.found.map(|f| f.2)?, _ => return None } };
-        let o = Open { what: Opening::Position, alts: 0, stake: self.gn[root].goal.stake, made: cost, distance: 0, depth: 0, replies: 0, numbers: Numbers::default() };
+        let o = Open { what: Opening::Position, alts: 0, stake: self.gn[root].goal.stake, outlook: Outlook::Proven, made: cost, distance: 0, depth: 0, replies: 0, numbers: Numbers::default() };
         let blank = HowFar { progress: 0.0, own_needed: None, slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0, unmet: 0, parts: 0 };
         Some(self.prio.key(&o, &blank))
     }
@@ -649,7 +649,15 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             (None, Some(b)) => b,
             (None, None) => if matches!(n.state, Gs::CutLimit | Gs::Unexpanded | Gs::Unread | Gs::Picture) { Became::Left } else { Became::NotHad },
         };
-        Outcome { kind, stake: n.goal.stake, numbers, made, became }
+        // PLAN 79.89: what the reading says of the goal (SYSTEM_SPEC 11 "The answer comes out of the key"): proven where a stretch settled it against every reply or it holds now, refuted where no way was found, unread where a whole plan stands that no reply was read against, or where the search was left
+        let outlook = match (became, own, self.stretch_became(i)) {
+            (Became::Had { .. }, _, Some(_)) => Outlook::Proven,
+            (Became::Had { own_moves: 0 }, _, _) => Outlook::Proven,
+            (Became::Had { .. }, _, None) => Outlook::Unread,
+            (Became::NotHad, _, _) => Outlook::Refuted,
+            (Became::Left, _, _) => Outlook::Unread,
+        };
+        Outcome { kind, stake: n.goal.stake, numbers, made, became, outlook }
     }
 
     /// After the reading: every goal's dependencies are written into the memory and the verdict with them, and what became of each goal (`Outcome`) is part of its entry.

@@ -17,7 +17,7 @@ use super::drop::{Drop, DropStats, Found, Measure, NodeReader, Numbers, Read, St
 use super::replies::{replies, Class};
 use super::entries::means_at;
 use super::reading::{ends_without_our_win, parse, How};
-use super::{change_of, facts_of, index_of, Analysis, Became, Goal, Limits, Open, Opening, Priority, Stake, HOPEFUL_PRIORITY};
+use super::{change_of, facts_of, index_of, Analysis, Became, Goal, Limits, Open, Opening, Outlook, Priority, Stake, HOPEFUL_PRIORITY};
 use crate::ledger::Judge;
 use crate::progress::whole_key;
 use cs_game::graph::Static;
@@ -122,7 +122,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             run.numbers.push(a.numbers.clone());
             run.names.push(a.name.clone());
         }
-        let items: Vec<(usize, Open)> = asks.iter().enumerate().map(|(i, a)| (i, Open { what: Opening::Picture, alts: 0, stake, made: 0, distance: dist_of(&a.numbers), depth: 0, replies: 0, numbers: a.numbers.clone() })).collect();
+        let items: Vec<(usize, Open)> = asks.iter().enumerate().map(|(i, a)| (i, Open { what: Opening::Picture, alts: 0, stake, outlook: Outlook::Unread, made: 0, distance: dist_of(&a.numbers), depth: 0, replies: 0, numbers: a.numbers.clone() })).collect();
         self.st = Some(run);
         for (i, o) in items { self.push_item(&o, What::Picture(i)); }
     }
@@ -236,7 +236,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                 let i = st.pos.len();
                 st.pos.push(Pos { pic, state, own, trail, parent, goal: None, value: Value::Unknown, by_value: false, status: PS::Pending, expanded: false, moves: vec![], toward: vec![], numbers_cache: None, read: false, hint, net: 0, floors: vec![] });
                 let stake = self.gn[st.root].goal.stake;
-                let o = Open { what: Opening::Position, alts: 0, stake, made: own, distance: hint, depth: own, replies: 0, numbers: Numbers::default() };
+                let o = Open { what: Opening::Position, alts: 0, stake, outlook: Outlook::Unread, made: own, distance: hint, depth: own, replies: 0, numbers: Numbers::default() };
                 self.push_item(&o, What::Position(i));
                 return i;
             }
@@ -266,7 +266,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         st.pos.push(Pos { pic, state, own, trail, parent, goal, value, by_value, status, expanded: false, moves: vec![], toward, numbers_cache: numbers.clone(), read: true, hint: 0, net: 0, floors: vec![] });
         st.stats.nodes += 1;
         if status == PS::Pending && parent.is_some() {
-            let o = Open { what: Opening::Position, alts: 0, stake, made: own, distance: dist, depth: own, replies: 0, numbers: numbers.unwrap_or_default() };
+            let o = Open { what: Opening::Position, alts: 0, stake, outlook: Outlook::Unread, made: own, distance: dist, depth: own, replies: 0, numbers: numbers.unwrap_or_default() };
             self.push_item(&o, What::Position(i));
         }
         i
