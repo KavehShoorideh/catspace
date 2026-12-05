@@ -87,7 +87,7 @@ fn fits(lit: &Lit, row: &[Sym], b: &Binding) -> bool {
             Arg::Const(c) => if c != v { return false; },
             Arg::Var(x) => match b.get(*x) {
                 Some(bound) => if bound != *v { return false; },
-                None => if lit.args[..i].iter().zip(row).any(|(a2, v2)| *a2 == Arg::Var(*x) && v2 != v) { return false; },
+                None => if lit.args[..i].iter().zip(row).any(|(prior, seen)| *prior == Arg::Var(*x) && seen != v) { return false; },
             },
         }
     }
