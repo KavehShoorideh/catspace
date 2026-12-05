@@ -7,11 +7,7 @@ use cs_tactics::limits::Limits;
 use cs_tactics::roots::Given;
 use puzzle::{ask_record, records_of, ruled, summary, GAME};
 
-const FIXTURE: &str = r#"[
- {"id": "back_rank", "fen": "6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1", "answer": "a1a8", "themes": ["mateIn1"]},
- {"id": "queen_corner", "fen": "7k/8/6K1/8/8/8/Q7/8 w - - 0 1", "answer": "a2a8", "themes": ["mateIn1"]},
- {"id": "rook_edge", "fen": "7k/8/6K1/8/8/8/8/R7 w - - 0 1", "answer": "a1a8", "themes": ["mateIn1"]}
-]"#;
+const FIXTURE: &str = include_str!("fixtures/puzzle_79_81.json");
 
 #[test]
 fn an_end_in_one_own_move_is_found_and_equals_the_answer() {

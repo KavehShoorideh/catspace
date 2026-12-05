@@ -232,6 +232,7 @@ impl<G: Placed> Placed for Ruled<G> {
     fn kind_at(&self, s: &G::State, at: Place) -> Option<Kind> { self.game.kind_at(s, at) }
     fn find_step(&self, s: &G::State, from: Place, to: Place) -> Option<G::Move> { self.game.find_step(s, from, to) }
     fn why_not(&self, s: &G::State, from: Place, to: Place) -> (NoStep, Vec<Place>) { self.game.why_not(s, from, to) }
+    fn line_shut(&self, s: &G::State, from: Place, to: Place) -> bool { self.game.line_shut(s, from, to) }
     fn move_info(&self, s: &G::State, m: &G::Move) -> (Kind, Option<Kind>) { self.game.move_info(s, m) }
     fn strikes_place(&self, s: &G::State, owner: Role, at: Place) -> bool { self.game.strikes_place(s, owner, at) }
     fn without(&self, s: &G::State, at: Place) -> Option<G::State> { self.game.without(s, at) }

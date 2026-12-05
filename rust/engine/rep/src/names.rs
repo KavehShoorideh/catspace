@@ -1,5 +1,6 @@
 //! PLAN 79.21 STAGE B (SYSTEM_SPEC 11 "one graph is the representation"; piece: representation). The small value types the graph speaks in, moved down from cs_tactics' sheet (which re-exports them): a place is its index in the game's list of place names, a kind its index in
 //! the list of kind names; a side is the side to move or the other; `Names` holds the three lists once and answers by number or by text; `PlaceSet` is a bit set of places. Nothing here names an object of any game.
+use cs_base::logic::sym::Sym;
 use std::collections::HashMap;
 
 /// A place: its index in the game's names of its places (sorted by text).
@@ -31,14 +32,23 @@ pub struct Names {
     pub roles: Vec<String>,
     place_ix: HashMap<String, Place>,
     kind_ix: HashMap<String, Kind>,
+    /// PLAN 79.85: each name as its number in the one table of names, made once with the names (a reader of facts compares and builds rows with these and not with the text)
+    place_syms: Vec<Sym>,
+    kind_syms: Vec<Sym>,
+    role_syms: Vec<Sym>,
 }
 
 impl Names {
     pub fn new(places: Vec<String>, kinds: Vec<String>, roles: Vec<String>) -> Names {
         let place_ix = places.iter().enumerate().map(|(i, s)| (s.clone(), i as Place)).collect();
         let kind_ix = kinds.iter().enumerate().map(|(i, s)| (s.clone(), i as Kind)).collect();
-        Names { places, kinds, roles, place_ix, kind_ix }
+        let (place_syms, kind_syms, role_syms) = (places.iter().map(|x| Sym::of(x)).collect(), kinds.iter().map(|x| Sym::of(x)).collect(), roles.iter().map(|x| Sym::of(x)).collect());
+        Names { places, kinds, roles, place_ix, kind_ix, place_syms, kind_syms, role_syms }
     }
+    /// The names as numbers of the one table (PLAN 79.85), by index.
+    pub fn place_syms(&self) -> &[Sym] { &self.place_syms }
+    pub fn kind_syms(&self) -> &[Sym] { &self.kind_syms }
+    pub fn role_syms(&self) -> &[Sym] { &self.role_syms }
     pub fn place(&self, s: &str) -> Result<Place, String> { self.place_ix.get(s).copied().ok_or_else(|| format!("no such place: {s}")) }
     pub fn kind(&self, s: &str) -> Result<Kind, String> { self.kind_ix.get(s).copied().ok_or_else(|| format!("no such kind: {s}")) }
     pub fn role(&self, s: &str) -> Result<usize, String> { self.roles.iter().position(|r| r == s).ok_or_else(|| format!("no such role: {s}")) }

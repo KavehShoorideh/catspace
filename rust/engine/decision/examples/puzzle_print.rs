@@ -41,7 +41,7 @@ pub fn records_of(text: &str) -> Result<Vec<Record>, String> {
 
 /// What the core said of one record: the first step as names (None: no answer), the kind of the answer (`plan`, `stretch`, `hold`, `none`), the verdict's word, whether the first step equals the answer, the seconds.
 #[derive(Debug, Clone)]
-pub struct Answered { pub id: String, pub step: Option<String>, /** the first step before a late answer was counted as none (PLAN 79.82: the property is judged on it; the seconds are a measure beside) */ pub raw_step: Option<String>, /** PLAN 79.82: where the seconds went: the roots, the pictures, the analysis */ pub phases: [f64; 3], /** the openings of the heap by kind */ pub opened: Vec<(String, usize)>, pub kind: &'static str, pub verdict: String, pub right: bool, pub seconds: f64, pub late: bool, pub note: String }
+pub struct Answered { pub id: String, pub step: Option<String>, /** the first step before a late answer was counted as none (PLAN 79.82: the property is judged on it; the seconds are a measure beside) */ pub raw_step: Option<String>, /** PLAN 79.85: the kind of the verdict before a late answer was counted as none, and whether the end of the game was had in one own move (`Analysis::won`): what the differential print writes */ pub raw_kind: &'static str, pub won: bool, /** PLAN 79.82: where the seconds went: the roots, the pictures, the analysis */ pub phases: [f64; 3], /** the openings of the heap by kind */ pub opened: Vec<(String, usize)>, pub kind: &'static str, pub verdict: String, pub right: bool, pub seconds: f64, pub late: bool, pub note: String }
 
 /// The step as the file writes a move: the from-place then the to-place.
 fn step_text(places: &[String], from: u16, to: u16) -> String { format!("{}{}", places[from as usize], places[to as usize]) }
@@ -55,7 +55,7 @@ pub fn ask_record(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tact
 /// The same, with what the reading made (None where there was no reading).
 pub fn ask_full(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactics::ledger::Worth, leader: u8, gv: &Given, rec: &Record, lim: &Limits) -> (Answered, Option<Full>) {
     let t0 = std::time::Instant::now();
-    let blank = |note: String| (Answered { id: rec.id.clone(), step: None, raw_step: None, phases: [0.0; 3], opened: vec![], kind: "none", verdict: "-".into(), right: false, seconds: t0.elapsed().as_secs_f64(), late: false, note }, None);
+    let blank = |note: String| (Answered { id: rec.id.clone(), step: None, raw_step: None, raw_kind: "none", won: false, phases: [0.0; 3], opened: vec![], kind: "none", verdict: "-".into(), right: false, seconds: t0.elapsed().as_secs_f64(), late: false, note }, None);
     let Ok(game) = KernelGame::from_fen(GAME, &rec.fen) else { return blank("the position could not be read".into()) };
     let s = game.initial();
     let Some(asker) = g.mover(&s) else { return blank("the game is over".into()) };
@@ -84,10 +84,11 @@ pub fn ask_full(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     let kind: &'static str = match (first, from_shown.map(|t| &t.verdict)) { (None, _) => "none", (_, Some(Verdict::Drop { .. })) => "stretch", (_, Some(Verdict::Hold { .. })) => "hold", _ => "plan" };
     let text = first.map(|(f, t)| step_text(&places, f, t));
     let raw_step = text.clone();
+    let raw_kind = kind;
     let (kind, text) = if late { ("none", None) } else { (kind, text) };
     // the answer is compared here, after the reading: from-place and to-place (a promotion letter is not compared)
     let right = text.as_ref().is_some_and(|x| rec.answer.len() >= 4 && rec.answer[..4] == x[..]);
-    let a = Answered { id: rec.id.clone(), step: text, raw_step, phases: [d_roots, d_pics, d_an], opened: opened.into_iter().collect(), kind, verdict, right, seconds, late, note: format!("{} roots, {} ends, {} openings, stopped {}", rs.len(), ends.len(), an.log.len(), an.stats.stopped) };
+    let a = Answered { id: rec.id.clone(), step: text, raw_step, raw_kind, won: an.won.is_some(), phases: [d_roots, d_pics, d_an], opened: opened.into_iter().collect(), kind, verdict, right, seconds, late, note: format!("{} roots, {} ends, {} openings, stopped {}", rs.len(), ends.len(), an.log.len(), an.stats.stopped) };
     let won = an.won.is_some();
     (a, Some(Full { roots: rs, ends, analysis: an, won }))
 }

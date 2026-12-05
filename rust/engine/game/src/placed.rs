@@ -38,6 +38,8 @@ pub trait Placed: Game {
     fn find_step(&self, s: &Self::State, from: Place, to: Place) -> Option<Self::Move>;
     /// Why the unit on `from` may not step to `to` in `s` (the side to move's), with the places involved, in the game's own order of places.
     fn why_not(&self, s: &Self::State, from: Place, to: Place) -> (NoStep, Vec<Place>);
+    /// Whether the answer of `why_not` is `NoStep::LineShut` (PLAN 79.85: asked without making the list of the places involved; a game may answer it more cheaply, the answer is the same).
+    fn line_shut(&self, s: &Self::State, from: Place, to: Place) -> bool { matches!(self.why_not(s, from, to).0, NoStep::LineShut) }
     /// (the kind of the unit that plays `m`, the kind of the unit it takes if any).
     fn move_info(&self, s: &Self::State, m: &Self::Move) -> (Kind, Option<Kind>);
     /// Whether some unit of `owner` bears on `at` in `s` (a unit's own safety not read).

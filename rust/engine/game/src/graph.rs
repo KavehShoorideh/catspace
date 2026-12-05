@@ -180,14 +180,17 @@ impl Static {
     pub fn shut_places<G: Game + Placed>(&self, g: &G, s: &G::State, at: Place, bears: &[Place]) -> Vec<Place> {
         let mut out = vec![];
         for &(l, i) in &self.board.place_lines[at as usize] {
-            let ends: Vec<i32> = bears.iter().filter(|p| self.board.index_on(l, **p) >= 0).map(|p| self.board.index_on(l, *p) - i as i32).collect();
+            // the farthest bearing on each side of the unit along the line (a bearing on the unit's own place is on neither)
+            let (mut far_up, mut far_down) = (0i32, 0i32);
+            for p in bears { let j = self.board.index_on(l, *p); if j >= 0 { let d = j - i as i32; if d > 0 { far_up = far_up.max(d); } else if d < 0 { far_down = far_down.max(-d); } } }
             for sign in [1i32, -1] {
-                let Some(far) = ends.iter().filter(|d| d.signum() == sign).map(|d| d.abs()).max() else { continue };
+                let far = if sign == 1 { far_up } else { far_down };
+                if far == 0 { continue; }
                 let line = &self.board.lines[l as usize];
                 let mut k = i as i32 + sign * (far + 1);
                 while k >= 0 && (k as usize) < line.places.len() {
                     let q = line.places[k as usize];
-                    if let (NoStep::LineShut, _) = g.why_not(s, at, q) { out.push(q); }
+                    if g.line_shut(s, at, q) { out.push(q); }
                     k += sign;
                 }
             }

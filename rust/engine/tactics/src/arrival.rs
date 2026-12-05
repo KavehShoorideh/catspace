@@ -123,7 +123,7 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
     /// The binding the pattern has on the graph as it now stands (the first one), None when it does not bind.
     fn bound_now(&self, track: Option<Place>) -> Option<Binding> {
         let rows = self.reader.rows(self.keeper.live());
-        let idx = FactIndex::new(&rows);
+        let idx = FactIndex::from_facts(rows);
         let mut steps = 0u64;
         let mut body: Vec<Lit> = self.rows.to_vec();
         if let Some(t) = track { for row in body.iter_mut() { if row.args.len() >= 3 && matches!(row.args[2], Arg::Var(_)) { row.args[2] = Arg::Const(cs_base::logic::Sym::of(&self.places[t as usize])); } } }

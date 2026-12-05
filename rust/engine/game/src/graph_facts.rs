@@ -13,6 +13,7 @@
 //!   `on_line(place line)`               the place lies on the line (the line's text is its graph node's id); static
 //!   `on_edge(place direction)`          the place is on the edge under the direction; static
 use crate::relations::{UnitRelations, BEAR as BEAR_REL, MAY_MOVE as MAY_MOVE_REL};
+use cs_rep::Sym;
 use cs_rep::fact::{Fact, ON_EDGE, ON_LINE, UNIT};
 use cs_rep::graph::Board;
 use cs_rep::lemma::{Arg, Lit};
@@ -23,41 +24,54 @@ pub const BEAR: &str = BEAR_REL.word;
 pub const MAY_MOVE: &str = MAY_MOVE_REL.word;
 pub const TEMPO: &str = "tempo";
 
-/// Whether a row (relation, args) unifies with some literal as the pattern's rows are chosen: the same relation and arity and equal constants (a variable used twice is left to the join).
-fn fits(lits: &[Lit], relation: &str, args: &[&str]) -> bool {
+/// Whether a row (relation, args) unifies with some literal as the pattern's rows are chosen: the same relation and arity and equal constants (a variable used twice is left to the join). PLAN 79.85: names compared as numbers.
+fn fits(lits: &[Lit], relation: Sym, args: &[Sym]) -> bool {
     lits.iter().any(|l| l.relation == relation && l.args.len() == args.len() && l.args.iter().zip(args).all(|(a, v)| match a { Arg::Const(c) => c == v, Arg::Var(_) => true }))
 }
 
-pub struct FactReader { keep: Option<Vec<Lit>>, roles: Vec<String>, kinds: Vec<String>, places: Vec<String>, statics: Vec<Fact> }
+/// The relation words of the rows this reader makes, as numbers (PLAN 79.85: interned once, not at every row).
+#[derive(Clone, Copy)]
+struct Words { unit: Sym, bear: Sym, may_move: Sym, tempo: Sym, on_line: Sym, on_edge: Sym }
+
+pub struct FactReader { keep: Option<Vec<Lit>>, words: Words, roles: Vec<Sym>, kinds: Vec<Sym>, places: Vec<Sym>, statics: Vec<Fact> }
 
 impl FactReader {
     pub fn new(board: &Board, pattern: Option<&[Lit]>) -> FactReader {
         let keep = pattern.map(|p| p.to_vec());
-        let ok = |rel: &str, args: &[&str]| keep.as_ref().is_none_or(|k| fits(k, rel, args));
+        let words = Words { unit: Sym::of(UNIT), bear: Sym::of(BEAR), may_move: Sym::of(MAY_MOVE), tempo: Sym::of(TEMPO), on_line: Sym::of(ON_LINE), on_edge: Sym::of(ON_EDGE) };
+        let mentions = |rel: Sym| keep.as_ref().is_none_or(|k| k.iter().any(|l| l.relation == rel));
+        let ok = |rel: Sym, args: &[Sym]| keep.as_ref().is_none_or(|k| fits(k, rel, args));
         let mut statics = vec![];
-        for (li, l) in board.lines.iter().enumerate() {
-            let line = board.nodes[board.line_node[li] as usize].id.as_str();
-            for p in &l.places { let pn = board.names.places[*p as usize].as_str(); if ok(ON_LINE, &[pn, line]) { statics.push(Fact { relation: ON_LINE.into(), args: vec![pn.into(), line.into()] }); } }
+        // a static relation no literal of the pattern names has no row to make (the same rows as asking each one)
+        if mentions(words.on_line) {
+            for (li, l) in board.lines.iter().enumerate() {
+                let line = Sym::of(board.nodes[board.line_node[li] as usize].id.as_str());
+                for p in &l.places { let pn = board.names.place_syms()[*p as usize]; if ok(words.on_line, &[pn, line]) { statics.push(Fact { relation: words.on_line, args: vec![pn, line] }); } }
+            }
         }
-        for (d, dn) in board.directions.iter().enumerate() {
-            for (p, pn) in board.names.places.iter().enumerate() { if board.edge_distance[d][p] == 0 && ok(ON_EDGE, &[pn.as_str(), dn.as_str()]) { statics.push(Fact::new(ON_EDGE, &[pn.as_str(), dn.as_str()])); } }
+        if mentions(words.on_edge) {
+            for (d, dn) in board.directions.iter().enumerate() {
+                let dn = Sym::of(dn.as_str());
+                for (p, pn) in board.names.place_syms().iter().enumerate() { if board.edge_distance[d][p] == 0 && ok(words.on_edge, &[*pn, dn]) { statics.push(Fact { relation: words.on_edge, args: vec![*pn, dn] }); } }
+            }
         }
-        FactReader { keep, roles: board.names.roles.clone(), kinds: board.names.kinds.clone(), places: board.names.places.clone(), statics }
+        FactReader { keep, words, roles: board.names.role_syms().to_vec(), kinds: board.names.kind_syms().to_vec(), places: board.names.place_syms().to_vec(), statics }
     }
 
-    fn wants(&self, relation: &str, args: &[&str]) -> bool { self.keep.as_ref().is_none_or(|k| fits(k, relation, args)) }
+    fn wants(&self, relation: Sym, args: &[Sym]) -> bool { self.keep.as_ref().is_none_or(|k| fits(k, relation, args)) }
 
     /// The rows as they come (not sorted; a row may stand twice): what a join reads.
     pub fn rows(&self, live: &LiveGraph) -> Vec<Fact> {
+        let w = self.words;
         let mut out: Vec<Fact> = self.statics.clone();
-        if let Some(t) = live.tempo() { let r = self.roles[t].as_str(); if self.wants(TEMPO, &[r]) { out.push(Fact { relation: TEMPO.into(), args: vec![r.into()] }); } }
+        if let Some(t) = live.tempo() { let r = self.roles[t]; if self.wants(w.tempo, &[r]) { out.push(Fact { relation: w.tempo, args: vec![r] }); } }
         for u in live.units() {
-            let (o, k, p) = (self.roles[u.owner].as_str(), self.kinds[u.kind as usize].as_str(), self.places[u.at as usize].as_str());
-            if self.wants(UNIT, &[o, k, p]) { out.push(Fact { relation: UNIT.into(), args: vec![o.into(), k.into(), p.into()] }); }
-            for (rel, list) in [(BEAR, u.bears()), (MAY_MOVE, u.reach())] {
+            let (o, k, p) = (self.roles[u.owner], self.kinds[u.kind as usize], self.places[u.at as usize]);
+            if self.wants(w.unit, &[o, k, p]) { out.push(Fact { relation: w.unit, args: vec![o, k, p] }); }
+            for (rel, list) in [(w.bear, u.bears()), (w.may_move, u.reach())] {
                 for &q in list {
-                    let qn = self.places[q as usize].as_str();
-                    if self.wants(rel, &[o, k, p, qn]) { out.push(Fact { relation: rel.into(), args: vec![o.into(), k.into(), p.into(), qn.into()] }); }
+                    let qn = self.places[q as usize];
+                    if self.wants(rel, &[o, k, p, qn]) { out.push(Fact { relation: rel, args: vec![o, k, p, qn] }); }
                 }
             }
         }

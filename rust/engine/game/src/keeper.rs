@@ -106,7 +106,7 @@ impl GraphKeeper {
             let old = self.live.units().binary_search_by_key(&key, |u| u.key()).ok().map(|i| &self.live.units()[i]);
             let again = match old {
                 None => true,
-                Some(u) => changed.iter().any(|&c| !st.common_lines(at, c).is_empty() || u.bears().contains(&c) || u.reach().contains(&c)),
+                Some(u) => changed.iter().any(|&c| st.share_line(at, c) || u.bears().contains(&c) || u.reach().contains(&c)),
             };
             if again {
                 asked += 1;

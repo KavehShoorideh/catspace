@@ -37,7 +37,7 @@ pub fn change_of<G: Game + Placed>(g: &G, board: &Static, before: &G::State, aft
 pub fn index_of<G: Game + Placed>(game: &G, board: &Static, state: &G::State, f: &Formula) -> FactIndex {
     let keeper = GraphKeeper::new(board, game, state);
     let rows = FactReader::new(board.board(), Some(&lits_of(f))).rows(keeper.live());
-    FactIndex::new(&rows)
+    FactIndex::from_facts(rows)
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
