@@ -12,7 +12,7 @@ use cs_game::placed::Placed;
 use cs_game::Game;
 use cs_rep::serde_json::json;
 use cs_rep::working::WorkingMemory;
-use cs_tactics::drive::{drop_reader, goal_at_set};
+use cs_tactics::drive::{drop_reader, held_goal, hold_picture};
 use cs_tactics::subgoal::{analyse, Answer, FewestOwnMoves, Limits, Measure, Probe};
 use driver::{judge, leader_kind, letter, world, GAME, ROOT};
 use rayon::prelude::*;
@@ -66,7 +66,7 @@ fn main() {
     let depth: u32 = flag("--depth").and_then(|x| x.parse().ok()).unwrap_or(2);
     let budget: u64 = flag("--budget").and_then(|x| x.parse().ok()).unwrap_or(4000);
     let ranks: usize = flag("--ranks").and_then(|x| x.parse().ok()).unwrap_or(3);
-    let atoms: Vec<String> = flag("--atoms").unwrap_or("unmet,parts,own_needed,region,dist".into()).split(',').map(|x| x.to_string()).collect();
+    let atoms: Vec<String> = flag("--atoms").unwrap_or("unmet,parts,own_needed,region,dist,ours,farthest,total".into()).split(',').map(|x| x.to_string()).collect();
     let out_path = flag("--out").expect("--out <file>");
     let letters: Vec<char> = units.iter().map(|u| letter(u)).collect();
     let mut rng = Rng(seed.wrapping_mul(0x9E3779B97F4A7C15) | 1);
@@ -85,11 +85,12 @@ fn main() {
         let s = KernelGame::from_fen(GAME, t).unwrap().initial();
         let t1 = std::time::Instant::now();
         let units_key: Vec<String> = { let kn = g.kind_names(); let mut v: Vec<String> = g.cells(&s).into_iter().map(|c| kn[c.1 as usize].clone()).collect(); v.sort(); v };
-        let made = goal_at_set(&g, &st, &j, 0, leader, &s, k, 400_000);
-        let (goal, note, set) = match made { Ok(x) => x, Err(why) => return json!({"text": t, "class": "nogoal", "why": why, "units_key": units_key}).to_string() };
+        let mut mem0 = WorkingMemory::new();
+        let held = match hold_picture(&g, &st, &j, 0, leader, &s, "probe", &mut mem0, None) { Ok(h) => h, Err(why) => return json!({"text": t, "class": "nogoal", "why": why, "units_key": units_key}).to_string() };
+        let (goal, note) = match held_goal(&g, &st, &j, 0, leader, &s, k, 400_000, &held) { Ok(x) => x, Err(why) => return json!({"text": t, "class": "nogoal", "why": why, "units_key": units_key}).to_string() };
         let an = analyse(&g, &st, &s, 0, &[goal.clone()], &FewestOwnMoves, &j, Limits { k, nodes: 4000 }, &mut WorkingMemory::new());
         if an.shown[0].verdict.said() { return json!({"text": t, "class": "floor", "note": note, "cost": an.shown[0].verdict.cost(), "units_key": units_key}).to_string(); }
-        let reader = drop_reader(&g, &st, &j, 0, leader, &s, k, 400_000, Some(set));
+        let reader = drop_reader(&g, &st, &j, 0, leader, &held, k, 400_000);
         let mut mem = WorkingMemory::new();
         let mut probe = Probe::new(&g, &st, &j, 0, &s, &goal, Some(reader), Limits { k, nodes: 4000 }, &mut mem, budget);
         let names = probe.atoms();

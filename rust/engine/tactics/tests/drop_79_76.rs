@@ -6,7 +6,7 @@ use cs_game::kernel::KernelGame;
 use cs_game::placed::Placed;
 use cs_game::Game;
 use cs_rep::working::{parts_count, WorkingMemory};
-use cs_tactics::drive::{driving_goal, drop_reader};
+use cs_tactics::drive::{drop_reader, held_goal, hold_picture};
 use cs_tactics::subgoal::{analyse_with, FewestOwnMoves, Drop, DropWith, Limits, Measure, Value, Verdict};
 use driver::{judge, leader_kind, world};
 
@@ -52,12 +52,12 @@ fn the_corner_start_finds_a_drop_and_the_first_own_move_is_no_longer_no_plan() {
     let j = judge("chess");
     let leader = leader_kind(&g, "chess");
     let s = KernelGame::from_fen("chess", "7K/8/8/3k4/8/8/8/R7 w - - 0 1").unwrap().initial();
-    let d = driving_goal(&g, &st, &j, 0, leader, &s, 3, 400_000).expect("a driving goal");
-    assert!(d.numbers.iter().any(|n| n.0 == "region") && d.numbers.iter().any(|n| n.0 == "dist"));
-    let reader = |root: &<KernelGame as Game>::State| drop_reader(&g, &st, &j, 0, leader, root, 3, 400_000, None);
-    let setup = DropWith { depth: 1, technique: None, key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), nodes: 6000, reader: Some(&reader), show: None };
     let mut mem = WorkingMemory::new();
-    let a = analyse_with(&g, &st, &s, 0, &[d.goal.clone()], &FewestOwnMoves, &j, Limits { k: 3, nodes: 4000 }, &mut mem, Some(&setup));
+    let held = hold_picture(&g, &st, &j, 0, leader, &s, "drive", &mut mem, None).expect("a held picture");
+    let (goal, _) = held_goal(&g, &st, &j, 0, leader, &s, 3, 400_000, &held).expect("a goal toward the held picture");
+    let reader = |_root: &<KernelGame as Game>::State| drop_reader(&g, &st, &j, 0, leader, &held, 3, 400_000);
+    let setup = DropWith { depth: 1, technique: None, key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), nodes: 6000, reader: Some(&reader), show: None };
+    let a = analyse_with(&g, &st, &s, 0, &[goal.clone()], &FewestOwnMoves, &j, Limits { k: 3, nodes: 4000 }, &mut mem, Some(&setup));
     println!("OBS 79.76 2: verdict {} ; steps of the tree's means {}", a.shown[0].verdict.word(), a.steps.len());
     let Verdict::Drop { first, own_moves } = a.shown[0].verdict.clone() else { panic!("a drop was expected: {:?}", a.shown[0].verdict) };
     assert_eq!(own_moves, 1);
@@ -69,4 +69,5 @@ fn the_corner_start_finds_a_drop_and_the_first_own_move_is_no_longer_no_plan() {
     assert_eq!(f.strat.replies.len(), g.moves(&s1).len(), "every legal reply of the other side is covered");
     assert!(f.strat.replies.iter().all(|r| r.value < f.target), "the value falls below the target after every reply");
     assert!(mem.target_of("drive").is_some(), "the target is kept in the memory");
+    assert_eq!(f.measure.term(), "(lex total ours)", "the plain measure is the distance where the maker names it");
 }

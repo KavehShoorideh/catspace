@@ -68,6 +68,8 @@ pub struct Measure { pub op: Op, pub atoms: Vec<String> }
 impl Measure {
     /// The plain measure: the parts unmet, then the own moves needed.
     pub fn plain() -> Measure { Measure { op: Op::Lex, atoms: vec!["unmet".into(), "own_needed".into()] } }
+    /// PLAN 79.77: the plain measure where the maker names the distance to a picture: the total, then ours.
+    pub fn distance() -> Measure { Measure { op: Op::Lex, atoms: vec!["total".into(), "ours".into()] } }
     pub fn term(&self) -> String {
         match self.op { Op::Atom => self.atoms[0].clone(), Op::Sum => format!("(sum {})", self.atoms.join(" ")), Op::Product => format!("(product {})", self.atoms.join(" ")), Op::Lex => format!("(lex {})", self.atoms.join(" ")) }
     }
@@ -120,7 +122,7 @@ impl Technique {
 // ------------------------------------------------------------------------------------------------------------------------------ the caller's ask
 
 /// What a maker reads at a position for the drop: the goal there and the numbers it names, or nothing it could read.
-pub enum Read { Goal { goal: Goal, maker: Vec<(String, i64)> }, /** the position is where the goal can be had (the rules' end, or the set the maker holds): the lowest value */ Floor, Unknown }
+pub enum Read { Goal { goal: Goal, maker: Vec<(String, i64)>, /** PLAN 79.77: the end the leader stands in, where the maker finds one within the limit: the position is the FLOOR when the tree has it whole within the limit (asked by the drop, once) */ end: Option<Goal> }, /** the position is where the goal can be had (the rules' end): the lowest value */ Floor, Unknown }
 
 /// The maker's reading of a position, made at the root of a drop (it may carry what the maker read there: the set of places an end can be had at).
 pub type NodeReader<'a, S> = Box<dyn Fn(&S) -> Read + 'a>;
@@ -198,7 +200,7 @@ struct Graph<'x, G: Game + Placed, J: Judge> {
 
 impl<'x, G: Game + Placed, J: Judge> Graph<'x, G, J> {
     fn read_at(&self, s: &G::State) -> Read {
-        match &self.reader { Some(r) => r(s), None => Read::Goal { goal: self.plain_goal.clone(), maker: vec![] } }
+        match &self.reader { Some(r) => r(s), None => Read::Goal { goal: self.plain_goal.clone(), maker: vec![], end: None } }
     }
 
     fn visit_of(&self, s: &G::State) -> Visit {
@@ -227,7 +229,15 @@ impl<'x, G: Game + Placed, J: Judge> Graph<'x, G, J> {
     fn read_numbers(&mut self, n: usize) {
         if self.nodes[n].numbers.is_some() || self.nodes[n].goal.is_some() || self.nodes[n].floor { return; }
         match self.read_at(&self.nodes[n].state) {
-            Read::Goal { goal, maker } => {
+            Read::Goal { goal, maker, end } => {
+                // THE FLOOR: the end had whole within the limit by the tree (October's floor), asked once
+                if let Some(e) = end {
+                    self.enter(n);
+                    let state = self.nodes[n].state.clone();
+                    let an = super::analyse_with(self.g, self.board, &state, self.side, &[e], &FewestOwnMoves, self.judge, self.limits, self.mem, None);
+                    self.leave(n);
+                    if an.shown.first().is_some_and(|s| s.verdict.said()) { self.nodes[n].floor = true; return; }
+                }
                 let idx = index_of(self.g, self.board, &self.nodes[n].state, &goal.says);
                 let (unmet, parts) = parts_count(&goal.says, &idx);
                 self.nodes[n].numbers = Some(Numbers { unmet, parts, own_needed: None, maker });
@@ -475,13 +485,15 @@ impl<'x, G: Game + Placed, J: Judge> Graph<'x, G, J> {
 pub fn drop_search<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, goal: &Goal, setup: &DropWith<G::State>, judge: &J, limits: Limits, mem: &mut WorkingMemory) -> Drop {
     let units: Vec<String> = { let kinds = g.kind_names(); let mut v: Vec<String> = g.cells(state).into_iter().map(|c| kinds[c.1 as usize].clone()).collect(); v.sort(); v };
     let tech = setup.technique.as_ref().filter(|t| t.goal_kind == setup.goal_kind && t.units == units);
-    let measure = tech.map(|t| t.measure.clone()).unwrap_or_else(Measure::plain);
     let depth = tech.map(|t| t.depth.min(setup.depth).max(1)).unwrap_or(setup.depth);
     let reader: Option<NodeReader<G::State>> = setup.reader.map(|r| r(state));
     // the memory's own state at the start (the drop leaves it as it found it)
     let depth_before = mem.depth();
     let mut gr = Graph { g, board, judge, side, limits, mem, key: setup.key.clone(), reader, plain_goal: goal.clone(), root_key: whole_key(g, state), target_kind: setup.target, show: setup.show, nodes: vec![], by_key: HashMap::new(), stats: DropStats::default(), budget: setup.nodes, spent: false, memo: HashMap::new() };
     let root = gr.make_node(state.clone(), 0, vec![]);
+    gr.read_numbers(root);
+    // the plain measure: the distance to the held picture where the maker names it (PLAN 79.77), else the parts unmet and the own moves needed (79.76)
+    let measure = tech.map(|t| t.measure.clone()).unwrap_or_else(|| if gr.nodes[root].numbers.as_ref().is_some_and(|n| n.get("total").is_some()) { Measure::distance() } else { Measure::plain() });
     let now = gr.value_of(root, &measure);
     let silent = |gr: &Graph<G, J>, why: String| Drop::Silent { why, stats: gr.stats.clone() };
     let Value::At(now_t) = now.clone() else { let why = format!("the measure {} cannot be read at the position ({})", measure.term(), now.words()); return silent(&gr, why) };

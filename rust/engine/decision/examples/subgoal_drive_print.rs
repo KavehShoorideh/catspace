@@ -13,7 +13,7 @@ use cs_game::kernel::KernelGame;
 use cs_game::placed::Placed;
 use cs_game::rules::{Ruled, StateText};
 use cs_game::Game;
-use cs_tactics::drive::{drop_reader, goal_at_set};
+use cs_tactics::drive::{drop_reader, goal_at_set, held_goal, hold_picture};
 use cs_tactics::plantree::{plan_tree_drops, render as render_plan, OurNode, Params};
 use cs_tactics::subgoal::{DropWith, Technique};
 use cs_rep::working::WorkingMemory;
@@ -79,12 +79,37 @@ fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, 
         }
         let show = |x: &<R as Game>::State| g.state_text(x);
         // the plan tree is asked for the root only (nodes 1): the goal, its plan and the other side's replies read as the mirror; the line is played here
-        let known: std::cell::RefCell<Vec<u16>> = std::cell::RefCell::new(vec![]);
-        let make = |x: &<R as Game>::State, left: u32| goal_at_set(g, st, j, 0, leader, x, left, 400_000).map(|(goal, note, set)| { *known.borrow_mut() = set; (goal, note) });
-        let reader = |root: &<R as Game>::State| drop_reader(g, st, j, 0, leader, root, k, 400_000, Some(known.borrow().clone()));
-        let setup = DropWith { depth, technique: tech.clone(), key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), nodes: 6000, reader: Some(&reader), show: Some(&show) };
-        let t = plan_tree_drops(g, st, &s, 0, Some(leader), Params { k, read_nodes: 4000, nodes: 1 }, j, &show, &mut mem, &make, if depth > 0 { Some(&setup) } else { None });
+        let sm0 = if g.mover(&s) == Some(0) { s.clone() } else { g.pass(&s).unwrap() };
         say(&mut log, format!("\n=== OWN MOVE {} (position {}; the game's count: {:?} moves left before it draws)", i + 1, g.state_text(&s), g.moves_before_draw(&s)));
+        let t;
+        if depth == 0 {
+            let known: std::cell::RefCell<Vec<u16>> = std::cell::RefCell::new(vec![]);
+            let make = |x: &<R as Game>::State, left: u32| goal_at_set(g, st, j, 0, leader, x, left, 400_000).map(|(goal, note, set)| { *known.borrow_mut() = set; (goal, note) });
+            t = plan_tree_drops(g, st, &s, 0, Some(leader), Params { k, read_nodes: 4000, nodes: 1 }, j, &show, &mut mem, &make, None);
+        } else {
+            // THE HELD PICTURE (PLAN 79.77): kept in the memory for the line; changed when another is nearer than the best reached, or when the drop for it is silent (asked once more with the nearest other)
+            let mut silent: Option<String> = None;
+            let mut result = None;
+            for attempt in 0..2 {
+                let held = match hold_picture(g, st, j, 0, leader, &sm0, "drive", &mut mem, silent.as_deref()) {
+                    Ok(h) => h,
+                    Err(why) => { say(&mut log, format!("STOP at own move {}: NO PLAN: {why}", i + 1)); return Played { stop: Stop::NoPlan(format!("NO PLAN: {why}")), moves: i, log, drives, ends, drops, silent: 1, reads }; }
+                };
+                let pl = g.place_names();
+                for c in &held.changes { say(&mut log, format!("OBS 79.77 own move {}: {c}", i + 1)); }
+                say(&mut log, format!("OBS 79.77 own move {}: HELD picture {} ours {} farthest {} total {}; best total reached {}; target of the drop before it {:?}; {} pictures have a distance, the nearest {} {}", i + 1, pl[held.picture.place as usize], held.far.ours, held.far.farthest, held.far.total, held.best, mem.target_of("drive"), held.all.len(), pl[held.all[0].0 as usize], held.all[0].1.total));
+                let make = |x: &<R as Game>::State, left: u32| held_goal(g, st, j, 0, leader, x, left, 400_000, &held);
+                let reader = |_root: &<R as Game>::State| drop_reader(g, st, j, 0, leader, &held, k, 400_000);
+                let setup = DropWith { depth, technique: tech.clone(), key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), nodes: 6000, reader: Some(&reader), show: Some(&show) };
+                let tr = plan_tree_drops(g, st, &s, 0, Some(leader), Params { k, read_nodes: 4000, nodes: 1 }, j, &show, &mut mem, &make, Some(&setup));
+                let was_silent = tr.root.drop_text.starts_with("DROP SILENT");
+                if was_silent && attempt == 0 { silent = Some(tr.root.drop_text.lines().next().unwrap_or("").chars().take(160).collect()); say(&mut log, format!("OBS 79.77 own move {}: {}", i + 1, silent.clone().unwrap())); result = Some(tr); continue; }
+                result = Some(tr);
+                break;
+            }
+            t = result.unwrap();
+            say(&mut log, format!("OBS 79.77 own move {}: target of the drop after it {:?}", i + 1, mem.target_of("drive")));
+        }
         if let Some(l) = t.root.drop_text.lines().next() { say(&mut log, format!("OBS 79.76 own move {}: {l}", i + 1)); }
         if let Some((r, last)) = &t.root.drop_read { drops += 1; reads.push((r.clone(), last.as_ref().is_some_and(|l| l == r))); } else if t.root.drop_text.starts_with("DROP SILENT") { silent += 1; }
         if verbose { print!("{}", render_plan(&t)); }
