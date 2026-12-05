@@ -138,6 +138,7 @@ fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, 
         let s2 = g.apply(&s1, &c.mv);
         // the line played is a path of the memory: our move, the other side's move
         mem.step(change_of(g, st, &sm, &s1));
+        if let Some(v) = n.step_visit.clone() { mem.visit(v); }
         mem.step(change_of(g, st, &s1, &s2));
         s = s2;
     }

@@ -59,6 +59,8 @@ pub struct OurNode {
     pub drop_text: String,
     /// the read set of the drop (free of place), and the read set at the last position of its worst line
     pub drop_read: Option<(Vec<String>, Option<Vec<String>>)>,
+    /// PLAN 79.77: the visit of the position after our step (the other side to move), recorded in the memory while the walk is below it; a caller that plays the line records it too (`WorkingMemory::visit`) so the same two positions coming back are seen
+    pub step_visit: Option<Visit>,
 }
 
 #[derive(Debug, Clone)]
@@ -120,24 +122,44 @@ impl<'a, 'b, G: Game + Placed, J: Judge> Walker<'a, 'b, G, J> {
             self.totals.no_plan += 1;
             return n;
         };
-        let steps: Vec<(Place, Place)> = plan.steps.iter().map(|x| (x.from, x.to)).collect();
+        let mut steps: Vec<(Place, Place)> = plan.steps.iter().map(|x| (x.from, x.to)).collect();
         n.own_needed = Some(match &shown.verdict { Verdict::Drop { own_moves, .. } => *own_moves, _ => steps.len() as u32 });
         let (sl, dead) = self.slack_of(s, Some(steps.len() as u32));
         n.slack = sl;
         if dead { n.leaf = Some("DEAD: the slack is negative: the game calls a draw by its count before the plan can be made".into()); self.totals.dead += 1; return n; }
-        // the memory is told the walk is here; the first step must not come round (a loop: the same facts on the path; a spiral: the same projection with the same mover while the count moved on)
+        // the memory is told the walk is here; the first step must not come round (a loop: the same facts on the path; a spiral: the same projection with the same mover while the count moved on). PLAN 79.77: where the first step of the plan comes round, the NEXT BEST way the tree has is asked, and the one that does not is taken
         let flat: Formula = goal.says.clone();
         let gname = n.goal_words.clone();
         let pr = project(self.g, self.board, &sm, &flat);
         let own_here = (self.mem.depth() / 2) as u32;
-        let (f0, t0) = steps[0];
-        let Some(m) = self.g.find_step(&sm, f0, t0) else { n.leaf = Some("NOT BUILT: the plan's first step cannot be made".into()); self.totals.not_built += 1; return n; };
-        let s1 = self.g.apply(&sm, &m);
-        let pj = project(self.g, self.board, &s1, &flat);
-        let v1 = Visit { goal: gname.clone(), facts: pj.whole, proj: pj.key, mover: mover_key(self.g, &s1), count: self.g.moves_before_draw(&s1), own_moves: own_here + 1 };
-        let rd = self.mem.round_of(&v1);
-        if let Some(sp) = rd.spiral { self.totals.spirals += 1; n.spirals.push(format!("the plan's first step leads to a projection met at node {} on the line, {} own moves before, the game's count {:?} then and {:?} now: that means is dropped", sp.at, sp.own_between, sp.count_then, sp.count_now)); n.leaf = Some("SPIRAL: the means that leads here does not advance (dropped, counted)".into()); return n; }
-        if let Some(at) = rd.looped { self.totals.loops += 1; n.spirals.push(format!("the plan's first step leads to the same facts as node {at} on the line (a loop): that means is dropped")); n.leaf = Some("LOOP: the same facts met again on the line (dropped, counted)".into()); return n; }
+        let mut alts: Vec<Vec<(Place, Place)>> = an.plans.clone();
+        if !alts.contains(&steps) { alts.insert(0, steps.clone()); }
+        // then the first steps of the tree's means toward any unmet part (each legal now), after the ways above
+        for &st1 in &an.steps {
+            if alts.iter().any(|a| a.first() == Some(&st1)) { continue; }
+            // a step after which a unit of ours is lost by the exchange (layer 4's `arrival::exchange`, the one reading of it) is no way
+            let Some(mm) = self.g.find_step(&sm, st1.0, st1.1) else { continue };
+            let after = self.g.apply(&sm, &mm);
+            let kinds = self.g.kind_names();
+            if self.g.cells(&after).into_iter().any(|c| c.0 == self.side && crate::arrival::exchange(self.g, &after, c.2, self.judge, &kinds) > 0) { continue; }
+            alts.push(vec![st1]);
+        }
+        let mut chosen: Option<(Vec<(Place, Place)>, G::Move, G::State, Visit)> = None;
+        let mut last_why = String::new();
+        for alt in alts {
+            let (f0, t0) = alt[0];
+            let Some(m) = self.g.find_step(&sm, f0, t0) else { continue };
+            let s1 = self.g.apply(&sm, &m);
+            let pj = project(self.g, self.board, &s1, &flat);
+            let v1 = Visit { goal: gname.clone(), facts: pj.whole, proj: pj.key, mover: mover_key(self.g, &s1), count: self.g.moves_before_draw(&s1), own_moves: own_here + 1 };
+            let rd = self.mem.round_of(&v1);
+            if let Some(sp) = rd.spiral { self.totals.spirals += 1; n.spirals.push(format!("a plan whose first step leads to a projection met at node {} on the line, {} own moves before, the game's count {:?} then and {:?} now: that means is dropped", sp.at, sp.own_between, sp.count_then, sp.count_now)); last_why = "SPIRAL: the means that leads here does not advance (dropped, counted)".into(); continue; }
+            if let Some(at) = rd.looped { self.totals.loops += 1; n.spirals.push(format!("a plan whose first step leads to the same facts as node {at} on the line (a loop): that way is dropped, the next best is asked")); last_why = "LOOP: the same facts met again on the line (dropped, counted)".into(); continue; }
+            chosen = Some((alt, m, s1, v1));
+            break;
+        }
+        let Some((steps_c, m, s1, v1)) = chosen else { n.leaf = Some(if last_why.is_empty() { "NOT BUILT: the plan's first step cannot be made".into() } else { last_why }); if n.leaf.as_deref().is_some_and(|x| x.starts_with("NOT BUILT")) { self.totals.not_built += 1; } return n; };
+        steps = steps_c;
         let v0 = Visit { goal: gname, facts: pr.whole, proj: pr.key, mover: mover_key(self.g, &sm), count: self.g.moves_before_draw(&sm), own_moves: own_here };
         self.mem.visit(v0);
         n.step_name = Some(self.g.move_name(&sm, &m));
@@ -162,6 +184,9 @@ impl<'a, 'b, G: Game + Placed, J: Judge> Walker<'a, 'b, G, J> {
         for r in &reps { match r.class { Class::Named | Class::NamedNoEffect => self.totals.named += 1, Class::DoesNotTouch => self.totals.does_not_touch += 1, Class::NotRead => self.totals.not_read += 1 } }
         // our step is a step of the memory beside the game's; so is each reply, and back undoes it
         self.mem.step(change_of(self.g, self.board, &sm, &s1));
+        // PLAN 79.77: the position after our step is a visit of the line as well as the one before it, so that the same two positions coming round are seen (a loop asked of the memory)
+        self.mem.visit(v1.clone());
+        n.step_visit = Some(v1);
         for r in reps {
             let mut node = Reply { rep: r, next: None };
             if !matches!(node.rep.class, Class::NotRead) && self.totals.nodes <= self.p.nodes {

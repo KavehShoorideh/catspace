@@ -364,6 +364,9 @@ impl<'x, G: Game + Placed, J: Judge> Graph<'x, G, J> {
             let replies = self.g.moves(&s1);
             if replies.is_empty() { mv.refused = Some("the other side has no move and it is not the end"); self.refuse("the other side has no move and it is not the end"); mv.s1 = Some(s1); moves.push(mv); continue; }
             if self.lost_unit(&s1) { mv.refused = Some("a unit of ours is lost by the exchange"); self.refuse("a unit of ours is lost by the exchange"); mv.s1 = Some(s1); moves.push(mv); continue; }
+            // PLAN 79.77: the position after our step met before on the line (a position of the line with the other side to move): the line comes round, the step is refused and the next best is asked
+            let k1 = whole_key(self.g, &s1);
+            if self.mem.round_of(&Visit { goal: self.key.clone(), facts: k1, proj: k1, mover: self.g.mover(&s1).map_or(u64::MAX, |r| r as u64), count: self.g.moves_before_draw(&s1), own_moves: (self.mem.depth() / 2) as u32 + 1 }).looped.is_some() { mv.refused = Some("the memory says a loop: the position after our step was met before on the line"); self.refuse("the memory says a loop: the position after our step was met before on the line"); mv.s1 = Some(s1); moves.push(mv); continue; }
             let edge_ours = super::change_of(self.g, self.board, &state, &s1);
             let mut why: Option<&'static str> = None;
             let mut reps: Vec<ReplyN<G::State>> = vec![];
