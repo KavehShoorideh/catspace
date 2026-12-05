@@ -57,6 +57,8 @@ want it to be modular with clean interfaces and according to the overall high-le
 - Clocked evidence (W0VFO at 10 s, the loop batch at 15 s graded in its own process) only where the plan asks; one run each, directional.
 - Several stages in one agent, one commit each: the code is read once.
 
+**A builder tests that its piece works; whether it helps is the main agent's to measure (Kaveh 2026-12-04).** "I want the builders to stop any involved testing and just test the piece that they build to ensure that it works properly. Whether it helps or not, let's leave that to you to test. And you should test that after all the pieces have been assembled." So: a builder runs the unit and fixture tests of what it built, the source scans, and one or two short prints that show the piece doing its work on a named position. A builder does NOT run sets of starts, matches, miners over samples, or any run that asks whether play got better; a plan that lists such a run means the main agent runs it after the merge, once the pieces the plan belongs with are assembled. This overrides an older line of this brief or of a plan that asks a builder for such a run.
+
 ## 3. What you may and may not write
 - Lean is the source of truth: no `sorry` in anything marked PROVED; no new axioms; by reasoning, never enumeration (`native_decide`, `decide` over
   positions, Fintype enumeration are banned in an accepted proof); cite what exists in docs/LEAN_INDEX.md before writing; rebuild the index after a
