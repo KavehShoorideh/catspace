@@ -19235,3 +19235,25 @@ STEP 4, THE PROPERTY (a): `subgoal_drive_print lines check` over the twelve afte
 STEP 5, TESTS: cs_base 149 passed, cs_rep 170, cs_game 312, cs_tactics 264, none failed (tests_*.txt); decision fixtures end_in_one 100, end_in_two 95, unit_won 88, gain_in_two 95, easy 96, puzzle_79_81 and answers_79_85 pass, lines_79_88 passes; `check_analysis_one_design.py` ALL CHECKS PASS; `tests/test_plan78.py` 19 passed (it caught squares-like names in the matcher's first test; renamed).
 WHAT THE PROFILE NAMES NOW (line 6 after mend 6, prof_m8_l6): `make_pos` 54.6, the picture's reading 45.7 (relocating the driven unit on a board, `relocate` 8.4, the rules' legal moves for `find_step` 7, the means of the parts), `conjunct_parts` 10.0, `FactReader::facts` 14.2 (the canonical order by text, `Fact::partial_cmp` 9.3), `would_mark` 9.1; allocation and release about 20, `memmove` 9 (the rules' list of legal moves). NOT DONE, a store beside the memory: the picture's reading of a position that the stretch meets again. On line 11 the stretch asked 778 readings of a position for a picture, of which 590 were different (position, picture) pairs and 417 different positions (printed by a temporary count, reverted): a quarter of the readings are repeats and the readings of the same position for another picture share the driven unit, its region and the rows it bears on. Removing them is a table of readings kept by position, which the plan forbids beside the memory and the arena's memo; the readings are 36 to 48 percent of the walk by the profile.
 HASHED FILES: none touched (not kernel.rs, gdl_game.rs, rules/*.gdl, the discovery modules, Cargo.lock, gdl/src/lib.rs, tactics/src/ledger.rs). Limits: none added or changed. SECOND COPIES: none added; `Change::between` stays for callers that hold unsorted lists beside `Change::between_sorted`. Not merged.
+
+
+## 79.88 READ (2026-12-05, the main agent, on Kaveh's word to merge; one run, a direction; files under artifacts/experiments/assembled_79_88/, untracked)
+
+MERGED (both sides had appended to this file; both kept). Checked: check_analysis_one_design.py passes; the whole workspace builds, the Python edge crate included (the builder had not built it); `lines_79_88`, `answers_79_85` (303 the same), end in one, end in two, the 79.81 puzzles pass; certificates 12 fresh, no hashed file touched.
+
+THE GAME TEST (`subgoal_drive_print run 60 72 3`, the other side by nodes): every one of the 120 lines is the same as on the 79.87 build (a diff of the start lines of the two prints is empty). 60 of 60 starts of the strongest unit end in the end of the game, 49 of 60 of the long-moving unit. The whole test took 4 min 46 s on 8 cores against 9 min 15 s for 79.87 a few hours before.
+
+THE BUILDER'S TIMES (its own, one core, the 12 held lines one after another): 677 s before, 344 s after.
+
+THE INTERFACE THAT CHANGED: `Placed::place_names` lends its list. 57 call sites take a copy with `into_owned` (47 of them in tests, 4 in sources of crates, the rest in example drivers and the Python edge). The copies are harmless but are noise; a caller that only reads should borrow. Small debt, listed.
+
+THE COST LEFT, AND A DECISION: the picture's reading at every position of a stretch is 36 to 48 of a hundred parts of the walk; about a quarter of the readings on one line were of a position met again. Kaveh 2026-12-05: the cache is part of the working memory (SYSTEM_SPEC 11, ledger row 93). So the picture's reading becomes an entry of the memory with its read set; no table beside it.
+
+
+## ADDED TO PLAN 79.89 BEFORE IT IS STARTED (2026-12-05; the plan has not begun, so this is not an amendment of a running plan)
+
+Kaveh 2026-12-05 (SYSTEM_SPEC 11, block "What is known from having read a position is held in the working memory; the other side's goals ... a decision reads both sides"; ledger row 93) confirmed in his own words what the plan's interface calls "A GOAL OF THEIRS AFTER OUR STEP", the single scale of moves, and the rule of THE ANSWER: "if the opponent will reach their goal before I will reach my goal, then I have to do something about that ... If I get to my goal before the opponent does, then kind of I am going to win". He added one thing the plan must build:
+  THE OTHER SIDE'S PART OF THE MEMORY. The goals of the other side against us, their chances, their moves, and what was read to set them, are entries of the working memory kept in a part of their own (the same entry form, the same reader, marked by whose they are; a method of `cs_rep::working` if the marking needs one, said in the report), not values made by `Seat` and dropped after the answer. `Analysis` gives both sides' goals with their keys to whoever decides. The explanation prints of (d) show both parts.
+The lazy making of roots (a root not yet made as an item of the heap) remains the main agent's proposal, not confirmed; it is built as the plan says and reported apart so that it can be taken out.
+NOT in this plan: the picture's reading as an entry of the memory (row 93 (a)); it is the plan after this one.
+
