@@ -8,13 +8,13 @@
 #![allow(dead_code)]
 #[path = "../../tactics/examples/endpicture_print.rs"]
 mod driver;
-use cs_decision::decide;
+use cs_decision::{decide, decide_nodes};
 use cs_game::kernel::KernelGame;
 use cs_game::placed::Placed;
 use cs_game::rules::{Ruled, StateText};
 use cs_game::Game;
 use cs_tactics::drive::{best_key, held_after, held_goal, hold_picture, picture_asks};
-use cs_tactics::limits::{Limits, END_NODES, LINE_MOVES, OPPONENT_SECONDS, PRINT_OPENINGS, WALK_NODES};
+use cs_tactics::limits::{Limits, END_NODES, LINE_MOVES, OPPONENT_NODES, PRINT_OPENINGS, WALK_NODES};
 use cs_tactics::plantree::{plan_tree_stretch, render as render_plan, OurNode, Params};
 use cs_tactics::subgoal::{Opening, Stretching, Technique};
 use cs_rep::working::WorkingMemory;
@@ -57,6 +57,24 @@ fn start(rng: &mut Rng, unit: char) -> Option<String> {
     Some(t)
 }
 
+/// PLAN 79.87: how the other side's plain search is bounded in a played line: by positions (the default, `OPPONENT_NODES`: one start played twice gives one line) or by seconds (`--seconds S`: the line follows the machine's speed).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Opp { Nodes(u64), Seconds(f64) }
+
+impl Opp {
+    /// The bound a driver takes from its flags: `--seconds S` if given, else `--opp-nodes N` if given, else `OPPONENT_NODES`.
+    pub fn from_flags(flag: &dyn Fn(&str) -> Option<String>) -> Opp {
+        match (flag("--seconds").and_then(|x| x.parse().ok()), flag("--opp-nodes").and_then(|x| x.parse().ok())) { (Some(s), _) => Opp::Seconds(s), (None, Some(n)) => Opp::Nodes(n), _ => Opp::Nodes(OPPONENT_NODES) }
+    }
+    /// The move of the other side at `s`, with the positions it read and the seconds it took.
+    pub fn reply(&self, g: &R, s: &<R as Game>::State, j: &cs_tactics::ledger::Worth) -> Option<(cs_decision::Choice<<R as Game>::Move>, f64)> {
+        let t0 = std::time::Instant::now();
+        let c = match *self { Opp::Nodes(n) => decide_nodes(g, s, n, j), Opp::Seconds(x) => decide(g, s, x, j, false) }?;
+        Some((c, t0.elapsed().as_secs_f64()))
+    }
+    pub fn words(&self) -> String { match self { Opp::Nodes(n) => format!("{n} positions"), Opp::Seconds(x) => format!("{x} s") } }
+}
+
 /// How a line stopped.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stop { Ended, OtherEnd(String), NoPlan(String), Dead, Budget, Limit, NoReply, NotBuilt(String), Spiral }
@@ -64,7 +82,7 @@ pub enum Stop { Ended, OtherEnd(String), NoPlan(String), Dead, Budget, Limit, No
 pub struct Played { pub stop: Stop, pub moves: usize, pub log: Vec<String>, pub drives: usize, pub ends: usize, pub drops: usize, pub silent: usize, pub reads: Vec<(Vec<String>, bool)> }
 
 /// One start played down: the asker's step is the first step of the stretch (or the plan) of the goal of the root of the plan tree; the other side answers by the plain search. PLAN 79.78: every picture of the position is a goal of the one heap; the picture held is the picture of the step last played; `lim` is the caller's numbers (limits.rs, or a flag that defaults to it); the outcomes of every goal opened are written as JSON lines to `rows`.
-pub fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, leader: u8, j: &cs_tactics::ledger::Worth, max_moves: usize, seconds: f64, verbose: bool, lim: &Limits, tech: &Option<Technique>, rows: Option<&std::path::Path>) -> Played {
+pub fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, leader: u8, j: &cs_tactics::ledger::Worth, max_moves: usize, opp: Opp, verbose: bool, lim: &Limits, tech: &Option<Technique>, rows: Option<&std::path::Path>) -> Played {
     let mut s = KernelGame::from_fen(GAME, text_).unwrap().initial();
     let mut log: Vec<String> = vec![];
     let (mut drives, mut ends) = (0usize, 0usize);
@@ -141,10 +159,11 @@ pub fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u
             say(&mut log, format!("END: the rules declare the end: goal values {:?}", o));
             return Played { stop: if won { Stop::Ended } else { Stop::OtherEnd(format!("{o:?}")) }, moves: i + 1, log, drives, ends, drops, silent, reads };
         }
-        let Some(c) = decide(g, &s1, seconds, j, false) else { return Played { stop: Stop::NoReply, moves: i + 1, log, drives, ends, drops, silent, reads } };
+        let Some((c, reply_secs)) = opp.reply(g, &s1, j) else { return Played { stop: Stop::NoReply, moves: i + 1, log, drives, ends, drops, silent, reads } };
         let rname = g.move_name(&s1, &c.mv);
         let desc = n.replies.iter().find(|r| r.rep.name == rname).map(|r| { let lab: Vec<String> = r.rep.labels.iter().map(|(l, w)| format!("kind {}: {} [{}]", l.kind(), l.word(), w)).collect(); format!("{}{}", r.rep.class.word(), if lab.is_empty() { String::new() } else { format!("; {}", lab.join("; ")) }) }).unwrap_or_else(|| "not among the replies classified".into());
-        say(&mut log, format!("THE OTHER SIDE PLAYED {rname} (the wake's plain search): {desc}"));
+        say(&mut log, format!("THE OTHER SIDE PLAYED {rname} (the wake's plain search, {}): {desc}", opp.words()));
+        say(&mut log, format!("OBS 79.87 own move {}: the other side read {} positions in {:.3} s", i + 1, c.nodes, reply_secs));
         let s2 = g.apply(&s1, &c.mv);
         // the line played is a path of the memory: our move, the other side's move
         mem.step(change_of(g, st, &sm, &s1));
@@ -185,11 +204,11 @@ fn main() {
         Some("drive") => {
             let k: u32 = args[2].parse().unwrap();
             let moves: usize = flag("--moves").and_then(|x| x.parse().ok()).unwrap_or(LINE_MOVES);
-            let seconds: f64 = flag("--seconds").and_then(|x| x.parse().ok()).unwrap_or(OPPONENT_SECONDS);
+            let opp = Opp::from_flags(&flag);
             let (lim, tech) = limit_args(&flag, k);
             let rows = flag("--rows").map(std::path::PathBuf::from);
-            println!("position {} k {k} own moves an end; the other side {seconds} s a move; limits {:?}; technique {:?}", args[1], lim, tech.as_ref().map(|t| t.measure.term()));
-            let p = play(&g, &st, &args[1], k, leader, &j, moves, seconds, true, &lim, &tech, rows.as_deref());
+            println!("position {} k {k} own moves an end; the other side {} a move; limits {:?}; technique {:?}", args[1], opp.words(), lim, tech.as_ref().map(|t| t.measure.term()));
+            let p = play(&g, &st, &args[1], k, leader, &j, moves, opp, true, &lim, &tech, rows.as_deref());
             println!("\nSTOP {:?} after {} own moves; goals: the driving goal {} times, an end {} times", p.stop, p.moves, p.drives, p.ends);
         }
         Some("items") => {
@@ -229,7 +248,7 @@ fn main() {
             let named: Vec<String> = args.iter().skip(4).take_while(|a| !a.starts_with("--")).cloned().collect();
             let units: Vec<String> = if !named.is_empty() { named } else { vec!["queen".into(), "rook".into()] };
             let moves: usize = flag("--moves").and_then(|x| x.parse().ok()).unwrap_or(2 * LINE_MOVES);
-            let seconds: f64 = flag("--seconds").and_then(|x| x.parse().ok()).unwrap_or(OPPONENT_SECONDS);
+            let opp = Opp::from_flags(&flag);
             let (lim, tech) = limit_args(&flag, k);
             for unit in units {
                 let mut rng = Rng(seed.wrapping_mul(0x9E3779B97F4A7C15) | 1);
@@ -237,7 +256,7 @@ fn main() {
                 let mut tried = 0usize;
                 while starts.len() < n && tried < n * 200 { tried += 1; if let Some(t) = start(&mut rng, letter(&unit)) { starts.push(t); } }
                 let t0 = std::time::Instant::now();
-                let res: Vec<(String, Played)> = starts.par_iter().map(|t| { let g = ruled(); let (_, st) = world(GAME); (t.clone(), play(&g, &st, t, k, leader, &judge(GAME), moves, seconds, false, &lim, &tech, None)) }).collect();
+                let res: Vec<(String, Played)> = starts.par_iter().map(|t| { let g = ruled(); let (_, st) = world(GAME); (t.clone(), play(&g, &st, t, k, leader, &judge(GAME), moves, opp, false, &lim, &tech, None)) }).collect();
                 let (mut ended, mut other, mut limit, mut dead, mut budget, mut noreply, mut nobuilt, mut spiral) = (0, 0, 0, 0, 0, 0, 0, 0);
                 let mut noplan: BTreeMap<String, usize> = BTreeMap::new();
                 let mut lengths: Vec<usize> = vec![];
