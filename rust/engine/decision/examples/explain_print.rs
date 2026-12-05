@@ -87,6 +87,13 @@ fn main() {
                 }
             }
         }
+        // the danger now, as a number: what the other side has against us if we left everything as it is (the move passed), beside the answer's key
+        if let Some(passed) = g.pass(&s) {
+            let th = theirs_after(&g, &st, &passed, (0, 0), asker, &gv, &p, &j, lim, &mut mem, true);
+            let top = th.iter().map(|h| h.key).max().filter(|k| k.chance > 0.0);
+            println!("THE DANGER NOW (the other side's goals if we passed): {}", if th.is_empty() { "none".into() } else { th.iter().map(|h| held_line(h, &places)).collect::<Vec<_>>().join(" ;; ") });
+            if let (Some(t), Some(a)) = (top, an.decision.answer.as_ref().and_then(|c| c.ours)) { println!("  the key of the answer is {} the key of the danger: {} against {}", if a > t { "ABOVE" } else if a == t { "EQUAL to" } else { "BELOW" }, key_words(&a), key_words(&t)); }
+        }
         println!("THE OTHER SIDE'S PART OF THE WORKING MEMORY (entries under the owner {OWNER_THEIRS}):");
         let mine = mem.by_owner(OWNER_THEIRS);
         let held: Vec<_> = mine.iter().filter(|id| mem.get(**id).is_some_and(|e| e.kind == "held")).collect();
