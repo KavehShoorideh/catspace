@@ -19019,3 +19019,55 @@ THE MENDS, each in its owner, its own before and after (seconds, sum over the he
 THE DIFFERENTIAL: after the mends `answers_print check` over the four fixtures: OBS 79.85 differential: records the same 303, records that differ 0; `answers_79_85` passes. THE TIMES (one core, the records one after another, answers_print check; before in write_before.log, after in check_after.log): ends_in_one median 0.07 to 0.06, most 0.90 to 0.32, sum 11.3 to 7.6; ends_in_two median 0.27 to 0.19, most 4.59 to 1.68, sum 78.8 to 35.6; unit_won median 3.89 to 1.47, most 10.37 to 4.26, sum 370.2 to 146.9; puzzle_79_81 sum 0.1 to 0.1. The machine was not otherwise loaded by this builder; two system processes of the machine used a core each throughout, so the numbers are a direction.
 WHAT THE PROFILE NAMES NOW (slow, after mend 4, profile_after/): the keeper's `make` 52.6 (of the end search at every node), of which the live graph's `make` 12.1 (it clones the whole list of units, three lists each, before every tempo: the undo log), `shut_places` 9.3, the game's `bearing_from` and `reach_from`, `mover` (the kernel's end test, a hashed file, not touched); the fact reader's `rows` 11.5 (a row made as an owned list of numbers, most of the candidate rows kept), `facts` 6.8 (the canonical order by text), `reread` 7.8, `index_of` 5.6 (a keeper made anew for a position it is asked of); allocation and release about 20. NOT DONE: the keeper made once per position and shared by the readings that ask the same position (it would be a store beside the memory, so not built without a decision); the fact index held as the keeper's rows rather than made again at every node; rows that are not owned lists.
 HASHED FILES: none touched (not kernel.rs, gdl_game.rs, rules/*.gdl, the discovery modules, Cargo.lock, gdl/src/lib.rs, tactics/src/ledger.rs). Limits: none added or changed. Tests: cs_base, cs_rep, cs_game, cs_tactics (884 passed, 0 failed; crate_tests.txt); the differential test; tests/test_plan78.py 19 passed; check_analysis_one_design.py passes. Not merged.
+
+
+## 79.85 READ (2026-12-05, the main agent; one run each, directions only; files under artifacts/experiments/assembled_79_85/, untracked)
+
+MERGED. Gates: check_analysis_one_design.py passes; the workspace builds whole (one example driver had not compiled since 79.82: the drive print's key did not name the stake of the end; mended by the main agent in the print); `answers_79_85` passes (303 records the same); certificates 12 fresh, no hashed file touched.
+
+THE MEASURE, the same fresh draws as the 79.84 READ (`puzzle_print <file> 100`, parallel over the puzzles):
+
+| Set of 100 | First step equals the record, 79.84 and 79.85 | Seconds a puzzle 79.84, median and most | Seconds a puzzle 79.85, median and most | Whole set 79.85 |
+|---|---|---|---|---|
+| end in one | 99 and 99 | 0.11 and 1.50 | 0.10 and 0.64 | 1.2 s |
+| end in two | 96 and 96 | 0.42 and 9.96 | 0.29 and 3.78 | 5.3 s |
+| a unit left to be taken | 77 and 77 | 4.38 and 17.96 | 1.95 and 7.72 | 24.1 s |
+| one unit bearing on two | 30 and 30 | 5.57 and 28.07 | 2.40 and 11.34 | 26.9 s |
+| end in three | 5 and 5 | 3.75 and 15.25 | 1.78 and 5.31 | 20.6 s |
+
+THE GAME TEST (`subgoal_drive_print run 60 72 3`, run twice, the same counts both times): the strongest unit 60 of 60 (own moves median 11, most 30); the long-moving unit 49 of 60 (median 16, most 48; 8 spiral, 2 no plan, 1 over without a win at the count of moves). The count reached is as before; THE LINES ARE NOT (79.84: 5 spiral, 4 no plan, 2 dead). The run is the same twice under different load, so it is not the other side's timed search; an order changed somewhere in this plan on a path the four fixtures do not walk. That breaks the plan's property (a) for the walk and is to be found (plan 79.86, step 1).
+
+THE TIME OF THE GAME TEST: the whole test took 9 min 44 s on both runs against 5 min 32 s on the 79.84 build earlier in the day. Checked like for like on 16 starts, the two builds one after the other: 438 s before the merge, 398 s after. So the merge did not slow the walk; the machine ran slower in the later hours (two system processes held two cores throughout). A time of the game test is comparable only within one sitting.
+
+WHAT THE PROFILE SAYS NOW (the builder's, on puzzle records): the end search makes a graph at every node and a keeper anew for each position asked (about half the time); allocation about a fifth. A sample of the game test by the main agent: layer 0's matcher (`fits`) and the statements' unifying lead there, a different path from the puzzles'.
+
+OWED: the order that changed; a profile of the walk; sharing the graph of a position between the readings of that position (a decision: it would be a store beside the memory unless the memory holds it).
+
+
+## PLAN 79.86 (2026-12-05): a gain forced in two own moves is seen: the stretch asked for a root of gain, its floor a gain kept after every reply (SYSTEM_SPEC 11, blocks "The roots are made and read stage by stage from the stake down", "The end of the game for us, forced within the limit", "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 91, 90, 85, 68; piece: tactical reasoner, layer 4)
+
+WHY. The 79.84 and 79.85 READs: where one unit bears on two, the first step equals the record in 30 of a fresh 100; a step that only bears on a unit of theirs is a last resort because nothing asks whether the other side can save it. The end of the game forced in two is seen (96 of 100) by one search with a floor. The same search with the floor of a gain is the piece that is missing. This plan is written whole and is not amended while it is built.
+
+THE PROPERTY (dev set `data/derived/ledger_puzzles_rand83_100_fork_short.json`, copied to `rust/engine/decision/tests/fixtures/gain_in_two_79_86.json`). For every record: the first step of the answer equals the record's first step, or passes the referee of 79.84 (`unit_won_print`'s, reused, not written again). No record over PUZZLE_SECONDS. And the earlier fixtures keep their counts (`answers_79_85` may change only where a record that failed now passes or where the new floor answers with a step the referee passes; every changed record is listed with its cause, and the answers file is rewritten in its own commit at the end).
+
+READ FIRST: the 79.83, 79.84, 79.85 BUILT and READ notes; `roots.rs` (whole), `subgoal/{stretch.rs, replies.rs, arena.rs, mod.rs}`, `arrival.rs` (`exchange`), `drive.rs`, `limits.rs`; `decision/examples/{unit_won_print.rs, end_in_two_print.rs, answers_print.rs}`.
+
+THE INTERFACE (heads before bodies; a change is said with its reason). One heap, one stretch search, one mirror, one maker of roots, one exchange. No second search; no picture maker of a new kind unless it is `endpicture`'s any-target interface (row 68) and then say so before building it.
+  THE STRETCH FOR A ROOT OF GAIN: asked by a worth stage of `analyse_staged` where the stage has no floor in one own move. CANDIDATES of our first step: the first steps of the ways of the stage's roots of gain (the steps that today are "threats"), nothing else; no list of all legal moves. REPLIES: every legal reply, classed by the mirror. THE FLOOR after a reply: a taking by us whose gain is kept (`replies::gain_kept`), of at least the stake asked, read where the units stand THEN (the roots' own maker at that position, as `end_at` does for the end): so one unit bearing on two is found because whichever the other side saves, the other is taken, and nothing in the code says "two". A reply that ends the game against us, or takes more from us than the gain, makes the step fail (the mirror and the exchange say it; said once).
+  THE ANSWER: a stretch that reaches the floor against every reply is a floor of the stage: the stage answers with its first step, the tree of replies in `Analysis::stretches`, the least gain over the replies as the stake had. It ranks below a floor in one own move of the same stage and above every lower stage.
+  LIMITS: `Limits::gain_depth` (2) and `gain_nodes` in `limits.rs`; no number in the code.
+
+WHAT IS ASKED, in this order; commit at each.
+(1) THE ORDER THAT CHANGED IN 79.85, first and apart: `subgoal_drive_print drive` on the two starts `8/4R3/8/3k4/8/8/8/6K1 w - - 0 1` and `7K/8/8/3k4/8/8/8/R7 w - - 0 1` (named here because a print is where they may be named), k 3, on main and on commit 91ad8dce (a second worktree, its own target dir, removed afterwards); if the played lines differ, find which of the four mends of 79.85 changed an order (their commits are 5ce1ce64, c1e60bb5, 21018147, f0454e0c), say what the order was, and restore it where the old order was the meaningful one (a stable order by text at an edge that a result depends on), with a test that holds one of the lines. If the lines do not differ on these starts, say so and go on; do not hunt further.
+(2) THE TABLE OF CAUSES on the dev set before any mend (`gain_in_two_print`, an example driver): for each record, in the tree's own words: is the record's first step among the candidates; which stage answered and with what kind (floor, threat, the last resort); after the record's step, for each reply, is a gain kept seen. Count the causes. Explain three records against the board.
+(3) The stretch for a root of gain, its floor, the answer of the stage. Tests on three records of different causes.
+(4) Each further cause mended in its owner, generally, with a test. A cause that would need a rule about a kind of unit or one record is NOT mended; it is listed.
+(5) The property as a test (`decision/tests/gain_in_two_79_86.rs`), before and after with the seconds a record; the earlier fixtures' counts; the changed records of `answers_79_85` listed; the answers file rewritten last.
+(6) `scripts/check_analysis_one_design.py` passes, with what the new piece needs. BUILT note and a journal line; the owner table with every second copy listed.
+
+TESTS BY THE BUILDER: the piece only. No sets of starts beyond the two lines of step (1), no fresh draws; never a file whose name holds `rand82` or `rand84`.
+
+NOT ASKED: three own moves; the end in three; the game driver's walk through the stages; speed work; the chance table; the holds; Lean; the real store; layers 0 to 3 beyond a method said in the report.
+
+RULES OF THE BUILD: as plan 79.85.
+
