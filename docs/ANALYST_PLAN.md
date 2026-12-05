@@ -19483,3 +19483,8 @@ RULES OF THE BUILD: as plan 79.91.
 
 ## PLAN 79.94, IN OUTLINE (written whole when 79.93 is merged; ledger row 98): no limit of own moves bounds a reading (one frontier of both sides' lines by the key); `proven` and `refuted` only from a natural end, a limit's hit is `unread` with its chance the product along the line; only defences (replies touching the goal's read set) are read; the stop is the decider's `enough` with the clock as last safety; the game driver's walk goes through the one decider (the lines change; the game test measures it). Then plan 79.92.
 
+
+## ADDED TO PLAN 79.93 BEFORE IT IS STARTED (2026-12-05, Kaveh: "Yes"; SYSTEM_SPEC 11, block "How it is known whether the worth read from facts is good"; ledger row 101)
+
+THE STABILITY IS GATHERED. `Label::Simulation` gains `moved: Option<(Outcomes, Outcomes)>`: for a proposal the searcher answered, the outcomes `Worth::of` gave for the state BEFORE the reading (the state now) and the outcomes of the mixture AFTER it (with the p the reading set and the state it leaves). Written only when gathering is on; with it off nothing is computed for it. It changes no decision. A unit test: gathering on, a record where the reading finds a unit won gives a row whose two outcomes differ; gathering off, no row and the same answer. It is step (4b) of the plan, after the choice by outcomes. NOT asked: counting or reading the rows; calibration against results (it needs the in-game rows of many games; a later plan).
+
