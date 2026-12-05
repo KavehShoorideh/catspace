@@ -133,5 +133,14 @@ check("one function gives the holding step (stretch.rs), and the walk plays it a
 pat = [(p.name, n, l.strip()[:80]) for p in FILES for n, l in enumerate(p.read_text().splitlines(), 1) if re.search(r"patience|PATIENCE", l)]
 nums = [(n, l.strip()[:80]) for n, l in code_lines(TAC / "plantree.rs") if re.search(r"\bconst\s+\w+\s*:\s*(u32|u64|usize|i64|f64)\s*=", l)]
 check("no numbered patience in the walk or the analysis (the line ends by the memory's spiral and the game's slack)", not pat and not nums, f"{pat} {nums}")
+# PLAN 79.83: the floor of the end of the game for us is ONE function, asked by the arena (the end in one own move at the root) and by the stretch (the floor of a position on the stretch for the roots of the end); the search over our step and every reply is the stretch's and the mirror's alone
+floor_defs = [(f, n) for f, n, l in alltac if re.search(r"\bfn end_had\b", l)]
+check("the floor of the end is one function (`end_had`, replies.rs)", len(floor_defs) == 1 and floor_defs[0][0] == "replies.rs", str(floor_defs))
+floor_calls = sorted({f for f, n, l in alltac if "end_had(" in l and "fn end_had" not in l})
+check("`end_had` is called by the arena (`won_at_once`) and by the stretch, and by no one else", floor_calls == ["arena.rs", "stretch.rs"], str(floor_calls))
+unans = [(f, n) for f, n, l in alltac if re.search(r"\.all\(\|\w+\| \w+\.labels\.is_empty\(\)\)", l) and f not in ("replies.rs",)]
+check("no second reading of 'no reply makes a row false' outside replies.rs (the floor's body)", not unans, str(unans))
+reply_search = sorted({p.name for p in FILES for n, l in code_lines(p) if re.search(r"\b(?:self\.g|g|game)\.moves\(", l)})
+check("no search over the other side's replies outside stretch.rs and replies.rs (reading.rs asks only whether the other side has a move at all)", set(reply_search) <= {"stretch.rs", "replies.rs", "reading.rs"} and all(("reading.rs" != f) or ("g.moves(after).is_empty()" in (TAC / "subgoal/reading.rs").read_text()) for f in reply_search), str(reply_search))
 print("RESULT:", "ALL CHECKS PASS" if not failed else f"FAILED: {failed}")
 sys.exit(1 if failed else 0)
