@@ -161,54 +161,83 @@ impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
 
     /// The roots of the stake `Worth(w)`: each unit of ours, then each of theirs, of the given worth `w` (the kinds that have it, in the order given).
     pub fn worth(&self, w: i64) -> Vec<Root> {
+        let mut out = self.own_units(w);
+        out.extend(self.their_units(w).into_iter().map(|x| x.0));
+        out
+    }
+
+    /// PLAN 79.86: the roots of THEIR units of worth `w` alone (the ones `worth` ends with), without the other side's reading of ours: what a stage of gain asks about (`gain_stage`) and what the table of causes prints.
+    pub fn their_roots(&self, w: i64) -> Vec<Root> { self.their_units(w).into_iter().map(|x| x.0).collect() }
+
+    /// The kinds of the given worth `w`, in the order given.
+    fn group(&self, w: i64) -> Vec<Kind> { self.given.worths.iter().filter(|x| x.1 == w).map(|x| x.0).collect() }
+
+    /// The roots of the units of OURS of worth `w` (the other side's reading of each, as `worth` always made them).
+    fn own_units(&self, w: i64) -> Vec<Root> {
         let (g, board, p, judge) = (self.g, self.board, self.p, self.judge);
         let (places, kinds) = (g.place_names(), g.kind_names());
-        let (asker, foe, given) = (self.asker, self.foe, self.given);
-        let group: Vec<Kind> = given.worths.iter().filter(|x| x.1 == w).map(|x| x.0).collect();
+        let (asker, foe) = (self.asker, self.foe);
         let stake = Stake::Worth(w);
         let mut out: Vec<Root> = vec![];
-        for side in [asker, foe] {
-            for &kind in &group {
-                for at in self.units(&self.mine, side, kind) {
-                    if side == asker {
-                        let mut r = Root { why: Why::OwnUnit { kind, at }, label: format!("our {} on {} (worth {w})", kinds[kind as usize], places[at as usize]), stake, ticked: None, ends: vec![], notes: vec![], threat: None };
-                        let Some(theirs) = &self.theirs else { r.ticked = Some("the other side cannot be given the move here: not read".into()); out.push(r); continue };
-                        let row = Goal::new(foe, bear_goal(g, foe, at, &places));
-                        let bears = holds_now(g, board, theirs, &row);
-                        let lost = exchange(g, theirs, at, judge, &kinds);
-                        r.notes.push(format!("the other side bears on it now: {bears}; the exchange it wins there now: {lost}"));
-                        if bears && lost > 0 {
-                            r.threat = Some(0);
-                            let bearers: Vec<Place> = g.cells(theirs).into_iter().filter(|c| c.0 == foe && g.bearing_from(theirs, c.0, c.1, c.2).contains(&at)).map(|c| c.2).collect();
-                            for b in bearers { r.ends.push(Goal::new(asker, lit(UNIT, true, &["?o", "?k", places[b as usize].as_str()])).staking(stake)); }
-                            r.ends.push(Goal::new(asker, lit(UNIT, true, &["?o", "?k", places[at as usize].as_str()])).staking(stake));
-                        } else if bears { r.ticked = Some("borne on, and the exchange there is not lost".into()); }
-                        else {
-                            let t = foe_reading(g, board, theirs, foe, row.clone(), p, judge);
-                            r.notes.push(format!("its goal: {}{}", t.verdict.word(), t.verdict.cost().map(|c| format!(" in {c} own moves")).unwrap_or_default()));
-                            r.threat = t.verdict.cost();
-                            if !t.verdict.said() { r.ticked = Some("the other side cannot bear on it within k own moves: safe as far as read".into()); }
-                            else {
-                                let mut rows: Vec<Lit> = vec![];
-                                for l in rows_against(g, board, theirs, asker, foe, &t.plan) { if !rows.contains(&l) { rows.push(l); } }
-                                r.ends = rows.into_iter().map(|l| Goal::new(asker, l).staking(stake)).collect();
-                            }
-                        }
-                        out.push(r);
-                    } else {
-                        let mut r = Root { why: Why::TheirUnit { kind, at }, label: format!("their {} on {} (worth {w})", kinds[kind as usize], places[at as usize]), stake, ticked: None, ends: vec![], notes: vec![], threat: None };
-                        let goal = Goal::new(asker, bear_goal(g, asker, at, &places));
-                        let bears = holds_now(g, board, &self.mine, &goal);
-                        let won = exchange(g, &self.mine, at, judge, &kinds);
-                        r.notes.push(format!("we bear on it now: {bears}; the exchange we win there now (Ask::Won): {won}"));
-                        // PLAN 79.84: a gain on offer is a root, not a tick: its end is that a unit of ours stands where theirs stands (taken); its first step is what the one generator of means gives, and the floor (`replies::gain_kept`) says whether the gain is kept
-                        if bears && won > 0 { r.ends = vec![Goal::new(asker, lit(UNIT, false, &[g.roles()[asker].as_str(), "?k", places[at as usize].as_str()])).staking(stake)]; }
-                        else { r.ends = vec![goal.staking(stake)]; }
-                        out.push(r);
+        for kind in self.group(w) {
+            for at in self.units(&self.mine, asker, kind) {
+                let mut r = Root { why: Why::OwnUnit { kind, at }, label: format!("our {} on {} (worth {w})", kinds[kind as usize], places[at as usize]), stake, ticked: None, ends: vec![], notes: vec![], threat: None };
+                let Some(theirs) = &self.theirs else { r.ticked = Some("the other side cannot be given the move here: not read".into()); out.push(r); continue };
+                let row = Goal::new(foe, bear_goal(g, foe, at, &places));
+                let bears = holds_now(g, board, theirs, &row);
+                let lost = exchange(g, theirs, at, judge, &kinds);
+                r.notes.push(format!("the other side bears on it now: {bears}; the exchange it wins there now: {lost}"));
+                if bears && lost > 0 {
+                    r.threat = Some(0);
+                    let bearers: Vec<Place> = g.cells(theirs).into_iter().filter(|c| c.0 == foe && g.bearing_from(theirs, c.0, c.1, c.2).contains(&at)).map(|c| c.2).collect();
+                    for b in bearers { r.ends.push(Goal::new(asker, lit(UNIT, true, &["?o", "?k", places[b as usize].as_str()])).staking(stake)); }
+                    r.ends.push(Goal::new(asker, lit(UNIT, true, &["?o", "?k", places[at as usize].as_str()])).staking(stake));
+                } else if bears { r.ticked = Some("borne on, and the exchange there is not lost".into()); }
+                else {
+                    let t = foe_reading(g, board, theirs, foe, row.clone(), p, judge);
+                    r.notes.push(format!("its goal: {}{}", t.verdict.word(), t.verdict.cost().map(|c| format!(" in {c} own moves")).unwrap_or_default()));
+                    r.threat = t.verdict.cost();
+                    if !t.verdict.said() { r.ticked = Some("the other side cannot bear on it within k own moves: safe as far as read".into()); }
+                    else {
+                        let mut rows: Vec<Lit> = vec![];
+                        for l in rows_against(g, board, theirs, asker, foe, &t.plan) { if !rows.contains(&l) { rows.push(l); } }
+                        r.ends = rows.into_iter().map(|l| Goal::new(asker, l).staking(stake)).collect();
                     }
                 }
+                out.push(r);
             }
         }
+        out
+    }
+
+    /// PLAN 79.86: THE ROOTS OF THE UNITS OF THEIRS of worth `w`, the one body (`worth` composes it), each with whether a GAIN IS ON OFFER in it (a unit of ours bears on it now and the exchange there is won): its end is then that a unit of ours stands where theirs stands (taken); else its end is that a unit of ours bears on it (a threat). Called by `worth`, `their_roots` and `gains_on_offer`.
+    fn their_units(&self, w: i64) -> Vec<(Root, bool)> {
+        let (g, board, judge) = (self.g, self.board, self.judge);
+        let (places, kinds) = (g.place_names(), g.kind_names());
+        let asker = self.asker;
+        let stake = Stake::Worth(w);
+        let mut out: Vec<(Root, bool)> = vec![];
+        for kind in self.group(w) {
+            for at in self.units(&self.mine, self.foe, kind) {
+                let mut r = Root { why: Why::TheirUnit { kind, at }, label: format!("their {} on {} (worth {w})", kinds[kind as usize], places[at as usize]), stake, ticked: None, ends: vec![], notes: vec![], threat: None };
+                let goal = Goal::new(asker, bear_goal(g, asker, at, &places));
+                let bears = holds_now(g, board, &self.mine, &goal);
+                let won = exchange(g, &self.mine, at, judge, &kinds);
+                r.notes.push(format!("we bear on it now: {bears}; the exchange we win there now (Ask::Won): {won}"));
+                // PLAN 79.84: a gain on offer is a root, not a tick: its end is that a unit of ours stands where theirs stands (taken); its first step is what the one generator of means gives, and the floor (`replies::gain_kept`) says whether the gain is kept
+                let on_offer = bears && won > 0;
+                if on_offer { r.ends = vec![Goal::new(asker, lit(UNIT, false, &[g.roles()[asker].as_str(), "?k", places[at as usize].as_str()])).staking(stake)]; }
+                else { r.ends = vec![goal.staking(stake)]; }
+                out.push((r, on_offer));
+            }
+        }
+        out
+    }
+
+    /// PLAN 79.86: THE GAINS ON OFFER AT THIS POSITION (our move), as goals: for every given worth of at least `least`, the ends of the roots of theirs where a gain is on offer (a unit of ours stands where theirs stands), staked as the root is. The position's units are read as the roots read them (`their_units`): no kind is named. Called by `gain_floors` (the floor of the stretch for a root of gain).
+    pub fn gains_on_offer(&self, least: i64) -> Vec<Goal> {
+        let mut out = vec![];
+        for w in worth_stages(self.given).into_iter().filter(|w| *w >= least) { for (r, on) in self.their_units(w) { if on { out.extend(r.ends); } } }
         out
     }
 }

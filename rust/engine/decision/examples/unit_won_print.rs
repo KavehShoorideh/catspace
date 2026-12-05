@@ -83,7 +83,7 @@ pub struct Diagnosis { pub id: String, pub fen: String, pub answer: String, pub 
 fn text(places: &[String], f: Place, t: Place) -> String { format!("{}{}", places[f as usize], places[t as usize]) }
 
 /// The unit the record's line takes first: (kind, place at the root, ply it is taken at); None where the line takes none.
-fn unit_won(g: &R, s: &State, rec: &Record, solution: &[String]) -> Option<(Kind, Place, usize)> {
+pub fn unit_won(g: &R, s: &State, rec: &Record, solution: &[String]) -> Option<(Kind, Place, usize)> {
     let places = g.place_names();
     let mut cur = s.clone();
     let mut their_move: Option<(Place, Place)> = None;
