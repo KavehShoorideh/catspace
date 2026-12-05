@@ -205,5 +205,8 @@ fn main() {
         let sum = |i: usize| out.iter().map(|d| d.phases[i]).sum::<f64>();
         println!("OBS 79.83 where the time goes (sums over records, parallel): roots of the end {:.1} s, pictures {:.1} s, analysis {:.1} s", sum(0), sum(1), sum(2));
     }
+    let mut slow: Vec<&Diagnosis> = out.iter().collect();
+    slow.sort_by(|a, b| b.seconds.partial_cmp(&a.seconds).unwrap());
+    for d in slow.iter().take(8) { println!("OBS 79.83 slowest: {} {:.2} s (parallel) cause {}", d.id, d.seconds, d.cause); }
     println!("OBS 79.83 {:.1} s in all", t0.elapsed().as_secs_f64());
 }

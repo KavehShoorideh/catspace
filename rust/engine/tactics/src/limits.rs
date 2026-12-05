@@ -73,3 +73,5 @@ pub const PUZZLE_SECONDS: f64 = 30.0;
 pub const PUZZLE_END_NODES: u64 = 200_000;
 /// PLAN 79.81: the nodes the other side's reading of a root may use when `puzzle_print` makes the roots (`roots::Params::tree_nodes`).
 pub const PUZZLE_TREE_NODES: u64 = 4000;
+/// PLAN 79.83: the own moves the end imagined at the LAST own move of a stretch for the end of the game may take (one own move is left there: `roots::end_maker`).
+pub const END_LEAF_K: u32 = 1;
