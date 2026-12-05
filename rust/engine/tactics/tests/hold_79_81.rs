@@ -25,7 +25,7 @@ fn ask(fen: &str) -> Analysis {
     let (goal, _) = held_goal(&g, &st, &j, 0, leader, &s, 3, END_NODES, &held).expect("a goal toward the held picture");
     let cell = RefCell::new(Some(asks));
     let pictures = |_x: &S| cell.borrow_mut().take().unwrap_or_default();
-    let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None };
+    let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: None };
     let lim = Limits { k: 3, nodes: 500, ..Limits::default() };
     analyse(&g, &st, &s, 0, &[goal], &HOPEFUL_PRIORITY, &j, lim, &mut mem, Some(&setup))
 }

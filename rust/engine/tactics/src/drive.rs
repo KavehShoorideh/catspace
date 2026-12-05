@@ -121,6 +121,10 @@ pub fn picture_way<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J,
     let a = EndAsk { game: g, board, state: &bs, asker: side, target: Target { side: g.other(side), kind: leader, ask: Ask::Ended }, limits: EndLimits { k: 0, nodes: 0 }, judge, prior: None, xray: true };
     let mut ours: Option<(u32, Vec<(Place, Place)>)> = None;
     let mut dist_of: std::collections::HashMap<Place, Vec<Option<u32>>> = std::collections::HashMap::new();
+    // PLAN 79.83: the units that stay on a row whose line something shuts (`How::Stay`), with the place of the shutter: the first steps for them are the steps that remove it
+    let mut shut: std::collections::HashMap<(Place, Place), Place> = std::collections::HashMap::new();
+    // PLAN 79.83: the other ways a row that nothing holds now is made in one move (the assignment below chooses ONE unit for it; another unit's step onto a stop of the same row is as near)
+    let mut alts: Vec<(Place, Place)> = vec![];
     for pn in picture_at(&a, picture.place) {
         let rows = Formula::And(pn.need.unmet.iter().cloned().map(Formula::Lit).collect());
         let parsed = parse(g, &rows);
@@ -136,11 +140,12 @@ pub fn picture_way<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J,
             for m in stops_lazy(g, &bs, side, part) {
                 if m.stop == picture.place || !along(m.kind, m.stop) { continue; }
                 let cost = match m.how {
-                    How::Stay { .. } => 1,
-                    How::Step | How::Far { .. } => { let d = dist_of.entry(m.from).or_insert_with(|| step_distance(g, &bs, m.from, &[m.from])); match (d[m.stop as usize], m.how) { (Some(x), _) => x, (None, How::Step) => 1, (None, _) => continue } }
+                    How::Stay { shut_by } => { shut.insert((m.from, m.stop), shut_by); 1 }
+                    How::Step | How::Far { .. } => { let d = dist_of.entry(m.from).or_insert_with(|| step_distance(g, &bs, m.from, &[m.from])); match (d[m.stop as usize], m.how) { (Some(x), _) => x, (None, How::Step) if g.find_step(&bs, m.from, m.stop).is_some() => 1, (None, _) => continue } }
                 };
                 list.push((m.from, m.stop, cost));
             }
+            if !list.iter().any(|e| e.2 == 0) { for e in &list { if e.2 == 1 && e.0 != e.1 && g.find_step(s, e.0, e.1).is_some() && !alts.contains(&(e.0, e.1)) { alts.push((e.0, e.1)); } } }
             lists.push(list);
         }
         let got = if lists.is_empty() { Some((0, vec![])) } else { assign_stops(&lists, PICTURE_ASSIGN_FUSE).0 };
@@ -149,12 +154,28 @@ pub fn picture_way<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J,
     let (ours, pairs) = ours?;
     // the first step of each unit toward its stop: a neighbour one step nearer the stop, legal now
     let mut steps: Vec<(Place, Place)> = vec![];
+    for &(from, stop) in &pairs {
+        // PLAN 79.83: a unit that stays while the unit that shuts its line is removed: the first steps are the means of the goal that the shutter's place is empty (`stops_lazy` of that row, the one generator: our units that take it, or the shutter itself where it is ours and steps away)
+        if from == stop {
+            if let Some(&b) = shut.get(&(from, stop)) {
+                let gone = Formula::Lit(Lit::pos(UNIT, &["?o", "?k", g.place_names()[b as usize].as_str()]).negated());
+                for part in parse(g, &gone).parts.iter() {
+                    for m in stops_lazy(g, &bs, side, part) { if matches!(m.how, How::Step) && g.find_step(s, m.from, m.stop).is_some() && !steps.contains(&(m.from, m.stop)) { steps.push((m.from, m.stop)); } }
+                }
+            }
+        }
+    }
     for (from, stop) in pairs {
         if from == stop { continue; }
-        let (Some(kind), Some(d)) = (g.kind_at(&bs, from), dist_of.get(&from).and_then(|v| v[stop as usize])) else { continue };
+        // PLAN 79.83: a stop the step distance does not reach but a unit's own step is (the cost above reads it as one move: `(None, How::Step) => 1`) is one move away here as well: its first step is the step onto it
+        let Some(kind) = g.kind_at(&bs, from) else { continue };
+        let d = dist_of.get(&from).and_then(|v| v[stop as usize]).unwrap_or(1);
+        // one move from its stop: the first step is the step onto it, a stop the unit takes included (the breadth first search below does not step onto an occupied place)
+        if d <= 1 { if g.find_step(s, from, stop).is_some() && !steps.contains(&(from, stop)) { steps.push((from, stop)); } continue; }
         let to_stop = step_distance(g, &bs, from, &[stop]);
         for n in g.reach_from(&bs, side, kind, from) { if to_stop[n as usize] == Some(d.saturating_sub(1)) && g.find_step(s, from, n).is_some() && !steps.contains(&(from, n)) { steps.push((from, n)); } }
     }
+    for a in alts { if !steps.contains(&a) { steps.push(a); } }
     // FARTHEST: the greatest steps from the picture's place over the places the driven unit can still stay at
     let dist = step_distance(g, s, here, &[picture.place]);
     // the place the unit stands on is its own: the breadth first search does not step onto it, so its distance is one more than its nearest neighbour's (as `read_drive` reads it)

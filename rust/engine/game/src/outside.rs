@@ -97,9 +97,9 @@ impl Placed for KernelGame {
         places_of(reach)
     }
     fn move_ends(&self, _s: &VariantPosition, m: &Move) -> (Place, Place) {
-        let u = m.to_uci(self.mode).to_string();
-        match (u.get(..2).and_then(|x| x.parse().ok()), u.get(2..4).and_then(|x| x.parse().ok())) {
-            (Some(a), Some(b)) => (place_of(a), place_of(b)),
+        // PLAN 79.83: read from the move's own squares, not from its text (the text was formatted and parsed again on every call: the largest cost of a reading that asks a step of many positions); the same two places as before
+        match m.to_uci(self.mode) {
+            shakmaty::uci::UciMove::Normal { from, to, .. } => (place_of(from), place_of(to)),
             _ => (place_of(m.to()), place_of(m.to())),
         }
     }

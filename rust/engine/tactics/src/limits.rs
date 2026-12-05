@@ -20,11 +20,15 @@ pub struct Limits {
     pub stretch_depth: u32,
     /// the positions of all the stretches of one analysis that may be opened
     pub stretch_nodes: u64,
+    /// PLAN 79.83: the own moves of the end of the game for us that the first stage of the roots asks (the stretch for a root of the stake `Win`)
+    pub win_depth: u32,
+    /// PLAN 79.83: the positions the stretch of the first stage may open
+    pub win_nodes: u64,
 }
 
 impl Default for Limits {
     fn default() -> Limits {
-        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES }
+        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_depth: WIN_DEPTH, win_nodes: WIN_NODES }
     }
 }
 
@@ -47,6 +51,10 @@ pub const AND_KEEP: usize = 6;
 pub const STRETCH_DEPTH: u32 = 2;
 /// The positions a stretch search may open in one analysis.
 pub const STRETCH_NODES: u64 = 1500;
+/// PLAN 79.83: the own moves of the end of the game for us the first stage asks (the end forced against every reply within this many own moves).
+pub const WIN_DEPTH: u32 = 2;
+/// PLAN 79.83: the positions the stretch of the first stage may open in one analysis.
+pub const WIN_NODES: u64 = 1500;
 /// The nodes of the assignment of our units to the stops of a picture visited at most this many times for one picture (`subgoal::assign_stops`'s fuse, called from `drive::picture_way`).
 pub const PICTURE_ASSIGN_FUSE: u32 = 20_000;
 /// The nodes arrival's price of an end may use (the makers' `end_nodes`; a driver passes it to `drive::goal_at`, `held_goal`).
@@ -65,3 +73,5 @@ pub const PUZZLE_SECONDS: f64 = 30.0;
 pub const PUZZLE_END_NODES: u64 = 200_000;
 /// PLAN 79.81: the nodes the other side's reading of a root may use when `puzzle_print` makes the roots (`roots::Params::tree_nodes`).
 pub const PUZZLE_TREE_NODES: u64 = 4000;
+/// PLAN 79.83: the own moves the end imagined at the LAST own move of a stretch for the end of the game may take (one own move is left there: `roots::end_maker`).
+pub const END_LEAF_K: u32 = 1;

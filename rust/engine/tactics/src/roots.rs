@@ -62,6 +62,22 @@ fn foe_reading<G: Game + Placed, J: Judge>(g: &G, board: &Static, foe_state: &G:
 
 fn end_of<G: Game + Placed>(g: &G, side: Role, leader: Kind, e: &ImaginedEnd) -> Goal { end_goal(g, side, leader, e) }
 
+/// PLAN 79.83: THE END OF THE GAME FOR US AT A POSITION, as ONE goal, said once: the other side's leader's nearest imagined end read from `mine` (a position with `asker` to move), the goal staked `Win`, and the words that say it. Called by `win_roots` (the root's end) and by `win_stage` (the end at any position of the stretch for the roots of the end: `Stretching::end_at`).
+pub fn nearest_end<G: Game + Placed, J: Judge>(g: &G, board: &Static, mine: &G::State, asker: Role, leader: Kind, end_limits: EndLimits, judge: &J) -> Option<(Goal, String)> {
+    let foe = g.other(asker);
+    let kinds = g.kind_names();
+    let list = imagine_nearest(&EndAsk { game: g, board, state: mine, asker, target: Target { side: foe, kind: leader, ask: Ask::Ended }, limits: end_limits, judge, prior: None, xray: true });
+    let e = list.ends.first()?;
+    Some((end_of(g, asker, leader, e).staking(Stake::Win), format!("nearest imagined end: {} at {}, price {} own moves, {} lacks", kinds[leader as usize], e.at_name, e.price, e.lack_count)))
+}
+
+/// PLAN 79.83: THE END AT A POSITION, for the driver's `Stretching::end_at` (the floor of the stretch for the roots of the end): a function from a position of the stretch (our move) to the end of the game for us there, as ONE goal (`nearest_end` read there with the limits of `p`), None where no end is imagined. The driver gives it beside its pictures; the first stage uses it at the last own move of the stretch.
+pub fn end_maker<'a, G: Game + Placed, J: Judge>(g: &'a G, board: &'a Static, asker: Role, leader: Kind, p: &Params, judge: &'a J) -> impl Fn(&G::State) -> Option<Goal> + 'a {
+    // at the last own move of the stretch ONE own move is left: the end is imagined as far as one own move (`limits::END_LEAF_K`), not as far as the root's end is
+    let end_limits = EndLimits { k: crate::limits::END_LEAF_K.min(p.k), nodes: p.end_nodes };
+    move |x: &G::State| { let mine = start_of(g, x, asker)?; nearest_end(g, board, &mine, asker, leader, end_limits, judge).map(|e| e.0) }
+}
+
 /// PLAN 79.82: THE ROOTS OF THE STAKE `Win` ALONE (part (2) of `roots`, the one body): the other side's leader, our end of it as ONE goal. Made first by `analyse_staged`: what the end of the game for us in one own move needs is these roots and nothing else.
 pub fn win_roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J) -> Vec<Root> {
     let foe = g.other(asker);
@@ -73,13 +89,9 @@ pub fn win_roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::S
     let end_limits = EndLimits { k: p.k, nodes: p.end_nodes };
     for at in own_units(&theirs, foe, given.leader) {
         let mut r = Root { why: Why::TheirLeader, label: format!("their {} on {}: our end", kinds[given.leader as usize], places[at as usize]), stake: Stake::Win, ticked: None, ends: vec![], notes: vec![] };
-        let list = imagine_nearest(&EndAsk { game: g, board, state: &mine, asker, target: Target { side: foe, kind: given.leader, ask: Ask::Ended }, limits: end_limits, judge, prior: None, xray: true });
-        match list.ends.first() {
+        match nearest_end(g, board, &mine, asker, given.leader, end_limits, judge) {
             None => r.ticked = Some("no end of it is imagined within k own moves".into()),
-            Some(e) => {
-                r.notes.push(format!("nearest imagined end: {} at {}, price {} own moves, {} lacks", kinds[given.leader as usize], e.at_name, e.price, e.lack_count));
-                r.ends = vec![end_of(g, asker, given.leader, e).staking(Stake::Win)];
-            }
+            Some((goal, note)) => { r.notes.push(note); r.ends = vec![goal]; }
         }
         out.push(r);
     }
@@ -200,20 +212,30 @@ pub fn analyse<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::Sta
     Analysis { roots: rs, read, first_end }
 }
 
+/// PLAN 79.83: THE FIRST STAGE, the roots of the stake `Win` made and ONE analysis of their ends with the stretch for the end asked (`Limits::win_depth` own moves, `win_nodes` positions): the floor of the stretch is the end had in one own move with no answer (`replies::end_had`, the question `won_at_once` asks), the candidates of our step are the steps toward every picture of the end (`stretch`'s pictures), every legal reply is read. Returns the roots and the analysis (None where no root has an end to ask); `Read::won` says the end of the game for us is had (in one own move, or forced in up to `win_depth`), and then the plan's first step is the answer and `stretches[0]` holds the strategy tree (each reply and the end after it). `stretch`: the stretch search of the driver, as `analyse_staged` gets it.
+#[allow(clippy::too_many_arguments)]
+pub fn win_stage<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> (Vec<Root>, Option<Read>) {
+    let win = win_roots(g, board, state, asker, given, p, judge);
+    let ends: Vec<Goal> = win.iter().flat_map(|r| r.ends.iter().cloned()).collect();
+    if ends.is_empty() { return (win, None); }
+    let first = Limits { stretch_depth: limits.win_depth, stretch_nodes: limits.win_nodes, ..limits };
+    let read = analyse_goals(g, board, state, asker, &ends, &HOPEFUL_PRIORITY, judge, first, mem, stretch);
+    (win, Some(read))
+}
+
+/// The analysis of the roots of the end alone, where the end of the game for us is had.
+fn won_analysis(win: Vec<Root>, read: Read) -> Analysis {
+    let mut first_end = vec![];
+    let mut at = 0;
+    for r in &win { first_end.push(at); at += r.ends.len(); }
+    Analysis { roots: win, read, first_end }
+}
+
 /// PLAN 79.82: THE ROOTS AND THEIR ANALYSIS, THE END OF THE GAME FIRST (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN", the roots from the stake down; ledger rows 73, 71): the roots of the stake `Win` are made and read alone first; where one has the end of the game for us in one own move (`Analysis::won`) nothing can happen before it and no other root is made; otherwise every root is made and ALL their ends are the roots of ONE analysis (the first reading is carried in `mem`, the memory held, not read again). `stretch`: the stretch search of the driver, asked of the first root as `subgoal::analyse` asks it.
 #[allow(clippy::too_many_arguments)]
 pub fn analyse_staged<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
-    let win = win_roots(g, board, state, asker, given, p, judge);
-    let ends: Vec<Goal> = win.iter().flat_map(|r| r.ends.iter().cloned()).collect();
-    if !ends.is_empty() {
-        let read = analyse_goals(g, board, state, asker, &ends, &HOPEFUL_PRIORITY, judge, limits, mem, None);
-        if read.won.is_some() {
-            let mut first_end = vec![];
-            let mut at = 0;
-            for r in &win { first_end.push(at); at += r.ends.len(); }
-            return Analysis { roots: win, read, first_end };
-        }
-    }
+    let (win, first) = win_stage(g, board, state, asker, given, p, judge, limits, mem, stretch);
+    if let Some(read) = first { if read.won.is_some() { return won_analysis(win, read); } }
     let rs = roots(g, board, state, asker, given, p, judge);
     let mut all: Vec<Goal> = vec![];
     let mut first_end = vec![];

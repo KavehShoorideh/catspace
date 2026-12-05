@@ -39,7 +39,7 @@ pub mod stretch;
 pub use arena::{assign_stops, Cand};
 pub use drop::{Drop, DropStats, Found, Measure, NodeReader, Numbers, Read, Strat, StratReply, Technique, Value};
 pub use crate::limits::Limits;
-pub use stretch::{Answer, PictureAsk, Probe, Stretching};
+pub use stretch::{Answer, MoveTrace, PicTrace, PictureAsk, PosTrace, Probe, ReplyTrace, StretchTrace, Stretching};
 pub use entries::{change_of, goal_id, index_of, outcome_of, outcomes_of, ReadStats};
 pub use reading::{defects, defects_asked, means_asked, means_lazy, stops_lazy, parse, Shape, play_plan, replay, reread, start_of, DefectKind, Defect, How, Means, Part, Replay};
 pub use show::{render, Shown, ShownDefect, ShownMeans, Status};
@@ -289,6 +289,8 @@ pub struct Analysis {
     pub hold: Option<Hold>,
     /// PLAN 79.82: the root (an index into the roots given) that has the end of the game for us in one own move, after which the other side has no answer: its plan is the answer and nothing was read after it
     pub won: Option<usize>,
+    /// PLAN 79.83 STEP 1: the stretch read out for a print or a test (None where none was asked)
+    pub trace: Option<StretchTrace>,
 }
 
 /// PLAN 79.81: A HOLDING STEP (the KEEP of the design; SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"): among our steps at the root position (the stretch's candidates), one after which, against EVERY legal reply, the measure's first number is not above its value now, no unit of ours is lost, the game does not end without our win and the position has not come round; the one with the lowest worst value after the replies (the measure's tuple: the total, then ours), then the fewest steps the other side's unit of the target kind can still make. `picture` is the picture whose value was held, `worst` the greatest value after any reply, `now` the value at the root.
@@ -300,13 +302,14 @@ pub struct Hold { pub first: (Place, Place), pub name: String, pub picture: Stri
 pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::State, side: Role, roots: &[Goal], priority: &dyn Priority, judge: &J, limits: Limits, memory: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
     let Some(s0) = start_of(game, state, side) else {
         let shown = roots.iter().map(|r| Shown::cut(r.clone(), limits.k, CutWhy::NoPass)).collect();
-        return Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], plans: vec![], stretches: vec![], goals: vec![], log: vec![], hold: None, won: None };
+        return Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], plans: vec![], stretches: vec![], goals: vec![], log: vec![], hold: None, won: None, trace: None };
     };
     let asking = stretch.filter(|_| limits.stretch_depth > 0 && !roots.is_empty());
     let asks: Vec<PictureAsk<G::State>> = match asking { Some(st) => (st.pictures)(&s0), None => vec![] };
-    let (root_ids, mut plan, mut shown, steps, plans, left_in_heap, stats, read, log, goals, mut stretched, held, won_at) = {
+    let (root_ids, mut plan, mut shown, steps, mut plans, left_in_heap, stats, read, log, goals, mut stretched, held, mut won_at, trace) = {
         let mut a = Arena::new(game, judge, priority, board, memory, s0.clone(), side, roots, limits);
         for r in roots { let i = a.make_goal(r.clone(), limits.k, Up::Root, None, 0); a.roots.push(i); }
+        a.end_at = asking.and_then(|st| st.end_at);
         if let Some(st) = asking { if !asks.is_empty() { let root = a.roots[0]; a.begin_stretch(st, &asks, root); } }
         a.run(&asks);
         a.settle();
@@ -333,14 +336,26 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
         // where the end of the game is had in one own move nothing is read after it, a stretch included
         let stretched = if won.is_some() { None } else { a.finish_stretch(asking, &asks) };
         let held = if matches!(stretched, Some(Drop::Silent { .. })) { a.find_hold() } else { None };
+        let trace = a.trace();
         let mut goals: Vec<EntryId> = vec![];
         for n in &a.gn { if let Some(e) = n.eid { if !goals.contains(&e) { goals.push(e); } } }
-        (root_ids, plan, shown, steps, plans, a.stats.heap_left, a.stats, a.rd, std::mem::take(&mut a.log), goals, stretched, held, won_at)
+        (root_ids, plan, shown, steps, plans, a.stats.heap_left, a.stats, a.rd, std::mem::take(&mut a.log), goals, stretched, held, won_at, trace)
     };
     let mut asked: Vec<Option<Drop>> = vec![None; roots.len()];
     let mut hold: Option<Hold> = None;
+    // PLAN 79.83: a root of the stake `Win` whose stretch is settled (against every reply the end of the game for us is had within the own moves allowed) is the end of the game forced: the stretch's first step is the plan whatever a whole plan of the root says (a whole plan answers no reply), `won` says so, and the strategy tree is the stretch's
+    let win_forced = !roots.is_empty() && roots[0].stake == Stake::Win && won_at.is_none() && matches!(stretched, Some(Drop::Found(_)));
+    if win_forced {
+        if let Some(Drop::Found(f)) = &stretched {
+            shown[0].verdict = Verdict::Drop { first: f.first, own_moves: f.own_moves };
+            shown[0].plan = vec![f.first];
+            plan = Some(Plan { steps: vec![Step { from: f.first.0, to: f.first.1, serves: root_ids.first().copied().unwrap_or(0) }] });
+            plans = vec![vec![f.first]];
+            won_at = Some(0);
+        }
+    }
     if let Some(d) = stretched.take() {
-        let whole_fails = match &shown[0].verdict { Verdict::No(c) => matches!(c.leaf, Leaf::NoJoint | Leaf::NoMeans) && c.chain.is_empty(), Verdict::Cut(CutWhy::Limit) | Verdict::Cut(CutWhy::Heap) => true, _ => false };
+        let whole_fails = win_forced || match &shown[0].verdict { Verdict::No(c) => matches!(c.leaf, Leaf::NoJoint | Leaf::NoMeans) && c.chain.is_empty(), Verdict::Cut(CutWhy::Limit) | Verdict::Cut(CutWhy::Heap) => true, _ => false };
         if whole_fails {
             match &d {
                 Drop::Found(f) => {
@@ -362,7 +377,7 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
             asked[0] = Some(d);
         }
     }
-    Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, plans, stretches: asked, goals, log, hold, won: won_at }
+    Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, plans, stretches: asked, goals, log, hold, won: won_at, trace }
 }
 
 /// How far a goal is, asked of the memory for ANY goal of the arena by its entry (the goal's progress read from its formula, where it started, its best on the line).

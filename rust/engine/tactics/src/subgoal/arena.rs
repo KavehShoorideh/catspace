@@ -5,7 +5,6 @@
 use super::asked::Terms;
 use super::entries::{goal_id, index_of, read_goal, settle, ReadStats, Settle};
 use super::reading::{defects, means_lazy, parse, play_plan, reread, start_of, would_bear, Defect, DefectKind, How, Means, Parsed};
-use super::replies::replies;
 use super::stretch::{PictureAsk, StretchRun};
 use super::{Became, Cause, Goal, Leaf, Limits, Numbers, Open, Opening, Outcome, Priority, ReadLog, Stake, Stats};
 use crate::ledger::Judge;
@@ -97,6 +96,7 @@ pub(super) struct Arena<'a, G: Game + cs_game::placed::Placed, J: Judge> {
     cache: RefCell<HashMap<usize, Vec<Cand>>>, fuse: RefCell<u64>,
     /** the numbers that bound work (limits.rs) */ pub lim: Limits,
     /** PLAN 79.78: the stretch search of the first root, its pictures and positions (stretch.rs) */ pub(super) st: Option<StretchRun<G::State>>,
+    /** PLAN 79.83: the end of the game for us at a position, as one goal, where the caller gives it (`Stretching::end_at`): the floor of a stretch for the roots of the end is read against it at the last own move */ pub(super) end_at: Option<&'a dyn Fn(&G::State) -> Option<Goal>>,
 }
 
 impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
@@ -108,7 +108,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         all.push(Formula::Lit(Lit::pos(cs_game::graph_facts::BEAR, &["?o", "?k", "?p", "?q"])));
         let wide = Rc::new(Formula::And(all));
         let idx = index_of(g, board, &s, &wide);
-        Arena { g, judge, prio, board, mem, rd: ReadStats::default(), terms: Terms::of(g), s, idx, wide, side, gn: vec![], mn: vec![], dn: vec![], roots: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), log: vec![], cache: RefCell::new(HashMap::new()), fuse: RefCell::new(0), lim: limits, st: None }
+        Arena { g, judge, prio, board, mem, rd: ReadStats::default(), terms: Terms::of(g), s, idx, wide, side, gn: vec![], mn: vec![], dn: vec![], roots: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), log: vec![], cache: RefCell::new(HashMap::new()), fuse: RefCell::new(0), lim: limits, st: None, end_at: None }
     }
 
     /// Layer 1's rows of any board, as far as this analysis reads them.
@@ -542,6 +542,8 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         while let Some(Item(k, sq, what)) = self.heap.pop() {
             // PLAN 79.82: the end of the game for us had in ONE own move ends the game before anything else can happen: nothing is read after it (the item taken is put back, counted as left)
             if look && self.won_at_once().is_some() { parked.push(Item(k, sq, what)); break; }
+            // PLAN 79.83: the same where the stretch for the roots of the end has settled (the end forced in more than one own move): nothing is read after it
+            if self.st.as_ref().is_some_and(|s| s.win && s.found.is_some()) { parked.push(Item(k, sq, what)); break; }
             look = false;
             let d = match what {
                 What::Defect(d) => d,
@@ -589,8 +591,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let (f, t) = c.plan[0];
         let Some(m) = self.g.find_step(&self.s, f, t) else { return false };
         let after = self.g.apply(&self.s, &m);
-        let (rs, _) = replies(self.g, self.board, &after, &self.gn[r].goal, &[], None, self.judge);
-        rs.iter().all(|x| x.labels.is_empty())
+        super::replies::end_had(self.g, self.board, self.judge, &after, &self.gn[r].goal)
     }
 
     /// PLAN 79.76: the first steps of the means of the whole arena that the rules let be made now: a unit's step onto its stop, or onto the place it first goes through (a far means); a unit that stays has none (the removal of what shuts it is a goal of the arena, with its own means). THE MOVES OF A DROP come from here.

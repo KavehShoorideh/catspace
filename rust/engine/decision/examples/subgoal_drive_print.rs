@@ -96,7 +96,7 @@ pub fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u
         let cell = std::cell::RefCell::new(Some(asks0));
         let pictures = |x: &<R as Game>::State| cell.borrow_mut().take().unwrap_or_else(|| picture_asks(g, st, j, 0, leader, x).1);
         let make = |x: &<R as Game>::State, left: u32| held_goal(g, st, j, 0, leader, x, left, END_NODES, &held);
-        let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: tech.clone(), measure: None, pictures: &pictures, show: Some(&show) };
+        let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: tech.clone(), measure: None, pictures: &pictures, show: Some(&show), end_at: None };
         let t = plan_tree_stretch(g, st, &s, 0, Some(leader), Params { k, read_nodes: lim.nodes, nodes: WALK_NODES }, j, &show, &mut mem, &make, Some(&setup), *lim);
         let secs = t0.elapsed().as_secs_f64();
         // what the heap opened, by picture
@@ -206,7 +206,7 @@ fn main() {
             let cell = std::cell::RefCell::new(Some(asks0));
             let pictures = |x: &<R as Game>::State| cell.borrow_mut().take().unwrap_or_else(|| picture_asks(&g, &st, &j, 0, leader, x).1);
             let make = |x: &<R as Game>::State, left: u32| held_goal(&g, &st, &j, 0, leader, x, left, END_NODES, &held);
-            let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: tech.clone(), measure: None, pictures: &pictures, show: Some(&show) };
+            let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: tech.clone(), measure: None, pictures: &pictures, show: Some(&show), end_at: None };
             let t0 = std::time::Instant::now();
             let t = plan_tree_stretch(&g, &st, &s, 0, Some(leader), Params { k, read_nodes: lim.nodes, nodes: WALK_NODES }, &j, &show, &mut mem, &make, Some(&setup), lim);
             println!("OBS 79.78 items: position {}; {} openings in all, {:.2} s; limits {:?}", args[1], t.root.openings.len(), t0.elapsed().as_secs_f64(), lim);
