@@ -103,11 +103,11 @@ pub struct Report {
     pub seconds: f64,
 }
 
-fn take(args: &[String], at: &[usize]) -> Loc { at.iter().map(|i| args[*i].clone()).collect() }
+fn take(args: &[cs_base::logic::Sym], at: &[usize]) -> Loc { at.iter().map(|i| args[*i].to_string()).collect() }
 
 /// The rows of a relation (by name) as (kind, owner, from, to).
 fn rows_of(facts: &[Fact], spec: &RelSpec) -> Vec<(String, String, Loc, Loc)> {
-    facts.iter().filter(|f| f.relation == spec.relation).map(|f| (f.args[spec.kind].clone(), f.args[spec.owner].clone(), take(&f.args, &spec.from), take(&f.args, &spec.to))).collect()
+    facts.iter().filter(|f| f.relation == spec.relation).map(|f| (f.args[spec.kind].to_string(), f.args[spec.owner].to_string(), take(&f.args, &spec.from), take(&f.args, &spec.to))).collect()
 }
 
 /// A role to read for: "mover" (the side to move), "other" (the side not to move), or a role's own name.
@@ -136,7 +136,7 @@ pub fn scenario<G: Game>(g: &G, s: &G::State, view: &FactView, target: &GoalTarg
     // the units, as the description's fluent holds them
     let unit_of = |f: &Fact| -> Option<(String, UnitAt)> {
         if f.relation != target.fluent || f.args.len() != target.arity { return None; }
-        Some((f.args[target.owner_arg].clone(), UnitAt { kind: f.args[target.kind_arg].clone(), at: take(&f.args, &target.place_args) }))
+        Some((f.args[target.owner_arg].to_string(), UnitAt { kind: f.args[target.kind_arg].to_string(), at: take(&f.args, &target.place_args) }))
     };
     let all: Vec<(String, UnitAt)> = base.iter().filter_map(unit_of).collect();
     let targets: Vec<&UnitAt> = all.iter().filter(|(o, u)| *o == theirs && u.kind == target.kind).map(|(_, u)| u).collect();

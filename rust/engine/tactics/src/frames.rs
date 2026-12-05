@@ -330,7 +330,7 @@ pub fn instance<G: Game + Placed>(game: &G, board: &Static, state: &G::State, re
     // a side is a placeholder: the side that moves first is `us`, the others `them`, `them1`, ...
     let side_var = |r: Role, binding: &mut Binding| -> String {
         let v = if r == me { "us".to_string() } else { let i = if r > me { r - 1 } else { r }; if i == 0 { "them".to_string() } else { format!("them{i}") } };
-        binding.insert(v.clone(), roles[r].clone());
+        binding.insert(cs_base::logic::Sym::of(&v), cs_base::logic::Sym::of(&roles[r]));
         v
     };
     let mut roots_sorted: Vec<(Role, Kind, Place)> = roots.iter().copied().collect();
@@ -339,7 +339,7 @@ pub fn instance<G: Game + Placed>(game: &G, board: &Static, state: &G::State, re
     let mut place_var: BTreeMap<Place, String> = BTreeMap::new();
     for &(_, _, p) in &roots_sorted { let n = place_var.len(); place_var.entry(p).or_insert_with(|| format!("p{n}")); }
     { let n = place_var.len(); place_var.entry(dest).or_insert_with(|| format!("p{n}")); }
-    for (p, v) in &place_var { binding.insert(v.clone(), names.place_text(*p).to_string()); }
+    for (p, v) in &place_var { binding.insert(cs_base::logic::Sym::of(v), cs_base::logic::Sym::of(names.place_text(*p))); }
     let us = side_var(me, &mut binding);
     let mut pattern: Vec<Lit> = vec![lit(TEMPO, &[format!("?{us}")])];
     let mut other_vars: BTreeSet<String> = BTreeSet::new();
@@ -385,7 +385,7 @@ pub fn instance<G: Game + Placed>(game: &G, board: &Static, state: &G::State, re
 }
 
 /// A literal from a relation and its arguments as text (a text that starts with `?` is a placeholder).
-fn lit(relation: &str, args: &[String]) -> Lit { Lit { neg: false, relation: relation.to_string(), args: args.iter().map(|a| Arg::parse(a)).collect() } }
+fn lit(relation: &str, args: &[String]) -> Lit { Lit { neg: false, relation: cs_base::logic::Sym::of(relation), args: args.iter().map(|a| Arg::parse(a)).collect() } }
 
 // ------------------------------------------------------------------------------------------------------------------------------ the rows a position holds, and the change between two
 

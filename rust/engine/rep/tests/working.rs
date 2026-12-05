@@ -8,14 +8,14 @@ use cs_base::sets::Set;
 use cs_rep::lemma::{Arg, Lit};
 use cs_rep::statement::{Change, Holder, Says, Standing, Statement};
 use cs_rep::working::{Visit, formula_from_json, formula_to_json, Edge, Entry, EntryId, Gap, WorkingMemory};
-use cs_rep::Fact;
+use cs_rep::{Fact, Sym};
 use std::collections::BTreeSet;
 
 fn stmt(id: &str, pattern: Vec<Lit>, also: &[&str]) -> Statement {
     Statement { id: id.to_string(), pattern, says: Says::Holds, standing: Standing::Fact, holder: Holder::Ours, also: also.iter().map(|s| s.to_string()).collect() }
 }
 fn lit_of(f: &Fact, vars: bool) -> Lit {
-    if vars { Lit { neg: false, relation: f.relation.clone(), args: (0..f.args.len()).map(|i| Arg::Var(format!("v{i}"))).collect() } }
+    if vars { Lit { neg: false, relation: f.relation, args: (0..f.args.len()).map(|i| Arg::Var(Sym::of(&format!("v{i}")))).collect() } }
     else { Lit { neg: false, relation: f.relation.clone(), args: f.args.iter().map(|a| Arg::Const(a.clone())).collect() } }
 }
 fn fact(r: &str, a: &[&str]) -> Fact { Fact::new(r, a) }
@@ -163,7 +163,7 @@ fn a_gap_and_what_stands_beyond_it_are_written_and_read_back_and_closing_it_leav
     let formula = Formula::And(vec![
         Formula::Lit(Lit::pos("r", &["?a", "q"])),
         Formula::Not(Box::new(Formula::Lit(Lit::pos("s", &["?a"])))),
-        Formula::Some { var: "b".into(), over: Domain::Set(Set::from_items(["u".to_string(), "w".to_string()])), body: Box::new(Formula::Lit(Lit::pos("t", &["?b"]))) },
+        Formula::Some { var: "b".into(), over: Domain::Set(Set::from_items([Sym::of("u"), Sym::of("w")])), body: Box::new(Formula::Lit(Lit::pos("t", &["?b"]))) },
         Formula::AtLeast { count: 2, var: "c".into(), over: Domain::Relation("cand".into()), body: Box::new(Formula::Or(vec![Formula::Lit(Lit::pos("t", &["?c"])), Formula::Lit(Lit::pos("t2", &["?c"]))])) },
         Formula::Every { var: "d".into(), over: Domain::Relation("cand".into()), body: Box::new(Formula::Lit(Lit::pos("t", &["?d"]))) },
     ]);

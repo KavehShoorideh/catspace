@@ -88,21 +88,21 @@ impl<'a> Facts<'a> {
         let mut statics = vec![];
         for (li, l) in st.lines.iter().enumerate() {
             let id = st.nodes[st.line_node[li] as usize].id.clone();
-            for p in &l.places { statics.push(Fact { relation: "on_line".into(), args: vec![st.names.places[*p as usize].clone(), id.clone()] }); }
+            for p in &l.places { statics.push(Fact::of_texts("on_line", vec![st.names.places[*p as usize].clone(), id.clone()])); }
         }
         for (d, name) in st.directions.iter().enumerate() {
-            for p in 0..st.names.places.len() { if st.edge_distance[d][p] == 0 { statics.push(Fact { relation: "on_edge".into(), args: vec![st.names.places[p].clone(), name.clone()] }); } }
+            for p in 0..st.names.places.len() { if st.edge_distance[d][p] == 0 { statics.push(Fact::of_texts("on_edge", vec![st.names.places[p].clone(), name.clone()])); } }
         }
         Facts { g, roles: g.roles(), kinds: g.kind_names(), places: g.place_names(), statics }
     }
     fn of(&self, s: &<R as Game>::State) -> Vec<Fact> {
         let mut out = self.statics.clone();
-        if let Some(m) = self.g.mover(s) { out.push(Fact { relation: "tempo".into(), args: vec![self.roles[m].clone()] }); }
+        if let Some(m) = self.g.mover(s) { out.push(Fact::of_texts("tempo", vec![self.roles[m].clone()])); }
         for (o, k, p) in self.g.cells(s) {
             let (on, kn, pn) = (self.roles[o].clone(), self.kinds[k as usize].clone(), self.places[p as usize].clone());
-            out.push(Fact { relation: "unit".into(), args: vec![on.clone(), kn.clone(), pn.clone()] });
-            for q in self.g.bearing_from(s, o, k, p) { out.push(Fact { relation: "bear".into(), args: vec![on.clone(), kn.clone(), pn.clone(), self.places[q as usize].clone()] }); }
-            for q in self.g.reach_from(s, o, k, p) { out.push(Fact { relation: "may_move".into(), args: vec![on.clone(), kn.clone(), pn.clone(), self.places[q as usize].clone()] }); }
+            out.push(Fact::of_texts("unit", vec![on.clone(), kn.clone(), pn.clone()]));
+            for q in self.g.bearing_from(s, o, k, p) { out.push(Fact::of_texts("bear", vec![on.clone(), kn.clone(), pn.clone(), self.places[q as usize].clone()])); }
+            for q in self.g.reach_from(s, o, k, p) { out.push(Fact::of_texts("may_move", vec![on.clone(), kn.clone(), pn.clone(), self.places[q as usize].clone()])); }
         }
         out
     }

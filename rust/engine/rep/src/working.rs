@@ -29,8 +29,9 @@
 use crate::fact::Fact;
 use crate::lemma::{Lit, LitJson};
 use crate::statement::{unifies, Change, Statement};
-use cs_base::logic::{Domain, Formula};
+use cs_base::logic::{Domain, Formula, IdMap};
 use cs_base::sets::Set;
+use cs_base::logic::Sym;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -81,7 +82,7 @@ struct Slot { entry: Entry, meetings: u64, marked: bool, at: usize }
 struct Node { edge: Edge, journal: Vec<(EntryId, Option<Slot>)>, next_before: EntryId, marked: Vec<EntryId> }
 
 /// A row as the index knows it: the relation, the number of arguments, which arguments are bound (a mask, at most the first 64) and their values.
-type RowKey = (String, usize, u64, Vec<String>);
+type RowKey = (Sym, usize, u64, Vec<Sym>);
 
 #[derive(Debug, Clone, Default)]
 pub struct WorkingMemory {
@@ -90,9 +91,9 @@ pub struct WorkingMemory {
     marked: BTreeSet<EntryId>,
     by_kind: BTreeMap<String, BTreeSet<EntryId>>,
     by_owner: BTreeMap<String, BTreeSet<EntryId>>,
-    by_row: BTreeMap<RowKey, BTreeSet<EntryId>>,
+    by_row: IdMap<RowKey, BTreeSet<EntryId>>,
     /// per (relation, arity), the masks of bound arguments in use, with how many literals use each
-    masks: BTreeMap<(String, usize), BTreeMap<u64, usize>>,
+    masks: IdMap<(Sym, usize), BTreeMap<u64, usize>>,
     by_key: BTreeMap<String, BTreeSet<EntryId>>,
     dependents: BTreeMap<EntryId, BTreeSet<EntryId>>,
     path: Vec<Node>,
@@ -107,8 +108,8 @@ pub struct WorkingMemory {
 
 fn row_key(l: &Lit) -> RowKey {
     let (mut mask, mut vals) = (0u64, vec![]);
-    for (i, a) in l.args.iter().enumerate().take(64) { if let crate::lemma::Arg::Const(c) = a { mask |= 1 << i; vals.push(c.clone()); } }
-    (l.relation.clone(), l.args.len(), mask, vals)
+    for (i, a) in l.args.iter().enumerate().take(64) { if let crate::lemma::Arg::Const(c) = a { mask |= 1 << i; vals.push(*c); } }
+    (l.relation, l.args.len(), mask, vals)
 }
 
 impl WorkingMemory {
@@ -133,9 +134,9 @@ impl WorkingMemory {
 
     fn candidates(&self, f: &Fact) -> BTreeSet<EntryId> {
         let mut out = BTreeSet::new();
-        for mask in self.masks.get(&(f.relation.clone(), f.args.len())).into_iter().flat_map(|m| m.keys()) {
-            let vals: Vec<String> = f.args.iter().enumerate().take(64).filter(|(i, _)| mask >> i & 1 == 1).map(|(_, a)| a.clone()).collect();
-            if let Some(s) = self.by_row.get(&(f.relation.clone(), f.args.len(), *mask, vals)) { out.extend(s.iter().copied()); }
+        for mask in self.masks.get(&(f.relation, f.args.len())).into_iter().flat_map(|m| m.keys()) {
+            let vals: Vec<Sym> = f.args.iter().enumerate().take(64).filter(|(i, _)| mask >> i & 1 == 1).map(|(_, a)| *a).collect();
+            if let Some(s) = self.by_row.get(&(f.relation, f.args.len(), *mask, vals)) { out.extend(s.iter().copied()); }
         }
         out
     }
@@ -148,7 +149,7 @@ impl WorkingMemory {
     fn index(&mut self, id: EntryId, s: &Slot) {
         for l in &s.entry.statement.pattern {
             let k = row_key(l);
-            *self.masks.entry((k.0.clone(), k.1)).or_default().entry(k.2).or_insert(0) += 1;
+            *self.masks.entry((k.0, k.1)).or_default().entry(k.2).or_insert(0) += 1;
             self.by_row.entry(k).or_default().insert(id);
         }
         for k in &s.entry.statement.also { self.by_key.entry(k.clone()).or_default().insert(id); }
@@ -162,8 +163,8 @@ impl WorkingMemory {
         fn drop_from<K: Ord + Clone>(m: &mut BTreeMap<K, BTreeSet<EntryId>>, k: &K, id: EntryId) { if let Some(set) = m.get_mut(k) { set.remove(&id); if set.is_empty() { m.remove(k); } } }
         for l in &s.entry.statement.pattern {
             let k = row_key(l);
-            if let Some(m) = self.masks.get_mut(&(k.0.clone(), k.1)) { if let Some(n) = m.get_mut(&k.2) { *n -= 1; if *n == 0 { m.remove(&k.2); } } if m.is_empty() { self.masks.remove(&(k.0.clone(), k.1)); } }
-            drop_from(&mut self.by_row, &k, id);
+            if let Some(m) = self.masks.get_mut(&(k.0, k.1)) { if let Some(n) = m.get_mut(&k.2) { *n -= 1; if *n == 0 { m.remove(&k.2); } } if m.is_empty() { self.masks.remove(&(k.0, k.1)); } }
+            if let Some(set) = self.by_row.get_mut(&k) { set.remove(&id); if set.is_empty() { self.by_row.remove(&k); } }
         }
         for k in &s.entry.statement.also { drop_from(&mut self.by_key, k, id); }
         for d in &s.entry.depends_on { drop_from(&mut self.dependents, d, id); }
@@ -349,10 +350,10 @@ impl WorkingMemory {
 
 // ---------------------------------------------------------------------------------------------------- JSON of the edges, the changes and the formula
 
-fn fact_json(f: &Fact) -> Value { json!([f.relation, f.args]) }
+fn fact_json(f: &Fact) -> Value { json!([f.relation.text(), f.args.iter().map(|a| a.text()).collect::<Vec<_>>()]) }
 fn fact_from(v: &Value) -> Result<Fact, String> {
     let r = v.as_array().filter(|r| r.len() == 2).ok_or("a fact is [relation, args]")?;
-    Ok(Fact { relation: r[0].as_str().ok_or("a relation is text")?.to_string(), args: r[1].as_array().ok_or("args are a list")?.iter().map(|a| a.as_str().map(|s| s.to_string()).ok_or("an argument is text")).collect::<Result<Vec<_>, _>>()? })
+    Ok(Fact { relation: Sym::of(r[0].as_str().ok_or("a relation is text")?), args: r[1].as_array().ok_or("args are a list")?.iter().map(|a| a.as_str().map(Sym::of).ok_or("an argument is text")).collect::<Result<Vec<_>, _>>()? })
 }
 fn change_to_json(c: &Change) -> Value { json!({"added": c.added.iter().map(fact_json).collect::<Vec<_>>(), "removed": c.removed.iter().map(fact_json).collect::<Vec<_>>(), "keys": c.keys}) }
 fn change_from_json(v: &Value) -> Result<Change, String> {
@@ -381,10 +382,10 @@ fn edge_from_json(v: &Value) -> Result<Edge, String> {
     }
 }
 
-fn domain_to_json(d: &Domain) -> Value { match d { Domain::Set(s) => json!({"set": s.iter().collect::<Vec<_>>()}), Domain::Relation(r) => json!({"relation": r}) } }
+fn domain_to_json(d: &Domain) -> Value { match d { Domain::Set(s) => json!({"set": s.iter().map(|x| x.text()).collect::<Vec<_>>()}), Domain::Relation(r) => json!({"relation": r.text()}) } }
 fn domain_from_json(v: &Value) -> Result<Domain, String> {
-    if let Some(a) = v.get("set").and_then(|x| x.as_array()) { return Ok(Domain::Set(Set::from_items(a.iter().map(|x| x.as_str().map(|s| s.to_string()).ok_or("a member is text")).collect::<Result<Vec<_>, _>>()?))); }
-    Ok(Domain::Relation(v.get("relation").and_then(|x| x.as_str()).ok_or("a domain is a set or a relation")?.to_string()))
+    if let Some(a) = v.get("set").and_then(|x| x.as_array()) { return Ok(Domain::Set(Set::from_items(a.iter().map(|x| x.as_str().map(Sym::of).ok_or("a member is text")).collect::<Result<Vec<_>, _>>()?))); }
+    Ok(Domain::Relation(Sym::of(v.get("relation").and_then(|x| x.as_str()).ok_or("a domain is a set or a relation")?)))
 }
 
 /// A formula of layer 0 as JSON (layer 0 has none; this is the one place it is written).
@@ -394,16 +395,16 @@ pub fn formula_to_json(f: &Formula) -> Value {
         Formula::And(p) => json!({"op": "and", "parts": p.iter().map(formula_to_json).collect::<Vec<_>>()}),
         Formula::Or(p) => json!({"op": "or", "parts": p.iter().map(formula_to_json).collect::<Vec<_>>()}),
         Formula::Not(b) => json!({"op": "not", "body": formula_to_json(b)}),
-        Formula::Some { var, over, body } => json!({"op": "some", "var": var, "over": domain_to_json(over), "body": formula_to_json(body)}),
-        Formula::Every { var, over, body } => json!({"op": "every", "var": var, "over": domain_to_json(over), "body": formula_to_json(body)}),
-        Formula::AtLeast { count, var, over, body } => json!({"op": "at_least", "count": count, "var": var, "over": domain_to_json(over), "body": formula_to_json(body)}),
+        Formula::Some { var, over, body } => json!({"op": "some", "var": var.text(), "over": domain_to_json(over), "body": formula_to_json(body)}),
+        Formula::Every { var, over, body } => json!({"op": "every", "var": var.text(), "over": domain_to_json(over), "body": formula_to_json(body)}),
+        Formula::AtLeast { count, var, over, body } => json!({"op": "at_least", "count": count, "var": var.text(), "over": domain_to_json(over), "body": formula_to_json(body)}),
     }
 }
 
 pub fn formula_from_json(v: &Value) -> Result<Formula, String> {
     let parts = || v.get("parts").and_then(|x| x.as_array()).ok_or("a formula has parts".to_string()).and_then(|a| a.iter().map(formula_from_json).collect::<Result<Vec<_>, _>>());
     let body = || formula_from_json(v.get("body").ok_or("a formula has a body")?).map(Box::new);
-    let var = || v.get("var").and_then(|x| x.as_str()).map(|s| s.to_string()).ok_or("a quantifier has a variable".to_string());
+    let var = || v.get("var").and_then(|x| x.as_str()).map(Sym::of).ok_or("a quantifier has a variable".to_string());
     let over = || domain_from_json(v.get("over").ok_or("a quantifier has a domain")?);
     match v.get("op").and_then(|x| x.as_str()).ok_or("a formula has an op")? {
         "lit" => Ok(Formula::Lit(Lit::from_json(v.get("lit").ok_or("a literal formula has a literal")?)?)),
@@ -506,7 +507,7 @@ fn conjunct_parts(f: &Formula, idx: &cs_base::logic::FactIndex) -> (u32, u32) {
     match f {
         Formula::And(v) => v.iter().map(|x| conjunct_parts(x, idx)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1)),
         Formula::Every { var, over, body } => {
-            let members: Vec<String> = match over { Domain::Set(s) => s.iter().cloned().collect(), Domain::Relation(r) => { let mut v: Vec<String> = idx.rows(r).iter().filter(|row| row.len() == 1).map(|row| row[0].clone()).collect(); v.sort(); v.dedup(); v } };
+            let members: Vec<Sym> = match over { Domain::Set(s) => s.iter().cloned().collect(), Domain::Relation(r) => { let mut v: Vec<Sym> = idx.rows(r).iter().filter(|row| row.len() == 1).map(|row| row[0]).collect(); v.sort(); v.dedup(); v } };
             members.iter().map(|m| conjunct_parts(&cs_base::logic::subst(body, var, m), idx)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
         }
         other => (!holds(other, &Binding::new(), idx).unwrap_or(false) as u32, 1),

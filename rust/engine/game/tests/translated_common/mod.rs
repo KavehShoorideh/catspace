@@ -187,9 +187,9 @@ pub fn program_at(text: &str, facts: &BTreeSet<Fact>) -> Program {
     Program::load(&cs_gdl::compose(text, &delta).unwrap()).unwrap()
 }
 
-pub fn facts_pairs(f: &BTreeSet<Fact>) -> Vec<(String, Vec<String>)> { f.iter().map(|x| (x.relation.clone(), x.args.clone())).collect() }
+pub fn facts_pairs(f: &BTreeSet<Fact>) -> Vec<(String, Vec<String>)> { f.iter().map(|x| (x.relation.to_string(), x.args.iter().map(|a| a.to_string()).collect())).collect() }
 
-pub fn fact_set(v: Vec<(String, Vec<String>)>) -> BTreeSet<Fact> { v.into_iter().map(|(relation, args)| Fact { relation, args }).collect() }
+pub fn fact_set(v: Vec<(String, Vec<String>)>) -> BTreeSet<Fact> { v.into_iter().map(|(relation, args)| Fact::of_texts(&relation, args)).collect() }
 
 pub fn load_average() -> String {
     match std::process::Command::new("sysctl").args(["-n", "vm.loadavg"]).output() {

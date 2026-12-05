@@ -173,7 +173,7 @@ impl<'a, G: Game, J: Judge> Operator<G> for CensusOp<'a, J> {
         let mut o = Outcome::new(if r.cut == 0 { Status::Read } else { Status::Gap });
         o.value = Some(r.tactics.len() as i64);
         o.evidence.push(format!("census: {} tactics, {} readings, {} cut, {} nodes", r.tactics.len(), r.readings, r.cut, r.nodes));
-        o.facts = r.tactics.iter().map(|t| Fact { relation: "tactic".into(), args: vec![t.defects.to_string(), t.targets.join(","), t.line.join(" ")] }).collect();
+        o.facts = r.tactics.iter().map(|t| Fact::of_texts("tactic", vec![t.defects.to_string(), t.targets.join(","), t.line.join(" ")])).collect();
         for l in &r.levels { o.part(format!("defects {}", l.defects), l.nodes, l.seconds); }
         o.cost.nodes = r.nodes;
         o.cost.seconds = t0.elapsed().as_secs_f64();
@@ -204,11 +204,11 @@ impl<'a, G: Game, J: Judge> Operator<G> for ReasonOp<'a, J> {
         o.evidence = explain(&r);
         let join = |v: &[Fact]| v.iter().map(|f| f.to_string()).collect::<Vec<_>>().join(" ");
         for t in &r.threats {
-            o.facts.push(Fact { relation: "threat".into(), args: vec![t.stake.to_string(), t.targets.join(","), t.line.join(" ")] });
-            o.facts.push(Fact { relation: "frame".into(), args: vec![t.stake.to_string(), join(&t.frame)] });
+            o.facts.push(Fact::of_texts("threat", vec![t.stake.to_string(), t.targets.join(","), t.line.join(" ")]));
+            o.facts.push(Fact::of_texts("frame", vec![t.stake.to_string(), join(&t.frame)]));
         }
-        for a in &r.answers { o.facts.push(Fact { relation: "answer".into(), args: vec![a.kind.word().into(), a.name.clone(), a.net.to_string()] }); }
-        for u in &r.irrelevant { o.facts.push(Fact { relation: "irrelevant".into(), args: vec![join(&u.facts), u.moves.iter().map(|i| r.names[*i].clone()).collect::<Vec<_>>().join(" ")] }); }
+        for a in &r.answers { o.facts.push(Fact::of_texts("answer", vec![a.kind.word().to_string(), a.name.clone(), a.net.to_string()])); }
+        for u in &r.irrelevant { o.facts.push(Fact::of_texts("irrelevant", vec![join(&u.facts), u.moves.iter().map(|i| r.names[*i].clone()).collect::<Vec<_>>().join(" ")])); }
         o.part("threats", r.threat_nodes, r.threat_seconds);
         o.part("answers", r.answer_nodes, r.answer_seconds);
         if r.ours_nodes > 0 || r.ours_seconds > 0.0 { o.part("ours", r.ours_nodes, r.ours_seconds); }

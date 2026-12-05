@@ -3,7 +3,7 @@
 //! (e) every one of the six modules is used by both fixtures.
 use cs_base::chance::Spread;
 use cs_base::choice::{can_force, force_chance, value, Chooser, Order, Tree};
-use cs_base::logic::{answers, bindings, Binding, Domain, Fact, FactIndex, Formula, Lit};
+use cs_base::logic::{answers, bindings, Binding, Domain, Fact, FactIndex, Formula, Lit, Sym};
 use cs_base::maker::{random_tree, Maker, Shape};
 use cs_base::number::Num;
 use cs_base::sets::{Kinds, Set};
@@ -13,6 +13,9 @@ use std::path::PathBuf;
 
 const FIXTURES: [&str; 2] = ["turns.fixture", "plane.fixture"];
 
+/// The rows of a relation as text (the fixtures are read as text; the index holds numbers).
+fn rows_s(idx: &FactIndex, relation: &str) -> Vec<Vec<String>> { idx.rows(relation).iter().map(|r| r.iter().map(|s| s.to_string()).collect()).collect() }
+
 struct Fixture { name: String, facts: Vec<Fact>, idx: FactIndex }
 
 fn load(name: &str) -> Fixture {
@@ -20,7 +23,7 @@ fn load(name: &str) -> Fixture {
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let facts: Vec<Fact> = text.lines().filter_map(|l| {
         let f: Vec<&str> = l.split('\t').collect();
-        if f[0] == "fact" { Some(Fact { relation: f[1].to_string(), args: f[2..].iter().map(|s| s.to_string()).collect() }) } else { None }
+        if f[0] == "fact" { Some(Fact::new(f[1], &f[2..])) } else { None }
     }).collect();
     let idx = FactIndex::new(&facts);
     Fixture { name: name.to_string(), facts, idx }
@@ -39,19 +42,19 @@ fn num(s: &str) -> Num { decimal(s) }
 impl Fixture {
     fn graph(&self, both: bool) -> Graph<String, String> {
         let mut g = Graph::new();
-        for r in self.idx.rows("link") { if both { g.add_both(r[0].clone(), r[1].clone(), r[2].clone()); } else { g.add_link(r[0].clone(), r[1].clone(), r[2].clone()); } }
+        for r in rows_s(&self.idx, "link") { if both { g.add_both(r[0].clone(), r[1].clone(), r[2].clone()); } else { g.add_link(r[0].clone(), r[1].clone(), r[2].clone()); } }
         g
     }
-    fn kinds(&self) -> Kinds<String, String> { let mut k = Kinds::new(); for r in self.idx.rows("is_a") { k.add(r[1].clone(), r[0].clone()); } k }
-    fn points(&self) -> BTreeMap<String, Point> { self.idx.rows("coord").iter().map(|r| (r[0].clone(), Point::new(num(&r[1]), num(&r[2])))).collect() }
+    fn kinds(&self) -> Kinds<String, String> { let mut k = Kinds::new(); for r in rows_s(&self.idx, "is_a") { k.add(r[1].clone(), r[0].clone()); } k }
+    fn points(&self) -> BTreeMap<String, Point> { rows_s(&self.idx, "coord").iter().map(|r| (r[0].clone(), Point::new(num(&r[1]), num(&r[2])))).collect() }
     fn sequence(&self, name: &str) -> Sequence<Num> {
-        let mut rows: Vec<(usize, Num)> = self.idx.rows("seq").iter().filter(|r| r[0] == name).map(|r| (r[1].parse().unwrap(), num(&r[2]))).collect();
+        let mut rows: Vec<(usize, Num)> = rows_s(&self.idx, "seq").iter().filter(|r| r[0] == name).map(|r| (r[1].parse().unwrap(), num(&r[2]))).collect();
         rows.sort_by_key(|r| r.0);
         Sequence::new(rows.into_iter().map(|r| r.1).collect())
     }
-    fn sequences(&self) -> Vec<String> { Set::from_items(self.idx.rows("seq").iter().map(|r| r[0].clone())).iter().cloned().collect() }
+    fn sequences(&self) -> Vec<String> { Set::from_items(rows_s(&self.idx, "seq").iter().map(|r| r[0].clone())).iter().cloned().collect() }
     fn regions(&self) -> Vec<(String, Region)> {
-        self.idx.rows("region").iter().map(|r| {
+        rows_s(&self.idx, "region").iter().map(|r| {
             let n: Vec<Num> = r[2..].iter().map(|s| num(s)).collect();
             let pt = |i: usize| Point::new(n[i], n[i + 1]);
             let shape = match r[1].as_str() {
@@ -65,28 +68,28 @@ impl Fixture {
         }).collect()
     }
     fn spread(&self, act: &str) -> Spread<String> {
-        Spread::new(self.idx.rows("outcome").iter().filter(|r| r[0] == act).map(|r| (r[1].clone(), decimal(&r[2]))).collect()).unwrap()
+        Spread::new(rows_s(&self.idx, "outcome").iter().filter(|r| r[0] == act).map(|r| (r[1].clone(), decimal(&r[2]))).collect()).unwrap()
     }
-    fn acts(&self) -> Vec<String> { Set::from_items(self.idx.rows("outcome").iter().map(|r| r[0].clone())).iter().cloned().collect() }
+    fn acts(&self) -> Vec<String> { Set::from_items(rows_s(&self.idx, "outcome").iter().map(|r| r[0].clone())).iter().cloned().collect() }
     fn tree(&self, node: &str) -> Tree<i64> {
-        if let Some(r) = self.idx.rows("result").iter().find(|r| r[0] == node) { return Tree::Result(r[1].parse().unwrap()); }
-        if let Some(r) = self.idx.rows("turn").iter().find(|r| r[0] == node) {
+        if let Some(r) = rows_s(&self.idx, "result").iter().find(|r| r[0] == node) { return Tree::Result(r[1].parse().unwrap()); }
+        if let Some(r) = rows_s(&self.idx, "turn").iter().find(|r| r[0] == node) {
             let by = if r[1] == "A" { Chooser::A } else { Chooser::B };
             return Tree::turn(by, r[2..].iter().map(|c| self.tree(c)).collect()).unwrap();
         }
-        if let Some(r) = self.idx.rows("table").iter().find(|r| r[0] == node) {
+        if let Some(r) = rows_s(&self.idx, "table").iter().find(|r| r[0] == node) {
             return Tree::table(r[1].parse().unwrap(), r[2].parse().unwrap(), r[3..].iter().map(|c| self.tree(c)).collect()).unwrap();
         }
-        if let Some(r) = self.idx.rows("chance_node").iter().find(|r| r[0] == node) {
+        if let Some(r) = rows_s(&self.idx, "chance_node").iter().find(|r| r[0] == node) {
             return Tree::chance(r[1..].chunks(2).map(|c| (self.tree(&c[0]), decimal(&c[1]))).collect()).unwrap();
         }
         panic!("no node {node} in {}", self.name)
     }
     /// The inner nodes no other node leads to.
     fn roots(&self) -> Vec<String> {
-        let children: Set<String> = self.idx.rows("turn").iter().flat_map(|r| r[2..].to_vec()).chain(self.idx.rows("table").iter().flat_map(|r| r[3..].to_vec()))
-            .chain(self.idx.rows("chance_node").iter().flat_map(|r| r[1..].chunks(2).map(|c| c[0].clone()).collect::<Vec<_>>())).collect();
-        let inner = ["turn", "table", "chance_node"].iter().flat_map(|rel| self.idx.rows(rel).iter().map(|r| r[0].clone()).collect::<Vec<_>>()).collect::<Vec<_>>();
+        let children: Set<String> = rows_s(&self.idx, "turn").iter().flat_map(|r| r[2..].to_vec()).chain(rows_s(&self.idx, "table").iter().flat_map(|r| r[3..].to_vec()))
+            .chain(rows_s(&self.idx, "chance_node").iter().flat_map(|r| r[1..].chunks(2).map(|c| c[0].clone()).collect::<Vec<_>>())).collect();
+        let inner = ["turn", "table", "chance_node"].iter().flat_map(|rel| rows_s(&self.idx, rel).iter().map(|r| r[0].clone()).collect::<Vec<_>>()).collect::<Vec<_>>();
         inner.into_iter().filter(|n| !children.contains(n)).collect()
     }
 }
@@ -98,11 +101,11 @@ fn uses(fx: &Fixture) -> Vec<(&'static str, usize)> {
     let mut out = vec![];
     // logic: the formula, over the facts: the points with at least two links out, by the labels the facts hold
     let g = fx.graph(false);
-    let labels: Set<String> = fx.idx.rows("link").iter().map(|r| r[2].clone()).collect();
+    let labels: Set<String> = rows_s(&fx.idx, "link").iter().map(|r| r[2].clone()).collect();
     let nodes: Set<String> = g.nodes().into_iter().collect();
     let two_links = Formula::And(vec![
         Formula::Lit(Lit::pos("coord", &["?p", "?x", "?y"])),
-        Formula::AtLeast { count: 2, var: "q".into(), over: Domain::Set(nodes.clone()), body: Box::new(Formula::Some { var: "l".into(), over: Domain::Set(labels), body: Box::new(Formula::Lit(Lit::pos("link", &["?p", "?q", "?l"]))) }) },
+        Formula::AtLeast { count: 2, var: "q".into(), over: Domain::Set(nodes.iter().map(|n| Sym::of(n)).collect()), body: Box::new(Formula::Some { var: "l".into(), over: Domain::Set(labels.iter().map(|n| Sym::of(n)).collect()), body: Box::new(Formula::Lit(Lit::pos("link", &["?p", "?q", "?l"]))) }) },
     ]);
     let (hits, _) = answers(&two_links, &Binding::new(), &fx.idx, 1000, &mut 0).unwrap();
     out.push(("logic", hits.len()));
@@ -262,7 +265,7 @@ fn a_tree_with_chance_has_the_value_the_expectation_worked_by_hand_gives() {
     // and the fixture's act as the spread of the same fixture, outcome by outcome
     let fx = load("turns.fixture");
     let reply = fx.spread("reply");
-    let score = |o: &String| Num::whole(fx.idx.rows("result").iter().find(|r| r[0] == format!("r_{o}")).map(|r| r[1].parse::<i64>().unwrap()).unwrap());
+    let score = |o: &String| Num::whole(rows_s(&fx.idx, "result").iter().find(|r| r[0] == format!("r_{o}")).map(|r| r[1].parse::<i64>().unwrap()).unwrap());
     assert_eq!(reply.expectation(&score).unwrap(), by_hand_value);
     println!("OBS 79.30 chance: {with_chance} made trees with chance, each value equal to the hand expectation; the fixtures' chance node reads {by_hand_value}");
 }
@@ -288,7 +291,7 @@ fn a_kind_as_a_set_has_as_many_members_as_the_matcher_finds_for_it() {
         let kinds = fx.kinds();
         for k in kinds.kinds().iter() {
             let (found, _) = bindings(&[Lit::pos("is_a", &["?t", k])], &Binding::new(), &fx.idx, 1000, &mut 0);
-            let set: Set<String> = found.iter().map(|b| b["t"].clone()).collect();
+            let set: Set<String> = found.iter().map(|b| b["t"].to_string()).collect();
             assert_eq!(set, kinds.members(k));
             assert_eq!(kinds.count(k), set.len());
         }

@@ -81,10 +81,10 @@ impl Snapshot {
         for l in &lemmas {
             if !names.insert(l.name.clone()) { return Err(format!("two lemmas are named {}", l.name)); }
             for r in l.response.removed.iter().chain(l.response.added.iter()) {
-                if !vocabulary.delta.contains(&r.relation) { return Err(format!("{}: the response speaks of {}, which is no delta relation of {game}", l.name, r.relation)); }
+                if !vocabulary.delta.iter().any(|v| r.relation == *v) { return Err(format!("{}: the response speaks of {}, which is no delta relation of {game}", l.name, r.relation)); }
             }
             for b in &l.body {
-                if vocabulary.derived.contains(&b.relation) || vocabulary.delta.contains(&b.relation) { continue; }
+                if vocabulary.derived.iter().any(|v| b.relation == *v) || vocabulary.delta.iter().any(|v| b.relation == *v) { continue; }
                 // a body may also read a state relation outside the delta list (control, castling_right ...): the fact view knows them, the snapshot cannot
             }
         }

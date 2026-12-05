@@ -221,12 +221,12 @@ fn read_drive<G: Game + Placed, J: Judge>(g: &G, judge: &J, side: Role, leader: 
 fn drive_formula<G: Game + Placed>(g: &G, side: Role, places: &[Place]) -> Formula {
     let foe = g.other(side);
     let (roles, kinds, pl) = names(g);
-    let all_kinds: Domain = Domain::Set(kinds.iter().cloned().collect());
-    let all_places: Domain = Domain::Set(pl.iter().cloned().collect());
+    let all_kinds: Domain = Domain::Set(kinds.iter().map(|k| cs_base::logic::Sym::of(k)).collect());
+    let all_places: Domain = Domain::Set(pl.iter().map(|k| cs_base::logic::Sym::of(k)).collect());
     let (us, them) = (roles[side].as_str(), roles[foe].as_str());
     let bear_q = Formula::Some { var: "k".into(), over: all_kinds.clone(), body: Box::new(Formula::Some { var: "p".into(), over: all_places.clone(), body: Box::new(Formula::Lit(Lit::pos(BEAR, &[us, "?k", "?p", "?q"]))) }) };
     let held_q = Formula::Some { var: "k".into(), over: all_kinds.clone(), body: Box::new(Formula::Lit(Lit::pos(UNIT, &[them, "?k", "?q"]))) };
-    Formula::Every { var: "q".into(), over: Domain::Set(places.iter().map(|&p| pl[p as usize].clone()).collect()), body: Box::new(Formula::Or(vec![bear_q, held_q])) }
+    Formula::Every { var: "q".into(), over: Domain::Set(places.iter().map(|&p| cs_base::logic::Sym::of(&pl[p as usize])).collect()), body: Box::new(Formula::Or(vec![bear_q, held_q])) }
 }
 
 /// THE DRIVING GOAL (see the head).

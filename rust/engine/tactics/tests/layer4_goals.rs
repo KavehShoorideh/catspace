@@ -122,10 +122,10 @@ impl<'a> Reference<'a> {
         let mut statics = vec![];
         for (li, l) in st.lines.iter().enumerate() {
             let id = st.nodes[st.line_node[li] as usize].id.clone();
-            for p in &l.places { statics.push(Fact { relation: "on_line".into(), args: vec![st.names.places[*p as usize].clone(), id.clone()] }); }
+            for p in &l.places { statics.push(Fact::of_texts("on_line", vec![st.names.places[*p as usize].clone(), id.clone()])); }
         }
         for (d, name) in st.directions.iter().enumerate() {
-            for p in 0..st.names.places.len() { if st.edge_distance[d][p] == 0 { statics.push(Fact { relation: "on_edge".into(), args: vec![st.names.places[p].clone(), name.clone()] }); } }
+            for p in 0..st.names.places.len() { if st.edge_distance[d][p] == 0 { statics.push(Fact::of_texts("on_edge", vec![st.names.places[p].clone(), name.clone()])); } }
         }
         Reference { g, roles: g.roles(), kinds: g.kind_names(), places: g.place_names(), statics }
     }
@@ -133,28 +133,28 @@ impl<'a> Reference<'a> {
     /// The facts of a position, from the game's own questions.
     fn facts(&self, s: &<R as Game>::State) -> Vec<Fact> {
         let mut out = self.statics.clone();
-        if let Some(m) = self.g.mover(s) { out.push(Fact { relation: "tempo".into(), args: vec![self.roles[m].clone()] }); }
+        if let Some(m) = self.g.mover(s) { out.push(Fact::of_texts("tempo", vec![self.roles[m].clone()])); }
         for (o, k, p) in self.g.cells(s) {
             let (on, kn, pn) = (self.roles[o].clone(), self.kinds[k as usize].clone(), self.places[p as usize].clone());
-            out.push(Fact { relation: "unit".into(), args: vec![on.clone(), kn.clone(), pn.clone()] });
-            for q in self.g.bearing_from(s, o, k, p) { out.push(Fact { relation: "bear".into(), args: vec![on.clone(), kn.clone(), pn.clone(), self.places[q as usize].clone()] }); }
-            for q in self.g.reach_from(s, o, k, p) { out.push(Fact { relation: "may_move".into(), args: vec![on.clone(), kn.clone(), pn.clone(), self.places[q as usize].clone()] }); }
+            out.push(Fact::of_texts("unit", vec![on.clone(), kn.clone(), pn.clone()]));
+            for q in self.g.bearing_from(s, o, k, p) { out.push(Fact::of_texts("bear", vec![on.clone(), kn.clone(), pn.clone(), self.places[q as usize].clone()])); }
+            for q in self.g.reach_from(s, o, k, p) { out.push(Fact::of_texts("may_move", vec![on.clone(), kn.clone(), pn.clone(), self.places[q as usize].clone()])); }
         }
         out
     }
 
     /// Whether the pattern binds over the facts: the positive literals in the order written, then each `differ` literal must hold of the binding, then each negated literal must have no row.
     fn binds(pattern: &[Lit], facts: &[Fact]) -> bool {
-        fn unify(l: &Lit, f: &Fact, b: &BTreeMap<String, String>) -> Option<BTreeMap<String, String>> {
+        fn unify(l: &Lit, f: &Fact, b: &BTreeMap<cs_base::logic::Sym, cs_base::logic::Sym>) -> Option<BTreeMap<cs_base::logic::Sym, cs_base::logic::Sym>> {
             if l.relation != f.relation || l.args.len() != f.args.len() { return None; }
             let mut nb = b.clone();
             for (a, v) in l.args.iter().zip(&f.args) {
-                match a { Arg::Const(c) => if c != v { return None; }, Arg::Var(x) => match nb.get(x) { Some(w) => if w != v { return None; }, None => { nb.insert(x.clone(), v.clone()); } } }
+                match a { Arg::Const(c) => if c != v { return None; }, Arg::Var(x) => match nb.get(x) { Some(w) => if w != v { return None; }, None => { nb.insert(*x, *v); } } }
             }
             Some(nb)
         }
-        fn val(a: &Arg, b: &BTreeMap<String, String>) -> String { match a { Arg::Const(c) => c.clone(), Arg::Var(v) => b[v].clone() } }
-        fn go(i: usize, pos: &[&Lit], neg: &[&Lit], diffs: &[&Lit], b: BTreeMap<String, String>, facts: &[Fact]) -> bool {
+        fn val(a: &Arg, b: &BTreeMap<cs_base::logic::Sym, cs_base::logic::Sym>) -> cs_base::logic::Sym { match a { Arg::Const(c) => *c, Arg::Var(v) => b[v] } }
+        fn go(i: usize, pos: &[&Lit], neg: &[&Lit], diffs: &[&Lit], b: BTreeMap<cs_base::logic::Sym, cs_base::logic::Sym>, facts: &[Fact]) -> bool {
             if i == pos.len() {
                 if !diffs.iter().all(|d| (val(&d.args[0], &b) != val(&d.args[1], &b)) != d.neg) { return false; }
                 return !neg.iter().any(|n| facts.iter().any(|f| unify(n, f, &b).is_some()));
@@ -255,11 +255,11 @@ fn grounded(rf: &Reference, pattern: &[Lit], at: &<R as Game>::State, bindings: 
     let facts: BTreeSet<Fact> = rf.facts(at).into_iter().collect();
     for b in bindings {
         for l in pattern.iter().filter(|l| !l.neg && l.relation != "differ") {
-            let args: Vec<String> = l.args.iter().map(|a| match a { Arg::Const(c) => c.clone(), Arg::Var(v) => b[v].clone() }).collect();
-            assert!(facts.contains(&Fact { relation: l.relation.clone(), args }), "{id}: a binding grounds a literal onto a fact of the position where the pattern binds");
+            let args: Vec<cs_base::logic::Sym> = l.args.iter().map(|a| match a { Arg::Const(c) => *c, Arg::Var(v) => b.get(*v).unwrap() }).collect();
+            assert!(facts.contains(&Fact { relation: l.relation, args }), "{id}: a binding grounds a literal onto a fact of the position where the pattern binds");
         }
         for d in pattern.iter().filter(|l| l.relation == "differ") {
-            let v = |a: &Arg| match a { Arg::Const(c) => c.clone(), Arg::Var(x) => b[x].clone() };
+            let v = |a: &Arg| match a { Arg::Const(c) => *c, Arg::Var(x) => b.get(*x).unwrap() };
             assert!((v(&d.args[0]) != v(&d.args[1])) != d.neg, "{id}: a binding meets the differ literal");
         }
     }
@@ -719,7 +719,7 @@ fn the_answers_at_the_top_budget_are_written_for_the_reader_when_asked() {
         // what the line took from the other side and gave up of the side's own (owner of the unit taken against the side asking), and the judge's value of the line for the side
         let split = |t: &Vec<(Role, String)>| (t.iter().filter(|(o, _)| *o != me).map(|(_, k)| k.clone()).collect::<Vec<_>>(), t.iter().filter(|(o, _)| *o == me).map(|(_, k)| k.clone()).collect::<Vec<_>>());
         let mut o = cs_rep::serde_json::json!({"game": fx.name, "position": p.id, "text": p.text, "goal": r.goal, "kind": r.kind, "pattern": p.goals[r.goal].pattern.iter().map(|l| l.to_json()).collect::<Vec<_>>(), "reference": format!("{:?}", r.reference), "budget": BUDGETS[top]});
-        let bind = |b: &Vec<cs_rep::matcher::Binding>| b.iter().take(3).map(|x| cs_rep::serde_json::json!(x)).collect::<Vec<_>>();
+        let bind = |b: &Vec<cs_rep::matcher::Binding>| b.iter().take(3).map(|x| cs_rep::serde_json::json!(x.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<BTreeMap<_, _>>())).collect::<Vec<_>>();
         match &r.list[top] {
             Answer::Reached(x) => { o["status"] = "reached".into(); o["line"] = x.line.clone().into(); o["plies"] = x.plies.into(); o["bindings"] = bind(&x.bindings).into(); let (took, gave) = split(&x.taken); o["took"] = took.into(); o["gave"] = gave.into(); o["value"] = x.value.into(); }
             Answer::Touched(x) => { o["status"] = "touched".into(); o["line"] = x.line.clone().into(); o["plies"] = x.plies.into(); o["reply"] = x.reply.clone().into(); o["bindings"] = bind(&x.bindings).into(); let (took, gave) = split(&x.taken); o["took"] = took.into(); o["gave"] = gave.into(); o["value"] = x.value.into(); }

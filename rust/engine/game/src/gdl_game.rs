@@ -3,6 +3,7 @@
 //! role's `noop`, GDL's convention for alternating games), the outcome the `goal` rows at a `terminal` state. Slow; the oracle of every faster binding. Nothing
 //! here knows a game: the relation names are GDL's own.
 use crate::{Fact, Game, Role, Vocabulary};
+use cs_rep::Sym;
 use cs_gdl::{Db, Program, Rel, Row, ARITY_MAX, FREE, T};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -158,8 +159,8 @@ impl Game for GdlGame {
     fn base_facts(&self, s: &GdlState) -> Vec<Fact> {
         let p = self.prog.borrow();
         let mut out: Vec<Fact> = s.iter().map(|(r, row)| Fact {
-            relation: p.rel_name(*r).strip_prefix("true.").unwrap_or(p.rel_name(*r)).to_string(),
-            args: row_args(row).iter().map(|t| render_term(&p, *t)).collect(),
+            relation: Sym::of(p.rel_name(*r).strip_prefix("true.").unwrap_or(p.rel_name(*r))),
+            args: row_args(row).iter().map(|t| Sym::of(&render_term(&p, *t))).collect(),
         }).collect();
         out.sort();
         out
@@ -246,17 +247,17 @@ impl FactView {
         let mut m = self.memo.borrow_mut();
         let mut rows = Vec::with_capacity(base.len());
         for f in base {
-            let r = match m.fluent.get(&f.relation) {
+            let r = match m.fluent.get(f.relation.text()) {
                 Some(r) => *r,
-                None => { let r = p.rel_id(&format!("true.{}", f.relation)); m.fluent.insert(f.relation.clone(), r); r }
+                None => { let r = p.rel_id(&format!("true.{}", f.relation)); m.fluent.insert(f.relation.to_string(), r); r }
             };
             let r = r.ok_or_else(|| format!("the description has no fluent {}", f.relation))?;
             if f.args.len() > ARITY_MAX { return Err(format!("{f}: too many arguments")); }
             let mut row = [FREE; ARITY_MAX];
             for (i, a) in f.args.iter().enumerate() {
-                row[i] = match m.term_of.get(a) {
+                row[i] = match m.term_of.get(a.text()) {
                     Some(t) => *t,
-                    None => { let t = parse_term(p, a)?; m.term_of.insert(a.clone(), t); t }
+                    None => { let t = parse_term(p, a.text())?; m.term_of.insert(a.to_string(), t); t }
                 };
             }
             rows.push((r, row));
@@ -287,8 +288,8 @@ impl FactView {
         let mut out: Vec<Fact> = base.to_vec();
         for (d, &r) in self.vocab.derived.iter().zip(&self.derived) {
             for row in db.facts(r) {
-                let args = row_args(&row).iter().map(|t| m.text_of.entry(*t).or_insert_with(|| render_term(&p, *t)).clone()).collect();
-                out.push(Fact { relation: d.clone(), args });
+                let args = row_args(&row).iter().map(|t| Sym::of(m.text_of.entry(*t).or_insert_with(|| render_term(&p, *t)))).collect();
+                out.push(Fact { relation: Sym::of(d), args });
             }
         }
         out.sort();

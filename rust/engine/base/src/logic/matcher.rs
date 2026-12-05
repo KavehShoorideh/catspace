@@ -1,42 +1,109 @@
 //! THE MATCHER (plan 78.14, moved to layer 0 by plan 79.30): the one part that binds a body of literals is bound to a set of facts -- the join of its positive literals, then the negated ones as failures. Used by the lemma operator in the engine's analysis and by the card corpus in
 //! verification, so a lemma means the same in both. Every row examined is counted: the operator reports it as its measured cost. The code is the code of cs_rep's matcher.rs as it stood; only the tests' names of relations were made plain.
+use super::sym::{IdMap, Sym, ToSym};
 use super::{Arg, Fact, Lit};
-use std::collections::{BTreeMap, HashMap};
+use std::cmp::Ordering;
 
-/// A binding of variables to constants.
-pub type Binding = BTreeMap<String, String>;
+/// A binding of placeholders to values, both names as numbers (plan 79.80): a small vector of pairs held in the value itself, sorted by the placeholder's number, so that two bindings of the same pairs are equal and hash alike;
+/// up to `Binding::INLINE` pairs need no allocation (a pattern of a body is small), more spill to a vector. The order a caller sees (`keys`, `iter`, `Debug`, `Ord`) is the order of the text of the placeholders, as the tree of strings gave.
+#[derive(Clone)]
+pub struct Binding { len: usize, inline: [(Sym, Sym); Binding::INLINE], spill: Vec<(Sym, Sym)> }
 
-/// The facts grouped by relation.
+impl Binding {
+    /// How many pairs a binding holds without allocating.
+    pub const INLINE: usize = 8;
+    pub fn new() -> Binding { Binding { len: 0, inline: [(Sym::DIFFER, Sym::DIFFER); Binding::INLINE], spill: Vec::new() } }
+    /// The pairs, sorted by the NUMBER of the placeholder (no promised order for a caller: for the matcher, which looks a placeholder up).
+    pub fn pairs(&self) -> &[(Sym, Sym)] { if self.len > Binding::INLINE { &self.spill } else { &self.inline[..self.len] } }
+    fn pairs_mut(&mut self) -> &mut [(Sym, Sym)] { if self.len > Binding::INLINE { &mut self.spill } else { &mut self.inline[..self.len] } }
+    fn slot(&self, k: Sym) -> Result<usize, usize> { self.pairs().binary_search_by(|(x, _)| number_of(*x).cmp(&number_of(k))) }
+    pub fn len(&self) -> usize { self.len }
+    pub fn is_empty(&self) -> bool { self.len == 0 }
+    /// The value of a placeholder.
+    pub fn get(&self, k: impl ToSym) -> Option<Sym> { let k = k.sym(); self.slot(k).ok().map(|i| self.pairs()[i].1) }
+    pub fn contains_key(&self, k: impl ToSym) -> bool { self.slot(k.sym()).is_ok() }
+    /// Bind a placeholder (the value it had, if any, comes back).
+    pub fn insert(&mut self, k: Sym, v: Sym) -> Option<Sym> {
+        match self.slot(k) {
+            Ok(i) => Some(std::mem::replace(&mut self.pairs_mut()[i].1, v)),
+            Err(i) => {
+                if self.len == Binding::INLINE { self.spill = self.inline[..self.len].to_vec(); }
+                if self.len >= Binding::INLINE { self.spill.insert(i, (k, v)); } else { self.inline.copy_within(i..self.len, i + 1); self.inline[i] = (k, v); }
+                self.len += 1;
+                None
+            }
+        }
+    }
+    pub fn remove(&mut self, k: impl ToSym) -> Option<Sym> {
+        let i = self.slot(k.sym()).ok()?;
+        let old = self.pairs()[i].1;
+        if self.len > Binding::INLINE { self.spill.remove(i); if self.len - 1 <= Binding::INLINE { let mut a = [(Sym::DIFFER, Sym::DIFFER); Binding::INLINE]; a[..self.len - 1].copy_from_slice(&self.spill); self.inline = a; self.spill = Vec::new(); } }
+        else { self.inline.copy_within(i + 1..self.len, i); }
+        self.len -= 1;
+        Some(old)
+    }
+    /// The pairs in the order of the text of the placeholders.
+    pub fn iter(&self) -> std::vec::IntoIter<(Sym, Sym)> { let mut v = self.pairs().to_vec(); v.sort_by(|a, b| a.0.cmp_text(b.0)); v.into_iter() }
+    /// The placeholders in the order of their text.
+    pub fn keys(&self) -> impl Iterator<Item = Sym> { self.iter().map(|(k, _)| k) }
+    /// The values in the order of the text of their placeholders.
+    pub fn values(&self) -> impl Iterator<Item = Sym> { self.iter().map(|(_, v)| v) }
+}
+
+/// The number of a name, for the one place where the binding looks a placeholder up (never offered to callers, which order by text).
+fn number_of(s: Sym) -> u32 { s.number() }
+
+impl Default for Binding { fn default() -> Binding { Binding::new() } }
+impl PartialEq for Binding { fn eq(&self, o: &Binding) -> bool { self.pairs() == o.pairs() } }
+impl Eq for Binding {}
+impl std::hash::Hash for Binding { fn hash<H: std::hash::Hasher>(&self, h: &mut H) { self.pairs().hash(h) } }
+impl Ord for Binding { fn cmp(&self, o: &Binding) -> Ordering { let (a, b) = (self.iter(), o.iter()); for (x, y) in a.zip(b) { let c = x.0.cmp_text(y.0).then_with(|| x.1.cmp_text(y.1)); if c != Ordering::Equal { return c; } } self.len.cmp(&o.len) } }
+impl PartialOrd for Binding { fn partial_cmp(&self, o: &Binding) -> Option<Ordering> { Some(self.cmp(o)) } }
+impl std::fmt::Debug for Binding { fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.debug_map().entries(self.iter()).finish() } }
+impl<K: ToSym, V: ToSym> FromIterator<(K, V)> for Binding { fn from_iter<I: IntoIterator<Item = (K, V)>>(it: I) -> Binding { let mut b = Binding::new(); for (k, v) in it { b.insert(k.sym(), v.sym()); } b } }
+impl std::ops::Index<&str> for Binding { type Output = Sym; fn index(&self, k: &str) -> &Sym { let i = self.slot(Sym::of(k)).expect("the placeholder is bound"); &self.pairs()[i].1 } }
+
+/// The facts grouped by relation, the rows as numbers.
 #[derive(Debug, Clone, Default)]
-pub struct FactIndex { rows: HashMap<String, Vec<Vec<String>>> }
+pub struct FactIndex { rows: IdMap<Sym, Vec<Vec<Sym>>> }
 
 impl FactIndex {
     pub fn new(facts: &[Fact]) -> FactIndex {
-        let mut rows: HashMap<String, Vec<Vec<String>>> = HashMap::new();
-        for f in facts { rows.entry(f.relation.clone()).or_default().push(f.args.clone()); }
+        let mut rows: IdMap<Sym, Vec<Vec<Sym>>> = IdMap::default();
+        for f in facts { rows.entry(f.relation).or_default().push(f.args.clone()); }
         FactIndex { rows }
     }
-    pub fn rows(&self, relation: &str) -> &[Vec<String>] { self.rows.get(relation).map(|v| v.as_slice()).unwrap_or(&[]) }
-    pub fn contains(&self, relation: &str, args: &[String]) -> bool { self.rows(relation).iter().any(|r| r == args) }
-    /// The relations that have a row.
-    pub fn relations(&self) -> Vec<&str> { let mut v: Vec<&str> = self.rows.keys().map(|k| k.as_str()).collect(); v.sort_unstable(); v }
+    pub fn rows(&self, relation: impl ToSym) -> &[Vec<Sym>] { self.rows.get(&relation.sym()).map(|v| v.as_slice()).unwrap_or(&[]) }
+    pub fn contains(&self, relation: impl ToSym, args: &[Sym]) -> bool { self.rows(relation).iter().any(|r| r == args) }
+    /// The relations that have a row, in the order of their text.
+    pub fn relations(&self) -> Vec<&'static str> { let mut v: Vec<&'static str> = self.rows.keys().map(|k| k.text()).collect(); v.sort_unstable(); v }
+}
+
+/// Whether a literal unifies with a row under a binding (the same test as `unify`, without making the extended binding).
+fn fits(lit: &Lit, row: &[Sym], b: &Binding) -> bool {
+    if lit.args.len() != row.len() { return false; }
+    for (i, (a, v)) in lit.args.iter().zip(row).enumerate() {
+        match a {
+            Arg::Const(c) => if c != v { return false; },
+            Arg::Var(x) => match b.get(*x) {
+                Some(bound) => if bound != *v { return false; },
+                None => if lit.args[..i].iter().zip(row).any(|(prior, seen)| *prior == Arg::Var(*x) && seen != v) { return false; },
+            },
+        }
+    }
+    true
 }
 
 /// Unify a literal with a row under a binding: the extended binding, or None.
-fn unify(lit: &Lit, row: &[String], b: &Binding) -> Option<Binding> {
-    if lit.args.len() != row.len() { return None; }
+fn unify(lit: &Lit, row: &[Sym], b: &Binding) -> Option<Binding> {
+    if !fits(lit, row, b) { return None; }
     let mut out = b.clone();
-    for (a, v) in lit.args.iter().zip(row) {
-        match a {
-            Arg::Const(c) => if c != v { return None; },
-            Arg::Var(x) => match out.get(x) { Some(bound) => if bound != v { return None; }, None => { out.insert(x.clone(), v.clone()); } },
-        }
-    }
+    for (a, v) in lit.args.iter().zip(row) { if let Arg::Var(x) = a { out.insert(*x, *v); } }
     Some(out)
 }
 
 /// How many rows of the literal's relation could still match under `b` (a scan; used to read the most constrained literal first).
-fn candidates(lit: &Lit, idx: &FactIndex, b: &Binding) -> usize { idx.rows(&lit.relation).iter().filter(|r| unify(lit, r, b).is_some()).count() }
+fn candidates(lit: &Lit, idx: &FactIndex, b: &Binding) -> usize { idx.rows(lit.relation).iter().filter(|r| fits(lit, r, b)).count() }
 
 /// All bindings of `body`'s variables that satisfy it over `idx`, extending `init`: the positive literals joined (most constrained first), the negated ones then
 /// required to fail. At most `limit` bindings (the second result says whether the limit cut the search). `steps` counts the rows examined.
@@ -59,7 +126,7 @@ pub fn bindings_fused(body: &[Lit], init: &Binding, idx: &FactIndex, limit: usiz
 
 /// What a `differ` literal says under a binding: Some(true) it holds, Some(false) it fails, None an argument is not bound yet. (`differ(a, b)` needs a != b; negated, a == b.)
 fn differ_says(d: &Lit, b: &Binding) -> Option<bool> {
-    fn val<'a>(a: &'a Arg, b: &'a Binding) -> Option<&'a str> { match a { Arg::Const(c) => Some(c.as_str()), Arg::Var(x) => b.get(x).map(|s| s.as_str()) } }
+    fn val(a: &Arg, b: &Binding) -> Option<Sym> { match a { Arg::Const(c) => Some(*c), Arg::Var(x) => b.get(*x) } }
     match (val(&d.args[0], b), val(&d.args[1], b)) { (Some(x), Some(y)) => Some((x != y) != d.neg), _ => None }
 }
 
@@ -71,7 +138,7 @@ fn solve(mut left: Vec<&Lit>, neg: &[&Lit], diffs: &[&Lit], b: Binding, idx: &Fa
     if left.is_empty() {
         if diffs.iter().any(|d| differ_says(d, &b) != Some(true)) { return; }
         for n in neg {
-            let hit = idx.rows(&n.relation).iter().any(|r| { *steps += 1; unify(n, r, &b).is_some() });
+            let hit = idx.rows(n.relation).iter().any(|r| { *steps += 1; fits(n, r, &b) });
             if hit { return; }
         }
         if out.len() >= limit { *truncated = true; return; }
@@ -80,7 +147,7 @@ fn solve(mut left: Vec<&Lit>, neg: &[&Lit], diffs: &[&Lit], b: Binding, idx: &Fa
     }
     let (best, _) = left.iter().enumerate().map(|(i, l)| (i, candidates(l, idx, &b))).min_by_key(|(_, c)| *c).expect("a literal is left");
     let lit = left.swap_remove(best);
-    for row in idx.rows(&lit.relation) {
+    for row in idx.rows(lit.relation) {
         *steps += 1;
         if let Some(nb) = unify(lit, row, &b) { solve(left.clone(), neg, diffs, nb, idx, limit, steps, ceiling, out, truncated); if *truncated { return; } }
     }

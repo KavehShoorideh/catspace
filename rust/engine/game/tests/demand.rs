@@ -49,7 +49,7 @@ fn a_wrong_cone_makes_the_audit_fail() {
         for f in base {
             let r = p.rel_id(&format!("true.{}", f.relation)).unwrap();
             let mut row = [cs_gdl::FREE; cs_gdl::ARITY_MAX];
-            for (i, a) in f.args.iter().enumerate() { row[i] = cs_game::gdl_game::parse_term(&mut p, a).unwrap(); }
+            for (i, a) in f.args.iter().enumerate() { row[i] = cs_game::gdl_game::parse_term(&mut p, a.text()).unwrap(); }
             rows.push((r, row));
         }
         let good = p.run(&rows).facts(attack);
@@ -77,7 +77,7 @@ fn rows_are_the_facts_without_strings() {
     for base in positions(&k, 2, 20, 5) {
         let facts = view.facts(&base).unwrap();
         let rows = view.rows(&base).unwrap();
-        let derived: usize = facts.iter().filter(|f| !base.contains(f) && vocab().derived.contains(&f.relation)).count();
+        let derived: usize = facts.iter().filter(|f| !base.contains(f) && vocab().derived.iter().any(|d| f.relation == *d)).count();
         assert_eq!(rows.len(), derived);
         // a repeated call (the memos warm) gives the same answer
         assert_eq!(view.facts(&base).unwrap(), facts);

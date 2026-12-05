@@ -32,7 +32,7 @@ pub fn row<G: Game>(index: usize, snapshot: &str, label: &str, g: &G, s: &G::Sta
         "parts": st.outcome.parts.iter().map(|p| json!({"name": p.name, "nodes": p.cost.nodes, "seconds": p.cost.seconds})).collect::<Vec<_>>(),
         "line": st.outcome.line, "events": st.outcome.events.iter().map(|(r, e)| json!([r, e])).collect::<Vec<_>>(),
     })).collect();
-    let facts: Vec<Value> = d.steps.iter().flat_map(|st| st.outcome.facts.iter().map(|f| json!({"relation": f.relation, "args": f.args}))).collect();
+    let facts: Vec<Value> = d.steps.iter().flat_map(|st| st.outcome.facts.iter().map(|f| json!({"relation": f.relation.text(), "args": f.args.iter().map(|a| a.text()).collect::<Vec<_>>()}))).collect();
     let v = json!({
         "kind": "position", "snapshot": snapshot, "index": index, "label": label, "move": mv, "proved": d.proved,
         "nodes": d.cost.nodes, "seconds": d.cost.seconds, "steps": steps, "facts": facts, "trace": d.trace, "error": null,

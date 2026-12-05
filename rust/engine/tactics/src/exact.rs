@@ -36,7 +36,7 @@ pub struct Sup {
 /// The moves (from, to) the `by` sides may make onto a place that holds a unit of the side `of`, as the rows of the position say (a `may_move` row whose end holds a unit of `of`): the moves that change a count.
 fn takings(facts: &[Fact], by: &BTreeSet<String>, of: &str) -> BTreeSet<(String, String)> {
     let held: BTreeSet<&str> = facts.iter().filter(|f| f.relation == UNIT && f.args[0] == of).map(|f| f.args[2].as_str()).collect();
-    facts.iter().filter(|f| f.relation == MAY_MOVE && by.contains(&f.args[0]) && held.contains(f.args[3].as_str())).map(|f| (f.args[2].clone(), f.args[3].clone())).collect()
+    facts.iter().filter(|f| f.relation == MAY_MOVE && by.contains(f.args[0].text()) && held.contains(f.args[3].as_str())).map(|f| (f.args[2].to_string(), f.args[3].to_string())).collect()
 }
 
 fn row_meets(row: &[String], f: &Fact) -> bool {

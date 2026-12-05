@@ -44,7 +44,7 @@ pub struct RootClass { pub index: usize, pub class: char, pub game: bool, pub va
 /// The classes of the root moves a `claim` step reported, read off its facts (empty without them).
 pub fn root_classes_of<M>(o: &Outcome<M>) -> Vec<RootClass> {
     o.facts.iter().filter(|f| f.relation == "root_class" && f.args.len() == 4).filter_map(|f| Some(RootClass {
-        index: f.args[0].parse().ok()?, class: f.args[1].chars().next()?, game: f.args[2] == "game", value: f.args[3].parse().ok()? })).collect()
+        index: f.args[0].parse().ok()?, class: f.args[1].text().chars().next()?, game: f.args[2] == "game", value: f.args[3].parse().ok()? })).collect()
 }
 
 /// `claim`: the search toward claims. `history`: the keys of the positions the game's record holds (a position met again is the rules' draw).
@@ -83,13 +83,13 @@ impl<'a, G: Game> Operator<G> for ClaimOp<'a> {
         for (i, class, val) in &r.root {
             let tag = match class { toward::Class::Win => "W", toward::Class::Draw => "D", toward::Class::Unknown => "U", toward::Class::Loss => "L" };
             let source = if *class == toward::Class::Win { if toward::is_game_win(*val) { "game" } else { "claim" } } else { "" };
-            o.facts.push(Fact { relation: "root_class".into(), args: vec![i.to_string(), tag.into(), source.into(), val.to_string()] });
+            o.facts.push(Fact::of_texts("root_class", vec![i.to_string(), tag.to_string(), source.to_string(), val.to_string()]));
         }
-        for i in &refuted { o.facts.push(Fact { relation: "refuted".into(), args: vec![i.to_string(), name(*i)] }); }
+        for i in &refuted { o.facts.push(Fact::of_texts("refuted", vec![i.to_string(), name(*i)])); }
         let spoke = oracle.spoke.borrow().clone();
         let mut by_count: Vec<(&String, &u64)> = spoke.iter().collect();
         by_count.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
-        for (rule, n) in &by_count { o.facts.push(Fact { relation: "spoke".into(), args: vec![(*rule).clone(), n.to_string()] }); }
+        for (rule, n) in &by_count { o.facts.push(Fact::of_texts("spoke", vec![(*rule).clone(), n.to_string()])); }
         for rd in &r.reads { o.part(format!("depth {}{}", rd.depth, if rd.complete { "" } else { " (cut)" }), rd.nodes, rd.seconds); }
         let secs = t0.elapsed().as_secs_f64();
         o.cost.nodes = r.nodes;

@@ -53,5 +53,5 @@ pub fn seeded_states(k: &KernelGame, n: usize, plies: usize) -> Vec<Vec<State>> 
     out
 }
 
-pub fn pairs(facts: &[Fact]) -> Vec<(String, Vec<String>)> { facts.iter().map(|x| (x.relation.clone(), x.args.clone())).collect() }
+pub fn pairs(facts: &[Fact]) -> Vec<(String, Vec<String>)> { facts.iter().map(|x| (x.relation.to_string(), x.args.iter().map(|a| a.to_string()).collect())).collect() }
 

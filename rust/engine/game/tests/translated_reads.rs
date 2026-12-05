@@ -865,7 +865,7 @@ fn facts() {
     let keeper = GraphKeeper::new_supported(&st, &d, &s);
     let rows = FactReader::new(st.board(), None).facts(keeper.live());
     println!("FACTS from the description (the compiled placed module of the first game), one state");
-    for f in rows.iter().filter(|f| f.relation == "tempo") { println!("tempo {}", f.args.join(" ")); }
+    for f in rows.iter().filter(|f| f.relation == "tempo") { println!("tempo {}", f.args.iter().map(|a| a.text()).collect::<Vec<_>>().join(" ")); }
     let units: Vec<&cs_game::Fact> = rows.iter().filter(|f| f.relation == "unit").collect();
     for u in &units {
         let to = |rel: &str| -> Vec<&str> { rows.iter().filter(|f| f.relation == rel && f.args[..3] == u.args[..3]).map(|f| f.args[3].as_str()).collect() };

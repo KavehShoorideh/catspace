@@ -19,7 +19,7 @@ fn d_progress_is_read_from_the_form_and_the_mirror_is_one_minus() {
     assert_eq!(progress(&l("p", "c"), &idx), 0.0);
     assert_eq!(progress(&Formula::And(vec![l("p", "a"), l("p", "c")]), &idx), 0.5);
     assert_eq!(progress(&Formula::Or(vec![l("p", "c"), l("p", "a")]), &idx), 1.0);
-    let set = |v: &[&str]| Domain::Set(v.iter().map(|x| x.to_string()).collect());
+    let set = |v: &[&str]| Domain::Set(v.iter().map(|x| cs_base::logic::Sym::of(x)).collect());
     let every = Formula::Every { var: "x".into(), over: set(&["a", "b", "c", "d"]), body: Box::new(Formula::Lit(Lit::pos("p", &["?x"]))) };
     assert_eq!(progress(&every, &idx), 0.5);
     let atl = Formula::AtLeast { count: 4, var: "x".into(), over: Domain::Relation("m".into()), body: Box::new(Formula::Lit(Lit::pos("p", &["?x"]))) };

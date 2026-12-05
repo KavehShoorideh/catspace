@@ -392,10 +392,10 @@ fn scripted(classes: &[(usize, char, bool, i32)], cands: &[usize], suggested: &[
     let mut cf: Vec<OFact> = vec![];
     for i in 0..9 {
         let (c, game, val) = classes.iter().find(|x| x.0 == i).map(|x| (x.1, x.2, x.3)).unwrap_or(('U', false, 1000));
-        cf.push(OFact { relation: "root_class".into(), args: vec![i.to_string(), c.to_string(), if c == 'W' { if game { "game".into() } else { "claim".into() } } else { String::new() }, val.to_string()] });
+        cf.push(OFact::of_texts("root_class", vec![i.to_string(), c.to_string(), if c == 'W' { if game { "game".into() } else { "claim".into() } } else { String::new() }, val.to_string()]));
     }
     let claim_op = Scripted { name: "claim", toward: true, facts: cf, candidates: vec![] };
-    let lemma_op = Scripted { name: "lemma", toward: false, facts: suggested.iter().map(|i| OFact { relation: "suggested".into(), args: vec!["r".into(), i.to_string()] }).collect(), candidates: cands.to_vec() };
+    let lemma_op = Scripted { name: "lemma", toward: false, facts: suggested.iter().map(|i| OFact::of_texts("suggested", vec!["r".into(), i.to_string()])).collect(), candidates: cands.to_vec() };
     let forcing = cs_tactics::operators::ForcingOp;
     let ledger = cs_tactics::operators::LedgerOp::new(&Count);
     let ops: Vec<&dyn Operator<GdlGame>> = vec![&forcing, &ledger, &lemma_op, &claim_op];

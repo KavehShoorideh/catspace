@@ -16,7 +16,7 @@ pub struct Fx {
 }
 
 pub fn facts(s: &str) -> Vec<Fact> {
-    s.split(' ').filter(|t| !t.is_empty() && *t != "-").map(|t| { let mut p = t.split(','); Fact { relation: p.next().unwrap().to_string(), args: p.map(|a| a.to_string()).collect() } }).collect()
+    s.split(' ').filter(|t| !t.is_empty() && *t != "-").map(|t| { let mut p = t.split(','); Fact::of_texts(p.next().unwrap(), p) }).collect()
 }
 
 fn end_of(s: &str) -> Option<(String, Vec<i64>)> {

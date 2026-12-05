@@ -115,7 +115,7 @@ fn an_instance_has_its_record_shape_and_its_ground_rows_hold_in_its_position() {
         assert!(f.support.narrow.len() <= f.support.reach.len() && f.support.reach.len() < f.support.wide.len());
         let facts: BTreeSet<Fact> = frames::facts_of(&g, &st, &s).into_iter().collect();
         for l in inst.ground_pattern().iter().filter(|l| l.relation != "tempo" && !l.is_differ()) {
-            let row = Fact { relation: l.relation.clone(), args: l.args.iter().map(|a| a.text()).collect() };
+            let row = Fact::of_texts(l.relation.text(), l.args.iter().map(|a| a.text()));
             assert!(facts.contains(&row), "{fen}: {row} is not a row of the position");
         }
         let (n, _r, w) = inst.statements();
@@ -153,7 +153,7 @@ fn an_instance_falls_when_a_row_of_its_support_changes_and_stands_when_none_does
         mem.add(wide.clone(), "test").unwrap();
         // a row of the support removed: the first ground unit row of the narrow support
         let row = &narrow.pattern[0];
-        let fact = Fact { relation: row.relation.clone(), args: row.args.iter().map(|a| a.text()).collect() };
+        let fact = Fact::of_texts(row.relation.text(), row.args.iter().map(|a| a.text()));
         let fell = mem.fall_by_change(&Change { removed: vec![fact.clone()], ..Default::default() }, "a row of the support went");
         assert!(fell.len() == 2, "both fall when a unit row of the narrow support goes: {fell:?}");
         falls += 1;
@@ -162,7 +162,7 @@ fn an_instance_falls_when_a_row_of_its_support_changes_and_stands_when_none_does
         mem.add(narrow.clone(), "test").unwrap();
         let named: BTreeSet<String> = narrow.pattern.iter().flat_map(|l| l.args.iter().map(|a| a.text())).collect();
         let free = names.places.iter().find(|p| !named.contains(*p)).cloned().expect("a place no literal names");
-        let none = mem.fall_by_change(&Change { added: vec![Fact { relation: "unit".into(), args: vec!["white".into(), "knight".into(), free] }, Fact { relation: "tempo".into(), args: vec!["white".into()] }], ..Default::default() }, "an unrelated row");
+        let none = mem.fall_by_change(&Change { added: vec![Fact::of_texts("unit", vec!["white".to_string(), "knight".to_string(), free]), Fact::of_texts("tempo", vec!["white".to_string()])], ..Default::default() }, "an unrelated row");
         assert!(none.is_empty(), "{none:?}");
         stands += 1;
         // the real moves of the position: the narrow support falls by a move iff the move's change meets a literal (the statement's own reading); count both
@@ -200,7 +200,7 @@ fn walk(g: &R, moves: &[String]) -> Vec<<R as Game>::State> {
 
 fn sampled(len: usize, from: usize, step: usize, carry: usize) -> Vec<usize> { (from..len.saturating_sub(carry)).step_by(step.max(1)).collect() }
 
-fn fact_rows(facts: &[Fact]) -> Value { Value::Array(facts.iter().map(|f| { let mut r = vec![json!(f.relation)]; r.extend(f.args.iter().map(|a| json!(a))); Value::Array(r) }).collect()) }
+fn fact_rows(facts: &[Fact]) -> Value { Value::Array(facts.iter().map(|f| { let mut r = vec![json!(f.relation.text())]; r.extend(f.args.iter().map(|a| json!(a.text()))); Value::Array(r) }).collect()) }
 
 #[test]
 #[ignore]
@@ -319,7 +319,7 @@ fn harness() {
                     let (mut asked, mut holds, mut gain, mut no_move) = (0, 0, 0, 0);
                     for b in bs.iter().take(per_form) {
                         let (Some(f), Some(to)) = (b.get(fv), b.get(tv)) else { continue };
-                        let (fp, tp) = (names.place(f).unwrap(), names.place(to).unwrap());
+                        let (fp, tp) = (names.place(&f.to_string()).unwrap(), names.place(&to.to_string()).unwrap());
                         let Some(m) = legal.iter().find(|m| g.move_ends(s, m) == (fp, tp)) else { no_move += 1; continue };
                         let Some((o, value)) = frames::forced(&g, s, m, &set) else { continue };
                         asked += 1;

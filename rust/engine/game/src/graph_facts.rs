@@ -40,7 +40,7 @@ impl FactReader {
             for p in &l.places { let pn = board.names.places[*p as usize].as_str(); if ok(ON_LINE, &[pn, line]) { statics.push(Fact { relation: ON_LINE.into(), args: vec![pn.into(), line.into()] }); } }
         }
         for (d, dn) in board.directions.iter().enumerate() {
-            for (p, pn) in board.names.places.iter().enumerate() { if board.edge_distance[d][p] == 0 && ok(ON_EDGE, &[pn.as_str(), dn.as_str()]) { statics.push(Fact { relation: ON_EDGE.into(), args: vec![pn.clone(), dn.clone()] }); } }
+            for (p, pn) in board.names.places.iter().enumerate() { if board.edge_distance[d][p] == 0 && ok(ON_EDGE, &[pn.as_str(), dn.as_str()]) { statics.push(Fact::new(ON_EDGE, &[pn.as_str(), dn.as_str()])); } }
         }
         FactReader { keep, roles: board.names.roles.clone(), kinds: board.names.kinds.clone(), places: board.names.places.clone(), statics }
     }

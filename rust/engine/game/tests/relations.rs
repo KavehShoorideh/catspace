@@ -120,7 +120,7 @@ fn the_facts_of_the_graph_keep_their_words_and_their_argument_order() {
     assert!(has("unit", &["white", "pawn", "e4"]) && has("unit", &["black", "pawn", "d5"]), "a unit: side, kind, place");
     assert!(has("bear", &["white", "pawn", "e4", "d5"]) && has("bear", &["black", "pawn", "d5", "e4"]), "bears: side, kind, place, target");
     assert!(has("may_move", &["white", "pawn", "e4", "e5"]) && has("may_move", &["black", "pawn", "d5", "d4"]), "may move: side, kind, place, to");
-    assert!(rows.iter().any(|f| f.relation == "on_line" && f.args[0] == "a1" && f.args[1].starts_with("line:")), "a place lies on a line (layer 1's word)");
+    assert!(rows.iter().any(|f| f.relation == "on_line" && f.args[0] == "a1" && f.args[1].text().starts_with("line:")), "a place lies on a line (layer 1's word)");
     assert!(rows.iter().any(|f| f.relation == "on_edge"));
     // a reader made for a pattern makes only the rows some literal of it unifies with
     let some = cs_rep::lemma::Lit::pos("bear", &["?o", "?k", "?p", "?t"]);

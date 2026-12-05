@@ -1,14 +1,14 @@
 //! PLAN 79.36 PART C, LAYER 0, THE LOGIC AND THE STRUCTURE: the well-formedness of a formula given what is bound outside, the relations an index of facts holds, the one interface of distance (SYSTEM_SPEC 11, last block; the base, layer 0; ledger row 43).
 //! The expected answers are written by hand in each test.
 use cs_base::logic::formula::{Domain, Formula, FormulaError};
-use cs_base::logic::{Fact, FactIndex, Lit};
+use cs_base::logic::{Fact, FactIndex, Lit, Sym};
 use cs_base::number::Num;
 use cs_base::sets::Set;
 use cs_base::structure::geometry::{Plane, Point};
 use cs_base::structure::{Graph, Metric};
 use std::collections::BTreeSet;
 
-fn bound(vars: &[&str]) -> BTreeSet<String> { vars.iter().map(|v| v.to_string()).collect() }
+fn bound(vars: &[&str]) -> BTreeSet<Sym> { vars.iter().map(|v| Sym::of(v)).collect() }
 
 #[test]
 fn an_index_lists_the_relations_that_have_a_row_each_once_in_the_order_of_the_text() {
@@ -42,7 +42,7 @@ fn a_filter_must_read_only_placeholders_something_binds_and_a_quantifier_may_not
     // a negated literal read beside a literal that binds z is fine; alone it reads z before anything binds it
     let both = Formula::And(vec![Formula::Lit(Lit::pos("q", &["?z"])), neg.clone()]);
     assert_eq!(Formula::validate_with(&both, &bound(&[])), Ok(()));
-    let over = Domain::Set(Set::from_items(["a".to_string(), "b".to_string()]));
+    let over = Domain::Set(Set::from_items([Sym::of("a"), Sym::of("b")]));
     let every = Formula::Every { var: "v".into(), over: over.clone(), body: Box::new(Formula::Lit(Lit::pos("r", &["?v"]))) };
     assert_eq!(Formula::validate_with(&every, &bound(&[])), Ok(()));
     assert_eq!(Formula::validate_with(&every, &bound(&["v"])), Ok(()), "the shadowing is looked for when the formula is read, not here");

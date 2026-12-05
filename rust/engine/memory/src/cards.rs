@@ -34,12 +34,12 @@ pub struct Card {
     pub cut: bool,
 }
 
-fn facts_json(fs: &[Fact]) -> Value { Value::Array(fs.iter().map(|f| { let mut v = vec![Value::String(f.relation.clone())]; v.extend(f.args.iter().map(|a| Value::String(a.clone()))); Value::Array(v) }).collect()) }
+fn facts_json(fs: &[Fact]) -> Value { Value::Array(fs.iter().map(|f| { let mut v = vec![Value::String(f.relation.to_string())]; v.extend(f.args.iter().map(|a| Value::String(a.to_string()))); Value::Array(v) }).collect()) }
 fn facts_from(v: &Value) -> Result<Vec<Fact>, String> {
     v.as_array().ok_or("facts are a list")?.iter().map(|f| {
         let a = f.as_array().ok_or("a fact is a list")?;
         let rel = a.first().and_then(|x| x.as_str()).ok_or("a fact starts with its relation")?;
-        Ok(Fact { relation: rel.to_string(), args: a[1..].iter().map(|x| x.as_str().map(|s| s.to_string()).ok_or("a fact holds text")).collect::<Result<_, _>>()? })
+        Ok(Fact { relation: cs_game::Sym::of(rel), args: a[1..].iter().map(|x| x.as_str().map(cs_game::Sym::of).ok_or("a fact holds text")).collect::<Result<_, _>>()? })
     }).collect()
 }
 

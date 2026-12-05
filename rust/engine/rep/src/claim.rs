@@ -45,7 +45,7 @@ impl Claim {
     pub fn validate(&self) -> Result<(), String> { validate_body(&self.name, &self.body) }
 
     /// The relations the body reads.
-    pub fn body_relations(&self) -> BTreeSet<String> { self.body.iter().map(|l| l.relation.clone()).collect() }
+    pub fn body_relations(&self) -> BTreeSet<String> { self.body.iter().map(|l| l.relation.text().to_string()).collect() }
 }
 
 /// A rule of either kind, as the JSON says.

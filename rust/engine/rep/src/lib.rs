@@ -49,6 +49,6 @@ pub mod steps;
 pub mod store;
 pub mod working;
 
-pub use fact::{Fact, UnitDecl, Vocabulary};
+pub use fact::{Fact, Sym, UnitDecl, Vocabulary};
 // plan 79.23: the one JSON of the layers above (a game's declaration file is read with it; no crate adds the dependency of its own)
 pub use serde_json;

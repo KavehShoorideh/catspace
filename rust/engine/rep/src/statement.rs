@@ -5,6 +5,7 @@
 use crate::lemma::{validate_body, Arg, Lit, LitJson, Response};
 use crate::matcher::{bindings_fused, Binding, FactIndex};
 use crate::fact::Fact;
+use cs_base::logic::Sym;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
@@ -67,7 +68,7 @@ pub fn unifies(lit: &Lit, f: &Fact) -> bool {
     for (a, v) in lit.args.iter().zip(&f.args) {
         match a {
             Arg::Const(c) => if c != v { return false; },
-            Arg::Var(x) => match seen.get(x) { Some(b) => if b != v { return false; }, None => { seen.insert(x.clone(), v.clone()); } },
+            Arg::Var(x) => match seen.get(*x) { Some(b) => if b != *v { return false; }, None => { seen.insert(*x, *v); } },
         }
     }
     true
@@ -175,7 +176,7 @@ impl Statement {
 /// A position's facts as the canonical text the memories compare by: a JSON array of [relation, args], sorted and distinct.
 pub fn encode_facts(facts: &[Fact]) -> String {
     let set: BTreeSet<&Fact> = facts.iter().collect();
-    Value::Array(set.iter().map(|f| json!([f.relation, f.args])).collect()).to_string()
+    Value::Array(set.iter().map(|f| json!([f.relation.text(), f.args.iter().map(|a| a.text()).collect::<Vec<_>>()])).collect()).to_string()
 }
 
 /// The facts of a canonical text (the inverse of `encode_facts`).
@@ -183,8 +184,8 @@ pub fn decode_facts(text: &str) -> Result<Vec<Fact>, String> {
     let v: Value = serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))?;
     v.as_array().ok_or("facts are a list")?.iter().map(|row| {
         let r = row.as_array().filter(|r| r.len() == 2).ok_or("a fact is [relation, args]")?;
-        let relation = r[0].as_str().ok_or("a relation is text")?.to_string();
-        let args = r[1].as_array().ok_or("args are a list")?.iter().map(|a| a.as_str().map(|s| s.to_string()).ok_or("an argument is text")).collect::<Result<Vec<_>, _>>()?;
+        let relation = Sym::of(r[0].as_str().ok_or("a relation is text")?);
+        let args = r[1].as_array().ok_or("args are a list")?.iter().map(|a| a.as_str().map(Sym::of).ok_or("an argument is text")).collect::<Result<Vec<_>, _>>()?;
         Ok(Fact { relation, args })
     }).collect()
 }

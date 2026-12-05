@@ -408,7 +408,7 @@ fn hindsight(g: &R, st: &Static, rows: &[Vec<String>], later: &<R as Game>::Stat
         if !now.met_hold[i] { continue; }                          // only rows the frame has at its own position
         if then.met_hold[i] { met.push(l.clone()); } else { unmet.push(l.clone()); }
     }
-    let read = lits.iter().map(|l| l.relation.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+    let read = lits.iter().map(|l| l.relation.to_string()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
     Need { id: id.into(), side: g.roles()[side].clone(), open: vec![], rises: None, frame: None, served: None, outcome: Some(outcome), met, unmet, read }
 }
 

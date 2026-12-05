@@ -49,7 +49,7 @@ impl Dec {
     pub fn rank_of(&self, r: u32) -> Option<u16> { self.rank.get(&r).copied() }
 }
 
-pub fn pairs_of(facts: &[Fact]) -> Pairs { facts.iter().map(|x| (x.relation.clone(), x.args.clone())).collect() }
+pub fn pairs_of(facts: &[Fact]) -> Pairs { facts.iter().map(|x| (x.relation.to_string(), x.args.iter().map(|a| a.to_string()).collect())).collect() }
 
 /// The state of the question of a side's units: the side to move, no passed-over place.
 pub fn with_control(base: &Pairs, side: &str) -> Pairs {

@@ -4,6 +4,7 @@
 //! Reading, in the order `answers` takes the parts of an `And`: first the literals as one body handed to the matcher (the positive rows joined; the negated and `differ` literals whose placeholders that body or the initial binding binds), then the parts that
 //! make bindings (`Or`, `Some`) in the order written, then the filters. On a body of literals alone it therefore gives the bindings the matcher gives.
 use super::matcher::{bindings, Binding, FactIndex};
+use super::sym::{IdSet, Sym};
 use super::Lit;
 use crate::sets::Set;
 use std::collections::BTreeSet;
@@ -12,16 +13,16 @@ use std::collections::BTreeSet;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Domain {
     /// A given set of constants.
-    Set(Set<String>),
+    Set(Set<Sym>),
     /// The first arguments of the rows of a relation of one argument, in the index.
-    Relation(String),
+    Relation(Sym),
 }
 
 impl Domain {
-    fn members(&self, idx: &FactIndex) -> Vec<String> {
+    fn members(&self, idx: &FactIndex) -> Vec<Sym> {
         match self {
-            Domain::Set(s) => s.iter().cloned().collect(),
-            Domain::Relation(r) => { let s: Set<String> = idx.rows(r).iter().filter(|row| row.len() == 1).map(|row| row[0].clone()).collect(); s.iter().cloned().collect() }
+            Domain::Set(s) => s.iter().copied().collect(),
+            Domain::Relation(r) => { let s: Set<Sym> = idx.rows(*r).iter().filter(|row| row.len() == 1).map(|row| row[0]).collect(); s.iter().copied().collect() }
         }
     }
 }
@@ -34,22 +35,22 @@ pub enum Formula {
     Or(Vec<Formula>),
     Not(Box<Formula>),
     /// Some value of `var` in `over` makes `body` true.
-    Some { var: String, over: Domain, body: Box<Formula> },
+    Some { var: Sym, over: Domain, body: Box<Formula> },
     /// Every value of `var` in `over` makes `body` true.
-    Every { var: String, over: Domain, body: Box<Formula> },
+    Every { var: Sym, over: Domain, body: Box<Formula> },
     /// At least `count` values of `var` in `over` make `body` true.
-    AtLeast { count: usize, var: String, over: Domain, body: Box<Formula> },
+    AtLeast { count: usize, var: Sym, over: Domain, body: Box<Formula> },
 }
 
 /// Why a formula could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FormulaError {
     /// A filter reads a placeholder that nothing binds.
-    Unbound(String),
+    Unbound(Sym),
     /// The branches of an `Or` do not bind the same placeholders.
     BranchesDiffer,
     /// A quantifier's placeholder is already bound outside it.
-    Shadowed(String),
+    Shadowed(Sym),
 }
 
 impl std::fmt::Display for FormulaError {
@@ -66,7 +67,7 @@ fn is_filter(l: &Lit) -> bool { l.neg || l.is_differ() }
 
 impl Formula {
     /// The placeholders the formula leaves free (a quantifier's own placeholder is not free in it).
-    pub fn free_vars(&self) -> BTreeSet<String> {
+    pub fn free_vars(&self) -> BTreeSet<Sym> {
         match self {
             Formula::Lit(l) => l.vars(),
             Formula::And(ps) | Formula::Or(ps) => ps.iter().flat_map(|p| p.free_vars()).collect(),
@@ -76,7 +77,7 @@ impl Formula {
     }
 
     /// The placeholders a reading of the formula binds (the answers hold a value for each).
-    fn binds(&self) -> BTreeSet<String> {
+    fn binds(&self) -> BTreeSet<Sym> {
         match self {
             Formula::Lit(l) => if is_filter(l) { BTreeSet::new() } else { l.vars() },
             Formula::And(ps) => ps.iter().flat_map(|p| p.binds()).collect(),
@@ -87,10 +88,10 @@ impl Formula {
     }
 
     /// The placeholders the caller's initial binding must hold for the formula to be read: what its filters read that nothing in it binds.
-    pub fn needs(&self) -> BTreeSet<String> {
+    pub fn needs(&self) -> BTreeSet<Sym> {
         match self {
             Formula::Lit(l) => if is_filter(l) { l.vars() } else { BTreeSet::new() },
-            Formula::And(ps) => { let bound: BTreeSet<String> = ps.iter().flat_map(|p| p.binds()).collect(); ps.iter().flat_map(|p| p.needs()).filter(|v| !bound.contains(v)).collect() }
+            Formula::And(ps) => { let bound: BTreeSet<Sym> = ps.iter().flat_map(|p| p.binds()).collect(); ps.iter().flat_map(|p| p.needs()).filter(|v| !bound.contains(v)).collect() }
             Formula::Or(ps) => ps.iter().flat_map(|p| p.needs()).collect(),
             Formula::Not(f) => f.free_vars(),
             Formula::Some { var, body, .. } => { let mut s = body.needs(); s.remove(var); s }
@@ -103,7 +104,7 @@ impl Formula {
 
     /// The well-formedness given the placeholders already bound outside (the caller's initial binding, a quantifier's own placeholder, what the rest of an `And` binds): every branch of an `Or` binds the same placeholders besides those
     /// (a placeholder bound in one branch only would leave the answers of the other without it).
-    pub fn validate_with(&self, bound: &BTreeSet<String>) -> Result<(), FormulaError> {
+    pub fn validate_with(&self, bound: &BTreeSet<Sym>) -> Result<(), FormulaError> {
         match self {
             Formula::Lit(_) => Ok(()),
             Formula::And(ps) => {
@@ -117,13 +118,13 @@ impl Formula {
             }
             Formula::Or(ps) => {
                 ps.iter().try_for_each(|p| p.validate_with(bound))?;
-                let new = |p: &Formula| -> BTreeSet<String> { p.binds().into_iter().filter(|v| !bound.contains(v)).collect() };
+                let new = |p: &Formula| -> BTreeSet<Sym> { p.binds().into_iter().filter(|v| !bound.contains(v)).collect() };
                 if ps.windows(2).any(|w| new(&w[0]) != new(&w[1])) { Err(FormulaError::BranchesDiffer) } else { Ok(()) }
             }
             Formula::Not(f) => f.validate_with(bound),
             Formula::Some { var, body, .. } | Formula::Every { var, body, .. } | Formula::AtLeast { var, body, .. } => {
                 let mut inner = bound.clone();
-                inner.insert(var.clone());
+                inner.insert(*var);
                 body.validate_with(&inner)
             }
         }
@@ -132,7 +133,7 @@ impl Formula {
 
 /// Every binding of the free placeholders that makes the formula true over the index, extending `init`. At most `limit` (the second result says the limit cut the answers). `steps` counts the rows examined (the matcher's) and the values of a domain gone through.
 pub fn answers(f: &Formula, init: &Binding, idx: &FactIndex, limit: usize, steps: &mut u64) -> Result<(Vec<Binding>, bool), FormulaError> {
-    f.validate_with(&init.keys().cloned().collect())?;
+    f.validate_with(&init.keys().collect())?;
     let mut cut = false;
     let mut all = dedup(eval(f, init, idx, limit, steps, &mut cut)?);                  // the answers are a set: a binding once, where the matcher gives one for each row that matches
     if all.len() > limit { all.truncate(limit); cut = true; }
@@ -145,21 +146,21 @@ pub fn holds(f: &Formula, b: &Binding, idx: &FactIndex) -> Result<bool, FormulaE
     Ok(!answers(f, b, idx, 1, &mut steps)?.0.is_empty())
 }
 
-fn require(vars: &BTreeSet<String>, b: &Binding) -> Result<(), FormulaError> {
-    match vars.iter().find(|v| !b.contains_key(*v)) { Some(v) => Err(FormulaError::Unbound(v.clone())), None => Ok(()) }
+fn require(vars: &BTreeSet<Sym>, b: &Binding) -> Result<(), FormulaError> {
+    match vars.iter().find(|v| !b.contains_key(**v)) { Some(v) => Err(FormulaError::Unbound(*v)), None => Ok(()) }
 }
 
-fn dedup(v: Vec<Binding>) -> Vec<Binding> { let mut seen = BTreeSet::new(); v.into_iter().filter(|b| seen.insert(b.clone())).collect() }
+fn dedup(v: Vec<Binding>) -> Vec<Binding> { let mut seen: IdSet<Binding> = IdSet::default(); v.into_iter().filter(|b| seen.insert(b.clone())).collect() }
 
 /// The values of a quantifier's placeholder for which the body is true under the binding.
-fn witnesses(var: &str, over: &Domain, body: &Formula, b: &Binding, idx: &FactIndex, steps: &mut u64, enough: usize) -> Result<usize, FormulaError> {
-    if b.contains_key(var) { return Err(FormulaError::Shadowed(var.to_string())); }
+fn witnesses(var: Sym, over: &Domain, body: &Formula, b: &Binding, idx: &FactIndex, steps: &mut u64, enough: usize) -> Result<usize, FormulaError> {
+    if b.contains_key(var) { return Err(FormulaError::Shadowed(var)); }
     let mut found = 0;
     let mut cut = false;
     for v in over.members(idx) {
         *steps += 1;
         let mut bx = b.clone();
-        bx.insert(var.to_string(), v);
+        bx.insert(var, v);
         if !eval(body, &bx, idx, 1, steps, &mut cut)?.is_empty() { found += 1; if found >= enough { break; } }
     }
     Ok(found)
@@ -181,13 +182,13 @@ fn eval(f: &Formula, b: &Binding, idx: &FactIndex, limit: usize, steps: &mut u64
         }
         Formula::Not(inner) => { require(&inner.free_vars(), b)?; Ok(if eval(inner, b, idx, 1, steps, &mut false)?.is_empty() { vec![b.clone()] } else { vec![] }) }
         Formula::Some { var, over, body } => {
-            if b.contains_key(var) { return Err(FormulaError::Shadowed(var.clone())); }
+            if b.contains_key(*var) { return Err(FormulaError::Shadowed(*var)); }
             let mut out = vec![];
             for v in over.members(idx) {
                 *steps += 1;
                 let mut bx = b.clone();
-                bx.insert(var.clone(), v);
-                for mut r in eval(body, &bx, idx, limit, steps, cut)? { r.remove(var); out.push(r); }
+                bx.insert(*var, v);
+                for mut r in eval(body, &bx, idx, limit, steps, cut)? { r.remove(*var); out.push(r); }
             }
             Ok(dedup(out))
         }
@@ -196,13 +197,13 @@ fn eval(f: &Formula, b: &Binding, idx: &FactIndex, limit: usize, steps: &mut u64
             need.remove(var);
             require(&need, b)?;
             let n = over.members(idx).len();
-            Ok(if witnesses(var, over, body, b, idx, steps, n)? == n { vec![b.clone()] } else { vec![] })
+            Ok(if witnesses(*var, over, body, b, idx, steps, n)? == n { vec![b.clone()] } else { vec![] })
         }
         Formula::AtLeast { count, var, over, body } => {
             let mut need = body.free_vars();
             need.remove(var);
             require(&need, b)?;
-            Ok(if witnesses(var, over, body, b, idx, steps, *count)? >= *count { vec![b.clone()] } else { vec![] })
+            Ok(if witnesses(*var, over, body, b, idx, steps, *count)? >= *count { vec![b.clone()] } else { vec![] })
         }
     }
 }
@@ -216,7 +217,7 @@ fn eval_and(parts: &[Formula], b: &Binding, idx: &FactIndex, limit: usize, steps
     flatten(parts, &mut flat);
     // 1. the literals: positive rows, and the negated and `differ` literals the rows and the initial binding bind
     let pos: Vec<&Lit> = flat.iter().filter_map(|p| if let Formula::Lit(l) = p { Some(l) } else { None }).filter(|l| !is_filter(l)).collect();
-    let mut known: BTreeSet<String> = b.keys().cloned().collect();
+    let mut known: BTreeSet<Sym> = b.keys().collect();
     known.extend(pos.iter().flat_map(|l| l.vars()));
     let (inline, deferred): (Vec<&Formula>, Vec<&Formula>) = flat.iter().partition(|p| matches!(p, Formula::Lit(l) if !is_filter(l) || l.vars().is_subset(&known)));
     let body: Vec<Lit> = inline.iter().filter_map(|p| if let Formula::Lit(l) = p { Some((*l).clone()) } else { None }).collect();
@@ -243,7 +244,7 @@ mod tests {
     use crate::maker::Maker;
 
     fn l(r: &str, a: &[&str]) -> Formula { Formula::Lit(Lit::pos(r, a)) }
-    fn dom(items: &[&str]) -> Domain { Domain::Set(items.iter().map(|s| s.to_string()).collect()) }
+    fn dom(items: &[&str]) -> Domain { Domain::Set(items.iter().map(|s| Sym::of(s)).collect()) }
     fn idx() -> FactIndex {
         FactIndex::new(&[Fact::new("thing", &["a"]), Fact::new("thing", &["b"]), Fact::new("thing", &["c"]),
                          Fact::new("red", &["a"]), Fact::new("red", &["b"]), Fact::new("near", &["a", "b"]), Fact::new("near", &["b", "c"])])
@@ -290,7 +291,7 @@ mod tests {
         assert_eq!(e, FormulaError::BranchesDiffer);
         let e = answers(&Formula::Some { var: "x".into(), over: dom(&["a"]), body: Box::new(l("red", &["?x"])) }, &bind(&[("x", "a")]), &idx(), 10, &mut s).unwrap_err();
         assert_eq!(e, FormulaError::Shadowed("x".into()));
-        assert_eq!(Formula::Not(Box::new(l("red", &["?x"]))).needs(), ["x".to_string()].into_iter().collect());
+        assert_eq!(Formula::Not(Box::new(l("red", &["?x"]))).needs(), [Sym::of("x")].into_iter().collect());
         assert!(holds(&Formula::Not(Box::new(l("red", &["?x"]))), &bind(&[("x", "c")]), &idx()).unwrap(), "the initial binding supplies it");
     }
 
@@ -307,8 +308,8 @@ mod tests {
     fn naive(f: &Formula, b: &Binding, idx: &FactIndex, consts: &[String]) -> bool {
         match f {
             Formula::Lit(l) => {
-                let vals: Vec<String> = l.args.iter().map(|a| match a { crate::logic::Arg::Const(c) => c.clone(), crate::logic::Arg::Var(v) => b[v].clone() }).collect();
-                let hit = if l.is_differ() { vals[0] != vals[1] } else { idx.contains(&l.relation, &vals) };
+                let vals: Vec<Sym> = l.args.iter().map(|a| match a { crate::logic::Arg::Const(c) => *c, crate::logic::Arg::Var(v) => b.get(*v).unwrap() }).collect();
+                let hit = if l.is_differ() { vals[0] != vals[1] } else { idx.contains(l.relation, &vals) };
                 hit != (l.neg && !l.is_differ())
             }
             Formula::And(ps) => ps.iter().all(|p| naive(p, b, idx, consts)),
@@ -325,7 +326,7 @@ mod tests {
         let lit = |m: &mut Maker| -> Formula {
             let (name, arity) = rel(m);
             let args: Vec<String> = (0..arity).map(|_| m.pick(&["?x".to_string(), "?y".to_string(), "k0".to_string(), "k1".to_string()])).collect();
-            Formula::Lit(Lit { neg: false, relation: name, args: args.iter().map(|a| crate::logic::Arg::parse(a)).collect() })
+            Formula::Lit(Lit { neg: false, relation: name.into(), args: args.iter().map(|a| crate::logic::Arg::parse(a)).collect() })
         };
         if depth == 0 { return lit(m); }
         match m.below(6) {
@@ -348,7 +349,7 @@ mod tests {
             let facts: Vec<Fact> = (0..m.below(8)).map(|_| { match m.below(3) { 0 => Fact::new("p", &[&m.pick(&consts)]), 1 => Fact::new("q", &[&m.pick(&consts)]), _ => Fact::new("r", &[&m.pick(&consts), &m.pick(&consts)]) } }).collect();
             let idx = FactIndex::new(&facts);
             let f = random_formula(&mut m, 3);
-            let free: Vec<String> = f.free_vars().into_iter().collect();
+            let free: Vec<Sym> = f.free_vars().into_iter().collect();
             if f.needs().len() > 0 || f.validate().is_err() { continue; }
             let mut s = 0;
             let Ok((got, cut)) = answers(&f, &Binding::new(), &idx, 10_000, &mut s) else { continue };
@@ -360,7 +361,7 @@ mod tests {
             for code in 0..n.pow(free.len() as u32) {
                 let mut b = Binding::new();
                 let mut c = code;
-                for v in &free { b.insert(v.clone(), consts[c % n].clone()); c /= n; }
+                for v in &free { b.insert(*v, Sym::of(&consts[c % n])); c /= n; }
                 if naive(&f, &b, &idx, &consts) { expected.push(b); }
             }
             let mut got_set: Vec<Binding> = got.into_iter().collect();

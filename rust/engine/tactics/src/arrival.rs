@@ -97,7 +97,7 @@ pub fn exchange<G: Game + Placed, J: Judge>(g: &G, s: &G::State, dest: Place, ju
 
 struct Raw { first: (String, String), moves: Vec<(String, Place, Place)>, price: i64, binding: Vec<(String, String)> }
 
-fn named(b: &Binding) -> Vec<(String, String)> { b.iter().filter(|(k, _)| !k.starts_with('_')).map(|(k, v)| (k.clone(), v.clone())).collect() }
+fn named(b: &Binding) -> Vec<(String, String)> { b.iter().filter(|(k, _)| !k.text().starts_with('_')).map(|(k, v)| (k.to_string(), v.to_string())).collect() }
 
 struct Walker<'a, G: Game + Placed, J: Judge> {
     g: &'a G,
@@ -126,7 +126,7 @@ impl<'a, G: Game + Placed, J: Judge> Walker<'a, G, J> {
         let idx = FactIndex::new(&rows);
         let mut steps = 0u64;
         let mut body: Vec<Lit> = self.rows.to_vec();
-        if let Some(t) = track { for row in body.iter_mut() { if row.args.len() >= 3 && matches!(row.args[2], Arg::Var(_)) { row.args[2] = Arg::Const(self.places[t as usize].clone()); } } }
+        if let Some(t) = track { for row in body.iter_mut() { if row.args.len() >= 3 && matches!(row.args[2], Arg::Var(_)) { row.args[2] = Arg::Const(cs_base::logic::Sym::of(&self.places[t as usize])); } } }
         bindings_fused(&body, &Binding::new(), &idx, 1, &mut steps, u64::MAX).0.into_iter().next()
     }
 
@@ -194,7 +194,7 @@ pub fn arrive_rows<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G:
         w.go(&start, k, roll.only, &mut path, &mut first);
     }
     for p in &w.touched { read.push(places[*p as usize].clone()); }
-    for row in rows { for a in &row.args { if let Arg::Const(c) = a { if !read.contains(c) { read.push(c.clone()); } } } }
+    for row in rows { for a in &row.args { if let Arg::Const(c) = a { if !read.iter().any(|r| c == r) { read.push(c.to_string()); } } } }
     if w.raws.is_empty() { return Arrival { said: Said::NoWay, k, nodes: w.nodes, read }; }
     // by (unit, landing): the cheapest, then the shortest, then the first found; then the ways in order of price and length
     let mut best: HashMap<(String, String, String, Vec<(String, String)>), usize> = HashMap::new();

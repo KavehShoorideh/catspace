@@ -144,7 +144,7 @@ fn inst(l: &Lit, b: &Binding) -> Lit {
 }
 
 /// The placeholders of a literal that are not anonymous.
-fn vars_of(l: &Lit) -> Vec<String> { let mut out = vec![]; for a in &l.args { if let Arg::Var(v) = a { if !anon(v) && !out.contains(v) { out.push(v.clone()); } } } out }
+fn vars_of(l: &Lit) -> Vec<String> { let mut out = vec![]; for a in &l.args { if let Arg::Var(v) = a { if !anon(v.text()) && !out.iter().any(|o| v == o) { out.push(v.to_string()); } } } out }
 
 fn mentions(l: &Lit, var: &str) -> bool { l.args.iter().any(|a| matches!(a, Arg::Var(v) if v == var)) }
 
@@ -180,16 +180,16 @@ impl Made {
             s = game.apply(&s, &m);
         }
         let mut rows: Vec<Fact> = crate::frames::facts_of(game, board, &s);
-        rows.push(Fact { relation: TEMPO.into(), args: vec![game.roles()[side].clone()] });
+        rows.push(Fact::of_texts(TEMPO, vec![game.roles()[side].clone()]));
         let mut b = self.binding.clone();
-        for (k, v) in &way.binding { b.insert(k.clone(), v.clone()); }
+        for (k, v) in &way.binding { b.insert(cs_base::logic::Sym::of(k), cs_base::logic::Sym::of(v)); }
         Some(self.form.absent_ok(&rows, &b, &game.roles()[side]))
     }
 
     /// The geometric rows the need left out, as they stand for a way's binding: whether each still holds between the places the way ends on (read against the board's own steps, which the kit's rows give).
     pub fn dropped_hold(&self, kit: &Kit, owner_first: bool, way: &Way) -> bool {
         let mut b = self.binding.clone();
-        for (k, v) in &way.binding { b.insert(k.clone(), v.clone()); }
+        for (k, v) in &way.binding { b.insert(cs_base::logic::Sym::of(k), cs_base::logic::Sym::of(v)); }
         (0..kit.sym.hand.len()).any(|h| {
             let idx = FactIndex::new(&kit.rows[&(owner_first, h)]);
             self.dropped.iter().all(|l| { let g = inst(l, &b); let mut s = 0u64; !bindings_fused(&[g], &Binding::new(), &idx, 1, &mut s, u64::MAX).0.is_empty() })
@@ -221,11 +221,11 @@ fn asker_units(f: &FrameGiven, b: &Binding, me: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = vec![];
     for l in f.pattern.iter().filter(|l| !l.neg && l.relation == UNIT) {
         let (owner, kind, place) = (l.args.first(), l.args.get(1), l.args.get(2));
-        let owner_text = match owner { Some(Arg::Var(v)) => b.get(v).cloned(), Some(Arg::Const(c)) => Some(c.clone()), None => None };
+        let owner_text = match owner { Some(Arg::Var(v)) => b.get(*v).map(|s| s.to_string()), Some(Arg::Const(c)) => Some(c.to_string()), None => None };
         if owner_text.as_deref() != Some(me) { continue; }
         let (Some(Arg::Var(x)), Some(Arg::Const(k)) | Some(Arg::Var(k))) = (place, kind) else { continue };
-        let kind_text = if matches!(kind, Some(Arg::Var(_))) { b.get(k).cloned().unwrap_or_default() } else { k.clone() };
-        if !out.iter().any(|(v, _)| v == x) { out.push((x.clone(), kind_text)); }
+        let kind_text = if matches!(kind, Some(Arg::Var(_))) { b.get(*k).map(|s| s.to_string()).unwrap_or_default() } else { k.to_string() };
+        if !out.iter().any(|(v, _)| x == v) { out.push((x.to_string(), kind_text)); }
     }
     out
 }
@@ -249,7 +249,7 @@ impl<'a, G: Game + Placed> Session<'a, G> {
         if g.mover(a.state) != Some(a.side) { return None; }
         let me = g.roles()[a.side].clone();
         let mut base: Vec<Fact> = crate::frames::facts_of(g, a.board, a.state);
-        base.push(Fact { relation: TEMPO.into(), args: vec![me.clone()] });
+        base.push(Fact::of_texts(TEMPO, vec![me.clone()]));
         let legal = g.moves(a.state);
         // one index for each hand symmetry (the geometric rows differ), built once for the position
         let idxs: Vec<FactIndex> = (0..a.kit.sym.hand.len()).map(|h| { let mut rows = base.clone(); rows.extend(a.kit.rows[&(a.side == 0, h)].iter().cloned()); FactIndex::new(&rows) }).collect();
@@ -317,16 +317,16 @@ fn made_for<G: Game + Placed>(a: &Imagining<G>, f: &FrameGiven, b: &Binding, me:
     let mut holds: Vec<bool> = vec![];
     for (_, l) in &rest { holds.push(ground(l) && bag.holds(l)); }
     // the form, for the absent part
-    let place_vars: Vec<String> = b.iter().filter(|(_, v)| a.names.place(v).is_ok()).map(|(k, _)| format!("?{k}")).collect();
+    let place_vars: Vec<String> = b.iter().filter(|(_, v)| a.names.place(v.text()).is_ok()).map(|(k, _)| format!("?{k}")).collect();
     let unit_places: Vec<String> = f.pattern.iter().filter(|l| !l.neg && l.relation == UNIT).filter_map(|l| match l.args.get(2) { Some(Arg::Var(v)) => Some(format!("?{v}")), _ => None }).collect();
     let first = f.first.clone().unwrap_or_default();
     let form = Form { variants: vec![f.pattern.clone()], key: f.id.clone(), places: place_vars, unit_places, empty: vec![], first, us: "?us".into(), them_units: vec![], binding: b.clone() };
     let mut with_tempo: Vec<Fact> = crate::frames::facts_of(g, a.board, a.state);
-    with_tempo.push(Fact { relation: TEMPO.into(), args: vec![me.to_string()] });
+    with_tempo.push(Fact::of_texts(TEMPO, vec![me.to_string()]));
     let absent_now = form.absent_ok(&with_tempo, b, me);
     if forced.is_none() && holds.iter().all(|h| *h) {
         if !absent_now { out.absent_false += 1; return; }
-        let first_move = f.first.as_ref().and_then(|(x, y)| Some((a.names.place(b.get(x.trim_start_matches('?'))?).ok()?, a.names.place(b.get(y.trim_start_matches('?'))?).ok()?)))
+        let first_move = f.first.as_ref().and_then(|(x, y)| Some((a.names.place(b.get(x.trim_start_matches('?'))?.text()).ok()?, a.names.place(b.get(y.trim_start_matches('?'))?.text()).ok()?)))
             .and_then(|ends| legal.iter().find(|m| g.move_ends(a.state, m) == ends)).map(|m| g.move_name(a.state, m));
         if out.holds.iter().any(|h| h.frame == f.id && h.binding == *b) { return; }
         out.holds.push(Holds { frame: f.id.clone(), binding: b.clone(), first: first_move, absent_ok: absent_now });
@@ -359,8 +359,8 @@ fn made_for<G: Game + Placed>(a: &Imagining<G>, f: &FrameGiven, b: &Binding, me:
         if !seen.insert(key) { continue; }
         // a need whose unmet rows bind together already is the frame holding with another assignment
         if bag.bind(&unmet, 1).0.len() == 1 { out.elsewhere += 1; continue; }
-        let places: Vec<String> = { let mut v: Vec<String> = b.iter().filter(|(_, t)| a.names.place(t).is_ok()).map(|(k, t)| format!("{k}={t}")).collect(); v.sort(); v };
-        let relations: BTreeSet<String> = served.iter().map(|l| l.relation.clone()).collect();
+        let places: Vec<String> = { let mut v: Vec<String> = b.iter().filter(|(_, t)| a.names.place(t.text()).is_ok()).map(|(k, t)| format!("{k}={t}")).collect(); v.sort(); v };
+        let relations: BTreeSet<String> = served.iter().map(|l| l.relation.to_string()).collect();
         let served_stmt = Statement { id: f.id.clone(), pattern: served, says: Says::Holds, standing: f.standing.clone(), holder: Holder::Ours, also: vec![] };
         let need = Need {
             id: format!("{}#{}{}", f.id, places.join(","), open_var.map(|x| format!("^{x}")).unwrap_or_default()), side: me.to_string(), served: Some(served_stmt),

@@ -33,7 +33,7 @@ pub enum Shape {
 
 pub fn shape<G: Game + Placed>(g: &G, row: &Lit) -> Option<Shape> {
     let (roles, kinds, places) = (g.roles(), g.kind_names(), g.place_names());
-    let cst = |a: &Arg| -> Option<String> { if let Arg::Const(c) = a { Some(c.clone()) } else { None } };
+    let cst = |a: &Arg| -> Option<String> { if let Arg::Const(c) = a { Some(c.to_string()) } else { None } };
     let role = |a: &Arg| cst(a).and_then(|c| roles.iter().position(|r| *r == c));
     let kind = |a: &Arg| cst(a).and_then(|c| kinds.iter().position(|r| *r == c)).map(|k| k as Kind);
     let place = |a: &Arg| cst(a).and_then(|c| places.iter().position(|r| *r == c)).map(|k| k as Place);

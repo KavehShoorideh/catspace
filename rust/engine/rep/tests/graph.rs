@@ -6,7 +6,7 @@ use common::{fixtures, Rng};
 use cs_rep::graph::{Board, FactDecl, Rel};
 use cs_rep::names::{Names, Side};
 use cs_rep::steps::read_steps;
-use cs_rep::{Fact, UnitDecl};
+use cs_rep::{Fact, Sym, UnitDecl};
 use std::collections::BTreeSet;
 
 /// the units of a set of facts as text, (owner, kind, place), by the board's declaration: the test's own plain reading, to be compared with the graph's
@@ -14,7 +14,7 @@ fn units_by_text(b: &Board, facts: &[Fact]) -> BTreeSet<(String, String, String)
     let d = b.decl.as_ref().unwrap();
     facts.iter().filter(|f| f.relation == d.units.relation).map(|f| {
         let place: String = f.args.iter().enumerate().filter(|(i, _)| *i != d.units.owner && Some(*i) != d.units.kind).map(|(_, a)| a.as_str()).collect();
-        (f.args[d.units.owner].clone(), d.units.kind.map(|k| f.args[k].clone()).unwrap_or_default(), place)
+        (f.args[d.units.owner].to_string(), d.units.kind.map(|k| f.args[k].to_string()).unwrap_or_default(), place)
     }).collect()
 }
 
@@ -44,8 +44,8 @@ fn the_graph_of_a_position_is_built_from_the_board_and_a_set_of_facts_alone() {
             let back: BTreeSet<(String, String, String)> = part.units.iter().map(|u| (b.names.roles[u.owner].clone(), b.names.kinds[u.kind as usize].clone(), b.names.places[u.at as usize].clone())).collect();
             assert_eq!(back, units_by_text(b, &pos.facts), "{}: units read back", fx.file);
             assert_eq!(part.units.len(), back.len(), "no unit twice");
-            let tempo_fact: Vec<&Fact> = pos.facts.iter().filter(|f| Some(&f.relation) == d.tempo.as_ref()).collect();
-            assert_eq!(part.tempo().map(|r| b.names.roles[r].clone()), tempo_fact.first().map(|f| f.args[0].clone()), "{}: tempo read back", fx.file);
+            let tempo_fact: Vec<&Fact> = pos.facts.iter().filter(|f| d.tempo.as_deref() == Some(f.relation.text())).collect();
+            assert_eq!(part.tempo().map(|r| b.names.roles[r].clone()), tempo_fact.first().map(|f| f.args[0].to_string()), "{}: tempo read back", fx.file);
             // a unit is on its place, ours are the tempo's side, the occupant table says who stands where, ids are definitions
             for (i, u) in part.units.iter().enumerate() {
                 assert_eq!(part.occupant[u.at as usize] as usize, i + 1);
@@ -55,7 +55,7 @@ fn the_graph_of_a_position_is_built_from_the_board_and_a_set_of_facts_alone() {
             assert_eq!(part.occupant.iter().filter(|o| **o != 0).count(), part.units.len());
             assert!(part.relation_count() == 0, "the bare graph holds no relation of the rules");
             units_total += part.units.len();
-            for f in &pos.facts { if f.relation != d.units.relation && Some(&f.relation) != d.tempo.as_ref() { other_relations.insert(f.relation.clone()); } }
+            for f in &pos.facts { if f.relation != d.units.relation && d.tempo.as_deref() != Some(f.relation.text()) { other_relations.insert(f.relation.to_string()); } }
             // from any order of the facts, or a fact said twice, the same graph
             if n % 7 == 0 {
                 let mut mixed = pos.facts.clone();
@@ -77,7 +77,7 @@ fn a_fact_that_names_nothing_the_board_knows_is_refused() {
     let d = b.decl.as_ref().unwrap();
     let mut facts = fx.games[0][0].facts.clone();
     let i = facts.iter().position(|f| f.relation == d.units.relation).unwrap();
-    facts[i].args[d.units.owner] = "nobody".to_string();
+    facts[i].args[d.units.owner] = Sym::of("nobody");
     assert!(b.position_from_facts(&facts).is_err());
     let mut bare = b.clone();
     bare.decl = None;

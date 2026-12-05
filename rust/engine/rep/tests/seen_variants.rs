@@ -4,7 +4,7 @@
 //! The code and the strings of this file name no object of a game (tests/test_plan78.py scans for it); the files are found by what they say (`differs`), not by their names.
 mod common;
 use common::fixtures;
-use cs_rep::{Fact, UnitDecl};
+use cs_rep::{Fact, Sym, UnitDecl};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
@@ -20,7 +20,7 @@ fn shown_states() -> Vec<(String, String, Vec<Fact>)> {
         let file = path.file_name().unwrap().to_string_lossy().to_string();
         for line in text.lines().filter(|l| l.starts_with("pos\t")) {
             let f: Vec<&str> = line.split('\t').collect();
-            let facts: Vec<Fact> = f[6].split(' ').filter(|t| !t.is_empty() && *t != "-").map(|t| { let mut p = t.split(','); Fact { relation: p.next().unwrap().to_string(), args: p.map(|a| a.to_string()).collect() } }).collect();
+            let facts: Vec<Fact> = f[6].split(' ').filter(|t| !t.is_empty() && *t != "-").map(|t| { let mut p = t.split(','); Fact { relation: Sym::of(p.next().unwrap()), args: p.map(Sym::of).collect() } }).collect();
             out.push((file.clone(), f[1].to_string(), facts));
         }
     }
@@ -39,7 +39,7 @@ fn a_state_of_each_of_the_four_games_is_held_counted_by_kind_and_written_back_id
         let part = b.position_from_facts(facts).unwrap_or_else(|e| panic!("{file} {label}: {e}"));
         // the count of each kind a side holds, in layer 1's reading, equals a plain count of the facts that name it
         let mut plain: BTreeMap<(String, String), usize> = BTreeMap::new();
-        for f in facts.iter().filter(|f| f.relation == d.relation) { *plain.entry((f.args[d.owner].clone(), f.args[d.kind.unwrap()].clone())).or_default() += 1; }
+        for f in facts.iter().filter(|f| f.relation == d.relation) { *plain.entry((f.args[d.owner].to_string(), f.args[d.kind.unwrap()].to_string())).or_default() += 1; }
         for (ri, r) in b.names.roles.iter().enumerate() {
             for (ki, k) in b.names.kinds.iter().enumerate() {
                 let n = part.count(ri, ki as u8);

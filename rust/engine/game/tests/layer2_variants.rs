@@ -367,9 +367,9 @@ fn bear_and_may_move_written_onto_layer_1s_graph_equal_a_hand_walk_of_the_board_
             let part = st.position(&ruled, &s);
             let mut board: BTreeMap<(i32, i32), (String, String)> = BTreeMap::new();
             for f in p.facts.iter().filter(|f| f.relation == "cell") {
-                let file = (f.args[0].as_bytes()[0] - b'a') as i32;
+                let file = (f.args[0].text().as_bytes()[0] - b'a') as i32;
                 let rank = f.args[1].parse::<i32>().unwrap() - 1;
-                board.insert((file, rank), (f.args[2].clone(), f.args[3].clone()));
+                board.insert((file, rank), (f.args[2].to_string(), f.args[3].to_string()));
             }
             let pn = g.place_names();
             for (ui, u) in part.units.iter().enumerate() {

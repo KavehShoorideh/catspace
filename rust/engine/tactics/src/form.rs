@@ -175,7 +175,7 @@ pub struct Form {
     pub binding: Binding,
 }
 
-fn lit(neg: bool, relation: &str, args: &[String]) -> Lit { Lit { neg, relation: relation.to_string(), args: args.iter().map(|a| Arg::parse(a)).collect() } }
+fn lit(neg: bool, relation: &str, args: &[String]) -> Lit { Lit { neg, relation: cs_base::logic::Sym::of(relation), args: args.iter().map(|a| Arg::parse(a)).collect() } }
 
 /// The places a support's rows name: a constant place of a unit row or the two places of a move row.
 pub fn frame_places(sup: &Sup, names: &Names) -> BTreeSet<Place> {
@@ -288,9 +288,9 @@ fn mix(a: u64, b: u64) -> u64 { h64(&format!("{a:x}/{b:x}")) }
 /// A Weisfeiler-Leman hash of a pattern with every placeholder anonymous: a placeholder's colour is refined by the literals it stands in (the relation, whether negated, its position, the colours or constants of the other arguments), four rounds; the key is the hash of the sorted literal signatures.
 pub fn canonical_key(lits: &[Lit]) -> String {
     let mut color: HashMap<String, u64> = HashMap::new();
-    for l in lits { for a in &l.args { if let Arg::Var(v) = a { color.entry(v.clone()).or_insert(1); } } }
+    for l in lits { for a in &l.args { if let Arg::Var(v) = a { color.entry(v.to_string()).or_insert(1); } } }
     let sig = |l: &Lit, color: &HashMap<String, u64>, skip: Option<(usize, &str)>| -> String {
-        let args: Vec<String> = l.args.iter().enumerate().map(|(i, a)| match a { Arg::Const(c) => format!("c:{c}"), Arg::Var(v) => if skip.is_some_and(|(j, s)| j == i && s == v) { "self".to_string() } else { format!("v:{:x}", color[v]) } }).collect();
+        let args: Vec<String> = l.args.iter().enumerate().map(|(i, a)| match a { Arg::Const(c) => format!("c:{c}"), Arg::Var(v) => if skip.is_some_and(|(j, s)| j == i && s == v.text()) { "self".to_string() } else { format!("v:{:x}", color[v.text()]) } }).collect();
         format!("{}{}({})", if l.neg { "!" } else { "" }, l.relation, args.join(","))
     };
     for _ in 0..4 {
@@ -318,11 +318,11 @@ pub fn board_rows(board: &Board, names: &Names, owner_first: bool, sym: &Symmetr
         for b in 0..np {
             if a == b { continue; }
             if let Some((d, n)) = step_between(board, a, b) {
-                out.push(Fact { relation: STEP.into(), args: vec![names.place_text(a).into(), names.place_text(b).into(), said(board, d, owner_first, sym, hand), n.to_string()] });
+                out.push(Fact::of_texts(STEP, vec![names.place_text(a).to_string(), names.place_text(b).to_string(), said(board, d, owner_first, sym, hand), n.to_string()]));
             }
         }
         for d in 0..board.directions.len() {
-            out.push(Fact { relation: EDGE.into(), args: vec![names.place_text(a).into(), said(board, d, owner_first, sym, hand), board.edge_distance[d][a as usize].to_string()] });
+            out.push(Fact::of_texts(EDGE, vec![names.place_text(a).to_string(), said(board, d, owner_first, sym, hand), board.edge_distance[d][a as usize].to_string()]));
         }
     }
     out

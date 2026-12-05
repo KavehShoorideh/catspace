@@ -9,27 +9,32 @@
 //!   `falsifiers(&Formula) -> Vec<Lit>`              the positive rows whose failing makes the formula fail (every row of an `And`, recursively; an `Or` only where one branch is left; anything else none).
 use super::formula::holds;
 use super::matcher::Binding;
-use super::{Arg, Domain, FactIndex, Formula, Lit};
+use super::{Arg, Domain, FactIndex, Formula, Lit, Sym, ToSym};
 
 /// The members a quantifier ranges over, sorted.
-fn members(d: &Domain, idx: &FactIndex) -> Vec<String> {
+fn members(d: &Domain, idx: &FactIndex) -> Vec<Sym> {
     match d {
-        Domain::Set(s) => s.iter().cloned().collect(),
-        Domain::Relation(r) => { let mut v: Vec<String> = idx.rows(r).iter().filter(|row| row.len() == 1).map(|row| row[0].clone()).collect(); v.sort(); v.dedup(); v }
+        Domain::Set(s) => s.iter().copied().collect(),
+        Domain::Relation(r) => { let mut v: Vec<Sym> = idx.rows(*r).iter().filter(|row| row.len() == 1).map(|row| row[0]).collect(); v.sort(); v.dedup(); v }
     }
 }
 
 /// The formula with `var` replaced by the constant `val` wherever it is free.
-pub fn subst(f: &Formula, var: &str, val: &str) -> Formula {
-    let lit = |l: &Lit| Lit { neg: l.neg, relation: l.relation.clone(), args: l.args.iter().map(|a| match a { Arg::Var(v) if v == var => Arg::Const(val.to_string()), x => x.clone() }).collect() };
+pub fn subst(f: &Formula, var: impl ToSym, val: impl ToSym) -> Formula {
+    let (var, val) = (var.sym(), val.sym());
+    subst_sym(f, var, val)
+}
+
+fn subst_sym(f: &Formula, var: Sym, val: Sym) -> Formula {
+    let lit = |l: &Lit| Lit { neg: l.neg, relation: l.relation, args: l.args.iter().map(|a| match a { Arg::Var(v) if *v == var => Arg::Const(val), x => *x }).collect() };
     match f {
         Formula::Lit(l) => Formula::Lit(lit(l)),
-        Formula::And(v) => Formula::And(v.iter().map(|x| subst(x, var, val)).collect()),
-        Formula::Or(v) => Formula::Or(v.iter().map(|x| subst(x, var, val)).collect()),
-        Formula::Not(b) => Formula::Not(Box::new(subst(b, var, val))),
-        Formula::Some { var: v, over, body } => Formula::Some { var: v.clone(), over: over.clone(), body: if v == var { body.clone() } else { Box::new(subst(body, var, val)) } },
-        Formula::Every { var: v, over, body } => Formula::Every { var: v.clone(), over: over.clone(), body: if v == var { body.clone() } else { Box::new(subst(body, var, val)) } },
-        Formula::AtLeast { count, var: v, over, body } => Formula::AtLeast { count: *count, var: v.clone(), over: over.clone(), body: if v == var { body.clone() } else { Box::new(subst(body, var, val)) } },
+        Formula::And(v) => Formula::And(v.iter().map(|x| subst_sym(x, var, val)).collect()),
+        Formula::Or(v) => Formula::Or(v.iter().map(|x| subst_sym(x, var, val)).collect()),
+        Formula::Not(b) => Formula::Not(Box::new(subst_sym(b, var, val))),
+        Formula::Some { var: v, over, body } => Formula::Some { var: *v, over: over.clone(), body: if *v == var { body.clone() } else { Box::new(subst_sym(body, var, val)) } },
+        Formula::Every { var: v, over, body } => Formula::Every { var: *v, over: over.clone(), body: if *v == var { body.clone() } else { Box::new(subst_sym(body, var, val)) } },
+        Formula::AtLeast { count, var: v, over, body } => Formula::AtLeast { count: *count, var: *v, over: over.clone(), body: if *v == var { body.clone() } else { Box::new(subst_sym(body, var, val)) } },
     }
 }
 
@@ -52,9 +57,9 @@ pub fn progress(f: &Formula, idx: &FactIndex) -> f64 {
         Formula::And(v) => if v.is_empty() { 1.0 } else { v.iter().map(|x| progress(x, idx)).sum::<f64>() / v.len() as f64 },
         Formula::Or(v) => v.iter().map(|x| progress(x, idx)).fold(0.0, f64::max),
         Formula::Not(b) => 1.0 - progress(b, idx),
-        Formula::Some { var, over, body } => members(over, idx).iter().map(|m| progress(&subst(body, var, m), idx)).fold(0.0, f64::max),
-        Formula::Every { var, over, body } => { let m = members(over, idx); if m.is_empty() { 1.0 } else { m.iter().map(|x| progress(&subst(body, var, x), idx)).sum::<f64>() / m.len() as f64 } }
-        Formula::AtLeast { count, var, over, body } => { let n = members(over, idx).iter().filter(|m| formula_true(&subst(body, var, m), idx)).count(); if *count == 0 { 1.0 } else { (n as f64 / *count as f64).min(1.0) } }
+        Formula::Some { var, over, body } => members(over, idx).iter().map(|m| progress(&subst_sym(body, *var, *m), idx)).fold(0.0, f64::max),
+        Formula::Every { var, over, body } => { let m = members(over, idx); if m.is_empty() { 1.0 } else { m.iter().map(|x| progress(&subst_sym(body, *var, *x), idx)).sum::<f64>() / m.len() as f64 } }
+        Formula::AtLeast { count, var, over, body } => { let n = members(over, idx).iter().filter(|m| formula_true(&subst_sym(body, *var, **m), idx)).count(); if *count == 0 { 1.0 } else { (n as f64 / *count as f64).min(1.0) } }
     }
 }
 

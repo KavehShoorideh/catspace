@@ -45,7 +45,7 @@ pub fn perspective(facts: &[Fact], roles: &[String], mover: usize) -> Vec<Fact> 
         let seat = (i + roles.len() - mover) % roles.len();
         Some(if seat == 0 { "us".to_string() } else if roles.len() == 2 { "them".to_string() } else { format!("r{seat}") })
     };
-    let mut out: Vec<Fact> = facts.iter().map(|f| Fact { relation: f.relation.clone(), args: f.args.iter().map(|a| name_of(a).unwrap_or_else(|| a.clone())).collect() }).collect();
+    let mut out: Vec<Fact> = facts.iter().map(|f| Fact { relation: f.relation, args: f.args.iter().map(|a| name_of(a.text()).map(|n| cs_game::Sym::of(&n)).unwrap_or(*a)).collect() }).collect();
     out.sort();
     out.dedup();
     out

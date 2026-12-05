@@ -8,7 +8,7 @@
 //! No move is made, no legal move asked, no outcome read, no text form of the game used, no description loaded; tests/test_plan79_20.py scans this file for the names that would say otherwise.
 mod common;
 use common::{fixtures, Rng};
-use cs_rep::Fact;
+use cs_rep::{Fact, Sym};
 use cs_rep::lemma::{Arg, Lit};
 use cs_rep::matcher::{bindings_fused, Binding, FactIndex};
 use cs_rep::statement::{decode_facts, encode_facts, unifies, Change, Holder, Says, Standing, Statement};
@@ -55,16 +55,16 @@ fn a_position_as_a_set_of_facts_is_written_and_read_back_exactly_and_a_change_is
 /// A pattern generalised from facts: each constant becomes a variable with probability one half, the same variable wherever the same constant occurs; the second literal joins on a shared constant where one exists; a third is negated and uses only variables or constants already bound.
 fn pattern_from(facts: &[Fact], rng: &mut Rng) -> Vec<Lit> {
     if facts.is_empty() { return vec![]; }
-    let mut var_of: Vec<(String, Option<String>)> = vec![];
-    let lit_of = |f: &Fact, neg: bool, only_bound: bool, var_of: &mut Vec<(String, Option<String>)>, rng: &mut Rng| -> Lit {
+    let mut var_of: Vec<(Sym, Option<Sym>)> = vec![];
+    let lit_of = |f: &Fact, neg: bool, only_bound: bool, var_of: &mut Vec<(Sym, Option<Sym>)>, rng: &mut Rng| -> Lit {
         let args = f.args.iter().map(|a| {
-            if let Some((_, v)) = var_of.iter().find(|(c, _)| c == a) { return match v { Some(v) => Arg::Var(v.clone()), None => Arg::Const(a.clone()) }; }
-            if only_bound { return Arg::Const(a.clone()); }
-            let v = if rng.below(2) == 0 { Some(format!("v{}", var_of.len())) } else { None };
-            var_of.push((a.clone(), v.clone()));
-            match v { Some(v) => Arg::Var(v), None => Arg::Const(a.clone()) }
+            if let Some((_, v)) = var_of.iter().find(|(c, _)| c == a) { return match v { Some(v) => Arg::Var(*v), None => Arg::Const(*a) }; }
+            if only_bound { return Arg::Const(*a); }
+            let v = if rng.below(2) == 0 { Some(Sym::of(&format!("v{}", var_of.len()))) } else { None };
+            var_of.push((*a, v));
+            match v { Some(v) => Arg::Var(v), None => Arg::Const(*a) }
         }).collect();
-        Lit { neg, relation: f.relation.clone(), args }
+        Lit { neg, relation: f.relation, args }
     };
     let first = &facts[rng.below(facts.len())];
     let mut out = vec![lit_of(first, false, false, &mut var_of, rng)];
@@ -162,7 +162,7 @@ fn a_statement_falls_when_and_only_when_something_it_read_changed() {
 fn reference(pat: &[Lit], facts: &[Fact]) -> BTreeSet<Binding> {
     fn go(i: usize, pos: &[&Lit], neg: &[&Lit], b: Binding, facts: &[Fact], out: &mut BTreeSet<Binding>) {
         if i == pos.len() {
-            let violated = neg.iter().any(|n| facts.iter().any(|f| f.relation == n.relation && f.args.len() == n.args.len() && n.args.iter().zip(&f.args).all(|(a, x)| match a { Arg::Const(c) => c == x, Arg::Var(v) => b.get(v).map_or(true, |bv| bv == x) })));
+            let violated = neg.iter().any(|n| facts.iter().any(|f| f.relation == n.relation && f.args.len() == n.args.len() && n.args.iter().zip(&f.args).all(|(a, x)| match a { Arg::Const(c) => c == x, Arg::Var(v) => b.get(*v).map_or(true, |bv| bv == *x) })));
             if !violated { out.insert(b); }
             return;
         }
@@ -170,7 +170,7 @@ fn reference(pat: &[Lit], facts: &[Fact]) -> BTreeSet<Binding> {
             let mut nb = b.clone();
             let mut ok = true;
             for (a, x) in pos[i].args.iter().zip(&f.args) {
-                match a { Arg::Const(c) => if c != x { ok = false; break; }, Arg::Var(v) => match nb.get(v) { Some(bv) => if bv != x { ok = false; break; }, None => { nb.insert(v.clone(), x.clone()); } } }
+                match a { Arg::Const(c) => if c != x { ok = false; break; }, Arg::Var(v) => match nb.get(*v) { Some(bv) => if bv != *x { ok = false; break; }, None => { nb.insert(*v, *x); } } }
             }
             if ok { go(i + 1, pos, neg, nb, facts, out); }
         }
@@ -215,7 +215,7 @@ fn a_statement_written_under_one_game_is_not_seen_by_a_reader_of_the_other() {
     // a pattern of the first fixture's first fact, its arguments as placeholders
     let f = &fxs[0].games[0][0].facts[0];
     let vars: Vec<String> = (0..f.args.len()).map(|i| format!("?a{i}")).collect();
-    let pat = vec![Lit::pos(&f.relation, &vars.iter().map(|v| v.as_str()).collect::<Vec<_>>())];
+    let pat = vec![Lit::pos(f.relation.text(), &vars.iter().map(|v| v.as_str()).collect::<Vec<_>>())];
     let mut store = LongTerm::new();
     let s = statement_of("only-in-the-first".into(), pat.clone());
     store.sleep().add(&keys[0], s.clone()).unwrap();
@@ -238,7 +238,7 @@ fn reference_with_differ(pat: &[Lit], facts: &[Fact]) -> BTreeSet<Binding> {
     let rows: Vec<Lit> = pat.iter().filter(|l| l.relation != "differ").cloned().collect();
     let diffs: Vec<&Lit> = pat.iter().filter(|l| l.relation == "differ").collect();
     reference(&rows, facts).into_iter().filter(|b| diffs.iter().all(|d| {
-        let val = |a: &Arg| match a { Arg::Const(c) => c.clone(), Arg::Var(v) => b[v].clone() };
+        let val = |a: &Arg| match a { Arg::Const(c) => *c, Arg::Var(v) => b.get(*v).unwrap() };
         (val(&d.args[0]) != val(&d.args[1])) != d.neg
     })).collect()
 }
@@ -254,7 +254,7 @@ fn a_pattern_with_a_differ_literal_binds_exactly_where_the_plain_reference_says_
                 if pat.iter().all(|l| l.neg) { continue; }
                 let plain = reference(&pat, &pos.facts);
                 // two placeholders the positive literals bind said to differ, or (a negated differ) to be the same
-                let vars: Vec<String> = pat.iter().filter(|l| !l.neg).flat_map(|l| l.vars()).collect::<BTreeSet<_>>().into_iter().collect();
+                let vars: Vec<String> = pat.iter().filter(|l| !l.neg).flat_map(|l| l.vars()).collect::<BTreeSet<_>>().into_iter().map(|v| v.to_string()).collect();
                 if vars.len() < 2 { continue; }
                 let (a, b) = (rng.below(vars.len()), rng.below(vars.len()));
                 if a == b { continue; }

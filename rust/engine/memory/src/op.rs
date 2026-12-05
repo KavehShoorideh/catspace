@@ -29,7 +29,7 @@ impl<'a> LemmaOp<'a> {
 
 /// The delta of a move on the delta relations: (removed, added).
 pub fn delta(before: &[Fact], after: &[Fact], relations: &[String]) -> (Vec<Fact>, Vec<Fact>) {
-    let keep = |f: &&Fact| relations.contains(&f.relation);
+    let keep = |f: &&Fact| relations.iter().any(|r| f.relation == *r);
     let (b, a): (BTreeSet<&Fact>, BTreeSet<&Fact>) = (before.iter().filter(keep).collect(), after.iter().filter(keep).collect());
     (b.difference(&a).map(|f| (*f).clone()).collect(), a.difference(&b).map(|f| (*f).clone()).collect())
 }
@@ -112,13 +112,13 @@ impl<'a, G: Game> Operator<G> for LemmaOp<'a> {
                     if bs.iter().any(|b| response_matches(lemma, b, r, a, &mut steps)) { mine.insert(i); }
                 }
                 o.evidence.push(format!("lemma {}: {} binding(s), {} move(s) {}", lemma.name, bs.len(), mine.len(), if lemma.suggest { "suggested (a suggestion: used only where a claim search classes the move a win)" } else { "proposed" }));
-                o.facts.push(Fact { relation: "fired".into(), args: vec![lemma.name.clone(), bs.len().to_string(), mine.len().to_string()] });
+                o.facts.push(Fact::new("fired", &[&lemma.name, &bs.len().to_string(), &mine.len().to_string()]));
                 if lemma.suggest { suggested.push((lemma.name.clone(), mine)); } else { hit.extend(mine); }
             }
             o.part(format!("match {}", lemma.name), steps, t1.elapsed().as_secs_f64());
             steps_total += steps;
         }
-        for (rule, moves) in &suggested { for i in moves { o.facts.push(Fact { relation: "suggested".into(), args: vec![rule.clone(), i.to_string()] }); } }
+        for (rule, moves) in &suggested { for i in moves { o.facts.push(Fact::new("suggested", &[rule, &i.to_string()])); } }
         o.candidates = hit.into_iter().collect();
         if !o.candidates.is_empty() { o.status = Status::Read; }
         o.cost.nodes = steps_total + facts.len() as u64;
