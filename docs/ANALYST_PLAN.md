@@ -18650,3 +18650,37 @@ NOT ASKED: rows as numbers or any change to the matcher, the fact reader, layers
 
 RULES OF THE BUILD: as plan 79.78.
 
+
+## NOTE ON PLAN 79.79 (2026-12-04): its builder was stopped after step 1 (the print of what every entry reads; kept on branch `plan-79-79`). Plan 79.80 is built first; 79.79 is then built on the new main, with the way narrowness is enforced as Kaveh decides it (ledger row 89).
+
+
+## PLAN 79.80 (2026-12-04): a fact is numbers, not text: one table of names in layer 0; `Fact`, `Arg`, `Lit`, the binding of the matcher and the index of facts hold numbers; text only at the edges (SYSTEM_SPEC 11, block "A fact is held as numbers, not as text"; ledger row 88; piece: layers 0, 1, 2, opened for this one change; every crate above follows)
+
+WHY. Kaveh 2026-12-04: "make each fact faster. They should not be strings. They should be enums, but when printing them we should convert them to strings". The main agent's profile of the driver on one line (one run, about 4000 stacks): about three quarters of the time in making, copying, comparing and freeing strings and maps of strings (the matcher's `Binding = BTreeMap<String, String>`, the rows `Vec<Vec<String>>` of `FactIndex`, `FactReader::new` and `rows`), about a tenth in the matcher and the reader themselves, about a twentieth in the rules. Written whole; not amended while it is built.
+
+READ FIRST: `rust/engine/base/src/logic/` (all four files; the head of `mod.rs` is the interface), `rust/engine/rep/src/{names.rs, fact.rs, statement.rs, graph.rs, live.rs, working.rs}`, `rust/engine/game/src/graph_facts.rs`; who calls them (`grep -rl "cs_base::logic"` over `rust/engine`); the heads of the Lean mirror tests of layer 0.
+
+THE INTERFACE (written into the head of `cs_base::logic` before any body; a change is said with its reason).
+  `Sym`: a name as a small number (`Copy`, `Eq`, `Hash`; NO `Ord` by number is offered to callers: an order is by text, `Sym::cmp_text`, so that nothing decided depends on the order names were met). `Sym::of(&str) -> Sym` (the ONE table of names of the process, filled as names are met, safe across threads), `Sym::text(self) -> &'static str` or the like, `Display` prints the text. Look first at `cs_rep::names`: if it is the same thing, the table moves down to layer 0 and `names` uses it; there is one table, not two.
+  `Fact { relation: Sym, args: <a small vector of Sym> }`; `Fact::new(&str, &[&str])` KEEPS its signature and interns inside (so files that build facts from text, the protected ones among them, need no edit); `Display` unchanged in what it prints.
+  `Arg::{Var(Sym), Const(Sym)}`; `Arg::parse(&str)` and `Arg::text()` keep their signatures. `Lit { neg, relation: Sym, args }`; `Lit::pos` and the other makers keep taking text.
+  `Binding`: placeholders to values as numbers, in a form that is not a tree of strings (a small vector of pairs, or a slot a placeholder of the pattern); made without allocating where the pattern is small. `FactIndex`: rows as numbers, found by relation, and by relation with the first argument fixed; `rows(relation)` and `contains` keep their meaning.
+  `Domain`, `Formula`, `progress`, `falsifiers`, `subst`, `lits_of`: the same functions over `Sym`.
+  THE EDGES, the only places where a name is text: parsing a description, a formula or a file; `Display`/`Debug` and every print; `to_json`/`from_json` and every file written (names as text, as now, so files made before still load); the Python edge.
+  A caller that only passes text through keeps compiling by the kept constructors; a caller that held `String` fields of facts changes to `Sym`.
+
+REQUIRED: NOTHING DECIDED DIFFERS. Before any change, save the output of these on main as the reference: `subgoal_print analyse` on its fixtures, `subgoal_drive_print drive` on the corner start of the long-moving unit for 4 own moves (the 79.78 step 5 command), `picture_print` on its fixture. After the change the same commands give the same lines except lines that hold seconds. A difference is a fault of the change (most likely an order that was by text), to be found and mended, not explained.
+
+WHAT IS ASKED, in this order; commit at each. TESTS OF THE PIECE ONLY.
+(1) The reference outputs saved; the seconds of the 4 own moves on main as OBS lines.
+(2) `Sym` and the table in layer 0 with its tests (the same text gives the same number, text comes back, safe from several threads, order by text).
+(3) `Fact`, `Arg`, `Lit`, `Binding`, `FactIndex`, `Formula` and the rest of layer 0 over `Sym`; layer 0's tests and its Lean mirror tests pass unchanged in what they assert.
+(4) Layers 1 and 2 (`cs_rep`, `cs_game`: statements, the graph's facts, the fact reader, the working memory's index from a row to its readers) over `Sym`; their tests pass.
+(5) Every crate above compiles and its tests pass (`cargo check --workspace --tests --examples --offline`, excluding only the link of the Python crate if it fails as before; the tests of cs_tactics and cs_decision that passed on main pass).
+(6) THE SAME OUTPUT: the three reference commands again, compared; and the seconds of the same 4 own moves, as OBS lines, beside step 1's.
+(7) The source scan `tests/test_plan78.py` passes; `python -m catspace.incubator.analyst.discovery.certify status` is read and its count said (if any certificate became stale, say which file caused it; do not remake).
+
+NOT ASKED: any change of what is read or decided; the narrow reading; the protected files (`gdl/src/lib.rs`, `game/src/gdl_game.rs`, `kernel.rs`, `tactics/src/ledger.rs`): if one of them cannot compile without an edit, stop and report; a new dependency or any change to Cargo.lock; `maturin develop`; any run that asks whether play got better.
+
+RULES OF THE BUILD: as plan 79.78. Layer 0 names no thing of any world: the table is filled at run time and no name of a game is written in layers 0 to 2.
+
