@@ -19257,3 +19257,60 @@ Kaveh 2026-12-05 (SYSTEM_SPEC 11, block "What is known from having read a positi
 The lazy making of roots (a root not yet made as an item of the heap) remains the main agent's proposal, not confirmed; it is built as the plan says and reported apart so that it can be taken out.
 NOT in this plan: the picture's reading as an entry of the memory (row 93 (a)); it is the plan after this one.
 
+
+## PLAN 79.90 (2026-12-05; Kaveh: "the timing per layer should go first"; starts when plan 79.89 is merged): THE METER: every piece timed by layer, the calls to the game's rules counted, printed by every driver (SYSTEM_SPEC 11, blocks "THE SHELL, ONE DESIGN" (7), "Imagining sub-goals" (e); ledger rows 96, 94, 87; pieces: layers 0, 1, 2, 4 and the drivers)
+
+WHY. Kaveh 2026-12-05: "we definitely want to time everything. We want to see how we do in the little bits of the code, how many times we call Shakmaty and so on and so forth. Basically, we want a timing per layer." Three profiles were taken by hand with a sampler in plans 79.80, 79.85, 79.88; each cost a builder an hour. This plan is written whole and is not amended while it is built.
+
+THE INTERFACE (heads before bodies).
+  `cs_base::meter` (layer 0; it names no thing of any world): a table of named points, each with its layer, its calls and its nanoseconds. `meter::span(POINT)` returns a guard that adds one call and its time when dropped; a guard inside another's time is subtracted from the outer one's OWN time, so each point has two times: whole (with what it called) and own. `meter::count(POINT)` adds a call without time, for the cheapest calls. The points are constants declared in the crate that owns the function (a name and a layer number), registered once. The table is per thread and is taken with `meter::take()`; tables add (`+`) so a driver that runs many positions on many threads prints one sum.
+  THE SWITCH: `meter::on(bool)`, off unless asked; off costs one read of a flag a point. Every driver takes `--meter`.
+  THE POINTS, at interfaces and not inside loops' bodies: layer 0: the matcher's solve of a formula, `FactIndex` made; layer 1: the memory's reader asked, `touch` / `would_mark`, `step` / `back`, an entry found again against made anew; layer 2: EVERY function of `Game` and `Placed` that the kernel game answers (legal moves, a move applied, `find_step`, `bearing_from`, `reach_from`, `relocate`, `why_not`, the end test, the facts of a position read by `FactReader`, a graph made by the keeper), each its own point, so that the calls into the rules library are counted by kind; layer 4: the roots' maker, an imagined end made, the picture's reading, the arena's run, a goal read, the stretch's opening of a position, the mirror's reading of replies, the exchange.
+  THE PRINT, one function used by every driver (`puzzle_print`, `subgoal_drive_print`, `answers_print`, the `*_print` of 79.82 to 79.87): a table by layer (own seconds, share of the whole), then by point (layer, calls, whole seconds, own seconds, own microseconds a call), then one line: calls into the game's rules in all, a position analysed, and a move played where there is one. Every number with its unit. As OBS lines.
+
+WHAT IS ASKED, in this order; commit at each.
+(1) `cs_base::meter` with unit tests (nesting gives own and whole; off counts nothing; tables add).
+(2) The points in layers 0, 1, 2, 4. No change of what anything computes.
+(3) The print and `--meter` in the drivers. Shown for: one record of each decision fixture, and the median line of each set of `lines_79_88`.
+(4) THE COST OF THE METER: `answers_print` and `subgoal_drive_print lines check` timed with the meter off against main before this plan (the same within noise, said with the numbers) and with the meter on (the overhead said). `answers_79_85` and `lines_79_88` pass: nothing changed.
+(5) `scripts/check_analysis_one_design.py` (add: one meter, no second timing code in layer crates) and `tests/test_plan78.py` pass; the crates' tests pass.
+(6) BUILT note and a journal line, with the two tables of (3) pasted.
+
+NOT ASKED: making anything faster; a profile by sampling; any change of an answer; new limits.
+
+RULES OF THE BUILD: as plan 79.88 (no chess names in layer crates, cs_base names no thing of a world; hashed files and Cargo.lock untouched: the points of layer 2 go in `outside.rs`, `rules.rs`, `graph_facts.rs`, `keeper.rs`, not in `kernel.rs` or `gdl_game.rs`; `--offline`; no `maturin develop`; timeouts on every background command; one report; no AI trailers; piece tests only).
+
+
+## PLAN 79.91 (2026-12-05; on Kaveh's go; starts when plan 79.90 is merged): THE SHELL'S INTERFACES: proposal, proposer, searcher with its three answers, the gatherer with two labels and a switch, around what exists; behaviour unchanged (SYSTEM_SPEC 11, block "THE SHELL, ONE DESIGN" (1) to (6), and the blocks it names; ledger rows 96, 95, 94, 93, 92, 86; piece: tactical reasoner, layer 4)
+
+WHY. Kaveh 2026-12-05: a proposer of sub-goals, a searcher that verifies concretely and comes back with options and their cost, too far, or an uncertain chance, in a loop; "make a nice layered structure with good interfaces so that we can easily iterate on it"; "the shell pieces are going to be there, and the performance is going to be bad because we haven't trained it yet". After plan 79.89 the parts exist under other names and without the interfaces. This plan gives them their names and their doors, so that a proposer or a searcher can be replaced without touching the rest. It adds NO new reasoning. It is written whole and is not amended while it is built.
+
+THE PROPERTY. (a) BEHAVIOUR UNCHANGED: `answers_79_85` (as plan 79.89 left it) and `lines_79_88` pass with no row and no line changed; the fixtures keep their counts. (b) THE DOORS ARE REAL: a test replaces the proposer by one that proposes nothing below the top (the answers of the positions that need no breaking down are unchanged; the others come back too far) and a test replaces the searcher by one that always answers uncertain (no step is given as proven); neither test touches the arena, the heap or the decider. (c) THE METER shows the proposer, the searcher and the gatherer as points of their own.
+
+READ FIRST: SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN" (whole; it is the authority) and the four blocks it names; the BUILT notes of 79.89 and 79.90; `rust/engine/tactics/src/` : `subgoal/` (all), `roots.rs`, `endpicture.rs`, `drive.rs`, `plantree.rs`, `limits.rs`; `rust/engine/rep/src/working.rs`; `decision/examples/{puzzle_print.rs, subgoal_drive_print.rs}`.
+
+THE INTERFACE (written into the head of a new module file `rust/engine/tactics/src/subgoal/shell.rs` before any body; the bodies stay in the files that own them today and are reached through these; a change is said with its reason).
+  `Proposal { goal: Goal, serves: Option<EntryId>, near: Near, by: &'static str }`: `Near` is the approximate own moves to have it (a number and whether it is a guess or read); `by` the proposer's name. It is the heap's item for a goal not yet read (plan 79.89's root not yet made), nothing beside it.
+  `trait Proposer { fn top(&self, at) -> Vec<Proposal>; fn below(&self, at, goal: &Proposal, got: &TooFar) -> Vec<Proposal>; fn name(&self) -> &'static str; fn debt(&self) -> Option<&'static str> }`: `top`: the goals of both sides at a position; `below`: the nearer sub-goals that serve a goal the searcher found too far. `debt` says, for a stand-in with no proven training, what it stands for.
+     ON MAIN, three, composed by one `Proposers` list in the order given: `TargetsByStake` (the roots' maker `Seat`: both sides' targets from the stake down; no debt), `EndInstances` (`endpicture`'s instances of the end for a leader; DEBT: "one hand-written statement about the leader; to be replaced by instances of any statement, ledger row 94"), `SameButNearer` (for `below`: the stretch's goal "the measure of this picture below its value now"; DEBT: "stands where mined sub-goals are proposed, ledger row 94").
+  `trait Searcher { fn search(&mut self, at, p: &Proposal, budget) -> Found }` with `enum Found { Options(Vec<Way>), TooFar(TooFar), Uncertain { chance, spent } }`; `Way { first: (Place, Place), single_moves: u32, gives_up: i64, chance: ChanceOf, replies: tree }`; `TooFar { near: Near, why }`. ON MAIN, one: the arena's plan and the stretch against every reply. Today's verdicts map: a whole plan and a stretch that reached its floor are `Options`; a stretch silent or a plan beyond the limit is `TooFar`; the budget spent is `Uncertain`; nothing is a no unless every way was read and refuted (then `Options` is empty and the chance is refuted).
+  THE LOOP is `analyse`'s, said once in the head of `shell.rs`: the heap opens a proposal; the searcher answers; options set the goal's chance and are candidates of the decider; too far goes to `Proposer::below` and what comes back enters the heap serving it; uncertain keeps its chance. The decider is plan 79.89's, untouched.
+  `Gather`: `enum Gathering { Off, On(&mut dyn Sink) }` given to `analyse` and to the walk; off by default. `Row { goal: the proposal's formula free of place (the memory's own way of saying a read set free of place), by, near, stake, label }`, `enum Label { Simulation(found: what the searcher answered, its single moves, what it gave up, its chance), InGame { had: bool, after_single_moves: Option<u32> } }`. The simulation row is written when the searcher answers. THE IN-GAME LABEL is one function, `label_in_game(proposals of a position, the positions actually reached after it) -> Vec<Row>`: a proposal is had at the first later position where its formula holds (layer 0's `holds` on that position's facts); it needs no searcher. The walk of the game driver calls it for the game it plays; a small print `game_label_print` (an example driver) consumes ONE game given as a list of moves from a fixture and writes its rows. The rows of row 86 that the game driver writes today become these rows (one writer, not two).
+  THE MEMORY: a proposal and its answer are entries (as goals and their verdicts are today); nothing new is stored beside it.
+  LIMITS: none new; the budget of a search is the existing fields.
+
+WHAT IS ASKED, in this order; commit at each.
+(1) `shell.rs`: the head with the whole interface; the types; no body moved yet. The owner table of SYSTEM_SPEC 11 given back as the builder reads it, with each trait's implementation named.
+(2) The three proposers and the one searcher behind the traits; `analyse` and the walk call through them. `answers_79_85` and `lines_79_88` unchanged.
+(3) The two door tests of the property (b).
+(4) The gatherer: the switch, the simulation rows, `label_in_game`, the walk's rows through it, `game_label_print` on one fixture game; a test that with gathering off nothing is written and no answer changes, and that a goal had at a later position of the fixture game gets `had` with its count of single moves.
+(5) The meter's points for proposer, searcher, gatherer; `check_analysis_one_design.py`: add: one `Proposer` trait and one `Searcher` trait, each implementation in the file that owned the body before, one writer of rows, the two debts present as text; `tests/test_plan78.py`; the crates' tests; the fixtures.
+(6) BUILT note and a journal line: the owner table; for each stand-in, what replaces it; what in today's code did not fit an interface and how it was said.
+
+NOT ASKED: any new proposer; mined sub-goals; derived quantities; training; a change of the decider; the picture's reading as an entry (plan 79.92); three own moves; speed.
+
+RULES OF THE BUILD: as plan 79.88; the builder tests the piece only; the main agent runs the puzzle sets and the game test after the merge.
+
+
+## PLAN 79.92, IN OUTLINE (written whole when 79.91 is merged): the picture's reading is an entry of the working memory with its read set, found again at a position that agrees on it; no table beside the memory (ledger row 93 (a)); property: `answers` and `lines` unchanged, the meter's count of picture readings made anew falls, the seconds fall.
+
