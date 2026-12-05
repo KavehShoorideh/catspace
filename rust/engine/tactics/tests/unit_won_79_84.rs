@@ -71,6 +71,16 @@ fn a_guard_of_a_unit_nothing_bears_on_does_not_outrank_a_gain_that_is_kept() {
     assert_eq!(step.as_deref(), Some("f2d4"));
 }
 
+/// (g) TIME, in the owner: the memo of ways of the arena is dropped only above what an opening changed, a way is asked for only where one can be had (`has_way`), and the roots of the end are read once. A position whose reading took ninety seconds (the stop of a root and the end at once each composed every way of the whole tree at every defect read) is read within the seconds a puzzle may take and has an answer.
+#[test]
+fn a_position_that_took_ninety_seconds_is_read_in_the_seconds_a_puzzle_may_take() {
+    let t = std::time::Instant::now();
+    let (step, _) = staged("r1b1r1k1/ppp4p/5QpP/2b1n3/2Pq2N1/2NP2P1/PP6/2KR1B1R b - - 0 19");
+    let secs = t.elapsed().as_secs_f64();
+    assert!(secs <= cs_tactics::limits::PUZZLE_SECONDS, "{secs} s");
+    assert!(step.is_some());
+}
+
 /// The floor of a gain: after the taking, the unit of ours stands on the place and no reply wins back as much as was taken (`replies::gain_kept`). A knight taken by a knight that a pawn guards: the taking is kept when it is taken back for less.
 #[test]
 fn the_floor_of_a_gain_says_kept_and_not_kept() {
