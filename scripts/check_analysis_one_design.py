@@ -202,5 +202,26 @@ hashed_meter = [f for f in ("game/src/kernel.rs", "game/src/gdl_game.rs", "gdl/s
 check("no point inside a file the certificates hash (kernel.rs, gdl_game.rs, gdl lib.rs, ledger.rs): the game's functions are metered at the `Ruled` door (rules.rs)", not hashed_meter, str(hashed_meter))
 own_clock = [(str(p.relative_to(ENG)), n) for crate in ("rep", "game", "tactics") for p in (ENG / crate / "src").rglob("*.rs") for n, l in code_lines(p) if re.search(r"thread_local!\s*\{[^}]*(calls|nanos|own_ns|whole_ns)", l)]
 check("no second table of calls or seconds in the layer crates (thread_local of calls or nanoseconds)", not own_clock, str(own_clock))
+# PLAN 79.91 (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN" (1) to (6); ledger rows 96, 95, 94, 92, 98): the doors of the shell are one trait each, each implementation stands in the file that owned its body, there is one writer of rows, the two debts are present as text, and gathering is off unless asked
+traits = {t: [(f, n) for f, n, l in alltac if re.search(r"\bpub trait " + t + r"\b", l)] for t in ("Proposer", "Searcher", "Decider")}
+check("one `Proposer` trait, one `Searcher` trait and one `Decider` trait in the layer, all in subgoal/shell.rs", all(len(v) == 1 and v[0][0] == "shell.rs" for v in traits.values()), str(traits))
+impls = {t: sorted({(f, re.search(r"\bfor\s+(\w+)", l).group(1)) for f, n, l in alltac if re.search(r"\bimpl\b.*\b" + t + r"\b.*\bfor\b", l) and re.search(r"\bfor\s+(\w+)", l)}) for t in ("Proposer", "Searcher", "Decider")}
+check("the proposers on main are three behind one list, each in the file that owned its body: TargetsByStake in roots.rs, EndInstances and SameButNearer in drive.rs (the list `Proposers` is shell.rs's)", impls["Proposer"] == [("drive.rs", "EndInstances"), ("drive.rs", "SameButNearer"), ("roots.rs", "TargetsByStake"), ("shell.rs", "Proposers")], str(impls["Proposer"]))
+check("ONE searcher on main (`ArenaSearcher`, subgoal/mod.rs, over `analyse` and the reading of roots in roots.rs)", impls["Searcher"] == [("mod.rs", "ArenaSearcher")], str(impls["Searcher"]))
+check("ONE decider on main (`ByKey`, roots.rs: `choose` and the stop of the loop)", impls["Decider"] == [("roots.rs", "ByKey")], str(impls["Decider"]))
+rows_made = sorted({f for f, n, l in alltac if re.search(r"\bRow \{ goal:", l)})
+writers = [(str(f.relative_to(ROOT)), n) for f in sorted((ROOT / "rust/engine/decision/examples").glob("*.rs")) for n, l in code_lines(f) if re.search(r"\bo\.line\(\)|outcome_json\(", l)]
+check("ONE writer of rows: a `Row` is made only in shell.rs (the simulation row where the searcher answers, `label_in_game`), and no driver writes the old outcome lines beside it", rows_made == ["shell.rs"] and not writers, f"{rows_made} {writers}")
+shell_src = (TAC / "subgoal/shell.rs").read_text()
+drive_src = (TAC / "drive.rs").read_text()
+check("the two debts are present as text: EndInstances (one hand-written statement about the leader) and SameButNearer (stands where mined sub-goals are proposed), each said by its proposer's `debt`; TargetsByStake has none", "one hand-written statement about the leader; to be replaced by instances of any statement, ledger row 94" in shell_src and "stands where mined sub-goals are proposed, ledger row 94" in shell_src and "Some(END_INSTANCES_DEBT)" in drive_src and "Some(SAME_BUT_NEARER_DEBT)" in drive_src and re.search(r"fn debt\(&self\) -> Option<&'static str> \{ None \}", roots_src), "present")
+on = [(f, n) for f, n, l in alltac if "Gathering::On(" in l and f not in ("shell.rs",) and not l.strip().startswith("//")]
+check("gathering is off unless a caller asks: the layer constructs `Gathering::Off` for `decide` and the walk and never `Gathering::On` (the driver gives the sink)", "Gathering::Off, &|d| d)" in roots_src and "Gathering::Off, &|d| d)" in (TAC / "plantree.rs").read_text() and not on, str(on))
+mp = (TAC / "meter_points.rs").read_text()
+points = ["tactics.proposer_top", "tactics.proposer_below", "tactics.searcher_search", "tactics.decider_choose", "tactics.decider_enough", "tactics.gather_row"]
+used = {w: any(w.split(".")[1].upper() in l for f, n, l in alltac if f in ("roots.rs", "plantree.rs", "shell.rs") and "meter::span" in l) for w in points}
+check("the meter has the proposer, the searcher, the decider and the gatherer as points of their own (declared in meter_points.rs, a guard at each call of a door)", all(w in mp for w in points) and all(used.values()), str(used))
+not_in_arena = [(f, n) for f, n, l in alltac if f in ("arena.rs", "stretch.rs", "replies.rs", "reading.rs") and re.search(r"\bProposal\b|\bProposer\b|\bSearcher\b|\bDecider\b|\bGathering\b", l)]
+check("the arena, the heap, the stretch and the mirror know none of the doors (a door is put around them, not into them)", not not_in_arena, str(not_in_arena))
 print("RESULT:", "ALL CHECKS PASS" if not failed else f"FAILED: {failed}")
 sys.exit(1 if failed else 0)

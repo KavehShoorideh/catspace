@@ -25,6 +25,10 @@
 //!   (d) The walk's choice among alternatives (a loop or a spiral drops a way) is the walk's, not the decider's; making it go through the decider changes the lines and is the first step of the plan after 79.92.
 //!   (e) A `Way` carries no tree of replies: the tree is in the reading (`Searched::read`, `Analysis::stretches`), one per answer. `gives_up` is not read by anything on main: it is 0.
 //!   (f) The old rows of row 86 (one per goal opened in the arena: part, removal, picture) are not proposals; `Tree::outcomes` keeps them in memory for the counting of sleep, the rows written are one per proposal.
+//!   (g) The pictures of the stretch for a gain are the roots' own ends: `RootsReading` builds them from the roots the proposer made; they do not come through `SameButNearer`. The pictures of the stretch for the end and of the walk's goal do.
+//!   (h) `roots::analyse` (the roots of a position read in one analysis, called by the print `subgoal_print` only) is a third entry that is not put behind the traits; it is neither door of the plan.
+//!   (i) A `refuted` that stands for a limit that ran out (79.89's defect, ledger row 98) is kept: the way carries `Outlook::Refuted` as before, the label of the answer is not changed to `TooFar` or `Uncertain` where an answer would change. The places are listed in the BUILT note of plan 79.91.
+//!   (j) The meter's point `tactics.end_read` no longer holds the making of the roots of the end (`win_roots`): that is the proposer's, `tactics.proposer_top`.
 //!
 //! THE INTERFACE (the doors; what each takes, returns, who calls it).
 //!   `At { g, board, judge, state, side, left }`   the position a door is asked at: the game, its board, the judge of worths, the position, the side to move, the own moves left.
