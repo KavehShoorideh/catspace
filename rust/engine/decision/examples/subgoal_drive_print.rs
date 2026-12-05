@@ -210,7 +210,7 @@ fn main() {
             let t0 = std::time::Instant::now();
             let t = plan_tree_stretch(&g, &st, &s, 0, Some(leader), Params { k, read_nodes: lim.nodes, nodes: WALK_NODES }, &j, &show, &mut mem, &make, Some(&setup), lim);
             println!("OBS 79.78 items: position {}; {} openings in all, {:.2} s; limits {:?}", args[1], t.root.openings.len(), t0.elapsed().as_secs_f64(), lim);
-            let keyr = |l: &cs_tactics::subgoal::ReadLog| match l.stake { cs_tactics::subgoal::Stake::Worth(w) => format!("{:.4}", w as f64 * l.chance / (l.made + l.distance).max(1) as f64), cs_tactics::subgoal::Stake::Royal => "royal".to_string() };
+            let keyr = |l: &cs_tactics::subgoal::ReadLog| match l.stake { cs_tactics::subgoal::Stake::Worth(w) => format!("{:.4}", w as f64 * l.chance / (l.made + l.distance).max(1) as f64), s => s.words() };
             println!("OBS 79.78 items: order | kind | picture | made | distance | stake | chance | key = stake x chance / (made + distance)");
             for l in t.root.openings.iter().take(n) { println!("OBS 79.78 item {:>3} | {} | {} | {} | {} | {} | {} | {}", l.order, l.what.word(), if l.picture.is_empty() { "-".to_string() } else { l.picture.clone() }, l.made, l.distance, l.stake.words(), l.chance, keyr(l)); }
             let pics_in_first: std::collections::BTreeSet<&str> = t.root.openings.iter().take(n).filter(|l| !l.picture.is_empty()).map(|l| l.picture.as_str()).collect();
