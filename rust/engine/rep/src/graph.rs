@@ -302,13 +302,13 @@ impl Board {
         let (mut mover, mut cells) = (None, vec![]);
         for f in facts {
             if f.relation == d.units.relation {
-                let owner = self.names.role(f.args.get(d.units.owner).ok_or("a unit fact is too short")?)?;
-                let kind = match d.units.kind { Some(i) => self.names.kind(f.args.get(i).ok_or("a unit fact is too short")?)?, None => 0 };
+                let owner = self.names.role(f.args.get(d.units.owner).ok_or("a unit fact is too short")?.text())?;
+                let kind = match d.units.kind { Some(i) => self.names.kind(f.args.get(i).ok_or("a unit fact is too short")?.text())?, None => 0 };
                 let mut text = String::new();
-                for (i, a) in f.args.iter().enumerate() { if i != d.units.owner && Some(i) != d.units.kind { text.push_str(a); } }
+                for (i, a) in f.args.iter().enumerate() { if i != d.units.owner && Some(i) != d.units.kind { text.push_str(a.text()); } }
                 cells.push((owner, kind, self.names.place(&text)?));
-            } else if d.tempo.as_deref() == Some(f.relation.as_str()) {
-                mover = Some(self.names.role(f.args.first().ok_or("a tempo fact is empty")?)?);
+            } else if d.tempo.as_deref() == Some(f.relation.text()) {
+                mover = Some(self.names.role(f.args.first().ok_or("a tempo fact is empty")?.text())?);
             }
         }
         cells.sort_unstable();

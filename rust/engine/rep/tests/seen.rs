@@ -10,7 +10,7 @@ use cs_rep::history::History;
 use cs_rep::names::Names;
 use cs_rep::statement::Change;
 use cs_rep::steps::read_steps;
-use cs_rep::{Fact, UnitDecl};
+use cs_rep::{Fact, Sym, UnitDecl};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
@@ -32,7 +32,7 @@ fn expect() -> Expect {
             "links" => e.links = nums(f[1]),
             "edges" => e.edges = nums(f[1]),
             "classes" => e.classes = (f[1].parse().unwrap(), f[2].parse().unwrap()),
-            "state" => { e.state = words(f[1]).iter().map(|t| { let mut p = t.split(','); Fact { relation: p.next().unwrap().into(), args: p.map(|a| a.to_string()).collect() } }).collect(); e.marked = f[2].into(); }
+            "state" => { e.state = words(f[1]).iter().map(|t| { let mut p = t.split(','); Fact { relation: Sym::of(p.next().unwrap()), args: p.map(Sym::of).collect() } }).collect(); e.marked = f[2].into(); }
             "count" => e.counts.push((f[1].into(), f[2].into(), f[3].parse().unwrap())),
             other => panic!("unknown tag {other}"),
         }
@@ -207,7 +207,7 @@ fn a_state_shown_to_layer_1_is_held_counted_by_kind_and_written_back_identical()
         for pos in fx.positions().step_by(7) {
             let part = fx.board.position_from_facts(&pos.facts).unwrap();
             let mut plain: BTreeMap<(String, String), usize> = BTreeMap::new();
-            for f in pos.facts.iter().filter(|f| f.relation == d.units.relation) { *plain.entry((f.args[d.units.owner].clone(), f.args[d.units.kind.unwrap()].clone())).or_default() += 1; }
+            for f in pos.facts.iter().filter(|f| f.relation == d.units.relation) { *plain.entry((f.args[d.units.owner].to_string(), f.args[d.units.kind.unwrap()].to_string())).or_default() += 1; }
             for (ri, r) in fx.board.names.roles.iter().enumerate() {
                 for (ki, k) in fx.board.names.kinds.iter().enumerate() {
                     assert_eq!(part.count(ri, ki as u8), plain.get(&(r.clone(), k.clone())).copied().unwrap_or(0), "{}: {r} {k}", fx.file);

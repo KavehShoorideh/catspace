@@ -88,6 +88,9 @@ impl Sym {
     /// The number, for the one place in layer 0 that looks a placeholder up in a binding; never offered outside the crate (an order by number decides nothing).
     pub(crate) fn number(self) -> u32 { self.0 }
 
+    /// The text of the name (the same as `text`, for a caller that reads a name as it read a `String`).
+    pub fn as_str(self) -> &'static str { self.text() }
+
     /// The order of names: by text. The only order offered.
     pub fn cmp_text(self, other: Sym) -> Ordering { if self.0 == other.0 { Ordering::Equal } else { self.text().cmp(other.text()) } }
 

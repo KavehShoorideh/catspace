@@ -17,6 +17,7 @@
 //!   `to_json / from_json`                                   a history written and read back identical (keys as text, since a key is a 64 bit number).
 use crate::fact::Fact;
 use crate::statement::Change;
+use cs_base::logic::Sym;
 use serde_json::{json, Value};
 use cs_base::sets::Set;   // plan 79.31 part G: the facts of a position are a set of facts, which is what layer 0's set is (the same ordered set underneath, so nothing is slower)
 use std::collections::HashMap;
@@ -164,11 +165,11 @@ impl History {
     }
 }
 
-fn fact_json(f: &Fact) -> Value { json!([f.relation, f.args]) }
+fn fact_json(f: &Fact) -> Value { json!([f.relation.text(), f.args.iter().map(|a| a.text()).collect::<Vec<_>>()]) }
 fn fact_from(v: &Value) -> Result<Fact, String> {
     let a = v.as_array().ok_or("a fact is a pair")?;
-    Ok(Fact { relation: a.first().and_then(|x| x.as_str()).ok_or("a relation is text")?.to_string(),
-              args: a.get(1).and_then(|x| x.as_array()).ok_or("arguments are a list")?.iter().map(|x| x.as_str().map(|s| s.to_string()).ok_or("an argument is text")).collect::<Result<Vec<_>, _>>()? })
+    Ok(Fact { relation: Sym::of(a.first().and_then(|x| x.as_str()).ok_or("a relation is text")?),
+              args: a.get(1).and_then(|x| x.as_array()).ok_or("arguments are a list")?.iter().map(|x| x.as_str().map(Sym::of).ok_or("an argument is text")).collect::<Result<Vec<_>, _>>()? })
 }
 
 #[cfg(test)]

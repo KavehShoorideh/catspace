@@ -5,6 +5,7 @@
 //!
 //! JSON: {"name", "body": [lit...], "response": {"removed": [lit...], "added": [lit...]}, "stats": {...}, "meta": {...}}; a literal is
 //! {"relation": "attack", "args": ["?s", "e", "?r"], "neg": false}; an argument starting with `?` is a variable, any other text a constant.
+use cs_base::logic::Sym;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
@@ -19,10 +20,10 @@ pub trait LitJson: Sized {
 }
 
 impl LitJson for Lit {
-    fn to_json(&self) -> Value { json!({"relation": self.relation, "args": self.args.iter().map(|a| a.text()).collect::<Vec<_>>(), "neg": self.neg}) }
+    fn to_json(&self) -> Value { json!({"relation": self.relation.text(), "args": self.args.iter().map(|a| a.text()).collect::<Vec<_>>(), "neg": self.neg}) }
 
     fn from_json(v: &Value) -> Result<Lit, String> {
-        let relation = v.get("relation").and_then(|x| x.as_str()).ok_or("a literal has a relation")?.to_string();
+        let relation = Sym::of(v.get("relation").and_then(|x| x.as_str()).ok_or("a literal has a relation")?);
         let args = v.get("args").and_then(|x| x.as_array()).ok_or("a literal has args")?
             .iter().map(|a| a.as_str().map(Arg::parse).ok_or_else(|| "an argument is text".to_string())).collect::<Result<Vec<_>, _>>()?;
         Ok(Lit { neg: v.get("neg").and_then(|x| x.as_bool()).unwrap_or(false), relation, args })
@@ -96,7 +97,7 @@ impl Lemma {
     }
 
     /// The relations the body reads.
-    pub fn body_relations(&self) -> BTreeSet<String> { self.body.iter().map(|l| l.relation.clone()).collect() }
+    pub fn body_relations(&self) -> BTreeSet<String> { self.body.iter().map(|l| l.relation.text().to_string()).collect() }
 }
 
 #[cfg(test)]

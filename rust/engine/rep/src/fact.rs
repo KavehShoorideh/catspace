@@ -2,7 +2,7 @@
 //! user of `cs_game::Fact` changes). They call nothing of any game.
 
 // plan 79.30: the fact moved down to layer 0 (cs_base::logic); the old path resolves here.
-pub use cs_base::logic::Fact;
+pub use cs_base::logic::{Fact, Sym};
 
 /// Where a game keeps its UNITS in the state: the fluent `relation`, the argument holding the owner (a role's name) and, if any, the one holding the kind; the other
 /// arguments are the unit's place. A game's declaration of what a unit is -- nothing else in the layers names a unit.
