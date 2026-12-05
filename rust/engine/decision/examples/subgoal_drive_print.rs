@@ -174,6 +174,45 @@ pub fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u
     Played { stop: Stop::Limit, moves: max_moves, log, drives, ends, drops, silent, reads }
 }
 
+/// PLAN 79.88 STEP 1, THE TWELVE LINES: starts of the 60-start game test (`run 60 72 3`, read from the copy of its OBS lines), six of each unit: the two longest, the two shortest over two own moves, one of median length, and one more (the queen: a line between the median and the longest; the rook: one that ends in a spiral, the only unit that has one).
+/// Interface: `LINES` is the list (unit, start, why); `line_of` plays one start as the game test does (k 3, the other side bounded by `OPPONENT_NODES`) and returns its record, one line of JSON with every own step and the reply after it, and the seconds; `lines write|check <file> [times]` plays all twelve one after another on one core.
+pub const LINES: [(&str, &str, &str); 12] = [
+    ("queen", "8/8/8/8/8/7K/5Q2/3k4 w - - 0 1", "the longest, 30 own moves"),
+    ("queen", "4Q3/8/1K3k2/8/8/8/8/8 w - - 0 1", "the second longest, 27 own moves"),
+    ("queen", "8/8/8/7Q/8/3K4/5k2/8 w - - 0 1", "the shortest over two own moves, 3"),
+    ("queen", "4K1k1/8/8/8/8/8/8/3Q4 w - - 0 1", "the second shortest over two own moves, 4"),
+    ("queen", "5k2/8/8/4Q3/8/2K5/8/8 w - - 0 1", "median length, 11 own moves"),
+    ("queen", "2k5/6KQ/8/8/8/8/8/8 w - - 0 1", "between the median and the longest, 21 own moves"),
+    ("rook", "8/1k6/3R4/8/8/8/K7/8 w - - 0 1", "the longest, 48 own moves"),
+    ("rook", "k7/8/1R6/8/1K6/8/8/8 w - - 0 1", "the second longest, 48 own moves"),
+    ("rook", "8/8/8/8/8/6RK/8/7k w - - 0 1", "the shortest over two own moves, 3"),
+    ("rook", "8/8/8/4K3/4R3/8/8/1k6 w - - 0 1", "the second shortest over two own moves, 8"),
+    ("rook", "8/K7/8/8/8/5R2/k7/8 w - - 0 1", "ends in a spiral (the game test stops it)"),
+    ("rook", "8/8/8/8/8/4K3/k7/5R2 w - - 0 1", "median length, 16 own moves"),
+];
+
+/// One start played down as the game test plays it; the record is one line of JSON: the unit, the start, why it is in the list, how the line stopped, the own moves made, and the steps (our step, then the reply, in the order played).
+pub fn line_of(unit: &str, start: &str, why: &str) -> (String, f64, f64) {
+    let g = ruled();
+    let (_, st) = world(GAME);
+    let bare = KernelGame::new(GAME, 518).unwrap();
+    let leader = leader_kind(&bare, GAME);
+    let k = 3u32;
+    let (lim, tech) = limit_args(&|_| None, k);
+    let t0 = std::time::Instant::now();
+    let p = play(&g, &st, start, k, leader, &judge(GAME), 2 * LINE_MOVES, Opp::Nodes(OPPONENT_NODES), false, &lim, &tech, None);
+    let secs = t0.elapsed().as_secs_f64();
+    let mut steps: Vec<String> = vec![];
+    for l in &p.log {
+        if let Some(r) = l.strip_prefix("PLAYED ") { steps.push(r.split(';').next().unwrap_or("").to_string()); }
+        else if let Some(r) = l.strip_prefix("THE OTHER SIDE PLAYED ") { if let Some(last) = steps.last_mut() { last.push(' '); last.push_str(r.split(' ').next().unwrap_or("")); } }
+    }
+    // the seconds of the walk itself (the own moves' readings), apart from the other side's plain search, from the OBS lines the play kept
+    let own: f64 = p.log.iter().filter(|l| l.starts_with("OBS 79.78 own move ") && l.contains(": seconds ")).filter_map(|l| l.rsplit(' ').next().and_then(|x| x.parse::<f64>().ok())).sum();
+    let stop = match &p.stop { Stop::NoPlan(w) => format!("NoPlan: {w}"), s => format!("{s:?}") };
+    (format!("{{\"unit\": \"{unit}\", \"start\": \"{start}\", \"why\": \"{why}\", \"stop\": \"{stop}\", \"own_moves\": {}, \"steps\": \"{}\"}}", p.moves, steps.join(", ")), secs, own)
+}
+
 /// The numbers of this driver: `Limits::default()` (limits.rs) with a flag that sets each (`--drop D` the own moves of a stretch, `--drop-nodes N` the positions of the search, `--read-nodes N` the goals of the arena), and `--technique <file>` (a mined technique, a file under artifacts).
 fn limit_args(flag: &dyn Fn(&str) -> Option<String>, k: u32) -> (Limits, Option<Technique>) {
     let d = Limits::default();
@@ -240,6 +279,32 @@ fn main() {
             println!("OBS 79.78 items: of the {} openings, {} are of a picture or a position; the first {} of those hold items of {} pictures: {:?}", t.root.openings.len(), stretch.len(), stretch.len().min(n), pics_stretch.len(), pics_stretch);
             for l in stretch.iter().take(n) { println!("OBS 79.78 stretch item {:>3} | {} | {} | {} | {} | {} | {} | {}", l.order, l.what.word(), l.picture, l.made, l.distance, l.stake.words(), l.chance, keyr(l)); }
             println!("{}", t.root.drop_text.lines().next().unwrap_or(""));
+        }
+        Some("lines") => {
+            // PLAN 79.88: `lines write|check <file> [times file] [--only i,j]`: the twelve starts of `LINES` played one after another on one core; `write` writes the records, `check` compares each to the file's record and prints the differences; the seconds of each and the sum are OBS lines
+            let (Some(mode), Some(path)) = (args.get(1), args.get(2)) else { eprintln!("usage: lines write|check <file> [--only i,j]"); return };
+            let only: Option<Vec<usize>> = flag("--only").map(|x| x.split(',').filter_map(|y| y.parse().ok()).collect());
+            let was: Vec<String> = if mode == "check" { std::fs::read_to_string(path).expect("the lines file").lines().map(|l| l.to_string()).collect() } else { vec![] };
+            let (mut out, mut sum, mut own_sum, mut differ) = (vec![], 0.0f64, 0.0f64, 0usize);
+            for (i, (unit, start, why)) in LINES.iter().enumerate() {
+                if only.as_ref().is_some_and(|o| !o.contains(&i)) { continue; }
+                let (rec, secs, own) = line_of(unit, start, why);
+                sum += secs; own_sum += own;
+                println!("OBS 79.88 line {i} {unit} {start}: {} own moves, {secs:.2} s of the line, {own:.2} s of them the walk (the own moves' readings)", rec.split("\"own_moves\": ").nth(1).and_then(|r| r.split(',').next()).unwrap_or("?"));
+                if mode == "check" && was.get(i).map(|w| *w != rec).unwrap_or(true) { differ += 1; println!("DIFFERS line {i}:\n  was {}\n  now {rec}", was.get(i).cloned().unwrap_or_default()); }
+                out.push(rec);
+            }
+            println!("OBS 79.88 lines: {} played, the seconds of them one after another {sum:.2}, the walk's {own_sum:.2}{}", out.len(), if mode == "check" { format!("; lines that differ from the file {differ}") } else { String::new() });
+            if mode == "write" { std::fs::write(path, out.join("\n") + "\n").unwrap(); println!("OBS 79.88 lines written to {path}"); }
+        }
+        Some("starts") => {
+            // PLAN 79.88: the starts `run` plays, one text a line (the same generator), nothing played
+            let n: usize = args[1].parse().unwrap();
+            let seed: u64 = args[2].parse().unwrap();
+            let unit = args.get(3).cloned().unwrap_or_else(|| "rook".into());
+            let mut rng = Rng(seed.wrapping_mul(0x9E3779B97F4A7C15) | 1);
+            let (mut got, mut tried) = (0usize, 0usize);
+            while got < n && tried < n * 200 { tried += 1; if let Some(t) = start(&mut rng, letter(&unit)) { got += 1; println!("{unit} {t}"); } }
         }
         Some("run") => {
             let n: usize = args[1].parse().unwrap();
