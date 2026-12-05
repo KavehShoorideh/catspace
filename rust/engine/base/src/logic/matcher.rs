@@ -267,24 +267,24 @@ mod tests {
     #[test]
     fn the_places_of_the_rows_change_neither_the_answers_nor_the_count() {
         // 30 rows e(i, i mod 3, i mod 5): the first argument is bound, the others joined
-        let rows: Vec<Fact> = (0..30).map(|i| Fact::new("e", &[&format!("n{i}"), &format!("g{}", i % 3), &format!("h{}", i % 5)])).collect();
+        let rows: Vec<Fact> = (0..30).map(|i| Fact::new("e", &[&format!("n{i}"), &format!("u{}", i % 3), &format!("v{}", i % 5)])).collect();
         let idx = FactIndex::new(&rows);
         // one literal with the second argument given: rows 1, 4, 7, ... are the matches; every row is counted
         let mut s = 0;
-        let (r, cut) = bindings(&[Lit::pos("e", &["?x", "g1", "?y"])], &Binding::new(), &idx, 100, &mut s);
+        let (r, cut) = bindings(&[Lit::pos("e", &["?x", "u1", "?y"])], &Binding::new(), &idx, 100, &mut s);
         assert_eq!((r.len(), cut, s), (10, false, 30));
         // limit 2: the third match (row 7) cuts the loop, the rows after it are not counted
         let mut s = 0;
-        let (r, cut) = bindings(&[Lit::pos("e", &["?x", "g1", "?y"])], &Binding::new(), &idx, 2, &mut s);
+        let (r, cut) = bindings(&[Lit::pos("e", &["?x", "u1", "?y"])], &Binding::new(), &idx, 2, &mut s);
         assert_eq!((r.len(), cut, s), (2, true, 8));
         let mut s = 0;
-        let (r, cut) = bindings(&[Lit::pos("e", &["?x", "g1", "?y"])], &Binding::new(), &idx, 1, &mut s);
+        let (r, cut) = bindings(&[Lit::pos("e", &["?x", "u1", "?y"])], &Binding::new(), &idx, 1, &mut s);
         assert_eq!((r.len(), cut, s), (1, true, 5));
         // a join: the second literal is reached through the places of the value the first bound
         let mut s = 0;
         let (r, _) = bindings(&[Lit::pos("e", &["n4", "?g", "?h"]), Lit::pos("e", &["?z", "?g", "?h"])], &Binding::new(), &idx, 100, &mut s);
         assert_eq!(r.len(), 2, "n4 itself and n19 (4 mod 3 = 1 and 4 mod 5 = 4; 19 mod 3 = 1 and 19 mod 5 = 4)");
-        // a negated literal: counted up to the first row that fits (row 4 of g1), or all rows
+        // a negated literal: counted up to the first row that fits (row 4 of u1), or all rows
         let mut s = 0;
         let (r, _) = bindings(&[Lit::pos("e", &["n0", "?g", "?h"]), Lit { neg: true, relation: "e".into(), args: vec![Arg::Const("nx".into()), Arg::Var("g".into()), Arg::Var("h".into())] }], &Binding::new(), &idx, 100, &mut s);
         assert_eq!(r.len(), 1);
