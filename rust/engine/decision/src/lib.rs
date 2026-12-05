@@ -47,6 +47,8 @@ pub const PROOF_SHARE: f64 = 0.2;          // the share of the clock the proof o
 pub const MAX_DEPTH: u32 = 8;              // the deepest forced line asked (a named fuse: the clock is the real bound)
 pub const DANGER_DEPTH: u32 = 2;           // their forced goal looked for after each candidate, within this many of their moves
 pub const NODE_FUSE: u64 = 50_000_000;
+/// PLAN 79.87: the clock given to a decision bounded by nodes (`decide_nodes`): a ceiling a node bound always meets first (as `ledger::Search::with_fuse`'s `1 << 30`).
+pub const NO_CLOCK_SECONDS: f64 = (1u64 << 30) as f64;
 
 pub struct Choice<M> {
     pub mv: M,
@@ -117,12 +119,15 @@ pub struct Params {
     pub root_order: Option<cs_tactics::ledger::RootOrder>,
     /// PLAN 79.05 (the wake): moves named by position, read first and unreduced (`Search::named`): (the position's `Game::key`, the moves' names). EMPTY BY DEFAULT: the search as it was.
     pub named: Vec<(u64, Vec<String>)>,
+    /// PLAN 79.87: a bound by NODES for the whole decision (the plain search as the other side of a test, `decide_nodes`): the proof gets `PROOF_SHARE` of them and the ledger reading what is left, as the clock is shared; the same position gives the same move on any machine. None (the default): the nodes are the fuses
+    /// they were and the clock is the bound.
+    pub node_limit: Option<u64>,
 }
 
 impl Default for Params {
     fn default() -> Params {
         Params { prior: false, ties: false, reason: false, wdl: false, wdl_table: None, claims: true, history: vec![], prior_depth: cs_planning::density::DEPTH, ledger_share: LEDGER_SHARE, prior_defects: 1, ordering: true, prune: true, extend: true, verify_ties: false, verify_choice: false, choice_mode: cs_tactics::ledger::ChoiceMode::Slot, reask: false, root_full: false, null_move: true, late_reduce: true,
-                 max_depth: MAX_DEPTH, ledger_depth: LEDGER_DEPTH, root_order: None, named: vec![] }
+                 max_depth: MAX_DEPTH, ledger_depth: LEDGER_DEPTH, root_order: None, named: vec![], node_limit: None }
     }
 }
 
@@ -235,7 +240,7 @@ impl<'p> Fixed<'p> {
             }
         };
         Action::Run { operator: "ledger".into(), goal: Goal::Ledger { role: me, ties: if read_ties { Some(TIE_SHARE) } else { None }, prefer, avoid: refuted }, seconds: left,
-                      max_nodes: cs_tactics::ledger::NODE_FUSE, max_depth: Some(p.ledger_depth as u32) }
+                      max_nodes: p.node_limit.map_or(cs_tactics::ledger::NODE_FUSE, |n| n.saturating_sub(ctx.steps.iter().map(|s| s.outcome.cost.nodes).sum::<u64>()).max(1)), max_depth: Some(p.ledger_depth as u32) }
     }
 }
 
@@ -243,7 +248,7 @@ impl<'p, G: Game> Controller<G> for Fixed<'p> {
     fn choose(&self, ctx: &Context<G>) -> Action<G::Move> {
         let p = self.params;
         let Some(me) = ctx.g.mover(ctx.s) else { return Action::Stop };
-        let proof = || Action::Run { operator: "forcing".into(), goal: Goal::Win { role: me, mode: Mode::Forced }, seconds: ctx.seconds * PROOF_SHARE, max_nodes: NODE_FUSE, max_depth: Some(p.max_depth) };
+        let proof = || Action::Run { operator: "forcing".into(), goal: Goal::Win { role: me, mode: Mode::Forced }, seconds: ctx.seconds * PROOF_SHARE, max_nodes: p.node_limit.map_or(NODE_FUSE, |n| (n as f64 * PROOF_SHARE) as u64), max_depth: Some(p.max_depth) };
         let Some(last) = ctx.steps.last() else {
             // (the learned lemmas first, when a snapshot's operator is present: a prior for the ledger's root order, read cheaply)
             return if self.lemmas { Action::Run { operator: "lemma".into(), goal: Goal::Respond { role: me }, seconds: ctx.seconds * LEMMA_SHARE, max_nodes: LEMMA_FUSE, max_depth: None } } else { proof() };
@@ -300,6 +305,11 @@ impl<'p, G: Game> Controller<G> for Fixed<'p> {
 /// The move for the side to move at `s` within `seconds` (None at a terminal state). `judge`: the ledger's judge (the variable: `Count` -- no values -- or `Worth`).
 pub fn decide<G: Game, J: Judge>(g: &G, s: &G::State, seconds: f64, judge: &J, prior: bool) -> Option<Choice<G::Move>> {
     decide_in(g, s, seconds, judge, prior, &[], cs_planning::density::DEPTH)
+}
+
+/// PLAN 79.87: `decide` bounded by NODES, not seconds: the proof and the ledger reading together stop at `nodes` positions (the proof's share and the rest), and the clock is a far ceiling that is never reached, so the move depends on the position and the number alone (a test's other side that gives the same line on any machine).
+pub fn decide_nodes<G: Game, J: Judge>(g: &G, s: &G::State, nodes: u64, judge: &J) -> Option<Choice<G::Move>> {
+    decide_params(g, s, NO_CLOCK_SECONDS, judge, &Params { node_limit: Some(nodes), ..Params::default() }).map(into_choice)
 }
 
 /// `decide` within an INSTANCE (plan 78.8): `history` -- the keys of the positions the game's record holds before `s` (a position met again is the rules' draw).

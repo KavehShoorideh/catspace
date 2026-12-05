@@ -166,5 +166,10 @@ check("a `Root` is made only in roots.rs", rootmade == ["roots.rs"], str(rootmad
 memo = sorted({f for f, n, l in alltac if re.search(r"RefCell<HashMap<usize, Vec<Cand>>>", l)})
 forget = [(f, n) for f, n, l in alltac if re.search(r"\bfn forget_above\b", l)]
 check("the memo of ways is held and dropped by the arena alone (one memo, one place that drops it)", memo == ["arena.rs"] and len(forget) == 1 and forget[0][0] == "arena.rs", f"{memo} {forget}")
+# PLAN 79.87: the exchange at a stop of a step is read in ONE place that takes what the step took (`lost_at`, reading.rs); the stage's floors are ranked by one net gain made of `exchange_loss` (roots.rs asks it, no second function of it)
+lost_at_defs = [(f, n, l) for f, n, l in alltac if re.search(r"\bfn lost_at\b", l) and f == "reading.rs"]
+check("the exchange at the stop of a step is read in ONE function that is given what the step took (`lost_at(..., took, ...)`, reading.rs)", len(lost_at_defs) == 1 and lost_at_defs[0][0] == "reading.rs" and "took: i64" in lost_at_defs[0][2], str([(f, n) for f, n, _ in lost_at_defs]))
+exch_calls = sorted({f for f, n, l in alltac if re.search(r"(?<![\w:.])exchange\(", l) and "fn exchange" not in l})
+check("no second function of the exchange in the analysis: `exchange` is `arrival::exchange` (arrival.rs) and every other file only calls it", not any(re.search(r"\bfn exchange\b", l) for f, n, l in alltac if f != "arrival.rs"), str(exch_calls))
 print("RESULT:", "ALL CHECKS PASS" if not failed else f"FAILED: {failed}")
 sys.exit(1 if failed else 0)

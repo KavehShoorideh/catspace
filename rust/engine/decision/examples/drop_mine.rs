@@ -94,7 +94,7 @@ fn main() {
             let units_key: Vec<String> = { let kn = g.kind_names(); let mut v: Vec<String> = g.cells(&s).into_iter().map(|c| kn[c.1 as usize].clone()).collect(); v.sort(); v };
             let tech = Some(Technique { goal_kind: "drive".into(), units: units_key, measure: m.clone(), depth: *d, standing: "chain".into() });
             let lim = Limits { k, stretch_depth: *d, stretch_nodes: flag("--drop-nodes").and_then(|x| x.parse().ok()).unwrap_or(STRETCH_NODES), ..Limits::default() };
-            let p = line::play(&g, &st, t, k, leader, &j, cap, cs_tactics::limits::OPPONENT_SECONDS, false, &lim, &tech, None);
+            let p = line::play(&g, &st, t, k, leader, &j, cap, line::Opp::Nodes(cs_tactics::limits::OPPONENT_NODES), false, &lim, &tech, None);
             let word = match &p.stop { line::Stop::Ended => "ended".to_string(), _ if p.ends > 0 => "floor".to_string(), line::Stop::NoPlan(w) => format!("noplan: {}", w.chars().take(40).collect::<String>()), other => format!("{other:?}").chars().take(40).collect() };
             (t.clone(), m.term(), *d, word, p.moves)
         }).collect();

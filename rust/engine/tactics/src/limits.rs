@@ -75,6 +75,8 @@ pub const LINE_MOVES: usize = 30;
 pub const PRINT_OPENINGS: usize = 30;
 /// The seconds the other side's plain search is given a move in a driver's played line (the opponent's, not a bound on the reasoning of this layer).
 pub const OPPONENT_SECONDS: f64 = 0.05;
+/// PLAN 79.87: the positions the other side's plain search (the proof and the ledger reading together) is given a move in a driver's played line: about what `OPPONENT_SECONDS` read on this machine on 2026-12-05 (the median of the moves that used the whole clock in two played starts: the OBS lines of `subgoal_drive_print drive --seconds 0.05`), so a played line is the same on any machine.
+pub const OPPONENT_NODES: u64 = 180_000;
 /// PLAN 79.81: the seconds one puzzle of `decision/examples/puzzle_print.rs` may take; a puzzle that took longer counts as none (measured after the fact: the reading itself is bounded by its own budgets).
 pub const PUZZLE_SECONDS: f64 = 30.0;
 /// PLAN 79.81: the nodes the imagined end of a root may use when `puzzle_print` makes the roots of a position (`roots::Params::end_nodes`).
