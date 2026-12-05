@@ -53,6 +53,8 @@ pub struct OurNode {
     pub own_needed: Option<u32>,
     pub slack: String,
     pub leaf: Option<String>,
+    /// PLAN 79.81: the kind of the verdict of the goal read here (`Verdict::word`): drop, hold, silent, needs ...
+    pub verdict: String,
     pub spirals: Vec<String>,
     pub plan_names: Vec<String>,
     pub step_name: Option<String>,
@@ -131,8 +133,10 @@ impl<'a, 'b, G: Game + Placed, J: Judge> Walker<'a, 'b, G, J> {
         n.progress = shown.far.as_ref().map(|h| h.progress);
         n.read = format!("{:?}", an.read);
         n.openings = an.log.clone();
+        n.verdict = shown.verdict.word().to_string();
         if let Some(Some(Dropped::Found(f))) = an.stretches.first() { n.drop_text = crate::subgoal::drop::render_found(f, &self.g.place_names()); n.drop_read = Some((f.read.clone(), f.last_read.clone())); n.settled = Some(Settled { picture: f.picture.clone(), own_moves: f.own_moves, pictures_opened: f.pictures_opened, first: f.name.clone(), worst_total: f.worst.tuple().and_then(|v| v.first().copied()) }); }
         if let Some(Some(Dropped::Silent { why, stats })) = an.stretches.first() { n.drop_text = format!("DROP SILENT: {why}; read: {} positions expanded of {} made, refused {:?}\n", stats.expanded, stats.nodes, stats.refused); }
+        if let Some(h) = &an.hold { n.drop_text = format!("HOLD: step {} ({}) of picture {}: {}\n", h.name, "the KEEP; the carried target is not changed", h.picture, h.cause); }
         if shown.verdict == Verdict::Holds { n.leaf = Some("NOT BUILT: the goal's rows all hold at our move and the rules do not declare the end; no means names a waiting step".into()); self.totals.not_built += 1; return n; }
         let Some(plan) = an.plan.clone() else {
             n.leaf = Some(format!("NO PLAN within {left} own moves: the goal is {}", match &shown.verdict { Verdict::No(c) => format!("no ({})", c.words()), Verdict::Silent { why } => format!("silent (a drop was asked and none was found; not a no): {why}"), v => v.word().to_string() }));

@@ -556,7 +556,10 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let mut out: Vec<(Place, Place)> = vec![];
         for m in &self.mn {
             let st = match m.means.how { How::Step => (m.means.from, m.means.stop), How::Far { via } => (m.means.from, via), How::Stay { .. } => continue };
-            if self.g.find_step(&self.s, st.0, st.1).is_some() && !out.contains(&st) { out.push(st); }
+            // PLAN 79.81: a step after which the game ends without our win is not a first step (`ends_without_our_win`, the one test)
+            let Some(mv) = self.g.find_step(&self.s, st.0, st.1) else { continue };
+            if super::reading::ends_without_our_win(self.g, &self.g.apply(&self.s, &mv), self.side).is_some() { continue; }
+            if !out.contains(&st) { out.push(st); }
         }
         out
     }

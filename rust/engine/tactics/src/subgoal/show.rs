@@ -139,6 +139,7 @@ fn says(v: &Verdict, places: &[String]) -> String {
         Verdict::Cut(w) => format!("CUT ({})", w.word()),
         Verdict::Drop { first, own_moves } => format!("DROP (first step {} -> {}, within {own_moves} own moves)", pl(places, first.0), pl(places, first.1)),
         Verdict::Silent { why } => format!("SILENT ({why})"),
+        Verdict::Hold { first, why } => format!("HOLD (step {} -> {}: {why})", pl(places, first.0), pl(places, first.1)),
     }
 }
 
