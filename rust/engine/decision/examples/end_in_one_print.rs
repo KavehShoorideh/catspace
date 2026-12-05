@@ -34,7 +34,7 @@ pub fn referee(g: &R, s: &<R as Game>::State, asker: usize) -> Vec<(Place, Place
 }
 
 #[derive(Debug, Clone)]
-pub struct Diagnosis { pub id: String, pub fen: String, pub answer: String, pub step: Option<String>, pub ok: bool, pub seconds: f64, pub cause: String, pub sub: String, pub lines: Vec<String> }
+pub struct Diagnosis { pub phases: [f64; 3], pub opened: Vec<(String, usize)>, pub note: String, pub id: String, pub fen: String, pub answer: String, pub step: Option<String>, pub ok: bool, pub seconds: f64, pub cause: String, pub sub: String, pub lines: Vec<String> }
 
 fn dir_words(st: &cs_tactics::sheet::base_graph::Static, m: Mask) -> String {
     let v: Vec<&str> = (0..st.directions.len()).filter(|d| m >> d & 1 == 1).map(|d| st.directions[d].as_str()).collect();
@@ -43,7 +43,7 @@ fn dir_words(st: &cs_tactics::sheet::base_graph::Static, m: Mask) -> String {
 
 /// DIAGNOSE ONE RECORD (see the head).
 pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactics::ledger::Worth, leader: u8, gv: &Given, rec: &Record, lim: &Limits) -> Diagnosis {
-    let mut d = Diagnosis { id: rec.id.clone(), fen: rec.fen.clone(), answer: rec.answer.clone(), step: None, ok: false, seconds: 0.0, cause: String::new(), sub: String::new(), lines: vec![] };
+    let mut d = Diagnosis { phases: [0.0; 3], opened: vec![], note: String::new(), id: rec.id.clone(), fen: rec.fen.clone(), answer: rec.answer.clone(), step: None, ok: false, seconds: 0.0, cause: String::new(), sub: String::new(), lines: vec![] };
     let Ok(game) = KernelGame::from_fen(GAME, &rec.fen) else { d.cause = "unread".into(); return d };
     let s = game.initial();
     let Some(asker) = g.mover(&s) else { d.cause = "unread".into(); return d };
@@ -55,6 +55,9 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     let (a, full) = ask_full(g, st, j, leader, gv, rec, lim);
     d.step = a.raw_step.clone();
     d.seconds = a.seconds;
+    d.phases = a.phases;
+    d.opened = a.opened.clone();
+    d.note = a.note.clone();
     d.lines.push(format!("ending steps by the rules: {ending_names:?}; the first step: {:?} (kind {}, verdict {}); {}", a.raw_step, a.kind, a.verdict, a.note));
     if ending.is_empty() { d.cause = "no_end_exists".into(); return d; }
     if a.raw_step.as_ref().is_some_and(|x| ending_names.contains(x)) { d.ok = true; d.cause = "right".into(); return d; }
@@ -146,6 +149,7 @@ fn main() {
         if d.cause != "right" { println!("{} | {} | {} | answer {} | step {:?} | {:.1} s | {} | {}", d.id, d.fen, d.cause, d.answer, d.step, d.seconds, d.sub, if verbose { "" } else { "" }); if verbose { for l in &d.lines { println!("      {l}"); } } }
         by.entry(d.cause.clone()).or_default().push(d);
     }
+    if args.iter().any(|a| a == "--all") { for d in &out { println!("OBS 79.82 record {}: {:.2} s (roots {:.2}, pictures {:.2}, analysis {:.2}); {}; opened {:?}", d.id, d.seconds, d.phases[0], d.phases[1], d.phases[2], d.note, d.opened); } }
     let right = out.iter().filter(|d| d.ok).count();
     println!("OBS 79.82 end in one: asked {}; the first step is an end by the rules {}; no end exists {}", out.len(), right, out.iter().filter(|d| d.cause == "no_end_exists").count());
     for (c, v) in &by { if c != "right" { println!("OBS 79.82 cause {c}: {} records; e.g. {}", v.len(), v.iter().take(3).map(|d| d.id.as_str()).collect::<Vec<_>>().join(", ")); } }

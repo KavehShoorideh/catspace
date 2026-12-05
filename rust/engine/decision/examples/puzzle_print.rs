@@ -15,7 +15,7 @@ use cs_rep::serde_json::Value;
 use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::{Limits, PUZZLE_END_NODES, PUZZLE_SECONDS, PUZZLE_TREE_NODES};
-use cs_tactics::roots::{roots, Given, Params};
+use cs_tactics::roots::{analyse_staged, Given, Params};
 use cs_tactics::subgoal::{analyse, Goal, Stretching, Verdict, HOPEFUL_PRIORITY};
 pub use driver::GAME;
 use driver::{given, judge, leader_kind, world, ROOT};
@@ -41,13 +41,13 @@ pub fn records_of(text: &str) -> Result<Vec<Record>, String> {
 
 /// What the core said of one record: the first step as names (None: no answer), the kind of the answer (`plan`, `stretch`, `hold`, `none`), the verdict's word, whether the first step equals the answer, the seconds.
 #[derive(Debug, Clone)]
-pub struct Answered { pub id: String, pub step: Option<String>, /** the first step before a late answer was counted as none (PLAN 79.82: the property is judged on it; the seconds are a measure beside) */ pub raw_step: Option<String>, pub kind: &'static str, pub verdict: String, pub right: bool, pub seconds: f64, pub late: bool, pub note: String }
+pub struct Answered { pub id: String, pub step: Option<String>, /** the first step before a late answer was counted as none (PLAN 79.82: the property is judged on it; the seconds are a measure beside) */ pub raw_step: Option<String>, /** PLAN 79.82: where the seconds went: the roots, the pictures, the analysis */ pub phases: [f64; 3], /** the openings of the heap by kind */ pub opened: Vec<(String, usize)>, pub kind: &'static str, pub verdict: String, pub right: bool, pub seconds: f64, pub late: bool, pub note: String }
 
 /// The step as the file writes a move: the from-place then the to-place.
 fn step_text(places: &[String], from: u16, to: u16) -> String { format!("{}{}", places[from as usize], places[to as usize]) }
 
 /// What the reading made, for a caller that prints it (PLAN 79.82): the roots and the analysis of their ends (the ends flattened in the order of the roots).
-pub struct Full { pub roots: Vec<cs_tactics::roots::Root>, pub ends: Vec<Goal>, pub analysis: cs_tactics::subgoal::Analysis }
+pub struct Full { pub roots: Vec<cs_tactics::roots::Root>, pub ends: Vec<Goal>, pub analysis: cs_tactics::subgoal::Analysis, /** the end of the game for us was had in one own move at the first stage */ pub won: bool }
 
 /// ASK ONE RECORD (see the head). The answer is read after the analysis, never inside it.
 pub fn ask_record(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactics::ledger::Worth, leader: u8, gv: &Given, rec: &Record, lim: &Limits) -> Answered { ask_full(g, st, j, leader, gv, rec, lim).0 }
@@ -55,21 +55,25 @@ pub fn ask_record(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tact
 /// The same, with what the reading made (None where there was no reading).
 pub fn ask_full(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactics::ledger::Worth, leader: u8, gv: &Given, rec: &Record, lim: &Limits) -> (Answered, Option<Full>) {
     let t0 = std::time::Instant::now();
-    let blank = |note: String| (Answered { id: rec.id.clone(), step: None, raw_step: None, kind: "none", verdict: "-".into(), right: false, seconds: t0.elapsed().as_secs_f64(), late: false, note }, None);
+    let blank = |note: String| (Answered { id: rec.id.clone(), step: None, raw_step: None, phases: [0.0; 3], opened: vec![], kind: "none", verdict: "-".into(), right: false, seconds: t0.elapsed().as_secs_f64(), late: false, note }, None);
     let Ok(game) = KernelGame::from_fen(GAME, &rec.fen) else { return blank("the position could not be read".into()) };
     let s = game.initial();
     let Some(asker) = g.mover(&s) else { return blank("the game is over".into()) };
     let places = g.place_names();
     let p = Params { k: lim.k, end_nodes: PUZZLE_END_NODES, tree_nodes: PUZZLE_TREE_NODES };
-    let rs = roots(g, st, &s, asker, gv, &p, j);
-    let ends: Vec<Goal> = rs.iter().flat_map(|r| r.ends.iter().cloned()).collect();
-    if ends.is_empty() { return blank(format!("no root has an end to ask ({} roots, all ticked)", rs.len())); }
-    let (_pics, asks0) = picture_asks(g, st, j, asker, leader, &s);
-    let cell = std::cell::RefCell::new(Some(asks0));
-    let pictures = |x: &<R as Game>::State| cell.borrow_mut().take().unwrap_or_else(|| picture_asks(g, st, j, asker, leader, x).1);
+    // PLAN 79.82: the roots of the end of the game for us first; where one has it in one own move nothing else is made or read (`roots::analyse_staged`), otherwise all the roots, all their ends the roots of ONE analysis with the stretch as the walk's driver gives it
+    let pictures = |x: &<R as Game>::State| picture_asks(g, st, j, asker, leader, x).1;
     let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None };
     let mut mem = WorkingMemory::new();
-    let an = analyse(g, st, &s, asker, &ends, &HOPEFUL_PRIORITY, j, *lim, &mut mem, Some(&setup));
+    let t_an = std::time::Instant::now();
+    let staged = analyse_staged(g, st, &s, asker, gv, &p, j, *lim, &mut mem, Some(&setup));
+    let d_an = t_an.elapsed().as_secs_f64();
+    let (rs, an) = (staged.roots, staged.read);
+    let ends: Vec<Goal> = rs.iter().flat_map(|r| r.ends.iter().cloned()).collect();
+    if ends.is_empty() { return blank(format!("no root has an end to ask ({} roots, all ticked)", rs.len())); }
+    let (d_roots, d_pics) = (0.0, 0.0);
+    let mut opened: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for l in &an.log { *opened.entry(l.what.word()).or_default() += 1; }
     let seconds = t0.elapsed().as_secs_f64();
     let late = seconds > PUZZLE_SECONDS;
     // the root whose plan is the analysis's: the first with a plan; its verdict gives the kind
@@ -82,8 +86,9 @@ pub fn ask_full(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     let (kind, text) = if late { ("none", None) } else { (kind, text) };
     // the answer is compared here, after the reading: from-place and to-place (a promotion letter is not compared)
     let right = text.as_ref().is_some_and(|x| rec.answer.len() >= 4 && rec.answer[..4] == x[..]);
-    let a = Answered { id: rec.id.clone(), step: text, raw_step, kind, verdict, right, seconds, late, note: format!("{} roots, {} ends, {} openings, stopped {}", rs.len(), ends.len(), an.log.len(), an.stats.stopped) };
-    (a, Some(Full { roots: rs, ends, analysis: an }))
+    let a = Answered { id: rec.id.clone(), step: text, raw_step, phases: [d_roots, d_pics, d_an], opened: opened.into_iter().collect(), kind, verdict, right, seconds, late, note: format!("{} roots, {} ends, {} openings, stopped {}", rs.len(), ends.len(), an.log.len(), an.stats.stopped) };
+    let won = an.won.is_some();
+    (a, Some(Full { roots: rs, ends, analysis: an, won }))
 }
 
 /// The OBS lines of a list of answers.

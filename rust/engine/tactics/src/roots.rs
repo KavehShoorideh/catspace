@@ -7,10 +7,10 @@
 //!   `analyse(game, board, state, asker, given, params, judge, limits, memory) -> Analysis`   the roots and ONE analysis over the ends of all of them; `Analysis::first()` the first root not ticked that has a plan and its best end.
 //!   Called by: tactics/examples/subgoal_print.rs (`analyse`), tests/roots_79_75.rs.
 use crate::arrival::exchange;
-use crate::endpicture::{end_goal, imagine_end, Ask, EndAsk, ImaginedEnd, Limits as EndLimits, Target};
+use crate::endpicture::{end_goal, imagine_nearest, Ask, EndAsk, ImaginedEnd, Limits as EndLimits, Target};
 use crate::ledger::Judge;
 use crate::subgoal::reading::{parse, start_of};
-use crate::subgoal::{analyse as analyse_goals, index_of, Analysis as Read, Goal, Limits, Shown, Stake, HOPEFUL_PRIORITY};
+use crate::subgoal::{analyse as analyse_goals, index_of, Analysis as Read, Goal, Limits, Shown, Stake, Stretching, HOPEFUL_PRIORITY};
 use cs_base::logic::Formula;
 use cs_game::graph::Static;
 use cs_game::graph_facts::BEAR;
@@ -62,6 +62,30 @@ fn foe_reading<G: Game + Placed, J: Judge>(g: &G, board: &Static, foe_state: &G:
 
 fn end_of<G: Game + Placed>(g: &G, side: Role, leader: Kind, e: &ImaginedEnd) -> Goal { end_goal(g, side, leader, e) }
 
+/// PLAN 79.82: THE ROOTS OF THE STAKE `Win` ALONE (part (2) of `roots`, the one body): the other side's leader, our end of it as ONE goal. Made first by `analyse_staged`: what the end of the game for us in one own move needs is these roots and nothing else.
+pub fn win_roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J) -> Vec<Root> {
+    let foe = g.other(asker);
+    let (places, kinds) = (g.place_names(), g.kind_names());
+    let mut out: Vec<Root> = vec![];
+    let Some(mine) = start_of(g, state, asker) else { return out };
+    let Some(theirs) = start_of(g, state, foe) else { return out };
+    let own_units = |s: &G::State, side: Role, kind: Kind| -> Vec<Place> { g.cells(s).into_iter().filter(|c| c.0 == side && c.1 == kind).map(|c| c.2).collect() };
+    let end_limits = EndLimits { k: p.k, nodes: p.end_nodes };
+    for at in own_units(&theirs, foe, given.leader) {
+        let mut r = Root { why: Why::TheirLeader, label: format!("their {} on {}: our end", kinds[given.leader as usize], places[at as usize]), stake: Stake::Win, ticked: None, ends: vec![], notes: vec![] };
+        let list = imagine_nearest(&EndAsk { game: g, board, state: &mine, asker, target: Target { side: foe, kind: given.leader, ask: Ask::Ended }, limits: end_limits, judge, prior: None, xray: true });
+        match list.ends.first() {
+            None => r.ticked = Some("no end of it is imagined within k own moves".into()),
+            Some(e) => {
+                r.notes.push(format!("nearest imagined end: {} at {}, price {} own moves, {} lacks", kinds[given.leader as usize], e.at_name, e.price, e.lack_count));
+                r.ends = vec![end_of(g, asker, given.leader, e).staking(Stake::Win)];
+            }
+        }
+        out.push(r);
+    }
+    out
+}
+
 /// THE ROOTS (see the head).
 pub fn roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J) -> Vec<Root> {
     let foe = g.other(asker);
@@ -74,7 +98,7 @@ pub fn roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State
     // (1) our own leader, read from the other side
     for at in own_units(&mine, asker, given.leader) {
         let mut r = Root { why: Why::OwnLeader, label: format!("our {} on {}: the other side's end", kinds[given.leader as usize], places[at as usize]), stake: Stake::Royal, ticked: None, ends: vec![], notes: vec![] };
-        let list = imagine_end(&EndAsk { game: g, board, state: &theirs, asker: foe, target: Target { side: asker, kind: given.leader, ask: Ask::Ended }, limits: end_limits, judge, prior: None, xray: true });
+        let list = imagine_nearest(&EndAsk { game: g, board, state: &theirs, asker: foe, target: Target { side: asker, kind: given.leader, ask: Ask::Ended }, limits: end_limits, judge, prior: None, xray: true });
         match list.ends.first() {
             None => r.ticked = Some("the other side imagines no end of it within its own moves (safe as far as read)".into()),
             Some(e) => {
@@ -94,18 +118,7 @@ pub fn roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State
         out.push(r);
     }
     // (2) the other side's leader
-    for at in own_units(&theirs, foe, given.leader) {
-        let mut r = Root { why: Why::TheirLeader, label: format!("their {} on {}: our end", kinds[given.leader as usize], places[at as usize]), stake: Stake::Win, ticked: None, ends: vec![], notes: vec![] };
-        let list = imagine_end(&EndAsk { game: g, board, state: &mine, asker, target: Target { side: foe, kind: given.leader, ask: Ask::Ended }, limits: end_limits, judge, prior: None, xray: true });
-        match list.ends.first() {
-            None => r.ticked = Some("no end of it is imagined within k own moves".into()),
-            Some(e) => {
-                r.notes.push(format!("nearest imagined end: {} at {}, price {} own moves, {} lacks", kinds[given.leader as usize], e.at_name, e.price, e.lack_count));
-                r.ends = vec![end_of(g, asker, given.leader, e).staking(Stake::Win)];
-            }
-        }
-        out.push(r);
-    }
+    out.extend(win_roots(g, board, state, asker, given, p, judge));
     // (3) down the given worths: each unit of ours, then each of theirs, of one worth
     let mut worths = given.worths.clone();
     worths.sort_by_key(|w| std::cmp::Reverse(w.1));
@@ -184,6 +197,28 @@ pub fn analyse<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::Sta
     let mut first_end = vec![];
     for r in &rs { first_end.push(all.len()); all.extend(r.ends.iter().cloned()); }
     let read = analyse_goals(g, board, state, asker, &all, &HOPEFUL_PRIORITY, judge, limits, mem, None);
+    Analysis { roots: rs, read, first_end }
+}
+
+/// PLAN 79.82: THE ROOTS AND THEIR ANALYSIS, THE END OF THE GAME FIRST (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN", the roots from the stake down; ledger rows 73, 71): the roots of the stake `Win` are made and read alone first; where one has the end of the game for us in one own move (`Analysis::won`) nothing can happen before it and no other root is made; otherwise every root is made and ALL their ends are the roots of ONE analysis (the first reading is carried in `mem`, the memory held, not read again). `stretch`: the stretch search of the driver, asked of the first root as `subgoal::analyse` asks it.
+#[allow(clippy::too_many_arguments)]
+pub fn analyse_staged<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
+    let win = win_roots(g, board, state, asker, given, p, judge);
+    let ends: Vec<Goal> = win.iter().flat_map(|r| r.ends.iter().cloned()).collect();
+    if !ends.is_empty() {
+        let read = analyse_goals(g, board, state, asker, &ends, &HOPEFUL_PRIORITY, judge, limits, mem, None);
+        if read.won.is_some() {
+            let mut first_end = vec![];
+            let mut at = 0;
+            for r in &win { first_end.push(at); at += r.ends.len(); }
+            return Analysis { roots: win, read, first_end };
+        }
+    }
+    let rs = roots(g, board, state, asker, given, p, judge);
+    let mut all: Vec<Goal> = vec![];
+    let mut first_end = vec![];
+    for r in &rs { first_end.push(all.len()); all.extend(r.ends.iter().cloned()); }
+    let read = analyse_goals(g, board, state, asker, &all, &HOPEFUL_PRIORITY, judge, limits, mem, stretch);
     Analysis { roots: rs, read, first_end }
 }
 

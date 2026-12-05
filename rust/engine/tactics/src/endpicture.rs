@@ -345,7 +345,7 @@ pub struct Made { pub listed: Option<ImaginedEnd>, pub left: Option<Why>, pub re
 /// The ONE copy of the making of a candidate end (plan 79.69 part A took it out of `imagine_end`; the making is as it was, with the one addition of part B: a way that loses the moving unit by the exchange is listed after every way that does not,
 /// and an end with no safe way is priced after every end with one). `budget` is what arrival may still spend.
 #[allow(clippy::too_many_arguments)]
-fn make_candidate<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>, part: &PositionPart, at: Place, dirs: Mask, borne: &[bool], here: &Rows, q: Place, via: Option<usize>, order: usize, budget: u64) -> Made {
+fn make_candidate<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>, part: &PositionPart, at: Place, dirs: Mask, borne: &[bool], here: &Rows, q: Place, via: Option<usize>, order: usize, budget: u64, cap: u32) -> Made {
     let (g, st) = (a.game, a.board);
     let places = g.place_names();
     let a_name = g.roles()[a.asker].clone();
@@ -365,7 +365,7 @@ fn make_candidate<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>, part: &PositionP
     for v in variants {
         let Some((need, lacks_n)) = need_of(g, st, part, a.asker, &a_name, &a.target, at, q, &rows, dirs, v.as_ref()) else { continue };
         // a later variant only matters where it is nearer than a safe way found, or where no safe way was found
-        let top = match &best { Some((true, 0, _, _, _)) => break, Some((true, p, _, _, _)) => (*p - 1).min(a.limits.k), _ => a.limits.k };
+        let top = match &best { Some((true, 0, _, _, _)) => break, Some((true, p, _, _, _)) => (*p - 1).min(a.limits.k).min(cap), _ => a.limits.k.min(cap) };
         let mut unsafe_found: Option<(u32, Vec<Way>)> = None;
         let mut safe_found: Option<(u32, Vec<Way>)> = None;
         for k in 0..=top {
@@ -423,7 +423,12 @@ pub(crate) fn candidates_of(st: &Static, part: &PositionPart, asker: Role, targe
 fn sort_ends(ends: &mut [ImaginedEnd]) { ends.sort_by_key(|e| (!e.safe, e.price, std::cmp::Reverse(e.prior), e.order)); }
 
 /// THE IMAGINED ENDS (see the header).
-pub fn imagine_end<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>) -> EndList {
+pub fn imagine_end<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>) -> EndList { imagine_gen(a, false) }
+
+/// PLAN 79.82: THE NEAREST IMAGINED END (what a root asks: `roots` reads the first end of the list and no other). The candidates are made in the same order by the same making (`make_candidate`), but a candidate is searched only as far as it could come before the best safe end found so far (ties go to the earlier candidate, as the order of the list has it): a place the leader would have to be forced to is not priced at the depth of a nearer end. The first end of the list is the first end of `imagine_end` (tested); the other ends are those found within that bound, and a candidate beyond it is `Left` as out of reach of it. The prior is not read (a root gives none).
+pub fn imagine_nearest<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>) -> EndList { imagine_gen(a, true) }
+
+fn imagine_gen<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>, nearest: bool) -> EndList {
     let part = a.board.position(a.game, a.state);
     let mut out = EndList::default();
     let c = match candidates(a, &part) { Ok(c) => c, Err(u) => { out.unread = Some(u); return out; } };
@@ -434,7 +439,9 @@ pub fn imagine_end<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>) -> EndList {
     for (order, (q, via)) in c.cands.iter().enumerate() {
         out.made += 1;
         if spent >= a.limits.nodes { out.left.push(Left { at: *q, at_name: places[*q as usize].clone(), why: Why::CutByBudget }); continue; }
-        let m = make_candidate(a, &part, c.at, c.dirs, &c.borne, &c.here, *q, *via, order, a.limits.nodes - spent);
+        // the bound of the nearest end: a safe end of price p found before cannot be beaten by a place that is not cheaper than p (price 0: no later place is made)
+        let cap = if !nearest { u32::MAX } else { match out.ends.iter().filter(|e| e.safe).map(|e| e.price).min() { Some(0) => { out.left.push(Left { at: *q, at_name: places[*q as usize].clone(), why: Why::OutOfReach }); continue; } Some(p) => p - 1, None => u32::MAX } };
+        let m = make_candidate(a, &part, c.at, c.dirs, &c.borne, &c.here, *q, *via, order, a.limits.nodes - spent, cap);
         spent += m.nodes;
         out.nodes += m.nodes;
         match (m.listed, m.left) { (Some(e), _) => out.ends.push(e), (None, Some(why)) => out.left.push(Left { at: *q, at_name: places[*q as usize].clone(), why }), _ => {} }
@@ -449,7 +456,7 @@ pub fn imagine_at<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>, q: Place, budget
     let part = a.board.position(a.game, a.state);
     let Ok(c) = candidates(a, &part) else { return (None, 0) };
     if part.occupant[q as usize] != 0 && q != c.at { return (None, 0); }
-    let m = make_candidate(a, &part, c.at, c.dirs, &c.borne, &c.here, q, None, 0, budget);
+    let m = make_candidate(a, &part, c.at, c.dirs, &c.borne, &c.here, q, None, 0, budget, u32::MAX);
     (m.listed, m.nodes)
 }
 
@@ -571,7 +578,7 @@ pub fn imagine_end_carried<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>, carry: 
             other => {
                 if other.is_some() { stats.remade += 1; } else { stats.new += 1; }
                 if spent >= a.limits.nodes { (Made { listed: None, left: Some(Why::CutByBudget), read: vec![], narrow: vec![], nodes: 0 }, false) }
-                else { let m = make_candidate(a, &part, c.at, c.dirs, &c.borne, &c.here, *q, *via, order, a.limits.nodes - spent); spent += m.nodes; (m, false) }
+                else { let m = make_candidate(a, &part, c.at, c.dirs, &c.borne, &c.here, *q, *via, order, a.limits.nodes - spent, u32::MAX); spent += m.nodes; (m, false) }
             }
         };
         out.nodes += m.nodes;
