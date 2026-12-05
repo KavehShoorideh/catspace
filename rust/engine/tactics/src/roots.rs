@@ -248,6 +248,7 @@ pub fn worths_down(given: &Given) -> Vec<i64> {
 
 /// THE ROOTS (see the head): every stake in order, made by the one `Seat`.
 pub fn roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J) -> Vec<Root> {
+    let _m = cs_base::meter::span(&crate::meter_points::ROOTS_MADE);
     let Some(seat) = Seat::new(g, board, state, asker, given, p, judge) else { return vec![] };
     let mut out = seat.own_leader();
     out.extend(win_roots(g, board, state, asker, given, p, judge));
@@ -277,6 +278,7 @@ impl Analysis {
 /// THE ROOTS AND THEIR ANALYSIS (see the head): every end of every root a root of ONE analysis.
 #[allow(clippy::too_many_arguments)]
 pub fn analyse<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory) -> Analysis {
+    let _m = cs_base::meter::span(&crate::meter_points::ANALYSE);
     let rs = roots(g, board, state, asker, given, p, judge);
     let mut all: Vec<Goal> = vec![];
     let mut first_end = vec![];
@@ -288,6 +290,7 @@ pub fn analyse<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::Sta
 /// PLAN 79.83, NAMED FOR WHAT IT READS IN 79.89: THE END OF THE GAME FOR US, READ. The roots of the end (`win_roots`) and ONE analysis of their ends with the stretch for the end asked (`Limits::win_depth` own moves, `win_nodes` positions): the floor of the stretch is the end had with no answer (`replies::end_had`), the candidates of our step are the steps toward every picture of the end, every legal reply is read. Returns the roots and the analysis (None where no root has an end to ask); `Read::won` says the end of the game for us is PROVEN (forced in up to `win_depth` own moves) and the plan's first step is its first step. It says nothing of the order in which this and any other root are answered: that is the key's (`decide`). `stretch`: the stretch search of the driver.
 #[allow(clippy::too_many_arguments)]
 pub fn read_end<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> (Vec<Root>, Option<Read>) {
+    let _m = cs_base::meter::span(&crate::meter_points::END_READ);
     let win = win_roots(g, board, state, asker, given, p, judge);
     let ends: Vec<Goal> = win.iter().flat_map(|r| r.ends.iter().cloned()).collect();
     if ends.is_empty() { return (win, None); }
@@ -397,6 +400,7 @@ fn add_cand(cands: &mut Vec<Cand>, step: (Place, Place), plan: Vec<(Place, Place
 /// THE GOALS OF THE OTHER SIDE STANDING AFTER OUR STEP, read at that position (SYSTEM_SPEC 11 "The answer comes out of the key", (e)): its end of our leader (the stretch for the end asked FROM ITS SIDE at `after`: proven where forced within `win_depth` of its own moves against every reply of ours, refuted where the reading found none) and its gain of a unit of ours (the exchange it wins at once, `replies::exchange_loss`, proven, one own move). Each is kept in the memory's part for the other side (`entries::keep_held`). The functions it uses are the ones the roots use. `asked`: whether stretches are asked at all (else its end is read by the tree only, unread beyond one own move).
 #[allow(clippy::too_many_arguments)]
 pub fn theirs_after<G: Game + Placed, J: Judge>(g: &G, board: &Static, after: &G::State, step: (Place, Place), asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory, asked: bool) -> Vec<Held> {
+    let _m = cs_base::meter::span(&crate::meter_points::THEIRS_AFTER);
     let foe = g.other(asker);
     let mut out: Vec<Held> = vec![];
     if g.outcome(after).is_some() { return out; }
@@ -498,6 +502,7 @@ fn choose<G: Game + Placed, J: Judge>(g: &G, board: &Static, asker: Role, given:
 ///   Returns the analysis (roots and reading) that holds the answer's plan, with the whole `Decision` in it. `stretch`: the stretch search of the driver (its `end_at` asks the end; where it is None no stretch is asked).
 #[allow(clippy::too_many_arguments)]
 pub fn decide<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
+    let _m = cs_base::meter::span(&crate::meter_points::DECIDE);
     mem.set_us(asker);
     let Some(seat) = Seat::new(g, board, state, asker, given, p, judge) else { return read_roots(g, board, state, asker, vec![], judge, limits, mem, None) };
     let asked = stretch.is_some();

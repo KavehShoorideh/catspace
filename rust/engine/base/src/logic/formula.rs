@@ -131,8 +131,12 @@ impl Formula {
     }
 }
 
+/// PLAN 79.90 THE METER, layer 0: a formula solved.
+pub static ANSWERS: crate::meter::Point = crate::meter::Point::new("logic.formula_answers", 0);
+
 /// Every binding of the free placeholders that makes the formula true over the index, extending `init`. At most `limit` (the second result says the limit cut the answers). `steps` counts the rows examined (the matcher's) and the values of a domain gone through.
 pub fn answers(f: &Formula, init: &Binding, idx: &FactIndex, limit: usize, steps: &mut u64) -> Result<(Vec<Binding>, bool), FormulaError> {
+    let _m = crate::meter::span(&ANSWERS);
     f.validate_with(&init.keys().collect())?;
     let mut cut = false;
     let mut all = dedup(eval(f, init, idx, limit, steps, &mut cut)?);                  // the answers are a set: a binding once, where the matcher gives one for each row that matches

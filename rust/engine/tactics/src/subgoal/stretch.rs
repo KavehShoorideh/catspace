@@ -183,6 +183,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     }
 
     fn open_picture(&mut self, p: usize, asks: &[PictureAsk<G::State>]) {
+        let _m = cs_base::meter::span(&crate::meter_points::PICTURE_OPENED);
         {
             let st = self.st.as_mut().expect("a stretch");
             st.pics[p].state = PicState::Open;
@@ -275,6 +276,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
 
     /// PLAN 79.83: read a position that was put in the heap unread (see `Pos::read`): the maker's reading of it, its numbers and its steps. Unreadable: the position is dead and the step above it with it. Returns whether the position is still to be expanded.
     fn read_pos(&mut self, pi: usize, asks: &[PictureAsk<G::State>]) -> bool {
+        let _m = cs_base::meter::span(&crate::meter_points::STRETCH_POSITION_READ);
         let (pic, state, own) = { let p = &self.st.as_ref().expect("a stretch").pos[pi]; (p.pic, p.state.clone(), p.own) };
         // PLAN 79.83: a position of the last own move of a stretch for the end is read against the end of the game at THAT position (the roots' own maker), not against a picture: whatever a reply made of the other side's leader, the end is where it stands
         if self.st.as_ref().is_some_and(|s| s.win && own + 1 >= s.depth) {
@@ -334,6 +336,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
 
     /// Expand a position: our candidate steps (the maker's, the tree's means toward the parts the position's goal lacks, and the moves that keep), each read for the refusals, each with every legal reply and the position after it. The memory is put at the node for the reading and left as it was.
     fn expand_pos(&mut self, pi: usize, asks: &[PictureAsk<G::State>]) {
+        let _m = cs_base::meter::span(&crate::meter_points::STRETCH_POSITION_EXPANDED);
         {
             let st = self.st.as_mut().expect("a stretch");
             if st.pos[pi].expanded { return; }

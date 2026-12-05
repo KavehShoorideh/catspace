@@ -102,14 +102,20 @@ fn reach<'a>(lit: &Lit, idx: &'a FactIndex, b: &Binding) -> Reach<'a> {
 #[derive(Debug, Clone, Default)]
 pub struct FactIndex { rows: IdMap<Sym, Rel> }
 
+/// PLAN 79.90 THE METER, layer 0: the index made and the matcher's solve of a body.
+pub static FACT_INDEX_MADE: crate::meter::Point = crate::meter::Point::new("logic.fact_index_made", 0);
+pub static SOLVE: crate::meter::Point = crate::meter::Point::new("logic.solve", 0);
+
 impl FactIndex {
     pub fn new(facts: &[Fact]) -> FactIndex {
+        let _m = crate::meter::span(&FACT_INDEX_MADE);
         let mut rows: IdMap<Sym, Rel> = IdMap::default();
         for f in facts { rows.entry(f.relation).or_default().rows.push(f.args.clone()); }
         FactIndex { rows }
     }
     /// The same index made from facts the caller no longer needs: each row's arguments are moved, not copied (PLAN 79.85).
     pub fn from_facts(facts: Vec<Fact>) -> FactIndex {
+        let _m = crate::meter::span(&FACT_INDEX_MADE);
         let mut rows: IdMap<Sym, Rel> = IdMap::default();
         for f in facts { rows.entry(f.relation).or_default().rows.push(f.args); }
         FactIndex { rows }
@@ -160,6 +166,7 @@ pub fn bindings(body: &[Lit], init: &Binding, idx: &FactIndex, limit: usize, ste
 /// `bindings` with a fuse on the rows examined by THIS call: a join that runs past it stops, and the result says it was cut (a body of loosely connected literals can
 /// fail only after a combinatorial search; the fuse bounds the cost of asking).
 pub fn bindings_fused(body: &[Lit], init: &Binding, idx: &FactIndex, limit: usize, steps: &mut u64, fuse: u64) -> (Vec<Binding>, bool) {
+    let _m = crate::meter::span(&SOLVE);
     let pos: Vec<&Lit> = body.iter().filter(|l| !l.neg && !l.is_differ()).collect();
     let neg: Vec<&Lit> = body.iter().filter(|l| l.neg && !l.is_differ()).collect();
     let diffs: Vec<&Lit> = body.iter().filter(|l| l.is_differ() && l.args.len() == 2).collect();

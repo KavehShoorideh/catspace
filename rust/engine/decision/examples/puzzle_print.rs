@@ -109,6 +109,7 @@ pub fn summary(out: &[Answered]) -> Vec<String> {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let metered = cs_rep::meter::args_on(&args);   // plan 79.90: `--meter` prints the table by layer at the end
     let Some(path) = args.first() else { eprintln!("usage: puzzle_print <file.json> [count] [--k N] [--verbose]"); return; };
     let flag = |f: &str| args.iter().position(|a| a == f).and_then(|i| args.get(i + 1)).cloned();
     let count: Option<usize> = args.get(1).and_then(|x| x.parse().ok());
@@ -125,9 +126,11 @@ fn main() {
     let gv = Given { leader, worths };
     println!("OBS given: leader kind {}; the answer is compared after the reading; limits {:?}", kinds[leader as usize], lim);
     let out: Vec<Answered> = recs.par_iter().map(|r| { let g = ruled(); let (_, st) = world(GAME); ask_record(&g, &st, &judge(GAME), leader, &gv, r, &lim) }).collect();
+    if metered { rayon::broadcast(|_| cs_rep::meter::deposit()); }
     for (r, a) in recs.iter().zip(out.iter()) {
         println!("{} | step {} | answer {} | {} | kind {} (verdict {}) | {:.2} s | {} | themes {:?}", a.id, a.step.clone().unwrap_or_else(|| "-".into()), r.answer, if a.right { "EQUAL" } else { "differs" }, a.kind, a.verdict, a.seconds, a.note, r.themes);
     }
     for l in summary(&out) { println!("{l}"); }
     println!("OBS 79.81 puzzles: {:.1} s in all (parallel over the puzzles)", t0.elapsed().as_secs_f64());
+    if metered { cs_rep::meter::print_total(recs.len() as u64, None); }
 }

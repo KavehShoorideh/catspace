@@ -82,6 +82,7 @@ impl Arrival {
 
 /// What the other side wins on `dest` by the exchange at `s` (the other side to move): the best of its captures on `dest`, each followed by the exchange the first side may continue, either free to stop (never below nought).
 pub fn exchange<G: Game + Placed, J: Judge>(g: &G, s: &G::State, dest: Place, judge: &J, kinds: &[String]) -> i64 {
+    let _m = cs_base::meter::span(&crate::meter_points::EXCHANGE);
     let mut best = 0;
     for m in g.moves(s) {
         let (_, to) = g.move_ends(s, &m);

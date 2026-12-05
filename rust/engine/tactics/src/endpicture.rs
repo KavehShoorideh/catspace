@@ -430,6 +430,7 @@ pub fn imagine_end<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>) -> EndList { im
 pub fn imagine_nearest<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>) -> EndList { imagine_gen(a, true) }
 
 fn imagine_gen<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>, nearest: bool) -> EndList {
+    let _m = cs_base::meter::span(&crate::meter_points::END_IMAGINED);
     let part = a.board.position(a.game, a.state);
     let mut out = EndList::default();
     let c = match candidates(a, &part) { Ok(c) => c, Err(u) => { out.unread = Some(u); return out; } };
@@ -454,6 +455,7 @@ fn imagine_gen<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>, nearest: bool) -> E
 /// PLAN 79.72 PART E. THE END IMAGINED WITH THE TARGET SUPPOSED ON ANY PLACE `q` (not only where it stands and one step from it): the picture by rows at `q` read from the position as it stands (it needs no state made: `read_rows` and the rows of the graph), the lacks and their price by arrival from the position as it stands.
 /// None where the picture is not read, the place is held by a unit, or no arrangement of the asker's units within `limits.k` closes every lack (out of reach, or cut by the budget). The target itself still stands where it does on the board arrival walks: a limit, said where it is printed.
 pub fn imagine_at<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>, q: Place, budget: u64) -> (Option<ImaginedEnd>, u64) {
+    let _m = cs_base::meter::span(&crate::meter_points::END_IMAGINED_AT);
     let part = a.board.position(a.game, a.state);
     let Ok(c) = candidates(a, &part) else { return (None, 0) };
     if part.occupant[q as usize] != 0 && q != c.at { return (None, 0); }
@@ -467,6 +469,7 @@ pub struct PictureNeed { pub need: Need, pub lack_count: usize, pub line: Option
 
 /// PLAN 79.77: THE PICTURE OF AN END AT ANY PLACE `q` WITHOUT ITS PRICE: the rows of the end with the target supposed on `q`, read from the position as it stands (the direct reading first, then one for each line through `q` that has a free neighbour to be closed by a run-on, as `make_candidate` makes them) and NOT asked of arrival: the distance of a picture is read by `drive::picture_far` in moves of the units, not by arrival's roll cut at the limit `k`. Empty where the picture is not read or the place is held by a unit (the target's own place excepted).
 pub fn picture_at<G: Game + Placed, J: Judge>(a: &EndAsk<G, J>, q: Place) -> Vec<PictureNeed> {
+    let _m = cs_base::meter::span(&crate::meter_points::PICTURE_READ);
     let part = a.board.position(a.game, a.state);
     let Ok(c) = candidates(a, &part) else { return vec![] };
     if part.occupant[q as usize] != 0 && q != c.at { return vec![]; }

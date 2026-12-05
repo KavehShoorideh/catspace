@@ -1,0 +1,24 @@
+//! PLAN 79.90 THE METER, layer 4 (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN" (7); ledger rows 96, 94). The points of the tactical reasoner, each a name and the layer number 4 (`cs_base::meter`; the guard sits at the top of the function named). Nothing here computes: no reasoning reads a point.
+//!   the roots' maker, the three entries of the reading (`analyse`, `decide`, `theirs_after`), the end read, an imagined end made, a picture read and opened, the arena's run, a goal made and its defects read, the stretch's opening and expanding of a position, the mirror's reading of the replies, the exchange.
+use cs_base::meter::Point;
+
+pub static ROOTS_MADE: Point = Point::new("tactics.roots_made", 4);
+pub static ANALYSE: Point = Point::new("tactics.analyse", 4);
+pub static DECIDE: Point = Point::new("tactics.decide", 4);
+pub static END_READ: Point = Point::new("tactics.end_read", 4);
+pub static THEIRS_AFTER: Point = Point::new("tactics.theirs_after", 4);
+pub static END_IMAGINED: Point = Point::new("tactics.end_imagined", 4);
+pub static END_IMAGINED_AT: Point = Point::new("tactics.end_imagined_at", 4);
+pub static PICTURE_READ: Point = Point::new("tactics.picture_read", 4);
+pub static PICTURE_OPENED: Point = Point::new("tactics.picture_opened", 4);
+pub static STRETCH_POSITION_READ: Point = Point::new("tactics.stretch_position_read", 4);
+pub static STRETCH_POSITION_EXPANDED: Point = Point::new("tactics.stretch_position_expanded", 4);
+pub static ARENA_RUN: Point = Point::new("tactics.arena_run", 4);
+pub static GOAL_MADE: Point = Point::new("tactics.goal_made", 4);
+pub static GOAL_READ_DEFECTS: Point = Point::new("tactics.goal_read_defects", 4);
+pub static MIRROR_REPLIES: Point = Point::new("tactics.mirror_replies", 4);
+pub static MIRROR_END_HAD: Point = Point::new("tactics.mirror_end_had", 4);
+pub static MIRROR_GAIN_KEPT: Point = Point::new("tactics.mirror_gain_kept", 4);
+pub static MIRROR_GAIN_TAKEN: Point = Point::new("tactics.mirror_gain_taken", 4);
+pub static MIRROR_EXCHANGE_LOSS: Point = Point::new("tactics.mirror_exchange_loss", 4);
+pub static EXCHANGE: Point = Point::new("tactics.exchange", 4);

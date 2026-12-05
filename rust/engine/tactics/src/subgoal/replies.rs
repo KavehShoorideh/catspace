@@ -81,6 +81,7 @@ fn holds_in(idx: &FactIndex, l: &Lit) -> bool { cs_base::logic::holds(&Formula::
 /// THE REPLIES (see the head).
 #[allow(clippy::too_many_arguments)]
 pub fn replies<G: Game + Placed, J: Judge>(g: &G, board: &Static, s1: &G::State, goal: &Goal, rest: &[(Place, Place)], target: Option<Kind>, judge: &J) -> (Vec<Reply>, usize) {
+    let _m = cs_base::meter::span(&crate::meter_points::MIRROR_REPLIES);
     let side = goal.side;
     let foe = g.other(side);
     let (roles, kinds, places) = (g.roles(), g.kind_names(), g.place_names());
@@ -187,6 +188,7 @@ fn line_cells(board: &Static, b: Place, row: &Lit, places: &[String]) -> Vec<Pla
 
 /// PLAN 79.83, THE FLOOR OF THE END OF THE GAME FOR US, SAID ONCE (SYSTEM_SPEC 11 "The end of the game for us, forced within the limit, is answered before every other root"; ledger rows 90, 85): the position `after` our one step has the end of the game for us when every row of the end `goal` holds in it and the other side has NO ANSWER: no legal reply makes a row of the goal false (the mirror above, `replies`, classes each reply by the rows it makes false). Called by the arena's `won_at_once` (the end in one own move at the root) and by the stretch for a root of the stake `Win` (the floor of a position on the stretch: the same question). Takes: the game, the board, the judge, the position after our step (the other side to move) and the goal (the end of the other side's leader as one goal of ours). Returns whether the end is had. It lists no kind of step and asks the rules nothing: the rows and the mirror decide.
 pub fn end_had<G: Game + Placed, J: Judge>(game: &G, board: &Static, judge: &J, after: &G::State, goal: &Goal) -> bool {
+    let _m = cs_base::meter::span(&crate::meter_points::MIRROR_END_HAD);
     let idx = index_of(game, board, after, &goal.says);
     if !parse(game, &goal.says).parts.iter().all(|p| p.holds_in(game, &idx)) { return false; }
     let (rs, _) = replies(game, board, after, goal, &[], None, judge);
@@ -195,6 +197,7 @@ pub fn end_had<G: Game + Placed, J: Judge>(game: &G, board: &Static, judge: &J, 
 
 /// PLAN 79.84, THE FLOOR OF A GAIN, SAID ONCE, BESIDE `end_had` (SYSTEM_SPEC 11 "The heap's key is weighted by the stake", the roots from the stake down; ledger rows 73, 90): after our one step the unit of ours that stands on `at` has taken what was there (worth `taken`, the given worth of the unit the root is about), and the gain is KEPT when no legal reply of the other side wins back as much: for each reply that takes a unit, its worth less what we win on that place by the exchange (`arrival::exchange`, the one exchange, either side free to stop), and the greatest of these (never below nought) is less than `taken`. Takes: the game, the judge, the position `after` our step (the other side to move), our side, the place and the worth taken. Returns whether the gain is kept. It lists no kind of step and tries no step of ours: it reads the replies of the other side, as the floor of the end does.
 pub fn gain_kept<G: Game + Placed, J: Judge>(game: &G, judge: &J, after: &G::State, us: Role, at: Place, taken: i64) -> bool {
+    let _m = cs_base::meter::span(&crate::meter_points::MIRROR_GAIN_KEPT);
     if !game.cells(after).iter().any(|c| c.0 == us && c.2 == at) { return false; }
     let kinds = game.kind_names();
     let mut back = 0;
@@ -210,6 +213,7 @@ pub fn gain_kept<G: Game + Placed, J: Judge>(game: &G, judge: &J, after: &G::Sta
 
 /// PLAN 79.86, WHAT OUR UNITS LOSE BY THE EXCHANGE, SAID ONCE (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 91, 85): after our step (`after`, the other side to move) the most the other side wins by the exchange at any unit of ours (`arrival::exchange`, the one exchange, either side free to stop), never below nought. Called by `unit_lost` and by the roots' stage (a step for a unit of ours is a floor only where what is lost after it is not more than the step took).
 pub fn exchange_loss<G: Game + Placed, J: Judge>(game: &G, judge: &J, after: &G::State, us: Role) -> i64 {
+    let _m = cs_base::meter::span(&crate::meter_points::MIRROR_EXCHANGE_LOSS);
     let kinds = game.kind_names();
     game.cells(after).into_iter().filter(|c| c.0 == us).map(|c| exchange(game, after, c.2, judge, &kinds)).max().unwrap_or(0).max(0)
 }
@@ -219,6 +223,7 @@ pub fn unit_lost<G: Game + Placed, J: Judge>(game: &G, judge: &J, after: &G::Sta
 
 /// PLAN 79.86, THE FLOOR OF A TAKING, SAID ONCE, BESIDE `gain_kept` (SYSTEM_SPEC 11 "The end of the game for us, forced within the limit", "The roots are made and read stage by stage from the stake down"; ledger rows 91, 90): the step `m` of ours, made at `before` with `after` as the result (the other side to move), takes a unit (worth `taken`, the given worth of its kind) and the gain is KEPT (`gain_kept`). Takes: the game, the judge, the position before, the step, the position after, our side. Returns the worth taken where the step takes a unit and keeps the gain, else None. The stretch for a root of gain asks it at the last own move of the line (`stretch.rs`), the stage asks `gain_kept` itself for a step it names; no kind of step is listed.
 pub fn gain_taken<G: Game + Placed, J: Judge>(game: &G, judge: &J, before: &G::State, m: &G::Move, after: &G::State, us: Role) -> Option<i64> {
+    let _m = cs_base::meter::span(&crate::meter_points::MIRROR_GAIN_TAKEN);
     let (_, took) = game.move_info(before, m);
     let t = took?;
     let (_, to) = game.move_ends(before, m);

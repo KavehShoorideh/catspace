@@ -224,6 +224,8 @@ fn limit_args(flag: &dyn Fn(&str) -> Option<String>, k: u32) -> (Limits, Option<
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let metered = cs_rep::meter::args_on(&args);   // plan 79.90: `--meter` prints the table by layer at the end
+    let (mut analysed, mut played) = (0u64, None::<u64>);   // the positions analysed and the own moves played, for the meter's last line
     let (_, st) = world(GAME);
     let g = ruled();
     let bare = KernelGame::new(GAME, 518).unwrap();
@@ -249,6 +251,7 @@ fn main() {
             println!("position {} k {k} own moves an end; the other side {} a move; limits {:?}; technique {:?}", args[1], opp.words(), lim, tech.as_ref().map(|t| t.measure.term()));
             let p = play(&g, &st, &args[1], k, leader, &j, moves, opp, true, &lim, &tech, rows.as_deref());
             println!("\nSTOP {:?} after {} own moves; goals: the driving goal {} times, an end {} times", p.stop, p.moves, p.drives, p.ends);
+            analysed += p.moves as u64; played = Some(p.moves as u64);
         }
         Some("items") => {
             // PLAN 79.78 step 2: the first openings the heap gives at a position (kind, picture, own moves made, distance, the key's ratio), nothing played
@@ -290,6 +293,8 @@ fn main() {
                 if only.as_ref().is_some_and(|o| !o.contains(&i)) { continue; }
                 let (rec, secs, own) = line_of(unit, start, why);
                 sum += secs; own_sum += own;
+                let own_moves: u64 = rec.split("\"own_moves\": ").nth(1).and_then(|r| r.split(',').next()).and_then(|r| r.trim().parse().ok()).unwrap_or(0);
+                analysed += own_moves; *played.get_or_insert(0) += own_moves;
                 println!("OBS 79.88 line {i} {unit} {start}: {} own moves, {secs:.2} s of the line, {own:.2} s of them the walk (the own moves' readings)", rec.split("\"own_moves\": ").nth(1).and_then(|r| r.split(',').next()).unwrap_or("?"));
                 if mode == "check" && was.get(i).map(|w| *w != rec).unwrap_or(true) { differ += 1; println!("DIFFERS line {i}:\n  was {}\n  now {rec}", was.get(i).cloned().unwrap_or_default()); }
                 out.push(rec);
@@ -322,6 +327,7 @@ fn main() {
                 while starts.len() < n && tried < n * 200 { tried += 1; if let Some(t) = start(&mut rng, letter(&unit)) { starts.push(t); } }
                 let t0 = std::time::Instant::now();
                 let res: Vec<(String, Played)> = starts.par_iter().map(|t| { let g = ruled(); let (_, st) = world(GAME); (t.clone(), play(&g, &st, t, k, leader, &judge(GAME), moves, opp, false, &lim, &tech, None)) }).collect();
+                if metered { rayon::broadcast(|_| cs_rep::meter::deposit()); }
                 let (mut ended, mut other, mut limit, mut dead, mut budget, mut noreply, mut nobuilt, mut spiral) = (0, 0, 0, 0, 0, 0, 0, 0);
                 let mut noplan: BTreeMap<String, usize> = BTreeMap::new();
                 let mut lengths: Vec<usize> = vec![];
@@ -329,6 +335,7 @@ fn main() {
                 let (mut drops_n, mut silent_n) = (0usize, 0usize);
                 let mut all_reads: Vec<(Vec<String>, bool)> = vec![];
                 for (t, p) in &res {
+                    analysed += p.moves as u64; *played.get_or_insert(0) += p.moves as u64;
                     drives += p.drives; ends += p.ends; drops_n += p.drops; silent_n += p.silent; all_reads.extend(p.reads.iter().cloned());
                     match &p.stop {
                         Stop::Ended => { ended += 1; lengths.push(p.moves); println!("OBS 79.76 {unit}: start {t} reached the end in {} own moves", p.moves); }
@@ -358,6 +365,7 @@ fn main() {
                 }
             }
         }
-        _ => eprintln!("usage: subgoal_drive_print drive \"<position>\" <k> [--moves N] [--seconds S] | run <starts> <seed> <k> [unit...] | region \"<position>\" <place> <steps>"),
+        _ => eprintln!("usage: subgoal_drive_print [--meter] drive \"<position>\" <k> [--moves N] [--seconds S] | run <starts> <seed> <k> [unit...] | region \"<position>\" <place> <steps>"),
     }
+    if metered { cs_rep::meter::print_total(analysed, played); }
 }

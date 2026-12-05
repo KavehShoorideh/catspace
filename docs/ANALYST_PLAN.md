@@ -19353,3 +19353,65 @@ WHAT IS NOT AS THE BLOCK SAYS (the main agent's reading of the code and the buil
 
 SECOND COPIES (the builder's table, agreed): arenas per reading; the list of unmade roots; keys made from an `Open` in four places through the one `Priority`; `Held`/`Choice`/`Decision` values beside the entries; `Change::between` beside `between_sorted`.
 
+
+
+## 79.90 BUILT (builder agent, 2026-12-05 12:45; branch plan-79-90; steps 1 to 6 reached; SYSTEM_SPEC 11 block "THE SHELL, ONE DESIGN" (7) and "Imagining sub-goals" (e); ledger rows 96, 94, 87; piece: the meter, layer 0 with points in layers 0, 1, 2, 4 and the drivers; tests of the piece only; every number is an OBS line printed by a program under artifacts/experiments/plan_79_90/, untracked)
+INTERFACE AS BUILT. `cs_base::meter` (base/src/meter.rs, layer 0, names nothing of a world): `Point {name, layer, rules}` (`Point::new`, `Point::rule` for a call into the game's rules), declared `pub static` in the crate that owns the function; `span(&Point) -> Guard` (one call, whole and own time; own = whole less the whole of guards inside it on the thread; a point inside itself adds its whole once), `count(&Point)`, `on(bool)`/`is_on()` (one flag for all threads, off by default, off costs one relaxed read), `take() -> Table` (this thread, emptied), `deposit()`/`total()` (workers hand over; the sum), `Table` with `+`, `by_layer`, `by_point`, `rule_calls`, `report(analysed, played) -> Vec<String>` (the one print: by layer, by point, one line of calls into the rules, positions analysed, moves played), `args_on(&args)` (`--meter`) and `print_total`. cs_rep re-exports it as `cs_rep::meter` so that cs_game and cs_decision reach it with no change of any Cargo file or of Cargo.lock.
+THE POINTS. Layer 0: `logic.solve` (bindings_fused), `logic.formula_answers`, `logic.fact_index_made`. Layer 1 (working.rs): `memory.touch`, `memory.step`, `memory.back`, `memory.would_mark` (timed), `memory.reader_asked`, `memory.entry_found_again`, `memory.entry_made_anew` (counted). Layer 2: every function of `Game` and `Placed` that `Ruled` forwards, each its own point `game.<name>` (timed: mover moves apply outcome units pass captured taken_at changed base_facts find_move moves_before_draw cells bearing_from reach_from find_step why_not relocate without; counted only: name roles initial turn move_name key observe other place_names kind_names move_ends kind_at line_shut move_info strikes_place), `graph.keeper_new`, `graph.keeper_make` (keeper.rs), `graph.facts_read` (graph_facts.rs). Layer 4 (tactics/src/meter_points.rs; guards at the top of the function): roots_made, analyse, decide, end_read, theirs_after, end_imagined, end_imagined_at, picture_read, picture_opened, stretch_position_read, stretch_position_expanded, arena_run, goal_made, goal_read_defects, mirror_replies, mirror_end_had, mirror_gain_kept, mirror_gain_taken, mirror_exchange_loss, exchange.
+DEPARTURES FROM THE PLAN. (1) The game's functions are metered at the `Ruled` door in rules.rs (the wrapper every caller goes through, kernel game and description game alike), not in `outside.rs`: `impl Game for KernelGame` is in the hashed kernel.rs, and metering `impl Placed for KernelGame` as well would count a call twice. A caller that holds a bare kernel game is not metered. (2) The matcher's solve is metered at `bindings_fused` and at `formula::answers`. (3) The drivers given `--meter`: puzzle_print, answers_print, subgoal_drive_print, end_in_one_print, end_in_two_print, unit_won_print, gain_in_two_print. Not done: explain_print, picture_print, reads_print, endpicture_chain_print, drop_mine, the tactics examples. (4) A count-only point has no seconds; the print says "counted only (not timed)". (5) The table's "positions analysed" is given by the driver (records asked; own moves of a line).
+THE TWO TABLES (the first lines of each layer and the six largest timed points of each layer; all lines in table_record_htmoH.txt and table_line_4.txt).
+ONE FIXTURE RECORD (ends_in_two_79_83, htmoH, `answers_print check ... --only ends_in_two_79_83 --ids htmoH --meter`):
+  OBS meter layer 0: calls 37013, own 0.005042 s, share 3.2 % of the own seconds of all points
+  OBS meter layer 1: calls 2294, own 0.000472 s, share 0.3 % of the own seconds of all points
+  OBS meter layer 2: calls 1184903, own 0.067236 s, share 42.8 % of the own seconds of all points
+  OBS meter layer 4: calls 327, own 0.084313 s, share 53.7 % of the own seconds of all points
+  OBS meter point logic.solve: layer 0, calls 34753, whole 0.003099 s, own 0.003099 s, own 0.089 us a call
+  OBS meter point logic.formula_answers: layer 0, calls 1199, whole 0.004407 s, own 0.001743 s, own 1.454 us a call
+  OBS meter point logic.fact_index_made: layer 0, calls 1061, whole 0.000200 s, own 0.000200 s, own 0.188 us a call
+  OBS meter point memory.back: layer 1, calls 10, whole 0.000263 s, own 0.000263 s, own 26.283 us a call
+  OBS meter point memory.touch: layer 1, calls 10, whole 0.000204 s, own 0.000204 s, own 20.396 us a call
+  OBS meter point memory.step: layer 1, calls 10, whole 0.000209 s, own 0.000005 s, own 0.492 us a call
+  OBS meter point game.bearing_from: layer 2, calls 776856, whole 0.023613 s, own 0.023613 s, own 0.030 us a call
+  OBS meter point game.find_step: layer 2, calls 81956, whole 0.023328 s, own 0.023328 s, own 0.285 us a call
+  OBS meter point game.relocate: layer 2, calls 100406, whole 0.007180 s, own 0.007180 s, own 0.072 us a call
+  OBS meter point graph.keeper_make: layer 2, calls 760, whole 0.003136 s, own 0.002474 s, own 3.255 us a call
+  OBS meter point graph.facts_read: layer 2, calls 1366, whole 0.002324 s, own 0.002324 s, own 1.702 us a call
+  OBS meter point game.without: layer 2, calls 30179, whole 0.002168 s, own 0.002168 s, own 0.072 us a call
+  OBS meter point tactics.end_read: layer 4, calls 1, whole 0.156813 s, own 0.047999 s, own 47999.036 us a call
+  OBS meter point tactics.stretch_position_expanded: layer 4, calls 11, whole 0.030399 s, own 0.018922 s, own 1720.155 us a call
+  OBS meter point tactics.picture_read: layer 4, calls 108, whole 0.013704 s, own 0.013229 s, own 122.493 us a call
+  OBS meter point tactics.end_imagined: layer 4, calls 10, whole 0.007757 s, own 0.002718 s, own 271.750 us a call
+  OBS meter point tactics.goal_made: layer 4, calls 1, whole 0.001506 s, own 0.000643 s, own 642.689 us a call
+  OBS meter point tactics.picture_opened: layer 4, calls 2, whole 0.022160 s, own 0.000376 s, own 187.862 us a call
+  OBS meter calls into the game's rules 1182171, positions analysed 1, moves played none
+ONE HELD LINE (queen, median length, line 4 of lines_79_88, `subgoal_drive_print lines check ... --only 4 --meter`):
+  OBS meter layer 0: calls 2307939, own 0.369502 s, share 14.9 % of the own seconds of all points
+  OBS meter layer 1: calls 26991, own 0.034150 s, share 1.4 % of the own seconds of all points
+  OBS meter layer 2: calls 32128139, own 1.445819 s, share 58.4 % of the own seconds of all points
+  OBS meter layer 4: calls 86148, own 0.626450 s, share 25.3 % of the own seconds of all points
+  OBS meter point logic.solve: layer 0, calls 1798242, whole 0.275484 s, own 0.275484 s, own 0.153 us a call
+  OBS meter point logic.fact_index_made: layer 0, calls 461102, whole 0.047315 s, own 0.047315 s, own 0.103 us a call
+  OBS meter point logic.formula_answers: layer 0, calls 48595, whole 0.101978 s, own 0.046703 s, own 0.961 us a call
+  OBS meter point memory.would_mark: layer 1, calls 313, whole 0.019342 s, own 0.019342 s, own 61.796 us a call
+  OBS meter point memory.touch: layer 1, calls 50, whole 0.010820 s, own 0.010820 s, own 216.402 us a call
+  OBS meter point memory.back: layer 1, calls 30, whole 0.003955 s, own 0.003955 s, own 131.831 us a call
+  OBS meter point memory.step: layer 1, calls 50, whole 0.010853 s, own 0.000033 s, own 0.657 us a call
+  OBS meter point graph.keeper_make: layer 2, calls 457388, whole 0.442793 s, own 0.305087 s, own 0.667 us a call
+  OBS meter point graph.facts_read: layer 2, calls 462838, whole 0.266487 s, own 0.266487 s, own 0.576 us a call
+  OBS meter point game.outcome: layer 2, calls 1410256, whole 0.178170 s, own 0.178170 s, own 0.126 us a call
+  OBS meter point game.bearing_from: layer 2, calls 5752218, whole 0.167719 s, own 0.167719 s, own 0.029 us a call
+  OBS meter point game.relocate: layer 2, calls 2519547, whole 0.142288 s, own 0.142288 s, own 0.056 us a call
+  OBS meter point game.find_step: layer 2, calls 1103924, whole 0.125022 s, own 0.125022 s, own 0.113 us a call
+  OBS meter point tactics.stretch_position_expanded: layer 4, calls 22, whole 0.657946 s, own 0.277725 s, own 12623.858 us a call
+  OBS meter point tactics.end_imagined_at: layer 4, calls 11, whole 1.211180 s, own 0.220786 s, own 20071.438 us a call
+  OBS meter point tactics.picture_read: layer 4, calls 2328, whole 0.083358 s, own 0.081702 s, own 35.095 us a call
+  OBS meter point tactics.goal_made: layer 4, calls 34, whole 0.036649 s, own 0.020972 s, own 616.837 us a call
+  OBS meter point tactics.arena_run: layer 4, calls 11, whole 0.679404 s, own 0.008401 s, own 763.762 us a call
+  OBS meter point tactics.exchange: layer 4, calls 83121, whole 0.015109 s, own 0.008251 s, own 0.099 us a call
+  OBS meter calls into the game's rules 31202463, positions analysed 11, moves played 11
+THE COST OF THE METER (cost.txt; one core, three rounds interleaved base / off / on, the machine busy with a load average of 3 to 10; seconds of the one-core runs, the sum of a fixture or the line):
+  ends_in_one: main before this plan 7.9, 7.7, 7.7; this branch off 7.8, 7.8, 7.8; on 10.6, 10.6, 10.6.
+  ends_in_two: base 31.8, 31.4, 31.5; off 32.0, 32.1, 32.1; on 39.8, 39.6, 39.3.
+  line 4: base 2.14, 2.11, 2.11; off 2.17, 2.15, 2.14; on 2.82, 2.82, 2.82.
+  Off against base: 1.3 to 2 percent more in every round of the two larger sets (the guards are not free off: a flag read at about 10 ns a call, 30 million calls on the line), a little beyond the noise between rounds (0.1 to 0.3 s). On against off: about 36, 24 and 31 percent more. The unit test prints the cost a span: OBS meter off 10.84 ns a span and a count together (debug build); OBS meter on 97.5 ns a span (debug build). Timed points of a few tens of nanoseconds (bearing_from, reach_from, why_not, apply) include the clock reads in their own time: read them as counts.
+NOTHING CHANGED (tests.txt; release): end_in_one_79_82, end_in_two_79_83, unit_won_79_84, gain_in_two_79_86, easy_79_87, puzzle_79_81, answers_79_85, lines_79_88 pass with the meter off, and `subgoal_drive_print lines check` on all twelve lines (OBS 79.88 lines: 12 played, the seconds of them one after another 347.73, the walk's 339.83; lines that differ from the file 0); `meter_79_90` runs the answers of the four fixtures and the four held lines with the meter on and they equal the files. `scripts/check_analysis_one_design.py` has four new checks (one meter, layer numbers, no point in hashed files, no second table) and prints ALL CHECKS PASS. `tests/test_plan78.py` 19 passed; tests of cs_base, cs_rep, cs_game, cs_tactics pass (tests.txt). Limits: none added. Hashed files and Cargo.lock untouched. Not merged.

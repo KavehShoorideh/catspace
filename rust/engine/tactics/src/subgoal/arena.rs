@@ -204,6 +204,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
 
     /// Make a goal node. A goal that holds, is over the limit or needs itself is settled at once; a literal goal is read (its means and their defects from the game, through the memory); an 'and' makes its lacking parts goals of the same arena.
     pub fn make_goal(&mut self, goal: Goal, left: u32, up: Up, read_key: Option<super::Key>, read_order: usize) -> usize {
+        let _m = cs_base::meter::span(&crate::meter_points::GOAL_MADE);
         self.forget_above(up);
         self.stats.goals += 1;
         let parsed = parse(self.g, &goal.says);
@@ -552,6 +553,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
 
     /// THE ONE HEAP, READ: the best item of any kind, whichever root and whichever picture, is opened; after every opening the heap gives the next best (a defect of a means, a picture of a root, a position on a stretch), so a search is left for a better item and taken up again. An item whose kind has spent its budget is parked and goes back into the heap at the end (it is counted as left).
     pub fn run(&mut self, asks: &[PictureAsk<'_, G::State>]) {
+        let _m = cs_base::meter::span(&crate::meter_points::ARENA_RUN);
         let mut parked: Vec<Item> = vec![];
         while let Some(Item(k, sq, what)) = self.heap.pop() {
             // PLAN 79.89 (SYSTEM_SPEC 11 "The reading stops when a root has its answer"): a stretch asked to be FORCED that has settled has a goal PROVEN with its first step to go: its key is stake, chance one, one move, and no item left in the heap can be above that (the items of its pictures have more moves and an unread chance); nothing is read after it

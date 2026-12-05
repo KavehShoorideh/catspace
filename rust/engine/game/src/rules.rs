@@ -33,7 +33,44 @@ use cs_rep::names::{Kind, Names, Place};
 use cs_rep::store::GameKey;
 use cs_rep::UnitDecl;
 use cs_rep::serde_json::Value;
+use cs_rep::meter::{self, Point};
 use std::path::Path;
+
+/// PLAN 79.90 THE METER, layer 2: every function of `Game` and `Placed` that the game answers, each a point of its own, so that the calls into the rules library are counted by kind. `Ruled` is the one door every caller goes through (it wraps the kernel game and the description's game alike), so the points sit here and not inside the hashed kernel files; the cheapest functions are counted without a clock.
+static P_MOVER: Point = Point::rule("game.mover", 2);
+static P_MOVES: Point = Point::rule("game.moves", 2);
+static P_APPLY: Point = Point::rule("game.apply", 2);
+static P_OUTCOME: Point = Point::rule("game.outcome", 2);
+static P_UNITS: Point = Point::rule("game.units", 2);
+static P_PASS: Point = Point::rule("game.pass", 2);
+static P_CAPTURED: Point = Point::rule("game.captured", 2);
+static P_TAKEN_AT: Point = Point::rule("game.taken_at", 2);
+static P_CHANGED: Point = Point::rule("game.changed", 2);
+static P_BASE_FACTS: Point = Point::rule("game.base_facts", 2);
+static P_FIND_MOVE: Point = Point::rule("game.find_move", 2);
+static P_MOVES_BEFORE_DRAW: Point = Point::rule("game.moves_before_draw", 2);
+static P_CELLS: Point = Point::rule("game.cells", 2);
+static P_BEARING_FROM: Point = Point::rule("game.bearing_from", 2);
+static P_REACH_FROM: Point = Point::rule("game.reach_from", 2);
+static P_FIND_STEP: Point = Point::rule("game.find_step", 2);
+static P_WHY_NOT: Point = Point::rule("game.why_not", 2);
+static P_RELOCATE: Point = Point::rule("game.relocate", 2);
+static P_WITHOUT: Point = Point::rule("game.without", 2);
+static P_NAME: Point = Point::rule("game.name", 2);
+static P_ROLES: Point = Point::rule("game.roles", 2);
+static P_INITIAL: Point = Point::rule("game.initial", 2);
+static P_TURN: Point = Point::rule("game.turn", 2);
+static P_MOVE_NAME: Point = Point::rule("game.move_name", 2);
+static P_KEY: Point = Point::rule("game.key", 2);
+static P_OBSERVE: Point = Point::rule("game.observe", 2);
+static P_OTHER: Point = Point::rule("game.other", 2);
+static P_PLACE_NAMES: Point = Point::rule("game.place_names", 2);
+static P_KIND_NAMES: Point = Point::rule("game.kind_names", 2);
+static P_MOVE_ENDS: Point = Point::rule("game.move_ends", 2);
+static P_KIND_AT: Point = Point::rule("game.kind_at", 2);
+static P_LINE_SHUT: Point = Point::rule("game.line_shut", 2);
+static P_MOVE_INFO: Point = Point::rule("game.move_info", 2);
+static P_STRIKES_PLACE: Point = Point::rule("game.strikes_place", 2);
 
 /// WHAT THE GAME DECLARES OF ITSELF for layer 1: where its state holds the units and the tempo, and which relations of its description are its board (the static relations that say which place is next to which, and the objects, each a name and the sorts a place is made of).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -174,26 +211,27 @@ impl<G: DescriptionNames> DescriptionNames for Ruled<G> {
 impl<G: Game> Game for Ruled<G> {
     type State = G::State;
     type Move = G::Move;
-    fn name(&self) -> String { self.game.name() }
-    fn roles(&self) -> Vec<String> { self.game.roles() }
-    fn initial(&self) -> G::State { self.game.initial() }
-    fn mover(&self, s: &G::State) -> Option<Role> { self.game.mover(s) }
-    fn turn(&self, s: &G::State) -> Role { self.game.turn(s) }
-    fn moves(&self, s: &G::State) -> Vec<G::Move> { self.game.moves(s) }
-    fn apply(&self, s: &G::State, m: &G::Move) -> G::State { self.game.apply(s, m) }
-    fn outcome(&self, s: &G::State) -> Option<Vec<i64>> { self.game.outcome(s) }
-    fn move_name(&self, s: &G::State, m: &G::Move) -> String { self.game.move_name(s, m) }
-    fn key(&self, s: &G::State) -> u64 { self.game.key(s) }
-    fn observe(&self, s: &G::State, role: Role) -> G::State { self.game.observe(s, role) }
-    fn units(&self, s: &G::State) -> Vec<(Role, String)> { self.game.units(s) }
-    fn pass(&self, s: &G::State) -> Option<G::State> { self.game.pass(s) }
-    fn other(&self, r: Role) -> Role { self.game.other(r) }
-    fn captured(&self, s: &G::State, m: &G::Move) -> Vec<(Role, String)> { self.game.captured(s, m) }
-    fn taken_at(&self, s: &G::State, m: &G::Move) -> Vec<(Role, String, String)> { self.game.taken_at(s, m) }
-    fn changed(&self, s: &G::State, m: &G::Move) -> Vec<(String, String)> { self.game.changed(s, m) }
-    fn base_facts(&self, s: &G::State) -> Vec<Fact> { self.game.base_facts(s) }
-    fn find_move(&self, s: &G::State, name: &str) -> Option<G::Move> { self.game.find_move(s, name) }
+    fn name(&self) -> String { meter::count(&P_NAME); self.game.name() }
+    fn roles(&self) -> Vec<String> { meter::count(&P_ROLES); self.game.roles() }
+    fn initial(&self) -> G::State { meter::count(&P_INITIAL); self.game.initial() }
+    fn mover(&self, s: &G::State) -> Option<Role> { let _m = meter::span(&P_MOVER); self.game.mover(s) }
+    fn turn(&self, s: &G::State) -> Role { meter::count(&P_TURN); self.game.turn(s) }
+    fn moves(&self, s: &G::State) -> Vec<G::Move> { let _m = meter::span(&P_MOVES); self.game.moves(s) }
+    fn apply(&self, s: &G::State, m: &G::Move) -> G::State { let _m = meter::span(&P_APPLY); self.game.apply(s, m) }
+    fn outcome(&self, s: &G::State) -> Option<Vec<i64>> { let _m = meter::span(&P_OUTCOME); self.game.outcome(s) }
+    fn move_name(&self, s: &G::State, m: &G::Move) -> String { meter::count(&P_MOVE_NAME); self.game.move_name(s, m) }
+    fn key(&self, s: &G::State) -> u64 { meter::count(&P_KEY); self.game.key(s) }
+    fn observe(&self, s: &G::State, role: Role) -> G::State { meter::count(&P_OBSERVE); self.game.observe(s, role) }
+    fn units(&self, s: &G::State) -> Vec<(Role, String)> { let _m = meter::span(&P_UNITS); self.game.units(s) }
+    fn pass(&self, s: &G::State) -> Option<G::State> { let _m = meter::span(&P_PASS); self.game.pass(s) }
+    fn other(&self, r: Role) -> Role { meter::count(&P_OTHER); self.game.other(r) }
+    fn captured(&self, s: &G::State, m: &G::Move) -> Vec<(Role, String)> { let _m = meter::span(&P_CAPTURED); self.game.captured(s, m) }
+    fn taken_at(&self, s: &G::State, m: &G::Move) -> Vec<(Role, String, String)> { let _m = meter::span(&P_TAKEN_AT); self.game.taken_at(s, m) }
+    fn changed(&self, s: &G::State, m: &G::Move) -> Vec<(String, String)> { let _m = meter::span(&P_CHANGED); self.game.changed(s, m) }
+    fn base_facts(&self, s: &G::State) -> Vec<Fact> { let _m = meter::span(&P_BASE_FACTS); self.game.base_facts(s) }
+    fn find_move(&self, s: &G::State, name: &str) -> Option<G::Move> { let _m = meter::span(&P_FIND_MOVE); self.game.find_move(s, name) }
     fn moves_before_draw(&self, s: &G::State) -> Option<u32> {
+        let _m = meter::span(&P_MOVES_BEFORE_DRAW);
         let (fluent, limit) = self.count.as_ref()?;
         let n: u32 = self.game.base_facts(s).into_iter().find(|f| f.relation == *fluent)?.args.first()?.text().parse().ok()?;
         Some(limit.saturating_sub(n))
@@ -223,18 +261,18 @@ impl<G: Starts> Starts for Ruled<G> {
 }
 
 impl<G: Placed> Placed for Ruled<G> {
-    fn place_names(&self) -> std::borrow::Cow<'_, [String]> { self.game.place_names() }
-    fn kind_names(&self) -> Vec<String> { self.game.kind_names() }
-    fn cells(&self, s: &G::State) -> Vec<(Role, Kind, Place)> { self.game.cells(s) }
-    fn bearing_from(&self, s: &G::State, owner: Role, kind: Kind, at: Place) -> Vec<Place> { self.game.bearing_from(s, owner, kind, at) }
-    fn reach_from(&self, s: &G::State, owner: Role, kind: Kind, at: Place) -> Vec<Place> { self.game.reach_from(s, owner, kind, at) }
-    fn move_ends(&self, s: &G::State, m: &G::Move) -> (Place, Place) { self.game.move_ends(s, m) }
-    fn kind_at(&self, s: &G::State, at: Place) -> Option<Kind> { self.game.kind_at(s, at) }
-    fn find_step(&self, s: &G::State, from: Place, to: Place) -> Option<G::Move> { self.game.find_step(s, from, to) }
-    fn why_not(&self, s: &G::State, from: Place, to: Place) -> (NoStep, Vec<Place>) { self.game.why_not(s, from, to) }
-    fn line_shut(&self, s: &G::State, from: Place, to: Place) -> bool { self.game.line_shut(s, from, to) }
-    fn move_info(&self, s: &G::State, m: &G::Move) -> (Kind, Option<Kind>) { self.game.move_info(s, m) }
-    fn strikes_place(&self, s: &G::State, owner: Role, at: Place) -> bool { self.game.strikes_place(s, owner, at) }
-    fn without(&self, s: &G::State, at: Place) -> Option<G::State> { self.game.without(s, at) }
-    fn relocate(&self, s: &G::State, from: Place, to: Place) -> Option<G::State> { self.game.relocate(s, from, to) }
+    fn place_names(&self) -> std::borrow::Cow<'_, [String]> { meter::count(&P_PLACE_NAMES); self.game.place_names() }
+    fn kind_names(&self) -> Vec<String> { meter::count(&P_KIND_NAMES); self.game.kind_names() }
+    fn cells(&self, s: &G::State) -> Vec<(Role, Kind, Place)> { let _m = meter::span(&P_CELLS); self.game.cells(s) }
+    fn bearing_from(&self, s: &G::State, owner: Role, kind: Kind, at: Place) -> Vec<Place> { let _m = meter::span(&P_BEARING_FROM); self.game.bearing_from(s, owner, kind, at) }
+    fn reach_from(&self, s: &G::State, owner: Role, kind: Kind, at: Place) -> Vec<Place> { let _m = meter::span(&P_REACH_FROM); self.game.reach_from(s, owner, kind, at) }
+    fn move_ends(&self, s: &G::State, m: &G::Move) -> (Place, Place) { meter::count(&P_MOVE_ENDS); self.game.move_ends(s, m) }
+    fn kind_at(&self, s: &G::State, at: Place) -> Option<Kind> { meter::count(&P_KIND_AT); self.game.kind_at(s, at) }
+    fn find_step(&self, s: &G::State, from: Place, to: Place) -> Option<G::Move> { let _m = meter::span(&P_FIND_STEP); self.game.find_step(s, from, to) }
+    fn why_not(&self, s: &G::State, from: Place, to: Place) -> (NoStep, Vec<Place>) { let _m = meter::span(&P_WHY_NOT); self.game.why_not(s, from, to) }
+    fn line_shut(&self, s: &G::State, from: Place, to: Place) -> bool { meter::count(&P_LINE_SHUT); self.game.line_shut(s, from, to) }
+    fn move_info(&self, s: &G::State, m: &G::Move) -> (Kind, Option<Kind>) { meter::count(&P_MOVE_INFO); self.game.move_info(s, m) }
+    fn strikes_place(&self, s: &G::State, owner: Role, at: Place) -> bool { meter::count(&P_STRIKES_PLACE); self.game.strikes_place(s, owner, at) }
+    fn without(&self, s: &G::State, at: Place) -> Option<G::State> { let _m = meter::span(&P_WITHOUT); self.game.without(s, at) }
+    fn relocate(&self, s: &G::State, from: Place, to: Place) -> Option<G::State> { let _m = meter::span(&P_RELOCATE); self.game.relocate(s, from, to) }
 }
