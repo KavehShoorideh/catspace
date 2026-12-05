@@ -7,6 +7,7 @@
 //!   Called by: tactics/src/plantree.rs (the walk).
 use super::reading::{defects, means_lazy, parse, DefectKind, How, Means};
 use super::{index_of, Goal, Stake};
+use crate::arrival::exchange;
 use crate::ledger::Judge;
 use crate::need::row_words;
 use cs_base::logic::{lits_of, Binding, FactIndex, Formula};
@@ -190,4 +191,19 @@ pub fn end_had<G: Game + Placed, J: Judge>(game: &G, board: &Static, judge: &J, 
     if !parse(game, &goal.says).parts.iter().all(|p| p.holds_in(game, &idx)) { return false; }
     let (rs, _) = replies(game, board, after, goal, &[], None, judge);
     rs.iter().all(|x| x.labels.is_empty())
+}
+
+/// PLAN 79.84, THE FLOOR OF A GAIN, SAID ONCE, BESIDE `end_had` (SYSTEM_SPEC 11 "The heap's key is weighted by the stake", the roots from the stake down; ledger rows 73, 90): after our one step the unit of ours that stands on `at` has taken what was there (worth `taken`, the given worth of the unit the root is about), and the gain is KEPT when no legal reply of the other side wins back as much: for each reply that takes a unit, its worth less what we win on that place by the exchange (`arrival::exchange`, the one exchange, either side free to stop), and the greatest of these (never below nought) is less than `taken`. Takes: the game, the judge, the position `after` our step (the other side to move), our side, the place and the worth taken. Returns whether the gain is kept. It lists no kind of step and tries no step of ours: it reads the replies of the other side, as the floor of the end does.
+pub fn gain_kept<G: Game + Placed, J: Judge>(game: &G, judge: &J, after: &G::State, us: Role, at: Place, taken: i64) -> bool {
+    if !game.cells(after).iter().any(|c| c.0 == us && c.2 == at) { return false; }
+    let kinds = game.kind_names();
+    let mut back = 0;
+    for m in game.moves(after) {
+        let (_, took) = game.move_info(after, &m);
+        let Some(t) = took else { continue };
+        let (_, to) = game.move_ends(after, &m);
+        let q = game.apply(after, &m);
+        back = back.max(judge.worth(&kinds[t as usize]) - exchange(game, &q, to, judge, &kinds));
+    }
+    back < taken
 }

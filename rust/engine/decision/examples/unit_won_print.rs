@@ -172,7 +172,13 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     let Some((k, at, ply)) = unit else { d.cause = "no_unit_won".into(); d.sub = "the record's line takes no unit".into(); return d };
     let _ = ply;
     match unit_root {
-        None => { d.cause = "no_root_for_unit".into(); d.sub = format!("no root names the {} of the line at {}", kinds[k as usize], places[at as usize]); }
+        None => {
+            let full = all_roots.iter().find(|r| matches!(&r.why, Why::TheirUnit { kind, at: a } if *kind == k && *a == at));
+            match full {
+                None => { d.cause = "no_root_for_unit".into(); d.sub = format!("no root names the {} of the line at {}", kinds[k as usize], places[at as usize]); }
+                Some(r) => { d.cause = "earlier_stage_answered".into(); d.sub = format!("the unit's root {} [{:?}] ticked {:?} was not made: the answer came from {}", r.label, r.stake, r.ticked, answered.map(|(a, _)| sub_of_root(a)).unwrap_or_else(|| "no root".into())); }
+            }
+        }
         Some(i) => {
             let r = &staged.roots[i];
             if let Some(t) = &r.ticked { d.cause = "unit_root_ticked".into(); d.sub = t.clone(); }
