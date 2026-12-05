@@ -12,7 +12,7 @@ use cs_game::placed::{Place, Placed};
 use cs_game::{Game, Role};
 use cs_tactics::ledger::Judge;
 use cs_tactics::limits::{Limits, PUZZLE_END_NODES, PUZZLE_SECONDS, PUZZLE_TREE_NODES};
-use cs_tactics::roots::{worth_stages, Given, Params, Seat};
+use cs_tactics::roots::{worths_down, Given, Params, Seat};
 use cs_tactics::subgoal::replies::gain_taken;
 use cs_tactics::subgoal::{means_lazy, parse, start_of, How};
 use rayon::prelude::*;
@@ -32,7 +32,7 @@ fn candidates(g: &R, st: &cs_tactics::sheet::base_graph::Static, s: &State, aske
     let mut out = vec![];
     let Some(seat) = Seat::new(g, st, s, asker, gv, p, j) else { return out };
     let Some(mine) = start_of(g, s, asker) else { return out };
-    for w in worth_stages(gv) {
+    for w in worths_down(gv) {
         for r in seat.their_roots(w) {
             for e in &r.ends {
                 for part in parse(g, &e.says).parts.iter() {

@@ -1,4 +1,4 @@
-//! PLAN 79.83 STEPS 2 AND 3 (SYSTEM_SPEC 11 blocks "The end of the game for us, forced within the limit, is answered before every other root", "A technique is a stretch of moves that ends nearer the goal", "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 90, 85, 83, 68). Tests of the piece only: the first stage of the roots (`roots::win_stage`) on records of the dev set that failed for different causes before. This file names the game (a test source, not a layer crate).
+//! PLAN 79.83 STEPS 2 AND 3 (SYSTEM_SPEC 11 blocks "The end of the game for us, forced within the limit, is answered before every other root", "A technique is a stretch of moves that ends nearer the goal", "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 90, 85, 83, 68). Tests of the piece only: the first stage of the roots (`roots::read_end`) on records of the dev set that failed for different causes before. This file names the game (a test source, not a layer crate).
 //! Each record: the first step of the stage is the step the rules' referee gives (the test only), `Analysis::won` says so, and the strategy tree carries, for each legal reply, the ending step (or the rules' own end).
 //! The causes (the table of `end_in_two_print`, before): (a) a whole plan of two own moves exists and answered no reply, the stretch was let go (`htmoH`); (b) the step is a sacrifice the exchange refused (`QGvE3`); (c) the reply's position was read for a picture it is not about, so the end after it was not seen, and every reply was read at once (`mfN0g`).
 #[path = "../examples/endpicture_print.rs"]
@@ -9,7 +9,7 @@ use cs_game::Game;
 use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::Limits;
-use cs_tactics::roots::{end_maker, win_stage, Given, Params};
+use cs_tactics::roots::{end_maker, read_end, Given, Params};
 use cs_tactics::subgoal::{Drop, Stretching, Strat};
 use driver::{given, judge, leader_kind, world};
 
@@ -30,7 +30,7 @@ fn stage(fen: &str) -> (Option<String>, bool, Option<Strat>, usize) {
     let pictures = |x: &<KernelGame as Game>::State| picture_asks(&g, &st, &j, asker, leader, x).1;
     let end_at = end_maker(&g, &st, asker, leader, &p, &j);
     let setup = Stretching { key: "t".into(), goal_kind: "t".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
-    let (_, an) = win_stage(&g, &st, &s, asker, &gv, &p, &j, Limits::default(), &mut WorkingMemory::new(), Some(&setup));
+    let (_, an) = read_end(&g, &st, &s, asker, &gv, &p, &j, Limits::default(), &mut WorkingMemory::new(), Some(&setup));
     let an = an.expect("the roots of the end have an end to ask");
     let names = g.place_names();
     let step = an.plan.as_ref().and_then(|p| p.steps.first()).map(|x| format!("{}{}", names[x.from as usize], names[x.to as usize]));

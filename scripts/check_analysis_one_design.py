@@ -137,7 +137,7 @@ check("no numbered patience in the walk or the analysis (the line ends by the me
 floor_defs = [(f, n) for f, n, l in alltac if re.search(r"\bfn end_had\b", l)]
 check("the floor of the end is one function (`end_had`, replies.rs)", len(floor_defs) == 1 and floor_defs[0][0] == "replies.rs", str(floor_defs))
 floor_calls = sorted({f for f, n, l in alltac if "end_had(" in l and "fn end_had" not in l})
-check("`end_had` is called by the arena (`won_at_once`) and by the stretch, and by no one else", floor_calls == ["arena.rs", "stretch.rs"], str(floor_calls))
+check("`end_had` is called by the decision (roots.rs: the chance of an end in one own move) and by the stretch (the floor of a position), and by no one else; the arena has no rule that answers an end first", floor_calls == ["roots.rs", "stretch.rs"], str(floor_calls))
 unans = [(f, n) for f, n, l in alltac if re.search(r"\.all\(\|\w+\| \w+\.labels\.is_empty\(\)\)", l) and f not in ("replies.rs",)]
 check("no second reading of 'no reply makes a row false' outside replies.rs (the floor's body)", not unans, str(unans))
 reply_search = sorted({p.name for p in FILES for n, l in code_lines(p) if re.search(r"\b(?:self\.g|g|game)\.moves\(", l)})
@@ -157,10 +157,10 @@ lost_inline = [(f, n) for f, n, l in alltac if re.search(r"exchange\(.*\) > 0", 
 check("what our units lose by the exchange is read in ONE function (`exchange_loss`, replies.rs); `unit_lost` and the stretch's `lost_unit` only ask it", sum(1 for f, n in lost_defs if f == "replies.rs") == 1 and not lost_inline, f"{lost_defs} {lost_inline}")
 gain_searches = [(f, n) for f, n, l in alltac if re.search(r"\bfn (gain_stretch|gain_search|gain_walk)\b|BinaryHeap", l) and f != "arena.rs"]
 check("no second search, heap or walk for a gain: the stretch for a root of gain is the stretch's own mode (`StretchRun::gain`), asked through `Stretching::gain_at`", not gain_searches and any("pub gain: bool" in l for l in sl) and any("gain_at" in l for l in sl), str(gain_searches))
-stage_made = sorted({f for f, n, l in alltac if re.search(r"\bfn gain_stage\b", l)})
-check("the stage's stretch for a root of gain is asked from one place (`Seat::gain_stage`, roots.rs), whose roots and whose gains on offer are the Seat's own (`their_roots`, `gains_on_offer`)", stage_made == ["roots.rs"] and any("fn their_units" in l for n, l in code_lines(TAC / "roots.rs")), str(stage_made))
-makers = [(f, n) for f, n, l in alltac if re.search(r"\bfn (own_leader|leader_root|worth_stages)\b|\bfn worth\(&self, w: i64\)", l)]
-check("the roots of the stakes below the end are made by one maker, the Seat of roots.rs (own_leader, leader_root, worth, worth_stages defined once, there)", sorted(f for f, _ in makers) == ["roots.rs"] * 4, str(makers))
+stage_made = sorted({f for f, n, l in alltac if re.search(r"\bfn gain_read\b", l)})
+check("the stretch for a root of gain is asked from one place (`Seat::gain_read`, roots.rs), whose roots and whose gains on offer are the Seat's own (`their_roots`, `gains_on_offer`)", stage_made == ["roots.rs"] and any("fn their_units" in l for n, l in code_lines(TAC / "roots.rs")), str(stage_made))
+makers = [(f, n) for f, n, l in alltac if re.search(r"\bfn (own_leader|leader_root|worths_down)\b|\bfn worth\(&self, w: i64\)", l)]
+check("the roots of the stakes below the end are made by one maker, the Seat of roots.rs (own_leader, leader_root, worth, worths_down defined once, there)", sorted(f for f, _ in makers) == ["roots.rs"] * 4, str(makers))
 rootmade = sorted({f for f, n, l in alltac if re.search(r"\bRoot \{ why:", l)})
 check("a `Root` is made only in roots.rs", rootmade == ["roots.rs"], str(rootmade))
 memo = sorted({f for f, n, l in alltac if re.search(r"RefCell<HashMap<usize, Vec<Cand>>>", l)})
@@ -171,5 +171,19 @@ lost_at_defs = [(f, n, l) for f, n, l in alltac if re.search(r"\bfn lost_at\b", 
 check("the exchange at the stop of a step is read in ONE function that is given what the step took (`lost_at(..., took, ...)`, reading.rs)", len(lost_at_defs) == 1 and lost_at_defs[0][0] == "reading.rs" and "took: i64" in lost_at_defs[0][2], str([(f, n) for f, n, _ in lost_at_defs]))
 exch_calls = sorted({f for f, n, l in alltac if re.search(r"(?<![\w:.])exchange\(", l) and "fn exchange" not in l})
 check("no second function of the exchange in the analysis: `exchange` is `arrival::exchange` (arrival.rs) and every other file only calls it", not any(re.search(r"\bfn exchange\b", l) for f, n, l in alltac if f != "arrival.rs"), str(exch_calls))
+# PLAN 79.89 (SYSTEM_SPEC 11 "The answer comes out of the key"; ledger row 92): the three hand-written things are GONE and the answer is a comparison of keys
+roots_src = (TAC / "roots.rs").read_text()
+mod_src = (TAC / "subgoal/mod.rs").read_text()
+check("no variant `Win` of the stake and no `Stake::Win` anywhere in the analysis", not any("Stake::Win" in l for f, n, l in alltac) and not any(re.search(r"pub enum Stake \{[^}]*\bWin\b", l) for f, n, l in alltac), "none found")
+gone = [(f, n, w) for f, n, l in alltac for w in ("analyse_staged", "answer_of", "won_at_once", "win_stage", "read_stage", "threatened_after", "unanswered") if re.search(r"\b" + w + r"\b", l)]
+check("no staged order, no stop rules per stage, no early break for the end in one own move (analyse_staged, answer_of, won_at_once, win_stage, read_stage, threatened_after, unanswered are gone)", not gone, str(gone[:4]))
+stage_words = [(f, n) for f, n, l in alltac if f in ("roots.rs", "arena.rs", "mod.rs") and re.search(r"\bfn \w*stage\w*\b|\bstage\b", l)]
+check("no function or word of a stage in the code of roots.rs, arena.rs or mod.rs (no function that orders roots by stage)", not stage_words, str(stage_words[:4]))
+in_order = [(f, n) for f, n, l in alltac if f == "mod.rs" and re.search(r"for &?\w+ in &?order\b", l)]
+check("`analyse` takes its plan from the root of greatest key (`root_key`), not from a list in its order", "root_key(" in mod_src and not in_order, str(in_order))
+check("the answer of `decide` is the greatest key of ours unless the key of theirs after the step is above it (candidates sorted by `ours()`, tested against `theirs_after`)", "order.sort_by(|&a, &b| cands[b].ours()" in roots_src and "theirs_after(" in roots_src and "t <= o" in roots_src, "present")
+check("the chance is `Chance::of(outlook, ..)`: one for proven, nought for refuted, the placeholder only for unread", "fn unread(&self" in mod_src and "Outlook::Refuted => 0.0" in mod_src, "present")
+theirs_owner = [(f, n) for f, n, l in alltac if "OWNER_THEIRS" in l and f not in ("entries.rs", "roots.rs")]
+check("the other side's goals are entries of the working memory marked by owner (`entries::OWNER_THEIRS`, `WorkingMemory::owner_of_side`), not a second store", not theirs_owner and "owner_of_side" in (TAC / "subgoal/entries.rs").read_text(), str(theirs_owner))
 print("RESULT:", "ALL CHECKS PASS" if not failed else f"FAILED: {failed}")
 sys.exit(1 if failed else 0)

@@ -15,7 +15,7 @@ use cs_rep::serde_json::Value;
 use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::{Limits, PUZZLE_END_NODES, PUZZLE_SECONDS, PUZZLE_TREE_NODES};
-use cs_tactics::roots::{analyse_staged, end_maker, Given, Params};
+use cs_tactics::roots::{decide, end_maker, Given, Params};
 use cs_tactics::subgoal::{analyse, Goal, Stretching, Verdict, HOPEFUL_PRIORITY};
 pub use driver::GAME;
 use driver::{given, judge, leader_kind, world, ROOT};
@@ -47,7 +47,7 @@ pub struct Answered { pub id: String, pub step: Option<String>, /** the first st
 fn step_text(places: &[String], from: u16, to: u16) -> String { format!("{}{}", places[from as usize], places[to as usize]) }
 
 /// What the reading made, for a caller that prints it (PLAN 79.82): the roots and the analysis of their ends (the ends flattened in the order of the roots).
-pub struct Full { pub roots: Vec<cs_tactics::roots::Root>, pub ends: Vec<Goal>, pub analysis: cs_tactics::subgoal::Analysis, /** the end of the game for us was had in one own move at the first stage */ pub won: bool }
+pub struct Full { pub decision: cs_tactics::roots::Decision, pub roots: Vec<cs_tactics::roots::Root>, pub ends: Vec<Goal>, pub analysis: cs_tactics::subgoal::Analysis, /** the end of the game for us was had in one own move at the first stage */ pub won: bool }
 
 /// ASK ONE RECORD (see the head). The answer is read after the analysis, never inside it.
 pub fn ask_record(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactics::ledger::Worth, leader: u8, gv: &Given, rec: &Record, lim: &Limits) -> Answered { ask_full(g, st, j, leader, gv, rec, lim).0 }
@@ -61,15 +61,15 @@ pub fn ask_full(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     let Some(asker) = g.mover(&s) else { return blank("the game is over".into()) };
     let places = g.place_names();
     let p = Params { k: lim.k, end_nodes: PUZZLE_END_NODES, tree_nodes: PUZZLE_TREE_NODES };
-    // PLAN 79.82: the roots of the end of the game for us first; where one has it in one own move nothing else is made or read (`roots::analyse_staged`), otherwise all the roots, all their ends the roots of ONE analysis with the stretch as the walk's driver gives it
+    // PLAN 79.82: the roots of the end of the game for us first; where one has it in one own move nothing else is made or read (`roots::decide`), otherwise all the roots, all their ends the roots of ONE analysis with the stretch as the walk's driver gives it
     let pictures = |x: &<R as Game>::State| picture_asks(g, st, j, asker, leader, x).1;
     let end_at = end_maker(g, st, asker, leader, &p, j);
     let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
     let mut mem = WorkingMemory::new();
     let t_an = std::time::Instant::now();
-    let staged = analyse_staged(g, st, &s, asker, gv, &p, j, *lim, &mut mem, Some(&setup));
+    let staged = decide(g, st, &s, asker, gv, &p, j, *lim, &mut mem, Some(&setup));
     let d_an = t_an.elapsed().as_secs_f64();
-    let (rs, an) = (staged.roots, staged.read);
+    let (rs, an, decision) = (staged.roots, staged.read, staged.decision);
     let ends: Vec<Goal> = rs.iter().flat_map(|r| r.ends.iter().cloned()).collect();
     if ends.is_empty() { return blank(format!("no root has an end to ask ({} roots, all ticked)", rs.len())); }
     let (d_roots, d_pics) = (0.0, 0.0);
@@ -90,7 +90,7 @@ pub fn ask_full(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     let right = text.as_ref().is_some_and(|x| rec.answer.len() >= 4 && rec.answer[..4] == x[..]);
     let a = Answered { id: rec.id.clone(), step: text, raw_step, raw_kind, won: an.won.is_some(), phases: [d_roots, d_pics, d_an], opened: opened.into_iter().collect(), kind, verdict, right, seconds, late, note: format!("{} roots, {} ends, {} openings, stopped {}", rs.len(), ends.len(), an.log.len(), an.stats.stopped) };
     let won = an.won.is_some();
-    (a, Some(Full { roots: rs, ends, analysis: an, won }))
+    (a, Some(Full { decision, roots: rs, ends, analysis: an, won }))
 }
 
 /// The OBS lines of a list of answers.

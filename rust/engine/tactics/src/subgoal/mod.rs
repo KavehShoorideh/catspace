@@ -62,16 +62,16 @@ pub struct Goal { pub side: Role, pub says: Formula, pub stake: Stake }
 
 /// WHAT HAVING THE GOAL GIVES (SYSTEM_SPEC 11, "The heap's key is weighted by the stake"): a worth (the caller's, from the given worths) or `Royal`, above every sum of worths (an ordered pair, no large number chosen). It orders the reading only; it is never the value of a move.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Stake { Worth(i64), Royal, /** PLAN 79.82: what the end of the game for us gives: read as `Royal` is read (the key does not tell them apart); it differs only in the ANSWER: where it is had in ONE own move nothing can happen before it, so it is answered first and the reading stops */ Win }
+pub enum Stake { Worth(i64), Royal }
 
 impl Stake {
     /// The neutral weight a goal has when the caller gives none.
     pub const UNIT: Stake = Stake::Worth(1);
     /// What is left of the stake after the plan gives up `price` on the way.
     pub fn less(self, price: i64) -> Stake { match self { Stake::Worth(w) => Stake::Worth((w - price).max(0)), s => s } }
-    pub fn words(self) -> String { match self { Stake::Worth(w) => w.to_string(), Stake::Royal => "royal".into(), Stake::Win => "win".into() } }
+    pub fn words(self) -> String { match self { Stake::Worth(w) => w.to_string(), Stake::Royal => "royal".into() } }
     /// Whether the stake is above every worth (the royal kind, or the end of the game).
-    pub fn is_royal(self) -> bool { matches!(self, Stake::Royal | Stake::Win) }
+    pub fn is_royal(self) -> bool { matches!(self, Stake::Royal) }
 }
 
 impl Goal {
@@ -105,6 +105,21 @@ pub fn formula_words(f: &Formula) -> String {
 
 // ------------------------------------------------------------------------------------------------------------------------------ the priority
 
+/// PLAN 79.89, WHAT THE READING SAYS OF A GOAL (SYSTEM_SPEC 11 "The answer comes out of the key"; ledger row 92): `Proven` (had against every reply the mirror reads: the stretch reached its floor on every reply, or the goal holds now), `Refuted` (no way, or some reply leaves no way within the moves allowed), `Unread` (nothing was read against the replies: the placeholder `Hopeful` gives, the one place where the counted table of row 86 will come). It is set by the reading, kept with the goal's entry in the memory, and read by `Chance::of`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outlook { Proven, Refuted, Unread }
+
+impl Outlook {
+    pub fn word(self) -> &'static str { match self { Outlook::Proven => "proven", Outlook::Refuted => "refuted", Outlook::Unread => "unread" } }
+    pub fn from_word(w: &str) -> Outlook { match w { "proven" => Outlook::Proven, "refuted" => Outlook::Refuted, _ => Outlook::Unread } }
+}
+
+/// PLAN 79.89, THE ONE SCALE OF SINGLE MOVES FOR BOTH SIDES (SYSTEM_SPEC 11 "The answer comes out of the key", (c) and (f)): a goal of ours in `own_moves` own moves is had `own_moves - 1` replies from now (`2n - 1` single moves); a goal of the other side in `own_moves` own moves is had after that many of our moves (`2m`); a goal PROVEN forced has the moves of its first step only (`n = 1`: "that distance effectively becomes 1"). It is said here once; nothing else converts.
+pub fn single_moves(ours: bool, own_moves: u32, proven: bool) -> u32 {
+    let n = if proven { 1 } else { own_moves.max(1) };
+    if ours { 2 * n - 1 } else { 2 * n }
+}
+
 /// What an open item of the heap is: a defect of a means (as before), a PICTURE of a root (a stretch is to be looked for toward it), or a POSITION on a stretch (PLAN 79.78).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Opening { Defect(DefectKind), Picture, Position }
@@ -115,7 +130,7 @@ impl Opening {
 
 /// What the priority is shown of an open item: the whole chain above it (a means needs ALL its defects removed, a goal needs ONE of its means), the stake of the root, how many rows could remove it, the own moves MADE on the way to it and the DISTANCE still to go (for a defect: the own moves of the cheapest plan through it, none made; for a position on a stretch: the total of the picture's distance there, the own moves of the stretch made), and (from a gap) the replies taken for granted. `numbers` are what its maker named (empty for a defect).
 #[derive(Debug, Clone)]
-pub struct Open { pub what: Opening, pub alts: usize, pub stake: Stake, /** own moves made on the way */ pub made: u32, /** the distance in moves still to go */ pub distance: u32, pub depth: u32, pub replies: u32, pub numbers: Numbers }
+pub struct Open { pub what: Opening, pub alts: usize, pub stake: Stake, /** PLAN 79.89: what the reading says of the goal this item belongs to (`Chance::of` turns it into the chance of the key) */ pub outlook: Outlook, /** own moves made on the way */ pub made: u32, /** the distance in moves still to go */ pub distance: u32, pub depth: u32, pub replies: u32, pub numbers: Numbers }
 
 impl Open {
     /// The own moves made and the distance still to go.
@@ -130,7 +145,11 @@ impl Ord for Key {
     fn cmp(&self, o: &Key) -> std::cmp::Ordering {
         use std::cmp::Ordering::*;
         let (sm, om) = (self.moves as f64, o.moves as f64);
+        // PLAN 79.89: a goal refuted has chance nought: its key is nought whatever its stake (the royal stake is above every worth only where a chance is left)
         let first = match (self.stake, o.stake) {
+            _ if self.chance <= 0.0 && o.chance <= 0.0 => Equal,
+            _ if self.chance <= 0.0 => Less,
+            _ if o.chance <= 0.0 => Greater,
             (a, b) if a.is_royal() && b.is_royal() => (self.chance * om).partial_cmp(&(o.chance * sm)).unwrap_or(Equal),
             (a, _) if a.is_royal() => Greater,
             (_, b) if b.is_royal() => Less,
@@ -147,7 +166,10 @@ impl Eq for Key {}
 /// THE CHANCE OF AN OPENING COMING OUT (ledger row 86): ONE place behind the `Priority` interface, the kind of the opening (`Opening::word`) and the numbers its maker named. It orders the reading and never enters a value; no oracle.
 pub trait Chance {
     fn name(&self) -> &'static str;
-    fn of(&self, kind: &str, numbers: &Numbers) -> f64;
+    /// The chance of a goal the reading has not settled (`Outlook::Unread`): the one place the counted table will come.
+    fn unread(&self, kind: &str, numbers: &Numbers) -> f64;
+    /// PLAN 79.89: the chance the reading sets: one where it is proven, nought where it is refuted, `unread` where it is not read.
+    fn of(&self, outlook: Outlook, kind: &str, numbers: &Numbers) -> f64 { match outlook { Outlook::Proven => 1.0, Outlook::Refuted => 0.0, Outlook::Unread => self.unread(kind, numbers) } }
 }
 
 /// PLACEHOLDER: the chance is one for everything, said so. To be replaced by the table every sleep counts from the written-out outcomes (`Outcome`); a goal with no count starts hopeful so that it is tried. This is the ONE implementation of `Chance` in the layer.
@@ -155,7 +177,7 @@ pub struct Hopeful;
 
 impl Chance for Hopeful {
     fn name(&self) -> &'static str { "hopeful (PLACEHOLDER: one for everything)" }
-    fn of(&self, _kind: &str, _numbers: &Numbers) -> f64 { 1.0 }
+    fn unread(&self, _kind: &str, _numbers: &Numbers) -> f64 { 1.0 }
 }
 
 /// THE ORDER OF READING: the one key. Never a value and never a cut.
@@ -175,7 +197,7 @@ impl Priority for StakeChanceOverMoves<'_> {
     fn name(&self) -> &'static str { "stake_chance_over_moves" }
     fn key(&self, o: &Open, far: &HowFar) -> Key {
         let numbers = match o.what { Opening::Defect(_) => Numbers { unmet: far.unmet, parts: far.parts, own_needed: far.own_needed, maker: vec![] }, _ => o.numbers.clone() };
-        let chance = self.chance.of(&o.what.word(), &numbers);
+        let chance = self.chance.of(o.outlook, &o.what.word(), &numbers);
         Key { stake: o.stake, chance, moves: o.moves().saturating_add(o.replies).saturating_add(far.since), within: o.alts as u32 }
     }
 }
@@ -245,7 +267,7 @@ impl Became {
 
 /// One goal opened, given back: its kind (`removal:<defect>`, `part`, `picture`, `root`), the stake it had, the numbers its maker named, the own moves made on the way to it, and what became of it. The driver writes these as rows; sleep counts them into the table that replaces `Hopeful`. Nothing is written to the real store.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Outcome { pub kind: String, pub stake: Stake, pub numbers: Numbers, pub made: u32, pub became: Became }
+pub struct Outcome { pub kind: String, pub stake: Stake, pub numbers: Numbers, pub made: u32, pub became: Became, /** PLAN 79.89: what the reading said of the goal, kept in its entry */ pub outlook: Outlook }
 
 impl Outcome {
     /// The row as one JSON line.
@@ -318,24 +340,22 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
         let root_ids: Vec<EntryId> = a.roots.iter().filter_map(|&i| a.gn[i].eid).collect();
         let mut plan = None;
         let mut plans: Vec<Vec<(Place, Place)>> = vec![];
-        // PLAN 79.82: the root that has the end of the game for us in one own move is answered before every other root
-        let mut order: Vec<usize> = a.roots.clone();
-        let won = a.won_at_once();
-        if let Some((w, _)) = &won { order.retain(|&r| r != *w); order.insert(0, *w); }
-        for &i in &order {
-            let mut cs: Vec<Cand> = a.cands_g(i).into_iter().filter(|c| c.cost > 0).collect();
-            if let Some((w, c)) = &won { if i == *w { cs.retain(|x| x.plan != c.plan); cs.insert(0, c.clone()); } }
-            if let Some(c) = cs.first() {
-                let serves = a.gn[i].eid.unwrap_or(0);
-                plan = Some(Plan { steps: c.plan.iter().map(|&(from, to)| Step { from, to, serves }).collect() });
-                plans = cs.iter().map(|c| c.plan.clone()).collect();
-                break;
-            }
+        // PLAN 79.89 (SYSTEM_SPEC 11 "The answer comes out of the key"): the root whose way is the plan is the root of the GREATEST KEY (stake times chance over the single moves of its cheapest way: `Arena::root_key`), the first given where keys are equal; nothing is taken from a list in its order and nothing is answered first by a rule
+        let mut best: Option<(usize, Vec<Cand>, Key)> = None;
+        for &i in &a.roots {
+            let cs: Vec<Cand> = a.cands_g(i).into_iter().filter(|c| c.cost > 0).collect();
+            let Some(c0) = cs.first() else { continue };
+            let k = a.root_key(i, c0.cost);
+            if best.as_ref().is_none_or(|b| k > b.2) { best = Some((i, cs, k)); }
+        }
+        if let Some((i, cs, _)) = best {
+            let serves = a.gn[i].eid.unwrap_or(0);
+            plan = Some(Plan { steps: cs[0].plan.iter().map(|&(from, to)| Step { from, to, serves }).collect() });
+            plans = cs.iter().map(|c| c.plan.clone()).collect();
         }
         let steps = a.first_steps();
-        let won_at = won.as_ref().and_then(|(w, _)| a.roots.iter().position(|r| r == w));
-        // where the end of the game is had in one own move nothing is read after it, a stretch included
-        let stretched = if won.is_some() { None } else { a.finish_stretch(asking, &asks) };
+        let won_at: Option<usize> = None;
+        let stretched = a.finish_stretch(asking, &asks);
         let held = if matches!(stretched, Some(Drop::Silent { .. })) { a.find_hold() } else { None };
         let trace = a.trace();
         let mut goals: Vec<EntryId> = vec![];
@@ -344,8 +364,8 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
     };
     let mut asked: Vec<Option<Drop>> = vec![None; roots.len()];
     let mut hold: Option<Hold> = None;
-    // PLAN 79.83: a root of the stake `Win` whose stretch is settled (against every reply the end of the game for us is had within the own moves allowed) is the end of the game forced: the stretch's first step is the plan whatever a whole plan of the root says (a whole plan answers no reply), `won` says so, and the strategy tree is the stretch's
-    let win_forced = !roots.is_empty() && roots[0].stake == Stake::Win && won_at.is_none() && matches!(stretched, Some(Drop::Found(_)));
+    // PLAN 79.83: a root of the end (the caller gave `Stretching::end_at`) whose stretch is settled (against every reply the end of the game for us is had within the own moves allowed) is the end of the game forced: the stretch's first step is the plan whatever a whole plan of the root says (a whole plan answers no reply), `won` says so, and the strategy tree is the stretch's
+    let win_forced = !roots.is_empty() && asking.is_some_and(|s| s.end_at.is_some()) && won_at.is_none() && matches!(stretched, Some(Drop::Found(_)));
     // PLAN 79.86: the same for a stretch for a root of GAIN (a worth stage): settled, its first step is the plan whatever a whole plan of the root says (the whole plan of a root of gain only bears on the unit: it answers no reply); `won` is not said, it is the end of the game that says it
     let gain_forced = !roots.is_empty() && asking.is_some_and(|s| s.gain_at.is_some()) && matches!(stretched, Some(Drop::Found(_)));
     if win_forced {

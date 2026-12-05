@@ -14,7 +14,7 @@ use cs_game::Game;
 use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::{Limits, PUZZLE_END_NODES, PUZZLE_SECONDS, PUZZLE_TREE_NODES};
-use cs_tactics::roots::{end_maker, win_stage, Given, Params};
+use cs_tactics::roots::{end_maker, read_end, Given, Params};
 use cs_tactics::subgoal::{PosTrace, StretchTrace, Stretching};
 use puzzle::driver::{given, judge, leader_kind, world};
 use puzzle::{records_of, ruled, Record, GAME, R};
@@ -64,7 +64,7 @@ pub fn stage_one(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tacti
     let end_at = end_maker(g, st, asker, leader, &p, j);
     let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
     let t = std::time::Instant::now();
-    let (win, an) = win_stage(g, st, s, asker, gv, &p, j, *lim, &mut WorkingMemory::new(), Some(&setup));
+    let (win, an) = read_end(g, st, s, asker, gv, &p, j, *lim, &mut WorkingMemory::new(), Some(&setup));
     let all = t.elapsed().as_secs_f64();
     phases[0] = 0.0;
     phases[2] = all - pic_time.get();
