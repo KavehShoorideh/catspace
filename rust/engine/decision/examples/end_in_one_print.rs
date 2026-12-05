@@ -14,7 +14,7 @@ use cs_game::placed::{Place, Placed};
 use cs_game::Game;
 use cs_tactics::endpicture::{imagine_end, Ask, EndAsk, Limits as EndLimits, Target};
 use cs_tactics::limits::{Limits, PUZZLE_END_NODES, PUZZLE_SECONDS};
-use cs_tactics::roots::{Given, Why};
+use cs_tactics::roots::{win_roots, Given, Params, Why};
 use cs_tactics::subgoal::Verdict;
 use cs_tactics::surround::{borne_by, leader_dirs, mismatches, read as read_rules, read_rows, Mask};
 use puzzle::driver::{given, judge, leader_kind, world};
@@ -150,6 +150,27 @@ fn main() {
         by.entry(d.cause.clone()).or_default().push(d);
     }
     if args.iter().any(|a| a == "--all") { for d in &out { println!("OBS 79.82 record {}: {:.2} s (roots {:.2}, pictures {:.2}, analysis {:.2}); {}; opened {:?}", d.id, d.seconds, d.phases[0], d.phases[1], d.phases[2], d.note, d.opened); } }
+    if args.iter().any(|a| a == "--profile") {
+        // the three slowest records again, ONE AT A TIME (the parallel seconds above share the cores): where the seconds go (the roots of the end alone, the whole answer)
+        let mut order: Vec<&Diagnosis> = out.iter().collect();
+        order.sort_by(|a, b| b.seconds.partial_cmp(&a.seconds).unwrap());
+        for d in order.iter().take(3) {
+            let rec = recs.iter().find(|r| r.id == d.id).unwrap();
+            let g = ruled();
+            let (_, st) = world(GAME);
+            let j = judge(GAME);
+            let s = KernelGame::from_fen(GAME, &rec.fen).unwrap().initial();
+            let asker = g.mover(&s).unwrap();
+            let params = Params { k: lim.k, end_nodes: PUZZLE_END_NODES, tree_nodes: cs_tactics::limits::PUZZLE_TREE_NODES };
+            let t = std::time::Instant::now();
+            let w = win_roots(&g, &st, &s, asker, &gv, &params, &j);
+            let t_win = t.elapsed().as_secs_f64();
+            let t = std::time::Instant::now();
+            let (a, full) = ask_full(&g, &st, &j, leader, &gv, rec, &lim);
+            let t_all = t.elapsed().as_secs_f64();
+            println!("OBS 79.82 profile {}: the roots of the end alone {:.2} s ({} roots, {} ends); the whole answer {:.2} s, won at the first stage {}, openings {}, the step {:?}", d.id, t_win, w.len(), w.iter().map(|r| r.ends.len()).sum::<usize>(), t_all, full.as_ref().is_some_and(|f| f.won), full.as_ref().map(|f| f.analysis.log.len()).unwrap_or(0), a.raw_step);
+        }
+    }
     let right = out.iter().filter(|d| d.ok).count();
     println!("OBS 79.82 end in one: asked {}; the first step is an end by the rules {}; no end exists {}", out.len(), right, out.iter().filter(|d| d.cause == "no_end_exists").count());
     for (c, v) in &by { if c != "right" { println!("OBS 79.82 cause {c}: {} records; e.g. {}", v.len(), v.iter().take(3).map(|d| d.id.as_str()).collect::<Vec<_>>().join(", ")); } }

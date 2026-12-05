@@ -538,11 +538,11 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
     /// THE ONE HEAP, READ: the best item of any kind, whichever root and whichever picture, is opened; after every opening the heap gives the next best (a defect of a means, a picture of a root, a position on a stretch), so a search is left for a better item and taken up again. An item whose kind has spent its budget is parked and goes back into the heap at the end (it is counted as left).
     pub fn run(&mut self, asks: &[PictureAsk<'_, G::State>]) {
         let mut parked: Vec<Item> = vec![];
-        let mut check = true;
+        let mut look = true;
         while let Some(Item(k, sq, what)) = self.heap.pop() {
             // PLAN 79.82: the end of the game for us had in ONE own move ends the game before anything else can happen: nothing is read after it (the item taken is put back, counted as left)
-            if check && self.won_at_once().is_some() { parked.push(Item(k, sq, what)); break; }
-            check = false;
+            if look && self.won_at_once().is_some() { parked.push(Item(k, sq, what)); break; }
+            look = false;
             let d = match what {
                 What::Defect(d) => d,
                 What::Picture(_) | What::Position(_) => { self.stretch_item(Item(k, sq, what), asks, &mut parked); continue; }
@@ -566,7 +566,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             if let Some(c) = self.exact_g(root) { if o.moves() >= c { self.stats.pruned += 1; continue; } }
             if self.used >= self.budget { self.seq += 1; let sq = self.seq; parked.push(Item(kf, sq, what)); continue; }
             self.read_defect(d, kf);
-            check = self.gn[self.root_of(g)].goal.stake == Stake::Win;
+            look = self.gn[self.root_of(g)].goal.stake == Stake::Win;
         }
         for it in parked { self.heap.push(it); }
         let left: Vec<What> = self.heap.iter().map(|it| it.2).collect();
