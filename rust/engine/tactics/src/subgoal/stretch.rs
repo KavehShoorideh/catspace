@@ -17,7 +17,7 @@ use super::drop::{Drop, DropStats, Found, Measure, NodeReader, Numbers, Read, St
 use super::replies::{replies, Class};
 use super::entries::means_at;
 use super::reading::{ends_without_our_win, parse, How};
-use super::{change_of, index_of, Analysis, Became, Goal, Limits, Open, Opening, Priority, Stake, HOPEFUL_PRIORITY};
+use super::{change_of, facts_of, index_of, Analysis, Became, Goal, Limits, Open, Opening, Priority, Stake, HOPEFUL_PRIORITY};
 use crate::ledger::Judge;
 use crate::progress::whole_key;
 use cs_game::graph::Static;
@@ -353,6 +353,10 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         // the entries the arena's goals read (their means and defects): a move that marks none of them keeps what the goal depends on
         let watched: BTreeSet<u64> = self.mn.iter().filter_map(|m| m.eid).chain(self.dn.iter().filter_map(|d| d.eid)).collect();
         self.enter(pi);
+        // the rows of this position, read once for the change of every step asked from it (at the first step that asks)
+        let before_rows: std::cell::OnceCell<Vec<cs_rep::fact::Fact>> = std::cell::OnceCell::new();
+        let (gref, bref) = (self.g, self.board);
+        let before_facts = || before_rows.get_or_init(|| facts_of(gref, bref, &state));
         let mut cands: Vec<(Place, Place, bool)> = vec![];
         for &(f, t) in toward.iter() { if self.g.find_step(&state, f, t).is_some() && !cands.iter().any(|c| c.0 == f && c.1 == t) { cands.push((f, t, false)); } }
         for goal in &cand_goals {
@@ -380,7 +384,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                 let (f, t) = self.g.move_ends(&state, &m);
                 if cands.iter().any(|c| c.0 == f && c.1 == t) { continue; }
                 let s1 = self.g.apply(&state, &m);
-                let c = change_of(self.g, self.board, &state, &s1);
+                let c = Change::between_sorted(before_facts(), &facts_of(self.g, self.board, &s1));
                 if self.mem.would_mark(&c).iter().all(|id| !watched.contains(id)) { cands.push((f, t, true)); }
             }
         }
@@ -422,7 +426,8 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             };
             if let Some(w) = refused { mv.refused = Some(w); mv.status = PS::Dead; self.refuse(w); mv.s1 = Some(s1); moves.push(mv); continue; }
             // every reply: the rules end it, or the position after it (our move) is read
-            let edge_ours = change_of(self.g, self.board, &state, &s1);
+            let facts_s1 = facts_of(self.g, self.board, &s1);
+            let edge_ours = Change::between_sorted(before_facts(), &facts_s1);
             let root_key = self.st.as_ref().expect("a stretch").root_key;
             let mut ends: Vec<(String, G::State, Option<bool>, i64)> = vec![];
             let took_w = if gain_mode { worth_of(self.g.move_info(&state, &m).1) } else { 0 };
@@ -450,7 +455,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             for (rname, s2, ended, lost) in ends {
                 if ended.is_some() { rps.push(Rp { name: rname, ended, child: None }); continue; }
                 let sm2 = if self.g.mover(&s2) == Some(side) { s2.clone() } else { self.g.pass(&s2).expect("a pass was found") };
-                let edge_theirs = change_of(self.g, self.board, &s1, &s2);
+                let edge_theirs = Change::between_sorted(&facts_s1, &facts_of(self.g, self.board, &s2));
                 let mut tr = trail.clone();
                 tr.push((edge_ours.clone(), s1.clone()));
                 tr.push((edge_theirs, s2.clone()));
@@ -587,7 +592,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
 
     /// The rows of the means and defects the arena's goals read, free of place (every place a placeholder): the material for saying where a technique applies without naming units. No matcher is built on it.
     fn shapes_of(&self) -> Vec<String> {
-        let places: BTreeSet<String> = self.g.place_names().into_iter().collect();
+        let places: BTreeSet<String> = self.g.place_names().iter().cloned().collect();
         let mut out: BTreeSet<String> = BTreeSet::new();
         for id in self.mn.iter().filter_map(|m| m.eid).chain(self.dn.iter().filter_map(|d| d.eid)) {
             let Some(e) = self.mem.get(id) else { continue };

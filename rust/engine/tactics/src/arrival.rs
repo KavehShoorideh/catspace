@@ -110,7 +110,7 @@ struct Walker<'a, G: Game + Placed, J: Judge> {
     seen: HashSet<(u64, u32)>,
     raws: Vec<Raw>,
     nodes: u64,
-    places: Vec<String>,
+    places: std::borrow::Cow<'a, [String]>,
     kinds: Vec<String>,
     touched: BTreeSet<Place>,
     quiet: bool,

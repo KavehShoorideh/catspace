@@ -16,7 +16,7 @@ fn world() -> (KernelGame, Static) {
     let g = KernelGame::new("chess", 518).unwrap();
     let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../rules/chess.gdl")).unwrap();
     let steps = g.steps(&text, &["diagonal_of".to_string(), "step".to_string()], &[("square".to_string(), vec!["file".to_string(), "rank".to_string()])]).unwrap();
-    let mut st = Static::new(&steps, &Names::new(g.place_names(), g.kind_names(), g.roles())).unwrap();
+    let mut st = Static::new(&steps, &Names::new(g.place_names().into_owned(), g.kind_names(), g.roles())).unwrap();
     for fen in ["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1", "k7/4n3/2p5/8/8/5B2/8/4R2K w - - 0 1", "6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1"] {
         let s = KernelGame::from_fen("chess", fen).unwrap().initial();
         let p = st.position(&g, &s);

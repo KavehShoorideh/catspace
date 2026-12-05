@@ -160,7 +160,7 @@ fn count_replies(n: &Node<<R as Game>::State>, g: &R, bad: &mut usize, held_or_o
 fn the_proof_tree_holds_every_reply_and_generic_and_special_are_told_apart() {
     let g = open();
     let st = g.board().unwrap();
-    let names = Names::new(g.place_names(), g.kind_names(), g.roles());
+    let names = Names::new(g.place_names().into_owned(), g.kind_names(), g.roles());
     let rd = readings();
     let am = amounts();
     let (mut proved, mut positions, mut bad, mut gen, mut spec, mut fixtures) = (0, 0, 0, 0, 0, 0);
@@ -203,7 +203,7 @@ fn the_proof_tree_holds_every_reply_and_generic_and_special_are_told_apart() {
 fn a_leaf_where_the_game_is_over_rests_on_the_side_to_move_having_no_move() {
     let g = open();
     let st = g.board().unwrap();
-    let names = Names::new(g.place_names(), g.kind_names(), g.roles());
+    let names = Names::new(g.place_names().into_owned(), g.kind_names(), g.roles());
     let rd = readings();
     let s = g.read_state_text("7k/5Qr1/6K1/8/8/8/8/8 w - - 0 1").unwrap();
     let me = g.mover(&s).unwrap();
@@ -234,7 +234,7 @@ fn form_of(g: &R, st: &Static, names: &Names, rd: &Readings<R>, sym: &form::Symm
 fn the_form_is_free_of_where_it_stands_except_for_the_edges() {
     let g = open();
     let st = g.board().unwrap();
-    let names = Names::new(g.place_names(), g.kind_names(), g.roles());
+    let names = Names::new(g.place_names().into_owned(), g.kind_names(), g.roles());
     let rd = readings();
     let bare = g.read_state_text(BARE).unwrap();
     let sym = form::symmetries(&g, st.board(), &bare);
@@ -301,7 +301,7 @@ fn harness() {
     let (f2_moves, f2_replies) = (env_u("EX_BESIDE_MOVES", 4) as usize, env_u("EX_BESIDE_REPLIES", 4) as usize);
     let g = open();
     let st = g.board().unwrap();
-    let names = Names::new(g.place_names(), g.kind_names(), g.roles());
+    let names = Names::new(g.place_names().into_owned(), g.kind_names(), g.roles());
     let rd = readings();
     let am = amounts();
     let ctx = Ctx::new(&g, &st, &names);
@@ -430,7 +430,7 @@ fn debug_pair() {
     let g = open();
     let st = g.board().unwrap();
     let rd = readings();
-    let names = Names::new(g.place_names(), g.kind_names(), g.roles());
+    let names = Names::new(g.place_names().into_owned(), g.kind_names(), g.roles());
     let s = g.read_state_text(&std::env::var("EX_ROOT").unwrap()).unwrap();
     let me = g.mover(&s).unwrap();
     let root = value_at(&g, &rd, &s, me);
@@ -470,7 +470,7 @@ fn match_harness() {
     let fresh_nodes = env_u("EX_FRESH", 20_000);
     let g = open();
     let st = g.board().unwrap();
-    let names = Names::new(g.place_names(), g.kind_names(), g.roles());
+    let names = Names::new(g.place_names().into_owned(), g.kind_names(), g.roles());
     let rd = readings();
     let ctx = Ctx::new(&g, &st, &names);
     let sym = form::symmetries(&g, st.board(), &g.read_state_text(BARE).unwrap());

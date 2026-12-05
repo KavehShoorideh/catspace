@@ -20,7 +20,7 @@ fn world() -> (KernelGame, Static) {
     let g = KernelGame::new("chess", 518).unwrap();
     let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../rules/chess.gdl")).unwrap();
     let steps = g.steps(&text, &["diagonal_of".to_string(), "step".to_string()], &[("square".to_string(), vec!["file".to_string(), "rank".to_string()])]).unwrap();
-    let mut st = Static::new(&steps, &Names::new(g.place_names(), g.kind_names(), g.roles())).unwrap();
+    let mut st = Static::new(&steps, &Names::new(g.place_names().into_owned(), g.kind_names(), g.roles())).unwrap();
     for fen in ["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1", "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w - - 2 3", "6k1/8/8/8/8/8/5PPP/6K1 w - - 0 1"] {
         let s = KernelGame::from_fen("chess", fen).unwrap().initial();
         let p = st.position(&g, &s);
@@ -34,7 +34,7 @@ fn state(fen: &str) -> <KernelGame as Game>::State { KernelGame::from_fen("chess
 
 fn door(g: &KernelGame, st: &Static, share: f64, empty: bool) -> ImagineDoor {
     let file = FrameFile::from_text(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../tactics/tests/fixtures/frames_79_66.json")).unwrap()).unwrap();
-    let names = Names::new(g.place_names(), g.kind_names(), g.roles());
+    let names = Names::new(g.place_names().into_owned(), g.kind_names(), g.roles());
     let sym = form::symmetries(g, st.board(), &state(file.bare.as_ref().unwrap()));
     let kit = Kit::new(st.board(), &names, sym);
     ImagineDoor { frames: Arc::new(if empty { vec![] } else { file.frames }), kit: Arc::new(kit), names: Arc::new(names), steps: 200_000, share, k: 2, nodes: 5_000, depth: 4, strict: true }

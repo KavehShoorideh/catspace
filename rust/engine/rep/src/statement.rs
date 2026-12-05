@@ -58,6 +58,19 @@ impl Change {
         let (b, a): (BTreeSet<&Fact>, BTreeSet<&Fact>) = (before.iter().collect(), after.iter().collect());
         Change { added: a.difference(&b).map(|f| (*f).clone()).collect(), removed: b.difference(&a).map(|f| (*f).clone()).collect(), keys: vec![] }
     }
+    /// PLAN 79.88: the same change from two lists that are each sorted (by `Fact`'s order) and have no fact twice (what `graph_facts::FactReader::facts` gives): read once side by side, each list in order, the facts that stand in only one named in that order.
+    pub fn between_sorted(before: &[Fact], after: &[Fact]) -> Change {
+        let (mut added, mut removed) = (vec![], vec![]);
+        let (mut i, mut j) = (0, 0);
+        while i < before.len() && j < after.len() {
+            if before[i] == after[j] { i += 1; j += 1; }
+            else if before[i] < after[j] { removed.push(before[i].clone()); i += 1; }
+            else { added.push(after[j].clone()); j += 1; }
+        }
+        removed.extend(before[i..].iter().cloned());
+        added.extend(after[j..].iter().cloned());
+        Change { added, removed, keys: vec![] }
+    }
     pub fn is_empty(&self) -> bool { self.added.is_empty() && self.removed.is_empty() && self.keys.is_empty() }
 }
 

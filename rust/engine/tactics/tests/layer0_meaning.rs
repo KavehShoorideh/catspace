@@ -93,7 +93,7 @@ impl<'a> Facts<'a> {
         for (d, name) in st.directions.iter().enumerate() {
             for p in 0..st.names.places.len() { if st.edge_distance[d][p] == 0 { statics.push(Fact::of_texts("on_edge", vec![st.names.places[p].clone(), name.clone()])); } }
         }
-        Facts { g, roles: g.roles(), kinds: g.kind_names(), places: g.place_names(), statics }
+        Facts { g, roles: g.roles(), kinds: g.kind_names(), places: g.place_names().into_owned(), statics }
     }
     fn of(&self, s: &<R as Game>::State) -> Vec<Fact> {
         let mut out = self.statics.clone();

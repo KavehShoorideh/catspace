@@ -325,7 +325,7 @@ impl<'a, G: Game + Placed, J: Judge> Tree<'a, G, J> {
         let space = Position { g: a.game, st: a.board, me: a.side, goals: a.goals.to_vec(), rising, reader: FactReader::new(a.board, Some(&all)), keeper: GraphKeeper::new(a.board, a.game, a.state), history: a.history.clone(), stack: vec![root], holds: HashMap::new(), table: a.narrow.table, makes: 0, matches: 0 };
         let steer = Policy {
             g: a.game, narrow: a.narrow, nodes: 0, fuse: a.nodes, deadline: a.seconds.map(|s| Instant::now() + std::time::Duration::from_secs_f64(s.max(0.0))), diag: Diag::default(),
-            names: a.goals.iter().map(|s| consts(&s.pattern)).chain((0..n_rising).map(|_| vec![])).collect(), place_names: a.game.place_names(), kind_names: a.game.kind_names(), scored: Vec::new(), prefer: Vec::new(),
+            names: a.goals.iter().map(|s| consts(&s.pattern)).chain((0..n_rising).map(|_| vec![])).collect(), place_names: a.game.place_names().into_owned(), kind_names: a.game.kind_names(), scored: Vec::new(), prefer: Vec::new(),
         };
         Tree { w: Walk::new(space, steer), judge: a.judge }
     }

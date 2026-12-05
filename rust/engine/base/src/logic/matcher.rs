@@ -63,23 +63,58 @@ impl std::fmt::Debug for Binding { fn fmt(&self, f: &mut std::fmt::Formatter<'_>
 impl<K: ToSym, V: ToSym> FromIterator<(K, V)> for Binding { fn from_iter<I: IntoIterator<Item = (K, V)>>(it: I) -> Binding { let mut b = Binding::new(); for (k, v) in it { b.insert(k.sym(), v.sym()); } b } }
 impl std::ops::Index<&str> for Binding { type Output = Sym; fn index(&self, k: &str) -> &Sym { let i = self.slot(Sym::of(k)).expect("the placeholder is bound"); &self.pairs()[i].1 } }
 
+/// The rows of one relation, in the order given, and (PLAN 79.88) the places of the rows by what stands at each argument, made the first time a literal binds an argument of a relation of enough rows.
+/// The places are a way to reach the rows a literal can match without reading the others; they hold no fact the rows do not, and the matcher counts the rows it would have read in the order given (`steps`), so nothing it answers or counts differs.
+#[derive(Debug, Clone, Default)]
+struct Rel { rows: Vec<Vec<Sym>>, by_arg: std::sync::OnceLock<Vec<IdMap<Sym, Vec<u32>>>> }
+
+impl Rel {
+    /// The places (ascending) of the rows that have `v` at argument `pos`.
+    fn places(&self, pos: usize, v: Sym) -> &[u32] {
+        let by = self.by_arg.get_or_init(|| {
+            let width = self.rows.iter().map(|r| r.len()).max().unwrap_or(0);
+            let mut maps: Vec<IdMap<Sym, Vec<u32>>> = (0..width).map(|_| IdMap::default()).collect();
+            for (i, r) in self.rows.iter().enumerate() { for (p, x) in r.iter().enumerate() { maps[p].entry(*x).or_default().push(i as u32); } }
+            maps
+        });
+        by.get(pos).and_then(|m| m.get(&v)).map(|v| v.as_slice()).unwrap_or(&[])
+    }
+}
+
+/// A relation of fewer rows than this is read whole: the places are not worth making.
+const INDEXED_FROM: usize = 8;
+
+/// The rows a literal can match under a binding: all of its relation's rows, or the places (ascending) of those that have the literal's smallest bound argument at it. The rows not named cannot match, so reading the named ones in order finds the same matches in the same order.
+enum Reach<'a> { All(&'a [Vec<Sym>]), Places(&'a [Vec<Sym>], &'a [u32]) }
+
+fn reach<'a>(lit: &Lit, idx: &'a FactIndex, b: &Binding) -> Reach<'a> {
+    let Some(rel) = idx.rows.get(&lit.relation) else { return Reach::All(&[]) };
+    if rel.rows.len() < INDEXED_FROM { return Reach::All(&rel.rows); }
+    let mut best: Option<&[u32]> = None;
+    for (i, a) in lit.args.iter().enumerate() {
+        let v = match a { Arg::Const(c) => Some(*c), Arg::Var(x) => b.get(*x) };
+        if let Some(v) = v { let p = rel.places(i, v); if best.is_none_or(|q| p.len() < q.len()) { best = Some(p); } }
+    }
+    match best { Some(p) => Reach::Places(&rel.rows, p), None => Reach::All(&rel.rows) }
+}
+
 /// The facts grouped by relation, the rows as numbers.
 #[derive(Debug, Clone, Default)]
-pub struct FactIndex { rows: IdMap<Sym, Vec<Vec<Sym>>> }
+pub struct FactIndex { rows: IdMap<Sym, Rel> }
 
 impl FactIndex {
     pub fn new(facts: &[Fact]) -> FactIndex {
-        let mut rows: IdMap<Sym, Vec<Vec<Sym>>> = IdMap::default();
-        for f in facts { rows.entry(f.relation).or_default().push(f.args.clone()); }
+        let mut rows: IdMap<Sym, Rel> = IdMap::default();
+        for f in facts { rows.entry(f.relation).or_default().rows.push(f.args.clone()); }
         FactIndex { rows }
     }
     /// The same index made from facts the caller no longer needs: each row's arguments are moved, not copied (PLAN 79.85).
     pub fn from_facts(facts: Vec<Fact>) -> FactIndex {
-        let mut rows: IdMap<Sym, Vec<Vec<Sym>>> = IdMap::default();
-        for f in facts { rows.entry(f.relation).or_default().push(f.args); }
+        let mut rows: IdMap<Sym, Rel> = IdMap::default();
+        for f in facts { rows.entry(f.relation).or_default().rows.push(f.args); }
         FactIndex { rows }
     }
-    pub fn rows(&self, relation: impl ToSym) -> &[Vec<Sym>] { self.rows.get(&relation.sym()).map(|v| v.as_slice()).unwrap_or(&[]) }
+    pub fn rows(&self, relation: impl ToSym) -> &[Vec<Sym>] { self.rows.get(&relation.sym()).map(|v| v.rows.as_slice()).unwrap_or(&[]) }
     pub fn contains(&self, relation: impl ToSym, args: &[Sym]) -> bool { self.rows(relation).iter().any(|r| r == args) }
     /// The relations that have a row, in the order of their text.
     pub fn relations(&self) -> Vec<&'static str> { let mut v: Vec<&'static str> = self.rows.keys().map(|k| k.text()).collect(); v.sort_unstable(); v }
@@ -109,7 +144,12 @@ fn unify(lit: &Lit, row: &[Sym], b: &Binding) -> Option<Binding> {
 }
 
 /// How many rows of the literal's relation could still match under `b` (a scan; used to read the most constrained literal first).
-fn candidates(lit: &Lit, idx: &FactIndex, b: &Binding) -> usize { idx.rows(lit.relation).iter().filter(|r| fits(lit, r, b)).count() }
+fn candidates(lit: &Lit, idx: &FactIndex, b: &Binding) -> usize {
+    match reach(lit, idx, b) {
+        Reach::All(rows) => rows.iter().filter(|r| fits(lit, r, b)).count(),
+        Reach::Places(rows, at) => at.iter().filter(|i| fits(lit, &rows[**i as usize], b)).count(),
+    }
+}
 
 /// All bindings of `body`'s variables that satisfy it over `idx`, extending `init`: the positive literals joined (most constrained first), the negated ones then
 /// required to fail. At most `limit` bindings (the second result says whether the limit cut the search). `steps` counts the rows examined.
@@ -144,18 +184,34 @@ fn solve(mut left: Vec<&Lit>, neg: &[&Lit], diffs: &[&Lit], b: Binding, idx: &Fa
     if left.is_empty() {
         if diffs.iter().any(|d| differ_says(d, &b) != Some(true)) { return; }
         for n in neg {
-            let hit = idx.rows(n.relation).iter().any(|r| { *steps += 1; fits(n, r, &b) });
+            // the rows are counted as they were when all were read in order: up to the first that fits, or all
+            let hit = match reach(n, idx, &b) {
+                Reach::All(rows) => rows.iter().any(|r| { *steps += 1; fits(n, r, &b) }),
+                Reach::Places(rows, at) => match at.iter().find(|i| fits(n, &rows[**i as usize], &b)) { Some(i) => { *steps += *i as u64 + 1; true } None => { *steps += rows.len() as u64; false } },
+            };
             if hit { return; }
         }
         if out.len() >= limit { *truncated = true; return; }
         out.push(b);
         return;
     }
-    let (best, _) = left.iter().enumerate().map(|(i, l)| (i, candidates(l, idx, &b))).min_by_key(|(_, c)| *c).expect("a literal is left");
+    let best = if left.len() == 1 { 0 } else { left.iter().enumerate().map(|(i, l)| (i, candidates(l, idx, &b))).min_by_key(|(_, c)| *c).expect("a literal is left").0 };
     let lit = left.swap_remove(best);
-    for row in idx.rows(lit.relation) {
-        *steps += 1;
-        if let Some(nb) = unify(lit, row, &b) { solve(left.clone(), neg, diffs, nb, idx, limit, steps, ceiling, out, truncated); if *truncated { return; } }
+    match reach(lit, idx, &b) {
+        Reach::All(rows) => for row in rows {
+            *steps += 1;
+            if let Some(nb) = unify(lit, row, &b) { solve(left.clone(), neg, diffs, nb, idx, limit, steps, ceiling, out, truncated); if *truncated { return; } }
+        },
+        Reach::Places(rows, at) => {
+            // `steps` counts the rows as if all had been read in order: the rows between two places are added when the next place is read, the rows after the last when the loop ends
+            let mut read = 0u64;
+            for i in at {
+                *steps += *i as u64 + 1 - read;
+                read = *i as u64 + 1;
+                if let Some(nb) = unify(lit, &rows[*i as usize], &b) { solve(left.clone(), neg, diffs, nb, idx, limit, steps, ceiling, out, truncated); if *truncated { return; } }
+            }
+            *steps += rows.len() as u64 - read;
+        }
     }
 }
 
@@ -206,6 +262,33 @@ mod tests {
         let (_r2, cut2) = bindings_fused(&chain, &Binding::new(), &FactIndex::new(&many), 64, &mut s2, 10_000);
         assert!(s2 <= 10_000 + 40, "the fuse held: {s2} rows examined");
         let _ = cut2;
+    }
+    /// PLAN 79.88: a relation of enough rows is reached through the places of its rows by argument; the answers and the rows counted are those of reading every row in order.
+    #[test]
+    fn the_places_of_the_rows_change_neither_the_answers_nor_the_count() {
+        // 30 rows e(i, i mod 3, i mod 5): the first argument is bound, the others joined
+        let rows: Vec<Fact> = (0..30).map(|i| Fact::new("e", &[&format!("n{i}"), &format!("u{}", i % 3), &format!("v{}", i % 5)])).collect();
+        let idx = FactIndex::new(&rows);
+        // one literal with the second argument given: rows 1, 4, 7, ... are the matches; every row is counted
+        let mut s = 0;
+        let (r, cut) = bindings(&[Lit::pos("e", &["?x", "u1", "?y"])], &Binding::new(), &idx, 100, &mut s);
+        assert_eq!((r.len(), cut, s), (10, false, 30));
+        // limit 2: the third match (row 7) cuts the loop, the rows after it are not counted
+        let mut s = 0;
+        let (r, cut) = bindings(&[Lit::pos("e", &["?x", "u1", "?y"])], &Binding::new(), &idx, 2, &mut s);
+        assert_eq!((r.len(), cut, s), (2, true, 8));
+        let mut s = 0;
+        let (r, cut) = bindings(&[Lit::pos("e", &["?x", "u1", "?y"])], &Binding::new(), &idx, 1, &mut s);
+        assert_eq!((r.len(), cut, s), (1, true, 5));
+        // a join: the second literal is reached through the places of the value the first bound
+        let mut s = 0;
+        let (r, _) = bindings(&[Lit::pos("e", &["n4", "?g", "?h"]), Lit::pos("e", &["?z", "?g", "?h"])], &Binding::new(), &idx, 100, &mut s);
+        assert_eq!(r.len(), 2, "n4 itself and n19 (4 mod 3 = 1 and 4 mod 5 = 4; 19 mod 3 = 1 and 19 mod 5 = 4)");
+        // a negated literal: counted up to the first row that fits (row 4 of u1), or all rows
+        let mut s = 0;
+        let (r, _) = bindings(&[Lit::pos("e", &["n0", "?g", "?h"]), Lit { neg: true, relation: "e".into(), args: vec![Arg::Const("nx".into()), Arg::Var("g".into()), Arg::Var("h".into())] }], &Binding::new(), &idx, 100, &mut s);
+        assert_eq!(r.len(), 1);
+        assert_eq!(s, 30 + 30 + 0, "the positive literal reads all 30 rows (the first argument is bound: one place, counted as 30), the negated one reads all 30 and fits none");
     }
     #[test]
     fn an_initial_binding_constrains() {

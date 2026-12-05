@@ -271,7 +271,7 @@ impl<'a> Game for Hidden<'a> {
     fn pass(&self, _s: &Self::State) -> Option<Self::State> { None }
 }
 impl<'a> Placed for Hidden<'a> {
-    forward!(place_names() -> Vec<String>, kind_names() -> Vec<String>, cells(s: &Self::State) -> Vec<(usize, u8, u16)>, bearing_from(s: &Self::State, o: usize, k: u8, at: u16) -> Vec<u16>, reach_from(s: &Self::State, o: usize, k: u8, at: u16) -> Vec<u16>,
+    forward!(place_names() -> std::borrow::Cow<'_, [String]>, kind_names() -> Vec<String>, cells(s: &Self::State) -> Vec<(usize, u8, u16)>, bearing_from(s: &Self::State, o: usize, k: u8, at: u16) -> Vec<u16>, reach_from(s: &Self::State, o: usize, k: u8, at: u16) -> Vec<u16>,
              move_ends(s: &Self::State, m: &Self::Move) -> (u16, u16), kind_at(s: &Self::State, at: u16) -> Option<u8>, find_step(s: &Self::State, f: u16, t: u16) -> Option<Self::Move>, why_not(s: &Self::State, f: u16, t: u16) -> (cs_game::placed::NoStep, Vec<u16>),
              move_info(s: &Self::State, m: &Self::Move) -> (u8, Option<u8>), strikes_place(s: &Self::State, o: usize, at: u16) -> bool, without(s: &Self::State, at: u16) -> Option<Self::State>, relocate(s: &Self::State, f: u16, t: u16) -> Option<Self::State>);
 }
@@ -431,7 +431,7 @@ fn harness() {
     let back: Vec<usize> = std::env::var("NEED_BACK").unwrap_or_else(|_| "2,4,6".into()).split(',').map(|x| x.parse().unwrap()).collect();
     let g = open();
     let st = g.board().unwrap();
-    let names = Names::new(g.place_names(), g.kind_names(), g.roles());
+    let names = Names::new(g.place_names().into_owned(), g.kind_names(), g.roles());
     let rd = readings();
     let am = amounts();
     let ctx = Ctx::new(&g, &st, &names);

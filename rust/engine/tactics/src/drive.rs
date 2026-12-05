@@ -125,6 +125,9 @@ pub fn picture_way<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J,
     let mut shut: std::collections::HashMap<(Place, Place), Place> = std::collections::HashMap::new();
     // PLAN 79.83: the other ways a row that nothing holds now is made in one move (the assignment below chooses ONE unit for it; another unit's step onto a stop of the same row is as near)
     let mut alts: Vec<(Place, Place)> = vec![];
+    // PLAN 79.88: our units on the board `bs` with the places each bears on, read once (the same for every part of every reading below)
+    let own_bears: std::cell::OnceCell<Vec<(Kind, Place, Vec<Place>)>> = std::cell::OnceCell::new();
+    let own_bears = || own_bears.get_or_init(|| g.cells(&bs).into_iter().filter(|c| c.0 == side).map(|(o, k, p0)| (k, p0, g.bearing_from(&bs, o, k, p0))).collect::<Vec<_>>());
     for pn in picture_at(&a, picture.place) {
         let rows = Formula::And(pn.need.unmet.iter().cloned().map(Formula::Lit).collect());
         let parsed = parse(g, &rows);
@@ -136,7 +139,7 @@ pub fn picture_way<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J,
             let along = |kind: Kind, stop: Place| -> bool { match (pn.line, part.row.args.get(1)) { (Some(line), Some(cs_rep::lemma::Arg::Var(v))) if v == "xk" => runs_on(g, board, picture.place, line, pn.low.unwrap_or(true), kind, stop), _ => true } };
             let mut list: Vec<(Place, Place, u32)> = vec![];
             // the units that bear on the row now stay for nothing
-            if let Some(Shape::Bear { target, .. }) = &part.shape { for (o, k, p0) in g.cells(&bs) { if o == side && Some(p0) != part.except && g.bearing_from(&bs, o, k, p0).contains(target) && along(k, p0) { list.push((p0, p0, 0)); } } }
+            if let Some(Shape::Bear { target, .. }) = &part.shape { for (k, p0, bears) in own_bears().iter() { if Some(*p0) != part.except && bears.contains(target) && along(*k, *p0) { list.push((*p0, *p0, 0)); } } }
             for m in stops_lazy(g, &bs, side, part) {
                 if m.stop == picture.place || !along(m.kind, m.stop) { continue; }
                 let cost = match m.how {
@@ -184,7 +187,7 @@ pub fn picture_way<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J,
     Some(PictureWay { far: PictureFar { ours, farthest, total: ours + farthest }, steps })
 }
 
-fn names<G: Game + Placed>(g: &G) -> (Vec<String>, Vec<String>, Vec<String>) { (g.roles(), g.kind_names(), g.place_names()) }
+fn names<G: Game + Placed>(g: &G) -> (Vec<String>, Vec<String>, std::borrow::Cow<'_, [String]>) { (g.roles(), g.kind_names(), g.place_names()) }
 
 /// THE SET of places where an end can be had (see the head).
 #[allow(clippy::too_many_arguments)]
@@ -232,7 +235,9 @@ fn read_drive<G: Game + Placed, J: Judge>(g: &G, judge: &J, side: Role, leader: 
     reg.sort_unstable();
     let region_size = reg.len();
     let places: Vec<Place> = reg.into_iter().filter(|p| dist[*p as usize].is_none_or(|d| d >= dist_here)).collect();
-    let ours = |p: Place| cells.iter().any(|c| c.0 == side && g.bearing_from(s, c.0, c.1, c.2).contains(&p));
+    // PLAN 79.88: the places each of our units bears on, read once (at the first place asked), not at every place
+    let our_bears: std::cell::OnceCell<Vec<Vec<Place>>> = std::cell::OnceCell::new();
+    let ours = |p: Place| our_bears.get_or_init(|| cells.iter().filter(|c| c.0 == side).map(|c| g.bearing_from(s, c.0, c.1, c.2)).collect()).iter().any(|b| b.contains(&p));
     let (mut covered, mut held, mut lacks) = (vec![], vec![], vec![]);
     for &p in &places { if held_now(p) { held.push(p); } else if ours(p) { covered.push(p); } else { lacks.push(p); } }
     Ok(DriveRead { here, dist_here, rows, region_size, places, covered, held, lacks })

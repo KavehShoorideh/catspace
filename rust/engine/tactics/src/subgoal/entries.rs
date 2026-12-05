@@ -18,6 +18,7 @@ use cs_game::graph_facts::FactReader;
 use cs_game::keeper::GraphKeeper;
 use cs_game::placed::{Place, Placed};
 use cs_game::{Game, Role};
+use cs_rep::fact::Fact;
 use cs_rep::lemma::Lit;
 use cs_rep::serde_json::{json, Value};
 use cs_rep::statement::{Change, Holder, Says, Standing, Statement};
@@ -28,9 +29,14 @@ pub const OWNER: &str = "tactics";
 
 /// What a move changed in the rows of the position.
 pub fn change_of<G: Game + Placed>(g: &G, board: &Static, before: &G::State, after: &G::State) -> Change {
+    Change::between_sorted(&facts_of(g, board, before), &facts_of(g, board, after))
+}
+
+/// PLAN 79.88: the rows of a position, sorted and distinct (what `change_of` reads at each end): a caller that asks the change of many moves from one position reads the position's rows once and gives them to `Change::between_sorted`.
+pub fn facts_of<G: Game + Placed>(g: &G, board: &Static, state: &G::State) -> Vec<Fact> {
     let reader = FactReader::new(board.board(), None);
-    let (a, b) = (GraphKeeper::new(board, g, before), GraphKeeper::new(board, g, after));
-    Change::between(&reader.facts(a.live()), &reader.facts(b.live()))
+    let k = GraphKeeper::new(board, g, state);
+    reader.facts(k.live())
 }
 
 /// Layer 1's rows at a position, as far as the formula's literals read them (the ONE reading of whether a row holds on a board, real or supposed).

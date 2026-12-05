@@ -11,7 +11,7 @@ fn the_region_does_not_depend_on_whose_turn_it_is() {
     let g = KernelGame::new("chess", 518).unwrap();
     let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../rules/chess.gdl")).unwrap();
     let steps = g.steps(&text, &["diagonal_of".to_string(), "step".to_string()], &[("square".to_string(), vec!["file".to_string(), "rank".to_string()])]).unwrap();
-    let st = Static::new(&steps, &Names::new(g.place_names(), g.kind_names(), g.roles())).unwrap();
+    let st = Static::new(&steps, &Names::new(g.place_names().into_owned(), g.kind_names(), g.roles())).unwrap();
     let geo = Geometry::new(&st);
     let kk = g.kind_names().iter().position(|k| k == "king").unwrap() as u8;
     let value = |fen: &str| { let s = KernelGame::from_fen("chess", fen).unwrap().initial(); Reader::new(&g, &geo, &s, 0).atom(&Atom::Region(Group { theirs: true, kind: kk })) };

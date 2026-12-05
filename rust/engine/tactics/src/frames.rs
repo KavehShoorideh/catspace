@@ -176,7 +176,7 @@ impl<G: Game + Placed> Game for Recording<'_, G> {
 }
 
 impl<G: Game + Placed> Placed for Recording<'_, G> {
-    fn place_names(&self) -> Vec<String> { self.inner.place_names() }
+    fn place_names(&self) -> std::borrow::Cow<'_, [String]> { self.inner.place_names() }
     fn kind_names(&self) -> Vec<String> { self.inner.kind_names() }
     fn cells(&self, s: &G::State) -> Vec<(Role, Kind, Place)> { self.inner.cells(s) }
     fn bearing_from(&self, s: &G::State, owner: Role, kind: Kind, at: Place) -> Vec<Place> { self.inner.bearing_from(s, owner, kind, at) }
