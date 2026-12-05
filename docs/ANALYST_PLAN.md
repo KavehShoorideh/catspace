@@ -19079,3 +19079,58 @@ RULES OF THE BUILD: as plan 79.85.
 (3) THE STRETCH FOR A ROOT OF GAIN (`roots::Seat::gain_stage`, asked by `analyse_staged` where a worth stage has no floor in one own move and the caller gave a stretch; the stretch is `stretch.rs`'s own mode, `Stretching::gain_at`, `StretchRun::gain`): the roots of THEIR units of the worth (`Seat::their_roots`, the same body as `worth`) are the roots of one analysis and their own ends the pictures, so the first steps are the means of those goals from the memory; every legal reply is read; the floor at the last own move is a taking whose gain is kept (`replies::gain_taken`, beside `gain_kept`), of at least the stake, read against the gains on offer where the units stand then (`Seat::gains_on_offer`), with the line's gain (takings less what replies took) above nought. Answer: its first step, tree in `stretches[0]`, least gain in `Found::gain`; ranks below a floor of the stage, above a threat and the stages below. Limits `gain_depth` 2, `gain_nodes` 1500. After this step alone: 84 of 100 (table_step3.txt).
 (4) MENDS: a step for a unit of ours that is borne on now is a floor only where what our units lose by the exchange after it (`replies::exchange_loss`) is not more than the step took (84 to 89; seconds median 2.69, most 9.99). Tried and not kept: the roots of greater worth also naming first steps (89 to 89 with one record worse, reverted); the first form (any unit lost) gave 90 but moved a fixture record that passed (fB8U8). Listed, not mended: a plain save of our unit outranks a gain at the same or a lower stake (wDhng, MBOjH, hjHCh, W8GJH, 99TdF, rQnVX); the first forced gain found is taken, not the best (FzLmU); the step named by no root because the unit is already borne on (VLrzx); two where one reply leaves no gain (mqvKs, jVlQC); OM5LB.
 RESULT (one run each, directions only): the property on the dev set 89 of 100 (30 before); seconds a record median 2.69, most 9.99 (parallel), none over 30 s. Earlier fixtures: end in one 100, end in two 95, unit won 86 (83 before), puzzle 3 of 3. Answers file: 7 of 303 records changed (S1yGD, bvDVh, gORAy, 5GEHA, wX12d now equal the record or pass the referee, wlPmT the same step by the stretch; dzLb8 fails before and after); changed_records_c.txt. Seconds one core sums: ends_in_one 7.6, ends_in_two 35.9, unit_won 156.8. Tests: all cs_tactics files, check_analysis_one_design.py, test_plan78.py pass. Not merged.
+
+
+## 79.86 READ (2026-12-05, the main agent; one run each, directions only; files under artifacts/experiments/assembled_79_86/, untracked)
+
+MERGED. Gates: check_analysis_one_design.py passes; the workspace builds whole; the builder ran all of cs_tactics' tests and the decision fixtures (end in one 100, end in two 95, unit won 86, gain in two 89 of the dev 100, the answers file rewritten with 7 changed rows listed in its BUILT note, six of them now the record's step).
+
+A CORRECTION TO THE 79.85 READ. The lines of the game test did not change through an order in the engine. The other side's search in the game driver is bounded by seconds (0.05 a move), so what it answers follows the speed of the machine, and the machine ran slower in the later hours. The builder played two starts on both builds and the lines were the same. A third run on this build gives the counts of the two 79.85 runs again. The game test is comparable only within one sitting until the other side is bounded by nodes (asked in plan 79.87).
+
+THE MEASURE, the fresh draws (`puzzle_print <file> 100`):
+
+| Set of 100 | 79.85 | 79.86 | Seconds a puzzle, median and most |
+|---|---|---|---|
+| end in one | 99 | 99 | 0.10 and 0.43 |
+| end in two | 96 | 98 | 0.29 and 5.96 |
+| a unit left to be taken | 77 | 82 | 2.06 and 8.62 |
+| one unit bearing on two | 30 | 88 | 2.39 and 8.82 |
+| end in three | 5 | 15 | 2.46 and 12.86 |
+
+THE GAME TEST: the strongest unit 60 of 60 (median 11 own moves, most 30); the long-moving unit 49 of 60 (8 spiral, 2 no plan, 1 over at the count). As the two runs of 79.85.
+
+A WIDER MEASURE, taken for the first time: puzzles of ANY kind with a rating under 1300, from a draw of 1500 (seed 85): the first hundred are a dev set (`rand85_100_easyDev`), the second hundred are kept from every builder (`rand86_100_easyFresh`).
+
+| Set of 100 | First step equals the record | No step | Seconds a puzzle, median and most |
+|---|---|---|---|
+| easy, dev | 73 | 2 | 0.41 and 10.40 |
+| easy, kept | 71 | 5 | 0.32 and 5.45 |
+
+By kind on the dev hundred (a script over the print): the end in one 30 of 31; the end in two 22 of 22; the end in three 0 of 2; a gain whose line has two own moves 17 of 32; three own moves 3 of 11; four 1 of 2. So the ends are seen and the gains that need a second own move are the half that is missed.
+
+THE BUILD'S CHOICES, accepted, written into SYSTEM_SPEC 11, not confirmed by Kaveh: the picture of a root of gain is its own goal; an even trade is no gain; the floor for a unit of ours counts what is lost after the step; the first forced gain answers.
+
+NEXT: plan 79.87.
+
+
+## PLAN 79.87 (2026-12-05): the gains of easy positions that need a second own move: causes first, each mended in its owner; and the game test made repeatable (SYSTEM_SPEC 11, blocks "The roots are made and read stage by stage from the stake down", "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 91, 90, 85, 73; piece: tactical reasoner, layer 4, and the game driver)
+
+WHY. The wider measure of the 79.86 READ: on easy puzzles of any kind the first step equals the record in 73 of 100; nearly all misses are gains whose line has two or three own moves (17 of 32, 3 of 11). The method of plans 79.82 to 79.86 (causes in the tree's own words, then general mends) has worked each time; it is applied to this set. This plan is written whole and is not amended while it is built.
+
+THE PROPERTY (dev set `data/derived/ledger_puzzles_rand85_100_easyDev.json`, copied to `rust/engine/decision/tests/fixtures/easy_79_87.json`). For every record: the first step of the answer equals the record's first step, or passes the referee of 79.84 (reused). No record over PUZZLE_SECONDS. The earlier fixtures keep their counts; a changed row of `answers_79_85` is allowed only where the new answer is the record's step or passes the referee where the old did not; every changed row is listed and the file rewritten last, in its own commit. A set is a measure, never a thing to fit: a mend must be sayable without the record.
+
+READ FIRST: the 79.84 and 79.86 BUILT and READ notes (their lists of what was not mended above all); `roots.rs` (whole), `subgoal/{stretch.rs, replies.rs, arena.rs, mod.rs}`, `arrival.rs`, `limits.rs`; `decision/examples/{gain_in_two_print.rs, unit_won_print.rs, subgoal_drive_print.rs}`; `tactics/src/line.rs` or wherever the other side's plain search of the driver lives.
+
+WHAT IS ASKED, in this order; commit at each.
+(1) THE GAME TEST REPEATABLE: the other side's plain search in `subgoal_drive_print` (and `drop_mine`, the same call) is bounded by NODES by default, the number a named constant of `limits.rs` (`OPPONENT_NODES`), chosen so that a move costs about what 0.05 s costs on this machine now; `--seconds` stays as an option. Test: one start played twice gives the same line, printed.
+(2) THE TABLE OF CAUSES on the dev set before any mend (`easy_print`, an example driver, or `gain_in_two_print` given the set as an argument if that is the same print): for every record that fails: which stage answered and with what kind; whether the record's first step was a candidate anywhere and where it was refused or outranked; after the record's step, for each reply, what the tree sees. Count the causes. Explain five records of different causes against the board.
+(3) THE MENDS, each in its owner, generally, each with a test on a record, the commonest cause first. Known from the 79.86 BUILT note and to be confirmed by the table, not assumed: the first forced gain answers and not the best (the stage should answer with the greatest least-gain among the forced, read through the heap's key, not by a second pass written beside it); a plain save of a unit of ours outranks a larger gain at the same stake; a step named by no root because the unit is already borne on; a gain after a reply read only as a retaking on the place taken. A cause that would need a rule about a kind of unit or one record is NOT mended; it is listed. A gain in three own moves is mended only if it comes from raising nothing by hand: no limit is changed in this plan.
+(4) The property as a test (`decision/tests/easy_79_87.rs`), before and after with the seconds a record; the earlier fixtures' counts; the changed rows listed; the answers file rewritten last.
+(5) `scripts/check_analysis_one_design.py` and `tests/test_plan78.py` pass. BUILT note and a journal line; the owner table with every second copy listed.
+
+TESTS BY THE BUILDER: the piece only. No sets of starts beyond the one start of step (1); no fresh draws; never a file whose name holds `rand82`, `rand84` or `rand86`.
+
+NOT ASKED: the end in three; changed limits; the game driver's walk through the stages; speed work; the chance table; the holds; Lean; the real store; layers 0 to 3 beyond a method said in the report.
+
+RULES OF THE BUILD: as plan 79.86.
+
