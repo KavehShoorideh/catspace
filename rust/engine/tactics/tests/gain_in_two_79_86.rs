@@ -74,3 +74,32 @@ fn a_step_that_bears_on_the_greatest_unit_with_a_check_keeps_the_gain() {
     assert_eq!(gain, Some(9), "the unit taken is the greatest");
     carries_every_reply(&strat.expect("the strategy tree"), legal);
 }
+
+/// (d) A step for a unit of ours that the other side bears on now is a floor only where no unit of ours is lost by the exchange after it: the queen that steps away and leaves a rook to be taken is no floor of its stage (the answer was that step before; the table's cause: another stage's floor answered). The step is the record's, and no unit of ours is lost after it.
+#[test]
+fn saving_a_unit_by_giving_another_up_is_no_floor_of_its_stage() {
+    let (g, _st, j, _, _) = setup();
+    let fen = "3r4/4N1kp/2n1q3/p3Pp2/1p1r1Pp1/1P1Q2B1/P5PP/3R2K1 w - - 0 38";
+    let (step, _an, _strat, _gain, _legal) = staged(fen);
+    assert_ne!(step.as_deref(), Some("d3a6"), "the queen's step that gives the rook up is not the answer");
+    assert_eq!(step.as_deref(), Some("e7f5"));
+    let s = KernelGame::from_fen("chess", fen).unwrap().initial();
+    let names = g.place_names();
+    let (f, t) = (names.iter().position(|p| p == "d3").unwrap() as u16, names.iter().position(|p| p == "a6").unwrap() as u16);
+    let after_bad = g.apply(&s, &g.find_step(&s, f, t).unwrap());
+    assert!(cs_tactics::subgoal::replies::unit_lost(&g, &j, &after_bad, g.turn(&s)), "after the queen's step a unit of ours is lost by the exchange");
+}
+
+/// (e) The same where the unit of ours is borne on by a unit that a step of ours takes: the answer takes it and leaves nothing lost.
+#[test]
+fn the_step_that_answers_for_a_unit_of_ours_leaves_none_lost() {
+    let (g, _st, j, _, _) = setup();
+    let fen = "5rk1/p4pp1/3b1pp1/8/3P4/2n1BN1P/P1q2PP1/2R1Q1K1 b - - 1 23";
+    let (step, _an, _strat, _gain, _legal) = staged(fen);
+    assert_eq!(step.as_deref(), Some("c3e2"));
+    let s = KernelGame::from_fen("chess", fen).unwrap().initial();
+    let names = g.place_names();
+    let (f, t) = (names.iter().position(|p| p == "c3").unwrap() as u16, names.iter().position(|p| p == "e2").unwrap() as u16);
+    let after = g.apply(&s, &g.find_step(&s, f, t).unwrap());
+    assert!(!cs_tactics::subgoal::replies::unit_lost(&g, &j, &after, g.turn(&s)), "after the answer no unit of ours is lost");
+}

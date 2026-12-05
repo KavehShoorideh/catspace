@@ -18,7 +18,6 @@ use super::replies::{replies, Class};
 use super::entries::means_at;
 use super::reading::{ends_without_our_win, parse, How};
 use super::{change_of, index_of, Analysis, Became, Goal, Limits, Open, Opening, Priority, Stake, HOPEFUL_PRIORITY};
-use crate::arrival::exchange;
 use crate::ledger::Judge;
 use crate::progress::whole_key;
 use cs_game::graph::Static;
@@ -212,10 +211,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
 
     fn refuse(&mut self, why: &'static str) { if let Some(st) = self.st.as_mut() { *st.stats.refused.entry(why.to_string()).or_insert(0) += 1; } }
 
-    fn lost_unit(&self, s1: &G::State) -> bool {
-        let kinds = self.g.kind_names();
-        self.g.cells(s1).into_iter().any(|c| c.0 == self.side && exchange(self.g, s1, c.2, self.judge, &kinds) > 0)
-    }
+    fn lost_unit(&self, s1: &G::State) -> bool { super::replies::unit_lost(self.g, self.judge, s1, self.side) }
 
     fn won_by_us(&self, o: &[i64]) -> bool { o[self.side] > o[self.g.other(self.side)] }
 

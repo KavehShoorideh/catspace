@@ -152,6 +152,9 @@ taken_defs = [(f, n) for f, n, l in alltac if re.search(r"\bfn gain_taken\b", l)
 check("the floor of a taking is one function (`gain_taken`, replies.rs)", len(taken_defs) == 1 and taken_defs[0][0] == "replies.rs", str(taken_defs))
 taken_calls = sorted({f for f, n, l in alltac if "gain_taken(" in l and "fn gain_taken" not in l})
 check("`gain_taken` is called by the stretch (the floor at the last own move of a stretch for a root of gain) and by no one else", taken_calls == ["stretch.rs"], str(taken_calls))
+lost_defs = [(f, n) for f, n, l in alltac if re.search(r"\bfn (unit_lost|lost_unit)\b", l)]
+lost_inline = [(f, n) for f, n, l in alltac if re.search(r"exchange\(.*\) > 0", l) and f in ("stretch.rs",)]
+check("a unit of ours lost by the exchange is read in ONE function (`unit_lost`, replies.rs); the stretch's `lost_unit` only asks it", sum(1 for f, n in lost_defs if f == "replies.rs") == 1 and not lost_inline, f"{lost_defs} {lost_inline}")
 gain_searches = [(f, n) for f, n, l in alltac if re.search(r"\bfn (gain_stretch|gain_search|gain_walk)\b|BinaryHeap", l) and f != "arena.rs"]
 check("no second search, heap or walk for a gain: the stretch for a root of gain is the stretch's own mode (`StretchRun::gain`), asked through `Stretching::gain_at`", not gain_searches and any("pub gain: bool" in l for l in sl) and any("gain_at" in l for l in sl), str(gain_searches))
 stage_made = sorted({f for f, n, l in alltac if re.search(r"\bfn gain_stage\b", l)})
