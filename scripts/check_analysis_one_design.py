@@ -185,5 +185,22 @@ check("the answer of `decide` is the greatest key of ours unless the key of thei
 check("the chance is `Chance::of(outlook, ..)`: one for proven, nought for refuted, the placeholder only for unread", "fn unread(&self" in mod_src and "Outlook::Refuted => 0.0" in mod_src, "present")
 theirs_owner = [(f, n) for f, n, l in alltac if "OWNER_THEIRS" in l and f not in ("entries.rs", "roots.rs")]
 check("the other side's goals are entries of the working memory marked by owner (`entries::OWNER_THEIRS`, `WorkingMemory::owner_of_side`), not a second store", not theirs_owner and "owner_of_side" in (TAC / "subgoal/entries.rs").read_text(), str(theirs_owner))
+# PLAN 79.90 (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN" (7); ledger row 96): ONE meter (cs_base::meter), no second timing code in the layer crates; every point carries the layer number of the crate that declares it; the hashed kernel files hold no point
+ENG = ROOT / "rust/engine"
+layer_of = {"base": 0, "rep": 1, "game": 2, "tactics": 4}
+meter_defs = sorted(str(p.relative_to(ENG)) for c in ENG.iterdir() if (c / "src").is_dir() for p in (c / "src").rglob("*.rs") if re.search(r"\bpub fn span\(|\bpub struct Guard\b|\bpub struct Point \{ pub name", p.read_text()))
+check("one meter: the span, the guard and the point are defined once, in cs_base (base/src/meter.rs)", meter_defs == ["base/src/meter.rs"], str(meter_defs))
+wrong = []
+for crate, layer in layer_of.items():
+    for p in (ENG / crate / "src").rglob("*.rs"):
+        for n, l in code_lines(p):
+            m = re.search(r"Point::(?:new|rule)\(\"[^\"]+\", (\d+)\)", l)
+            if m and p.name != "meter.rs" and int(m.group(1)) != layer:
+                wrong.append((crate, p.name, n, m.group(1)))
+check("every point has the layer number of its crate (base 0, rep 1, game 2, tactics 4)", not wrong, str(wrong))
+hashed_meter = [f for f in ("game/src/kernel.rs", "game/src/gdl_game.rs", "gdl/src/lib.rs", "tactics/src/ledger.rs") if "meter" in (ENG / f).read_text()]
+check("no point inside a file the certificates hash (kernel.rs, gdl_game.rs, gdl lib.rs, ledger.rs): the game's functions are metered at the `Ruled` door (rules.rs)", not hashed_meter, str(hashed_meter))
+own_clock = [(str(p.relative_to(ENG)), n) for crate in ("rep", "game", "tactics") for p in (ENG / crate / "src").rglob("*.rs") for n, l in code_lines(p) if re.search(r"thread_local!\s*\{[^}]*(calls|nanos|own_ns|whole_ns)", l)]
+check("no second table of calls or seconds in the layer crates (thread_local of calls or nanoseconds)", not own_clock, str(own_clock))
 print("RESULT:", "ALL CHECKS PASS" if not failed else f"FAILED: {failed}")
 sys.exit(1 if failed else 0)
