@@ -195,7 +195,7 @@ impl<G: Game> Game for Ruled<G> {
     fn find_move(&self, s: &G::State, name: &str) -> Option<G::Move> { self.game.find_move(s, name) }
     fn moves_before_draw(&self, s: &G::State) -> Option<u32> {
         let (fluent, limit) = self.count.as_ref()?;
-        let n: u32 = self.game.base_facts(s).into_iter().find(|f| f.relation == *fluent)?.args.first()?.parse().ok()?;
+        let n: u32 = self.game.base_facts(s).into_iter().find(|f| f.relation == *fluent)?.args.first()?.text().parse().ok()?;
         Some(limit.saturating_sub(n))
     }
 }
@@ -203,7 +203,7 @@ impl<G: Game> Game for Ruled<G> {
 /// PLAN 79.35 PART B. THE DELTA THAT GIVES A DESCRIPTION ANOTHER START: the initial facts of the description `text` taken away (`(retract (init <fact>))`, one each, as the description's own forms read) and `start` given instead
 /// (`(init <fact>)`, one each). Composed by `cs_gdl::compose` on `text`. The facts of a start are whatever the caller holds: the facts of a kernel's start, or of any state shown.
 pub fn restart_delta(text: &str, start: &[Fact]) -> Result<String, String> {
-    let term = |f: &Fact| if f.args.is_empty() { f.relation.clone() } else { format!("({} {})", f.relation, f.args.join(" ")) };
+    let term = |f: &Fact| if f.args.is_empty() { f.relation.to_string() } else { format!("({} {})", f.relation, f.args.iter().map(|a| a.text()).collect::<Vec<_>>().join(" ")) };
     let g = GdlGame::load("restart", text)?;
     let mut out = String::new();
     for f in g.base_facts(&g.initial()) { out.push_str(&format!("(retract (init {}))\n", term(&f))); }

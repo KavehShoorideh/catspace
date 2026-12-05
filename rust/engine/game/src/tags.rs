@@ -89,7 +89,7 @@ impl TagKeeper {
     pub fn tags(&self) -> BTreeSet<Fact> { self.facts.iter().filter(|f| Self::is_tag(&self.decl, f)).cloned().collect() }
 
     /// How many earlier positions have the current key, as a fact `(repeats n)`: said by layer 2 from the history's keys.
-    pub fn repeat_tag(&self) -> Fact { Fact { relation: "repeats".to_string(), args: vec![self.history.repeats().to_string()] } }
+    pub fn repeat_tag(&self) -> Fact { Fact::new("repeats", &[&self.history.repeats().to_string()]) }
 
     pub fn history(&self) -> &History { &self.history }
     /// The facts of the position the keeper is at (every fact the rules give, units and tempo included).
