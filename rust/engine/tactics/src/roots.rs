@@ -55,7 +55,7 @@ fn rows_against<G: Game + Placed>(g: &G, board: &Static, foe_state: &G::State, u
 fn bear_goal(g: &impl Game, side: Role, at: Place, places: &[String]) -> Lit { lit(BEAR, false, &[g.roles()[side].as_str(), "?k", "?p", places[at as usize].as_str()]) }
 
 /// Whether a goal of one row holds on the board as it stands (layer 1's rows of it).
-fn holds_now<G: Game + Placed>(g: &G, board: &Static, s: &G::State, goal: &Goal) -> bool { let idx = index_of(g, board, s, &goal.says); parse(g, &goal.says).parts.iter().all(|p| p.holds_in(g, &idx)) }
+pub(crate) fn holds_now<G: Game + Placed>(g: &G, board: &Static, s: &G::State, goal: &Goal) -> bool { let idx = index_of(g, board, s, &goal.says); parse(g, &goal.says).parts.iter().all(|p| p.holds_in(g, &idx)) }
 
 /// The other side's goal read by the same analysis from its side: the shown goal.
 fn foe_reading<G: Game + Placed, J: Judge>(g: &G, board: &Static, foe_state: &G::State, foe: Role, goal: Goal, p: &Params, judge: &J) -> Shown {
@@ -362,6 +362,10 @@ pub struct Choice { pub step: (Place, Place), pub name: String, pub ours: Option
 #[derive(Debug, Clone, Default)]
 pub struct Decision { pub ours: Vec<Held>, pub theirs: Vec<Held>, pub answer: Option<Choice>, pub next: Option<Choice> }
 
+/// What the decider's `choose` returns (plan 79.91, `shell::Decider`): the candidates in the order of `ours`, the index of the answer among them, whether it passed (no goal of theirs after it has a key above its own), and the whole `Decision` made of them.
+#[derive(Debug, Clone)]
+pub struct Chosen { pub order: Vec<usize>, pub answer: Option<usize>, pub passed: bool, pub decision: Decision }
+
 fn blank_far() -> HowFar { HowFar { progress: 0.0, own_needed: None, slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0, unmet: 0, parts: 0 } }
 
 /// The key of a goal, said once: stake times the chance the outlook gives over the single moves (`single_moves`). `unread_chance` says the key the goal would have had unread (the placeholder chance), which orders what the reading refuted among themselves.
@@ -381,19 +385,20 @@ fn hope_of(h: &Held) -> Key {
     HOPEFUL_PRIORITY.key(&o, &blank_far())
 }
 
-/// A step of ours with the goals it serves and the reading whose plan it is.
-struct Cand { step: (Place, Place), plan: Vec<(Place, Place)>, reading: usize, serves: EntryId, held: Vec<Held> }
+/// A step of ours with the goals it serves and the reading whose plan it is: what the decider reads (the ways of the searcher, merged by their first step).
+#[derive(Debug, Clone)]
+pub struct Candidate { pub step: (Place, Place), pub plan: Vec<(Place, Place)>, pub reading: usize, pub serves: EntryId, pub held: Vec<Held> }
 
-impl Cand {
+impl Candidate {
     fn ours(&self) -> Option<Key> { self.held.iter().map(|h| h.key).max() }
     fn hope(&self) -> Option<Key> { self.held.iter().map(hope_of).max() }
     fn forced(&self) -> bool { self.held.iter().any(|h| h.forced && h.outlook == Outlook::Proven) }
 }
 
-fn add_cand(cands: &mut Vec<Cand>, step: (Place, Place), plan: Vec<(Place, Place)>, reading: usize, serves: EntryId, held: Option<Held>) {
+fn add_cand(cands: &mut Vec<Candidate>, step: (Place, Place), plan: Vec<(Place, Place)>, reading: usize, serves: EntryId, held: Option<Held>) {
     match cands.iter_mut().find(|c| c.step == step) {
         Some(c) => { if let Some(h) = held { if c.held.iter().any(|x| x.label == h.label && x.outlook == h.outlook) { return; } if c.held.iter().all(|x| x.key < h.key) { c.plan = plan; c.reading = reading; c.serves = serves; } c.held.push(h); } }
-        None => cands.push(Cand { step, plan, reading, serves, held: held.into_iter().collect() }),
+        None => cands.push(Candidate { step, plan, reading, serves, held: held.into_iter().collect() }),
     }
 }
 
@@ -446,7 +451,7 @@ fn agenda_key(stake: Stake, ours: bool) -> Key {
 
 /// THE CANDIDATES OF A PLAIN READING OF ROOTS (one arena): each step of a root's plan is a step of ours; where the root is about a unit of theirs it is a goal of ours with the chance the reading sets (the taking: proven where the gain is kept after every reply, `replies::gain_kept`, refuted where it is not; a step that only bears on the unit: refuted where the stretch for gain was asked, else unread); where the root only meets a danger to us the step serves no goal of ours.
 #[allow(clippy::too_many_arguments)]
-fn plain_cands<G: Game + Placed, J: Judge>(g: &G, judge: &J, an: Analysis, asker: Role, gain_asked: bool, step_ok: &dyn Fn(Place, Place) -> Option<G::State>, readings: &mut Vec<Analysis>, cands: &mut Vec<Cand>) {
+fn plain_cands<G: Game + Placed, J: Judge>(g: &G, judge: &J, an: Analysis, asker: Role, gain_asked: bool, step_ok: &dyn Fn(Place, Place) -> Option<G::State>, readings: &mut Vec<Analysis>, cands: &mut Vec<Candidate>) {
     let ri = readings.len();
     for (i, r) in an.roots.iter().enumerate() {
         if r.ticked.is_some() { continue; }
@@ -470,7 +475,7 @@ fn plain_cands<G: Game + Placed, J: Judge>(g: &G, judge: &J, an: Analysis, asker
 
 /// THE ANSWER'S RULE, said once (SYSTEM_SPEC 11 "The answer comes out of the key", (g)): the candidates in the order of `ours` (the greatest key of a goal of ours a step serves, then the key it would have had unread, then the order they were made in); for each in that order the goals of the other side standing after it (`theirs_after`, read once and kept in `theirs`; none for a step that begins a line proven against every reply); the first whose `theirs` is not above its `ours` answers. Where none does, the answer is the step of least `theirs`, and among equals the earlier in that order. Returns the order, the answer and whether it passed.
 #[allow(clippy::too_many_arguments)]
-fn choose<G: Game + Placed, J: Judge>(g: &G, board: &Static, asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory, asked: bool, step_ok: &dyn Fn(Place, Place) -> Option<G::State>, cands: &[Cand], theirs: &mut Vec<Option<Vec<Held>>>) -> (Vec<usize>, Option<usize>, bool) {
+fn choose<G: Game + Placed, J: Judge>(g: &G, board: &Static, asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory, asked: bool, step_ok: &dyn Fn(Place, Place) -> Option<G::State>, cands: &[Candidate], theirs: &mut Vec<Option<Vec<Held>>>) -> (Vec<usize>, Option<usize>, bool) {
     while theirs.len() < cands.len() { theirs.push(None); }
     let mut order: Vec<usize> = (0..cands.len()).collect();
     order.sort_by(|&a, &b| cands[b].ours().cmp(&cands[a].ours()).then(cands[b].hope().cmp(&cands[a].hope())).then(a.cmp(&b)));
@@ -511,7 +516,7 @@ pub fn decide<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::Stat
     let places = g.place_names();
     let step_ok = |f: Place, t: Place| -> Option<G::State> { let m = g.find_step(&seat.mine, f, t)?; let after = g.apply(&seat.mine, &m); if ends_without_our_win(g, &after, asker).is_some() { None } else { Some(after) } };
     let mut readings: Vec<Analysis> = vec![];
-    let mut cands: Vec<Cand> = vec![];
+    let mut cands: Vec<Candidate> = vec![];
     let mut theirs: Vec<Option<Vec<Held>>> = vec![];
     // the roots not yet made, each with the key of its stake, the placeholder chance and one own move; made in the order of that key (equal keys in the order listed)
     let mut agenda: Vec<(Key, Making)> = vec![(agenda_key(Stake::Royal, true), Making::End), (agenda_key(Stake::Royal, false), Making::Safety)];

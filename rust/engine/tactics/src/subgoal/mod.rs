@@ -33,6 +33,7 @@ pub mod drop;
 pub mod entries;
 pub mod reading;
 pub mod replies;
+pub mod shell;
 pub mod show;
 pub mod stretch;
 

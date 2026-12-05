@@ -22,3 +22,11 @@ pub static MIRROR_GAIN_KEPT: Point = Point::new("tactics.mirror_gain_kept", 4);
 pub static MIRROR_GAIN_TAKEN: Point = Point::new("tactics.mirror_gain_taken", 4);
 pub static MIRROR_EXCHANGE_LOSS: Point = Point::new("tactics.mirror_exchange_loss", 4);
 pub static EXCHANGE: Point = Point::new("tactics.exchange", 4);
+
+// PLAN 79.91: the doors of the shell (shell.rs). The guard sits at the call of a door in the loop, so a replaced door is metered as the one it replaces.
+pub static PROPOSER_TOP: Point = Point::new("tactics.proposer_top", 4);
+pub static PROPOSER_BELOW: Point = Point::new("tactics.proposer_below", 4);
+pub static SEARCHER_SEARCH: Point = Point::new("tactics.searcher_search", 4);
+pub static DECIDER_CHOOSE: Point = Point::new("tactics.decider_choose", 4);
+pub static DECIDER_ENOUGH: Point = Point::new("tactics.decider_enough", 4);
+pub static GATHER_ROW: Point = Point::new("tactics.gather_row", 4);
