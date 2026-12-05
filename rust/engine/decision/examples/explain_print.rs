@@ -70,7 +70,7 @@ fn main() {
         let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
         let mut mem = WorkingMemory::new();
         let t0 = std::time::Instant::now();
-        let an = decide(&g, &st, &s, asker, &gv, &p, &j, lim, &mut mem, Some(&setup));
+        let an = decide(&g, &st, &s, asker, &gv, &p, &j, lim, &mut mem, if std::env::var("NOSTRETCH").is_ok() { None } else { Some(&setup) });
         println!("read in {:.2} s", t0.elapsed().as_secs_f64());
         println!("GOALS OF OURS READ (one line each):");
         for h in &an.decision.ours { println!("  {}", held_line(h, &places)); }

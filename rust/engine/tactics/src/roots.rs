@@ -420,7 +420,8 @@ pub fn theirs_after<G: Game + Placed, J: Judge>(g: &G, board: &Static, after: &G
             let an = read_roots(g, board, after, foe, rs, judge, limits, mem, None);
             let c = an.read.shown.iter().filter_map(|s| s.verdict.cost()).filter(|c| *c > 0).min();
             if let Some(c) = c {
-                let h = held_of(foe, false, "their end of our leader, the tree only".into(), Stake::Royal, if c == 1 { Outlook::Proven } else { Outlook::Unread }, c, Some(step), false);
+                // no stretch was asked: the only reply read is none at all, so the moves allowed are their next own move: an end of theirs in one own move is proven (they play it), a longer one is beyond the moves allowed and refuted
+                let h = held_of(foe, false, "their end of our leader, the tree only".into(), Stake::Royal, if c == 1 { Outlook::Proven } else { Outlook::Refuted }, c, Some(step), false);
                 keep_held(mem, &h, &an.read.root_ids);
                 out.push(h);
             }
@@ -500,7 +501,8 @@ pub fn decide<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::Stat
     mem.set_us(asker);
     let Some(seat) = Seat::new(g, board, state, asker, given, p, judge) else { return read_roots(g, board, state, asker, vec![], judge, limits, mem, None) };
     let asked = stretch.is_some();
-    let gain_asked = asked && limits.gain_depth > 0;
+    // the stretch for a gain needs nothing of the caller (its pictures are the roots' own ends): it is asked wherever the limits allow it, so a step that only bears on a unit is read, not left to the placeholder
+    let gain_asked = limits.gain_depth > 0;
     let places = g.place_names();
     let step_ok = |f: Place, t: Place| -> Option<G::State> { let m = g.find_step(&seat.mine, f, t)?; let after = g.apply(&seat.mine, &m); if ends_without_our_win(g, &after, asker).is_some() { None } else { Some(after) } };
     let mut readings: Vec<Analysis> = vec![];

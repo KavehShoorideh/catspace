@@ -29,8 +29,8 @@ fn nearest(fen: &str) -> (u32, Vec<String>, Option<String>) {
     (e.price, e.first_moves(), e.step.as_ref().map(|x| x.to.clone()))
 }
 
-/// The first step of the staged analysis, and whether the end of the game was had in one own move at the first stage and what was read.
-fn staged(fen: &str) -> (Option<String>, bool, usize) {
+/// The first step of the decision, whether the answer is the end of the game PROVEN with one move to go (its key is royal times chance one over one single move: a goal of ours had in one own move, with no answer for the other side), what the heap opened in the reading that holds the answer, and how many goals of the other side were read (none: the line proven against every reply has none).
+fn staged(fen: &str) -> (Option<String>, bool, usize, usize) {
     let (g, st, j, _, gv) = setup();
     let s = KernelGame::from_fen("chess", fen).unwrap().initial();
     let asker = g.turn(&s);
@@ -38,7 +38,8 @@ fn staged(fen: &str) -> (Option<String>, bool, usize) {
     let an = decide(&g, &st, &s, asker, &gv, &p, &j, Limits::default(), &mut WorkingMemory::new(), None);
     let names = g.place_names();
     let step = an.read.plan.as_ref().and_then(|p| p.steps.first()).map(|x| format!("{}{}", names[x.from as usize], names[x.to as usize]));
-    (step, an.read.won.is_some(), an.read.log.len())
+    let proven = an.decision.answer.as_ref().and_then(|c| c.ours).is_some_and(|k| k.stake == cs_tactics::subgoal::Stake::Royal && k.chance >= 1.0 && k.moves == 1);
+    (step, proven, an.read.log.len(), an.decision.theirs.len())
 }
 
 /// (1) A bearer beside the target on a line, held by a pawn of ours: the place beyond the target is closed by the run-on (the target may not take the bearer, which is borne on).
@@ -97,40 +98,40 @@ fn the_nearest_end_is_the_first_end_of_the_list() {
 /// (4) A row that names the unit of a part is read with it: the line the bearer must stand on is enforced (a queen on the far file is a way to bear on the place but not a way for the end).
 #[test]
 fn rows_that_name_a_parts_unit_are_read_with_it() {
-    let (step, _, _) = staged("r2r2k1/1p3pp1/q1p1p1p1/p3P1b1/P2P3Q/1P1n3R/1B3PPP/2R3K1 w - - 0 27");
+    let (step, _, _, _) = staged("r2r2k1/1p3pp1/q1p1p1p1/p3P1b1/P2P3Q/1P1n3R/1B3PPP/2R3K1 w - - 0 27");
     assert_eq!(step.as_deref(), Some("h4h8"), "the queen goes beside the target on its line, not to the place that bears on it from off the line");
 }
 
 /// (5) An 'and' of four rows that one unit closes from one stop is had in one own move: the assignments tried for one way of composing do not use up the count of the other.
 #[test]
 fn an_and_of_four_rows_one_unit_closes_is_had_in_one_move() {
-    let (step, won, _) = staged("3q1rk1/3p2p1/r3p2B/p2p4/7b/6Q1/P1P2PPP/1R3RK1 w - - 1 20");
+    let (step, won, _, _) = staged("3q1rk1/3p2p1/r3p2B/p2p4/7b/6Q1/P1P2PPP/1R3RK1 w - - 1 20");
     assert_eq!(step.as_deref(), Some("g3g7"));
     assert!(won);
 }
 
-/// (6) The end of the game for us in one own move is answered first although our own leader is in danger, and nothing is read after it; the plan serves the root of the end.
+/// (6) PLAN 79.89: the end of the game for us in one own move is the answer although our own leader is in danger, and it comes out of the key (royal, chance one, one move: above the danger, which is read from nowhere); no goal of the other side was read after the step, since the line is proven against every reply.
 #[test]
-fn the_end_of_the_game_in_one_move_is_answered_first_and_nothing_is_read_after_it() {
+fn the_end_of_the_game_in_one_move_has_the_greatest_key_and_no_goal_of_theirs_is_read_after_it() {
     // our own leader is attacked (the other side's queen and rook bear on its corner); we have the end of theirs in one move
-    let (step, won, opened) = staged("7Q/pk1p4/np2r3/8/1P2b3/P4qPp/7P/K1R1R3 w - - 2 41");
+    let (step, won, opened, theirs) = staged("7Q/pk1p4/np2r3/8/1P2b3/P4qPp/7P/K1R1R3 w - - 2 41");
     assert_eq!(step.as_deref(), Some("h8c8"));
-    assert!(won, "had at the first stage");
+    assert!(won, "the answer is the end proven with one move to go");
     assert_eq!(opened, 0, "no opening of the heap after the end was had");
+    assert_eq!(theirs, 0, "no goal of the other side read after a step that begins a proven line");
 }
 
 /// (6) A one-move plan that gives the check but that the other side has an answer to (the checker may be taken by another unit of its side) is not the end: the answer is a plan after which it has none.
 #[test]
 fn a_check_the_other_side_can_answer_is_not_the_end() {
-    let (step, won, _) = staged("8/5pk1/3P4/1p2p3/1P2NpP1/2P2Pbp/5qP1/3Q3K b - - 1 37");
+    let (step, won, _, _) = staged("8/5pk1/3P4/1p2p3/1P2NpP1/2P2Pbp/5qP1/3Q3K b - - 1 37");
     assert!(won);
     assert!(matches!(step.as_deref(), Some("h3g2") | Some("f2g2")), "{step:?}");
 }
 
-/// (7) Where no end in one own move exists, every root is made and read as before: the staged analysis ends in the same answer as the whole.
+/// (7) Where no end exists, the answer is not the end of the game.
 #[test]
-fn where_there_is_no_end_in_one_move_every_root_is_read() {
-    let (_, won, opened) = staged("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+fn where_there_is_no_end_in_one_move_the_answer_is_not_the_end() {
+    let (_, won, _, _) = staged("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
     assert!(!won);
-    let _ = opened;
 }
