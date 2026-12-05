@@ -88,7 +88,8 @@ pub fn times_line(name: &str, secs: &[f64]) -> String {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let (Some(mode), Some(path)) = (args.first(), args.get(1)) else { eprintln!("usage: answers_print write|check <answers.json> [<times.txt>] [--only <fixture>] [--ids a,b] [--repeat N]  (the last two for a profile)"); return; };
+    let (Some(mode), Some(path)) = (args.first(), args.get(1)) else { eprintln!("usage: answers_print write|check <answers.json> [<times.txt>] [--only <fixture>] [--ids a,b] [--repeat N] [--meter]  (--ids and --repeat for a profile; --meter prints the table by layer, plan 79.90)"); return; };
+    let metered = cs_rep::meter::args_on(&args);
     let only = args.iter().position(|a| a == "--only").and_then(|i| args.get(i + 1)).cloned();
     let ids: Option<Vec<String>> = args.iter().position(|a| a == "--ids").and_then(|i| args.get(i + 1)).map(|x| x.split(',').map(|y| y.to_string()).collect());
     let repeat: usize = args.iter().position(|a| a == "--repeat").and_then(|i| args.get(i + 1)).and_then(|x| x.parse().ok()).unwrap_or(1);
@@ -116,5 +117,6 @@ fn main() {
     }
     if before.is_some() { println!("OBS 79.85 differential: records the same {same}, records that differ {differing}"); }
     if mode == "write" { std::fs::write(path, rows_json(&all)).unwrap(); println!("OBS 79.85 answers written to {path}"); }
+    if metered { cs_rep::meter::print_total(all.iter().map(|(_, r)| r.len() as u64).sum::<u64>() * repeat as u64, None); }
     if let Some(tp) = times_path { let mut t = lines.join("\n"); t.push('\n'); t.push_str(&per_record.join("\n")); t.push('\n'); std::fs::write(tp, t).unwrap(); }
 }

@@ -10,6 +10,7 @@
 //!   `on(bool)`, `is_on()`             the switch, off unless asked, one flag for all threads. Off, a point costs one relaxed read of the flag.
 //!   `take() -> Table`                 the table of THIS thread, emptied. A table is one row (calls, whole, own) a point; tables ADD (`+`, `+=`), so a driver that runs on many threads sums the tables its workers took.
 //!   `deposit()`, `total() -> Table`   a worker thread hands its table over at its end (`deposit`), and the driver takes the sum of all deposits and its own thread (`total`), emptying them.
+//!   `args_on(&args) -> bool`, `print_total(analysed, played)`   what every driver calls: `--meter` among the arguments switches on; at the end the sum of the tables is printed.
 //!   `Table::by_layer`, `Table::by_point`, `Table::rule_calls`, `Table::report(analysed, played) -> Vec<String>`   the one print every driver uses: a table by layer (own seconds, share of the own seconds of all points), then by point (layer, calls, whole seconds, own seconds, own microseconds a call), then one line with the calls into the game's rules in all, the positions analysed and the moves played where there are some. Every number with its unit; each line starts `OBS meter`.
 //!   Who calls: the layers' functions (`span`, `count`) and every driver (`on`, `take`, `report`).
 use std::cell::RefCell;
@@ -115,6 +116,19 @@ pub fn total() -> Table {
     match DEPOSITS.lock().unwrap().take() { Some(x) => x + mine, None => mine }
 }
 
+/// THE SWITCH OF EVERY DRIVER: `--meter` among the arguments turns the meter on and says so (the flag is never read by the work).
+pub fn args_on(args: &[String]) -> bool {
+    let yes = args.iter().any(|a| a == "--meter");
+    if yes { on(true); }
+    yes
+}
+
+/// THE END OF EVERY DRIVER that was given `--meter`: the sum of every thread's table printed by the one print. A driver that ran on a pool of threads has its workers `deposit` first.
+pub fn print_total(analysed: u64, played: Option<u64>) {
+    on(false);
+    for l in total().report(analysed, played) { println!("{l}"); }
+}
+
 /// A row for every point, by the index of the point: tables of two threads add.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Table { rows: Vec<Row> }
@@ -152,6 +166,7 @@ impl Table {
         let mut pts = self.by_point();
         pts.sort_by_key(|(p, r)| (p.layer, std::cmp::Reverse(r.own_ns), p.name));
         for (p, r) in pts {
+            if r.whole_ns == 0 && r.own_ns == 0 { out.push(format!("OBS meter point {}: layer {}, calls {}, counted only (not timed)", p.name, p.layer, r.calls)); continue; }
             out.push(format!("OBS meter point {}: layer {}, calls {}, whole {:.6} s, own {:.6} s, own {:.3} us a call", p.name, p.layer, r.calls, r.whole_ns as f64 / 1e9, r.own_ns as f64 / 1e9, r.own_ns as f64 / 1e3 / r.calls as f64));
         }
         out.push(format!("OBS meter calls into the game's rules {}, positions analysed {}, moves played {}", self.rule_calls(), analysed, played.map_or("none".to_string(), |n| n.to_string())));

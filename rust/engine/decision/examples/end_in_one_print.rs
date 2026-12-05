@@ -131,6 +131,7 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let metered = cs_rep::meter::args_on(&args);   // plan 79.90: `--meter` prints the table by layer at the end
     let Some(path) = args.first() else { eprintln!("usage: end_in_one_print <file.json> [count] [--verbose]"); return; };
     let verbose = args.iter().any(|a| a == "--verbose");
     let count: Option<usize> = args.get(1).and_then(|x| x.parse().ok());
@@ -144,6 +145,7 @@ fn main() {
     let gv = Given { leader, worths };
     let t0 = std::time::Instant::now();
     let out: Vec<Diagnosis> = recs.par_iter().map(|r| { let g = ruled(); let (_, st) = world(GAME); diagnose(&g, &st, &judge(GAME), leader, &gv, r, &lim) }).collect();
+    if metered { rayon::broadcast(|_| cs_rep::meter::deposit()); }
     let mut by: BTreeMap<String, Vec<&Diagnosis>> = BTreeMap::new();
     for d in &out {
         if d.cause != "right" { println!("{} | {} | {} | answer {} | step {:?} | {:.1} s | {} | {}", d.id, d.fen, d.cause, d.answer, d.step, d.seconds, d.sub, if verbose { "" } else { "" }); if verbose { for l in &d.lines { println!("      {l}"); } } }
@@ -181,4 +183,5 @@ fn main() {
     secs.sort_by(|a, b| a.partial_cmp(b).unwrap());
     if !secs.is_empty() { println!("OBS 79.82 seconds a record: median {:.2}, most {:.2}; over {PUZZLE_SECONDS} s: {}", secs[secs.len() / 2], secs[secs.len() - 1], out.iter().filter(|d| d.seconds > PUZZLE_SECONDS).count()); }
     println!("OBS 79.82 {:.1} s in all", t0.elapsed().as_secs_f64());
+    if metered { cs_rep::meter::print_total(out.len() as u64, None); }
 }
