@@ -15,7 +15,8 @@ use cs_game::rules::{Ruled, StateText};
 use cs_game::Game;
 use cs_tactics::drive::{best_key, held_after, held_goal, hold_picture, picture_asks};
 use cs_tactics::limits::{Limits, END_NODES, LINE_MOVES, OPPONENT_NODES, PRINT_OPENINGS, WALK_NODES};
-use cs_tactics::plantree::{plan_tree_stretch, render as render_plan, OurNode, Params};
+use cs_tactics::plantree::{plan_tree_stretch, plan_tree_through, render as render_plan, OurNode, Params};
+use cs_tactics::subgoal::shell::{label_in_game, Gathering, Proposed, Row, Sink};
 use cs_tactics::subgoal::{Opening, Stretching, Technique};
 use cs_rep::working::WorkingMemory;
 use cs_tactics::subgoal::change_of;
@@ -81,8 +82,36 @@ pub enum Stop { Ended, OtherEnd(String), NoPlan(String), Dead, Budget, Limit, No
 
 pub struct Played { pub stop: Stop, pub moves: usize, pub log: Vec<String>, pub drives: usize, pub ends: usize, pub drops: usize, pub silent: usize, pub reads: Vec<(Vec<String>, bool)> }
 
-/// One start played down: the asker's step is the first step of the stretch (or the plan) of the goal of the root of the plan tree; the other side answers by the plain search. PLAN 79.78: every picture of the position is a goal of the one heap; the picture held is the picture of the step last played; `lim` is the caller's numbers (limits.rs, or a flag that defaults to it); the outcomes of every goal opened are written as JSON lines to `rows`.
+/// PLAN 79.91: THE DRIVER'S SINK (the one writer of rows is the layer's `Sink`; the file is the driver's): each row is one JSON line with the own move it belongs to.
+pub struct FileSink { file: std::fs::File, own_move: usize }
+impl FileSink {
+    pub fn open(path: &std::path::Path) -> FileSink { FileSink { file: std::fs::OpenOptions::new().create(true).append(true).open(path).expect("the rows file"), own_move: 0 } }
+}
+impl Sink for FileSink {
+    fn write(&mut self, row: Row) { use std::io::Write; writeln!(self.file, "{{\"own_move\":{},\"row\":{}}}", self.own_move, row.line()).unwrap(); }
+}
+
+/// What a played line leaves for the in-game label: the positions in the order reached (the position before each own move, the position after our step, and so on), and the proposals of each own move with the index of its position.
+#[derive(Default)]
+pub struct Trail { pub positions: Vec<<R as Game>::State>, pub proposed: Vec<(usize, Vec<Proposed>)> }
+
+/// One start played down: the asker's step is the first step of the stretch (or the plan) of the goal of the root of the plan tree; the other side answers by the plain search. PLAN 79.78: every picture of the position is a goal of the one heap; the picture held is the picture of the step last played; `lim` is the caller's numbers (limits.rs, or a flag that defaults to it). PLAN 79.91: `rows`: where the gatherer is on, the rows (one SIMULATION row for each proposal the searcher answered, and when the line has been played the IN-GAME rows, `shell::label_in_game`) are written as JSON lines to the file; with none, gathering is off and nothing is written.
 pub fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, leader: u8, j: &cs_tactics::ledger::Worth, max_moves: usize, opp: Opp, verbose: bool, lim: &Limits, tech: &Option<Technique>, rows: Option<&std::path::Path>) -> Played {
+    let mut sink = rows.map(FileSink::open);
+    let mut trail = Trail::default();
+    let played = play_line(g, st, text_, k, leader, j, max_moves, opp, verbose, lim, tech, sink.as_mut(), &mut trail);
+    if let Some(sink) = sink.as_mut() {
+        // the in-game label: what became of each proposal in the moves actually played
+        for (at, proposed) in &trail.proposed {
+            sink.own_move = at / 2 + 1;
+            for row in label_in_game(g, st, proposed, &trail.positions[at + 1..]) { sink.write(row); }
+        }
+    }
+    played
+}
+
+#[allow(clippy::too_many_arguments)]
+fn play_line(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, leader: u8, j: &cs_tactics::ledger::Worth, max_moves: usize, opp: Opp, verbose: bool, lim: &Limits, tech: &Option<Technique>, mut sink: Option<&mut FileSink>, trail: &mut Trail) -> Played {
     let mut s = KernelGame::from_fen(GAME, text_).unwrap().initial();
     let mut log: Vec<String> = vec![];
     let (mut drives, mut ends) = (0usize, 0usize);
@@ -97,6 +126,7 @@ pub fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u
             say(&mut log, format!("END: the rules declare the end at {}: goal values {:?}", g.state_text(&s), o));
             return Played { stop: if won { Stop::Ended } else { Stop::OtherEnd(format!("{o:?}")) }, moves: i, log, drives, ends, drops, silent, reads };
         }
+        trail.positions.push(s.clone());
         let show = |x: &<R as Game>::State| g.state_text(x);
         let sm0 = if g.mover(&s) == Some(0) { s.clone() } else { g.pass(&s).unwrap() };
         say(&mut log, format!("\n=== OWN MOVE {} (position {}; the game's count: {:?} moves left before it draws)", i + 1, g.state_text(&s), g.moves_before_draw(&s)));
@@ -115,7 +145,9 @@ pub fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u
         let pictures = |x: &<R as Game>::State| cell.borrow_mut().take().unwrap_or_else(|| picture_asks(g, st, j, 0, leader, x).1);
         let make = |x: &<R as Game>::State, left: u32| held_goal(g, st, j, 0, leader, x, left, END_NODES, &held);
         let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: tech.clone(), measure: None, pictures: &pictures, show: Some(&show), end_at: None, gain_at: None };
-        let t = plan_tree_stretch(g, st, &s, 0, Some(leader), Params { k, read_nodes: lim.nodes, nodes: WALK_NODES }, j, &show, &mut mem, &make, Some(&setup), *lim);
+        let gathering = match sink.as_deref_mut() { Some(sk) => { sk.own_move = i + 1; Gathering::On(sk) } None => Gathering::Off };
+        let t = plan_tree_through(g, st, &s, 0, Some(leader), Params { k, read_nodes: lim.nodes, nodes: WALK_NODES }, j, &show, &mut mem, &make, Some(&setup), *lim, gathering, &|d| d);
+        if sink.is_some() { trail.proposed.push((trail.positions.len() - 1, t.proposed.clone())); }
         let secs = t0.elapsed().as_secs_f64();
         // what the heap opened, by picture
         let mut by: BTreeMap<String, (usize, usize)> = BTreeMap::new();
@@ -132,12 +164,7 @@ pub fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u
             say(&mut log, format!("OBS 79.78 own move {}: STRETCH settled for picture {} (held {}), {} own moves, {} pictures opened before it; cause of the picture: {cause}", i + 1, sd.picture, pl[held.picture.place as usize], sd.own_moves, sd.pictures_opened));
             if let Some(pc) = place { held_after(&mut mem, "drive", pc, sd.worst_total); }
         }
-        if let Some(path) = rows {
-            use std::io::Write;
-            let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).expect("the rows file");
-            for o in &t.outcomes { writeln!(f, "{{\"own_move\":{},\"outcome\":{}}}", i + 1, o.line()).unwrap(); }
-        }
-        say(&mut log, format!("OBS 79.78 own move {}: {} outcomes of goals opened written; target of the drop after it {:?}", i + 1, t.outcomes.len(), mem.target_of("drive")));
+        say(&mut log, format!("OBS 79.78 own move {}: {} outcomes of goals opened (kept in memory; the rows written are the gatherer's); target of the drop after it {:?}", i + 1, t.outcomes.len(), mem.target_of("drive")));
         if let Some(l) = t.root.drop_text.lines().next() { say(&mut log, format!("OBS 79.78 own move {}: {l}", i + 1)); }
         if let Some((r, last)) = &t.root.drop_read { drops += 1; reads.push((r.clone(), last.as_ref().is_some_and(|l| l == r))); } else if t.root.drop_text.starts_with("DROP SILENT") { silent += 1; }
         if verbose { print!("{}", render_plan(&t)); }
@@ -153,6 +180,7 @@ pub fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u
         let sm = if g.mover(&s) == Some(0) { s.clone() } else { g.pass(&s).unwrap() };
         let Some(m) = g.find_move(&sm, &name) else { say(&mut log, format!("STOP: the step {name} is not a legal move")); return Played { stop: Stop::NotBuilt("illegal step".into()), moves: i, log, drives, ends, drops, silent, reads } };
         let s1 = g.apply(&sm, &m);
+        trail.positions.push(s1.clone());
         say(&mut log, format!("PLAYED {name}; position {}", g.state_text(&s1)));
         if let Some(o) = g.outcome(&s1) {
             let won = o[0] > o[1];

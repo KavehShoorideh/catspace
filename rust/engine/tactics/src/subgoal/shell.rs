@@ -1,0 +1,295 @@
+//! PLAN 79.91, THE SHELL'S INTERFACES (SYSTEM_SPEC 11 block "THE SHELL, ONE DESIGN" (1) to (6), "A proposer of sub-goals and a searcher that verifies them", "The answer comes out of the key", "What is known from having read a position ...", "No depth number ... the decider says when it is enough"; ledger rows 96, 95, 94, 93, 92, 98, 86; piece: tactical reasoner, layer 4). Game-free: it names no object of a game.
+//! THIS FILE ADDS NO REASONING. It gives the parts that exist their names and their doors (traits), so that one can be replaced without touching the rest. Behaviour is unchanged: the bodies stay in the files that own them today and are reached through the doors below.
+//!
+//! THE LOOP, said once (it is `roots::decide_through`'s for a position asked for its answer, and the walk's `Walker::our_turn` for a position of a line; both go through the SAME traits):
+//!   the PROPOSER gives the proposals of a position (`top`: the goals of both sides, each a heap item for a goal not yet read, ordered by its key); the heap opens a proposal (its goals are made when its turn comes: `make`); the SEARCHER answers it (`search`: OPTIONS, each way with its first step, single moves and chance; TOO FAR; or UNCERTAIN with the chance and what was spent; never a no unless every way was read and refuted, then the options are empty); options set the goal's chance and are candidates of the DECIDER; too far goes to `Proposer::below` and what comes back enters the list serving it; uncertain keeps its chance. The DECIDER (`choose`: the key over both sides' goals; `enough`: when the reading may stop) is plan 79.89's, untouched. The GATHERER writes one row per proposal answered, behind a switch that is off.
+//!
+//! THE OWNER TABLE (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN", given back as the builder reads it; each line names the piece on main that it IS, and the door in front of it).
+//!   the proposal as a heap item          `Proposal` here; the roots not yet made of plan 79.89 are its `aim` (`Making`), their goals are made by `Proposer::make`
+//!   the proposer: targets by stake       `roots.rs` `Seat` (the one maker of roots), behind `TargetsByStake`         (no debt)
+//!   the proposer: instances of the end   `drive.rs` (`held_goal`, `goal_at`) and `roots.rs` `win_roots` (which asks `endpicture`), behind `EndInstances`   (DEBT, below)
+//!   the proposer: the same, nearer       `drive.rs` `picture_asks` (the pictures of a position, the stretch's items), behind `SameButNearer`                   (DEBT, below)
+//!   the searcher                         `subgoal/mod.rs` `ArenaSearcher`: the arena's plan (`analyse`, arena.rs, the ONE heap) and the stretch against every reply (stretch.rs, with the mirror replies.rs); the reading of roots is `roots.rs` `RootsReading`
+//!   the chance                           `subgoal/mod.rs` `Outlook` (the type of a way's chance and of an uncertain answer's: no second type), `Chance`, `Priority`
+//!   the decider                          `roots.rs` `ByKey` (`choose`, `theirs_after`, the stop of the loop); its output types `Decision`, `Held`, `Choice` are roots.rs's, kept
+//!   the memory                           `cs_rep::working` (the other side's part is an owner of it); a proposal and its answer are entries as goals and their verdicts are; nothing is stored beside it
+//!   the gatherer                         here: `Gathering`, `Sink`, `Row`, `Label`, `label_in_game`; ONE writer of rows
+//!   the meter                            `cs_base::meter`; points `tactics.proposer_top`, `proposer_below`, `searcher_search`, `decider_choose`, `decider_enough`, `gather_row` (meter_points.rs)
+//! THE DEBTS (stand-ins with a known training; what replaces each):
+//!   `EndInstances`  "one hand-written statement about the leader; to be replaced by instances of any statement, ledger row 94"
+//!   `SameButNearer` "stands where mined sub-goals are proposed, ledger row 94"
+//! WHAT DID NOT FIT, and how it is said (each is a debt of a later plan, none is bent to fit):
+//!   (a) The arena reads the whole plan and the stretch in ONE heap: the nearer pictures are asked WITH the goal (`Searcher::search` is handed `below`, and calls it where the arena called the caller's pictures), not after a `TooFar` has come back. `Found::TooFar` is the mapping of what the reading says; the loop calls `below` on it too (it gives nothing on main).
+//!   (b) The decider asks the other side's goals after a step (`theirs_after`: a reading from their side through the same arena) itself; it does not go through `Searcher`. A decider that asks no more takes the ways only.
+//!   (c) The stretch's floors ask the roots' makers at deeper positions (`Stretching::end_at`, `gain_at`): the searcher is handed them with the stretch; a replaced proposer does not reach them.
+//!   (d) The walk's choice among alternatives (a loop or a spiral drops a way) is the walk's, not the decider's; making it go through the decider changes the lines and is the first step of the plan after 79.92.
+//!   (e) A `Way` carries no tree of replies: the tree is in the reading (`Searched::read`, `Analysis::stretches`), one per answer. `gives_up` is not read by anything on main: it is 0.
+//!   (f) The old rows of row 86 (one per goal opened in the arena: part, removal, picture) are not proposals; `Tree::outcomes` keeps them in memory for the counting of sleep, the rows written are one per proposal.
+//!   (g) The pictures of the stretch for a gain are the roots' own ends: `RootsReading` builds them from the roots the proposer made; they do not come through `SameButNearer`. The pictures of the stretch for the end and of the walk's goal do.
+//!   (h) `roots::analyse` (the roots of a position read in one analysis, called by the print `subgoal_print` only) is a third entry that is not put behind the traits; it is neither door of the plan.
+//!   (i) A `refuted` that stands for a limit that ran out (79.89's defect, ledger row 98) is kept: the way carries `Outlook::Refuted` as before, the label of the answer is not changed to `TooFar` or `Uncertain` where an answer would change. The places are listed in the BUILT note of plan 79.91.
+//!   (j) The meter's point `tactics.end_read` no longer holds the making of the roots of the end (`win_roots`): that is the proposer's, `tactics.proposer_top`.
+//!
+//! THE INTERFACE (the doors; what each takes, returns, who calls it).
+//!   `At { g, board, judge, state, side, left }`   the position a door is asked at: the game, its board, the judge of worths, the position, the side to move, the own moves left.
+//!   `Proposal { aim, goal, roots, stake, ours, key, serves, near, by, note, refused, ask }`   a goal not yet read: `aim` what it is (a root not yet made, `Making`); `goal` the goal where it is one (the walk's goal, a nearer picture's); `roots` the roots made for a target (plan 79.89's `Root`s); `near` the approximate own moves to have it; `by` the proposer's name; `refused` why a proposer made nothing. Called by: the loops.
+//!   `trait Proposer { top, make, below, name, debt }`   `top(at)`: the proposals of both sides at a position, in the order of their key; `make(at, p)`: the goals of a proposal when its turn comes; `below(at, p, got)`: the nearer sub-goals that serve a goal found too far; `debt`: what a stand-in stands for. On main three, composed by `Proposers` in the order `TargetsByStake`, `EndInstances`, `SameButNearer`.
+//!   `trait Searcher { search, name }`   `search(at, mem, p, below, limits) -> Searched`: the answer to a made proposal, with the reading it came from (the print and the walk read it). On main one: `ArenaSearcher`.
+//!   `trait Decider { choose, enough, name }`   `choose(at, mem, candidates, theirs) -> Chosen`: the key over the goals of both sides; `enough(best, unread, spent) -> bool`: whether the reading may stop. On main one: `ByKey`.
+//!   `Gathering { Off, On(&mut dyn Sink) }`, `Sink::write(Row)`, `Row`, `Label`, `label_in_game`: the rows, behind the switch.
+use crate::limits::Limits;
+use crate::roots::{holds_now, Candidate, Chosen, Held, Root};
+use crate::subgoal::{Analysis as Read, Goal, Key, Outlook, PictureAsk, Stake, Verdict};
+use cs_base::logic::{Arg, Formula};
+use cs_game::graph::Static;
+use cs_game::placed::{Place, Placed};
+use cs_game::{Game, Role};
+use cs_rep::serde_json::{json, Value};
+use cs_rep::working::{EntryId, WorkingMemory};
+use std::collections::BTreeSet;
+
+/// The debt text of `EndInstances` (ledger row 94): said where the stand-in is named, and by `check_analysis_one_design.py`.
+pub const END_INSTANCES_DEBT: &str = "one hand-written statement about the leader; to be replaced by instances of any statement, ledger row 94";
+/// The debt text of `SameButNearer` (ledger row 94).
+pub const SAME_BUT_NEARER_DEBT: &str = "stands where mined sub-goals are proposed, ledger row 94";
+
+// ------------------------------------------------------------------------------------------------------------------------------ the types
+
+/// The approximate own moves to have a goal: a number, and whether it is a guess (`read` false) or was read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Near { pub moves: u32, pub read: bool }
+
+/// What a proposal is about, said without making it: `Whole` a goal already made (the walk's goal, a nearer picture's); the others are the roots not yet made of plan 79.89 (they are made when their turn comes): the end of their leader, the roots that meet a danger to our leader, the units of theirs of a worth (our gains), the units of ours of a worth (their gains), and the stretch for a gain forced in two own moves at a worth.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Making { Whole, End, Safety, TheirUnits(i64), OwnUnits(i64), Gain(i64) }
+
+/// A PROPOSAL: the heap's item for a goal not yet read. `ours`: a goal of ours (else of the other side's); `key`: the key it waits with (stake times the placeholder chance over one own move on the one scale of single moves), None where the caller orders by nothing; `serves`: the entry of the goal it serves (None on main: a nearer picture's root is not made when it is proposed); `note`: how it was made; `refused`: why a proposer made nothing; `ask`: a nearer picture's ask for the stretch, which the arena opens.
+pub struct Proposal<'p, S> {
+    pub aim: Making,
+    pub goal: Option<Goal>,
+    pub roots: Vec<Root>,
+    pub stake: Stake,
+    pub ours: bool,
+    pub key: Option<Key>,
+    pub serves: Option<EntryId>,
+    pub near: Near,
+    pub by: &'static str,
+    pub note: String,
+    pub refused: Option<String>,
+    pub ask: Option<PictureAsk<'p, S>>,
+}
+
+impl<'p, S> Proposal<'p, S> {
+    /// A proposal of a goal already made.
+    pub fn whole(by: &'static str, goal: Goal, near: Near, note: String) -> Self {
+        Proposal { aim: Making::Whole, stake: goal.stake, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by, note, refused: None, ask: None }
+    }
+    /// A target not yet made (a root of plan 79.89): waits with its key.
+    pub fn target(by: &'static str, aim: Making, stake: Stake, ours: bool, key: Key, near: Near) -> Self {
+        Proposal { aim, goal: None, roots: vec![], stake, ours, key: Some(key), serves: None, near, by, note: String::new(), refused: None, ask: None }
+    }
+    /// A proposer that made nothing, and why.
+    pub fn refused(by: &'static str, why: String) -> Self {
+        Proposal { aim: Making::Whole, goal: None, roots: vec![], stake: Stake::UNIT, ours: true, key: None, serves: None, near: Near { moves: 0, read: false }, by, note: String::new(), refused: Some(why), ask: None }
+    }
+    /// The goals the proposal says, made or not: the goal, else the ends of the roots.
+    pub fn goals(&self) -> Vec<&Goal> {
+        match &self.goal { Some(g) => vec![g], None => self.roots.iter().flat_map(|r| r.ends.iter()).collect() }
+    }
+    /// What outlives the proposal: its goals with who proposed them (for the in-game label and the rows).
+    pub fn proposed(&self) -> Vec<Proposed> {
+        self.goals().into_iter().map(|g| Proposed { goal: g.clone(), by: self.by, near: self.near }).collect()
+    }
+}
+
+/// A proposal's goal and who proposed it, the part of it that is kept (`label_in_game` reads it).
+#[derive(Debug, Clone)]
+pub struct Proposed { pub goal: Goal, pub by: &'static str, pub near: Near }
+
+/// What a searcher says of a goal it found too far: how near it got and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TooFar { pub near: Near, pub why: String }
+
+/// One way a goal can be had, as the decider reads it: its first step and the steps of the way, the single moves (one scale for both sides), what it gives up by the exchange (0: nothing on main reads it), its chance (`Outlook`: the type of row 92, no second one), the entry of the goal it serves, and the goal of ours the decision reads it as (None: it serves no goal of ours, it gives a step only).
+#[derive(Debug, Clone)]
+pub struct Way { pub first: (Place, Place), pub plan: Vec<(Place, Place)>, pub single_moves: u32, pub gives_up: i64, pub chance: Outlook, pub serves: EntryId, pub held: Option<Held> }
+
+/// The chance of a way, said once: row 92's `Outlook`.
+pub type ChanceOf = Outlook;
+
+/// THE THREE ANSWERS of a searcher. `Options`: the ways (empty: every way was read and none had); `TooFar`; `Uncertain`: the chance as the reading left it and what was spent (the nodes the reading opened).
+#[derive(Debug, Clone)]
+pub enum Found { Options(Vec<Way>), TooFar(TooFar), Uncertain { chance: ChanceOf, spent: u64 } }
+
+impl Found {
+    pub fn kind(&self) -> &'static str { match self { Found::Options(_) => "options", Found::TooFar(_) => "too_far", Found::Uncertain { .. } => "uncertain" } }
+    /// The answer a reading's verdict gives with its ways: the ways if there are any; else uncertain where the budget ended the reading, too far where the reading was silent or stopped by its limits, else the empty options (every way read, none had).
+    pub fn of_reading(read: &Read, ways: Vec<Way>, limits: &Limits) -> Found {
+        if !ways.is_empty() { return Found::Options(ways); }
+        let verdicts: Vec<&Verdict> = read.shown.iter().map(|s| &s.verdict).collect();
+        if verdicts.iter().any(|v| matches!(v, Verdict::Cut(crate::subgoal::CutWhy::Budget))) { return Found::Uncertain { chance: Outlook::Unread, spent: read.stats.goals }; }
+        let far = verdicts.iter().any(|v| matches!(v, Verdict::Silent { .. } | Verdict::Hold { .. } | Verdict::Cut(crate::subgoal::CutWhy::Limit) | Verdict::Cut(crate::subgoal::CutWhy::Heap)) || matches!(v, Verdict::No(c) if matches!(c.leaf, crate::subgoal::Leaf::NoJoint | crate::subgoal::Leaf::NoMeans) && c.chain.is_empty()));
+        if far { return Found::TooFar(TooFar { near: Near { moves: limits.k, read: true }, why: "no way within the own moves allowed".into() }); }
+        Found::Options(vec![])
+    }
+}
+
+/// What a searcher gives back: the answer, and the reading it was taken from (the arena's `Analysis`, which the print and the walk read; None where nothing was read).
+pub struct Searched { pub found: Found, pub read: Option<Read> }
+
+/// What was spent so far: the proposals searched.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Spent { pub searched: usize }
+
+/// The position a door is asked at.
+pub struct At<'a, G: Game + Placed, J: crate::ledger::Judge> { pub g: &'a G, pub board: &'a Static, pub judge: &'a J, pub state: &'a G::State, pub side: Role, pub left: u32 }
+impl<'a, G: Game + Placed, J: crate::ledger::Judge> Clone for At<'a, G, J> { fn clone(&self) -> Self { *self } }
+impl<'a, G: Game + Placed, J: crate::ledger::Judge> Copy for At<'a, G, J> {}
+impl<'a, G: Game + Placed, J: crate::ledger::Judge> At<'a, G, J> {
+    /// The same asked at another position.
+    pub fn at<'b>(&self, state: &'b G::State) -> At<'b, G, J> where 'a: 'b { At { g: self.g, board: self.board, judge: self.judge, state, side: self.side, left: self.left } }
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------ the doors
+
+/// THE PROPOSER (see the head).
+pub trait Proposer<'p, G: Game + Placed, J: crate::ledger::Judge> {
+    fn name(&self) -> &'static str;
+    /// What a stand-in stands for (None: no debt).
+    fn debt(&self) -> Option<&'static str>;
+    /// The proposals of a position, in the order of their key.
+    fn top(&self, at: &At<G, J>) -> Vec<Proposal<'p, G::State>>;
+    /// The goals of a proposal when its turn comes (a proposal that is made already is given back).
+    fn make(&self, at: &At<G, J>, p: Proposal<'p, G::State>) -> Proposal<'p, G::State>;
+    /// The nearer sub-goals that serve a goal the searcher found too far.
+    fn below(&self, at: &At<G, J>, goal: &Proposal<'p, G::State>, got: &TooFar) -> Vec<Proposal<'p, G::State>>;
+}
+
+/// THE SEARCHER (see the head). `below` is the proposer's `below` at a position, handed to it so that it asks for nearer sub-goals where it needs them (what did not fit (a)).
+pub trait Searcher<'p, G: Game + Placed, J: crate::ledger::Judge> {
+    fn name(&self) -> &'static str;
+    fn search(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &Proposal<'p, G::State>, below: &dyn Fn(&G::State) -> Vec<Proposal<'p, G::State>>, limits: &Limits) -> Searched;
+}
+
+/// THE DECIDER (see the head): the key over both sides' goals; the stop belongs to it (SYSTEM_SPEC 11 "No depth number", (e)).
+pub trait Decider<G: Game + Placed, J: crate::ledger::Judge> {
+    fn name(&self) -> &'static str;
+    /// The step to answer among the candidates the ways made (in the order they were made), the goals of the other side after a step read once and kept in `theirs`.
+    fn choose(&self, at: &At<G, J>, mem: &mut WorkingMemory, cands: &[Candidate], theirs: &mut Vec<Option<Vec<Held>>>) -> Chosen;
+    /// Whether the reading may go no further: `best` the greatest key of ours so far, `unread` the greatest key a proposal left has, `spent` what was searched.
+    fn enough(&self, best: Option<Key>, unread: Option<Key>, spent: &Spent) -> bool;
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------ the composition of proposers
+
+/// THE LIST OF PROPOSERS, in the order given (on main: `TargetsByStake`, `EndInstances`, `SameButNearer`). `top` is each one's proposals, put in the order of their key (equal keys keep the order of the list); `make` is the proposer named by the proposal's `by`; `below` is every proposer's.
+pub struct Proposers<'p, 'd, G: Game + Placed, J: crate::ledger::Judge> { pub list: Vec<Box<dyn Proposer<'p, G, J> + 'd>> }
+
+impl<'p, 'd, G: Game + Placed, J: crate::ledger::Judge> Proposers<'p, 'd, G, J> {
+    pub fn new(list: Vec<Box<dyn Proposer<'p, G, J> + 'd>>) -> Self { Proposers { list } }
+    /// The debts of the list, each with its proposer.
+    pub fn debts(&self) -> Vec<(&'static str, &'static str)> { self.list.iter().filter_map(|p| p.debt().map(|d| (p.name(), d))).collect() }
+}
+
+impl<'p, 'd, G: Game + Placed, J: crate::ledger::Judge> Proposer<'p, G, J> for Proposers<'p, 'd, G, J> {
+    fn name(&self) -> &'static str { "proposers" }
+    fn debt(&self) -> Option<&'static str> { None }
+    fn top(&self, at: &At<G, J>) -> Vec<Proposal<'p, G::State>> {
+        let mut all: Vec<Proposal<'p, G::State>> = self.list.iter().flat_map(|p| p.top(at)).collect();
+        if all.iter().all(|p| p.key.is_some()) { all.sort_by(|a, b| b.key.cmp(&a.key)); }
+        all
+    }
+    fn make(&self, at: &At<G, J>, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> {
+        match self.list.iter().find(|x| x.name() == p.by) { Some(x) => x.make(at, p), None => p }
+    }
+    fn below(&self, at: &At<G, J>, goal: &Proposal<'p, G::State>, got: &TooFar) -> Vec<Proposal<'p, G::State>> {
+        self.list.iter().flat_map(|p| p.below(at, goal, got)).collect()
+    }
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------ the gatherer
+
+/// What a row is labelled with (SYSTEM_SPEC 11 "A proposer of sub-goals and a searcher ...", two labels): SIMULATION, the searcher's calculation (interim data): what it answered, the single moves of its best way, what it gave up, the chance; or IN-GAME, what became of the goal in a game played or consumed (the real training data, not always there): had or not, after how many single moves.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Label { Simulation { found: &'static str, single_moves: Option<u32>, gives_up: Option<i64>, chance: Outlook }, InGame { had: bool, after_single_moves: Option<u32> } }
+
+/// One row: the proposal's formula free of place (the memory's own way of saying a read set free of place: every place a placeholder), who proposed it, how near it was said to be, its stake, and the label.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Row { pub goal: String, pub by: &'static str, pub near: Near, pub stake: Stake, pub label: Label }
+
+impl Row {
+    /// The row as one JSON value.
+    pub fn json(&self) -> Value {
+        let label = match &self.label {
+            Label::Simulation { found, single_moves, gives_up, chance } => json!({"kind": "simulation", "found": found, "single_moves": single_moves, "gives_up": gives_up, "chance": chance.word()}),
+            Label::InGame { had, after_single_moves } => json!({"kind": "in_game", "had": had, "after_single_moves": after_single_moves}),
+        };
+        json!({"goal": self.goal, "by": self.by, "near": {"moves": self.near.moves, "read": self.near.read}, "stake": self.stake.words(), "label": label})
+    }
+    /// The row as one JSON line.
+    pub fn line(&self) -> String { self.json().to_string() }
+}
+
+/// Where rows go. The driver gives one; the layer writes none of its own.
+pub trait Sink { fn write(&mut self, row: Row); }
+
+/// A sink that keeps the rows (for a test or a print).
+#[derive(Debug, Default)]
+pub struct Rows(pub Vec<Row>);
+impl Sink for Rows { fn write(&mut self, row: Row) { self.0.push(row); } }
+
+/// THE SWITCH: off unless asked. With it off nothing is made and nothing is written.
+pub enum Gathering<'a> { Off, On(&'a mut dyn Sink) }
+
+impl<'a> Gathering<'a> {
+    pub fn is_on(&self) -> bool { matches!(self, Gathering::On(_)) }
+    /// The one place a row is written.
+    pub fn write(&mut self, row: impl FnOnce() -> Row) {
+        if let Gathering::On(sink) = self {
+            let _m = cs_base::meter::span(&crate::meter_points::GATHER_ROW);
+            sink.write(row());
+        }
+    }
+}
+
+/// The rows of a formula free of place: every constant that is a place a placeholder, a variable a question mark (the convention of the stretch's read sets).
+pub fn free_of_place(f: &Formula, places: &BTreeSet<String>) -> String {
+    match f {
+        Formula::Lit(l) => {
+            let args: Vec<String> = l.args.iter().map(|a| match a { Arg::Const(c) if places.contains(c.text()) => "_".to_string(), Arg::Const(c) => c.to_string(), Arg::Var(_) => "?".to_string() }).collect();
+            format!("{}{}({})", if l.neg { "not " } else { "" }, l.relation, args.join(","))
+        }
+        Formula::And(p) => p.iter().map(|x| free_of_place(x, places)).collect::<Vec<_>>().join(" & "),
+        Formula::Or(p) => format!("({})", p.iter().map(|x| free_of_place(x, places)).collect::<Vec<_>>().join(" | ")),
+        Formula::Not(b) => format!("not [{}]", free_of_place(b, places)),
+        Formula::Some { var, body, .. } => format!("some {var}: [{}]", free_of_place(body, places)),
+        Formula::Every { var, body, .. } => format!("every {var}: [{}]", free_of_place(body, places)),
+        Formula::AtLeast { count, var, body, .. } => format!("at least {count} {var}: [{}]", free_of_place(body, places)),
+    }
+}
+
+/// A proposal's goals free of place, joined: what a row says of it.
+pub fn proposal_text<S>(p: &Proposal<S>, places: &[String]) -> String {
+    let set: BTreeSet<String> = places.iter().cloned().collect();
+    p.goals().iter().map(|g| free_of_place(&g.says, &set)).collect::<Vec<_>>().join(" ; ")
+}
+
+/// THE SIMULATION ROW, written when the searcher answers (the one place it is made): the proposal and what the searcher said.
+pub fn simulation_row<S>(p: &Proposal<S>, found: &Found, places: &[String]) -> Row {
+    let (single_moves, gives_up, chance) = match found {
+        Found::Options(ways) => (ways.iter().map(|w| w.single_moves).min(), ways.iter().map(|w| w.gives_up).max(), ways.iter().map(|w| w.chance).max_by_key(|c| match c { Outlook::Proven => 2, Outlook::Unread => 1, Outlook::Refuted => 0 }).unwrap_or(Outlook::Refuted)),
+        Found::TooFar(_) => (None, None, Outlook::Unread),
+        Found::Uncertain { chance, .. } => (None, None, *chance),
+    };
+    Row { goal: proposal_text(p, places), by: p.by, near: p.near, stake: p.stake, label: Label::Simulation { found: found.kind(), single_moves, gives_up, chance } }
+}
+
+/// THE IN-GAME LABEL, one function (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN" (6)): `proposed` are the proposals of a position; `reached` the positions actually reached after it, one single move apart (`reached[0]` after one single move). A proposal is HAD at the first later position where its formula holds (layer 0's rows on that position's facts), with the single moves it took; it needs no searcher.
+pub fn label_in_game<G: Game + Placed>(g: &G, board: &Static, proposed: &[Proposed], reached: &[G::State]) -> Vec<Row> {
+    let places = g.place_names();
+    let set: BTreeSet<String> = places.iter().cloned().collect();
+    proposed.iter().map(|p| {
+        let at = reached.iter().position(|s| holds_now(g, board, s, &p.goal));
+        Row { goal: free_of_place(&p.goal.says, &set), by: p.by, near: p.near, stake: p.goal.stake, label: Label::InGame { had: at.is_some(), after_single_moves: at.map(|i| i as u32 + 1) } }
+    }).collect()
+}

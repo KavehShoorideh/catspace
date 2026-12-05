@@ -13,7 +13,9 @@ use crate::ledger::Judge;
 use crate::progress::project;
 use crate::subgoal::replies::{replies, Class, Reply as Rep};
 use crate::limits::Limits;
-use crate::subgoal::{analyse, change_of, formula_words, outcomes_of, Drop as Dropped, Goal, Outcome, ReadLog, Stretching, Verdict, HOPEFUL_PRIORITY};
+use crate::drive::{EndInstances, SameButNearer};
+use crate::subgoal::shell::{At, Gathering, Near, Proposed, Proposer, Proposers, Searcher, TooFar};
+use crate::subgoal::{change_of, formula_words, outcomes_of, ArenaSearcher, Drop as Dropped, Goal, Outcome, ReadLog, Stretching, Verdict};
 use cs_base::logic::Formula;
 use cs_game::graph::Static;
 use cs_game::placed::{Kind, Place, Placed};
@@ -81,13 +83,13 @@ pub struct OurNode {
 pub struct Settled { pub picture: String, pub own_moves: u32, pub pictures_opened: usize, pub first: String, pub worst_total: Option<i64> }
 
 #[derive(Debug, Clone)]
-pub struct Tree { pub root: OurNode, pub totals: Totals, pub slack_note: String, /** PLAN 79.78: what became of every goal opened along the walk, read from the memory's entries */ pub outcomes: Vec<Outcome> }
+pub struct Tree { pub root: OurNode, pub totals: Totals, pub slack_note: String, /** PLAN 79.78: what became of every goal opened along the walk, read from the memory's entries */ pub outcomes: Vec<Outcome>, /** PLAN 79.91: what the proposer proposed at the first position (the part of it that is kept: the in-game label reads it, `shell::label_in_game`) */ pub proposed: Vec<Proposed> }
 
 const SLACK_NOTE: &str = "slack = the moves the game allows before it calls a draw by its count (Game::moves_before_draw, layer 2) over two, less the own moves the plan needs";
 
 struct Walker<'a, 'b, G: Game + Placed, J: Judge> {
     g: &'a G, board: &'a Static, judge: &'a J, side: Role, target: Option<Kind>, p: Params,
-    show: &'a dyn Fn(&G::State) -> String, totals: Totals, mem: &'a mut WorkingMemory, make: Make<'a, G::State>, stretch: Option<&'a Stretching<'b, G::State>>, limits: Limits, outcomes: Vec<Outcome>,
+    show: &'a dyn Fn(&G::State) -> String, totals: Totals, mem: &'a mut WorkingMemory, /** PLAN 79.91: the doors the walk goes through (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN"): the proposer of the goal and of the nearer pictures, the searcher that reads it */ proposer: &'a dyn Proposer<'b, G, J>, searcher: &'a mut dyn Searcher<'b, G, J>, limits: Limits, outcomes: Vec<Outcome>, proposed: Vec<Proposed>,
 }
 
 fn outcome_words<G: Game>(g: &G, s: &G::State) -> Option<String> {
@@ -120,13 +122,25 @@ impl<'a, 'b, G: Game + Placed, J: Judge> Walker<'a, 'b, G, J> {
         let left = self.p.k.saturating_sub(own_used);
         if self.totals.nodes > self.p.nodes { n.leaf = Some("BUDGET: the nodes of the tree are spent".into()); self.totals.budget += 1; return n; }
         if left == 0 { n.leaf = Some("LIMIT: no own moves left".into()); self.totals.limit += 1; return n; }
-        let (goal, note) = match (self.make)(s, left) { Ok(x) => x, Err(why) => { n.leaf = Some(format!("NO PLAN: {why}")); self.totals.no_plan += 1; return n; } };
-        n.end_note = note;
+        // PLAN 79.91: the goal of the position is the proposer's (`top`, made where its turn comes); the nearer pictures are its `below`, asked by the searcher where the arena asks for them
+        let at = At { g: self.g, board: self.board, judge: self.judge, state: s, side: self.side, left };
+        let proposer = self.proposer;
+        let tops = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); proposer.top(&at) };
+        let Some(top) = tops.into_iter().next() else { n.leaf = Some("NO PLAN: the proposer made no goal".to_string()); self.totals.no_plan += 1; return n; };
+        if let Some(why) = &top.refused { n.leaf = Some(format!("NO PLAN: {why}")); self.totals.no_plan += 1; return n; }
+        let top = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); proposer.make(&at, top) };
+        let Some(goal) = top.goal.clone() else { n.leaf = Some("NO PLAN: the proposer made no goal".to_string()); self.totals.no_plan += 1; return n; };
+        n.end_note = top.note.clone();
         n.goal_words = formula_words(&goal.says);
+        if depth == 0 { self.proposed = top.proposed(); }
         // the goal is read by the one method, in the caller's memory: a position after a move is a step of the memory, so what the move did not touch is held
         let sm = sm_of(self.g, self.side, s);
-        let an = analyse(self.g, self.board, &sm, self.side, &[goal.clone()], &HOPEFUL_PRIORITY, self.judge, Limits { k: left, nodes: self.p.read_nodes, ..self.limits }, self.mem, self.stretch);
+        let at_sm = At { state: &sm, ..at };
+        let lim = Limits { k: left, nodes: self.p.read_nodes, ..self.limits };
+        let below = |x: &G::State| { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_BELOW); proposer.below(&at_sm.at(x), &top, &TooFar { near: Near { moves: left, read: false }, why: "asked with the goal: the arena reads the stretch in the same heap".into() }) };
+        let searched = { let _m = cs_base::meter::span(&crate::meter_points::SEARCHER_SEARCH); self.searcher.search(&at_sm, self.mem, &top, &below, &lim) };
         self.totals.analyses += 1;
+        let Some(an) = searched.read else { n.leaf = Some(format!("NO PLAN: the searcher answered {}", searched.found.kind())); self.totals.no_plan += 1; return n; };
         self.outcomes.extend(outcomes_of(self.mem, &an.goals));
         let shown = &an.shown[0];
         n.far = shown.far.clone();
@@ -235,10 +249,28 @@ pub fn plan_tree_with<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: 
 /// THE WALK THAT ASKS A STRETCH (PLAN 79.78): as `plan_tree_with`; where the goal cannot be had whole within the own moves left, the root's pictures are goals of the one heap and the search for a stretch that ends nearer is in it (`subgoal::stretch`); the first step of the stretch settled is the plan (the memory carries the target). `limits`: the caller's numbers (limits.rs), of which the walk gives each analysis its own-move limit and budget.
 #[allow(clippy::too_many_arguments)]
 pub fn plan_tree_stretch<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, target: Option<Kind>, p: Params, judge: &J, show: &dyn Fn(&G::State) -> String, mem: &mut WorkingMemory, make: Make<G::State>, stretch: Option<&Stretching<G::State>>, limits: Limits) -> Tree {
-    let mut w = Walker { g, board, judge, side, target, p, show, totals: Totals::default(), mem, make, stretch, limits, outcomes: vec![] };
+    plan_tree_through(g, board, state, side, target, p, judge, show, mem, make, stretch, limits, Gathering::Off, &|d| d)
+}
+
+/// PLAN 79.91: THE TWO DOORS THE WALK GOES THROUGH (the decider is not one of them: the walk takes the first of the plan's ways that does not come round, a debt said in shell.rs): the proposer of the position's goal and of its nearer pictures, the searcher that reads it.
+pub struct WalkDoors<'d, 'p: 'd, G: Game + Placed, J: Judge> {
+    pub proposer: Box<dyn Proposer<'p, G, J> + 'd>,
+    pub searcher: Box<dyn Searcher<'p, G, J> + 'd>,
+}
+
+/// THE WALK THROUGH DOORS A CALLER MAY CHANGE (PLAN 79.91): `plan_tree_stretch` with the standard doors (`EndInstances` over `make`, `SameButNearer` over the stretch's pictures, the arena's searcher) and the switch of the gatherer (`Gathering::Off`: nothing is written); `change` is given the standard two and gives back the two to use.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_tree_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, target: Option<Kind>, p: Params, judge: &J, show: &dyn Fn(&G::State) -> String, mem: &mut WorkingMemory, make: Make<G::State>, stretch: Option<&Stretching<'p, G::State>>, limits: Limits, gather: Gathering<'_>, change: &dyn for<'d> Fn(WalkDoors<'d, 'p, G, J>) -> WalkDoors<'d, 'p, G, J>) -> Tree {
+    let pictures = stretch.map(|s| s.pictures);
+    let standard = WalkDoors::<G, J> {
+        proposer: Box::new(Proposers::new(vec![Box::new(EndInstances::made(make)), Box::new(SameButNearer::new(pictures))])),
+        searcher: Box::new(ArenaSearcher::<G, J> { stretch, roots: None, gather }),
+    };
+    let WalkDoors { proposer, mut searcher } = change(standard);
+    let mut w = Walker { g, board, judge, side, target, p, show, totals: Totals::default(), mem, proposer: &*proposer, searcher: &mut *searcher, limits, outcomes: vec![], proposed: vec![] };
     let start = if g.mover(state) == Some(side) { Some(state.clone()) } else { g.pass(state) };
     let root = match start { Some(s0) => w.our_turn(&s0, 0, 0), None => OurNode { leaf: Some("NOT BUILT: the game has no pass and it is not our move".into()), ..OurNode::default() } };
-    Tree { root, totals: w.totals, slack_note: SLACK_NOTE.into(), outcomes: w.outcomes }
+    Tree { root, totals: w.totals, slack_note: SLACK_NOTE.into(), outcomes: w.outcomes, proposed: w.proposed }
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ printing

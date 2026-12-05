@@ -12,7 +12,9 @@ use crate::endpicture::{end_goal, end_goal_rows, imagine_at, picture_at, runs_on
 use crate::ledger::Judge;
 use crate::region::{region, region_with, step_distance};
 use crate::limits::PICTURE_ASSIGN_FUSE;
-use crate::subgoal::{assign_stops, index_of, parse, stops_lazy, Goal, How, NodeReader, Numbers, PictureAsk, Read, Shape};
+use crate::roots::{win_roots, Cx};
+use crate::subgoal::shell::{At, Making, Near, Proposal, Proposer, TooFar, END_INSTANCES_DEBT, SAME_BUT_NEARER_DEBT};
+use crate::subgoal::{assign_stops, index_of, parse, stops_lazy, Goal, How, NodeReader, Numbers, PictureAsk, Read, Shape, Stake};
 use cs_base::logic::{Domain, Formula};
 use cs_game::graph::Static;
 use cs_game::graph_facts::BEAR;
@@ -429,5 +431,61 @@ pub fn goal_at_set<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J,
             Some(e) => Ok((end_goal(g, side, leader, e), format!("the end imagined at {} (the leader does not stand there now; no driving goal: {why})", e.at_name), vec![])),
             None => Err(format!("no end of their leader is imagined within {left} own moves; no driving goal: {why}")),
         },
+    }
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.91: TWO PROPOSERS (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN"; ledger rows 96, 95, 94)
+
+/// Where the instances of the end come from: the roots' maker (`decide`: the end of their leader as a root not yet made, `roots::win_roots`, which asks `endpicture`) or a maker the walk is given (`Make`: `held_goal`, `goal_at`).
+pub enum EndSource<'a, G: Game + Placed, J: Judge> { Roots(&'a Cx<'a, G, J>), Made(&'a dyn Fn(&G::State, u32) -> Result<(Goal, String), String>) }
+
+/// THE PROPOSER OF THE END'S INSTANCES (DEBT: `shell::END_INSTANCES_DEBT`): the end of their leader, imagined at the places it can stand, nearest first (`endpicture`, `held_goal`, `goal_at`): the one statement about the leader that is hand-written. `top` gives it as a root not yet made (`decide`) or as the walk's goal at the position (`Make`); its goal is made where its turn comes. Body: `roots::win_roots`, `held_goal`, `goal_at` and `endpicture` above.
+pub struct EndInstances<'a, G: Game + Placed, J: Judge> { pub source: EndSource<'a, G, J> }
+
+impl<'a, G: Game + Placed, J: Judge> EndInstances<'a, G, J> {
+    /// The end of their leader as a root of `decide`.
+    pub fn roots(cx: &'a Cx<'a, G, J>) -> Self { EndInstances { source: EndSource::Roots(cx) } }
+    /// The walk's goal at a position, from the maker the walk is given.
+    pub fn made(make: &'a dyn Fn(&G::State, u32) -> Result<(Goal, String), String>) -> Self { EndInstances { source: EndSource::Made(make) } }
+}
+
+impl<'a, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for EndInstances<'a, G, J> {
+    fn name(&self) -> &'static str { "end_instances" }
+    fn debt(&self) -> Option<&'static str> { Some(END_INSTANCES_DEBT) }
+    fn top(&self, at: &At<G, J>) -> Vec<Proposal<'p, G::State>> {
+        match &self.source {
+            EndSource::Roots(_) => vec![crate::roots::target_proposal(self.name(), Making::End, Stake::Royal, true)],
+            EndSource::Made(make) => match make(at.state, at.left) {
+                Ok((goal, note)) => vec![Proposal::whole(self.name(), goal, Near { moves: at.left, read: false }, note)],
+                Err(why) => vec![Proposal::refused(self.name(), why)],
+            },
+        }
+    }
+    fn make(&self, _at: &At<G, J>, mut p: Proposal<'p, G::State>) -> Proposal<'p, G::State> {
+        if let (EndSource::Roots(cx), Making::End) = (&self.source, p.aim) { p.roots = win_roots(cx.g, cx.board, cx.state, cx.asker, cx.given, cx.p, cx.judge); }
+        p
+    }
+    fn below(&self, _at: &At<G, J>, _goal: &Proposal<'p, G::State>, _got: &TooFar) -> Vec<Proposal<'p, G::State>> { vec![] }
+}
+
+/// THE PROPOSER OF THE SAME, NEARER (DEBT: `shell::SAME_BUT_NEARER_DEBT`): for a goal found too far, the pictures of the position as the stretch's items (`picture_asks`: every picture that has a distance, the ask of the one heap), each a proposal serving the goal; the stretch's "the measure of this picture below its value now" is what the arena then reads. It is handed the caller's `pictures` (the driver wires `picture_asks`); with none it proposes nothing below the top. Body: `picture_asks` above and the arena's stretch.
+pub struct SameButNearer<'p, S> { pictures: Option<&'p dyn Fn(&S) -> Vec<PictureAsk<'p, S>>> }
+
+impl<'p, S> SameButNearer<'p, S> {
+    pub fn new(pictures: Option<&'p dyn Fn(&S) -> Vec<PictureAsk<'p, S>>>) -> Self { SameButNearer { pictures } }
+}
+
+impl<'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for SameButNearer<'p, G::State> {
+    fn name(&self) -> &'static str { "same_but_nearer" }
+    fn debt(&self) -> Option<&'static str> { Some(SAME_BUT_NEARER_DEBT) }
+    fn top(&self, _at: &At<G, J>) -> Vec<Proposal<'p, G::State>> { vec![] }
+    fn make(&self, _at: &At<G, J>, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> { p }
+    fn below(&self, at: &At<G, J>, _goal: &Proposal<'p, G::State>, _got: &TooFar) -> Vec<Proposal<'p, G::State>> {
+        let Some(pictures) = self.pictures else { return vec![] };
+        pictures(at.state).into_iter().map(|a| {
+            let goal = a.goal.clone();
+            let near = Near { moves: a.numbers.own_needed.unwrap_or(a.numbers.unmet), read: true };
+            Proposal { aim: Making::Whole, stake: goal.stake, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by: "same_but_nearer", note: format!("the picture at {}", a.name), refused: None, ask: Some(a) }
+        }).collect()
     }
 }
