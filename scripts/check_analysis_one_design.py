@@ -1,4 +1,4 @@
-"""PLAN 79.76 STEP 7 adds the checks of the drop (below, "the drop"). PLAN 79.75 STEP 6 (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"; ledger row 82): the second copies gone, shown by a script that prints.
+"""PLAN 79.77 STEP 7 adds the checks of the distance to a picture. PLAN 79.76 STEP 7 adds the checks of the drop (below, "the drop"). PLAN 79.75 STEP 6 (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"; ledger row 82): the second copies gone, shown by a script that prints.
 Run from the repo root: python scripts/check_analysis_one_design.py   (prints every check; exit 1 if one fails). Reads source text only.
 """
 import re
@@ -78,5 +78,13 @@ check("no second history: the drop keeps no list of visited positions of its own
 check("the walk only asks the drop (plantree has no drop search)", not any("drop_search" in l or "Graph" in l for n, l in code_lines(TAC / "plantree.rs")), "plantree calls analyse_with only")
 check("the makers return numbers and plan nothing in the drop's sense", not any(re.search(r"drop_search|Probe|solve\(", l) for f in ("drive.rs", "endpicture.rs", "roots.rs") for n, l in code_lines(TAC / f)), "no call")
 print("INFO the drop's own memo of its nodes (Graph::memo, by_key: one drop search long, keyed by position and own moves; a node of the strategy is also a node of the memory's tree of changes through step and back):", [(n, l.strip()[:70]) for n, l in code_lines(drop) if re.search(r"memo:|by_key:", l)][:2])
+# PLAN 79.77 (7): the distance to a picture is read through the owners
+dr = [l for n, l in code_lines(TAC / "drive.rs")]
+asg = [(p.name, n) for p in FILES for n, l in code_lines(p) if re.search(r"\bfn (assign|assign_stops|clash)\b", l)]
+check("one assignment of units to stops in the layer (the arena's `assign`, `assign_stops`, `clash`; none in drive.rs)", sorted({x[0] for x in asg}) == ["arena.rs"] and len(asg) == 3, str(asg))
+check("picture_far gives the units to stops by the arena's assign_stops and reads the means by stops_lazy", any("assign_stops(" in l for l in dr) and any("stops_lazy(" in l for l in dr), "both called in drive.rs")
+check("picture_far calls region and step_distance (no second region or distance function)", any("region_with(" in l for l in dr) and sum("step_distance(" in l for l in dr) >= 2 and not any(re.search(r"\bfn (region|step_distance|bfs|distance)\b", l) for l in dr), "called, none defined in drive.rs")
+check("the held picture is asked of the memory (target_of, set_target under the root's key)", any("mem.target_of(&held_key" in l for l in dr) and any("mem.set_target(&held_key" in l for l in dr), "held_key read and set")
+check("no history beside the working memory for the held picture (no static, no thread_local, no RefCell in drive.rs)", not any(re.search(r"\bstatic mut\b|thread_local|RefCell|lazy_static", l) for l in dr), "none found")
 print("RESULT:", "ALL CHECKS PASS" if not failed else f"FAILED: {failed}")
 sys.exit(1 if failed else 0)
