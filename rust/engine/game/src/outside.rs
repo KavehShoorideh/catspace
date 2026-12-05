@@ -123,6 +123,15 @@ impl Placed for KernelGame {
         }
         (NoStep::MayNotMove, vec![from])
     }
+    fn line_shut(&self, s: &VariantPosition, from: Place, to: Place) -> bool {
+        let (f, t) = (square_of(from), square_of(to));
+        let board = s.board();
+        let (p, occ) = (board.piece_at(f), board.piece_at(t));
+        let Some(p) = p.filter(|p| p.color == s.turn()) else { return false };
+        if occ.is_some_and(|o| o.color == p.color) { return false; }
+        if p.role == shakmaty::Role::Pawn && occ.is_some() && f.file() == t.file() { return false; }
+        matches!(p.role, shakmaty::Role::Bishop | shakmaty::Role::Rook | shakmaty::Role::Queen) && (shakmaty::attacks::between(f, t) & board.occupied()).any()
+    }
     fn move_info(&self, _s: &VariantPosition, m: &Move) -> (Kind, Option<Kind>) { (kind_of(m.role()), m.capture().map(kind_of)) }
     fn strikes_place(&self, s: &VariantPosition, owner: Role, at: Place) -> bool {
         let board = s.board();

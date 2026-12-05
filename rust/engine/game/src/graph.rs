@@ -190,7 +190,7 @@ impl Static {
                 let mut k = i as i32 + sign * (far + 1);
                 while k >= 0 && (k as usize) < line.places.len() {
                     let q = line.places[k as usize];
-                    if let (NoStep::LineShut, _) = g.why_not(s, at, q) { out.push(q); }
+                    if g.line_shut(s, at, q) { out.push(q); }
                     k += sign;
                 }
             }
