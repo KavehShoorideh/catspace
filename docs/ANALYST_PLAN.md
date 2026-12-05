@@ -18767,3 +18767,35 @@ RULES OF THE BUILD: as plan 79.79.
 BUILT. (1) THE STOP: `Arena::settled_key` (arena.rs) gives the key, by the one `Priority`, of what a root has settled (a whole plan, or the stretch found: an item of the root's stake whose own moves are the answer's); in `run` a defect whose key is no better than that is not read and is counted (`Stats::stopped`, left in the heap). The verdict of a root left `Cut(Heap)` by the stop is read as a whole plan that fails (mod.rs), so the stretch's answer stands. (2) ONE TEST of a step that ends the game without our win: `reading::ends_without_our_win(game, after, side)`, asked of `Game` only; a step of a whole plan is a defect of its means (`DefectKind::GameEnds`, no remedy: the means is not used; the held-means fingerprint carries it), the stretch refuses such a step (stretch.rs), the arena's list of first steps drops it. (3) THE HOLD: `stretch.rs find_hold` (silent stretch, no whole plan): among the steps the stretch read at the root of each picture (already refused for a unit lost, the game ended without our win, a position come round), those after which every reply leaves the measure's first number not above its value at the root; the lowest worst value after the replies (the measure's tuple: total, then ours), then the fewest steps the other side's unit of the target kind can still make. `Verdict::Hold { first, why }`, `Analysis::hold`, the plan is that step; the carried target is not touched (no `set_target`); the walk plays it as a plan's first step and the line ends by the memory's spiral and the game's slack. (4) `decision/examples/puzzle_print.rs` and `decision/tests/puzzle_79_81.rs`. (5) the two prints (artifacts/experiments/plan_79_81/line_rook.txt, line_queen.txt). (6) `scripts/check_analysis_one_design.py` has the checks of the one function, its three callers, no second 'no move' test, one hold function, no numbered patience.
 CHANGES FROM THE PLAN. The plan says the step that ends the game is "a defect of its means, handed on like any defect"; it has no remedy (an empty list of removals), so the means is dead at once. The hold's candidates are the steps the stretch already read at the root of each picture, not a second candidate list. `puzzle_print` takes the roots' ends of both sides from `roots::roots` and the stretch is asked of the FIRST root that has an end (as the walk asks it of its one root). The seconds limit of a puzzle is applied after the fact (a reading is not interruptible; it is bounded by its own budgets). Steps 2 and 3 share one commit.
 LIMITS added to limits.rs: PUZZLE_SECONDS, PUZZLE_END_NODES, PUZZLE_TREE_NODES. No bare number was added to a body.
+
+
+## 79.81 READ (2026-12-05, the main agent, working autonomously; files under artifacts/experiments/plan_79_81 and assembled_79_81; one run of each, directions only)
+
+WHAT STANDS. The reading stops for a root when what is settled is better than what is open (per root; on the fixture 8 openings of the heap where main had 322, the same answer); one function (`reading::ends_without_our_win`) is asked for a step of a plan, of a stretch and of a hold; where the stretch is silent the tree gives a HOLD (a step after which against every reply the total is not above the value now), and the walk goes on. The one-design script passes on main.
+
+THE GAME TEST OF THE ASSEMBLED CORE (run60.txt: 60 starts a set, seed 72, k 3, the other side by the wake's plain search; 5.5 minutes in all for both sets):
+
+| | strongest unit | long-moving unit |
+|---|---|---|
+| 79.68 | 3 | 0 |
+| 79.69 (the ladder) | 18 | 7 |
+| 79.75 | 3 | 1 |
+| 79.76 | 5 | 3 |
+| 79.81 (distance to a picture, one heap, the hold) | 60 | 49 |
+
+Strongest unit: the end reached from all 60, own moves at the median 10, at the most 45. Long-moving unit: 49 of 60, median 17, most 46; the other 11: 5 spiral, 4 no plan (the goal said no: not mended, or a stop lost), 2 dead by the count. READ ON THE BOARD (the builder's two lines, read by me): the end is right in both; the holds of the long-moving unit are three moves along a rank that give up the shutting line where a player makes one waiting move; one move of the strongest unit lets the other leader out of its box. Sound and slow: a player needs about 10 where these took 13 and 11.
+
+THE FIRST PUZZLES ASKED OF THE CORE (mate1.txt, mate2.txt: 100 drawn at random of each theme from the outside set, seed 81; a measure only; the misses classed by a script with a rules library, miss.py in the scratch, its OBS lines quoted):
+
+| | end in one own move | end in two |
+|---|---|---|
+| first step is the answer | 61 | 28 |
+| another step that also ends it | 1 | 0 |
+| a plan for something else | 10 | 26 |
+| no end seen, a step of a stretch or a hold | 19 | 29 |
+| nothing within the limit of seconds | 9 | 17 |
+
+Seconds a puzzle at the median 6.8 and 6.0, at the most 53 and 142. SO: on a full board the core does not see an end in ONE move in about four of ten positions. That is the simplest failing of the reasoning and comes before everything else. Three kinds are seen in the classes and not yet read on the board: an end that is there and is not imagined (19); a plan for a lesser thing given where the end was to be had (10); and the cost of a full board (9 over the limit; the median near 7 s).
+
+DEPARTURES of the build, kept: the stop is per root; the defect "the game ends without our win" has no removal; the hold is chosen among the stretch's own first steps (one move deep); the puzzle print's limit of seconds is applied after the reading.
+
