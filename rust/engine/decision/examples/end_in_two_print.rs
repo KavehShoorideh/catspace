@@ -114,7 +114,19 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     d.forcing = forcing.clone();
     let (_roots, an) = stage_one(g, st, j, leader, gv, &s, asker, lim, &mut d.phases);
     d.seconds = t0.elapsed().as_secs_f64();
-    let Some(an) = an else { d.cause = if forcing.is_empty() { "no_forcing_exists".into() } else { "not_asked".into() }; return d };
+    let Some(an) = an else {
+        d.cause = if forcing.is_empty() { "no_forcing_exists".into() } else { "not_asked".into() };
+        // why no end is imagined: what the imagination listed and what it left, in its own words
+        let foe = g.other(asker);
+        let list = cs_tactics::endpicture::imagine_end(&cs_tactics::endpicture::EndAsk { game: g, board: st, state: &s, asker, target: cs_tactics::endpicture::Target { side: foe, kind: leader, ask: cs_tactics::endpicture::Ask::Ended }, limits: cs_tactics::endpicture::Limits { k: lim.k, nodes: PUZZLE_END_NODES }, judge: j, prior: None, xray: true });
+        d.sub = format!("imagined ends: made {}, listed {}, left {:?}, unread {:?}", list.made, list.ends.len(), list.left.iter().map(|l| (l.at_name.as_str(), format!("{:?}", l.why))).collect::<Vec<_>>(), list.unread.map(|u| u.word()));
+        for l in list.left.iter() {
+            let ask = cs_tactics::endpicture::EndAsk { game: g, board: st, state: &s, asker, target: cs_tactics::endpicture::Target { side: foe, kind: leader, ask: cs_tactics::endpicture::Ask::Ended }, limits: cs_tactics::endpicture::Limits { k: 0, nodes: 0 }, judge: j, prior: None, xray: true };
+            for pn in cs_tactics::endpicture::picture_at(&ask, l.at) { d.lines.push(format!("  picture {} line {:?}: unmet rows {:?}", l.at_name, pn.line, pn.need.unmet.iter().map(|x| format!("{}({})", x.relation, x.args.iter().map(|a| format!("{a:?}")).collect::<Vec<_>>().join(","))).collect::<Vec<_>>())); }
+        }
+        for e in list.ends.iter().take(6) { d.lines.push(format!("  end at {} price {} lacks {:?} first moves {:?}", e.at_name, e.price, e.lacks(), e.first_moves())); }
+        return d;
+    };
     d.won = an.won.is_some();
     let first = an.plan.as_ref().and_then(|p| p.steps.first()).map(|x| format!("{}{}", places[x.from as usize], places[x.to as usize]));
     d.step = first.clone();
