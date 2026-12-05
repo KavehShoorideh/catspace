@@ -47,6 +47,38 @@ impl Ord for Item { fn cmp(&self, o: &Item) -> Ordering { self.0.cmp(&o.0).then(
 
 fn add(a: u32, b: u32) -> u32 { (a + b).min(INF) }
 
+/// THE RULE OF AN ASSIGNMENT, written once: a unit goes to one stop and a stop holds one unit (two (from, stop) pairs clash when exactly one of the two ends is shared); the same pair twice is one unit serving two rows from one stop, counted once.
+pub(super) fn clash(a: (Place, Place), b: (Place, Place)) -> bool { (a.0 == b.0) != (a.1 == b.1) }
+
+/// PLAN 79.77: THE ASSIGNMENT OF UNITS TO STOPS WITHOUT THE LIMIT: for each unmet part the (from, stop, own moves) its units could be given (the caller reads the moves with layer 2's `reach_from` repeated, not cut at the tree's limit k), the least total of own moves over the assignments under the rule of `clash`, a pair shared by two parts paid once. `fuse`: the search nodes visited at most this many times (a named fuse, as `ASSIGN_FUSE`; the second element says whether it was hit). None where some part has no stop. The same rule as the arena's `assign` and `combine`; no second assignment.
+pub fn assign_stops(lists: &[Vec<(Place, Place, u32)>], fuse: u32) -> (Option<(u32, Vec<(Place, Place)>)>, bool) {
+    if lists.iter().any(|l| l.is_empty()) { return (None, false); }
+    let mut order: Vec<usize> = (0..lists.len()).collect();
+    order.sort_by_key(|&i| lists[i].len());
+    let mut sorted: Vec<Vec<(Place, Place, u32)>> = order.iter().map(|&i| { let mut l = lists[i].clone(); l.sort_by_key(|x| (x.2, x.0, x.1)); l }).collect();
+    let _ = &mut sorted;
+    struct St<'a> { lists: &'a [Vec<(Place, Place, u32)>], best: Option<(u32, Vec<(Place, Place)>)>, tried: u32, fuse: u32, hit: bool }
+    fn go(st: &mut St, j: usize, picked: &mut Vec<(Place, Place, u32)>, cost: u32) {
+        if st.tried >= st.fuse { st.hit = true; return; }
+        st.tried += 1;
+        if st.best.as_ref().is_some_and(|b| cost >= b.0) { return; }
+        if j == st.lists.len() { st.best = Some((cost, picked.iter().map(|x| (x.0, x.1)).collect())); return; }
+        let cands: Vec<(Place, Place, u32)> = st.lists[j].clone();
+        for c in cands {
+            if picked.iter().any(|p| (p.0, p.1) != (c.0, c.1) && clash((p.0, p.1), (c.0, c.1))) { continue; }
+            let shared = picked.iter().any(|p| (p.0, p.1) == (c.0, c.1));
+            picked.push(c);
+            go(st, j + 1, picked, if shared { cost } else { cost + c.2 });
+            picked.pop();
+            if st.tried >= st.fuse { st.hit = true; return; }
+        }
+    }
+    let mut st = St { lists: &sorted, best: None, tried: 0, fuse, hit: false };
+    go(&mut st, 0, &mut vec![], 0);
+    let hit = st.hit;
+    (st.best, hit)
+}
+
 pub(super) struct Arena<'a, G: Game + cs_game::placed::Placed, J: Judge> {
     pub g: &'a G, pub judge: &'a J, pub prio: &'a dyn Priority, pub board: &'a Static, pub mem: &'a mut WorkingMemory,
     pub rd: ReadStats, pub s: G::State, pub idx: FactIndex, pub wide: Rc<Formula>, pub side: Role,
@@ -346,7 +378,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         }
         for &m in &lists[j] {
             let me = &self.mn[m].means;
-            let clash = pick.iter().any(|&pm| { let o = &self.mn[pm].means; (o.from == me.from) != (o.stop == me.stop) });
+            let clash = pick.iter().any(|&pm| { let o = &self.mn[pm].means; clash((o.from, o.stop), (me.from, me.stop)) });
             if clash { continue; }
             pick.push(m);
             self.assign(i, lists, pick, out, tried);
@@ -416,7 +448,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         for c in 0..lists[j].len() {
             // a unit goes to one stop, a stop holds one unit
             let mine = &lists[j][c].units;
-            let clash = chosen.iter().enumerate().any(|(jj, &cc)| lists[jj][cc].units.iter().any(|a| mine.iter().any(|b| (a.0 == b.0) != (a.1 == b.1) || (a.0 == b.0 && a.1 != b.1))));
+            let clash = chosen.iter().enumerate().any(|(jj, &cc)| lists[jj][cc].units.iter().any(|a| mine.iter().any(|b| clash(*a, *b))));
             if clash { continue; }
             chosen.push(c);
             self.combine(i, lists, chosen, out, tried);

@@ -135,12 +135,14 @@ pub struct Defect { pub kind: DefectKind, pub at: Vec<Place>, pub held: Vec<(Rol
 
 // ------------------------------------------------------------------------------------------------------------------------------ the means
 
-fn to_stop<G: Game + Placed>(g: &G, s: &G::State, side: Role, kind: Kind, from: Place, stop: Place, left: u32, nplaces: usize, far_too: bool, out: &mut Vec<Means>) {
+fn to_stop<G: Game + Placed>(g: &G, s: &G::State, side: Role, kind: Kind, from: Place, stop: Place, left: u32, nplaces: usize, far_too: bool, any: bool, out: &mut Vec<Means>) {
     if from == stop { return; }
     if g.find_step(s, from, stop).is_some() { out.push(Means { kind, from, stop, how: How::Step }); return; }
     let (why, _) = g.why_not(s, from, stop);
     let far = why == NoStep::MayNotMove && !g.reach_from(s, side, kind, from).contains(&stop);
     if !far { out.push(Means { kind, from, stop, how: How::Step }); return; }
+    // PLAN 79.77: the stop is named whatever its distance (`stops_lazy`); the caller reads the own moves to it from the game's `reach_from` repeated (`Far { via: from }` says only that it is not one step)
+    if any { out.push(Means { kind, from, stop, how: How::Far { via: from } }); return; }
     if left < 2 || !far_too { return; }
     let Some(lifted) = g.without(s, from) else { return };
     let near = g.reach_from(s, side, kind, from);
@@ -151,7 +153,12 @@ fn to_stop<G: Game + Placed>(g: &G, s: &G::State, side: Role, kind: Kind, from: 
 }
 
 /// EVERY MEANS of the part (see the header). `left`: the own moves still allowed; a `Far` means needs two and is made only when `far_too`.
-pub fn means_lazy<G: Game + Placed>(g: &G, s: &G::State, side: Role, part: &Part, left: u32, far_too: bool) -> Vec<Means> {
+pub fn means_lazy<G: Game + Placed>(g: &G, s: &G::State, side: Role, part: &Part, left: u32, far_too: bool) -> Vec<Means> { means_gen(g, s, side, part, left, far_too, false) }
+
+/// PLAN 79.77: EVERY STOP of the part, whatever its distance (the picture's `ours`, drive.rs): as `means_lazy` but a stop that is not one step away is named once (`How::Far { via: from }`), not by the two-step reading; the caller reads the distance. The ONE generator of means: no second one.
+pub fn stops_lazy<G: Game + Placed>(g: &G, s: &G::State, side: Role, part: &Part) -> Vec<Means> { means_gen(g, s, side, part, u32::MAX, true, true) }
+
+fn means_gen<G: Game + Placed>(g: &G, s: &G::State, side: Role, part: &Part, left: u32, far_too: bool, any: bool) -> Vec<Means> {
     let Some(sh) = &part.shape else { return vec![] };
     let nplaces = g.place_names().len();
     let cells = g.cells(s);
@@ -171,21 +178,21 @@ pub fn means_lazy<G: Game + Placed>(g: &G, s: &G::State, side: Role, part: &Part
                     if stop == p0 { continue; }
                     let bears = match &lifted { Some(l) => g.bearing_from(l, o, k, stop).contains(&target), None => g.relocate(s, p0, stop).is_some_and(|r| g.bearing_from(&r, o, k, stop).contains(&target)) };
                     if !bears { continue; }
-                    to_stop(g, s, o, k, p0, stop, left, nplaces, far_too, &mut out);
+                    to_stop(g, s, o, k, p0, stop, left, nplaces, far_too, any, &mut out);
                 }
             }
         }
         Shape::Unit { owner, kind, at, neg: false } => {
             let o = owner.unwrap_or(side);
             if o != side { return out; }
-            for &(co, k, p0) in &cells { if co == o && kind.is_none_or(|x| x == k) && Some(p0) != part.except { to_stop(g, s, o, k, p0, at, left, nplaces, far_too, &mut out); } }
+            for &(co, k, p0) in &cells { if co == o && kind.is_none_or(|x| x == k) && Some(p0) != part.except { to_stop(g, s, o, k, p0, at, left, nplaces, far_too, any, &mut out); } }
         }
         Shape::Unit { owner, kind, at, neg: true } => {
             let Some(&(occ, k, _)) = cells.iter().find(|c| c.2 == at && owner.is_none_or(|x| x == c.0) && kind.is_none_or(|x| x == c.1)) else { return out };
             if occ == side {
                 for z in g.reach_from(s, occ, k, at) { if z != at { out.push(Means { kind: k, from: at, stop: z, how: How::Step }); } }
             } else {
-                for &(co, ck, p0) in &cells { if co == side && Some(p0) != part.except { to_stop(g, s, co, ck, p0, at, left, nplaces, far_too, &mut out); } }
+                for &(co, ck, p0) in &cells { if co == side && Some(p0) != part.except { to_stop(g, s, co, ck, p0, at, left, nplaces, far_too, any, &mut out); } }
             }
         }
     }

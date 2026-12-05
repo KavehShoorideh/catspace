@@ -1,4 +1,4 @@
-"""PLAN 79.76 STEP 4 (SYSTEM_SPEC 11 block "A technique is a stretch of moves that ends nearer the goal"; ledger rows 83, 35): THE MINER IN SLEEP. Names no game: the units come from the command line, the numbers a measure is composed of are what the binary reports a goal and its maker hold.
+"""PLAN 79.77 STEP 6 adds `chain`: the test as a CHAIN (drops played one after another against the plain search's replies, how many positions reach the floor), through the same binary. PLAN 79.76 STEP 4 (SYSTEM_SPEC 11 block "A technique is a stretch of moves that ends nearer the goal"; ledger rows 83, 35): THE MINER IN SLEEP. Names no game: the units come from the command line, the numbers a measure is composed of are what the binary reports a goal and its maker hold.
 A technique is a MEASURE and a DEPTH such that every position of a sample is either at the FLOOR (the end had whole within the limit by the tree) or admits a DROP: a strategy of ours of at most d own moves, against every legal reply, after which the measure is strictly lower (October, plans 73.5 and 73.5b; Lean `Ideas.Forced.forced_by_measure`).
 The binary (rust/engine/decision/examples/drop_mine.rs, one graph of a position read once, `cs_tactics::subgoal::Probe`) makes the sample as 79.68's generator does and answers, for every candidate (the atoms, the sum and the product of every two, the lexicographic tuples of two and three distinct atoms), the fewest own moves of a drop with the target the measure's own value at the position.
 THIS SCRIPT decides, as October's miner did: simplest first, d = 1, 2, 3 and ranks 1, 2, 3; the FIRST (d, rank) where some candidate has ZERO failures is the technique (among those the fewest atoms, then the shorter term); written with its sample as a CONJECTURE under artifacts (never the real store). If none has no failure, the best and its failing positions are printed and the best is written marked with its failure count: a result.
@@ -109,6 +109,37 @@ def mine(a: argparse.Namespace) -> None:
     print(f"OBS 79.76 miner: undecided (budget spent) by candidate, the most: {tab['spent'].most_common(3)}; unreadable: {tab['unreadable'].most_common(3)}")
 
 
+def chain_table(rows: list[dict]) -> dict:
+    """By candidate and depth (`term@dD`): the positions from which the played line reached the floor and those from which it did not, with where each stopped."""
+    out: dict = {}
+    for r in rows:
+        if r["class"] != "chain":
+            continue
+        for key, word, moves in r["answers"]:
+            e = out.setdefault(key, {"reach": [], "not": []})
+            (e["reach"] if word in ("ended", "floor") else e["not"]).append((r["text"], word, moves))
+    return out
+
+
+def chain(a: argparse.Namespace) -> None:
+    out_dir = Path(paths.experiment(NAME, a.tag, "x")).parent
+    rows_path = out_dir / "chain_rows.jsonl"
+    cmd = [str(binary()), "--units", a.units, "--n", str(a.n), "--seed", str(a.seed), "--k", str(a.k), "--depth", str(a.depth), "--atoms", a.atoms, "--ranks", str(a.ranks), "--chain", str(a.cap), "--drop-nodes", str(a.drop_nodes), "--out", str(rows_path)]
+    res = subprocess.run(cmd, cwd=ENGINE, capture_output=True, text=True)
+    print(res.stdout.strip())
+    if res.returncode:
+        raise SystemExit(f"the miner binary failed: {res.stderr[-800:]}")
+    rows = [json.loads(x) for x in rows_path.read_text().splitlines() if x.strip()]
+    tab = chain_table(rows)
+    n = len(rows)
+    for key in sorted(tab, key=lambda k: (-len(tab[k]["reach"]), simplicity(k.split("@")[0]), k)):
+        e = tab[key]
+        print(f"OBS 79.77 chain {key}: reach the floor {len(e['reach'])} of {n}; do not reach it {len(e['not'])}")
+    best = min(tab, key=lambda k: (len(tab[k]["not"]), simplicity(k.split("@")[0]), k)) if tab else None
+    if best:
+        print(f"OBS 79.77 chain BEST {best}: do not reach the floor from {len(tab[best]['not'])} of {n}: " + "; ".join(f"{t} [{w}, {m} moves]" for t, w, m in tab[best]["not"][:20]))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -122,8 +153,19 @@ def main() -> None:
     m.add_argument("--budget", type=int, default=4000)
     m.add_argument("--atoms", default="unmet,parts,own_needed,region,dist")
     m.add_argument("--tag", required=True)
+    c = sub.add_parser("chain")
+    c.add_argument("--units", required=True)
+    c.add_argument("--n", type=int, default=40)
+    c.add_argument("--seed", type=int, default=77)
+    c.add_argument("--k", type=int, default=3)
+    c.add_argument("--depth", type=int, default=2)
+    c.add_argument("--ranks", type=int, default=2)
+    c.add_argument("--cap", type=int, default=12, help="own moves a line at most")
+    c.add_argument("--drop-nodes", dest="drop_nodes", type=int, default=1500)
+    c.add_argument("--atoms", default="ours,farthest,total")
+    c.add_argument("--tag", required=True)
     a = ap.parse_args()
-    mine(a)
+    chain(a) if a.cmd == "chain" else mine(a)
 
 
 if __name__ == "__main__":

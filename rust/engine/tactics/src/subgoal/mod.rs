@@ -31,10 +31,10 @@ pub mod reading;
 pub mod replies;
 pub mod show;
 
-pub use arena::Cand;
+pub use arena::{assign_stops, Cand};
 pub use drop::{drop_search, Answer, Drop, DropStats, DropWith, Found, Measure, NodeReader, Numbers, Probe, Read, Technique, Value};
 pub use entries::{change_of, goal_entry, goal_id, index_of, ReadStats};
-pub use reading::{defects, means_lazy, parse, play_plan, replay, reread, start_of, DefectKind, Defect, How, Means, Part, Replay};
+pub use reading::{defects, means_lazy, stops_lazy, parse, Shape, play_plan, replay, reread, start_of, DefectKind, Defect, How, Means, Part, Replay};
 pub use show::{render, Shown, ShownDefect, ShownMeans, Status};
 
 use crate::ledger::Judge;
@@ -215,6 +215,8 @@ pub struct Analysis {
     pub shown: Vec<Shown>,
     /// PLAN 79.76: the first steps of the tree's means toward any unmet part of the first root (each legal now), and the drop asked of each root whose verdict was no for want of a whole plan (None: not asked)
     pub steps: Vec<(Place, Place)>,
+    /// PLAN 79.77: every way the first root with a plan is carried out (cheapest first), each the steps in order: the walk asks the next best when the first step brings the line round
+    pub plans: Vec<Vec<(Place, Place)>>,
     pub drops: Vec<Option<Drop>>,
     /// the readings in order
     pub log: Vec<ReadLog>,
@@ -231,9 +233,9 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
 pub fn analyse_with<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::State, side: Role, roots: &[Goal], priority: &dyn Priority, judge: &J, limits: Limits, memory: &mut WorkingMemory, drops: Option<&DropWith<G::State>>) -> Analysis {
     let Some(s0) = start_of(game, state, side) else {
         let shown = roots.iter().map(|r| Shown::cut(r.clone(), limits.k, CutWhy::NoPass)).collect();
-        return Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], drops: vec![], log: vec![] };
+        return Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], plans: vec![], drops: vec![], log: vec![] };
     };
-    let (root_ids, mut plan, mut shown, steps, left_in_heap, stats, read, log) = {
+    let (root_ids, mut plan, mut shown, steps, plans, left_in_heap, stats, read, log) = {
         let mut a = Arena::new(game, judge, priority, board, memory, s0.clone(), side, roots, limits);
         for r in roots { let i = a.make_goal(r.clone(), limits.k, Up::Root, None, 0); a.roots.push(i); }
         a.run();
@@ -241,20 +243,23 @@ pub fn analyse_with<G: Game + Placed, J: Judge>(game: &G, board: &Static, state:
         let shown: Vec<Shown> = a.roots.iter().map(|&i| a.shown_g(i)).collect();
         let root_ids: Vec<EntryId> = a.roots.iter().filter_map(|&i| a.gn[i].eid).collect();
         let mut plan = None;
+        let mut plans: Vec<Vec<(Place, Place)>> = vec![];
         for &i in &a.roots {
-            if let Some(c) = a.cands_g(i).into_iter().find(|c| c.cost > 0) {
+            let cs: Vec<Cand> = a.cands_g(i).into_iter().filter(|c| c.cost > 0).collect();
+            if let Some(c) = cs.first() {
                 let serves = a.gn[i].eid.unwrap_or(0);
                 plan = Some(Plan { steps: c.plan.iter().map(|&(from, to)| Step { from, to, serves }).collect() });
+                plans = cs.iter().map(|c| c.plan.clone()).collect();
                 break;
             }
         }
         let steps = a.first_steps();
-        (root_ids, plan, shown, steps, a.stats.heap_left, a.stats, a.rd, a.log)
+        (root_ids, plan, shown, steps, plans, a.stats.heap_left, a.stats, a.rd, a.log)
     };
     let mut asked: Vec<Option<Drop>> = vec![None; roots.len()];
     if let Some(setup) = drops.filter(|d| d.depth > 0) {
         for (i, r) in roots.iter().enumerate() {
-            let whole_fails = match &shown[i].verdict { Verdict::No(c) => c.leaf == Leaf::NoJoint && c.chain.is_empty(), Verdict::Cut(CutWhy::Limit) => true, _ => false };
+            let whole_fails = match &shown[i].verdict { Verdict::No(c) => matches!(c.leaf, Leaf::NoJoint | Leaf::NoMeans) && c.chain.is_empty(), Verdict::Cut(CutWhy::Limit) => true, _ => false };
             if !whole_fails { continue; }
             let d = drop_search(game, board, &s0, side, r, setup, judge, limits, memory);
             match &d {
@@ -268,7 +273,7 @@ pub fn analyse_with<G: Game + Placed, J: Judge>(game: &G, board: &Static, state:
             asked[i] = Some(d);
         }
     }
-    Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, drops: asked, log }
+    Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, plans, drops: asked, log }
 }
 
 /// How far a goal is, asked of the memory for ANY goal of the arena by its entry (the goal's progress read from its formula, where it started, its best on the line).

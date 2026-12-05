@@ -7,6 +7,7 @@
 //!   `lost_at(game, state, from, to, judge) -> bool`                      the unit on `from` (its owner to move at `state`) steps to `to`: the game has no such step (its rules refuse it), or the other side wins by the exchange at `to` after it.
 //!   `region(game, state, at, steps, judge) -> Vec<Place>`                the places the unit on `at` (its owner to move at `state`) can get to within `steps` of its own moves and is not lost on, ascending, `at` itself not listed.
 //!   `step_distance(game, state, at, from_places) -> Vec<Option<u32>>`   the number of its own steps for the unit on `at` to reach each place from the places `from_places` (a multi-source breadth first over `reach_from` on the board as it stands, asked of the game for any place: the geometry the unit moves on, the units standing, the unit's own place included, as a board the game cannot make a position of without it (the leader) cannot be lifted); None where it never gets.
+//!   `region_with(game, state, at, steps, judge, through) -> Vec<Place>`   (PLAN 79.77) the one body of `region`; `through` false: a place holding a unit of the other side is listed but not walked on from (what we hold leaves the region as a unit that could be taken, not as a door).
 //!   Called by: tactics/src/drive.rs, tactics/tests/drive_79_72.rs, the print drivers.
 use crate::arrival::exchange;
 use crate::ledger::Judge;
@@ -22,7 +23,10 @@ pub fn lost_at<G: Game + Placed, J: Judge>(g: &G, s: &G::State, from: Place, to:
 }
 
 /// THE REGION (see the header).
-pub fn region<G: Game + Placed, J: Judge>(g: &G, s: &G::State, at: Place, steps: u32, judge: &J) -> Vec<Place> {
+pub fn region<G: Game + Placed, J: Judge>(g: &G, s: &G::State, at: Place, steps: u32, judge: &J) -> Vec<Place> { region_with(g, s, at, steps, judge, true) }
+
+/// PLAN 79.77: THE REGION AS WE STAND (the one body of `region`): with `through` false a place held by a unit of the other side (a capture the unit could make) is listed but the walk does not go on from it, since the board beyond it is one with our unit gone: what we bear on and hold leaves the region, a unit it could take is where it stays, not a door. `region` is `through` true, as plan 79.72 wrote it.
+pub fn region_with<G: Game + Placed, J: Judge>(g: &G, s: &G::State, at: Place, steps: u32, judge: &J, through: bool) -> Vec<Place> {
     let Some(kind) = g.kind_at(s, at) else { return vec![] };
     let Some(owner) = g.cells(s).into_iter().find(|c| c.2 == at).map(|c| c.0) else { return vec![] };
     let mut seen: Vec<Place> = vec![at];
@@ -35,6 +39,7 @@ pub fn region<G: Game + Placed, J: Judge>(g: &G, s: &G::State, at: Place, steps:
             for to in g.reach_from(&b, owner, kind, f) {
                 if seen.contains(&to) || lost_at(g, &b, f, to, judge) { continue; }
                 seen.push(to);
+                if !through && g.cells(&b).iter().any(|c| c.2 == to && c.0 != owner) { continue; }
                 next.push(to);
             }
         }
