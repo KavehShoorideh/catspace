@@ -137,6 +137,26 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
             }
         }
     }
+    if d.cause == "step_not_candidate" && std::env::var("PICTURES").is_ok() {
+        // the pictures of the position as the stretch has them: which have a distance at the root, and the first steps each names (those of the forcing steps' units)
+        let (pics, asks) = picture_asks(g, st, j, asker, leader, &s);
+        let all = cs_tactics::drive::pictures(g, st, j, asker, leader, &s);
+        d.lines.push(format!("pictures made {}, with a distance at the root {}", all.len(), asks.len()));
+        let froms: Vec<String> = forcing.iter().map(|f| f[..2].to_string()).collect();
+        for (a, pic) in asks.iter().zip(pics.iter()) {
+            if let cs_tactics::subgoal::Read::Goal { steps, maker, .. } = (a.reader)(&s) {
+                let words: Vec<String> = steps.iter().map(|x| format!("{}{}", places[x.0 as usize], places[x.1 as usize])).collect();
+                let mine: Vec<&String> = words.iter().filter(|w| froms.contains(&w[..2].to_string())).collect();
+                d.lines.push(format!("  picture {} maker {:?} steps {} (of the forcing units: {:?}) rows {}", places[pic.place as usize], maker, words.len(), mine, if maker.iter().any(|m| m.0 == "total" && m.1 <= 2) { format!("{:?}", a.goal.says) } else { String::new() }));
+            }
+        }
+        for f in &forcing {
+            let from = places.iter().position(|p| p == &f[..2]).unwrap() as Place;
+            if let Some(k) = g.kind_at(&s, from) { d.lines.push(format!("  reach_from of the forcing unit on {}: {:?}", &f[..2], g.reach_from(&s, asker, k, from).iter().map(|p| places[*p as usize].clone()).collect::<Vec<_>>())); }
+        }
+        let missing: Vec<String> = all.iter().filter(|p| !asks.iter().any(|a| a.place == p.place)).map(|p| places[p.place as usize].clone()).collect();
+        d.lines.push(format!("  pictures with no distance at the root: {missing:?}"));
+    }
     d
 }
 

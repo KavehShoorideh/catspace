@@ -71,3 +71,12 @@ fn the_end_after_a_reply_is_read_where_the_leader_stands_then() {
     assert!(won);
     carries_every_reply(&strat.expect("the strategy tree"), legal);
 }
+
+/// (d) A picture's stop that a unit of ours reaches by taking: the distance counts the legal step onto it (not a unit that cannot go there at all), and the first step of the assignment is that step. Before the mend a unit that could never reach the stop was given it at the same cost and the picture named no first step.
+#[test]
+fn a_stop_reached_by_taking_gives_its_first_step() {
+    let (step, won, strat, legal) = stage("6rr/p1p2k2/1b1p1p2/5P2/2N2B2/2P2Ppp/P5P1/R4R1K b - - 1 27");
+    assert_eq!(step.as_deref(), Some("h3g2"));
+    assert!(won);
+    carries_every_reply(&strat.expect("the strategy tree"), legal);
+}

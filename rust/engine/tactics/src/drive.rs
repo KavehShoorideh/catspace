@@ -137,7 +137,7 @@ pub fn picture_way<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J,
                 if m.stop == picture.place || !along(m.kind, m.stop) { continue; }
                 let cost = match m.how {
                     How::Stay { .. } => 1,
-                    How::Step | How::Far { .. } => { let d = dist_of.entry(m.from).or_insert_with(|| step_distance(g, &bs, m.from, &[m.from])); match (d[m.stop as usize], m.how) { (Some(x), _) => x, (None, How::Step) => 1, (None, _) => continue } }
+                    How::Step | How::Far { .. } => { let d = dist_of.entry(m.from).or_insert_with(|| step_distance(g, &bs, m.from, &[m.from])); match (d[m.stop as usize], m.how) { (Some(x), _) => x, (None, How::Step) if g.find_step(&bs, m.from, m.stop).is_some() => 1, (None, _) => continue } }
                 };
                 list.push((m.from, m.stop, cost));
             }
@@ -151,7 +151,9 @@ pub fn picture_way<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J,
     let mut steps: Vec<(Place, Place)> = vec![];
     for (from, stop) in pairs {
         if from == stop { continue; }
-        let (Some(kind), Some(d)) = (g.kind_at(&bs, from), dist_of.get(&from).and_then(|v| v[stop as usize])) else { continue };
+        // PLAN 79.83: a stop the step distance does not reach but a unit's own step is (the cost above reads it as one move: `(None, How::Step) => 1`) is one move away here as well: its first step is the step onto it
+        let Some(kind) = g.kind_at(&bs, from) else { continue };
+        let d = dist_of.get(&from).and_then(|v| v[stop as usize]).unwrap_or(1);
         let to_stop = step_distance(g, &bs, from, &[stop]);
         for n in g.reach_from(&bs, side, kind, from) { if to_stop[n as usize] == Some(d.saturating_sub(1)) && g.find_step(s, from, n).is_some() && !steps.contains(&(from, n)) { steps.push((from, n)); } }
     }
