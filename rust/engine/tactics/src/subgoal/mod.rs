@@ -62,14 +62,16 @@ pub struct Goal { pub side: Role, pub says: Formula, pub stake: Stake }
 
 /// WHAT HAVING THE GOAL GIVES (SYSTEM_SPEC 11, "The heap's key is weighted by the stake"): a worth (the caller's, from the given worths) or `Royal`, above every sum of worths (an ordered pair, no large number chosen). It orders the reading only; it is never the value of a move.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Stake { Worth(i64), Royal }
+pub enum Stake { Worth(i64), Royal, /** PLAN 79.82: what the end of the game for us gives: read as `Royal` is read (the key does not tell them apart); it differs only in the ANSWER: where it is had in ONE own move nothing can happen before it, so it is answered first and the reading stops */ Win }
 
 impl Stake {
     /// The neutral weight a goal has when the caller gives none.
     pub const UNIT: Stake = Stake::Worth(1);
     /// What is left of the stake after the plan gives up `price` on the way.
-    pub fn less(self, price: i64) -> Stake { match self { Stake::Worth(w) => Stake::Worth((w - price).max(0)), Stake::Royal => Stake::Royal } }
-    pub fn words(self) -> String { match self { Stake::Worth(w) => w.to_string(), Stake::Royal => "royal".into() } }
+    pub fn less(self, price: i64) -> Stake { match self { Stake::Worth(w) => Stake::Worth((w - price).max(0)), s => s } }
+    pub fn words(self) -> String { match self { Stake::Worth(w) => w.to_string(), Stake::Royal => "royal".into(), Stake::Win => "win".into() } }
+    /// Whether the stake is above every worth (the royal kind, or the end of the game).
+    pub fn is_royal(self) -> bool { matches!(self, Stake::Royal | Stake::Win) }
 }
 
 impl Goal {
@@ -129,10 +131,11 @@ impl Ord for Key {
         use std::cmp::Ordering::*;
         let (sm, om) = (self.moves as f64, o.moves as f64);
         let first = match (self.stake, o.stake) {
-            (Stake::Royal, Stake::Royal) => (self.chance * om).partial_cmp(&(o.chance * sm)).unwrap_or(Equal),
-            (Stake::Royal, _) => Greater,
-            (_, Stake::Royal) => Less,
+            (a, b) if a.is_royal() && b.is_royal() => (self.chance * om).partial_cmp(&(o.chance * sm)).unwrap_or(Equal),
+            (a, _) if a.is_royal() => Greater,
+            (_, b) if b.is_royal() => Less,
             (Stake::Worth(a), Stake::Worth(b)) => (a as f64 * self.chance * om).partial_cmp(&(b as f64 * o.chance * sm)).unwrap_or(Equal),
+            _ => Equal,
         };
         first.then(o.within.cmp(&self.within))
     }
@@ -309,7 +312,10 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
         let root_ids: Vec<EntryId> = a.roots.iter().filter_map(|&i| a.gn[i].eid).collect();
         let mut plan = None;
         let mut plans: Vec<Vec<(Place, Place)>> = vec![];
-        for &i in &a.roots {
+        // PLAN 79.82: the root that has the end of the game for us in one own move is answered before every other root
+        let mut order: Vec<usize> = a.roots.clone();
+        if let Some(w) = a.won_at_once() { order.retain(|&r| r != w); order.insert(0, w); }
+        for &i in &order {
             let cs: Vec<Cand> = a.cands_g(i).into_iter().filter(|c| c.cost > 0).collect();
             if let Some(c) = cs.first() {
                 let serves = a.gn[i].eid.unwrap_or(0);

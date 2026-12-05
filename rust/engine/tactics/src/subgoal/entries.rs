@@ -68,11 +68,11 @@ pub struct ReadStats {
 #[derive(Debug, Clone)]
 pub struct ReadMeans { pub id: EntryId, pub means: Means, pub defects: Vec<(EntryId, Defect)> }
 
-pub fn goal_json(g: &Goal) -> Value { json!({"side": g.side, "says": formula_to_json(&g.says), "stake": match g.stake { Stake::Royal => json!("royal"), Stake::Worth(w) => json!(w) }}) }
+pub fn goal_json(g: &Goal) -> Value { json!({"side": g.side, "says": formula_to_json(&g.says), "stake": stake_json(g.stake)}) }
 
 fn goal_from(v: &Value) -> Result<Goal, String> {
     Ok(Goal { side: v.get("side").and_then(|x| x.as_u64()).ok_or("a goal has a side")? as Role, says: formula_from_json(v.get("says").ok_or("a goal says")?)?,
-        stake: match v.get("stake") { Some(Value::String(_)) => Stake::Royal, Some(x) => Stake::Worth(x.as_i64().ok_or("a stake is a number")?), None => Stake::UNIT } })
+        stake: match v.get("stake") { Some(Value::String(w)) => if w == "win" { Stake::Win } else { Stake::Royal }, Some(x) => Stake::Worth(x.as_i64().ok_or("a stake is a number")?), None => Stake::UNIT } })
 }
 
 /// What the rules say of the means' step now, as a code: bit 0 the step may be made, bit 1 the board the unit would stand on (when the step may not be made) is a position the game accepts. These are the game's own answers about a board that is not the one of the rows (layer 2 names no row for them), so they are asked again of a held means; see the head.
@@ -281,7 +281,7 @@ pub fn parts_of<G: Game + Placed>(g: &G, goal: &Goal) -> Vec<Part> { parse(g, &g
 
 // ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.78: what became of a goal
 
-fn stake_json(s: Stake) -> Value { match s { Stake::Royal => json!("royal"), Stake::Worth(w) => json!(w) } }
+fn stake_json(s: Stake) -> Value { match s { Stake::Royal => json!("royal"), Stake::Win => json!("win"), Stake::Worth(w) => json!(w) } }
 
 /// An outcome as JSON (the row the driver writes): its kind, stake, numbers, the own moves made on the way, and what became of it.
 pub fn outcome_json(o: &Outcome) -> Value {
@@ -295,7 +295,7 @@ fn outcome_from(v: &Value) -> Option<Outcome> {
     let numbers = Numbers { unmet: nums.get("unmet")?.as_u64()? as u32, parts: nums.get("parts")?.as_u64()? as u32, own_needed: nums.get("own_needed").and_then(|x| x.as_u64()).map(|x| x as u32), maker };
     let b = v.get("became")?;
     let became = match b.get("k")?.as_str()? { "had" => Became::Had { own_moves: b.get("own_moves")?.as_u64()? as u32 }, "not_had" => Became::NotHad, _ => Became::Left };
-    let stake = match v.get("stake")? { Value::String(_) => Stake::Royal, x => Stake::Worth(x.as_i64()?) };
+    let stake = match v.get("stake")? { Value::String(w) => if w == "win" { Stake::Win } else { Stake::Royal }, x => Stake::Worth(x.as_i64()?) };
     Some(Outcome { kind: v.get("kind")?.as_str()?.to_string(), stake, numbers, made: v.get("made")?.as_u64()? as u32, became })
 }
 

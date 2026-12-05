@@ -95,13 +95,13 @@ pub fn roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State
     }
     // (2) the other side's leader
     for at in own_units(&theirs, foe, given.leader) {
-        let mut r = Root { why: Why::TheirLeader, label: format!("their {} on {}: our end", kinds[given.leader as usize], places[at as usize]), stake: Stake::Royal, ticked: None, ends: vec![], notes: vec![] };
+        let mut r = Root { why: Why::TheirLeader, label: format!("their {} on {}: our end", kinds[given.leader as usize], places[at as usize]), stake: Stake::Win, ticked: None, ends: vec![], notes: vec![] };
         let list = imagine_end(&EndAsk { game: g, board, state: &mine, asker, target: Target { side: foe, kind: given.leader, ask: Ask::Ended }, limits: end_limits, judge, prior: None, xray: true });
         match list.ends.first() {
             None => r.ticked = Some("no end of it is imagined within k own moves".into()),
             Some(e) => {
                 r.notes.push(format!("nearest imagined end: {} at {}, price {} own moves, {} lacks", kinds[given.leader as usize], e.at_name, e.price, e.lack_count));
-                r.ends = vec![end_of(g, asker, given.leader, e).staking(Stake::Royal)];
+                r.ends = vec![end_of(g, asker, given.leader, e).staking(Stake::Win)];
             }
         }
         out.push(r);

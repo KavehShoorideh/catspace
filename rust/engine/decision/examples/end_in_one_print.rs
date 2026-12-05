@@ -105,6 +105,7 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     // where the root's end stands among the goals read
     let first_end: usize = f.roots[..ri].iter().map(|r| r.ends.len()).sum();
     let shown = &f.analysis.shown[first_end];
+    if std::env::var("END_TREE").ok().as_deref() == Some(rec.id.as_str()) { d.lines.push(cs_tactics::subgoal::render(shown, &places, &kinds, &g.roles(), 12)); }
     d.lines.push(format!("the root's end read: verdict {} plan {:?}", shown.verdict.word(), shown.plan.iter().map(|(a, b)| format!("{}{}", places[*a as usize], places[*b as usize])).collect::<Vec<_>>()));
     let ok_plan = shown.plan.len() == 1 && ending_names.contains(&format!("{}{}", places[shown.plan[0].0 as usize], places[shown.plan[0].1 as usize]));
     if ok_plan {

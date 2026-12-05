@@ -6,7 +6,7 @@ use super::asked::Terms;
 use super::entries::{goal_id, index_of, read_goal, settle, ReadStats, Settle};
 use super::reading::{defects, means_lazy, parse, play_plan, reread, start_of, would_bear, Defect, DefectKind, How, Means, Parsed};
 use super::stretch::{PictureAsk, StretchRun};
-use super::{Became, Cause, Goal, Leaf, Limits, Numbers, Open, Opening, Outcome, Priority, ReadLog, Stats};
+use super::{Became, Cause, Goal, Leaf, Limits, Numbers, Open, Opening, Outcome, Priority, ReadLog, Stake, Stats};
 use crate::ledger::Judge;
 use cs_base::logic::{holds, Binding, FactIndex, Formula};
 use cs_game::graph::Static;
@@ -370,7 +370,8 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let n = &self.gn[i];
         if n.parts.is_empty() { return vec![]; }
         let mut out: Vec<Cand> = vec![];
-        let mut tried = 0u32;
+        // PLAN 79.82: each way of composing has its OWN count against the fuse (the one count was spent by (a) on assignments that cannot stand, and (b) never ran)
+        let (mut tried, mut tried_b) = (0u32, 0u32);
         // (a)
         let mean_lists: Vec<Vec<usize>> = n.parts.iter().map(|&p| self.gn[p].means.iter().copied().filter(|&m| self.mn[m].dead.is_none() && !self.mn[m].over).collect()).collect();
         if mean_lists.iter().all(|l| !l.is_empty()) {
@@ -383,9 +384,9 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let lists: Vec<Vec<Cand>> = n.parts.iter().map(|&p| self.cands_g(p)).collect();
         if !lists.iter().any(|l| l.is_empty()) {
             let mut chosen: Vec<usize> = vec![];
-            self.combine(i, &lists, &mut chosen, &mut out, &mut tried);
+            self.combine(i, &lists, &mut chosen, &mut out, &mut tried_b);
         }
-        if tried >= self.lim.assign_fuse { *self.fuse.borrow_mut() += 1; }
+        if tried >= self.lim.assign_fuse || tried_b >= self.lim.assign_fuse { *self.fuse.borrow_mut() += 1; }
         out.sort_by_key(|c| c.cost);
         out
     }
@@ -519,7 +520,11 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
     /// THE ONE HEAP, READ: the best item of any kind, whichever root and whichever picture, is opened; after every opening the heap gives the next best (a defect of a means, a picture of a root, a position on a stretch), so a search is left for a better item and taken up again. An item whose kind has spent its budget is parked and goes back into the heap at the end (it is counted as left).
     pub fn run(&mut self, asks: &[PictureAsk<'_, G::State>]) {
         let mut parked: Vec<Item> = vec![];
+        let mut check = true;
         while let Some(Item(k, sq, what)) = self.heap.pop() {
+            // PLAN 79.82: the end of the game for us had in ONE own move ends the game before anything else can happen: nothing is read after it (the item taken is put back, counted as left)
+            if check && self.won_at_once().is_some() { parked.push(Item(k, sq, what)); break; }
+            check = false;
             let d = match what {
                 What::Defect(d) => d,
                 What::Picture(_) | What::Position(_) => { self.stretch_item(Item(k, sq, what), asks, &mut parked); continue; }
@@ -543,12 +548,18 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             if let Some(c) = self.exact_g(root) { if o.moves() >= c { self.stats.pruned += 1; continue; } }
             if self.used >= self.budget { self.seq += 1; let sq = self.seq; parked.push(Item(kf, sq, what)); continue; }
             self.read_defect(d, kf);
+            check = self.gn[self.root_of(g)].goal.stake == Stake::Win;
         }
         for it in parked { self.heap.push(it); }
         let left: Vec<What> = self.heap.iter().map(|it| it.2).collect();
         self.stats.heap_left = left.iter().filter(|w| match w { What::Defect(d) => { let d = *d; let m = self.dn[d].m; !self.dn[d].read && self.mn[m].dead.is_none() && !self.mn[m].over && self.open(d).distance < INF } _ => false }).count() as u64;
         self.stats.stretch_left = left.iter().filter(|w| !matches!(w, What::Defect(_))).count() as u64;
         self.stats.assign_fuse = *self.fuse.borrow();
+    }
+
+    /// PLAN 79.82: THE ROOT THAT HAS THE END OF THE GAME FOR US IN ONE OWN MOVE: a root of the stake `Win` whose cheapest way (beyond a goal that holds) is one own move, each defect of it read. The answer is that root's plan, before any other root's (`analyse`), and the reading stops at it (`run`).
+    pub fn won_at_once(&self) -> Option<usize> {
+        self.roots.iter().copied().find(|&r| self.gn[r].goal.stake == Stake::Win && self.cands_g(r).iter().find(|c| c.cost > 0).is_some_and(|c| c.cost == 1))
     }
 
     /// PLAN 79.76: the first steps of the means of the whole arena that the rules let be made now: a unit's step onto its stop, or onto the place it first goes through (a far means); a unit that stays has none (the removal of what shuts it is a goal of the arena, with its own means). THE MOVES OF A DROP come from here.
