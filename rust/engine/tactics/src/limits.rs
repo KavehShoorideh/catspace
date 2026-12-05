@@ -1,0 +1,61 @@
+//! PLAN 79.78 (SYSTEM_SPEC 11 block "Every numbered limit in code is a named variable exposed in one file of its crate"; ledger row 87; piece: tactical reasoner, layer 4).
+//! THE ONE LIMITS FILE OF LAYER 4. Every number that bounds work in this crate is a named field or constant HERE, with its default and one line saying what it bounds. A caller passes a `Limits` in (the drivers take theirs from this file or from a command-line flag that defaults to it);
+//! no number that bounds work is written bare in a body and none is read from the environment. A limit stays a debt against the rule of principled limits (2026-10-10): this file makes each one visible, it does not justify any of them.
+//! Not limits (said, so that they are not read as ones): `subgoal::arena::INF` (the sentinel of an unreachable sum), the number of places or kinds a game has, the width of a printed list.
+
+/// The limits of one analysis and of the stretch search that shares its heap. `Limits::default()` is the table of defaults below; `Limits::new(k, nodes)` is the default with those two set (what every caller that names only them gives).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// the own moves a goal may take to be had whole (the tree's depth of removal)
+    pub k: u32,
+    /// the goals the arena may open in one analysis (what was the environment variable READ_NODES)
+    pub nodes: u64,
+    /// the assignments of means to the parts of an 'and' tried at one reading
+    pub assign_fuse: u32,
+    /// the candidate ways kept for a goal when an 'and' is composed
+    pub cand_keep: usize,
+    /// the ways an 'and' is had that are kept (the cheapest)
+    pub and_keep: usize,
+    /// the own moves of a stretch (a stretch longer than this is not looked for)
+    pub stretch_depth: u32,
+    /// the positions of all the stretches of one analysis that may be opened
+    pub stretch_nodes: u64,
+}
+
+impl Default for Limits {
+    fn default() -> Limits {
+        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES }
+    }
+}
+
+impl Limits {
+    /// The default with the own-move limit and the arena's budget given.
+    pub fn new(k: u32, nodes: u64) -> Limits { Limits { k, nodes, ..Limits::default() } }
+}
+
+/// The own moves a goal may take, where the caller names none.
+pub const DEFAULT_K: u32 = 3;
+/// The goals the arena may open in one analysis, where the caller names none.
+pub const DEFAULT_NODES: u64 = 4000;
+/// The assignments of means to the parts of an 'and' tried at one reading (counted in `Stats::assign_fuse` when hit).
+pub const ASSIGN_FUSE: u32 = 48;
+/// The candidates kept per goal when an 'and' is composed.
+pub const CAND_KEEP: usize = 40;
+/// The ways an 'and' is had that are kept.
+pub const AND_KEEP: usize = 6;
+/// The own moves of a stretch.
+pub const STRETCH_DEPTH: u32 = 2;
+/// The positions a stretch search may open in one analysis.
+pub const STRETCH_NODES: u64 = 1500;
+/// The nodes of the assignment of our units to the stops of a picture visited at most this many times for one picture (`subgoal::assign_stops`'s fuse, called from `drive::picture_way`).
+pub const PICTURE_ASSIGN_FUSE: u32 = 20_000;
+/// The nodes arrival's price of an end may use (the makers' `end_nodes`; a driver passes it to `drive::goal_at`, `held_goal`).
+pub const END_NODES: u64 = 400_000;
+/// The nodes the plan tree's walk may make (a root only: the driver plays the line itself).
+pub const WALK_NODES: u64 = 1;
+/// The own moves a driver plays down one line before it stops.
+pub const LINE_MOVES: usize = 30;
+/// How many of the heap's first openings a driver prints.
+pub const PRINT_OPENINGS: usize = 30;
+/// The seconds the other side's plain search is given a move in a driver's played line (the opponent's, not a bound on the reasoning of this layer).
+pub const OPPONENT_SECONDS: f64 = 0.05;

@@ -10,7 +10,7 @@ use crate::arrival::exchange;
 use crate::endpicture::{end_goal, imagine_end, Ask, EndAsk, ImaginedEnd, Limits as EndLimits, Target};
 use crate::ledger::Judge;
 use crate::subgoal::reading::{parse, start_of};
-use crate::subgoal::{analyse as analyse_goals, index_of, Analysis as Read, FewestOwnMoves, Goal, Limits, Shown, Stake};
+use crate::subgoal::{analyse as analyse_goals, index_of, Analysis as Read, Goal, Limits, Shown, Stake, HOPEFUL_PRIORITY};
 use cs_base::logic::Formula;
 use cs_game::graph::Static;
 use cs_game::graph_facts::BEAR;
@@ -57,7 +57,7 @@ fn holds_now<G: Game + Placed>(g: &G, board: &Static, s: &G::State, goal: &Goal)
 
 /// The other side's goal read by the same analysis from its side: the shown goal.
 fn foe_reading<G: Game + Placed, J: Judge>(g: &G, board: &Static, foe_state: &G::State, foe: Role, goal: Goal, p: &Params, judge: &J) -> Shown {
-    analyse_goals(g, board, foe_state, foe, &[goal], &FewestOwnMoves, judge, Limits { k: p.k, nodes: p.tree_nodes }, &mut WorkingMemory::new()).shown.remove(0)
+    analyse_goals(g, board, foe_state, foe, &[goal], &HOPEFUL_PRIORITY, judge, Limits::new(p.k, p.tree_nodes), &mut WorkingMemory::new(), None).shown.remove(0)
 }
 
 fn end_of<G: Game + Placed>(g: &G, side: Role, leader: Kind, e: &ImaginedEnd) -> Goal { end_goal(g, side, leader, e) }
@@ -183,7 +183,7 @@ pub fn analyse<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::Sta
     let mut all: Vec<Goal> = vec![];
     let mut first_end = vec![];
     for r in &rs { first_end.push(all.len()); all.extend(r.ends.iter().cloned()); }
-    let read = analyse_goals(g, board, state, asker, &all, &FewestOwnMoves, judge, limits, mem);
+    let read = analyse_goals(g, board, state, asker, &all, &HOPEFUL_PRIORITY, judge, limits, mem, None);
     Analysis { roots: rs, read, first_end }
 }
 

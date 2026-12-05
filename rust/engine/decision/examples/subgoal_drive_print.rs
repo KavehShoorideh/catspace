@@ -13,9 +13,10 @@ use cs_game::kernel::KernelGame;
 use cs_game::placed::Placed;
 use cs_game::rules::{Ruled, StateText};
 use cs_game::Game;
-use cs_tactics::drive::{drop_reader, goal_at_set, held_goal, hold_picture};
-use cs_tactics::plantree::{plan_tree_drops, render as render_plan, OurNode, Params};
-use cs_tactics::subgoal::{DropWith, Technique};
+use cs_tactics::drive::{best_key, held_after, held_goal, hold_picture, picture_asks};
+use cs_tactics::limits::{Limits, END_NODES, LINE_MOVES, OPPONENT_SECONDS, PRINT_OPENINGS, WALK_NODES};
+use cs_tactics::plantree::{plan_tree_stretch, render as render_plan, OurNode, Params};
+use cs_tactics::subgoal::{Opening, Stretching, Technique};
 use cs_rep::working::WorkingMemory;
 use cs_tactics::subgoal::change_of;
 use cs_tactics::region::region;
@@ -62,15 +63,15 @@ pub enum Stop { Ended, OtherEnd(String), NoPlan(String), Dead, Budget, Limit, No
 
 pub struct Played { pub stop: Stop, pub moves: usize, pub log: Vec<String>, pub drives: usize, pub ends: usize, pub drops: usize, pub silent: usize, pub reads: Vec<(Vec<String>, bool)> }
 
-/// One start played down: the asker's step is the first step of the joint plan of the goal of the root of the plan tree; the other side answers by the plain search.
-pub fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, leader: u8, j: &cs_tactics::ledger::Worth, max_moves: usize, seconds: f64, verbose: bool, depth: u32, tech: &Option<Technique>, dnodes: u64) -> Played {
-    let rnodes: u64 = std::env::var("READ_NODES").ok().and_then(|x| x.parse().ok()).unwrap_or(4000);
+/// One start played down: the asker's step is the first step of the stretch (or the plan) of the goal of the root of the plan tree; the other side answers by the plain search. PLAN 79.78: every picture of the position is a goal of the one heap; the picture held is the picture of the step last played; `lim` is the caller's numbers (limits.rs, or a flag that defaults to it); the outcomes of every goal opened are written as JSON lines to `rows`.
+pub fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, leader: u8, j: &cs_tactics::ledger::Worth, max_moves: usize, seconds: f64, verbose: bool, lim: &Limits, tech: &Option<Technique>, rows: Option<&std::path::Path>) -> Played {
     let mut s = KernelGame::from_fen(GAME, text_).unwrap().initial();
     let mut log: Vec<String> = vec![];
     let (mut drives, mut ends) = (0usize, 0usize);
     let (mut drops, mut silent) = (0usize, 0usize);
     let mut reads: Vec<(Vec<String>, bool)> = vec![];
     let mut mem = WorkingMemory::new();
+    let pl = g.place_names();
     let say = |log: &mut Vec<String>, line: String| { if verbose { println!("{line}"); } log.push(line); };
     for i in 0..max_moves {
         if let Some(o) = g.outcome(&s) {
@@ -79,43 +80,46 @@ pub fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u
             return Played { stop: if won { Stop::Ended } else { Stop::OtherEnd(format!("{o:?}")) }, moves: i, log, drives, ends, drops, silent, reads };
         }
         let show = |x: &<R as Game>::State| g.state_text(x);
-        // the plan tree is asked for the root only (nodes 1): the goal, its plan and the other side's replies read as the mirror; the line is played here
         let sm0 = if g.mover(&s) == Some(0) { s.clone() } else { g.pass(&s).unwrap() };
         say(&mut log, format!("\n=== OWN MOVE {} (position {}; the game's count: {:?} moves left before it draws)", i + 1, g.state_text(&s), g.moves_before_draw(&s)));
-        let t;
-        if depth == 0 {
-            let known: std::cell::RefCell<Vec<u16>> = std::cell::RefCell::new(vec![]);
-            let make = |x: &<R as Game>::State, left: u32| goal_at_set(g, st, j, 0, leader, x, left, 400_000).map(|(goal, note, set)| { *known.borrow_mut() = set; (goal, note) });
-            t = plan_tree_drops(g, st, &s, 0, Some(leader), Params { k, read_nodes: rnodes, nodes: 1 }, j, &show, &mut mem, &make, None);
-        } else {
-            // THE HELD PICTURE (PLAN 79.77): kept in the memory for the line; changed when another is nearer than the best reached, or when the drop for it is silent (asked once more with the nearest other)
-            // (a silent drop changes the picture to the nearest not yet tried at this position, at most PICTURE_TRIES pictures a position: a named fuse)
-            const PICTURE_TRIES: usize = 4;
-            let mut silent: Option<String> = None;
-            let mut tried: Vec<u16> = vec![];
-            let mut result = None;
-            for attempt in 0..PICTURE_TRIES {
-                let held = match hold_picture(g, st, j, 0, leader, &sm0, "drive", &mut mem, silent.as_deref().map(|w| (w, &tried[..]))) {
-                    Ok(h) => h,
-                    Err(why) => { say(&mut log, format!("STOP at own move {}: NO PLAN: {why}", i + 1)); return Played { stop: Stop::NoPlan(format!("NO PLAN: {why}")), moves: i, log, drives, ends, drops, silent: 1, reads }; }
-                };
-                let pl = g.place_names();
-                for c in &held.changes { say(&mut log, format!("OBS 79.77 own move {}: {c}", i + 1)); }
-                say(&mut log, format!("OBS 79.77 own move {}: HELD picture {} ours {} farthest {} total {}; best total reached {}; target of the drop before it {:?}; {} pictures have a distance, the nearest {} {}", i + 1, pl[held.picture.place as usize], held.far.ours, held.far.farthest, held.far.total, held.best, mem.target_of("drive"), held.all.len(), pl[held.all[0].0 as usize], held.all[0].1.total));
-                let make = |x: &<R as Game>::State, left: u32| held_goal(g, st, j, 0, leader, x, left, 400_000, &held);
-                let reader = |_root: &<R as Game>::State| drop_reader(g, st, j, 0, leader, &held, k, 20_000);
-                let setup = DropWith { depth, technique: tech.clone(), key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), nodes: dnodes, reader: Some(&reader), show: Some(&show) };
-                let tr = plan_tree_drops(g, st, &s, 0, Some(leader), Params { k, read_nodes: rnodes, nodes: 1 }, j, &show, &mut mem, &make, Some(&setup));
-                let was_silent = tr.root.drop_text.starts_with("DROP SILENT");
-                tried.push(held.picture.place);
-                if was_silent && attempt + 1 < PICTURE_TRIES { silent = Some(tr.root.drop_text.lines().next().unwrap_or("").chars().take(160).collect()); say(&mut log, format!("OBS 79.77 own move {}: {}", i + 1, silent.clone().unwrap())); result = Some(tr); continue; }
-                result = Some(tr);
-                break;
-            }
-            t = result.unwrap();
-            say(&mut log, format!("OBS 79.77 own move {}: target of the drop after it {:?}", i + 1, mem.target_of("drive")));
+        let t0 = std::time::Instant::now();
+        // EVERY PICTURE a goal of the one heap (PLAN 79.78); the picture held is the picture of the step last played (kept in the memory), the nearest where none is
+        let (pics, asks0) = picture_asks(g, st, j, 0, leader, &sm0);
+        let best_before = mem.target_of(&best_key("drive")).and_then(|v| v.first().copied());
+        let held = match hold_picture(&pics, &asks0, "drive", &mut mem) {
+            Ok(h) => h,
+            Err(why) => { say(&mut log, format!("STOP at own move {}: NO PLAN: {why}", i + 1)); return Played { stop: Stop::NoPlan(format!("NO PLAN: {why}")), moves: i, log, drives, ends, drops, silent: 1, reads }; }
+        };
+        for c in &held.changes { say(&mut log, format!("OBS 79.78 own move {}: {c}", i + 1)); }
+        say(&mut log, format!("OBS 79.78 own move {}: HELD picture {} ours {} farthest {} total {}; best total reached {}; {} pictures have a distance, the nearest {} {}", i + 1, pl[held.picture.place as usize], held.far.ours, held.far.farthest, held.far.total, held.best, held.all.len(), pl[held.all[0].0 as usize], held.all[0].1.total));
+        let totals: std::collections::BTreeMap<String, u32> = held.all.iter().map(|(p, f)| (pl[*p as usize].clone(), f.total)).collect();
+        let cell = std::cell::RefCell::new(Some(asks0));
+        let pictures = |x: &<R as Game>::State| cell.borrow_mut().take().unwrap_or_else(|| picture_asks(g, st, j, 0, leader, x).1);
+        let make = |x: &<R as Game>::State, left: u32| held_goal(g, st, j, 0, leader, x, left, END_NODES, &held);
+        let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: tech.clone(), measure: None, pictures: &pictures, show: Some(&show) };
+        let t = plan_tree_stretch(g, st, &s, 0, Some(leader), Params { k, read_nodes: lim.nodes, nodes: WALK_NODES }, j, &show, &mut mem, &make, Some(&setup), *lim);
+        let secs = t0.elapsed().as_secs_f64();
+        // what the heap opened, by picture
+        let mut by: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+        let mut defects = 0usize;
+        for l in &t.root.openings { match l.what { Opening::Defect(_) => defects += 1, Opening::Picture => by.entry(l.picture.clone()).or_default().0 += 1, Opening::Position => by.entry(l.picture.clone()).or_default().1 += 1 } }
+        say(&mut log, format!("OBS 79.78 own move {}: the heap opened {} items: {} defects, {} pictures, {} positions; by picture (pictures opened/positions opened): {}", i + 1, t.root.openings.len(), defects, by.values().map(|v| v.0).sum::<usize>(), by.values().map(|v| v.1).sum::<usize>(), by.iter().map(|(p, v)| format!("{p} {}/{}", v.0, v.1)).collect::<Vec<_>>().join(", ")));
+        say(&mut log, format!("OBS 79.78 own move {}: seconds {:.2}", i + 1, secs));
+        if let Some(sd) = &t.root.settled {
+            let place = pl.iter().position(|x| *x == sd.picture).map(|x| x as u16);
+            let tot = totals.get(&sd.picture).copied();
+            let held_now = pl[held.picture.place as usize].as_str();
+            let cause = if sd.picture == held_now { "the picture held settled".to_string() } else { match (tot, best_before) { (Some(x), Some(b)) if (x as i64) < b => format!("another picture's total, {x}, is below the best total reached on the line, {b}: the key opened it first"), _ => format!("the picture held ({held_now}) was not the one whose stretch settled first: the heap left it for a better item") } };
+            say(&mut log, format!("OBS 79.78 own move {}: STRETCH settled for picture {} (held {}), {} own moves, {} pictures opened before it; cause of the picture: {cause}", i + 1, sd.picture, pl[held.picture.place as usize], sd.own_moves, sd.pictures_opened));
+            if let Some(pc) = place { held_after(&mut mem, "drive", pc, sd.worst_total); }
         }
-        if let Some(l) = t.root.drop_text.lines().next() { say(&mut log, format!("OBS 79.76 own move {}: {l}", i + 1)); }
+        if let Some(path) = rows {
+            use std::io::Write;
+            let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).expect("the rows file");
+            for o in &t.outcomes { writeln!(f, "{{\"own_move\":{},\"outcome\":{}}}", i + 1, o.line()).unwrap(); }
+        }
+        say(&mut log, format!("OBS 79.78 own move {}: {} outcomes of goals opened written; target of the drop after it {:?}", i + 1, t.outcomes.len(), mem.target_of("drive")));
+        if let Some(l) = t.root.drop_text.lines().next() { say(&mut log, format!("OBS 79.78 own move {}: {l}", i + 1)); }
         if let Some((r, last)) = &t.root.drop_read { drops += 1; reads.push((r.clone(), last.as_ref().is_some_and(|l| l == r))); } else if t.root.drop_text.starts_with("DROP SILENT") { silent += 1; }
         if verbose { print!("{}", render_plan(&t)); }
         let n: &OurNode = &t.root;
@@ -150,11 +154,13 @@ pub fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u
     Played { stop: Stop::Limit, moves: max_moves, log, drives, ends, drops, silent, reads }
 }
 
-/// `--drop D` (the depth of a drop, 0 none) and `--technique <file>` (a mined technique, a file under artifacts).
-fn drop_args(flag: &dyn Fn(&str) -> Option<String>) -> (u32, Option<Technique>) {
-    let depth: u32 = flag("--drop").and_then(|x| x.parse().ok()).unwrap_or(0);
+/// The numbers of this driver: `Limits::default()` (limits.rs) with a flag that sets each (`--drop D` the own moves of a stretch, `--drop-nodes N` the positions of the search, `--read-nodes N` the goals of the arena), and `--technique <file>` (a mined technique, a file under artifacts).
+fn limit_args(flag: &dyn Fn(&str) -> Option<String>, k: u32) -> (Limits, Option<Technique>) {
+    let d = Limits::default();
+    let num = |f: &str| flag(f).and_then(|x| x.parse::<u64>().ok());
+    let lim = Limits { k, nodes: num("--read-nodes").unwrap_or(d.nodes), stretch_depth: num("--drop").map(|x| x as u32).unwrap_or(d.stretch_depth), stretch_nodes: num("--drop-nodes").unwrap_or(d.stretch_nodes), ..d };
     let tech = flag("--technique").map(|p| Technique::read(std::path::Path::new(&p)).expect("a technique file"));
-    (depth, tech)
+    (lim, tech)
 }
 
 fn main() {
@@ -177,13 +183,43 @@ fn main() {
         }
         Some("drive") => {
             let k: u32 = args[2].parse().unwrap();
-            let moves: usize = flag("--moves").and_then(|x| x.parse().ok()).unwrap_or(30);
-            let seconds: f64 = flag("--seconds").and_then(|x| x.parse().ok()).unwrap_or(0.05);
-            let (depth, tech) = drop_args(&flag);
-            let dnodes: u64 = flag("--drop-nodes").and_then(|x| x.parse().ok()).unwrap_or(6000);
-            println!("position {} k {k} own moves an end; the other side {seconds} s a move; drop depth {depth}; technique {:?}", args[1], tech.as_ref().map(|t| t.measure.term()));
-            let p = play(&g, &st, &args[1], k, leader, &j, moves, seconds, true, depth, &tech, dnodes);
+            let moves: usize = flag("--moves").and_then(|x| x.parse().ok()).unwrap_or(LINE_MOVES);
+            let seconds: f64 = flag("--seconds").and_then(|x| x.parse().ok()).unwrap_or(OPPONENT_SECONDS);
+            let (lim, tech) = limit_args(&flag, k);
+            let rows = flag("--rows").map(std::path::PathBuf::from);
+            println!("position {} k {k} own moves an end; the other side {seconds} s a move; limits {:?}; technique {:?}", args[1], lim, tech.as_ref().map(|t| t.measure.term()));
+            let p = play(&g, &st, &args[1], k, leader, &j, moves, seconds, true, &lim, &tech, rows.as_deref());
             println!("\nSTOP {:?} after {} own moves; goals: the driving goal {} times, an end {} times", p.stop, p.moves, p.drives, p.ends);
+        }
+        Some("items") => {
+            // PLAN 79.78 step 2: the first openings the heap gives at a position (kind, picture, own moves made, distance, the key's ratio), nothing played
+            let k: u32 = args[2].parse().unwrap();
+            let (lim, tech) = limit_args(&flag, k);
+            let n: usize = flag("--items").and_then(|x| x.parse().ok()).unwrap_or(PRINT_OPENINGS);
+            let s = KernelGame::from_fen(GAME, &args[1]).unwrap().initial();
+            let sm = if g.mover(&s) == Some(0) { s.clone() } else { g.pass(&s).unwrap() };
+            let show = |x: &<R as Game>::State| g.state_text(x);
+            let (pics, asks0) = picture_asks(&g, &st, &j, 0, leader, &sm);
+            let mut mem = WorkingMemory::new();
+            let held = hold_picture(&pics, &asks0, "drive", &mut mem).expect("a held picture");
+            let cell = std::cell::RefCell::new(Some(asks0));
+            let pictures = |x: &<R as Game>::State| cell.borrow_mut().take().unwrap_or_else(|| picture_asks(&g, &st, &j, 0, leader, x).1);
+            let make = |x: &<R as Game>::State, left: u32| held_goal(&g, &st, &j, 0, leader, x, left, END_NODES, &held);
+            let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: tech.clone(), measure: None, pictures: &pictures, show: Some(&show) };
+            let t0 = std::time::Instant::now();
+            let t = plan_tree_stretch(&g, &st, &s, 0, Some(leader), Params { k, read_nodes: lim.nodes, nodes: WALK_NODES }, &j, &show, &mut mem, &make, Some(&setup), lim);
+            println!("OBS 79.78 items: position {}; {} openings in all, {:.2} s; limits {:?}", args[1], t.root.openings.len(), t0.elapsed().as_secs_f64(), lim);
+            let keyr = |l: &cs_tactics::subgoal::ReadLog| match l.stake { cs_tactics::subgoal::Stake::Worth(w) => format!("{:.4}", w as f64 * l.chance / (l.made + l.distance).max(1) as f64), cs_tactics::subgoal::Stake::Royal => "royal".to_string() };
+            println!("OBS 79.78 items: order | kind | picture | made | distance | stake | chance | key = stake x chance / (made + distance)");
+            for l in t.root.openings.iter().take(n) { println!("OBS 79.78 item {:>3} | {} | {} | {} | {} | {} | {} | {}", l.order, l.what.word(), if l.picture.is_empty() { "-".to_string() } else { l.picture.clone() }, l.made, l.distance, l.stake.words(), l.chance, keyr(l)); }
+            let pics_in_first: std::collections::BTreeSet<&str> = t.root.openings.iter().take(n).filter(|l| !l.picture.is_empty()).map(|l| l.picture.as_str()).collect();
+            println!("OBS 79.78 items: the first {n} openings hold items of {} pictures: {:?}", pics_in_first.len(), pics_in_first);
+            // the same table for the openings of a picture or a position only (the defects of the whole-plan reading come first where they are nearer)
+            let stretch: Vec<&cs_tactics::subgoal::ReadLog> = t.root.openings.iter().filter(|l| !matches!(l.what, Opening::Defect(_))).collect();
+            let pics_stretch: std::collections::BTreeSet<&str> = stretch.iter().take(n).map(|l| l.picture.as_str()).collect();
+            println!("OBS 79.78 items: of the {} openings, {} are of a picture or a position; the first {} of those hold items of {} pictures: {:?}", t.root.openings.len(), stretch.len(), stretch.len().min(n), pics_stretch.len(), pics_stretch);
+            for l in stretch.iter().take(n) { println!("OBS 79.78 stretch item {:>3} | {} | {} | {} | {} | {} | {} | {}", l.order, l.what.word(), l.picture, l.made, l.distance, l.stake.words(), l.chance, keyr(l)); }
+            println!("{}", t.root.drop_text.lines().next().unwrap_or(""));
         }
         Some("run") => {
             let n: usize = args[1].parse().unwrap();
@@ -191,17 +227,16 @@ fn main() {
             let k: u32 = args[3].parse().unwrap();
             let named: Vec<String> = args.iter().skip(4).take_while(|a| !a.starts_with("--")).cloned().collect();
             let units: Vec<String> = if !named.is_empty() { named } else { vec!["queen".into(), "rook".into()] };
-            let moves: usize = 60;
-            let seconds = 0.05;
-            let (depth, tech) = drop_args(&flag);
-            let dnodes: u64 = flag("--drop-nodes").and_then(|x| x.parse().ok()).unwrap_or(6000);
+            let moves: usize = flag("--moves").and_then(|x| x.parse().ok()).unwrap_or(2 * LINE_MOVES);
+            let seconds: f64 = flag("--seconds").and_then(|x| x.parse().ok()).unwrap_or(OPPONENT_SECONDS);
+            let (lim, tech) = limit_args(&flag, k);
             for unit in units {
                 let mut rng = Rng(seed.wrapping_mul(0x9E3779B97F4A7C15) | 1);
                 let mut starts: Vec<String> = vec![];
                 let mut tried = 0usize;
                 while starts.len() < n && tried < n * 200 { tried += 1; if let Some(t) = start(&mut rng, letter(&unit)) { starts.push(t); } }
                 let t0 = std::time::Instant::now();
-                let res: Vec<(String, Played)> = starts.par_iter().map(|t| { let g = ruled(); let (_, st) = world(GAME); (t.clone(), play(&g, &st, t, k, leader, &judge(GAME), moves, seconds, false, depth, &tech, dnodes)) }).collect();
+                let res: Vec<(String, Played)> = starts.par_iter().map(|t| { let g = ruled(); let (_, st) = world(GAME); (t.clone(), play(&g, &st, t, k, leader, &judge(GAME), moves, seconds, false, &lim, &tech, None)) }).collect();
                 let (mut ended, mut other, mut limit, mut dead, mut budget, mut noreply, mut nobuilt, mut spiral) = (0, 0, 0, 0, 0, 0, 0, 0);
                 let mut noplan: BTreeMap<String, usize> = BTreeMap::new();
                 let mut lengths: Vec<usize> = vec![];
@@ -227,7 +262,7 @@ fn main() {
                 println!("OBS 79.76 {unit}: starts {} (seed {seed}, k {k}); the rules declare the end {ended}; over without a win {other}; NO PLAN {np}; DEAD {dead}; budget {budget}; spiral {spiral}; not built {nobuilt}; move limit {limit} ({moves} own moves); no reply {noreply}; goals made: driving {drives}, end {ends}; {:.1} s (parallel over the starts)", res.len(), t0.elapsed().as_secs_f64());
                 if !lengths.is_empty() { println!("OBS 79.76 {unit}: own moves to the end: min {}, median {}, max {}", lengths[0], lengths[lengths.len() / 2], lengths[lengths.len() - 1]); }
                 for (w, c) in &noplan { println!("OBS 79.76 {unit}: NO PLAN stop: {c} x {w}"); }
-                if depth > 0 {
+                if lim.stretch_depth > 0 {
                     println!("OBS 79.76 {unit}: drops found {drops_n}, drops silent {silent_n} (own moves asked of the drop over all the lines)");
                     let mut sets: BTreeMap<String, (usize, usize, usize)> = BTreeMap::new();
                     for (r, same) in &all_reads { let e = sets.entry(r.join(" ; ")).or_insert((0, 0, r.len())); e.0 += 1; if *same { e.1 += 1; } }

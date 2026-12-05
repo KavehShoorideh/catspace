@@ -47,7 +47,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         let n = &self.gn[i];
         let mut t = Shown { goal: n.goal.clone(), words: n.goal.says_words(), left: n.left, depth: n.depth, means: vec![], parts: vec![], verdict: Verdict::Holds, best: None, plan: vec![], far: n.eid.and_then(|e| self.mem.far_of(e)), read_key: n.read_key, read_order: n.read_order };
         match n.state {
-            Gs::Holds => {}
+            Gs::Holds | Gs::Picture => {}
             Gs::CutLimit => t.verdict = Verdict::Cut(CutWhy::Limit),
             Gs::Unread => t.verdict = Verdict::Cut(CutWhy::Unread),
             Gs::Loop => t.verdict = Verdict::No(Cause { chain: vec![], leaf: Leaf::Loop }),

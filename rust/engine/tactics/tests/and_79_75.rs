@@ -8,7 +8,7 @@ use cs_game::placed::Placed;
 use cs_game::Game;
 use cs_rep::lemma::Lit;
 use cs_rep::working::WorkingMemory;
-use cs_tactics::subgoal::{analyse, formula_words, index_of, play_plan, render, FewestOwnMoves, Goal, Limits};
+use cs_tactics::subgoal::{analyse, formula_words, index_of, play_plan, render, HOPEFUL_PRIORITY, Goal, Limits};
 use driver::{judge, leader_kind, world};
 
 const TWO_STRONG: &str = "7k/8/8/8/8/3Q4/8/R3K3 w - - 0 1";
@@ -35,7 +35,7 @@ fn and_on(text: &str) {
     let j = judge("chess");
     let (goal, s) = end_goal(&g, &st, &j, text);
     let asker = goal.side;
-    let a = analyse(&g, &st, &s, asker, &[goal.clone()], &FewestOwnMoves, &j, Limits { k: 3, nodes: 20_000 }, &mut WorkingMemory::new());
+    let a = analyse(&g, &st, &s, asker, &[goal.clone()], &HOPEFUL_PRIORITY, &j, Limits::new(3, 20_000), &mut WorkingMemory::new(), None);
     let t = &a.shown[0];
     let (p, k, r) = (g.place_names(), g.kind_names(), g.roles());
     println!("OBS 79.75 2 {text}: the end {}", formula_words(&goal.says));
@@ -65,7 +65,7 @@ fn the_end_with_a_spare_unit_of_the_other_side_has_no_whole_plan_and_the_partial
     let (g, st) = world("chess");
     let j = judge("chess");
     let (goal, s) = end_goal(&g, &st, &j, "7k/8/8/8/p7/3Q4/8/R3K3 w - - 0 1");
-    let a = analyse(&g, &st, &s, goal.side, &[goal.clone()], &FewestOwnMoves, &j, Limits { k: 3, nodes: 20_000 }, &mut WorkingMemory::new());
+    let a = analyse(&g, &st, &s, goal.side, &[goal.clone()], &HOPEFUL_PRIORITY, &j, Limits::new(3, 20_000), &mut WorkingMemory::new(), None);
     println!("OBS 79.75 2 spare unit: verdict {} plan {:?} goals {} read {}", a.shown[0].verdict.word(), a.plan.as_ref().map(|p| p.steps.len()), a.stats.goals, a.stats.read);
     assert!(a.plan.is_none());
 }
@@ -80,7 +80,7 @@ fn a_step_onto_a_place_the_other_side_bears_on_is_planned_with_a_second_bearer_f
     let s = KernelGame::from_fen("chess", LOST_STOP).unwrap().initial();
     let asker = g.turn(&s);
     let goal = Goal::new(asker, Lit::pos("bear", &[g.roles()[asker].as_str(), "?k0", "?p0", "e7"]));
-    let a = analyse(&g, &st, &s, asker, &[goal], &FewestOwnMoves, &j, Limits { k: 3, nodes: 20_000 }, &mut WorkingMemory::new());
+    let a = analyse(&g, &st, &s, asker, &[goal], &HOPEFUL_PRIORITY, &j, Limits::new(3, 20_000), &mut WorkingMemory::new(), None);
     let (p, k, r) = (g.place_names(), g.kind_names(), g.roles());
     println!("{}", render(&a.shown[0], &p, &k, &r, 4));
     let plan = a.plan.expect("a plan with a removal");

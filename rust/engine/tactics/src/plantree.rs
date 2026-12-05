@@ -4,14 +4,16 @@
 //! The walk keeps no history of its own and plans nothing: the plan is the analysis's.
 //! INTERFACE.
 //!   `Make`   `&dyn Fn(&State, own_moves_left) -> Result<(Goal, String), String>`: the goal at a position and a note on how it was made, or why there is none (the makers of `endpicture` and `drive` give these; the caller wires them).
-//!   `Params { k, read_nodes, nodes }`   own moves along a line; the arena's budget for one analysis; the nodes of the walk.
+//!   `Params { k, read_nodes, nodes }`   own moves along a line; the arena's budget for one analysis; the nodes of the walk (`Params::from_limits`: the defaults are limits.rs's).
 //!   `plan_tree_with(game, board, state, side, target, params, judge, show, mem, make) -> Tree`   `target`: the kind of the unit the goal is about (its step away is labelled kind 3).
+//!   `plan_tree_stretch(.., make, stretch, limits) -> Tree`   (PLAN 79.78) the same where the goal that cannot be had whole asks for a stretch that ends nearer (the pictures of the root are goals of the one heap). `Tree::outcomes`: what became of every goal opened (`subgoal::Outcome`), gathered here from the memory's entries; the driver writes the rows.
 //!   `render(&Tree) -> String`.
 //!   Called by: tactics/examples/subgoal_print.rs, decision/examples/subgoal_drive_print.rs, tests/walk_79_75.rs.
 use crate::ledger::Judge;
 use crate::progress::project;
 use crate::subgoal::replies::{replies, Class, Reply as Rep};
-use crate::subgoal::{analyse_with, change_of, formula_words, Drop as Dropped, DropWith, FewestOwnMoves, Goal, Limits, Verdict};
+use crate::limits::Limits;
+use crate::subgoal::{analyse, change_of, formula_words, outcomes_of, Drop as Dropped, Goal, Outcome, ReadLog, Stretching, Verdict, HOPEFUL_PRIORITY};
 use cs_base::logic::Formula;
 use cs_game::graph::Static;
 use cs_game::placed::{Kind, Place, Placed};
@@ -22,6 +24,11 @@ pub use crate::subgoal::replies::{Class as ReplyClass, Label};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Params { pub k: u32, pub read_nodes: u64, pub nodes: u64 }
+
+impl Params {
+    /// The params a `Limits` gives: its own-move limit and arena budget, and the walk's nodes (the root only: the driver plays the line itself).
+    pub fn from_limits(l: &Limits) -> Params { Params { k: l.k, read_nodes: l.nodes, nodes: crate::limits::WALK_NODES } }
+}
 
 pub type Make<'a, S> = &'a dyn Fn(&S, u32) -> Result<(Goal, String), String>;
 
@@ -61,16 +68,24 @@ pub struct OurNode {
     pub drop_read: Option<(Vec<String>, Option<Vec<String>>)>,
     /// PLAN 79.77: the visit of the position after our step (the other side to move), recorded in the memory while the walk is below it; a caller that plays the line puts it in the memory too (`WorkingMemory::visit`) so the same two positions coming back are seen
     pub step_visit: Option<Visit>,
+    /// PLAN 79.78: the openings of the heap in the order it gave them (a defect, a picture, a position), for a print
+    pub openings: Vec<ReadLog>,
+    /// PLAN 79.78: the stretch settled for the goal, if one was
+    pub settled: Option<Settled>,
 }
 
+/// The stretch that was settled: the picture it is toward (a place's name), its own moves, how many of the root's pictures were opened before it settled, the first step's name, and the greatest total it can end at.
 #[derive(Debug, Clone)]
-pub struct Tree { pub root: OurNode, pub totals: Totals, pub slack_note: String }
+pub struct Settled { pub picture: String, pub own_moves: u32, pub pictures_opened: usize, pub first: String, pub worst_total: Option<i64> }
+
+#[derive(Debug, Clone)]
+pub struct Tree { pub root: OurNode, pub totals: Totals, pub slack_note: String, /** PLAN 79.78: what became of every goal opened along the walk, read from the memory's entries */ pub outcomes: Vec<Outcome> }
 
 const SLACK_NOTE: &str = "slack = the moves the game allows before it calls a draw by its count (Game::moves_before_draw, layer 2) over two, less the own moves the plan needs";
 
 struct Walker<'a, 'b, G: Game + Placed, J: Judge> {
     g: &'a G, board: &'a Static, judge: &'a J, side: Role, target: Option<Kind>, p: Params,
-    show: &'a dyn Fn(&G::State) -> String, totals: Totals, mem: &'a mut WorkingMemory, make: Make<'a, G::State>, drops: Option<&'a DropWith<'b, G::State>>,
+    show: &'a dyn Fn(&G::State) -> String, totals: Totals, mem: &'a mut WorkingMemory, make: Make<'a, G::State>, stretch: Option<&'a Stretching<'b, G::State>>, limits: Limits, outcomes: Vec<Outcome>,
 }
 
 fn outcome_words<G: Game>(g: &G, s: &G::State) -> Option<String> {
@@ -108,14 +123,16 @@ impl<'a, 'b, G: Game + Placed, J: Judge> Walker<'a, 'b, G, J> {
         n.goal_words = formula_words(&goal.says);
         // the goal is read by the one method, in the caller's memory: a position after a move is a step of the memory, so what the move did not touch is held
         let sm = sm_of(self.g, self.side, s);
-        let an = analyse_with(self.g, self.board, &sm, self.side, &[goal.clone()], &FewestOwnMoves, self.judge, Limits { k: left, nodes: self.p.read_nodes }, self.mem, self.drops);
+        let an = analyse(self.g, self.board, &sm, self.side, &[goal.clone()], &HOPEFUL_PRIORITY, self.judge, Limits { k: left, nodes: self.p.read_nodes, ..self.limits }, self.mem, self.stretch);
         self.totals.analyses += 1;
+        self.outcomes.extend(outcomes_of(self.mem, &an.goals));
         let shown = &an.shown[0];
         n.far = shown.far.clone();
         n.progress = shown.far.as_ref().map(|h| h.progress);
         n.read = format!("{:?}", an.read);
-        if let Some(Some(Dropped::Found(f))) = an.drops.first() { n.drop_text = crate::subgoal::drop::render_found(f, &self.g.place_names()); n.drop_read = Some((f.read.clone(), f.last_read.clone())); }
-        if let Some(Some(Dropped::Silent { why, stats })) = an.drops.first() { n.drop_text = format!("DROP SILENT: {why}; read: {} positions expanded of {} made, refused {:?}\n", stats.expanded, stats.nodes, stats.refused); }
+        n.openings = an.log.clone();
+        if let Some(Some(Dropped::Found(f))) = an.stretches.first() { n.drop_text = crate::subgoal::drop::render_found(f, &self.g.place_names()); n.drop_read = Some((f.read.clone(), f.last_read.clone())); n.settled = Some(Settled { picture: f.picture.clone(), own_moves: f.own_moves, pictures_opened: f.pictures_opened, first: f.name.clone(), worst_total: f.worst.tuple().and_then(|v| v.first().copied()) }); }
+        if let Some(Some(Dropped::Silent { why, stats })) = an.stretches.first() { n.drop_text = format!("DROP SILENT: {why}; read: {} positions expanded of {} made, refused {:?}\n", stats.expanded, stats.nodes, stats.refused); }
         if shown.verdict == Verdict::Holds { n.leaf = Some("NOT BUILT: the goal's rows all hold at our move and the rules do not declare the end; no means names a waiting step".into()); self.totals.not_built += 1; return n; }
         let Some(plan) = an.plan.clone() else {
             n.leaf = Some(format!("NO PLAN within {left} own moves: the goal is {}", match &shown.verdict { Verdict::No(c) => format!("no ({})", c.words()), Verdict::Silent { why } => format!("silent (a drop was asked and none was found; not a no): {why}"), v => v.word().to_string() }));
@@ -208,16 +225,16 @@ impl<'a, 'b, G: Game + Placed, J: Judge> Walker<'a, 'b, G, J> {
 /// THE WALK (see the head): the memory is the caller's, left at the depth it had.
 #[allow(clippy::too_many_arguments)]
 pub fn plan_tree_with<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, target: Option<Kind>, p: Params, judge: &J, show: &dyn Fn(&G::State) -> String, mem: &mut WorkingMemory, make: Make<G::State>) -> Tree {
-    plan_tree_drops(g, board, state, side, target, p, judge, show, mem, make, None)
+    plan_tree_stretch(g, board, state, side, target, p, judge, show, mem, make, None, Limits::new(p.k, p.read_nodes))
 }
 
-/// THE WALK THAT ASKS A DROP (PLAN 79.76): as `plan_tree_with`; where the goal cannot be had whole within the own moves left, the drop (`subgoal::drop`) is asked and its first step is the plan (the memory carries the target).
+/// THE WALK THAT ASKS A STRETCH (PLAN 79.78): as `plan_tree_with`; where the goal cannot be had whole within the own moves left, the root's pictures are goals of the one heap and the search for a stretch that ends nearer is in it (`subgoal::stretch`); the first step of the stretch settled is the plan (the memory carries the target). `limits`: the caller's numbers (limits.rs), of which the walk gives each analysis its own-move limit and budget.
 #[allow(clippy::too_many_arguments)]
-pub fn plan_tree_drops<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, target: Option<Kind>, p: Params, judge: &J, show: &dyn Fn(&G::State) -> String, mem: &mut WorkingMemory, make: Make<G::State>, drops: Option<&DropWith<G::State>>) -> Tree {
-    let mut w = Walker { g, board, judge, side, target, p, show, totals: Totals::default(), mem, make, drops };
+pub fn plan_tree_stretch<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, target: Option<Kind>, p: Params, judge: &J, show: &dyn Fn(&G::State) -> String, mem: &mut WorkingMemory, make: Make<G::State>, stretch: Option<&Stretching<G::State>>, limits: Limits) -> Tree {
+    let mut w = Walker { g, board, judge, side, target, p, show, totals: Totals::default(), mem, make, stretch, limits, outcomes: vec![] };
     let start = if g.mover(state) == Some(side) { Some(state.clone()) } else { g.pass(state) };
     let root = match start { Some(s0) => w.our_turn(&s0, 0, 0), None => OurNode { leaf: Some("NOT BUILT: the game has no pass and it is not our move".into()), ..OurNode::default() } };
-    Tree { root, totals: w.totals, slack_note: SLACK_NOTE.into() }
+    Tree { root, totals: w.totals, slack_note: SLACK_NOTE.into(), outcomes: w.outcomes }
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ printing

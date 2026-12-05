@@ -7,7 +7,7 @@ use cs_game::kernel::KernelGame;
 use cs_game::placed::Placed;
 use cs_game::Game;
 use cs_tactics::region::{region, step_distance};
-use cs_tactics::subgoal::{analyse, play_plan, FewestOwnMoves, Limits, Verdict};
+use cs_tactics::subgoal::{analyse, play_plan, HOPEFUL_PRIORITY, Limits, Verdict};
 use driver::{judge, world};
 
 fn names(g: &KernelGame, v: &[u16]) -> Vec<String> { let p = g.place_names(); let mut o: Vec<String> = v.iter().map(|&x| p[x as usize].clone()).collect(); o.sort(); o }
@@ -93,7 +93,7 @@ fn e_the_driving_goal_is_a_formula_over_the_leaders_region_and_the_tree_plans_it
     assert_eq!(progress(&d.goal.says, &idx), 0.0);
     assert_eq!(progress(&mirror(&d.goal.says), &idx), 1.0);
     // the tree plans the formula: its lacks had together, a first step that is a legal move, progress rises after the plan
-    let a = analyse(&g, &st, &s, asker, &[d.goal.clone()], &FewestOwnMoves, &j, Limits { k: 3, nodes: 4000 }, &mut WorkingMemory::new());
+    let a = analyse(&g, &st, &s, asker, &[d.goal.clone()], &HOPEFUL_PRIORITY, &j, Limits::new(3, 4000), &mut WorkingMemory::new(), None);
     println!("OBS 79.75 4 E: verdict {} cost {:?}, goals {}, read {}, left in the heap {}", a.shown[0].verdict.word(), a.shown[0].verdict.cost(), a.stats.goals, a.stats.read, a.left_in_heap);
     // FOUND (said to the main agent, not decided here): six places lack and one unit of ours cannot have them all in three own moves, so the 'and' has NO plan; the 79.72 walk planned the largest subset of the lacks (a greedy choice of parts), which the one design does not do
     // and the plan and the spec are silent on what takes its place (a partial plan that raises the formula's progress, a gap). The verdict is printed and asserted as it is.

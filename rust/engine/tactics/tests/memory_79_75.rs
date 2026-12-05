@@ -10,7 +10,7 @@ use cs_game::placed::Placed;
 use cs_game::{Game, Role};
 use cs_rep::lemma::Lit;
 use cs_rep::working::WorkingMemory;
-use cs_tactics::subgoal::{analyse, change_of, FewestOwnMoves, Goal, Limits, Stake};
+use cs_tactics::subgoal::{analyse, change_of, HOPEFUL_PRIORITY, Goal, Limits, Stake};
 use cs_tactics::ledger::Worth;
 use driver::{judge, ROOT};
 
@@ -50,7 +50,7 @@ fn run_game(game: &str, lines: usize, plies: usize, seed: u64) {
     let (g, st) = world_of(game);
     let j: Worth = judge("chess");
     let mut rng = Rng(seed);
-    let lim = Limits { k: 2, nodes: 400 };
+    let lim = Limits::new(2, 400);
     let (mut analyses, mut diffs) = (0u64, 0u64);
     let (mut c_lists, mut c_means, mut c_re, mut f_lists, mut f_means) = (0u64, 0u64, 0u64, 0u64, 0u64);
     let (mut c_held, mut c_marked) = (0u64, 0u64);
@@ -62,8 +62,8 @@ fn run_game(game: &str, lines: usize, plies: usize, seed: u64) {
             let Some(side) = g.mover(&s) else { break };
             if g.outcome(&s).is_some() { break; }
             let roots = roots_of(&g, &s, side);
-            let carried = analyse(&g, &st, &s, side, &roots, &FewestOwnMoves, &j, lim, &mut mem);
-            let fresh = analyse(&g, &st, &s, side, &roots, &FewestOwnMoves, &j, lim, &mut WorkingMemory::new());
+            let carried = analyse(&g, &st, &s, side, &roots, &HOPEFUL_PRIORITY, &j, lim, &mut mem, None);
+            let fresh = analyse(&g, &st, &s, side, &roots, &HOPEFUL_PRIORITY, &j, lim, &mut WorkingMemory::new(), None);
             analyses += 1;
             for (r, (a, b)) in carried.shown.iter().zip(fresh.shown.iter()).enumerate() {
                 if a.verdict != b.verdict || a.plan != b.plan {

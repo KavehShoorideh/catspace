@@ -15,7 +15,7 @@ use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::goal_at;
 use cs_tactics::plantree::{plan_tree_with, render as render_walk, Params as WalkParams};
 use cs_tactics::roots::{analyse as analyse_roots, Given, Params, Why};
-use cs_tactics::subgoal::{analyse, change_of, render, FewestOwnMoves, Goal, Limits};
+use cs_tactics::subgoal::{analyse, change_of, render, HOPEFUL_PRIORITY, Goal, Limits};
 use driver::{given, judge, leader_kind, world};
 
 pub fn row_of(text: &str) -> Lit {
@@ -48,9 +48,9 @@ fn main() {
             }
             let goals: Vec<Goal> = rows.iter().map(|r| { let row = row_of(r); let side = roles.iter().position(|x| Some(x.as_str()) == row.args.first().and_then(|a| if let Arg::Const(c) = a { Some(c.as_str()) } else { None })).unwrap_or(g.turn(&s0)); Goal::new(side, row).keeping(keep.clone()) }).collect();
             let side = goals[0].side;
-            let lim = Limits { k, nodes: 4000 };
+            let lim = Limits { k, ..Limits::default() };
             let mut mem = WorkingMemory::new();
-            let a = analyse(&g, &st, &s0, side, &goals, &FewestOwnMoves, &j, lim, &mut mem);
+            let a = analyse(&g, &st, &s0, side, &goals, &HOPEFUL_PRIORITY, &j, lim, &mut mem, None);
             for t in &a.shown { print!("{}", render(t, &places, &kinds, &roles, max)); }
             println!("OBS 79.75 show: {} goals in one arena; stats {:?}; read {:?}; left in the heap {}; entries {}", goals.len(), a.stats, a.read, a.left_in_heap, mem.len());
             let r = cs_tactics::subgoal::replay_plan(&g, &st, &s0, &goals[0], &a.shown[0].plan, &j);
@@ -66,8 +66,8 @@ fn main() {
                     println!("AFTER {name}: {} entries marked by the change, of {} held ({} marked in all)", st_.touched.marked.len(), mem.len(), mem.marked_ids().len());
                     s = s2;
                 }
-                let again = analyse(&g, &st, &s, side, &goals, &FewestOwnMoves, &j, lim, &mut mem);
-                let fresh = analyse(&g, &st, &s, side, &goals, &FewestOwnMoves, &j, lim, &mut WorkingMemory::new());
+                let again = analyse(&g, &st, &s, side, &goals, &HOPEFUL_PRIORITY, &j, lim, &mut mem, None);
+                let fresh = analyse(&g, &st, &s, side, &goals, &HOPEFUL_PRIORITY, &j, lim, &mut WorkingMemory::new(), None);
                 for (c, f) in again.shown.iter().zip(fresh.shown.iter()) { println!("OBS 79.75 again: {}: carried {} {:?}, fresh {} {:?}, same {}", c.words, c.verdict.word(), c.verdict.cost(), f.verdict.word(), f.verdict.cost(), c.verdict == f.verdict && c.plan == f.plan); }
                 println!("OBS 79.75 again: entries read again with the memory {:?}", again.read);
                 println!("OBS 79.75 again: entries read by a fresh analysis   {:?}", fresh.read);
@@ -83,7 +83,7 @@ fn main() {
             let gv = Given { leader, worths };
             let p = Params { k, end_nodes: 200_000, tree_nodes: 4000 };
             let mut mem = WorkingMemory::new();
-            let an = analyse_roots(&g, &st, &s, asker, &gv, &p, &j, Limits { k, nodes: 4000 }, &mut mem);
+            let an = analyse_roots(&g, &st, &s, asker, &gv, &p, &j, Limits { k, ..Limits::default() }, &mut mem);
             println!("ANALYSIS of {} for {} (k {k}): {} roots in one arena, {} goals, {} defects read, left in the heap {}, entries in the memory {}", args[1], roles[asker], an.roots.len(), an.read.stats.goals, an.read.stats.read, an.read.left_in_heap, mem.len());
             for (i, r) in an.roots.iter().enumerate() {
                 println!("\nROOT {i} [{}] stake {}: {}", match &r.why { Why::OwnLeader => "own leader", Why::TheirLeader => "their leader", Why::OwnUnit { .. } => "own unit", Why::TheirUnit { .. } => "their unit" }, r.stake.words(), r.label);
@@ -101,8 +101,8 @@ fn main() {
                 let stepped = mem.step(change_of(&g, &st, &sm, &s2));
                 println!("\nAFTER {name}: the memory stepped; {} entries marked by the change ({} before it) of {} held", stepped.touched.marked.len(), marked_before, mem.len());
                 let asker2 = g.mover(&s2).unwrap_or(asker);
-                let an2 = analyse_roots(&g, &st, &s2, asker2, &gv, &p, &j, Limits { k, nodes: 4000 }, &mut mem);
-                let fresh = analyse_roots(&g, &st, &s2, asker2, &gv, &p, &j, Limits { k, nodes: 4000 }, &mut WorkingMemory::new());
+                let an2 = analyse_roots(&g, &st, &s2, asker2, &gv, &p, &j, Limits { k, ..Limits::default() }, &mut mem);
+                let fresh = analyse_roots(&g, &st, &s2, asker2, &gv, &p, &j, Limits { k, ..Limits::default() }, &mut WorkingMemory::new());
                 println!("OBS 79.75 again: roots {} carried against {} fresh; read again with the memory {:?}", an2.roots.len(), fresh.roots.len(), an2.read.read);
                 println!("OBS 79.75 again: read by a fresh analysis                {:?}", fresh.read.read);
                 let same = an2.read.shown.iter().zip(fresh.read.shown.iter()).filter(|(a, b)| a.verdict == b.verdict && a.plan == b.plan).count();

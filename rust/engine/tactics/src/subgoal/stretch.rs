@@ -1,0 +1,516 @@
+//! PLAN 79.78, THE SEARCH FOR A STRETCH THAT ENDS NEARER, IN THE ONE HEAP (SYSTEM_SPEC 11 blocks "The search for a stretch that ends nearer is in the one heap and can be left for a better line", "The number that must fall is the distance to the nearest imagined end", "A technique is a stretch of moves that ends nearer the goal though it may stand still between" and "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 85, 86, 84, 83; piece: tactical reasoner, layer 4).
+//! Game-free: it names no object of a game. It is part of the arena (`impl Arena` below): no heap, no table of positions, no history and no goal form beside the arena's and the memory's. It replaces the search of 79.76 and 79.77 that ran beside the heap (with a table of its own, and was tried picture after picture under a fuse).
+//!
+//! INTERFACE (written before the body).
+//!   `Stretching { key, goal_kind, target, technique, measure, pictures, show }`   what the caller gives `analyse` to ask a stretch of its first root: the name of the root's line (the target is kept in the memory under it), the kind of the goal (the technique's key), the kind of the unit the goal is about (the other side's step of it is labelled when replies are classed), a technique if the caller holds one, a measure to use in its place, `pictures`
+//!       (made at the root's position: one `PictureAsk` for every picture of the root that has a distance) and `show` (a position said in words, for a print). The depth of a stretch and the budget of positions are `Limits::stretch_depth` and `Limits::stretch_nodes` (limits.rs).
+//!   `PictureAsk { name, place, goal, numbers, reader }`   one picture: its place's name, the goal that is the picture (what is had when the stretch ends in it), the numbers its maker read at the root (its distance is `total` where it names one, else the parts unmet), and the maker's reading of ANY position toward it (`Read`).
+//!   THE OPEN ITEMS (all of the one heap, `Opening`): a PICTURE of the root (put in at once, each with its goal made in the arena and its distance); a POSITION on a stretch (our move, a node of the memory's tree of changes reached by our steps and the other side's replies, with the own moves made on the way and its distance). Opening a picture opens the position at the root. Opening a position reads, at the node
+//!       (memory stepped to it), our candidate steps (the steps the maker names toward the picture, the first steps of the tree's means toward the parts the position's goal lacks, `means_lazy`, and the keeping moves, asked of the memory's `would_mark`) and for each step every legal reply; each reply's position is a new open item with its own distance, or is nearer at once (its value is below the target, or it is the floor), or is dead.
+//!   THE VERDICT is settled upward as the arena settles an 'or' of 'and's: a position is NEARER when its value is below the target carried for the root, or it is the floor, or SOME step of ours is nearer; a step is nearer when EVERY reply's position is nearer within the own moves allowed. Refusals: a unit of ours lost by the exchange, the other side without a move where it is not the end, the rules end it without our win,
+//!       slack spent, the memory says the position came round. The root's verdict is DROP with the first step when a picture's stretch is settled, SILENT with its cause when the items of every picture are spent or the budget is. THE SEARCH IS LEFT: after every opening the heap gives the next best item of any picture; nothing runs to its end before another may start.
+//!   `Probe` (the miner's door) asks the same search of one picture and a given measure.
+//!   Called by: `analyse` (mod.rs) only. The floor of a position is the maker's (`Read::Floor`): a whole plan at a position would be an arena of its own and is not made (said in the BUILT note).
+use super::arena::{Arena, Gn, Gs, Item, Up, What};
+use super::drop::{Drop, DropStats, Found, Measure, NodeReader, Numbers, Read, Strat, StratReply, Technique, Value};
+use super::replies::{replies, Class};
+use super::reading::{means_lazy, parse, How};
+use super::{change_of, index_of, Analysis, Became, Goal, Limits, Open, Opening, Priority, Stake, HOPEFUL_PRIORITY};
+use crate::arrival::exchange;
+use crate::ledger::Judge;
+use crate::progress::whole_key;
+use cs_game::graph::Static;
+use cs_game::placed::{Kind, Place, Placed};
+use cs_game::{Game, Role};
+use cs_rep::statement::Change;
+use cs_rep::working::{parts_count, Visit, WorkingMemory};
+use std::collections::{BTreeSet, HashMap};
+use std::rc::Rc;
+
+/// One picture of the root, as the caller reads it.
+pub struct PictureAsk<'a, S> {
+    /// the place the picture is at, in words
+    pub name: String,
+    pub place: Place,
+    /// the picture as a goal of the arena (its rows: what is had where the stretch ends in it)
+    pub goal: Goal,
+    /// what the maker read at the root: its distance is `total` where it names one
+    pub numbers: Numbers,
+    /// the maker's reading of any position toward this picture
+    pub reader: NodeReader<'a, S>,
+}
+
+/// What the caller gives `analyse` to ask a stretch of its first root (see the head).
+pub struct Stretching<'a, S> {
+    pub key: String,
+    pub goal_kind: String,
+    pub target: Option<Kind>,
+    pub technique: Option<Technique>,
+    pub measure: Option<Measure>,
+    pub pictures: &'a dyn Fn(&S) -> Vec<PictureAsk<'a, S>>,
+    pub show: Option<&'a dyn Fn(&S) -> String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum PS { Pending, Nearer, Dead }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PicState { Waiting, Open, Dead, Found }
+
+pub(super) struct Pic { pub ask: usize, pub gn: usize, pub state: PicState, pub root_pos: Option<usize> }
+
+pub(super) struct Rp { name: String, ended: Option<bool>, child: Option<usize> }
+
+pub(super) struct Mv<S> { from: Place, to: Place, name: String, keep: bool, refused: Option<&'static str>, win: bool, s1: Option<S>, replies: Vec<Rp>, status: PS, pending: usize }
+
+pub(super) struct Pos<S> {
+    pic: usize, state: S, own: u32, trail: Vec<(Change, S)>, parent: Option<(usize, usize)>,
+    goal: Option<Goal>, value: Value, by_value: bool, status: PS, expanded: bool, moves: Vec<Mv<S>>, toward: Vec<(Place, Place)>, numbers_cache: Option<Numbers>,
+}
+
+/// The stretch search of a root: its pictures and the positions opened so far (the nodes of the strategies; every one is also a node of the memory's tree of changes through `step`, `back`), the target, the budget, the verdict.
+pub(super) struct StretchRun<S> {
+    pub root: usize, key: String, target_kind: Option<Kind>, measure: Measure, tech: bool,
+    depth: u32, budget: u64, used: u64, target: Value, carried: bool, now: Value, root_key: u64,
+    pub pics: Vec<Pic>, pos: Vec<Pos<S>>, numbers: Vec<Numbers>, names: Vec<String>,
+    /** (picture, step at the root, own moves of the strategy) once a stretch is settled */ pub found: Option<(usize, usize, u32)>,
+    stats: DropStats, opened: usize,
+}
+
+/// The distance of a position, in moves: the maker's `total` where it names one, else the parts unmet.
+fn dist_of(n: &Numbers) -> u32 { n.get("total").unwrap_or(n.unmet as i64).max(0) as u32 }
+
+impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
+    // ------------------------------------------------------------------------------------------------------------------------------ the start: every picture a goal, at once
+
+    /// Put every picture of the root into the arena at once: its goal (with the root's stake) is made and has its entry in the memory, and an item of the picture goes into the one heap with its distance. The target is the carried one where the value now is not below it, else the value now of the nearest picture.
+    pub(super) fn begin_stretch(&mut self, st: &Stretching<G::State>, asks: &[PictureAsk<G::State>], root: usize) {
+        let units: Vec<String> = { let kinds = self.g.kind_names(); let mut v: Vec<String> = self.g.cells(&self.s).into_iter().map(|c| kinds[c.1 as usize].clone()).collect(); v.sort(); v };
+        let tech = st.technique.as_ref().filter(|t| t.goal_kind == st.goal_kind && t.units == units);
+        let depth = tech.map(|t| t.depth.min(self.lim.stretch_depth).max(1)).unwrap_or(self.lim.stretch_depth);
+        let measure = st.measure.clone().or_else(|| tech.map(|t| t.measure.clone())).unwrap_or_else(|| if asks.iter().any(|a| a.numbers.get("total").is_some()) { Measure::distance() } else { Measure::plain() });
+        let now = asks.iter().map(|a| measure.value(&a.numbers)).filter(|v| matches!(v, Value::At(_))).min().unwrap_or(Value::Unknown);
+        let (target, carried) = match self.mem.target_of(&st.key).map(Value::At) { Some(t) if now >= t => (t, true), _ => (now.clone(), false) };
+        let stake = self.gn[root].goal.stake;
+        let mut run = StretchRun { root, key: st.key.clone(), target_kind: st.target, measure, tech: tech.is_some(), depth, budget: self.lim.stretch_nodes, used: 0, target, carried, now, root_key: whole_key(self.g, &self.s), pics: vec![], pos: vec![], numbers: vec![], names: vec![], found: None, stats: DropStats::default(), opened: 0 };
+        for (i, a) in asks.iter().enumerate() {
+            let gi = self.make_picture_goal(Goal { side: a.goal.side, says: a.goal.says.clone(), stake });
+            run.pics.push(Pic { ask: i, gn: gi, state: PicState::Waiting, root_pos: None });
+            run.numbers.push(a.numbers.clone());
+            run.names.push(a.name.clone());
+        }
+        let items: Vec<(usize, Open)> = asks.iter().enumerate().map(|(i, a)| (i, Open { what: Opening::Picture, alts: 0, stake, made: 0, distance: dist_of(&a.numbers), depth: 0, replies: 0, numbers: a.numbers.clone() })).collect();
+        self.st = Some(run);
+        for (i, o) in items { self.push_item(&o, What::Picture(i)); }
+    }
+
+    /// A picture's goal in the arena: a goal node that is not read (a stretch is looked for toward it), with its entry in the memory.
+    fn make_picture_goal(&mut self, goal: Goal) -> usize {
+        let eid = super::entries::goal_id(self.mem, self.g, self.board, &goal).ok().map(|x| x.0);
+        let i = self.gn.len();
+        self.gn.push(Gn { goal, left: self.lim.k, depth: 0, up: Up::Root, state: Gs::Picture, parsed: Default::default(), lack: None, keeps: vec![], parts: vec![], means: vec![], read_key: None, read_order: 0, eid });
+        i
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------------------ opening an item of a stretch
+
+    /// An item of a stretch comes out of the heap: its picture or its position is opened, or it is let go (the root has a whole plan, a stretch is settled, it hangs below a step that is dead) or parked (the budget of positions is spent).
+    pub(super) fn stretch_item(&mut self, item: Item, asks: &[PictureAsk<G::State>], parked: &mut Vec<Item>) {
+        let Item(k, sq, what) = item;
+        let root = match &self.st { Some(st) => st.root, None => return };
+        if self.st.as_ref().is_some_and(|s| s.found.is_some()) || self.exact_g(root).is_some() { return; }
+        if let What::Position(n) = what { if !self.pos_live(n) { return; } }
+        if self.st.as_ref().is_some_and(|s| s.used >= s.budget) { parked.push(Item(k, sq, what)); return; }
+        let (pic, made, distance) = match what {
+            What::Picture(p) => (p, 0, self.st.as_ref().map(|s| dist_of(&s.numbers[p])).unwrap_or(0)),
+            What::Position(n) => { let st = self.st.as_ref().expect("a stretch"); let p = &st.pos[n]; (p.pic, p.own, p.numbers_dist()) }
+            What::Defect(_) => return,
+        };
+        let name = self.st.as_ref().map(|s| s.names[pic].clone()).unwrap_or_default();
+        let order = self.log.len() + 1;
+        let stake = self.gn[root].goal.stake;
+        self.log.push(super::ReadLog { order, end: 0, what: if matches!(what, What::Picture(_)) { Opening::Picture } else { Opening::Position }, picture: name, goal: String::new(), stake, made, distance, chance: k.chance });
+        self.stats.stretch_opened += 1;
+        if let Some(s) = self.st.as_mut() { s.used += 1; }
+        match what {
+            What::Picture(p) => self.open_picture(p, asks),
+            What::Position(n) => self.expand_pos(n, asks),
+            What::Defect(_) => {}
+        }
+    }
+
+    /// Whether a position still matters: it and every step and position above it are undecided (a position hangs below a step that is already dead is let go).
+    fn pos_live(&self, mut n: usize) -> bool {
+        let st = self.st.as_ref().expect("a stretch");
+        loop {
+            let p = &st.pos[n];
+            if p.status != PS::Pending { return false; }
+            match p.parent {
+                None => return true,
+                Some((pp, mi)) => { if st.pos[pp].status != PS::Pending || st.pos[pp].moves[mi].status != PS::Pending { return false; } n = pp; }
+            }
+        }
+    }
+
+    fn open_picture(&mut self, p: usize, asks: &[PictureAsk<G::State>]) {
+        {
+            let st = self.st.as_mut().expect("a stretch");
+            st.pics[p].state = PicState::Open;
+            st.opened += 1;
+        }
+        let state = self.s.clone();
+        let pi = self.make_pos(asks, p, state, 0, vec![], None);
+        if let Some(st) = self.st.as_mut() { st.pics[p].root_pos = Some(pi); }
+        self.expand_pos(pi, asks);
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------------------ the memory put at a node
+
+    fn visit_of(&self, s: &G::State) -> Visit {
+        let k = whole_key(self.g, s);
+        let key = self.st.as_ref().map(|x| x.key.clone()).unwrap_or_default();
+        Visit { goal: key, facts: k, proj: k, mover: self.g.mover(s).map_or(u64::MAX, |r| r as u64), count: self.g.moves_before_draw(s), own_moves: (self.mem.depth() / 2) as u32 }
+    }
+
+    /// The memory is put at the node: each change of the path a `step`, the position of each a visit (so the loop is asked of the memory).
+    fn enter(&mut self, n: usize) {
+        let trail: Vec<(Change, G::State)> = self.st.as_ref().expect("a stretch").pos[n].trail.clone();
+        for (c, s) in trail { self.mem.step(c); let v = self.visit_of(&s); self.mem.visit(v); }
+    }
+    fn leave(&mut self, n: usize) { let k = self.st.as_ref().expect("a stretch").pos[n].trail.len(); for _ in 0..k { self.mem.back(); } }
+
+    fn refuse(&mut self, why: &'static str) { if let Some(st) = self.st.as_mut() { *st.stats.refused.entry(why.to_string()).or_insert(0) += 1; } }
+
+    fn lost_unit(&self, s1: &G::State) -> bool {
+        let kinds = self.g.kind_names();
+        self.g.cells(s1).into_iter().any(|c| c.0 == self.side && exchange(self.g, s1, c.2, self.judge, &kinds) > 0)
+    }
+
+    fn won_by_us(&self, o: &[i64]) -> bool { o[self.side] > o[self.g.other(self.side)] }
+
+    // ------------------------------------------------------------------------------------------------------------------------------ a position
+
+    /// A position of ours on the stretch of picture `pic`, read by the picture's maker: its goal, its numbers, its value, its status (nearer at once: below the target or the floor; dead: unreadable, beyond the own moves allowed, or no own move left by the game's count; else open, and an item of the heap with the one key). The root position is open whatever its value.
+    fn make_pos(&mut self, asks: &[PictureAsk<G::State>], pic: usize, state: G::State, own: u32, trail: Vec<(Change, G::State)>, parent: Option<(usize, usize)>) -> usize {
+        let ask = &asks[self.st.as_ref().expect("a stretch").pics[pic].ask];
+        let (numbers, goal, toward, floor) = match (ask.reader)(&state) {
+            Read::Goal { goal, maker, steps } => {
+                let idx = index_of(self.g, self.board, &state, &goal.says);
+                let (unmet, parts) = parts_count(&goal.says, &idx);
+                (Some(Numbers { unmet, parts, own_needed: None, maker }), Some(goal), steps, false)
+            }
+            Read::Floor => (None, None, vec![], true),
+            Read::Unknown => (None, None, vec![], false),
+        };
+        let (value, target, depth, stake) = {
+            let st = self.st.as_ref().expect("a stretch");
+            let value = if floor { Value::Floor } else { match &numbers { Some(n) => st.measure.value(n), None => Value::Unknown } };
+            (value, st.target.clone(), st.depth, self.gn[st.root].goal.stake)
+        };
+        let by_value = floor || value < target;
+        let mut status = if parent.is_none() { PS::Pending } else if by_value { PS::Nearer } else if value == Value::Unknown || own >= depth { PS::Dead } else { PS::Pending };
+        // the game's count: a position that needs one more own move of ours, with none left before it calls a draw, is dead
+        if status == PS::Pending && parent.is_some() { if let Some(left) = self.g.moves_before_draw(&state) { if (left + 1) / 2 < 1 { status = PS::Dead; self.refuse("slack is spent"); } } }
+        let dist = numbers.as_ref().map(dist_of).unwrap_or(0);
+        let st = self.st.as_mut().expect("a stretch");
+        let i = st.pos.len();
+        st.pos.push(Pos { pic, state, own, trail, parent, goal, value, by_value, status, expanded: false, moves: vec![], toward, numbers_cache: numbers.clone() });
+        st.stats.nodes += 1;
+        if status == PS::Pending && parent.is_some() {
+            let o = Open { what: Opening::Position, alts: 0, stake, made: own, distance: dist, depth: own, replies: 0, numbers: numbers.unwrap_or_default() };
+            self.push_item(&o, What::Position(i));
+        }
+        i
+    }
+
+    /// Expand a position: our candidate steps (the maker's, the tree's means toward the parts the position's goal lacks, and the moves that keep), each read for the refusals, each with every legal reply and the position after it. The memory is put at the node for the reading and left as it was.
+    fn expand_pos(&mut self, pi: usize, asks: &[PictureAsk<G::State>]) {
+        {
+            let st = self.st.as_mut().expect("a stretch");
+            if st.pos[pi].expanded { return; }
+            st.pos[pi].expanded = true;
+            st.stats.expanded += 1;
+        }
+        let (state, own, trail, pic, goal, toward) = { let p = &self.st.as_ref().expect("a stretch").pos[pi]; (p.state.clone(), p.own, p.trail.clone(), p.pic, p.goal.clone(), p.toward.clone()) };
+        let side = self.side;
+        let left = self.lim.k.saturating_sub(own);
+        // the entries the arena's goals read (their means and defects): a move that marks none of them keeps what the goal depends on
+        let watched: BTreeSet<u64> = self.mn.iter().filter_map(|m| m.eid).chain(self.dn.iter().filter_map(|d| d.eid)).collect();
+        self.enter(pi);
+        let mut cands: Vec<(Place, Place, bool)> = vec![];
+        for &(f, t) in toward.iter() { if self.g.find_step(&state, f, t).is_some() && !cands.iter().any(|c| c.0 == f && c.1 == t) { cands.push((f, t, false)); } }
+        if let Some(goal) = &goal {
+            // the first steps of the tree's means toward the parts the goal lacks here (the one generator, `means_lazy`)
+            let idx = index_of(self.g, self.board, &state, &goal.says);
+            for part in parse(self.g, &goal.says).parts.iter().filter(|p| !p.holds_in(self.g, &idx)) {
+                for m in means_lazy(self.g, &state, side, part, left, false) {
+                    let st1 = match m.how { How::Step => (m.from, m.stop), How::Far { via } => (m.from, via), How::Stay { .. } => continue };
+                    if self.g.find_step(&state, st1.0, st1.1).is_some() && !cands.iter().any(|c| c.0 == st1.0 && c.1 == st1.1) { cands.push((st1.0, st1.1, false)); }
+                }
+            }
+        }
+        let tree_steps = cands.len();
+        if goal.is_some() {
+            for m in self.g.moves(&state) {
+                let (f, t) = self.g.move_ends(&state, &m);
+                if cands.iter().any(|c| c.0 == f && c.1 == t) { continue; }
+                let s1 = self.g.apply(&state, &m);
+                let c = change_of(self.g, self.board, &state, &s1);
+                if self.mem.would_mark(&c).iter().all(|id| !watched.contains(id)) { cands.push((f, t, true)); }
+            }
+        }
+        if let Some(st) = self.st.as_mut() { st.stats.own_candidates += tree_steps as u64; st.stats.keeps += (cands.len() - tree_steps) as u64; }
+        let mut moves: Vec<Mv<G::State>> = vec![];
+        for (f, t, keep) in cands {
+            if let Some(st) = self.st.as_mut() { st.stats.moves_seen += 1; }
+            let Some(m) = self.g.find_step(&state, f, t) else { continue };
+            let name = self.g.move_name(&state, &m);
+            let s1 = self.g.apply(&state, &m);
+            let mut mv = Mv { from: f, to: t, name, keep, refused: None, win: false, s1: None, replies: vec![], status: PS::Pending, pending: 0 };
+            if let Some(o) = self.g.outcome(&s1) {
+                if self.won_by_us(&o) { mv.win = true; mv.status = PS::Nearer; } else { mv.refused = Some("the rules end it without our win"); mv.status = PS::Dead; self.refuse("the rules end it without our win"); }
+                mv.s1 = Some(s1);
+                moves.push(mv);
+                continue;
+            }
+            let reps = self.g.moves(&s1);
+            let refused: Option<&'static str> = if reps.is_empty() { Some("the other side has no move and it is not the end") } else if self.lost_unit(&s1) { Some("a unit of ours is lost by the exchange") } else {
+                // the position after our step met before on the line (a position with the other side to move): the line comes round
+                let k1 = whole_key(self.g, &s1);
+                let key = self.st.as_ref().expect("a stretch").key.clone();
+                if self.mem.round_of(&Visit { goal: key, facts: k1, proj: k1, mover: self.g.mover(&s1).map_or(u64::MAX, |r| r as u64), count: self.g.moves_before_draw(&s1), own_moves: (self.mem.depth() / 2) as u32 + 1 }).looped.is_some() { Some("the memory says a loop: the position after our step was met before on the line") } else { None }
+            };
+            if let Some(w) = refused { mv.refused = Some(w); mv.status = PS::Dead; self.refuse(w); mv.s1 = Some(s1); moves.push(mv); continue; }
+            // every reply: the rules end it, or the position after it (our move) is read
+            let edge_ours = change_of(self.g, self.board, &state, &s1);
+            let root_key = self.st.as_ref().expect("a stretch").root_key;
+            let mut ends: Vec<(String, G::State, Option<bool>)> = vec![];
+            let mut why: Option<&'static str> = None;
+            for r in reps {
+                let rname = self.g.move_name(&s1, &r);
+                let s2 = self.g.apply(&s1, &r);
+                if let Some(o) = self.g.outcome(&s2) {
+                    let ours = self.won_by_us(&o);
+                    if !ours { why = Some("the rules end it without our win"); break; }
+                    ends.push((rname, s2, Some(true)));
+                    continue;
+                }
+                let Some(sm2) = (if self.g.mover(&s2) == Some(side) { Some(s2.clone()) } else { self.g.pass(&s2) }) else { why = Some("the rules end it without our win"); break };
+                let key2 = whole_key(self.g, &sm2);
+                let key = self.st.as_ref().expect("a stretch").key.clone();
+                let looped = key2 == root_key || self.mem.round_of(&Visit { goal: key, facts: key2, proj: key2, mover: self.g.mover(&sm2).map_or(u64::MAX, |x| x as u64), count: self.g.moves_before_draw(&sm2), own_moves: (self.mem.depth() / 2) as u32 + 1 }).looped.is_some();
+                if looped { why = Some("the memory says a loop: the same facts met again on the line"); break; }
+                ends.push((rname, s2, None));
+            }
+            if let Some(w) = why { mv.refused = Some(w); mv.status = PS::Dead; self.refuse(w); mv.s1 = Some(s1); moves.push(mv); continue; }
+            let mut rps: Vec<Rp> = vec![];
+            let mut dead = false;
+            for (rname, s2, ended) in ends {
+                if ended.is_some() { rps.push(Rp { name: rname, ended, child: None }); continue; }
+                let sm2 = if self.g.mover(&s2) == Some(side) { s2.clone() } else { self.g.pass(&s2).expect("a pass was found") };
+                let edge_theirs = change_of(self.g, self.board, &s1, &s2);
+                let mut tr = trail.clone();
+                tr.push((edge_ours.clone(), s1.clone()));
+                tr.push((edge_theirs, s2.clone()));
+                let c = self.make_pos(asks, pic, sm2, own + 1, tr, Some((pi, moves.len())));
+                match self.st.as_ref().expect("a stretch").pos[c].status { PS::Dead => dead = true, PS::Pending => mv.pending += 1, PS::Nearer => {} }
+                rps.push(Rp { name: rname, ended: None, child: Some(c) });
+            }
+            mv.replies = rps;
+            mv.s1 = Some(s1);
+            mv.status = if dead { PS::Dead } else if mv.pending == 0 { PS::Nearer } else { PS::Pending };
+            moves.push(mv);
+        }
+        self.leave(pi);
+        let status = if moves.iter().any(|m| m.status == PS::Nearer) { PS::Nearer } else if moves.iter().all(|m| m.status == PS::Dead) { PS::Dead } else { PS::Pending };
+        {
+            let st = self.st.as_mut().expect("a stretch");
+            st.pos[pi].moves = moves;
+            st.pos[pi].status = status;
+        }
+        if status != PS::Pending { self.settle_up(pi); }
+    }
+
+    /// The verdict goes UP: a position that is nearer or dead settles the step above it (a step is nearer when every reply's position is; dead when one is), and that step settles its position (nearer when some step is, dead when all are), as far as it goes. At the root of a picture it settles the picture.
+    fn settle_up(&mut self, mut pi: usize) {
+        loop {
+            let (status, parent, pic) = { let p = &self.st.as_ref().expect("a stretch").pos[pi]; (p.status, p.parent, p.pic) };
+            if status == PS::Pending { return; }
+            let Some((pp, mi)) = parent else { self.settle_picture(pic, pi, status); return };
+            {
+                let st = self.st.as_mut().expect("a stretch");
+                let mv = &mut st.pos[pp].moves[mi];
+                if mv.status != PS::Pending { return; }
+                if status == PS::Dead { mv.status = PS::Dead; } else { mv.pending -= 1; if mv.pending == 0 { mv.status = PS::Nearer; } }
+                if mv.status == PS::Pending { return; }
+                if st.pos[pp].status != PS::Pending { return; }
+                let ms = st.pos[pp].moves[mi].status;
+                if ms == PS::Nearer { st.pos[pp].status = PS::Nearer; }
+                else if st.pos[pp].moves.iter().all(|m| m.status == PS::Dead) && st.pos[pp].expanded { st.pos[pp].status = PS::Dead; }
+                else { return; }
+            }
+            pi = pp;
+        }
+    }
+
+    /// The root position of a picture is settled: its stretch is found (the first nearer step, the own moves of the strategy), or it is dead.
+    fn settle_picture(&mut self, pic: usize, root_pos: usize, status: PS) {
+        if status == PS::Nearer {
+            let mi = self.st.as_ref().expect("a stretch").pos[root_pos].moves.iter().position(|m| m.status == PS::Nearer).expect("a nearer step settles the root");
+            let own = self.own_moves_of(root_pos, mi);
+            let st = self.st.as_mut().expect("a stretch");
+            st.pics[pic].state = PicState::Found;
+            st.found = Some((pic, mi, own));
+        } else if let Some(st) = self.st.as_mut() { st.pics[pic].state = PicState::Dead; }
+    }
+
+    /// The own moves of the strategy that starts with step `mi` of position `pi`: this one, and the most any reply needs after it.
+    fn own_moves_of(&self, pi: usize, mi: usize) -> u32 {
+        let st = self.st.as_ref().expect("a stretch");
+        let mv = &st.pos[pi].moves[mi];
+        1 + mv.replies.iter().filter_map(|r| r.child).map(|c| { let p = &st.pos[c]; if p.by_value { 0 } else { p.moves.iter().position(|m| m.status == PS::Nearer).map(|k| self.own_moves_of(c, k)).unwrap_or(0) } }).max().unwrap_or(0)
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------------------ what came of it
+
+    /// What became of the picture's goal, or of the root whose pictures were asked (None: not a goal of the stretch).
+    pub(super) fn stretch_became(&self, i: usize) -> Option<Became> {
+        let st = self.st.as_ref()?;
+        if i == st.root { return st.found.map(|f| Became::Had { own_moves: f.2 }); }
+        let p = st.pics.iter().find(|p| p.gn == i)?;
+        Some(match p.state { PicState::Found => Became::Had { own_moves: st.found.map(|f| f.2).unwrap_or(0) }, PicState::Dead => Became::NotHad, PicState::Open | PicState::Waiting => Became::Left })
+    }
+
+    /// The numbers its maker read at the root, for the goal of a picture.
+    pub(super) fn picture_numbers(&self, i: usize) -> Option<Numbers> {
+        let st = self.st.as_ref()?;
+        st.pics.iter().find(|p| p.gn == i).map(|p| st.numbers[p.ask].clone())
+    }
+
+    /// The strategy as a tree of names and values (read back from the settled positions), each reply classed by the mirror.
+    fn strat_of(&self, pi: usize, mi: usize, show: Option<&dyn Fn(&G::State) -> String>) -> Strat {
+        let st = self.st.as_ref().expect("a stretch");
+        let pos = &st.pos[pi];
+        let mv = &pos.moves[mi];
+        let after = match (&mv.s1, show) { (Some(s), Some(f)) => f(s), _ => String::new() };
+        let classes: HashMap<String, (Class, Vec<String>)> = match (&mv.s1, &pos.goal) {
+            (Some(s1), Some(goal)) if !mv.win => {
+                let (rs, _) = replies(self.g, self.board, s1, goal, &[], st.target_kind, self.judge);
+                rs.into_iter().map(|r| (r.name.clone(), (r.class, r.labels.iter().map(|(l, w)| format!("kind {}: {} [{}]", l.kind(), l.word(), w)).collect()))).collect()
+            }
+            _ => HashMap::new(),
+        };
+        let mut reps: Vec<StratReply> = vec![];
+        for r in &mv.replies {
+            let (class, labels) = classes.get(&r.name).map(|(c, l)| (Some(*c), l.clone())).unwrap_or((None, vec![]));
+            let value = r.child.map(|c| st.pos[c].value.clone()).unwrap_or(Value::Floor);
+            let ended = r.ended.map(|w| if w { "the rules declare our win".to_string() } else { "the rules end it without our win".to_string() });
+            let next = r.child.and_then(|c| { let p = &st.pos[c]; if p.by_value { None } else { p.moves.iter().position(|m| m.status == PS::Nearer).map(|k| Box::new(self.strat_of(c, k, show))) } });
+            let position = match (r.child, show) { (Some(c), Some(f)) => f(&st.pos[c].state), _ => String::new() };
+            reps.push(StratReply { name: r.name.clone(), value, class, labels, ended, position, child: r.child, next });
+        }
+        Strat { step: (mv.from, mv.to), name: mv.name.clone(), keep: mv.keep, win: mv.win, after, replies: reps, node: pi, mv: mi }
+    }
+
+    /// The worst value the strategy that starts with step `mi` of position `pi` can end at.
+    fn worst_of(&self, pi: usize, mi: usize) -> Value {
+        let st = self.st.as_ref().expect("a stretch");
+        let mv = &st.pos[pi].moves[mi];
+        if mv.win { return Value::Floor; }
+        mv.replies.iter().map(|r| match r.child { None => Value::Floor, Some(c) => { let p = &st.pos[c]; if p.by_value { p.value.clone() } else { p.moves.iter().position(|m| m.status == PS::Nearer).map(|k| self.worst_of(c, k)).unwrap_or(Value::Unknown) } } }).max().unwrap_or(Value::Floor)
+    }
+
+    /// The rows of the means and defects the arena's goals read, free of place (every place a placeholder): the material for saying where a technique applies without naming units. No matcher is built on it.
+    fn shapes_of(&self) -> Vec<String> {
+        let places: BTreeSet<String> = self.g.place_names().into_iter().collect();
+        let mut out: BTreeSet<String> = BTreeSet::new();
+        for id in self.mn.iter().filter_map(|m| m.eid).chain(self.dn.iter().filter_map(|d| d.eid)) {
+            let Some(e) = self.mem.get(id) else { continue };
+            for l in &e.statement.pattern {
+                if l.relation == "with" || l.is_differ() { continue; }
+                let args: Vec<String> = l.args.iter().map(|a| match a { cs_base::logic::Arg::Const(c) if places.contains(c) => "_".to_string(), cs_base::logic::Arg::Const(c) => c.clone(), cs_base::logic::Arg::Var(_) => "?".to_string() }).collect();
+                out.insert(format!("{}|{}{}({})", e.kind, if l.neg { "not " } else { "" }, l.relation, args.join(",")));
+            }
+        }
+        out.into_iter().collect()
+    }
+
+    /// After the run: the verdict of the root's stretch. Found: the first step, the strategy, the target kept in the memory. Silent: the cause. None where no stretch was asked.
+    pub(super) fn finish_stretch(&mut self, asking: Option<&Stretching<G::State>>, asks: &[PictureAsk<G::State>]) -> Option<Drop> {
+        let st = self.st.as_ref()?;
+        let show = asking.and_then(|a| a.show);
+        let measure = st.measure.clone();
+        let (target, carried, now, key, tech) = (st.target.clone(), st.carried, st.now.clone(), st.key.clone(), st.tech);
+        let mut stats = st.stats.clone();
+        stats.spent = st.used >= st.budget && st.found.is_none() && self.stats.stretch_left > 0;
+        let silent = |why: String| Some(Drop::Silent { why, stats: stats.clone() });
+        let Value::At(now_t) = now.clone() else { return silent(format!("the measure {} cannot be read at the position ({})", measure.term(), now.words())) };
+        let Some((pic, mi, own)) = st.found else {
+            let why = if stats.spent { format!("the budget of {} positions was spent within {} own moves (measure {}), {} of {} pictures opened", st.budget, st.depth, measure.term(), st.opened, st.pics.len()) } else { format!("no stretch of at most {} own moves brings {} below the target {} against every reply ({} of {} pictures opened)", st.depth, measure.term(), target.words(), st.opened, st.pics.len()) };
+            return silent(why);
+        };
+        let root_pos = st.pics[pic].root_pos.expect("a settled picture was opened");
+        let strat = self.strat_of(root_pos, mi, show);
+        let worst = self.worst_of(root_pos, mi);
+        let (opened, name) = (st.opened, st.names[pic].clone());
+        let (first, mname) = { let mv = &st.pos[root_pos].moves[mi]; ((mv.from, mv.to), mv.name.clone()) };
+        let read = self.shapes_of();
+        self.mem.set_target(&key, target.tuple().unwrap_or(now_t));
+        let _ = asks;
+        Some(Drop::Found(Box::new(Found { first, name: mname, own_moves: own, target, carried, now, worst, strat, measure, technique: tech, stats, read, last_read: None, last_position: String::new(), picture: name, pictures_opened: opened })))
+    }
+}
+
+impl<S> Pos<S> {
+    fn numbers_dist(&self) -> u32 { self.numbers_cache.as_ref().map(dist_of).unwrap_or(0) }
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------ the miner's door
+
+/// What a probe says for one measure at one depth.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer { Drop(u32), None, Unreadable }
+
+/// ONE SAMPLE POSITION ASKED OF MANY MEASURES (the miner of the sleep, `examples/drop_mine.rs`): the same search, one picture (the goal given), a given measure; whether a stretch exists within d at the position when the target is the measure's own value there. Each ask is a whole search (79.78 removed the table of nodes the 79.76 probe shared across measures).
+pub struct Probe<'x, G: Game + Placed, J: Judge> {
+    g: &'x G, board: &'x Static, judge: &'x J, side: Role, state: G::State, goal: Goal, reader: Rc<dyn Fn(&G::State) -> Read + 'x>, limits: Limits, mem: &'x mut WorkingMemory, nodes: u64, last: DropStats, asked: u64,
+}
+
+impl<'x, G: Game + Placed, J: Judge> Probe<'x, G, J> {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(g: &'x G, board: &'x Static, judge: &'x J, side: Role, state: &G::State, goal: &Goal, reader: Option<NodeReader<'x, G::State>>, limits: Limits, mem: &'x mut WorkingMemory, nodes: u64) -> Probe<'x, G, J> {
+        let plain = goal.clone();
+        let reader: Rc<dyn Fn(&G::State) -> Read + 'x> = match reader { Some(r) => Rc::from(r), None => Rc::new(move |_s: &G::State| Read::Goal { goal: plain.clone(), maker: vec![], steps: vec![] }) };
+        Probe { g, board, judge, side, state: state.clone(), goal: goal.clone(), reader, limits, mem, nodes, last: DropStats::default(), asked: 0 }
+    }
+    fn root_read(&self) -> Option<Numbers> {
+        match (self.reader)(&self.state) {
+            Read::Goal { goal, maker, .. } => { let idx = index_of(self.g, self.board, &self.state, &goal.says); let (unmet, parts) = parts_count(&goal.says, &idx); Some(Numbers { unmet, parts, own_needed: None, maker }) }
+            _ => None,
+        }
+    }
+    /// The atoms the root offers by name.
+    pub fn atoms(&mut self) -> Vec<String> { self.root_read().map(|n| n.names()).unwrap_or_default() }
+    pub fn root_numbers(&self) -> Option<Numbers> { self.root_read() }
+    /// The fewest own moves, up to `d`, of a stretch of the measure with the target its value at the root; Answer::None where there is none (or the budget was spent: `spent()`).
+    pub fn ask(&mut self, m: &Measure, d: u32) -> Answer {
+        let Some(root) = self.root_read() else { return Answer::Unreadable };
+        if m.value(&root) == Value::Unknown { return Answer::Unreadable; }
+        self.asked += 1;
+        let reader = self.reader.clone();
+        let (place, name) = (0 as Place, "probe".to_string());
+        let numbers = root;
+        let goal = self.goal.clone();
+        let make = move |_s: &G::State| -> Vec<PictureAsk<G::State>> { let r = reader.clone(); vec![PictureAsk { name: name.clone(), place, goal: goal.clone(), numbers: numbers.clone(), reader: Box::new(move |s: &G::State| r(s)) }] };
+        let st = Stretching { key: format!("probe{}", self.asked), goal_kind: "probe".into(), target: None, technique: None, measure: Some(m.clone()), pictures: &make, show: None };
+        let lim = Limits { stretch_depth: d, stretch_nodes: self.nodes, ..self.limits };
+        let an: Analysis = super::analyse(self.g, self.board, &self.state, self.side, &[Goal { side: self.side, says: self.goal.says.clone(), stake: Stake::UNIT }], &HOPEFUL_PRIORITY as &dyn Priority, self.judge, lim, self.mem, Some(&st));
+        match an.stretches.into_iter().next().flatten() {
+            Some(Drop::Found(f)) => { self.last = f.stats.clone(); Answer::Drop(f.own_moves) }
+            Some(Drop::Silent { stats, .. }) => { self.last = stats; Answer::None }
+            None => Answer::None,
+        }
+    }
+    pub fn spent(&self) -> bool { self.last.spent }
+    pub fn stats(&self) -> DropStats { self.last.clone() }
+}
