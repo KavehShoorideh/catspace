@@ -5,6 +5,7 @@
 use super::asked::Terms;
 use super::entries::{goal_id, index_of, read_goal, settle, ReadStats, Settle};
 use super::reading::{defects, means_lazy, parse, play_plan, reread, start_of, would_bear, Defect, DefectKind, How, Means, Parsed};
+use super::replies::replies;
 use super::stretch::{PictureAsk, StretchRun};
 use super::{Became, Cause, Goal, Leaf, Limits, Numbers, Open, Opening, Outcome, Priority, ReadLog, Stake, Stats};
 use crate::ledger::Judge;
@@ -574,9 +575,22 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         self.stats.assign_fuse = *self.fuse.borrow();
     }
 
-    /// PLAN 79.82: THE ROOT THAT HAS THE END OF THE GAME FOR US IN ONE OWN MOVE: a root of the stake `Win` whose cheapest way (beyond a goal that holds) is one own move, each defect of it read. The answer is that root's plan, before any other root's (`analyse`), and the reading stops at it (`run`).
-    pub fn won_at_once(&self) -> Option<usize> {
-        self.roots.iter().copied().find(|&r| self.gn[r].goal.stake == Stake::Win && self.cands_g(r).iter().find(|c| c.cost > 0).is_some_and(|c| c.cost == 1))
+    /// PLAN 79.82: THE ROOT THAT HAS THE END OF THE GAME FOR US IN ONE OWN MOVE, and the way: a root of the stake `Win` with a way of one own move (each defect of it read) after which the other side has NO ANSWER, read by the mirror (`replies`: the other side's means toward the negation of the goal, each legal reply classed by the row of the goal it makes false: the bearer taken, a unit put between, the leader stepping away; a unit that may not move because it shields its leader has no legal reply, which layer 2 says). The answer is that root's plan before any other root's (`analyse`), and the reading stops at it (`run`).
+    pub fn won_at_once(&self) -> Option<(usize, Cand)> {
+        for &r in &self.roots {
+            if self.gn[r].goal.stake != Stake::Win { continue; }
+            for c in self.cands_g(r).into_iter().filter(|c| c.cost == 1 && c.plan.len() == 1) { if self.unanswered(r, &c) { return Some((r, c)); } }
+        }
+        None
+    }
+
+    /// Whether the other side has no answer to the one step of `c` for the goal of root `r`: no legal reply makes a row of the goal false (the mirror's reading of each reply).
+    fn unanswered(&self, r: usize, c: &Cand) -> bool {
+        let (f, t) = c.plan[0];
+        let Some(m) = self.g.find_step(&self.s, f, t) else { return false };
+        let after = self.g.apply(&self.s, &m);
+        let (rs, _) = replies(self.g, self.board, &after, &self.gn[r].goal, &[], None, self.judge);
+        rs.iter().all(|x| x.labels.is_empty())
     }
 
     /// PLAN 79.76: the first steps of the means of the whole arena that the rules let be made now: a unit's step onto its stop, or onto the place it first goes through (a far means); a unit that stays has none (the removal of what shuts it is a goal of the arena, with its own means). THE MOVES OF A DROP come from here.

@@ -314,9 +314,11 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
         let mut plans: Vec<Vec<(Place, Place)>> = vec![];
         // PLAN 79.82: the root that has the end of the game for us in one own move is answered before every other root
         let mut order: Vec<usize> = a.roots.clone();
-        if let Some(w) = a.won_at_once() { order.retain(|&r| r != w); order.insert(0, w); }
+        let won = a.won_at_once();
+        if let Some((w, _)) = &won { order.retain(|&r| r != *w); order.insert(0, *w); }
         for &i in &order {
-            let cs: Vec<Cand> = a.cands_g(i).into_iter().filter(|c| c.cost > 0).collect();
+            let mut cs: Vec<Cand> = a.cands_g(i).into_iter().filter(|c| c.cost > 0).collect();
+            if let Some((w, c)) = &won { if i == *w { cs.retain(|x| x.plan != c.plan); cs.insert(0, c.clone()); } }
             if let Some(c) = cs.first() {
                 let serves = a.gn[i].eid.unwrap_or(0);
                 plan = Some(Plan { steps: c.plan.iter().map(|&(from, to)| Step { from, to, serves }).collect() });
