@@ -75,7 +75,7 @@ fn a_step_that_bears_on_the_greatest_unit_with_a_check_keeps_the_gain() {
     carries_every_reply(&strat.expect("the strategy tree"), legal);
 }
 
-/// (d) A step for a unit of ours that the other side bears on now is a floor only where no unit of ours is lost by the exchange after it: the queen that steps away and leaves a rook to be taken is no floor of its stage (the answer was that step before; the table's cause: another stage's floor answered). The step is the record's, and no unit of ours is lost after it.
+/// (d) A step for a unit of ours that the other side bears on now is a floor only where what our units lose by the exchange after it is not more than the step took: the queen that steps away and leaves a rook to be taken is no floor of its stage (the answer was that step before; the table's cause: another stage's floor answered). The step is the record's, and after it a unit of ours is lost by the exchange for the step that is refused.
 #[test]
 fn saving_a_unit_by_giving_another_up_is_no_floor_of_its_stage() {
     let (g, _st, j, _, _) = setup();

@@ -123,6 +123,30 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
 
 fn asker_mine(g: &R, s: &State, asker: Role) -> Option<State> { start_of(g, s, asker) }
 
+/// PLAN 79.86 STEP 5, THE CHANGED RECORDS OF THE ANSWERS FILE, judged by the referee: for each record of fixture `name` whose first step in the answers file `before_path` is not the answer now, the referee's value of the record's step, of the step before and of the step now (the test only).
+pub fn changed_records(file: &str, before_path: &str, name: &str, lim: &Limits) -> Vec<String> {
+    let before: cs_rep::serde_json::Value = cs_rep::serde_json::from_str(&std::fs::read_to_string(before_path).expect("the answers file")).unwrap();
+    let rows = before[name].as_array().expect("the fixture is in the answers file").clone();
+    let bare = KernelGame::new(GAME, 518).unwrap();
+    let leader = leader_kind(&bare, GAME);
+    let kinds = bare.kind_names();
+    let worths: Vec<(u8, i64)> = given(GAME, "worth.json")["heads"]["odds_effect"]["kind_values"].as_object().unwrap().iter().filter_map(|(n, v)| kinds.iter().position(|x| x == n).map(|i| (i as u8, v.as_i64().unwrap()))).filter(|(i, _)| *i != leader).collect();
+    let gv = Given { leader, worths };
+    let recs = records_of(file).unwrap();
+    recs.par_iter().filter_map(|r| {
+        let was = rows.iter().find(|x| x["id"].as_str() == Some(&r.id))?["step"].as_str()?.to_string();
+        let g = ruled();
+        let (_, st) = world(GAME);
+        let j = judge(GAME);
+        let now = ask_full(&g, &st, &j, leader, &gv, r, lim).0.raw_step.clone().unwrap_or_else(|| "-".into());
+        if now == was { return None; }
+        let s = KernelGame::from_fen(GAME, &r.fen).ok()?.initial();
+        let places = g.place_names();
+        let val = |t: &str| -> Option<i64> { if t.len() < 4 { return None; } let f = places.iter().position(|x| x == &t[..2])? as Place; let to = places.iter().position(|x| x == &t[2..4])? as Place; unit::referee_value(&g, &s, f, to, &j) };
+        Some(format!("OBS 79.86 changed record {} ({}): the record's step {} value {:?}; before {} value {:?}; now {} value {:?}", r.id, name, r.answer, val(&r.answer), was, val(&was), now, val(&now)))
+    }).collect()
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(path) = args.first() else { eprintln!("usage: gain_in_two_print <file.json> [count] [--verbose] [--only ID]"); return; };
@@ -130,6 +154,7 @@ fn main() {
     let only = args.iter().position(|a| a == "--only").and_then(|i| args.get(i + 1)).cloned();
     let count: Option<usize> = args.get(1).and_then(|x| x.parse().ok());
     let file = std::fs::read_to_string(path).expect("the puzzle file");
+    if let Some(i) = args.iter().position(|a| a == "--changed") { for l in changed_records(&file, &args[i + 1], &args[i + 2], &Limits::default()) { println!("{l}"); } return; }
     let mut recs = records_of(&file).expect("records");
     if let Some(id) = &only { recs.retain(|r| &r.id == id); }
     if let Some(n) = count { recs.truncate(n); }

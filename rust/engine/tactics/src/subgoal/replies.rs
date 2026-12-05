@@ -208,11 +208,14 @@ pub fn gain_kept<G: Game + Placed, J: Judge>(game: &G, judge: &J, after: &G::Sta
     back < taken
 }
 
-/// PLAN 79.86, A UNIT OF OURS LOST BY THE EXCHANGE, SAID ONCE (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 91, 85): after our step (`after`, the other side to move) some unit of ours stands where the exchange the other side wins is above nought (`arrival::exchange`, the one exchange). Called by the stretch (a step that leaves a unit lost is refused) and by the roots' stage (a step for a unit of ours is a floor only where no unit is lost after it).
-pub fn unit_lost<G: Game + Placed, J: Judge>(game: &G, judge: &J, after: &G::State, us: Role) -> bool {
+/// PLAN 79.86, WHAT OUR UNITS LOSE BY THE EXCHANGE, SAID ONCE (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 91, 85): after our step (`after`, the other side to move) the most the other side wins by the exchange at any unit of ours (`arrival::exchange`, the one exchange, either side free to stop), never below nought. Called by `unit_lost` and by the roots' stage (a step for a unit of ours is a floor only where what is lost after it is not more than the step took).
+pub fn exchange_loss<G: Game + Placed, J: Judge>(game: &G, judge: &J, after: &G::State, us: Role) -> i64 {
     let kinds = game.kind_names();
-    game.cells(after).into_iter().any(|c| c.0 == us && exchange(game, after, c.2, judge, &kinds) > 0)
+    game.cells(after).into_iter().filter(|c| c.0 == us).map(|c| exchange(game, after, c.2, judge, &kinds)).max().unwrap_or(0).max(0)
 }
+
+/// PLAN 79.86, A UNIT OF OURS LOST BY THE EXCHANGE: after our step some unit of ours stands where the exchange the other side wins is above nought (`exchange_loss`). Called by the stretch (a step that leaves a unit lost is refused).
+pub fn unit_lost<G: Game + Placed, J: Judge>(game: &G, judge: &J, after: &G::State, us: Role) -> bool { exchange_loss(game, judge, after, us) > 0 }
 
 /// PLAN 79.86, THE FLOOR OF A TAKING, SAID ONCE, BESIDE `gain_kept` (SYSTEM_SPEC 11 "The end of the game for us, forced within the limit", "The roots are made and read stage by stage from the stake down"; ledger rows 91, 90): the step `m` of ours, made at `before` with `after` as the result (the other side to move), takes a unit (worth `taken`, the given worth of its kind) and the gain is KEPT (`gain_kept`). Takes: the game, the judge, the position before, the step, the position after, our side. Returns the worth taken where the step takes a unit and keeps the gain, else None. The stretch for a root of gain asks it at the last own move of the line (`stretch.rs`), the stage asks `gain_kept` itself for a step it names; no kind of step is listed.
 pub fn gain_taken<G: Game + Placed, J: Judge>(game: &G, judge: &J, before: &G::State, m: &G::Move, after: &G::State, us: Role) -> Option<i64> {

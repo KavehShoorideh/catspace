@@ -10,7 +10,7 @@ use crate::arrival::exchange;
 use crate::endpicture::{end_goal, imagine_nearest, Ask, EndAsk, ImaginedEnd, Limits as EndLimits, Target};
 use crate::ledger::Judge;
 use crate::subgoal::reading::{ends_without_our_win, parse, start_of};
-use crate::subgoal::replies::{gain_kept, unit_lost};
+use crate::subgoal::replies::{exchange_loss, gain_kept};
 use crate::subgoal::{analyse as analyse_goals, index_of, Analysis as Read, Drop, Goal, Limits, Numbers, PictureAsk, Plan, Read as Reading, Shown, Step, Stake, Stretching, HOPEFUL_PRIORITY};
 use cs_base::logic::Formula;
 use cs_game::graph::Static;
@@ -331,8 +331,12 @@ impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
                 let Some(m) = self.g.find_step(&self.mine, f, t) else { continue };
                 let after = self.g.apply(&self.mine, &m);
                 if ends_without_our_win(self.g, &after, self.asker).is_some() { continue; }
-                // PLAN 79.86: a step for a unit of ours that the other side bears on NOW (the exchange lost) is a floor only where no unit of ours is lost by the exchange after it (`replies::unit_lost`, the test the stretch refuses a step by): saving the unit by a step that gives another up is not a floor
-                if matches!(r.why, Why::OwnUnit { .. }) && r.threat == Some(0) && unit_lost(self.g, self.judge, &after, self.asker) { continue; }
+                // PLAN 79.86: a step for a unit of ours that the other side bears on NOW (the exchange lost) is a floor only where what our units lose by the exchange after it (`replies::exchange_loss`) is not more than the step took: saving the unit by a step that gives more up than it takes is not a floor
+                if matches!(r.why, Why::OwnUnit { .. }) && r.threat == Some(0) {
+                    let kinds = self.g.kind_names();
+                    let took = self.g.move_info(&self.mine, &m).1.map(|k| self.judge.worth(&kinds[k as usize])).unwrap_or(0);
+                    if exchange_loss(self.g, self.judge, &after, self.asker) > took { continue; }
+                }
                 let mut is_threat = matches!(r.why, Why::OwnUnit { .. }) && r.threat.is_some_and(|c| c >= 1);
                 if is_threat && !threats { continue; }
                 if let (Why::TheirUnit { at, .. }, Stake::Worth(w)) = (&r.why, r.stake) {
