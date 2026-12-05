@@ -7,7 +7,7 @@
  "invalid_left_out": 0,
  "disagreements": 0,
  "examples": [],
- "key": "bfe6ce3cd9c2afef",
+ "key": "17cd947574eed9d3",
  "sources": [
   "rules/chess.gdl",
   "rules/variants/kingofthehill.gdl",
@@ -17,6 +17,6 @@
   "rust/engine/game/src/certify.rs",
   "rust/engine/Cargo.lock"
  ],
- "date": "2026-11-25",
- "seconds": 12.1
+ "date": "2026-12-04",
+ "seconds": 12.0
 }

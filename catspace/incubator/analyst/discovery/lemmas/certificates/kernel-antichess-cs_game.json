@@ -7,7 +7,7 @@
  "invalid_left_out": 0,
  "disagreements": 0,
  "examples": [],
- "key": "1e2ae77cfaab8d99",
+ "key": "54161b4f63679ae1",
  "sources": [
   "rules/chess.gdl",
   "rules/variants/antichess.gdl",
@@ -18,6 +18,6 @@
   "rust/engine/game/src/certify.rs",
   "rust/engine/Cargo.lock"
  ],
- "date": "2026-11-25",
+ "date": "2026-12-04",
  "seconds": 5.9
 }
