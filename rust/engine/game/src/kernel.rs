@@ -151,16 +151,16 @@ impl Game for KernelGame {
         for (sq, p) in s.board().iter() {
             let kind = match p.role { shakmaty::Role::Pawn => "pawn", shakmaty::Role::Knight => "knight", shakmaty::Role::Bishop => "bishop",
                                       shakmaty::Role::Rook => "rook", shakmaty::Role::Queen => "queen", shakmaty::Role::King => "king" };
-            out.push(Fact { relation: "cell".into(), args: vec![sq.file().char().to_string(), sq.rank().char().to_string(), side(p.color).into(), kind.into()] });
+            out.push(Fact::new("cell", &[&sq.file().char().to_string(), &sq.rank().char().to_string(), side(p.color), kind]));
         }
-        out.push(Fact { relation: "control".into(), args: vec![side(s.turn()).into()] });
+        out.push(Fact::new("control", &[side(s.turn())]));
         for c in [Color::White, Color::Black] {
             for (cs, wing) in [(CastlingSide::KingSide, "kingside"), (CastlingSide::QueenSide, "queenside")] {
-                if s.castles().has(c, cs) { out.push(Fact { relation: "castling_right".into(), args: vec![side(c).into(), wing.into()] }); }
+                if s.castles().has(c, cs) { out.push(Fact::new("castling_right", &[side(c), wing])); }
             }
         }
-        if let Some(sq) = s.ep_square(EnPassantMode::Always) { out.push(Fact { relation: "ep_square".into(), args: vec![sq.file().char().to_string(), sq.rank().char().to_string()] }); }
-        out.push(Fact { relation: "halfmove".into(), args: vec![s.halfmoves().min(CLOCK_LIMIT).to_string()] });
+        if let Some(sq) = s.ep_square(EnPassantMode::Always) { out.push(Fact::new("ep_square", &[&sq.file().char().to_string(), &sq.rank().char().to_string()])); }
+        out.push(Fact::new("halfmove", &[&s.halfmoves().min(CLOCK_LIMIT).to_string()]));
         if self.variant == Variant::ThreeCheck {
             // (the description counts a check one state late -- "a check stands at a state whose side to move is in check, and is counted into the next state" --
             // so while the checked side is to move, the check just given is not yet in the count)
@@ -168,7 +168,7 @@ impl Game for KernelGame {
                 for (c, r) in [(Color::White, rc.white), (Color::Black, rc.black)] {
                     let left: u32 = r.into();
                     let pending = s.is_check() && s.turn() == !c;
-                    out.push(Fact { relation: "checks".into(), args: vec![side(c).into(), (3 - left - pending as u32).to_string()] });
+                    out.push(Fact::new("checks", &[side(c), &(3 - left - pending as u32).to_string()]));
                 }
             }
         }
