@@ -11,7 +11,7 @@ use cs_game::Game;
 use cs_rep::lemma::Lit;
 use cs_rep::working::{HowFar, WorkingMemory};
 use cs_tactics::ledger::Judge;
-use cs_tactics::subgoal::{analyse, render, replay_plan, DefectKind, FewestOwnMoves, Goal, How, Key, Limits, Open, Priority, Shown, Stake, Verdict};
+use cs_tactics::subgoal::{analyse, render, replay_plan, DefectKind, HOPEFUL_PRIORITY, Goal, How, Key, Limits, Open, Priority, Shown, Stake, Verdict};
 use driver::{judge, world};
 
 const OPEN: &str = "6k1/8/8/8/8/8/8/R5K1 w - - 0 1";
@@ -34,7 +34,7 @@ fn tree(w: &World, pos: &str, goal: &Goal, k: u32) -> Shown { tree_n(w, pos, goa
 
 fn tree_n(w: &World, pos: &str, goal: &Goal, k: u32, nodes: u64) -> Shown {
     let s = KernelGame::from_fen("chess", pos).unwrap().initial();
-    analyse(&w.g, &w.st, &s, 0, &[goal.clone()], &FewestOwnMoves, &w.j, Limits { k, nodes }, &mut WorkingMemory::new()).shown.remove(0)
+    analyse(&w.g, &w.st, &s, 0, &[goal.clone()], &HOPEFUL_PRIORITY, &w.j, Limits::new(k, nodes), &mut WorkingMemory::new(), None).shown.remove(0)
 }
 
 fn all_defects(t: &Shown) -> Vec<DefectKind> {
@@ -157,7 +157,7 @@ struct Reversed;
 
 impl Priority for Reversed {
     fn name(&self) -> &'static str { "reversed" }
-    fn key(&self, o: &Open, far: &HowFar) -> Key { let k = FewestOwnMoves.key(o, far); Key { moves: 1000 - k.moves.min(999), ..k } }
+    fn key(&self, o: &Open, far: &HowFar) -> Key { let k = HOPEFUL_PRIORITY.key(o, far); Key { moves: 1000 - k.moves.min(999), ..k } }
 }
 
 #[test]
@@ -166,8 +166,8 @@ fn the_priority_is_an_order_and_never_changes_an_answer_read_in_full() {
     let s = KernelGame::from_fen("chess", BORNE).unwrap().initial();
     for text in ["bear white ?k ?p e5", "bear white ?k ?p d5", "bear white ?k ?p b8"] {
         let goal = Goal::new(0, row(text));
-        let a = analyse(&w.g, &w.st, &s, 0, &[goal.clone()], &FewestOwnMoves, &w.j, Limits { k: 2, nodes: 100_000 }, &mut WorkingMemory::new()).shown.remove(0);
-        let b = analyse(&w.g, &w.st, &s, 0, &[goal.clone()], &Reversed, &w.j, Limits { k: 2, nodes: 100_000 }, &mut WorkingMemory::new()).shown.remove(0);
+        let a = analyse(&w.g, &w.st, &s, 0, &[goal.clone()], &HOPEFUL_PRIORITY, &w.j, Limits::new(2, 100_000), &mut WorkingMemory::new(), None).shown.remove(0);
+        let b = analyse(&w.g, &w.st, &s, 0, &[goal.clone()], &Reversed, &w.j, Limits::new(2, 100_000), &mut WorkingMemory::new(), None).shown.remove(0);
         println!("OBS 79.75 C {text}: fewest-own-moves says {} {:?}, reversed says {} {:?}", a.verdict.word(), a.verdict.cost(), b.verdict.word(), b.verdict.cost());
         assert_eq!(a.verdict.word(), b.verdict.word());
         assert_eq!(a.verdict.cost(), b.verdict.cost());
@@ -184,9 +184,9 @@ fn two_roots_of_different_stake_wait_in_one_heap_and_the_greater_stake_is_read_f
     let a = Goal::new(0, row("bear white ?k ?p a7")).staking(Stake::Worth(rook));
     let b = Goal::new(0, row("bear white ?k ?p e7")).staking(Stake::Worth(w.j.worth("pawn")));
     let r = Goal::new(0, row("bear white ?k ?p a6")).staking(Stake::Royal);
-    let an = analyse(&w.g, &w.st, &s, 0, &[b, a, r], &FewestOwnMoves, &w.j, Limits { k: 2, nodes: 100_000 }, &mut WorkingMemory::new());
+    let an = analyse(&w.g, &w.st, &s, 0, &[b, a, r], &HOPEFUL_PRIORITY, &w.j, Limits::new(2, 100_000), &mut WorkingMemory::new(), None);
     println!("OBS 79.75 G the order of reading of three roots (root 0: stake pawn; root 1: stake rook; root 2: royal):");
-    for l in an.log.iter().take(12) { println!("OBS 79.75 G   read {} root {} {} {} stake {} own moves {}", l.order, l.end, l.goal, l.defect.word(), l.stake.words(), l.moves); }
+    for l in an.log.iter().take(12) { println!("OBS 79.75 G   read {} root {} {} {} stake {} own moves {}", l.order, l.end, l.goal, l.what.word(), l.stake.words(), l.made + l.distance); }
     println!("OBS 79.75 G heap one: reads {}, left in the heap {}", an.stats.read, an.left_in_heap);
     assert_eq!(an.log.first().map(|l| l.end), Some(2));
 }

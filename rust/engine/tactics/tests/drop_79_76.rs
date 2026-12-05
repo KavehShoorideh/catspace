@@ -6,8 +6,9 @@ use cs_game::kernel::KernelGame;
 use cs_game::placed::Placed;
 use cs_game::Game;
 use cs_rep::working::{parts_count, WorkingMemory};
-use cs_tactics::drive::{drop_reader, held_goal, hold_picture};
-use cs_tactics::subgoal::{analyse_with, FewestOwnMoves, Drop, DropWith, Limits, Measure, Value, Verdict};
+use cs_tactics::drive::{held_goal, hold_picture, picture_asks};
+use cs_tactics::limits::{Limits, END_NODES};
+use cs_tactics::subgoal::{analyse, Drop, Measure, Stretching, Value, Verdict, HOPEFUL_PRIORITY};
 use driver::{judge, leader_kind, world};
 
 #[test]
@@ -45,7 +46,7 @@ fn the_target_is_the_memorys_and_is_undone_by_back() {
     assert_eq!(m.target_of("root"), Some(vec![6, 4]), "back restores the target the node before it had");
 }
 
-/// The corner start of the long-moving unit: the whole driving goal has no plan within three own moves (79.75: NO PLAN at the first own move); now the goal asks for a drop, finds one, and the strategy is right on the board: our step is legal, every legal reply of the other side is in it, and the value is below the target after each.
+/// The corner start of the long-moving unit: the whole driving goal has no plan within three own moves (79.75: NO PLAN at the first own move); the goal asks for a stretch (PLAN 79.78: in the one heap; the search itself is tested in `stretch_79_78.rs`, the one face). Here: depth one, the first own move is no longer NO PLAN, the strategy is right on the board, the value is below the target after every reply.
 #[test]
 fn the_corner_start_finds_a_drop_and_the_first_own_move_is_no_longer_no_plan() {
     let (g, st) = world("chess");
@@ -53,19 +54,21 @@ fn the_corner_start_finds_a_drop_and_the_first_own_move_is_no_longer_no_plan() {
     let leader = leader_kind(&g, "chess");
     let s = KernelGame::from_fen("chess", "7K/8/8/3k4/8/8/8/R7 w - - 0 1").unwrap().initial();
     let mut mem = WorkingMemory::new();
-    let held = hold_picture(&g, &st, &j, 0, leader, &s, "drive", &mut mem, None).expect("a held picture");
-    let (goal, _) = held_goal(&g, &st, &j, 0, leader, &s, 3, 400_000, &held).expect("a goal toward the held picture");
-    let reader = |_root: &<KernelGame as Game>::State| drop_reader(&g, &st, &j, 0, leader, &held, 3, 400_000);
-    let setup = DropWith { depth: 1, technique: None, key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), nodes: 6000, reader: Some(&reader), show: None };
-    let a = analyse_with(&g, &st, &s, 0, &[goal.clone()], &FewestOwnMoves, &j, Limits { k: 3, nodes: 4000 }, &mut mem, Some(&setup));
+    let (pics, asks) = picture_asks(&g, &st, &j, 0, leader, &s);
+    let held = hold_picture(&pics, &asks, "drive", &mut mem).expect("a held picture");
+    let (goal, _) = held_goal(&g, &st, &j, 0, leader, &s, 3, END_NODES, &held).expect("a goal toward the held picture");
+    let cell = std::cell::RefCell::new(Some(asks));
+    let pictures = |_x: &<KernelGame as Game>::State| cell.borrow_mut().take().unwrap_or_default();
+    let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None };
+    let lim = Limits { k: 3, nodes: 4000, stretch_depth: 1, stretch_nodes: 600, ..Limits::default() };
+    let a = analyse(&g, &st, &s, 0, &[goal.clone()], &HOPEFUL_PRIORITY, &j, lim, &mut mem, Some(&setup));
     println!("OBS 79.76 2: verdict {} ; steps of the tree's means {}", a.shown[0].verdict.word(), a.steps.len());
     let Verdict::Drop { first, own_moves } = a.shown[0].verdict.clone() else { panic!("a drop was expected: {:?}", a.shown[0].verdict) };
     assert_eq!(own_moves, 1);
     assert_eq!(a.plan.as_ref().map(|p| p.steps.len()), Some(1));
-    // our step is legal and the strategy has every legal reply
     let m = g.find_step(&s, first.0, first.1).expect("the first step is a legal move");
     let s1 = g.apply(&s, &m);
-    let Some(Some(Drop::Found(f))) = a.drops.first() else { panic!("found") };
+    let Some(Some(Drop::Found(f))) = a.stretches.first() else { panic!("found") };
     assert_eq!(f.strat.replies.len(), g.moves(&s1).len(), "every legal reply of the other side is covered");
     assert!(f.strat.replies.iter().all(|r| r.value < f.target), "the value falls below the target after every reply");
     assert!(mem.target_of("drive").is_some(), "the target is kept in the memory");

@@ -5,10 +5,11 @@
 //!   `change_of(game, board, before, after) -> Change`   what a move changed in layer 1's rows (`Change::between`): handed to the memory's `step`.
 //!   `goal_id(mem, game, board, goal) -> (EntryId, bool)`   the goal's entry (put once, meetings counted; true when new). It reads the places the lines to its target run over and the units of its own side (to know which units there are); beyond that it DEPENDS ON its means (`settle`), so a move of one unit marks that unit's means and through them the goal.
 //!   `read_goal(...) -> (EntryId, Vec<ReadMeans>)`   the goal's means in the memory, each with its defects, each an entry; a marked list or means or defect is read again, an unmarked one is held.
-//!   `settle(mem, ...)`   after a reading: the entries' dependencies are written (goal on means, means on defects, defect on the goals that remove it) and the marks of what was read are cleared.
+//!   `settle(mem, ...)`   after a reading: the entries' dependencies are written (goal on means, means on defects, defect on the goals that remove it) and the marks of what was read are cleared; the verdict and (PLAN 79.78) what became of the goal are part of its entry.
+//!   `outcome_of(mem, id) -> Option<Outcome>`, `outcomes_of(mem, &ids)`   what became of a goal, read back from its entry (the walk gathers them; the driver writes the rows).
 //!   `ReadStats`   what was asked of the memory, what it held and what was read again.
 use super::reading::{defects, means_lazy, parse, Defect, DefectKind, How, Means, Part};
-use super::{Goal, Stake};
+use super::{Became, Goal, Numbers, Outcome, Stake};
 use crate::ledger::Judge;
 use cs_base::logic::{lits_of, FactIndex, Formula};
 use cs_game::graph::Static;
@@ -224,7 +225,7 @@ pub fn read_goal<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, st: &mut R
 }
 
 /// What `settle` is told of one goal of the arena.
-pub struct Settle { pub goal: Option<EntryId>, pub means: Vec<(Option<EntryId>, Vec<(Option<EntryId>, Vec<Option<EntryId>>)>)>, pub parts: Vec<Option<EntryId>>, /** the verdict as a number: the cost in own moves, -1 no, -2 cut */ pub verdict: i64 }
+pub struct Settle { pub goal: Option<EntryId>, pub means: Vec<(Option<EntryId>, Vec<(Option<EntryId>, Vec<Option<EntryId>>)>)>, pub parts: Vec<Option<EntryId>>, /** the verdict as a number: the cost in own moves, -1 no, -2 cut */ pub verdict: i64, /** PLAN 79.78: what became of the goal, with its kind and numbers (`Outcome`) */ pub outcome: Outcome }
 
 /// After a reading: the dependencies are written (a goal on its means and on its parts, a means on its defects, a defect on the goals that remove it) and what was read is cleared. The verdict is part of the goal's entry.
 pub fn settle<G: Game + Placed>(mem: &mut WorkingMemory, g: &G, board: &Static, goals: &[(Goal, Settle)]) {
@@ -242,7 +243,7 @@ pub fn settle<G: Game + Placed>(mem: &mut WorkingMemory, g: &G, board: &Static, 
         if let Some(e) = mem.get(eg).cloned() {
             let mut deps: Vec<EntryId> = s.means.iter().filter_map(|m| m.0).collect();
             deps.extend(s.parts.iter().flatten().copied());
-            let term = json!({"means": term_of(&e).ok().and_then(|t| t.get("means").cloned()).unwrap_or(Value::Null), "verdict": s.verdict, "goal": goal_json(goal)});
+            let term = json!({"means": term_of(&e).ok().and_then(|t| t.get("means").cloned()).unwrap_or(Value::Null), "verdict": s.verdict, "goal": goal_json(goal), "outcome": outcome_json(&s.outcome)});
             let _ = mem.replace(eg, text_entry(e.statement.id.clone(), e.statement.pattern.clone(), "goal", &term, &deps));
             touched.push(eg);
         }
@@ -263,3 +264,29 @@ pub fn goal_entry(mem: &mut WorkingMemory, formula: &Formula, kind: &str, depend
 
 /// The parts of a goal (a convenience for the arena: the parse and nothing more).
 pub fn parts_of<G: Game + Placed>(g: &G, goal: &Goal) -> Vec<Part> { parse(g, &goal.says).parts }
+
+// ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.78: what became of a goal
+
+fn stake_json(s: Stake) -> Value { match s { Stake::Royal => json!("royal"), Stake::Worth(w) => json!(w) } }
+
+/// An outcome as JSON (the row the driver writes): its kind, stake, numbers, the own moves made on the way, and what became of it.
+pub fn outcome_json(o: &Outcome) -> Value {
+    let became = match o.became { Became::Had { own_moves } => json!({"k": "had", "own_moves": own_moves}), Became::NotHad => json!({"k": "not_had"}), Became::Left => json!({"k": "left"}) };
+    json!({"kind": o.kind, "stake": stake_json(o.stake), "numbers": {"unmet": o.numbers.unmet, "parts": o.numbers.parts, "own_needed": o.numbers.own_needed, "maker": o.numbers.maker}, "made": o.made, "became": became})
+}
+
+fn outcome_from(v: &Value) -> Option<Outcome> {
+    let nums = v.get("numbers")?;
+    let maker: Vec<(String, i64)> = nums.get("maker")?.as_array()?.iter().filter_map(|x| { let a = x.as_array()?; Some((a.first()?.as_str()?.to_string(), a.get(1)?.as_i64()?)) }).collect();
+    let numbers = Numbers { unmet: nums.get("unmet")?.as_u64()? as u32, parts: nums.get("parts")?.as_u64()? as u32, own_needed: nums.get("own_needed").and_then(|x| x.as_u64()).map(|x| x as u32), maker };
+    let b = v.get("became")?;
+    let became = match b.get("k")?.as_str()? { "had" => Became::Had { own_moves: b.get("own_moves")?.as_u64()? as u32 }, "not_had" => Became::NotHad, _ => Became::Left };
+    let stake = match v.get("stake")? { Value::String(_) => Stake::Royal, x => Stake::Worth(x.as_i64()?) };
+    Some(Outcome { kind: v.get("kind")?.as_str()?.to_string(), stake, numbers, made: v.get("made")?.as_u64()? as u32, became })
+}
+
+/// What became of the goal of this entry (None where the entry was not settled by a reading).
+pub fn outcome_of(mem: &WorkingMemory, id: EntryId) -> Option<Outcome> { outcome_from(term_of(mem.get(id)?).ok()?.get("outcome")?) }
+
+/// What became of each of the goals, in the order given (the entries a reading made: `Analysis::goals`); an entry with no outcome is left out.
+pub fn outcomes_of(mem: &WorkingMemory, ids: &[EntryId]) -> Vec<Outcome> { ids.iter().filter_map(|&i| outcome_of(mem, i)).collect() }

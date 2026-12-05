@@ -1,4 +1,4 @@
-"""PLAN 79.77 STEP 7 adds the checks of the distance to a picture. PLAN 79.76 STEP 7 adds the checks of the drop (below, "the drop"). PLAN 79.75 STEP 6 (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"; ledger row 82): the second copies gone, shown by a script that prints.
+"""PLAN 79.78 STEP 6 adds the checks of the one heap (the search for a stretch is in the arena's heap; no depth-first search, table or fuse; one Priority, one Chance, no analyse_with; the limits in one file). PLAN 79.77 STEP 7 adds the checks of the distance to a picture. PLAN 79.76 STEP 7 adds the checks of the drop (below, "the drop"). PLAN 79.75 STEP 6 (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"; ledger row 82): the second copies gone, shown by a script that prints.
 Run from the repo root: python scripts/check_analysis_one_design.py   (prints every check; exit 1 if one fails). Reads source text only.
 """
 import re
@@ -67,17 +67,36 @@ check("a goal entry is settled with dependencies on its means and parts", "deps.
 
 cache = [(p.name, n, l.strip()[:90]) for p in FILES for n, l in code_lines(p) if re.search(r"cache\s*:\s*RefCell<HashMap", l)]
 print("INFO a private cache of a goal's answer STILL STANDS (the candidates of a goal, memoised until the arena changes, one analysis long, not across positions; the memory carries the entries across positions):", cache)
-# PLAN 79.76 (7): the drop is INSIDE the one module and plans no second way
+# PLAN 79.76 (7), as PLAN 79.78 stands: the stretch is INSIDE the one module and plans no second way
 drop = TAC / "subgoal/drop.rs"
+stretch = TAC / "subgoal/stretch.rs"
 dl = [l for n, l in code_lines(drop)]
-check("the drop lives in the one module", drop.exists() and drop.parent.name == "subgoal", str(drop.relative_to(ROOT)))
-check("the drop has no heap or queue of its own", not any(re.search(r"BinaryHeap|BTreeMap<.*Key|VecDeque|PriorityQueue", l) for l in dl), "none found")
-check("the drop calls the tree for its means (analyse_with)", any("analyse_with(" in l for l in dl), "analyse_with called")
-check("the drop asks the memory: step, back, round_of, would_mark, target_of, set_target", all(any(w in l for l in dl) for w in ("mem.step(", "mem.back(", "round_of(", "would_mark(", "target_of(", "set_target(")), "all six called")
-check("no second history: the drop keeps no list of visited positions of its own (the loop is the memory's)", not any(re.search(r"\bvisited\b|\bseen\b|\bhistory\b", l) for l in dl), "none found")
-check("the walk only asks the drop (plantree has no drop search)", not any("drop_search" in l or "Graph" in l for n, l in code_lines(TAC / "plantree.rs")), "plantree calls analyse_with only")
-check("the makers return numbers and plan nothing in the drop's sense", not any(re.search(r"drop_search|Probe|solve\(", l) for f in ("drive.rs", "endpicture.rs", "roots.rs") for n, l in code_lines(TAC / f)), "no call")
-print("INFO the drop's own memo of its nodes (Graph::memo, by_key: one drop search long, keyed by position and own moves; a node of the strategy is also a node of the memory's tree of changes through step and back):", [(n, l.strip()[:70]) for n, l in code_lines(drop) if re.search(r"memo:|by_key:", l)][:2])
+sl = [l for n, l in code_lines(stretch)]
+check("the drop lives in the one module (its types in drop.rs, its search in stretch.rs)", drop.exists() and stretch.exists() and drop.parent.name == "subgoal" and stretch.parent.name == "subgoal", f"{drop.relative_to(ROOT)}, {stretch.relative_to(ROOT)}")
+check("the stretch has no heap or queue of its own (its items are pushed into the arena's by `push_item`)", not any(re.search(r"BinaryHeap|BTreeMap<.*Key|VecDeque|PriorityQueue", l) for l in sl + dl) and any("push_item(" in l for l in sl), "none found; push_item called")
+check("the stretch asks the memory: step, back, round_of, would_mark, target_of, set_target", all(any(w in l for l in sl) for w in ("mem.step(", "mem.back(", "round_of(", "would_mark(", "target_of(", "set_target(")), "all six called")
+check("no second history: the stretch keeps no list of visited positions of its own (the loop is the memory's)", not any(re.search(r"\bvisited\b|\bseen\b|\bhistory\b", l) for l in sl), "none found")
+check("the walk only asks the stretch (plantree has no search of its own)", not any("drop_search" in l or "Graph" in l for n, l in code_lines(TAC / "plantree.rs")) and any("plan_tree_stretch" in l for n, l in code_lines(TAC / "plantree.rs")), "plantree calls analyse only")
+check("the makers return numbers and plan nothing in the stretch's sense", not any(re.search(r"drop_search|Probe|solve\(", l) for f in ("drive.rs", "endpicture.rs", "roots.rs") for n, l in code_lines(TAC / f)), "no call")
+# PLAN 79.78 (6): the search is in the one heap
+check("no `Graph`, `memo`, `by_key` in drop.rs", not any(re.search(r"\bGraph\b|\bmemo\b|\bby_key\b", l) for l in dl), "none found")
+alltac = [(p.name, n, l) for p in sorted(TAC.rglob("*.rs")) for n, l in code_lines(p)]
+check("no fuse on pictures in the driver (the pictures are items of the one heap, not tried in turn)", not any("PICTURE_TRIES" in l or "PICTURE_FUSE" in l for f in [ROOT / "rust/engine/decision/examples/subgoal_drive_print.rs", TAC / "drive.rs"] for n, l in code_lines(f)), "no PICTURE_TRIES, no PICTURE_FUSE")
+imp = [(f, n) for f, n, l in alltac if re.search(r"\bimpl\b.*\bPriority for\b", l)]
+check("one implementation of `Priority` in the layer", len(imp) == 1, str(imp))
+imc = [(f, n) for f, n, l in alltac if re.search(r"\bimpl\b.*\bChance for\b", l)]
+check("one implementation of `Chance` in the layer (Hopeful, the placeholder)", len(imc) == 1 and "Hopeful" in "".join(l for f, n, l in alltac if re.search(r"\bimpl\b.*\bChance for\b", l)), str(imc))
+gone = [(f, n) for f, n, l in alltac if re.search(r"\banalyse_with\b|\bFewestOwnMoves\b|\bdrop_search\b", l)]
+check("`analyse_with`, `FewestOwnMoves` and `drop_search` are gone", not gone, str(gone))
+mem_words = [(p.name, n) for p in sorted((TAC / "subgoal").glob("*.rs")) for n, l in enumerate(p.read_text().splitlines(), 1) if re.search(r"\bmemo:|\bby_key:|\.by_key\b", l)]
+check("no table of the stretch's nodes in the module (no `memo:`, no `by_key`)", not mem_words, str(mem_words))
+# PLAN 79.78 (ledger row 87): the numbered limits are in one file
+lim = TAC / "limits.rs"
+check("the layer's numbers that bound work are in one file, limits.rs", lim.exists() and all(re.search(r"\b" + w + r"\b", lim.read_text()) for w in ("ASSIGN_FUSE", "CAND_KEEP", "AND_KEEP", "STRETCH_DEPTH", "STRETCH_NODES", "PICTURE_ASSIGN_FUSE", "DEFAULT_NODES")), "named there")
+elsewhere = [(f, n) for f, n, l in alltac if f != "limits.rs" and re.search(r"\bconst\s+(ASSIGN_FUSE|CAND_KEEP|AND_KEEP|PICTURE_FUSE|STRETCH_DEPTH|STRETCH_NODES|DEFAULT_NODES)\b", l)]
+check("no limit is defined a second time outside limits.rs", not elsewhere, str(elsewhere))
+envs = [(f, n) for f, n, l in alltac if "env::var" in l]
+check("no limit is read from the environment in the layer", not envs, str(envs))
 # PLAN 79.77 (7): the distance to a picture is read through the owners
 dr = [l for n, l in code_lines(TAC / "drive.rs")]
 asg = [(p.name, n) for p in FILES for n, l in code_lines(p) if re.search(r"\bfn (assign|assign_stops|clash)\b", l)]

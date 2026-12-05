@@ -3,33 +3,28 @@
 //! order and no recursion that plans. An 'and' is had together HERE: its parts are goals of the same arena, read from the same heap; the assignment of one means to each part (a unit to one stop, a place to one unit, a unit that serves several parts from one stop counted once), the order of the
 //! steps (each playable on the board the ones before it leave) and the read of every row on the board after the steps are made from the parts' plans when the verdict is asked (`cands_g`). Every goal, means and defect is an entry of the working memory (`entries.rs`).
 use super::entries::{goal_id, index_of, read_goal, settle, ReadStats, Settle};
-use super::reading::{defects, means_lazy, parse, play_plan, reread, start_of, would_bear, words, Defect, DefectKind, How, Means, Parsed, Part};
-use super::{Cause, Goal, Leaf, Limits, Open, Priority, ReadLog, Stats};
+use super::reading::{defects, means_lazy, parse, play_plan, reread, start_of, would_bear, Defect, DefectKind, How, Means, Parsed};
+use super::stretch::{PictureAsk, StretchRun};
+use super::{Became, Cause, Goal, Leaf, Limits, Numbers, Open, Opening, Outcome, Priority, ReadLog, Stats};
 use crate::ledger::Judge;
 use cs_base::logic::{holds, Binding, FactIndex, Formula};
 use cs_game::graph::Static;
 use cs_game::placed::Place;
 use cs_game::{Game, Role};
 use cs_rep::lemma::Lit;
-use cs_rep::working::{EntryId, HowFar, WorkingMemory};
+use cs_rep::working::{parts_count, EntryId, HowFar, WorkingMemory};
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 use std::rc::Rc;
 
 pub(super) const INF: u32 = 1 << 20;
-/// A named fuse: the assignments of means to the parts of an 'and' tried at most this many times at one reading (counted in `Stats::assign_fuse`).
-pub(super) const ASSIGN_FUSE: u32 = 48;
-/// The candidates kept per goal when an 'and' is composed.
-const CAND_KEEP: usize = 40;
-/// The ways an 'and' is had that are kept (the cheapest).
-const AND_KEEP: usize = 6;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Up { Root, Part(usize), Defect(usize) }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Gs { Holds, Unexpanded, Expanded, Parts, CutLimit, Loop, NoMeans, Unread }
+pub(super) enum Gs { Holds, Unexpanded, Expanded, Parts, CutLimit, Loop, NoMeans, Unread, /** PLAN 79.78: a picture of a root, put in at once; a stretch is looked for toward it (stretch.rs) */ Picture }
 
 pub(super) struct Gn { pub goal: Goal, pub left: u32, pub depth: u32, pub up: Up, pub state: Gs, pub parsed: Parsed, pub lack: Option<usize>, pub keeps: Vec<Lit>, pub parts: Vec<usize>, pub means: Vec<usize>, pub read_key: Option<super::Key>, pub read_order: usize, pub eid: Option<EntryId> }
 pub(super) struct Mn { pub g: usize, pub means: Means, pub own: u32, pub defects: Vec<usize>, pub dead: Option<Cause>, pub over: bool, pub eid: Option<EntryId> }
@@ -39,7 +34,11 @@ pub(super) struct Dn { pub m: usize, pub defect: Defect, pub alts: Vec<usize>, p
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cand { pub cost: u32, pub plan: Vec<(Place, Place)>, pub units: Vec<(Place, Place)>, /** the means a literal goal's candidate rests on */ pub via: Option<usize> }
 
-struct Item(super::Key, u64, usize);
+/// What an item of the one heap points at: a defect of a means, a picture of a root (its index among the stretch's pictures), a position on a stretch (its index among the positions).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum What { Defect(usize), Picture(usize), Position(usize) }
+
+pub(super) struct Item(pub super::Key, pub u64, pub What);
 impl PartialEq for Item { fn eq(&self, o: &Item) -> bool { self.cmp(o) == Ordering::Equal } }
 impl Eq for Item {}
 impl PartialOrd for Item { fn partial_cmp(&self, o: &Item) -> Option<Ordering> { Some(self.cmp(o)) } }
@@ -83,8 +82,10 @@ pub(super) struct Arena<'a, G: Game + cs_game::placed::Placed, J: Judge> {
     pub g: &'a G, pub judge: &'a J, pub prio: &'a dyn Priority, pub board: &'a Static, pub mem: &'a mut WorkingMemory,
     pub rd: ReadStats, pub s: G::State, pub idx: FactIndex, pub wide: Rc<Formula>, pub side: Role,
     pub gn: Vec<Gn>, pub mn: Vec<Mn>, pub dn: Vec<Dn>, pub roots: Vec<usize>,
-    pub used: u64, pub budget: u64, pub stats: Stats, pub seq: u64, pub reads: usize, heap: BinaryHeap<Item>, pub log: Vec<ReadLog>,
+    pub used: u64, pub budget: u64, pub stats: Stats, pub seq: u64, pub reads: usize, pub(super) heap: BinaryHeap<Item>, pub log: Vec<ReadLog>,
     cache: RefCell<HashMap<usize, Vec<Cand>>>, fuse: RefCell<u64>,
+    /** the numbers that bound work (limits.rs) */ pub lim: Limits,
+    /** PLAN 79.78: the stretch search of the first root, its pictures and positions (stretch.rs) */ pub(super) st: Option<StretchRun<G::State>>,
 }
 
 impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
@@ -96,7 +97,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         all.push(Formula::Lit(Lit::pos(cs_game::graph_facts::BEAR, &["?o", "?k", "?p", "?q"])));
         let wide = Rc::new(Formula::And(all));
         let idx = index_of(g, board, &s, &wide);
-        Arena { g, judge, prio, board, mem, rd: ReadStats::default(), s, idx, wide, side, gn: vec![], mn: vec![], dn: vec![], roots: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), log: vec![], cache: RefCell::new(HashMap::new()), fuse: RefCell::new(0) }
+        Arena { g, judge, prio, board, mem, rd: ReadStats::default(), s, idx, wide, side, gn: vec![], mn: vec![], dn: vec![], roots: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), log: vec![], cache: RefCell::new(HashMap::new()), fuse: RefCell::new(0), lim: limits, st: None }
     }
 
     /// Layer 1's rows of any board, as far as this analysis reads them.
@@ -137,7 +138,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let g = self.mn[m].g;
         let sib = self.mn[m].defects.iter().filter(|&&x| x != d).fold(0, |a, &x| add(a, self.lb_d(x)));
         let moves = add(add(add(self.ctx(g), self.mn[m].own), sib), self.lb_d(d));
-        Open { kind: self.dn[d].defect.kind, alts: self.dn[d].defect.alts.len(), stake: self.gn[self.root_of(g)].goal.stake, moves, depth: self.gn[g].depth, replies: 0 }
+        Open { what: Opening::Defect(self.dn[d].defect.kind), alts: self.dn[d].defect.alts.len(), stake: self.gn[self.root_of(g)].goal.stake, made: 0, distance: moves, depth: self.gn[g].depth, replies: 0, numbers: Numbers::default() }
     }
     /// How far the goal of a defect is, asked of the memory (the goal's entry keeps its start and its best).
     fn far_of(&mut self, g: usize, own_needed: u32) -> HowFar {
@@ -148,12 +149,21 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
     }
     fn push(&mut self, d: usize) {
         let o = self.open(d);
-        if o.moves >= INF { return; }
+        if o.distance >= INF { return; }
         let g = self.mn[self.dn[d].m].g;
-        let far = self.far_of(g, o.moves);
+        let far = self.far_of(g, o.distance);
         let k = self.prio.key(&o, &far);
         self.seq += 1;
-        self.heap.push(Item(k, self.seq, d));
+        self.heap.push(Item(k, self.seq, What::Defect(d)));
+    }
+
+    /// PLAN 79.78: put an open item of a stretch (a picture, a position) into THE heap, with the key the one `Priority` gives it; the far of a stretch item is the memory's blank (no goal entry is read for it).
+    pub(super) fn push_item(&mut self, o: &Open, what: What) -> super::Key {
+        let blank = HowFar { progress: 0.0, own_needed: None, slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0, unmet: 0, parts: 0 };
+        let k = self.prio.key(o, &blank);
+        self.seq += 1;
+        self.heap.push(Item(k, self.seq, what));
+        k
     }
 
     // ------------------------------------------------------------------------------------------------ making goals
@@ -266,11 +276,11 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let g = self.mn[m].g;
         let sib = self.mn[m].defects.iter().filter(|&&x| x != d).fold(0, |a, &x| add(a, self.lb_d(x)));
         let room = self.gn[g].left.saturating_sub(self.mn[m].own).saturating_sub(sib);
-        let order = self.reads + 1;
+        let order = self.log.len() + 1;
         self.reads += 1;
         self.stats.read += 1;
         self.dn[d].read = true;
-        self.log.push(ReadLog { order, end: self.roots.iter().position(|&r| r == self.root_of(g)).unwrap_or(0), goal: self.gn[g].goal.says_words(), defect: self.dn[d].defect.kind, stake: key.stake, moves: key.moves });
+        self.log.push(ReadLog { order, end: self.roots.iter().position(|&r| r == self.root_of(g)).unwrap_or(0), what: Opening::Defect(self.dn[d].defect.kind), picture: String::new(), goal: self.gn[g].goal.says_words(), stake: key.stake, made: 0, distance: key.moves, chance: key.chance });
         let alts = self.dn[d].defect.alts.clone();
         let mut made = vec![];
         for a in alts { made.push(self.make_goal(a, room, Up::Defect(d), Some(key), order)); }
@@ -335,7 +345,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         };
         out.sort_by_key(|c| c.cost);
         out.dedup_by(|a, b| a.plan == b.plan);
-        out.truncate(CAND_KEEP);
+        out.truncate(self.lim.cand_keep);
         self.cache.borrow_mut().insert(i, out.clone());
         out
     }
@@ -363,13 +373,13 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             let mut chosen: Vec<usize> = vec![];
             self.combine(i, &lists, &mut chosen, &mut out, &mut tried);
         }
-        if tried >= ASSIGN_FUSE { *self.fuse.borrow_mut() += 1; }
+        if tried >= self.lim.assign_fuse { *self.fuse.borrow_mut() += 1; }
         out.sort_by_key(|c| c.cost);
         out
     }
 
     fn assign(&self, i: usize, lists: &[Vec<usize>], pick: &mut Vec<usize>, out: &mut Vec<Cand>, tried: &mut u32) {
-        if *tried >= ASSIGN_FUSE || out.len() >= AND_KEEP { return; }
+        if *tried >= self.lim.assign_fuse || out.len() >= self.lim.and_keep { return; }
         let j = pick.len();
         if j == lists.len() {
             *tried += 1;
@@ -383,7 +393,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             pick.push(m);
             self.assign(i, lists, pick, out, tried);
             pick.pop();
-            if *tried >= ASSIGN_FUSE || out.len() >= AND_KEEP { return; }
+            if *tried >= self.lim.assign_fuse || out.len() >= self.lim.and_keep { return; }
         }
     }
 
@@ -438,7 +448,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
     }
 
     fn combine(&self, i: usize, lists: &[Vec<Cand>], chosen: &mut Vec<usize>, out: &mut Vec<Cand>, tried: &mut u32) {
-        if *tried >= ASSIGN_FUSE || out.len() >= AND_KEEP { return; }
+        if *tried >= self.lim.assign_fuse || out.len() >= self.lim.and_keep { return; }
         let j = chosen.len();
         if j == lists.len() {
             *tried += 1;
@@ -453,7 +463,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             chosen.push(c);
             self.combine(i, lists, chosen, out, tried);
             chosen.pop();
-            if *tried >= ASSIGN_FUSE || out.len() >= AND_KEEP { return; }
+            if *tried >= self.lim.assign_fuse || out.len() >= self.lim.and_keep { return; }
         }
     }
 
@@ -494,26 +504,34 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
 
     // ------------------------------------------------------------------------------------------------ the heap
 
-    pub fn run(&mut self) {
-        while let Some(Item(k, _, d)) = self.heap.pop() {
+    /// THE ONE HEAP, READ: the best item of any kind, whichever root and whichever picture, is opened; after every opening the heap gives the next best (a defect of a means, a picture of a root, a position on a stretch), so a search is left for a better item and taken up again. An item whose kind has spent its budget is parked and goes back into the heap at the end (it is counted as left).
+    pub fn run(&mut self, asks: &[PictureAsk<'_, G::State>]) {
+        let mut parked: Vec<Item> = vec![];
+        while let Some(Item(k, sq, what)) = self.heap.pop() {
+            let d = match what {
+                What::Defect(d) => d,
+                What::Picture(_) | What::Position(_) => { self.stretch_item(Item(k, sq, what), asks, &mut parked); continue; }
+            };
             if self.dn[d].read { continue; }
             let m = self.dn[d].m;
             if self.mn[m].dead.is_some() || self.mn[m].over { continue; }
             let o = self.open(d);
-            if o.moves >= INF { continue; }
+            if o.distance >= INF { continue; }
             let g = self.mn[m].g;
-            let far = self.far_of(g, o.moves);
+            let far = self.far_of(g, o.distance);
             let kf = self.prio.key(&o, &far);
             // the key only ever gets worse as the chain above is read: a key worse than the one it was put with goes back
-            if kf < k { self.seq += 1; self.heap.push(Item(kf, self.seq, d)); continue; }
+            if kf < k { self.seq += 1; self.heap.push(Item(kf, self.seq, what)); continue; }
             // a plan already found for its root that this chain cannot beat: dropped, counted
             let root = self.root_of(g);
-            if let Some(c) = self.exact_g(root) { if o.moves >= c { self.stats.pruned += 1; continue; } }
-            if self.used >= self.budget { self.seq += 1; let sq = self.seq; self.heap.push(Item(kf, sq, d)); break; }
+            if let Some(c) = self.exact_g(root) { if o.moves() >= c { self.stats.pruned += 1; continue; } }
+            if self.used >= self.budget { self.seq += 1; let sq = self.seq; parked.push(Item(kf, sq, what)); continue; }
             self.read_defect(d, kf);
         }
-        let left: Vec<usize> = self.heap.iter().map(|it| it.2).collect();
-        self.stats.heap_left = left.into_iter().filter(|&d| { let m = self.dn[d].m; !self.dn[d].read && self.mn[m].dead.is_none() && !self.mn[m].over && self.open(d).moves < INF }).count() as u64;
+        for it in parked { self.heap.push(it); }
+        let left: Vec<What> = self.heap.iter().map(|it| it.2).collect();
+        self.stats.heap_left = left.iter().filter(|w| match w { What::Defect(d) => { let d = *d; let m = self.dn[d].m; !self.dn[d].read && self.mn[m].dead.is_none() && !self.mn[m].over && self.open(d).distance < INF } _ => false }).count() as u64;
+        self.stats.stretch_left = left.iter().filter(|w| !matches!(w, What::Defect(_))).count() as u64;
         self.stats.assign_fuse = *self.fuse.borrow();
     }
 
@@ -527,13 +545,33 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         out
     }
 
-    /// After the reading: every goal's dependencies are written into the memory and the verdict with them.
+    /// What became of goal `i` (see `Outcome`): the kind from where it hangs in the arena, the numbers its maker or its own form holds, the own moves above it, and the verdict. A picture is had when its stretch settled, not had when its stretch is dead, left when it was not opened or was not settled when the search ended; a root whose whole plan does not exist is had if a stretch of its pictures settled.
+    fn outcome_g(&self, i: usize) -> Outcome {
+        let n = &self.gn[i];
+        let picture = n.state == Gs::Picture;
+        let kind = if picture { "picture".to_string() } else { match n.up { Up::Root => "root".to_string(), Up::Part(_) => "part".to_string(), Up::Defect(d) => format!("removal:{}", self.dn[d].defect.kind.word()) } };
+        let made = if picture { 0 } else { self.ctx(i).min(INF - 1) };
+        let own = self.exact_g(i);
+        let numbers = match self.picture_numbers(i) {
+            Some(x) => x,
+            None => { let (unmet, parts) = parts_count(&n.goal.says, &self.idx); Numbers { unmet, parts, own_needed: own, maker: vec![] } }
+        };
+        let became = match (own, self.stretch_became(i)) {
+            (Some(c), _) => Became::Had { own_moves: c },
+            (None, Some(b)) => b,
+            (None, None) => if matches!(n.state, Gs::CutLimit | Gs::Unexpanded | Gs::Unread | Gs::Picture) { Became::Left } else { Became::NotHad },
+        };
+        Outcome { kind, stake: n.goal.stake, numbers, made, became }
+    }
+
+    /// After the reading: every goal's dependencies are written into the memory and the verdict with them, and what became of each goal (`Outcome`) is part of its entry.
     pub fn settle(&mut self) {
         let rows: Vec<(Goal, Settle)> = (0..self.gn.len()).map(|i| {
             let n = &self.gn[i];
-            let verdict: i64 = match self.exact_g(i) { Some(c) => c as i64, None => if matches!(n.state, Gs::CutLimit | Gs::Unexpanded | Gs::Unread) { -2 } else { -1 } };
+            let outcome = self.outcome_g(i);
+            let verdict: i64 = match outcome.became { Became::Had { own_moves } => own_moves as i64, Became::NotHad => -1, Became::Left => -2 };
             let means = n.means.iter().map(|&m| (self.mn[m].eid, self.mn[m].defects.iter().map(|&d| (self.dn[d].eid, self.dn[d].alts.iter().filter(|&&a| self.gn[a].state != Gs::Loop).map(|&a| self.gn[a].eid).collect())).collect())).collect();
-            (n.goal.clone(), Settle { goal: n.eid, means, parts: n.parts.iter().map(|&p| self.gn[p].eid).collect(), verdict })
+            (n.goal.clone(), Settle { goal: n.eid, means, parts: n.parts.iter().map(|&p| self.gn[p].eid).collect(), verdict, outcome })
         }).collect();
         settle(self.mem, self.g, self.board, &rows);
     }

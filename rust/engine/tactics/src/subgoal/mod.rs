@@ -7,20 +7,23 @@
 //!   entries.rs   every goal, means and defect as an entry of `cs_rep::working` (owner "tactics"); `change_of`, `index_of`.
 //!   arena.rs     THE ONE ARENA AND THE ONE HEAP: goals, means, defects; an 'and' had together; verdicts as the ways a goal is carried out.
 //!   show.rs      the read-out of the arena for a print or a test (`Shown`: a view, never a second structure that plans).
-//!   drop.rs      PLAN 79.76: THE DROP, October's technique rule on this tree: a goal that cannot be had whole within the limit asks for a stretch of our moves (the steps of the tree's means and the moves that keep) that, against every legal reply, ends with a measure below a TARGET carried in the memory; the measure is composed from `Numbers` (the goal's own parts unmet and in all, the own moves needed, what the maker names);
-//!                a `Technique` (a measure and a depth, read from a file under artifacts) is mined in sleep by the same graph (`Probe`). `analyse_with(.., Some(&DropWith))` asks it; the verdict is `Drop { first, own_moves }` (the plan is that step) or `Silent { why }` (not a no). Its interface is in drop.rs's head.
+//!   drop.rs      PLAN 79.76 (types kept by 79.78): `Numbers`, `Value`, `Measure`, `Technique`, the strategy `Strat` and the verdict `Drop` of a goal that cannot be had whole: October's technique rule, a stretch of our moves that, against every legal reply, ends with a measure below a TARGET carried in the memory.
+//!   stretch.rs   PLAN 79.78: THE SEARCH FOR A STRETCH THAT ENDS NEARER, IN THE ONE HEAP (SYSTEM_SPEC 11 block "The search for a stretch that ends nearer is in the one heap and can be left for a better line"; ledger rows 85, 86): every picture of a root is a goal put in at once, every position on a stretch an open item of the arena's heap, the verdict settled upward;
+//!                the search is left whenever another item's key is better. `analyse(.., Some(&Stretching))` asks it; the verdict is `Drop { first, own_moves }` (the plan is that step) or `Silent { why }` (not a no). Its interface is in stretch.rs's head.
+//!   limits.rs    PLAN 79.78 (ledger row 87): the ONE file of the numbers that bound work (`Limits` and the named constants).
 //!
 //! THE INTERFACE (as the plan wrote it, with the changes marked CHANGED and the reason in the BUILT note).
 //!   `Goal { side: Role, says: Formula, stake: Stake }`   the ONE form of a goal. A lack is a formula of one literal; an end is an 'and'; a row that must go on holding is a conjunct that holds; "another unit than this one" is said with layer 0's `differ`; the other side's goal is `Not` of ours. Nothing else.
-//!   `analyse(game, board, state, side, roots, priority, judge, limits, memory) -> Analysis`   (CHANGED: `judge`, the given worths for the exchange, is an argument; the plan left it out) reads the position into the memory and returns `Analysis { root_ids, plan, left_in_heap, stats, .. }`.
+//!   `analyse(game, board, state, side, roots, priority, judge, limits, memory, stretch) -> Analysis`   (CHANGED: `judge`, the given worths for the exchange, is an argument; the plan left it out; 79.78: `stretch: Option<&Stretching>` is the stretch search of 79.76 and 79.77, asked beside the analysis then and now an argument of it) reads the position into the memory and returns `Analysis { root_ids, plan, left_in_heap, stats, goals, stretches, .. }`.
 //!       Asked again after `memory.step(change)` it reads again only what the change marked and what the heap then reaches.
 //!   `Plan { steps: Vec<Step> }`, `Step { from, to, serves: EntryId }`   every step playable on the board the steps before it leave, read there.
 //!   `how_far(id, memory) -> Option<HowFar>`   the memory's, asked for any goal of the arena.
-//!   `Priority::key(&Open, &HowFar) -> Key`   the one order; `FewestOwnMoves` the one implementation (stake over own moves; the replies a gap takes for granted and the own moves since the best enter the key here and nowhere else).
+//!   `Priority::key(&Open, &HowFar) -> Key`   the one order; `StakeChanceOverMoves { chance }` the one implementation (79.78: stake times chance over the own moves made plus the distance still to go; the replies a gap takes for granted and the own moves since the best enter the key here and nowhere else).
+//!   `Chance::of(kind, &Numbers) -> f64`   the chance of an opening coming out (ledger row 86); `Hopeful` is the one implementation and returns one: a PLACEHOLDER, to be replaced by the table sleep counts. No other place in the layer holds a chance or a discount.
+//!   `Outcome { kind, stake, numbers, made, became }` and `outcomes_of(memory, &ids)`   what became of every goal opened (`Became::Had { own_moves } | NotHad | Left`), read from the memory's entries (a goal's verdict is part of its entry); the driver writes the rows.
 //!       (CHANGED: the 79.70 `order` of the means inside a goal is gone: there is no second expansion order.)
 //!   `replies(game, board, after, goal, rest, target, judge) -> (Vec<Reply>, usize)`   (replies.rs) the other side's means toward `Not(goal.says)`, every legal reply classed once.
-//!   `analyse_with(game, board, state, side, roots, priority, judge, limits, memory, drops: Option<&DropWith>) -> Analysis`   (PLAN 79.76) `analyse` and, for a root that cannot be had whole within the limit (`no_joint_plan`, or cut by the limit), the DROP (drop.rs); `Analysis` gains `steps` (the first steps of the tree's means) and `drops`.
-//!   NOT BUILT (said, failing loudly where reached): GAPS (a condition with the board beyond it, `step_gap` of the memory is not called), KEEP as a goal that holds and the move is ours (the drop asks the memory for the moves that keep; the arena does not), 'or' of formulas that are not rows, the drop's own moves in the heap's key through `Priority::key`, a drop under a goal that is not a root.
+//!   NOT BUILT (said, failing loudly where reached): GAPS (a condition with the board beyond it, `step_gap` of the memory is not called), KEEP as a goal that holds and the move is ours (the stretch asks the memory for the moves that keep; the arena does not), 'or' of formulas that are not rows, a stretch under a goal that is not a root.
 //!   (PLAN 79.76: what takes the place of the greedy part of an 'and' that cannot be had whole is the DROP, the memory's `parts_count`, `would_mark` and `target_of` under it.)
 //!
 //! INSIDE. A node is a GOAL (a literal has MEANS; an 'and' has parts HAD TOGETHER), a MEANS with its DEFECTS (each an answer of the game or of the exchange, each with the goals that remove it), all in ONE arena; everything open waits in ONE `BinaryHeap` with the one key; every defect becomes a goal and nothing is refused for a defect.
@@ -30,10 +33,13 @@ pub mod entries;
 pub mod reading;
 pub mod replies;
 pub mod show;
+pub mod stretch;
 
 pub use arena::{assign_stops, Cand};
-pub use drop::{drop_search, Answer, Drop, DropStats, DropWith, Found, Measure, NodeReader, Numbers, Probe, Read, Technique, Value};
-pub use entries::{change_of, goal_entry, goal_id, index_of, ReadStats};
+pub use drop::{Drop, DropStats, Found, Measure, NodeReader, Numbers, Read, Strat, StratReply, Technique, Value};
+pub use crate::limits::Limits;
+pub use stretch::{Answer, PictureAsk, Probe, Stretching};
+pub use entries::{change_of, goal_entry, goal_id, index_of, outcome_of, outcomes_of, ReadStats};
 pub use reading::{defects, means_lazy, stops_lazy, parse, Shape, play_plan, replay, reread, start_of, DefectKind, Defect, How, Means, Part, Replay};
 pub use show::{render, Shown, ShownDefect, ShownMeans, Status};
 
@@ -96,22 +102,36 @@ pub fn formula_words(f: &Formula) -> String {
 
 // ------------------------------------------------------------------------------------------------------------------------------ the priority
 
-/// What the priority is shown of an open defect: the whole chain above it (a means needs ALL its defects removed, a goal needs ONE of its means), the stake of the root, how many rows could remove it, and (from a gap) the replies taken for granted.
-#[derive(Debug, Clone, Copy)]
-pub struct Open { pub kind: DefectKind, pub alts: usize, pub stake: Stake, /** the own moves of the cheapest plan through the defect */ pub moves: u32, pub depth: u32, pub replies: u32 }
+/// What an open item of the heap is: a defect of a means (as before), a PICTURE of a root (a stretch is to be looked for toward it), or a POSITION on a stretch (PLAN 79.78).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Opening { Defect(DefectKind), Picture, Position }
 
-/// The key: stake over own moves for now (the greater ratio first; the royal stake above every worth, among royal ones the fewer moves), then, inside one means, the defect with fewer rows that could remove it (the least likely to be removed) first.
+impl Opening {
+    pub fn word(self) -> String { match self { Opening::Defect(k) => format!("defect:{}", k.word()), Opening::Picture => "picture".into(), Opening::Position => "position".into() } }
+}
+
+/// What the priority is shown of an open item: the whole chain above it (a means needs ALL its defects removed, a goal needs ONE of its means), the stake of the root, how many rows could remove it, the own moves MADE on the way to it and the DISTANCE still to go (for a defect: the own moves of the cheapest plan through it, none made; for a position on a stretch: the total of the picture's distance there, the own moves of the stretch made), and (from a gap) the replies taken for granted. `numbers` are what its maker named (empty for a defect).
+#[derive(Debug, Clone)]
+pub struct Open { pub what: Opening, pub alts: usize, pub stake: Stake, /** own moves made on the way */ pub made: u32, /** the distance in moves still to go */ pub distance: u32, pub depth: u32, pub replies: u32, pub numbers: Numbers }
+
+impl Open {
+    /// The own moves made and the distance still to go.
+    pub fn moves(&self) -> u32 { self.made.saturating_add(self.distance) }
+}
+
+/// The key: stake times chance over moves (the greater ratio first; the royal stake above every worth, among royal ones the greater chance over the moves), then, inside one means, the defect with fewer rows that could remove it (the least likely to be removed) first.
 #[derive(Debug, Clone, Copy)]
-pub struct Key { pub stake: Stake, pub moves: u32, pub within: u32 }
+pub struct Key { pub stake: Stake, pub chance: f64, pub moves: u32, pub within: u32 }
 
 impl Ord for Key {
     fn cmp(&self, o: &Key) -> std::cmp::Ordering {
         use std::cmp::Ordering::*;
+        let (sm, om) = (self.moves as f64, o.moves as f64);
         let first = match (self.stake, o.stake) {
-            (Stake::Royal, Stake::Royal) => o.moves.cmp(&self.moves),
+            (Stake::Royal, Stake::Royal) => (self.chance * om).partial_cmp(&(o.chance * sm)).unwrap_or(Equal),
             (Stake::Royal, _) => Greater,
             (_, Stake::Royal) => Less,
-            (Stake::Worth(a), Stake::Worth(b)) => (a as i128 * o.moves as i128).cmp(&(b as i128 * self.moves as i128)),
+            (Stake::Worth(a), Stake::Worth(b)) => (a as f64 * self.chance * om).partial_cmp(&(b as f64 * o.chance * sm)).unwrap_or(Equal),
         };
         first.then(o.within.cmp(&self.within))
     }
@@ -120,26 +140,43 @@ impl PartialOrd for Key { fn partial_cmp(&self, o: &Key) -> Option<std::cmp::Ord
 impl PartialEq for Key { fn eq(&self, o: &Key) -> bool { self.cmp(o) == std::cmp::Ordering::Equal } }
 impl Eq for Key {}
 
-/// THE ORDER OF READING: the one key. Never a value and never a cut. The learned chance of success is the second implementation: owed and not built.
+/// THE CHANCE OF AN OPENING COMING OUT (ledger row 86): ONE place behind the `Priority` interface, the kind of the opening (`Opening::word`) and the numbers its maker named. It orders the reading and never enters a value; no oracle.
+pub trait Chance {
+    fn name(&self) -> &'static str;
+    fn of(&self, kind: &str, numbers: &Numbers) -> f64;
+}
+
+/// PLACEHOLDER: the chance is one for everything, said so. To be replaced by the table every sleep counts from the written-out outcomes (`Outcome`); a goal with no count starts hopeful so that it is tried. This is the ONE implementation of `Chance` in the layer.
+pub struct Hopeful;
+
+impl Chance for Hopeful {
+    fn name(&self) -> &'static str { "hopeful (PLACEHOLDER: one for everything)" }
+    fn of(&self, _kind: &str, _numbers: &Numbers) -> f64 { 1.0 }
+}
+
+/// THE ORDER OF READING: the one key. Never a value and never a cut.
 pub trait Priority {
     fn name(&self) -> &'static str;
-    /// The key of an open defect (the greater is read first): `how_far` is the memory's answer for the goal it belongs to.
+    /// The key of an open item (the greater is read first): `how_far` is the memory's answer for the goal it belongs to.
     fn key(&self, open: &Open, far: &HowFar) -> Key;
 }
 
-/// Stake over own moves: the own moves of the cheapest plan through the defect, the replies a gap takes for granted and the own moves made since the best the goal reached.
-pub struct FewestOwnMoves;
+/// Stake times chance over moves: the own moves made plus the distance still to go, the replies a gap takes for granted and the own moves made since the best the goal reached. The ONE implementation of `Priority`.
+pub struct StakeChanceOverMoves<'a> { pub chance: &'a dyn Chance }
 
-impl Priority for FewestOwnMoves {
-    fn name(&self) -> &'static str { "fewest_own_moves" }
-    fn key(&self, o: &Open, far: &HowFar) -> Key { Key { stake: o.stake, moves: o.moves.saturating_add(o.replies).saturating_add(far.since), within: o.alts as u32 } }
+/// The priority with the placeholder chance (what every caller that has no table gives).
+pub const HOPEFUL_PRIORITY: StakeChanceOverMoves<'static> = StakeChanceOverMoves { chance: &Hopeful };
+
+impl Priority for StakeChanceOverMoves<'_> {
+    fn name(&self) -> &'static str { "stake_chance_over_moves" }
+    fn key(&self, o: &Open, far: &HowFar) -> Key {
+        let numbers = match o.what { Opening::Defect(_) => Numbers { unmet: far.unmet, parts: far.parts, own_needed: far.own_needed, maker: vec![] }, _ => o.numbers.clone() };
+        let chance = self.chance.of(&o.what.word(), &numbers);
+        Key { stake: o.stake, chance, moves: o.moves().saturating_add(o.replies).saturating_add(far.since), within: o.alts as u32 }
+    }
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ verdicts and counts
-
-/// The caller's limits: own moves and goals read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Limits { pub k: u32, pub nodes: u64 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CutWhy { Limit, Budget, NoPass, Unread, Heap }
@@ -184,11 +221,30 @@ impl Verdict {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Stats { pub goals: u64, pub means: u64, pub defects: u64, pub cut_limit: u64, pub cut_budget: u64, pub loops: u64, /** defects read, defects left in the heap, defects dropped because their key was no better than a plan found */ pub read: u64, pub heap_left: u64, pub pruned: u64, /** two-step means made because no one-move means was free of defects */ pub far_made: u64, /** readings of an 'and' whose assignments hit the named fuse */ pub assign_fuse: u64 }
+pub struct Stats { pub goals: u64, pub means: u64, pub defects: u64, pub cut_limit: u64, pub cut_budget: u64, pub loops: u64, /** defects read, defects left in the heap, defects dropped because their key was no better than a plan found */ pub read: u64, pub heap_left: u64, pub pruned: u64, /** two-step means made because no one-move means was free of defects */ pub far_made: u64, /** readings of an 'and' whose assignments hit the named fuse */ pub assign_fuse: u64, /** PLAN 79.78: the pictures and the positions of stretches opened, and the items of stretches left in the heap */ pub stretch_opened: u64, pub stretch_left: u64 }
 
-/// One reading in the order of reading: the root it belongs to, the goal, the defect, the key it had when it was read.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReadLog { pub order: usize, pub end: usize, pub goal: String, pub defect: DefectKind, pub stake: Stake, pub moves: u32 }
+/// One opening in the order of the heap's giving: the root it belongs to, what it is (a defect, a picture, a position), the picture it is on (the place's name, empty for a defect), the goal, the stake, the own moves made and the distance to go, and the key's ratio (stake times chance over moves; a royal stake says 0).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReadLog { pub order: usize, pub end: usize, pub what: Opening, pub picture: String, pub goal: String, pub stake: Stake, pub made: u32, pub distance: u32, pub chance: f64 }
+
+// ------------------------------------------------------------------------------------------------------------------------------ what became of a goal
+
+/// WHAT BECAME OF A GOAL (SYSTEM_SPEC 11 "The search for a stretch ... is in the one heap", decided (3); ledger row 86): had (after how many own moves), not had when the line ended (the search found no way, within what it was allowed), or left (the search went to a better item and did not come back, or the budget ended it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Became { Had { own_moves: u32 }, NotHad, Left }
+
+impl Became {
+    pub fn word(self) -> &'static str { match self { Became::Had { .. } => "had", Became::NotHad => "not_had", Became::Left => "left" } }
+}
+
+/// One goal opened, given back: its kind (`removal:<defect>`, `part`, `picture`, `root`), the stake it had, the numbers its maker named, the own moves made on the way to it, and what became of it. The driver writes these as rows; sleep counts them into the table that replaces `Hopeful`. Nothing is written to the real store.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Outcome { pub kind: String, pub stake: Stake, pub numbers: Numbers, pub made: u32, pub became: Became }
+
+impl Outcome {
+    /// The row as one JSON line.
+    pub fn line(&self) -> String { entries::outcome_json(self).to_string() }
+}
 
 // ------------------------------------------------------------------------------------------------------------------------------ the analysis
 
@@ -213,32 +269,32 @@ pub struct Analysis {
     pub read: ReadStats,
     /// the arena read out, one per root, for a print or a test
     pub shown: Vec<Shown>,
-    /// PLAN 79.76: the first steps of the tree's means toward any unmet part of the first root (each legal now), and the drop asked of each root whose verdict was no for want of a whole plan (None: not asked)
+    /// PLAN 79.76: the first steps of the tree's means toward any unmet part of the first root (each legal now)
     pub steps: Vec<(Place, Place)>,
     /// PLAN 79.77: every way the first root with a plan is carried out (cheapest first), each the steps in order: the walk asks the next best when the first step brings the line round
     pub plans: Vec<Vec<(Place, Place)>>,
-    pub drops: Vec<Option<Drop>>,
-    /// the readings in order
+    /// PLAN 79.78: the stretch asked of each root whose verdict is no only because it cannot be had whole (None: not asked)
+    pub stretches: Vec<Option<Drop>>,
+    /// PLAN 79.78: the entries of every goal opened in this reading (roots, parts, removals, pictures), in the order they were made: `outcomes_of` reads what became of each from the memory
+    pub goals: Vec<EntryId>,
+    /// the openings in the order the heap gave them
     pub log: Vec<ReadLog>,
 }
 
-/// READ A POSITION (see the head): `roots` are goals of `side`, each read in ONE arena from ONE heap; `state` is the position (the side to move, or the other side's turn passed).
+/// READ A POSITION (see the head): `roots` are goals of `side`, each read in ONE arena from ONE heap; `state` is the position (the side to move, or the other side's turn passed). PLAN 79.78: `stretch` is the ask of the search for a stretch that ends nearer: for the first root, where it cannot be had whole within the limit (`no_joint_plan`, or cut by the limit), every picture of the root is a goal of the same arena and every position on a stretch an open item of the same heap (stretch.rs); found: the verdict is `Drop` with the first step and the plan is that step; silent: the verdict says why and is not a no.
 #[allow(clippy::too_many_arguments)]
-pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::State, side: Role, roots: &[Goal], priority: &dyn Priority, judge: &J, limits: Limits, memory: &mut WorkingMemory) -> Analysis {
-    analyse_with(game, board, state, side, roots, priority, judge, limits, memory, None)
-}
-
-/// READ A POSITION, AND ASK A DROP (PLAN 79.76, `drop.rs`): as `analyse`; a root whose verdict is no only because it cannot be had whole within the limit (`no_joint_plan`) or is cut by the limit asks `drop_search` (the technique whose key matches, else the plain measure); found: the verdict is `Drop` with the first step and the plan is that step; silent: the verdict says why and is not a no.
-#[allow(clippy::too_many_arguments)]
-pub fn analyse_with<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::State, side: Role, roots: &[Goal], priority: &dyn Priority, judge: &J, limits: Limits, memory: &mut WorkingMemory, drops: Option<&DropWith<G::State>>) -> Analysis {
+pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::State, side: Role, roots: &[Goal], priority: &dyn Priority, judge: &J, limits: Limits, memory: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
     let Some(s0) = start_of(game, state, side) else {
         let shown = roots.iter().map(|r| Shown::cut(r.clone(), limits.k, CutWhy::NoPass)).collect();
-        return Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], plans: vec![], drops: vec![], log: vec![] };
+        return Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], plans: vec![], stretches: vec![], goals: vec![], log: vec![] };
     };
-    let (root_ids, mut plan, mut shown, steps, plans, left_in_heap, stats, read, log) = {
+    let asking = stretch.filter(|_| limits.stretch_depth > 0 && !roots.is_empty());
+    let asks: Vec<PictureAsk<G::State>> = match asking { Some(st) => (st.pictures)(&s0), None => vec![] };
+    let (root_ids, mut plan, mut shown, steps, plans, left_in_heap, stats, read, log, goals, mut stretched) = {
         let mut a = Arena::new(game, judge, priority, board, memory, s0.clone(), side, roots, limits);
         for r in roots { let i = a.make_goal(r.clone(), limits.k, Up::Root, None, 0); a.roots.push(i); }
-        a.run();
+        if let Some(st) = asking { if !asks.is_empty() { let root = a.roots[0]; a.begin_stretch(st, &asks, root); } }
+        a.run(&asks);
         a.settle();
         let shown: Vec<Shown> = a.roots.iter().map(|&i| a.shown_g(i)).collect();
         let root_ids: Vec<EntryId> = a.roots.iter().filter_map(|&i| a.gn[i].eid).collect();
@@ -254,26 +310,27 @@ pub fn analyse_with<G: Game + Placed, J: Judge>(game: &G, board: &Static, state:
             }
         }
         let steps = a.first_steps();
-        (root_ids, plan, shown, steps, plans, a.stats.heap_left, a.stats, a.rd, a.log)
+        let stretched = a.finish_stretch(asking, &asks);
+        let mut goals: Vec<EntryId> = vec![];
+        for n in &a.gn { if let Some(e) = n.eid { if !goals.contains(&e) { goals.push(e); } } }
+        (root_ids, plan, shown, steps, plans, a.stats.heap_left, a.stats, a.rd, std::mem::take(&mut a.log), goals, stretched)
     };
     let mut asked: Vec<Option<Drop>> = vec![None; roots.len()];
-    if let Some(setup) = drops.filter(|d| d.depth > 0) {
-        for (i, r) in roots.iter().enumerate() {
-            let whole_fails = match &shown[i].verdict { Verdict::No(c) => matches!(c.leaf, Leaf::NoJoint | Leaf::NoMeans) && c.chain.is_empty(), Verdict::Cut(CutWhy::Limit) => true, _ => false };
-            if !whole_fails { continue; }
-            let d = drop_search(game, board, &s0, side, r, setup, judge, limits, memory);
+    if let Some(d) = stretched.take() {
+        let whole_fails = match &shown[0].verdict { Verdict::No(c) => matches!(c.leaf, Leaf::NoJoint | Leaf::NoMeans) && c.chain.is_empty(), Verdict::Cut(CutWhy::Limit) => true, _ => false };
+        if whole_fails {
             match &d {
                 Drop::Found(f) => {
-                    shown[i].verdict = Verdict::Drop { first: f.first, own_moves: f.own_moves };
-                    shown[i].plan = vec![f.first];
-                    if plan.is_none() { plan = Some(Plan { steps: vec![Step { from: f.first.0, to: f.first.1, serves: root_ids.get(i).copied().unwrap_or(0) }] }); }
+                    shown[0].verdict = Verdict::Drop { first: f.first, own_moves: f.own_moves };
+                    shown[0].plan = vec![f.first];
+                    if plan.is_none() { plan = Some(Plan { steps: vec![Step { from: f.first.0, to: f.first.1, serves: root_ids.first().copied().unwrap_or(0) }] }); }
                 }
-                Drop::Silent { why, .. } => shown[i].verdict = Verdict::Silent { why: why.clone() },
+                Drop::Silent { why, .. } => shown[0].verdict = Verdict::Silent { why: why.clone() },
             }
-            asked[i] = Some(d);
+            asked[0] = Some(d);
         }
     }
-    Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, plans, drops: asked, log }
+    Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, plans, stretches: asked, goals, log }
 }
 
 /// How far a goal is, asked of the memory for ANY goal of the arena by its entry (the goal's progress read from its formula, where it started, its best on the line).

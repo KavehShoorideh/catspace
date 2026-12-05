@@ -11,7 +11,8 @@
 use crate::endpicture::{end_goal, end_goal_rows, imagine_at, picture_at, runs_on, Ask, EndAsk, Limits as EndLimits, Target};
 use crate::ledger::Judge;
 use crate::region::{region, region_with, step_distance};
-use crate::subgoal::{assign_stops, index_of, parse, stops_lazy, Goal, How, Read, Shape};
+use crate::limits::PICTURE_ASSIGN_FUSE;
+use crate::subgoal::{assign_stops, index_of, parse, stops_lazy, Goal, How, NodeReader, Numbers, PictureAsk, Read, Shape};
 use cs_base::logic::{Domain, Formula};
 use cs_game::graph::Static;
 use cs_game::graph_facts::BEAR;
@@ -69,9 +70,6 @@ pub struct PictureFar { pub ours: u32, pub farthest: u32, pub total: u32 }
 /// PLAN 79.77: the distance and the way: the first step of each unit toward the stop the assignment gave it (a step along a shortest way of `reach_from` repeated, legal now), the moves that bring `ours` down.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PictureWay { pub far: PictureFar, pub steps: Vec<(Place, Place)> }
-
-/// A named fuse: the nodes of the assignment of units to stops visited at most this many times for one picture (the arena's `assign_stops`).
-pub const PICTURE_FUSE: u32 = 20_000;
 
 /// THE PICTURES of a position: the picture of the end of the other side's leader at every place it could stand on (the places no unit holds, its own place included), as `endpicture::picture_at` reads them from the position as it stands, in the order of the places. NOT limited by a price: the pictures `end_set` lists are those within the limit's own moves of arrival's roll, and a picture is a far picture when our units are far (the distance in moves is read by `picture_far`, which says None for a picture our units cannot make). The floor (the end had whole within the limit) is `end_set`'s and the tree's.
 #[allow(clippy::too_many_arguments)]
@@ -145,7 +143,7 @@ pub fn picture_way<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J,
             }
             lists.push(list);
         }
-        let got = if lists.is_empty() { Some((0, vec![])) } else { assign_stops(&lists, PICTURE_FUSE).0 };
+        let got = if lists.is_empty() { Some((0, vec![])) } else { assign_stops(&lists, PICTURE_ASSIGN_FUSE).0 };
         ours = match (ours, got) { (Some(x), Some(y)) => Some(if y.0 < x.0 { y } else { x }), (x, None) => x, (None, y) => y };
     }
     let (ours, pairs) = ours?;
@@ -265,97 +263,91 @@ pub fn driving_goal<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J
     Ok(Driving { here, set: set.places, dist_here, places, covered, held, lacks, goal, rows, ahead, numbers })
 }
 
-// ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.77: THE HELD PICTURE
+// ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.78: THE PICTURES OF A POSITION AS ASKS, AND THE PICTURE HELD
 
-/// THE PICTURE HELD FOR A LINE (SYSTEM_SPEC 11 block "The number that must fall is the distance to the nearest imagined end", (c)): its place is kept in the WORKING MEMORY under the root's key (`held_key`), beside the target and the best total reached (`best_key`), both undone by `back`; this struct is what one reading of a position says of it.
+/// THE PICTURE HELD FOR A LINE (SYSTEM_SPEC 11 block "The number that must fall is the distance to the nearest imagined end", (c); 79.78: it is the picture of the step last played): its place is kept in the WORKING MEMORY under the root's key (`held_key`), beside the best total reached (`best_key`), both undone by `back`; this struct is what one reading of a position says of it. It names the goal the walk makes at the root (`held_goal`); every picture that has a distance is a goal of the one heap besides it, and the heap's key, not a rule here, says which is opened first.
 #[derive(Debug, Clone)]
 pub struct Held {
     pub picture: Picture,
     pub far: PictureFar,
     /// every picture of the position that has a distance, nearest first (total, then ours, then the place)
     pub all: Vec<(Place, PictureFar)>,
-    /// the pictures changed at this reading, each with its cause (empty: the picture was kept)
+    /// why the held picture is this one (empty: it was kept)
     pub changes: Vec<String>,
     /// the best total reached on the line (the carried target of the picture), after this reading
     pub best: u32,
-    /// the places of the position's pictures, for the floor
+    /// the places of the position's pictures
     pub places: Vec<Place>,
 }
 
 pub fn held_key(key: &str) -> String { format!("{key}#held") }
 pub fn best_key(key: &str) -> String { format!("{key}#best") }
 
-/// HOLD A PICTURE at a position of ours (see `Held`). `key`: the name of the root the line serves. Rules: the first reading takes the NEAREST picture (least `total`, then `ours`) and its total is the best reached; later the held one is KEPT while the line goes on, and CHANGED in two cases only: another picture's total now is below the best total reached on the line, or the drop for the held picture was SILENT (`silent`: the cause and the places of the pictures already tried at this position) or the held picture can no longer be had; then the nearest now is taken (where the drop was silent, the nearest not yet tried at this position) and its total is the best and the target of the drop. Err where no picture has a distance. The memory is changed (`set_target`) at its node.
-#[allow(clippy::too_many_arguments)]
-pub fn hold_picture<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, side: Role, leader: Kind, s: &G::State, key: &str, mem: &mut WorkingMemory, silent: Option<(&str, &[Place])>) -> Result<Held, String> {
-    let pics = pictures(g, board, judge, side, leader, s);
-    let drv = driven(g, judge, side, leader, s).ok_or("their leader is not on the board")?;
-    let pl = g.place_names();
-    let mut all: Vec<(Place, PictureFar)> = pics.iter().filter_map(|p| picture_far(g, board, judge, side, leader, p, s, &drv).map(|f| (p.place, f))).collect();
-    all.sort_by_key(|(p, f)| (f.total, f.ours, *p));
-    if all.is_empty() { return Err(format!("no picture has a distance: of {} pictures read, none can be made by the units we have", pics.len())); }
-    let held_before: Option<Place> = mem.target_of(&held_key(key)).and_then(|v| v.first().copied()).map(|x| x as Place);
-    let best_before: Option<u32> = mem.target_of(&best_key(key)).and_then(|v| v.first().copied()).map(|x| x as u32);
-    let describe = |p: Place, f: &PictureFar| format!("{} (ours {}, farthest {}, total {})", pl[p as usize], f.ours, f.farthest, f.total);
-    let mut changes: Vec<String> = vec![];
-    let nearest = all[0];
-    let tried: &[Place] = silent.map(|x| x.1).unwrap_or(&[]);
-    let nearest_other = |not: Place| all.iter().find(|x| x.0 != not && !tried.contains(&x.0)).copied();
-    let chosen: (Place, PictureFar) = match held_before {
-        None => { changes.push(format!("FIRST PICTURE: the nearest of {} that have a distance, {}", all.len(), describe(nearest.0, &nearest.1))); nearest }
-        Some(h) => match all.iter().find(|x| x.0 == h).copied() {
-            None => { changes.push(format!("PICTURE CHANGED: the held picture at {} can no longer be made by the units we have; the nearest now is {}", pl[h as usize], describe(nearest.0, &nearest.1))); nearest }
-            Some(held_now) => {
-                if let Some((why, _)) = silent {
-                    match nearest_other(h) {
-                        Some(o) => { changes.push(format!("PICTURE CHANGED: the drop for the picture at {} was silent ({why}); the nearest not yet tried at this position is {}", pl[h as usize], describe(o.0, &o.1))); o }
-                        None => held_now,
-                    }
-                } else if let Some(b) = best_before.filter(|b| nearest.0 != h && nearest.1.total < *b) {
-                    changes.push(format!("PICTURE CHANGED: the total of the picture at {} is {}, below the best total reached on the line, {}; it is held ({} was held, total {} now)", pl[nearest.0 as usize], nearest.1.total, b, pl[h as usize], held_now.1.total));
-                    nearest
-                } else { held_now }
-            }
-        },
-    };
-    let best = match (held_before.is_some() && changes.is_empty(), best_before) { (true, Some(b)) => b.min(chosen.1.total), _ => chosen.1.total };
-    mem.set_target(&held_key(key), vec![chosen.0 as i64]);
-    mem.set_target(&best_key(key), vec![best as i64]);
-    // a change of picture (not the first) resets the target of the drop to its total (the measure is `(lex total ours)`: a tuple of one number below which the total is to fall)
-    if !changes.is_empty() && held_before.is_some() { mem.set_target(key, vec![chosen.1.total as i64]); }
-    let picture = pics.into_iter().find(|p| p.place == chosen.0).ok_or("the held picture is not read")?;
-    let places: Vec<Place> = all.iter().map(|x| x.0).collect();
-    Ok(Held { picture, far: chosen.1, all, changes, best, places })
-}
-
-/// The numbers the maker names for the drop at a position: the driving goal's own (`region`, `dist`, read toward the held picture's place) and the picture's (`ours`, `farthest`, `total`); None where the picture has no distance there.
+/// The numbers the maker names for the drop at a position: the driving goal's own (`region`, `dist`, read toward the picture's place) and the picture's (`ours`, `farthest`, `total`); None where the picture has no distance there.
 fn picture_numbers<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, side: Role, leader: Kind, held: &Picture, st: &G::State) -> Option<(PictureWay, Option<DriveRead>)> {
     let drv = driven(g, judge, side, leader, st)?;
     let w = picture_way(g, board, judge, side, leader, held, st, &drv)?;
     Some((w, read_drive(g, judge, side, leader, st, &[held.place]).ok()))
 }
 
-/// THE MAKER'S READING OF A POSITION FOR A DROP (PLAN 79.77, replaces 79.76's): toward the HELD picture, at any position of the strategy: the driving goal (the means: the places of the leader's region not nearer to the picture's place are to be borne on or held by its own side) and the numbers named (`ours`, `farthest`, `total`, the distance from the picture; `region`, `dist` of the goal); where the leader stands on a picture's place whose `ours` is within the limit, the end there is given too: the drop asks the tree for it and the position is the FLOOR if the tree has the end whole within the limit. The maker plans nothing.
-#[allow(clippy::too_many_arguments)]
-pub fn drop_reader<'a, G: Game + Placed, J: Judge>(g: &'a G, board: &'a Static, judge: &'a J, side: Role, leader: Kind, held: &Held, k: u32, nodes: u64) -> Box<dyn Fn(&G::State) -> Read + 'a> {
-    let picture = held.picture.clone();
+/// THE MAKER'S READING OF A POSITION toward ONE picture, at any position of a stretch (PLAN 79.78; 79.77's `drop_reader`, now one for every picture): the driving goal (the means: the places of the leader's region not nearer to the picture's place are to be borne on or held by its own side), the numbers named (`ours`, `farthest`, `total`, the distance from the picture; `region`, `dist` of the goal) and the first steps of the units toward the stops of the picture's assignment. `Read::Floor` where the total is nought (the units stand as the picture has them and the leader stands on its place). The maker plans nothing.
+pub fn picture_reader<'a, G: Game + Placed, J: Judge>(g: &'a G, board: &'a Static, judge: &'a J, side: Role, leader: Kind, picture: Picture) -> NodeReader<'a, G::State> {
     Box::new(move |st: &G::State| {
-        let foe = g.other(side);
-        let Some(here) = g.cells(st).into_iter().find(|c| c.0 == foe && c.1 == leader).map(|c| c.2) else { return Read::Unknown };
         let Some((way, drive)) = picture_numbers(g, board, judge, side, leader, &picture, st) else { return Read::Unknown };
         let f = way.far;
+        if f.total == 0 { return Read::Floor; }
         let mut maker = vec![("ours".to_string(), f.ours as i64), ("farthest".to_string(), f.farthest as i64), ("total".to_string(), f.total as i64)];
         let goal = match &drive { Some(r) => { maker.push(("region".to_string(), r.region_size as i64)); maker.push(("dist".to_string(), r.dist_here as i64)); Goal::says(side, if r.places.is_empty() { Formula::And(vec![]) } else { drive_formula(g, side, &r.places) }) } None => Goal::says(side, Formula::And(vec![])) };
-        // the end the leader stands in, had whole: asked of the tree by the drop where the picture at the leader's place needs no more own moves than the limit allows
-        let end = {
-            let at_here = if here == picture.place { Some(f) } else { driven(g, judge, side, leader, st).and_then(|d| picture_far(g, board, judge, side, leader, &Picture { place: here, goal: picture.goal.clone(), read: vec![] }, st, &d)) };
-            if at_here.is_some_and(|x| x.ours <= k) {
-                let a = EndAsk { game: g, board, state: st, asker: side, target: Target { side: foe, kind: leader, ask: Ask::Ended }, limits: EndLimits { k, nodes }, judge, prior: None, xray: true };
-                imagine_at(&a, here, nodes).0.map(|e| end_goal(g, side, leader, &e))
-            } else { None }
-        };
-        Read::Goal { goal, maker, end, steps: way.steps }
+        Read::Goal { goal, maker, steps: way.steps }
     })
+}
+
+/// EVERY PICTURE OF A POSITION THAT HAS A DISTANCE, as an ask of the one heap (`subgoal::Stretching::pictures`): the picture as a goal (its end rows), its numbers read at this position and its reader. The pictures themselves are returned beside, in the same order (the held picture is chosen among them).
+pub fn picture_asks<'a, G: Game + Placed, J: Judge>(g: &'a G, board: &'a Static, judge: &'a J, side: Role, leader: Kind, s: &G::State) -> (Vec<Picture>, Vec<PictureAsk<'a, G::State>>) {
+    let pl = g.place_names();
+    let (mut pics, mut asks) = (vec![], vec![]);
+    for p in pictures(g, board, judge, side, leader, s) {
+        let reader = picture_reader(g, board, judge, side, leader, p.clone());
+        let (maker, goal) = match reader(s) {
+            Read::Goal { goal, maker, .. } => (maker, goal),
+            Read::Floor => (vec![("ours".to_string(), 0), ("farthest".to_string(), 0), ("total".to_string(), 0)], Goal::says(side, Formula::And(vec![]))),
+            Read::Unknown => continue,
+        };
+        let idx = index_of(g, board, s, &goal.says);
+        let (unmet, parts) = cs_rep::working::parts_count(&goal.says, &idx);
+        asks.push(PictureAsk { name: pl[p.place as usize].clone(), place: p.place, goal: p.goal.clone(), numbers: Numbers { unmet, parts, own_needed: None, maker }, reader });
+        pics.push(p);
+    }
+    (pics, asks)
+}
+
+/// HOLD A PICTURE at a position of ours (see `Held`), among the asks `picture_asks` gave. `key`: the name of the root the line serves. The picture held is the picture of the step last played (`held_after`), kept while it still has a distance; where there is none (the first position, or it can no longer be made) the nearest is taken: least `total`, then `ours`, then the place. The picture a stretch is settled for is the heap's to say and is given back in `Found::picture`; the driver prints whether it is the one held and why it changed (another picture's total below the best reached, or the held one's stretch not the one settled first). Err where no picture has a distance. The memory is changed (`set_target`) at its node.
+pub fn hold_picture<S>(pics: &[Picture], asks: &[PictureAsk<'_, S>], key: &str, mem: &mut WorkingMemory) -> Result<Held, String> {
+    let mut all: Vec<(Place, PictureFar)> = asks.iter().map(|a| (a.place, PictureFar { ours: a.numbers.get("ours").unwrap_or(0) as u32, farthest: a.numbers.get("farthest").unwrap_or(0) as u32, total: a.numbers.get("total").unwrap_or(0) as u32 })).collect();
+    all.sort_by_key(|(p, f)| (f.total, f.ours, *p));
+    if all.is_empty() { return Err(format!("no picture has a distance: of {} pictures read, none can be made by the units we have", pics.len())); }
+    let held_before: Option<Place> = mem.target_of(&held_key(key)).and_then(|v| v.first().copied()).map(|x| x as Place);
+    let best_before: Option<u32> = mem.target_of(&best_key(key)).and_then(|v| v.first().copied()).map(|x| x as u32);
+    let nearest = all[0];
+    let mut changes: Vec<String> = vec![];
+    let chosen = match held_before.and_then(|h| all.iter().find(|x| x.0 == h).copied()) {
+        Some(h) => h,
+        None => { changes.push(match held_before { None => format!("FIRST PICTURE: the nearest of {} that have a distance (total {}, ours {})", all.len(), nearest.1.total, nearest.1.ours), Some(_) => "the held picture can no longer be made by the units we have; the nearest now is held".to_string() }); nearest }
+    };
+    let best = match (held_before.is_some() && changes.is_empty(), best_before) { (true, Some(b)) => b.min(chosen.1.total), _ => chosen.1.total };
+    mem.set_target(&held_key(key), vec![chosen.0 as i64]);
+    mem.set_target(&best_key(key), vec![best as i64]);
+    let picture = pics.iter().find(|p| p.place == chosen.0).cloned().ok_or("the held picture is not read")?;
+    let places: Vec<Place> = all.iter().map(|x| x.0).collect();
+    Ok(Held { picture, far: chosen.1, all, changes, best, places })
+}
+
+/// The picture of the step last played is the held one now: its place is kept under the root's key and the best total reached is the lower of the old best and the worst total the settled stretch can end at (None: not said).
+pub fn held_after(mem: &mut WorkingMemory, key: &str, place: Place, worst_total: Option<i64>) {
+    let best_before: Option<i64> = mem.target_of(&best_key(key)).and_then(|v| v.first().copied());
+    let best = match (best_before, worst_total) { (Some(b), Some(w)) => b.min(w), (Some(b), None) => b, (None, Some(w)) => w, (None, None) => return };
+    mem.set_target(&held_key(key), vec![place as i64]);
+    mem.set_target(&best_key(key), vec![best]);
 }
 
 /// THE GOAL OF A POSITION toward the held picture (the maker the walk is given): the end of their leader at the place it stands (the first imagined end there) where one is within the limit, else the driving goal toward the held picture's place (where it holds already, the held picture's end had together with it). A maker's answer: a `Goal` and a note on what it read, or why there is none.
