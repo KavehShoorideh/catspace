@@ -41,15 +41,21 @@ pub fn records_of(text: &str) -> Result<Vec<Record>, String> {
 
 /// What the core said of one record: the first step as names (None: no answer), the kind of the answer (`plan`, `stretch`, `hold`, `none`), the verdict's word, whether the first step equals the answer, the seconds.
 #[derive(Debug, Clone)]
-pub struct Answered { pub id: String, pub step: Option<String>, pub kind: &'static str, pub verdict: String, pub right: bool, pub seconds: f64, pub late: bool, pub note: String }
+pub struct Answered { pub id: String, pub step: Option<String>, /** the first step before a late answer was counted as none (PLAN 79.82: the property is judged on it; the seconds are a measure beside) */ pub raw_step: Option<String>, pub kind: &'static str, pub verdict: String, pub right: bool, pub seconds: f64, pub late: bool, pub note: String }
 
 /// The step as the file writes a move: the from-place then the to-place.
 fn step_text(places: &[String], from: u16, to: u16) -> String { format!("{}{}", places[from as usize], places[to as usize]) }
 
+/// What the reading made, for a caller that prints it (PLAN 79.82): the roots and the analysis of their ends (the ends flattened in the order of the roots).
+pub struct Full { pub roots: Vec<cs_tactics::roots::Root>, pub ends: Vec<Goal>, pub analysis: cs_tactics::subgoal::Analysis }
+
 /// ASK ONE RECORD (see the head). The answer is read after the analysis, never inside it.
-pub fn ask_record(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactics::ledger::Worth, leader: u8, gv: &Given, rec: &Record, lim: &Limits) -> Answered {
+pub fn ask_record(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactics::ledger::Worth, leader: u8, gv: &Given, rec: &Record, lim: &Limits) -> Answered { ask_full(g, st, j, leader, gv, rec, lim).0 }
+
+/// The same, with what the reading made (None where there was no reading).
+pub fn ask_full(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactics::ledger::Worth, leader: u8, gv: &Given, rec: &Record, lim: &Limits) -> (Answered, Option<Full>) {
     let t0 = std::time::Instant::now();
-    let blank = |note: String| Answered { id: rec.id.clone(), step: None, kind: "none", verdict: "-".into(), right: false, seconds: t0.elapsed().as_secs_f64(), late: false, note };
+    let blank = |note: String| (Answered { id: rec.id.clone(), step: None, raw_step: None, kind: "none", verdict: "-".into(), right: false, seconds: t0.elapsed().as_secs_f64(), late: false, note }, None);
     let Ok(game) = KernelGame::from_fen(GAME, &rec.fen) else { return blank("the position could not be read".into()) };
     let s = game.initial();
     let Some(asker) = g.mover(&s) else { return blank("the game is over".into()) };
@@ -72,10 +78,12 @@ pub fn ask_record(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tact
     let verdict = from_shown.map(|t| t.verdict.word().to_string()).unwrap_or_else(|| an.shown.first().map(|t| t.verdict.word().to_string()).unwrap_or_else(|| "-".into()));
     let kind: &'static str = match (first, from_shown.map(|t| &t.verdict)) { (None, _) => "none", (_, Some(Verdict::Drop { .. })) => "stretch", (_, Some(Verdict::Hold { .. })) => "hold", _ => "plan" };
     let text = first.map(|(f, t)| step_text(&places, f, t));
+    let raw_step = text.clone();
     let (kind, text) = if late { ("none", None) } else { (kind, text) };
     // the answer is compared here, after the reading: from-place and to-place (a promotion letter is not compared)
     let right = text.as_ref().is_some_and(|x| rec.answer.len() >= 4 && rec.answer[..4] == x[..]);
-    Answered { id: rec.id.clone(), step: text, kind, verdict, right, seconds, late, note: format!("{} roots, {} ends, {} openings, stopped {}", rs.len(), ends.len(), an.log.len(), an.stats.stopped) }
+    let a = Answered { id: rec.id.clone(), step: text, raw_step, kind, verdict, right, seconds, late, note: format!("{} roots, {} ends, {} openings, stopped {}", rs.len(), ends.len(), an.log.len(), an.stats.stopped) };
+    (a, Some(Full { roots: rs, ends, analysis: an }))
 }
 
 /// The OBS lines of a list of answers.
