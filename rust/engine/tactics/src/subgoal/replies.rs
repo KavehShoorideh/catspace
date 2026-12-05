@@ -194,11 +194,8 @@ pub fn end_had<G: Game + Placed, J: Judge>(game: &G, board: &Static, judge: &J, 
 }
 
 /// PLAN 79.84, THE FLOOR OF A GAIN, SAID ONCE, BESIDE `end_had` (SYSTEM_SPEC 11 "The heap's key is weighted by the stake", the roots from the stake down; ledger rows 73, 90): after our one step the unit of ours that stands on `at` has taken what was there (worth `taken`, the given worth of the unit the root is about), and the gain is KEPT when no legal reply of the other side wins back as much: for each reply that takes a unit, its worth less what we win on that place by the exchange (`arrival::exchange`, the one exchange, either side free to stop), and the greatest of these (never below nought) is less than `taken`. Takes: the game, the judge, the position `after` our step (the other side to move), our side, the place and the worth taken. Returns whether the gain is kept. It lists no kind of step and tries no step of ours: it reads the replies of the other side, as the floor of the end does.
-pub fn gain_kept<G: Game + Placed, J: Judge>(game: &G, judge: &J, after: &G::State, us: Role, at: Place, taken: i64) -> bool { gain_left(game, judge, after, us, at, taken).is_some_and(|g| g > 0) }
-
-/// PLAN 79.87, WHAT IS LEFT OF A TAKING'S GAIN, SAID ONCE (the body of `gain_kept`, which asks whether it is above nought): `taken` less the most the other side wins back (for each reply that takes a unit, its worth less what we win on that place by the exchange, `arrival::exchange`; never below nought). None where no unit of ours stands on `at`. Called by `gain_kept` and by the stage that ranks a plain taking against the stretch for gain (`roots::analyse_staged`: the greater least gain answers).
-pub fn gain_left<G: Game + Placed, J: Judge>(game: &G, judge: &J, after: &G::State, us: Role, at: Place, taken: i64) -> Option<i64> {
-    if !game.cells(after).iter().any(|c| c.0 == us && c.2 == at) { return None; }
+pub fn gain_kept<G: Game + Placed, J: Judge>(game: &G, judge: &J, after: &G::State, us: Role, at: Place, taken: i64) -> bool {
+    if !game.cells(after).iter().any(|c| c.0 == us && c.2 == at) { return false; }
     let kinds = game.kind_names();
     let mut back = 0;
     for m in game.moves(after) {
@@ -208,7 +205,7 @@ pub fn gain_left<G: Game + Placed, J: Judge>(game: &G, judge: &J, after: &G::Sta
         let q = game.apply(after, &m);
         back = back.max(judge.worth(&kinds[t as usize]) - exchange(game, &q, to, judge, &kinds));
     }
-    Some(taken - back)
+    back < taken
 }
 
 /// PLAN 79.86, WHAT OUR UNITS LOSE BY THE EXCHANGE, SAID ONCE (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 91, 85): after our step (`after`, the other side to move) the most the other side wins by the exchange at any unit of ours (`arrival::exchange`, the one exchange, either side free to stop), never below nought. Called by `unit_lost` and by the roots' stage (a step for a unit of ours is a floor only where what is lost after it is not more than the step took).

@@ -10,7 +10,7 @@ use crate::arrival::exchange;
 use crate::endpicture::{end_goal, imagine_nearest, Ask, EndAsk, ImaginedEnd, Limits as EndLimits, Target};
 use crate::ledger::Judge;
 use crate::subgoal::reading::{ends_without_our_win, parse, start_of};
-use crate::subgoal::replies::{exchange_loss, gain_kept, gain_left};
+use crate::subgoal::replies::{exchange_loss, gain_kept};
 use crate::subgoal::{analyse as analyse_goals, index_of, Analysis as Read, Drop, Goal, Limits, Numbers, PictureAsk, Plan, Read as Reading, Shown, Step, Stake, Stretching, HOPEFUL_PRIORITY};
 use cs_base::logic::Formula;
 use cs_game::graph::Static;
@@ -319,18 +319,9 @@ fn read_stage<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::Stat
 }
 
 impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
-    /// PLAN 79.87: the least gain of the floor `f` that `answer_of` found: what is left of the taking after the replies (`replies::gain_left`) where its step takes the unit its root is about, nought where it is a save of a unit of ours (or anything else that takes nothing).
-    fn floor_gain(&self, an: &Analysis, f: &(usize, usize, Vec<(Place, Place)>, bool)) -> i64 {
-        let (Why::TheirUnit { at, .. }, Stake::Worth(w)) = (an.roots[f.0].why.clone(), an.roots[f.0].stake) else { return 0 };
-        let (from, to) = f.2[0];
-        if to != at { return 0 }
-        let Some(m) = self.g.find_step(&self.mine, from, to) else { return 0 };
-        let after = self.g.apply(&self.mine, &m);
-        gain_left(self.g, self.judge, &after, self.asker, at, w).unwrap_or(0)
-    }
-
     /// PLAN 79.84, THE STOP OF A STAGE, SAID ONCE: the first root of the stage, in the order of the stake, with an end that has a plan whose first step is an answer; None where the stage leaves the answer open. A step is an answer when (1) the rules do not end the game without our win after it, (2) where it takes the unit its root is about, the gain is KEPT (`replies::gain_kept`: no reply of the other side wins back as much), and (3) where `urgent` (the other side has the end of our leader in one own move, or the rules give it no move to read), the other side has not that end after it either (`threatened_after`). Returns (root, end, the plan, whether it is a threat).
-    fn answer_of(&self, an: &Analysis, urgent: bool, threats: bool) -> Option<(usize, usize, Vec<(Place, Place)>, bool)> {
+    fn answer_of(&self, an: &Analysis, urgent: bool, threats: bool) -> Option<(usize, usize, Vec<(Place, Place)>, bool, i64)> {
+        let mut best: Option<(usize, usize, Vec<(Place, Place)>, bool, i64)> = None;
         for (i, r) in an.roots.iter().enumerate() {
             if r.ticked.is_some() { continue; }
             let mut cands: Vec<(u32, usize)> = an.shown(i).iter().enumerate().filter(|(_, t)| !t.plan.is_empty()).filter_map(|(e, t)| t.verdict.cost().filter(|c| *c > 0).map(|c| (c, e))).collect();
@@ -356,10 +347,15 @@ impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
                     if t == *at && !gain_kept(self.g, self.judge, &after, self.asker, *at, w) { continue; }
                 }
                 if urgent && self.threatened_after(&after) { continue; }
-                return Some((i, e, plan.clone(), is_threat));
+                // PLAN 79.87: the floor's NET GAIN: what the step took less what the other side wins by the exchange at any unit of ours after it (`replies::exchange_loss`, the one function). Where a last resort is asked (`threats`) or the floor is a threat the first found answers as it did; else the stage's answer is the floor of the GREATEST net gain, the earlier root (ours before theirs) at a tie: the first floor found is not taken because it was found first.
+                let took = self.g.move_info(&self.mine, &m).1.map(|k| self.judge.worth(&self.g.kind_names()[k as usize])).unwrap_or(0);
+                let net = took - exchange_loss(self.g, self.judge, &after, self.asker);
+                if threats || is_threat { return Some((i, e, plan.clone(), is_threat, net)); }
+                if best.as_ref().is_none_or(|b| net > b.4) { best = Some((i, e, plan.clone(), is_threat, net)); }
+                break;
             }
         }
-        None
+        best
     }
 }
 
@@ -416,15 +412,15 @@ pub fn analyse_staged<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: 
         let mut an = read_stage(g, board, state, asker, rs, judge, limits, mem, None);
         let mut found = seat.answer_of(&an, urgent, false);
         // PLAN 79.86: where the stage has no floor in one own move, the stretch for its roots of gain is asked (where the caller asks stretches at all): it ranks below a floor of the stage and above a threat and every lower stage.
-        // PLAN 79.87: it is asked where the stage HAS a floor too, and the GREATER least gain answers (a save of a unit of ours gains nothing; a taking gains what is left of it, `replies::gain_left`; a tie is the floor, which is read in one own move): the first floor found is not taken because it was found first.
+        // PLAN 79.87: it is asked where the stage HAS a floor too, and the GREATER least gain answers (a save of a unit of ours gains nothing; a floor's net gain is what it took less what the exchange then wins at our units, `replies::exchange_loss`; a tie is the floor, which is read in one own move): the first floor found is not taken because it was found first.
         if stretch.is_some() && limits.gain_depth > 0 {
             if let Some(gan) = seat.gain_stage(w, urgent, limits, mem) {
                 let line = match gan.read.stretches.first() { Some(Some(Drop::Found(f))) => f.gain.unwrap_or(0), _ => 0 };
-                if found.as_ref().map_or(true, |f| line > seat.floor_gain(&an, f)) { return gan; }
+                if found.as_ref().map_or(true, |f| line > f.4) { return gan; }
             }
         }
         if found.is_none() && threat.is_none() { found = seat.answer_of(&an, urgent, true); }
-        if let Some((i, e, plan, is_threat)) = found {
+        if let Some((i, e, plan, is_threat, _)) = found {
             let serves = an.read.root_ids.get(an.first_end[i] + e).copied().unwrap_or(0);
             an.read.plan = Some(Plan { steps: plan.iter().map(|&(from, to)| Step { from, to, serves }).collect() });
             an.read.plans = vec![plan];

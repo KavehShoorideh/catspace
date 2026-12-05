@@ -14,7 +14,7 @@ use rayon::prelude::*;
 const DEV: &str = include_str!("fixtures/gain_in_two_79_86.json");
 
 /// What the dev set reaches. Before plan 79.86: 30 of 100.
-const REACHED: usize = 89;
+const REACHED: usize = 95; // 89 before plan 79.87
 
 #[test]
 fn the_first_step_of_the_answer_wins_or_equals_the_record_on_the_dev_set() {
