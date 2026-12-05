@@ -81,6 +81,15 @@ fn a_line_shut_by_a_unit_gives_the_steps_that_remove_it() {
     carries_every_reply(&strat.expect("the strategy tree"), legal);
 }
 
+/// (f) A row nothing holds now is made in one move by another unit than the one the assignment chose: that unit's step onto a stop of the row is a first step of the picture as well.
+#[test]
+fn another_unit_that_makes_the_row_in_one_move_gives_its_step_too() {
+    let (step, won, strat, legal) = stage("1Qqk1b1r/p1pnpppp/8/8/5B2/7P/PPP2PP1/3R2K1 w - - 5 19");
+    assert_eq!(step.as_deref(), Some("f4c7"));
+    assert!(won);
+    carries_every_reply(&strat.expect("the strategy tree"), legal);
+}
+
 /// (d) A picture's stop that a unit of ours reaches by taking: the distance counts the legal step onto it (not a unit that cannot go there at all), and the first step of the assignment is that step. Before the mend a unit that could never reach the stop was given it at the same cost and the picture named no first step.
 #[test]
 fn a_stop_reached_by_taking_gives_its_first_step() {

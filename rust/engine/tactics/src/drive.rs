@@ -123,6 +123,8 @@ pub fn picture_way<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J,
     let mut dist_of: std::collections::HashMap<Place, Vec<Option<u32>>> = std::collections::HashMap::new();
     // PLAN 79.83: the units that stay on a row whose line something shuts (`How::Stay`), with the place of the shutter: the first steps for them are the steps that remove it
     let mut shut: std::collections::HashMap<(Place, Place), Place> = std::collections::HashMap::new();
+    // PLAN 79.83: the other ways a row that nothing holds now is made in one move (the assignment below chooses ONE unit for it; another unit's step onto a stop of the same row is as near)
+    let mut alts: Vec<(Place, Place)> = vec![];
     for pn in picture_at(&a, picture.place) {
         let rows = Formula::And(pn.need.unmet.iter().cloned().map(Formula::Lit).collect());
         let parsed = parse(g, &rows);
@@ -143,6 +145,7 @@ pub fn picture_way<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J,
                 };
                 list.push((m.from, m.stop, cost));
             }
+            if !list.iter().any(|e| e.2 == 0) { for e in &list { if e.2 == 1 && e.0 != e.1 && g.find_step(s, e.0, e.1).is_some() && !alts.contains(&(e.0, e.1)) { alts.push((e.0, e.1)); } } }
             lists.push(list);
         }
         let got = if lists.is_empty() { Some((0, vec![])) } else { assign_stops(&lists, PICTURE_ASSIGN_FUSE).0 };
@@ -172,6 +175,7 @@ pub fn picture_way<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J,
         let to_stop = step_distance(g, &bs, from, &[stop]);
         for n in g.reach_from(&bs, side, kind, from) { if to_stop[n as usize] == Some(d.saturating_sub(1)) && g.find_step(s, from, n).is_some() && !steps.contains(&(from, n)) { steps.push((from, n)); } }
     }
+    for a in alts { if !steps.contains(&a) { steps.push(a); } }
     // FARTHEST: the greatest steps from the picture's place over the places the driven unit can still stay at
     let dist = step_distance(g, s, here, &[picture.place]);
     // the place the unit stands on is its own: the breadth first search does not step onto it, so its distance is one more than its nearest neighbour's (as `read_drive` reads it)
