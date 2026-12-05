@@ -14,8 +14,8 @@ use cs_game::Game;
 use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::{Limits, PUZZLE_END_NODES, PUZZLE_SECONDS, PUZZLE_TREE_NODES};
-use cs_tactics::roots::{win_roots, Given, Params};
-use cs_tactics::subgoal::{analyse, Goal, PosTrace, StretchTrace, Stretching, HOPEFUL_PRIORITY};
+use cs_tactics::roots::{end_maker, win_stage, Given, Params};
+use cs_tactics::subgoal::{PosTrace, StretchTrace, Stretching};
 use puzzle::driver::{given, judge, leader_kind, world};
 use puzzle::{records_of, ruled, Record, GAME, R};
 use rayon::prelude::*;
@@ -59,19 +59,17 @@ fn words_of(p: &PosTrace, places: &[String], depth: usize, out: &mut Vec<String>
 /// The stage-1 reading of one record as the print has it: the roots of the end of the game for us and ONE analysis of their ends, the stretch asked of the first (the pictures of the position).
 pub fn stage_one(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactics::ledger::Worth, leader: u8, gv: &Given, s: &<R as Game>::State, asker: usize, lim: &Limits, phases: &mut [f64; 3]) -> (Vec<cs_tactics::roots::Root>, Option<cs_tactics::subgoal::Analysis>) {
     let p = Params { k: lim.k, end_nodes: PUZZLE_END_NODES, tree_nodes: PUZZLE_TREE_NODES };
-    let t = std::time::Instant::now();
-    let win = win_roots(g, st, s, asker, gv, &p, j);
-    phases[0] = t.elapsed().as_secs_f64();
-    let ends: Vec<Goal> = win.iter().flat_map(|r| r.ends.iter().cloned()).collect();
-    if ends.is_empty() { return (win, None); }
     let pic_time = std::cell::Cell::new(0.0f64);
     let pictures = |x: &<R as Game>::State| { let t = std::time::Instant::now(); let v = picture_asks(g, st, j, asker, leader, x).1; pic_time.set(pic_time.get() + t.elapsed().as_secs_f64()); v };
-    let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None };
+    let end_at = end_maker(g, st, asker, leader, &p, j);
+    let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at) };
     let t = std::time::Instant::now();
-    let an = analyse(g, st, s, asker, &ends, &HOPEFUL_PRIORITY, j, *lim, &mut WorkingMemory::new(), Some(&setup));
-    phases[2] = t.elapsed().as_secs_f64() - pic_time.get();
+    let (win, an) = win_stage(g, st, s, asker, gv, &p, j, *lim, &mut WorkingMemory::new(), Some(&setup));
+    let all = t.elapsed().as_secs_f64();
+    phases[0] = 0.0;
+    phases[2] = all - pic_time.get();
     phases[1] = pic_time.get();
-    (win, Some(an))
+    (win, an)
 }
 
 fn classify(forcing: &[String], tr: &StretchTrace, places: &[String], lines: &mut Vec<String>) -> (String, String) {
@@ -120,7 +118,9 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     d.won = an.won.is_some();
     let first = an.plan.as_ref().and_then(|p| p.steps.first()).map(|x| format!("{}{}", places[x.from as usize], places[x.to as usize]));
     d.step = first.clone();
-    d.lines.push(format!("forcing steps by the rules: {forcing:?}; the stage-1 answer {:?}; won {}; verdict {}; openings {}", first, d.won, an.shown.first().map(|t| t.verdict.word()).unwrap_or("-"), an.log.len()));
+    let mut opened: BTreeMap<String, usize> = BTreeMap::new();
+    for l in &an.log { *opened.entry(l.what.word()).or_default() += 1; }
+    d.lines.push(format!("forcing steps by the rules: {forcing:?}; the stage-1 answer {:?}; won {}; verdict {}; openings {} {:?}", first, d.won, an.shown.first().map(|t| t.verdict.word()).unwrap_or("-"), an.log.len(), opened));
     if forcing.is_empty() { d.cause = "no_forcing_exists".into(); return d; }
     let coincides = first.as_ref().is_some_and(|x| forcing.contains(x));
     if coincides && d.won { d.ok = true; d.cause = "right".into(); return d; }

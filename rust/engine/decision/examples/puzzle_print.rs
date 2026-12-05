@@ -15,7 +15,7 @@ use cs_rep::serde_json::Value;
 use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::{Limits, PUZZLE_END_NODES, PUZZLE_SECONDS, PUZZLE_TREE_NODES};
-use cs_tactics::roots::{analyse_staged, Given, Params};
+use cs_tactics::roots::{analyse_staged, end_maker, Given, Params};
 use cs_tactics::subgoal::{analyse, Goal, Stretching, Verdict, HOPEFUL_PRIORITY};
 pub use driver::GAME;
 use driver::{given, judge, leader_kind, world, ROOT};
@@ -63,7 +63,8 @@ pub fn ask_full(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     let p = Params { k: lim.k, end_nodes: PUZZLE_END_NODES, tree_nodes: PUZZLE_TREE_NODES };
     // PLAN 79.82: the roots of the end of the game for us first; where one has it in one own move nothing else is made or read (`roots::analyse_staged`), otherwise all the roots, all their ends the roots of ONE analysis with the stretch as the walk's driver gives it
     let pictures = |x: &<R as Game>::State| picture_asks(g, st, j, asker, leader, x).1;
-    let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None };
+    let end_at = end_maker(g, st, asker, leader, &p, j);
+    let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at) };
     let mut mem = WorkingMemory::new();
     let t_an = std::time::Instant::now();
     let staged = analyse_staged(g, st, &s, asker, gv, &p, j, *lim, &mut mem, Some(&setup));

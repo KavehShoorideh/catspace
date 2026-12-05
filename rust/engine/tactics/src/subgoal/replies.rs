@@ -183,3 +183,11 @@ fn line_cells(board: &Static, b: Place, row: &Lit, places: &[String]) -> Vec<Pla
     for l in board.board().common_lines(b, tp as Place) { for q in board.board().strictly_between(l, b, tp as Place) { v.push(q); } }
     v
 }
+
+/// PLAN 79.83, THE FLOOR OF THE END OF THE GAME FOR US, SAID ONCE (SYSTEM_SPEC 11 "The end of the game for us, forced within the limit, is answered before every other root"; ledger rows 90, 85): the position `after` our one step has the end of the game for us when every row of the end `goal` holds in it and the other side has NO ANSWER: no legal reply makes a row of the goal false (the mirror above, `replies`, classes each reply by the rows it makes false). Called by the arena's `won_at_once` (the end in one own move at the root) and by the stretch for a root of the stake `Win` (the floor of a position on the stretch: the same question). Takes: the game, the board, the judge, the position after our step (the other side to move) and the goal (the end of the other side's leader as one goal of ours). Returns whether the end is had. It lists no kind of step and asks the rules nothing: the rows and the mirror decide.
+pub fn end_had<G: Game + Placed, J: Judge>(game: &G, board: &Static, judge: &J, after: &G::State, goal: &Goal) -> bool {
+    let idx = index_of(game, board, after, &goal.says);
+    if !parse(game, &goal.says).parts.iter().all(|p| p.holds_in(game, &idx)) { return false; }
+    let (rs, _) = replies(game, board, after, goal, &[], None, judge);
+    rs.iter().all(|x| x.labels.is_empty())
+}
