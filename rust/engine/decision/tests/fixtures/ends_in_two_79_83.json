@@ -1,0 +1,1910 @@
+[
+ {
+  "id": "htmoH",
+  "fen": "2k5/7p/pBp2N2/6p1/5R1q/1B4bb/PPP3P1/6QK b - - 0 24",
+  "answer": "h3g4",
+  "value": 100,
+  "themes": [
+   "discoveredAttack",
+   "discoveredCheck",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 1884,
+  "solution": [
+   "h3g4",
+   "g1h2",
+   "h4h2"
+  ]
+ },
+ {
+  "id": "hRzOC",
+  "fen": "6rr/p1p2k2/1b1p1p2/5P2/2N2B2/2P2Ppp/P5P1/R4R1K b - - 1 27",
+  "answer": "h3g2",
+  "value": 100,
+  "themes": [
+   "advancedPawn",
+   "attraction",
+   "discoveredCheck",
+   "doubleCheck",
+   "kingsideAttack",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "pillsburysMate",
+   "short"
+  ],
+  "rating": 932,
+  "solution": [
+   "h3g2",
+   "h1g2",
+   "h8h2"
+  ]
+ },
+ {
+  "id": "353hn",
+  "fen": "3r1k1r/pb2ppbp/5np1/2p1q3/B7/2N1B3/PPP3PP/2KR3R w - - 0 17",
+  "answer": "d1d8",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "operaMate",
+   "short"
+  ],
+  "rating": 618,
+  "solution": [
+   "d1d8",
+   "f6e8",
+   "d8e8"
+  ]
+ },
+ {
+  "id": "dML7p",
+  "fen": "2r3k1/1R3ppp/4p3/2q5/8/5Q2/6PP/2q2R1K w - - 0 35",
+  "answer": "f3f7",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 1168,
+  "solution": [
+   "f3f7",
+   "g8h8",
+   "f7g7"
+  ]
+ },
+ {
+  "id": "QGvE3",
+  "fen": "4r1k1/3Pq1p1/pp4Qp/2p5/2Pp2R1/P7/2P2PPP/1R4K1 b - - 0 25",
+  "answer": "e7e1",
+  "value": 100,
+  "themes": [
+   "backRankMate",
+   "endgame",
+   "mate",
+   "mateIn2",
+   "sacrifice",
+   "short"
+  ],
+  "rating": 638,
+  "solution": [
+   "e7e1",
+   "b1e1",
+   "e8e1"
+  ]
+ },
+ {
+  "id": "mfN0g",
+  "fen": "2Rr2k1/3P2pp/8/pP2P1qr/5p2/6P1/4Q1K1/4R3 b - - 2 38",
+  "answer": "g5g3",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "master",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 1233,
+  "solution": [
+   "g5g3",
+   "g2f1",
+   "h5h1"
+  ]
+ },
+ {
+  "id": "tX0o2",
+  "fen": "r3r1k1/1pb2ppp/p2p4/P1pPn3/4P3/6Pq/1PQB1P1P/R3RBK1 b - - 2 22",
+  "answer": "e5f3",
+  "value": 100,
+  "themes": [
+   "fork",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 982,
+  "solution": [
+   "e5f3",
+   "g1h1",
+   "h3h2"
+  ]
+ },
+ {
+  "id": "S1yGD",
+  "fen": "1k4rr/p1p5/Qb6/3P4/8/PR6/1P5p/R6K b - - 0 44",
+  "answer": "g8g1",
+  "value": 100,
+  "themes": [
+   "advancedPawn",
+   "discoveredCheck",
+   "doubleCheck",
+   "endgame",
+   "mate",
+   "mateIn2",
+   "promotion",
+   "short"
+  ],
+  "rating": 826,
+  "solution": [
+   "g8g1",
+   "a1g1",
+   "h2g1q"
+  ]
+ },
+ {
+  "id": "sfWXY",
+  "fen": "6rk/pp3ppp/1qb1rB2/3p4/3P2Q1/6R1/PP3PPP/3R2K1 w - - 4 23",
+  "answer": "f6g7",
+  "value": 100,
+  "themes": [
+   "kingsideAttack",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 1103,
+  "solution": [
+   "f6g7",
+   "g8g7",
+   "g4g7"
+  ]
+ },
+ {
+  "id": "8nGkZ",
+  "fen": "8/pN2R3/1k1P4/8/2pn3p/2N3rB/PP5K/8 b - - 2 45",
+  "answer": "d4f3",
+  "value": 100,
+  "themes": [
+   "arabianMate",
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 1168,
+  "solution": [
+   "d4f3",
+   "h2h1",
+   "g3g1"
+  ]
+ },
+ {
+  "id": "4QgtJ",
+  "fen": "8/8/3Q4/5pkp/8/6P1/5PK1/4q3 w - - 4 52",
+  "answer": "f2f4",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "queenEndgame",
+   "short"
+  ],
+  "rating": 1551,
+  "solution": [
+   "f2f4",
+   "g5g4",
+   "d6g6"
+  ]
+ },
+ {
+  "id": "jwqpR",
+  "fen": "2B5/4bk2/1PQ2p2/3p2pp/3q4/6P1/6PP/R6K b - - 1 31",
+  "answer": "d4a1",
+  "value": 100,
+  "themes": [
+   "backRankMate",
+   "endgame",
+   "hangingPiece",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 899,
+  "solution": [
+   "d4a1",
+   "c6c1",
+   "a1c1"
+  ]
+ },
+ {
+  "id": "vjCwc",
+  "fen": "6kr/p2r1p2/n4Bp1/1p5p/1P6/P5KP/6P1/4R3 w - - 0 33",
+  "answer": "e1e8",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "operaMate",
+   "short"
+  ],
+  "rating": 1084,
+  "solution": [
+   "e1e8",
+   "g8h7",
+   "e8h8"
+  ]
+ },
+ {
+  "id": "oQEnK",
+  "fen": "6k1/1p3ppp/3p4/8/4r3/8/2PK2PP/R7 w - - 0 29",
+  "answer": "a1a8",
+  "value": 100,
+  "themes": [
+   "backRankMate",
+   "endgame",
+   "mate",
+   "mateIn2",
+   "rookEndgame",
+   "short"
+  ],
+  "rating": 882,
+  "solution": [
+   "a1a8",
+   "e4e8",
+   "a8e8"
+  ]
+ },
+ {
+  "id": "0n2Rk",
+  "fen": "3rk3/6RR/5p1p/5P2/n7/1q4PK/2pp3P/8 w - - 16 56",
+  "answer": "h7h8",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 1272,
+  "solution": [
+   "h7h8",
+   "b3g8",
+   "h8g8"
+  ]
+ },
+ {
+  "id": "smBrx",
+  "fen": "2k5/1pp5/P2b4/3N2pp/P2q4/1Q1p4/3P1PPP/R5K1 b - - 0 28",
+  "answer": "d4a1",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "hangingPiece",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 1011,
+  "solution": [
+   "d4a1",
+   "b3b1",
+   "a1b1"
+  ]
+ },
+ {
+  "id": "TinhB",
+  "fen": "8/1pk2pr1/p2R4/2B1K3/1P6/n7/5P2/8 w - - 2 44",
+  "answer": "c5b6",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "operaMate",
+   "short"
+  ],
+  "rating": 1172,
+  "solution": [
+   "c5b6",
+   "c7c8",
+   "d6d8"
+  ]
+ },
+ {
+  "id": "NEoM2",
+  "fen": "1r6/1P4pk/7p/8/1R4PK/2r4P/8/1R6 b - - 8 42",
+  "answer": "g7g5",
+  "value": 100,
+  "themes": [
+   "deflection",
+   "endgame",
+   "mate",
+   "mateIn2",
+   "rookEndgame",
+   "short"
+  ],
+  "rating": 1029,
+  "solution": [
+   "g7g5",
+   "h4h5",
+   "c3h3"
+  ]
+ },
+ {
+  "id": "mzHcB",
+  "fen": "4k3/1q1n1p2/p2P1p1N/6p1/2P5/8/P2Q1PPP/6K1 b - - 0 33",
+  "answer": "b7b1",
+  "value": 100,
+  "themes": [
+   "backRankMate",
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 779,
+  "solution": [
+   "b7b1",
+   "d2c1",
+   "b1c1"
+  ]
+ },
+ {
+  "id": "EbZIU",
+  "fen": "2k2r2/1pp4p/3p2p1/3P4/P1P5/2n3B1/1QP3PP/6K1 b - - 2 29",
+  "answer": "c3e2",
+  "value": 100,
+  "themes": [
+   "backRankMate",
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 1063,
+  "solution": [
+   "c3e2",
+   "g1h1",
+   "f8f1"
+  ]
+ },
+ {
+  "id": "IKE8D",
+  "fen": "r1b2rk1/2p5/p5pp/1p1pP3/3P3q/8/PPQ2PPP/1B2K2R w K - 0 18",
+  "answer": "c2g6",
+  "value": 100,
+  "themes": [
+   "kingsideAttack",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 906,
+  "solution": [
+   "c2g6",
+   "g8h8",
+   "g6h7"
+  ]
+ },
+ {
+  "id": "gXsjR",
+  "fen": "8/6pk/q4brp/2pPBQ2/1pP1R3/8/1P3PPP/6K1 b - - 0 29",
+  "answer": "a6a1",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 627,
+  "solution": [
+   "a6a1",
+   "e4e1",
+   "a1e1"
+  ]
+ },
+ {
+  "id": "NzUSD",
+  "fen": "2kr2n1/2p5/5p2/2q2P2/Q4Bp1/2n2pP1/P2N4/1R3K2 w - - 5 27",
+  "answer": "a4a6",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 1697,
+  "solution": [
+   "a4a6",
+   "c8d7",
+   "a6e6"
+  ]
+ },
+ {
+  "id": "rZ6Nm",
+  "fen": "nN3k2/P4ppp/3p2r1/8/8/5P2/1r3P1P/4RK2 w - - 0 34",
+  "answer": "b8d7",
+  "value": 100,
+  "themes": [
+   "backRankMate",
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 964,
+  "solution": [
+   "b8d7",
+   "f8g8",
+   "e1e8"
+  ]
+ },
+ {
+  "id": "HcaoJ",
+  "fen": "6rk/1p3Qb1/pq2n3/2p5/2P4P/2N5/PP6/2K3R1 w - - 2 31",
+  "answer": "f7h5",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 1147,
+  "solution": [
+   "f7h5",
+   "g7h6",
+   "h5h6"
+  ]
+ },
+ {
+  "id": "wQBTN",
+  "fen": "r5kr/p3Qppp/1n4b1/8/2pP1B2/P1q2PN1/5KPP/R3R3 w - - 6 21",
+  "answer": "e7e8",
+  "value": 100,
+  "themes": [
+   "backRankMate",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "sacrifice",
+   "short"
+  ],
+  "rating": 812,
+  "solution": [
+   "e7e8",
+   "a8e8",
+   "e1e8"
+  ]
+ },
+ {
+  "id": "RmHmn",
+  "fen": "8/8/8/1p2Rp2/8/1r3kP1/5P1P/6K1 b - - 2 44",
+  "answer": "b3b1",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "rookEndgame",
+   "short"
+  ],
+  "rating": 594,
+  "solution": [
+   "b3b1",
+   "e5e1",
+   "b1e1"
+  ]
+ },
+ {
+  "id": "SZxNH",
+  "fen": "3r2k1/1R3p2/4bb1p/6p1/P3B3/4BN2/5PPP/6K1 b - - 1 27",
+  "answer": "d8d1",
+  "value": 100,
+  "themes": [
+   "backRankMate",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 529,
+  "solution": [
+   "d8d1",
+   "f3e1",
+   "d1e1"
+  ]
+ },
+ {
+  "id": "CzMjG",
+  "fen": "2rq2k1/5r2/3p2n1/p2P2pR/1p1BP3/4N3/PP6/1K5R w - - 0 29",
+  "answer": "h5h8",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "operaMate",
+   "sacrifice",
+   "short"
+  ],
+  "rating": 915,
+  "solution": [
+   "h5h8",
+   "g6h8",
+   "h1h8"
+  ]
+ },
+ {
+  "id": "237Jf",
+  "fen": "r5k1/1p1n1pp1/2pN3p/3n4/1P1N4/6B1/4RPPP/6K1 b - - 0 24",
+  "answer": "a8a1",
+  "value": 100,
+  "themes": [
+   "backRankMate",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 859,
+  "solution": [
+   "a8a1",
+   "e2e1",
+   "a1e1"
+  ]
+ },
+ {
+  "id": "gYP2A",
+  "fen": "rb3rk1/1pqn1pp1/p1p1pn2/2Pp1N1p/1P1P4/P1N1P2P/1B2BPP1/R2QR1K1 b - - 0 15",
+  "answer": "c7h2",
+  "value": 100,
+  "themes": [
+   "kingsideAttack",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 782,
+  "solution": [
+   "c7h2",
+   "g1f1",
+   "h2h1"
+  ]
+ },
+ {
+  "id": "P6Gim",
+  "fen": "r1bq1r2/1p2b1pk/p1n1p1Np/3pp3/3P4/4P3/PPQ1N1PP/R4RK1 w - - 0 17",
+  "answer": "g6f8",
+  "value": 100,
+  "themes": [
+   "discoveredCheck",
+   "doubleCheck",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 1493,
+  "solution": [
+   "g6f8",
+   "h7g8",
+   "c2h7"
+  ]
+ },
+ {
+  "id": "VVuwv",
+  "fen": "8/8/6pk/q1B2p2/2PPp2p/4P1bP/R1Q3P1/rR4K1 b - - 0 40",
+  "answer": "a5e1",
+  "value": 100,
+  "themes": [
+   "master",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "sacrifice",
+   "short",
+   "xRayAttack"
+  ],
+  "rating": 1655,
+  "solution": [
+   "a5e1",
+   "b1e1",
+   "a1e1"
+  ]
+ },
+ {
+  "id": "x6YPk",
+  "fen": "8/6pp/3N1pk1/5R2/3q3P/3n2P1/6K1/8 w - - 11 58",
+  "answer": "h4h5",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 1096,
+  "solution": [
+   "h4h5",
+   "g6h6",
+   "d6f7"
+  ]
+ },
+ {
+  "id": "M0eJp",
+  "fen": "R4rk1/8/6KP/p7/8/2b5/8/8 w - - 5 56",
+  "answer": "h6h7",
+  "value": 100,
+  "themes": [
+   "advancedPawn",
+   "deflection",
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 1278,
+  "solution": [
+   "h6h7",
+   "g8h8",
+   "a8f8"
+  ]
+ },
+ {
+  "id": "bvDVh",
+  "fen": "8/6kp/3p2p1/4pq2/PQ6/1P1P2P1/2P1p2P/R6K b - - 0 29",
+  "answer": "f5f1",
+  "value": 100,
+  "themes": [
+   "advancedPawn",
+   "endgame",
+   "mate",
+   "mateIn2",
+   "promotion",
+   "short"
+  ],
+  "rating": 1127,
+  "solution": [
+   "f5f1",
+   "a1f1",
+   "e2f1q"
+  ]
+ },
+ {
+  "id": "jXwUX",
+  "fen": "1r4k1/3n1p1p/1q1p2p1/3P3n/1rpbPP2/R1N2B1P/1P2Q1PK/R1B5 b - - 3 26",
+  "answer": "d4g1",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 979,
+  "solution": [
+   "d4g1",
+   "h2h1",
+   "h5g3"
+  ]
+ },
+ {
+  "id": "0qVL3",
+  "fen": "r4r2/pp3p1k/2p3pp/3nB3/3P2Pq/2PQ4/PPB5/5RK1 w - - 0 23",
+  "answer": "f1f7",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "sacrifice",
+   "short"
+  ],
+  "rating": 1251,
+  "solution": [
+   "f1f7",
+   "f8f7",
+   "d3g6"
+  ]
+ },
+ {
+  "id": "4LFIZ",
+  "fen": "6rk/6p1/p1p5/3q4/6p1/1P4QP/P4PP1/6K1 w - - 0 31",
+  "answer": "g3h4",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 771,
+  "solution": [
+   "g3h4",
+   "d5h5",
+   "h4h5"
+  ]
+ },
+ {
+  "id": "IlaCY",
+  "fen": "3rrk2/p4pbp/1pq1p1p1/2pn4/5N2/1P3Q2/P1P3PP/3R1R1K w - - 2 29",
+  "answer": "f4g6",
+  "value": 100,
+  "themes": [
+   "discoveredAttack",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "pin",
+   "short"
+  ],
+  "rating": 1787,
+  "solution": [
+   "f4g6",
+   "h7g6",
+   "f3f7"
+  ]
+ },
+ {
+  "id": "lDHgT",
+  "fen": "3r1rk1/1b5p/p3p1p1/1pN5/P7/1PP1R3/2R3PP/6K1 b - - 0 26",
+  "answer": "d8d1",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 676,
+  "solution": [
+   "d8d1",
+   "e3e1",
+   "d1e1"
+  ]
+ },
+ {
+  "id": "9c0YC",
+  "fen": "3q2rk/pp4b1/7p/4BQ2/4B3/2P1Pn1P/PP3PR1/7K b - - 0 31",
+  "answer": "d8d1",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 933,
+  "solution": [
+   "d8d1",
+   "g2g1",
+   "d1g1"
+  ]
+ },
+ {
+  "id": "zPaLz",
+  "fen": "1R6/r3ppkp/3p2p1/1p1P4/4P3/5P2/1P2B1PP/7K b - - 1 35",
+  "answer": "a7a1",
+  "value": 100,
+  "themes": [
+   "backRankMate",
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 642,
+  "solution": [
+   "a7a1",
+   "e2d1",
+   "a1d1"
+  ]
+ },
+ {
+  "id": "N7dei",
+  "fen": "4r2k/5Rp1/1p3RPp/n2rp3/Pp1pP3/1P5P/2P5/7K w - - 0 41",
+  "answer": "f7f8",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 775,
+  "solution": [
+   "f7f8",
+   "e8f8",
+   "f6f8"
+  ]
+ },
+ {
+  "id": "OcVGc",
+  "fen": "5k2/p3b1r1/2p1Bp1Q/4p3/4P3/5q2/P2r2bP/6K1 w - - 5 32",
+  "answer": "h6h8",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 883,
+  "solution": [
+   "h6h8",
+   "g7g8",
+   "h8g8"
+  ]
+ },
+ {
+  "id": "Gm0q3",
+  "fen": "3r4/3PR3/8/1p6/2pR1pp1/2P5/5k2/7K b - - 0 55",
+  "answer": "d8h8",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "rookEndgame",
+   "short"
+  ],
+  "rating": 978,
+  "solution": [
+   "d8h8",
+   "e7h7",
+   "h8h7"
+  ]
+ },
+ {
+  "id": "jJDgC",
+  "fen": "r4rk1/5ppp/P3p3/2p1B3/1pN2n2/3P2qP/4P3/RQR2K2 b - - 1 29",
+  "answer": "g3g2",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 1115,
+  "solution": [
+   "g3g2",
+   "f1e1",
+   "g2e2"
+  ]
+ },
+ {
+  "id": "TkJTV",
+  "fen": "b3r1k1/3r3p/p3NQp1/1p6/1P3R2/P6P/3qp1P1/6RK w - - 2 39",
+  "answer": "f6f8",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "sacrifice",
+   "short"
+  ],
+  "rating": 1150,
+  "solution": [
+   "f6f8",
+   "e8f8",
+   "f4f8"
+  ]
+ },
+ {
+  "id": "dV0jQ",
+  "fen": "3r3r/R7/p1p1k3/2p1n2p/4N3/P7/1P2RPPP/6K1 b - - 1 28",
+  "answer": "d8d1",
+  "value": 100,
+  "themes": [
+   "backRankMate",
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 929,
+  "solution": [
+   "d8d1",
+   "e2e1",
+   "d1e1"
+  ]
+ },
+ {
+  "id": "i6jDp",
+  "fen": "7R/pp3R1p/2p3pk/2b5/8/2P2P2/Pq4P1/3BK3 w - - 0 32",
+  "answer": "h8h7",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 1171,
+  "solution": [
+   "h8h7",
+   "h6g5",
+   "f3f4"
+  ]
+ },
+ {
+  "id": "HfTDQ",
+  "fen": "8/kr6/4Q3/5p2/3P4/4P1P1/4nPPK/8 b - - 2 35",
+  "answer": "b7h7",
+  "value": 100,
+  "themes": [
+   "anastasiaMate",
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 698,
+  "solution": [
+   "b7h7",
+   "e6h6",
+   "h7h6"
+  ]
+ },
+ {
+  "id": "AxQdx",
+  "fen": "rq6/2k1pp2/p3b1p1/6Q1/3R4/1P3P2/P1P5/1K6 w - - 2 37",
+  "answer": "g5c5",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 1616,
+  "solution": [
+   "g5c5",
+   "c7b7",
+   "d4b4"
+  ]
+ },
+ {
+  "id": "8Fk8v",
+  "fen": "r1b1r1k1/pp3ppp/5n2/2p1n3/2Pq4/1P3NPP/P2NPPB1/R2QK2R b KQ - 4 12",
+  "answer": "e5d3",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "opening",
+   "pin",
+   "short"
+  ],
+  "rating": 1707,
+  "solution": [
+   "e5d3",
+   "e1f1",
+   "d4f2"
+  ]
+ },
+ {
+  "id": "6XOQF",
+  "fen": "2R5/Rp1k1ppp/4p3/1r1p4/3P4/4P3/5PPP/6K1 b - - 0 25",
+  "answer": "b5b1",
+  "value": 100,
+  "themes": [
+   "backRankMate",
+   "endgame",
+   "master",
+   "mate",
+   "mateIn2",
+   "rookEndgame",
+   "short"
+  ],
+  "rating": 739,
+  "solution": [
+   "b5b1",
+   "c8c1",
+   "b1c1"
+  ]
+ },
+ {
+  "id": "CBVne",
+  "fen": "8/R7/1R4p1/P3p2p/4P3/5k2/r6P/6K1 b - - 0 37",
+  "answer": "a2a1",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "rookEndgame",
+   "short"
+  ],
+  "rating": 1251,
+  "solution": [
+   "a2a1",
+   "b6b1",
+   "a1b1"
+  ]
+ },
+ {
+  "id": "P6nah",
+  "fen": "2r4k/1r4pp/p4p2/3Q4/PB6/1P6/2q2PPP/3R2K1 w - - 1 27",
+  "answer": "d5d8",
+  "value": 100,
+  "themes": [
+   "backRankMate",
+   "endgame",
+   "mate",
+   "mateIn2",
+   "sacrifice",
+   "short"
+  ],
+  "rating": 899,
+  "solution": [
+   "d5d8",
+   "c8d8",
+   "d1d8"
+  ]
+ },
+ {
+  "id": "424R9",
+  "fen": "r1bqr1k1/p3bpp1/2n1p2p/1p1p2N1/2pP1PPP/2P5/PPQNBP2/R3K2R w KQ - 0 14",
+  "answer": "c2h7",
+  "value": 100,
+  "themes": [
+   "kingsideAttack",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 857,
+  "solution": [
+   "c2h7",
+   "g8f8",
+   "h7h8"
+  ]
+ },
+ {
+  "id": "pfaQd",
+  "fen": "r1q1k2r/pp2bpp1/2pp4/3Pp1Pp/2P1Pn2/2N2N2/PP2BPRK/R2Q4 b kq - 0 19",
+  "answer": "c8h3",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 1062,
+  "solution": [
+   "c8h3",
+   "h2g1",
+   "h3g2"
+  ]
+ },
+ {
+  "id": "sy4Zm",
+  "fen": "rn3rk1/pp2bppp/2p5/q3P3/4Nn2/3B3Q/PPP3PP/2KR3R w - - 0 16",
+  "answer": "e4f6",
+  "value": 100,
+  "themes": [
+   "kingsideAttack",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "sacrifice",
+   "short"
+  ],
+  "rating": 1102,
+  "solution": [
+   "e4f6",
+   "g7f6",
+   "h3h7"
+  ]
+ },
+ {
+  "id": "dr8GM",
+  "fen": "5rk1/1br2p1p/pN2pp2/2qp4/2p2P2/P3R2B/1BPP2PP/7K w - - 0 26",
+  "answer": "e3g3",
+  "value": 100,
+  "themes": [
+   "intermezzo",
+   "kingsideAttack",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "morphysMate",
+   "short"
+  ],
+  "rating": 1360,
+  "solution": [
+   "e3g3",
+   "g8h8",
+   "b2f6"
+  ]
+ },
+ {
+  "id": "fLZPc",
+  "fen": "5r2/1b3k2/p2Qp3/1p3q2/1P2p3/P1r5/2P2P1P/2K3R1 w - - 0 27",
+  "answer": "d6d7",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "fork",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 1584,
+  "solution": [
+   "d6d7",
+   "f7f6",
+   "d7g7"
+  ]
+ },
+ {
+  "id": "Oz4mm",
+  "fen": "4r1k1/3r3p/p2p1QpB/8/1p6/7P/PP2q1P1/5R1K w - - 3 35",
+  "answer": "f6f8",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "operaMate",
+   "sacrifice",
+   "short"
+  ],
+  "rating": 1118,
+  "solution": [
+   "f6f8",
+   "e8f8",
+   "f1f8"
+  ]
+ },
+ {
+  "id": "Ykpoz",
+  "fen": "r5k1/pp4pp/8/4p2b/3p1r2/PP1P1pNq/1PQN1P1P/R5RK b - - 5 26",
+  "answer": "h3h2",
+  "value": 100,
+  "themes": [
+   "attraction",
+   "kingsideAttack",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "sacrifice",
+   "short"
+  ],
+  "rating": 1500,
+  "solution": [
+   "h3h2",
+   "h1h2",
+   "f4h4"
+  ]
+ },
+ {
+  "id": "X9lxc",
+  "fen": "2r1r1k1/1p3ppp/pq1p1b2/3P4/PP6/2Pp3P/4QPPN/R3R1K1 w - - 0 22",
+  "answer": "e2e8",
+  "value": 100,
+  "themes": [
+   "backRankMate",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 678,
+  "solution": [
+   "e2e8",
+   "c8e8",
+   "e1e8"
+  ]
+ },
+ {
+  "id": "9salX",
+  "fen": "3r1r2/2p4p/p5k1/2p1PppN/3q4/PQ1p1BK1/1P4PP/4R3 w - - 0 31",
+  "answer": "b3e6",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 1166,
+  "solution": [
+   "b3e6",
+   "f8f6",
+   "e6f6"
+  ]
+ },
+ {
+  "id": "nzXvU",
+  "fen": "1k2q2r/pppr2pp/5p2/1N2n3/3Q4/bPP1PP2/P2P2PP/n1BK3R w - - 3 20",
+  "answer": "d4a7",
+  "value": 100,
+  "themes": [
+   "fork",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 1253,
+  "solution": [
+   "d4a7",
+   "b8c8",
+   "a7a8"
+  ]
+ },
+ {
+  "id": "n9pAi",
+  "fen": "5r1k/pp1r1p2/2p4p/3pP3/2nP4/2N2q2/PPQ2P2/1K5R w - - 0 25",
+  "answer": "h1h6",
+  "value": 100,
+  "themes": [
+   "kingsideAttack",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 1037,
+  "solution": [
+   "h1h6",
+   "h8g7",
+   "c2h7"
+  ]
+ },
+ {
+  "id": "8ADO5",
+  "fen": "4q1k1/1N4p1/p6p/3p1Q2/1P6/P7/5PPP/2n2K2 b - - 0 28",
+  "answer": "e8e2",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 987,
+  "solution": [
+   "e8e2",
+   "f1g1",
+   "e2e1"
+  ]
+ },
+ {
+  "id": "BOQ9M",
+  "fen": "3Q4/P5pk/3p3p/R1n2q2/8/2K1B3/1P3P2/4R3 b - - 8 35",
+  "answer": "f5d3",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 1262,
+  "solution": [
+   "f5d3",
+   "c3b4",
+   "d3b3"
+  ]
+ },
+ {
+  "id": "6F1sS",
+  "fen": "2b1r1k1/5pp1/p1p2n1p/2Np4/1r4q1/3BQ3/P1P2PP1/3RR2K w - - 6 23",
+  "answer": "e3e8",
+  "value": 100,
+  "themes": [
+   "kingsideAttack",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 972,
+  "solution": [
+   "e3e8",
+   "f6e8",
+   "e1e8"
+  ]
+ },
+ {
+  "id": "SEFIM",
+  "fen": "r2k3r/2p2Rb1/p1Q4p/1pNpP3/3Pp1q1/P1P1P1Pb/1P5P/R1B3K1 b - - 0 20",
+  "answer": "g4d1",
+  "value": 100,
+  "themes": [
+   "kingsideAttack",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short",
+   "swallowstailMate"
+  ],
+  "rating": 917,
+  "solution": [
+   "g4d1",
+   "g1f2",
+   "d1f1"
+  ]
+ },
+ {
+  "id": "nXY3B",
+  "fen": "8/ppp2Qpk/2p1Np2/7p/2P2P2/1P6/P2q2b1/1K3R2 b - - 4 33",
+  "answer": "g2e4",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "queensideAttack",
+   "short"
+  ],
+  "rating": 1560,
+  "solution": [
+   "g2e4",
+   "b1a1",
+   "d2c3"
+  ]
+ },
+ {
+  "id": "dzLb8",
+  "fen": "6k1/1pp3pp/p2p4/P2P4/1PP1PQq1/5pP1/5P2/R6K b - - 0 32",
+  "answer": "g4h3",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 931,
+  "solution": [
+   "g4h3",
+   "h1g1",
+   "h3g2"
+  ]
+ },
+ {
+  "id": "Swtlr",
+  "fen": "rnbq1b2/ppp1pQn1/2k2N2/6p1/3P4/4P1p1/PPP2PPr/R3KBNR w KQ - 1 13",
+  "answer": "f7c4",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short",
+   "swallowstailMate"
+  ],
+  "rating": 2010,
+  "solution": [
+   "f7c4",
+   "c6d6",
+   "c4d5"
+  ]
+ },
+ {
+  "id": "6nzZx",
+  "fen": "4r1k1/5pp1/7p/1P3bq1/3Q4/P2P1B2/1B3PPP/2R4K b - - 0 34",
+  "answer": "g5c1",
+  "value": 100,
+  "themes": [
+   "backRankMate",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "sacrifice",
+   "short"
+  ],
+  "rating": 1248,
+  "solution": [
+   "g5c1",
+   "b2c1",
+   "e8e1"
+  ]
+ },
+ {
+  "id": "uhMGL",
+  "fen": "2k5/pp3B2/2p3pp/2b5/4P1PP/5P2/PPP5/2KQ2q1 b - - 2 30",
+  "answer": "c5e3",
+  "value": 100,
+  "themes": [
+   "deflection",
+   "endgame",
+   "mate",
+   "mateIn2",
+   "queensideAttack",
+   "short"
+  ],
+  "rating": 1105,
+  "solution": [
+   "c5e3",
+   "c1b1",
+   "g1d1"
+  ]
+ },
+ {
+  "id": "LLSW0",
+  "fen": "2r4r/1p2kpbp/p4p2/4pB1Q/4P3/KPq5/P4PPP/3R3R w - - 0 25",
+  "answer": "d1d7",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 949,
+  "solution": [
+   "d1d7",
+   "e7f8",
+   "h5f7"
+  ]
+ },
+ {
+  "id": "NE3ya",
+  "fen": "6k1/P4pp1/7p/3Q4/5P2/4r2P/1r3qP1/3R2RK b - - 0 37",
+  "answer": "e3h3",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "sacrifice",
+   "short"
+  ],
+  "rating": 1253,
+  "solution": [
+   "e3h3",
+   "g2h3",
+   "f2h2"
+  ]
+ },
+ {
+  "id": "v10Io",
+  "fen": "6k1/2pbPp2/1p3Ppp/4N3/P6Q/7P/P3nRBK/2qr4 b - - 2 36",
+  "answer": "d1h1",
+  "value": 100,
+  "themes": [
+   "clearance",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "sacrifice",
+   "short"
+  ],
+  "rating": 1338,
+  "solution": [
+   "d1h1",
+   "g2h1",
+   "c1g1"
+  ]
+ },
+ {
+  "id": "yXHJM",
+  "fen": "7R/1k5P/1p6/2p1p3/K1P5/1P6/7r/8 b - - 2 45",
+  "answer": "h2a2",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "master",
+   "mate",
+   "mateIn2",
+   "rookEndgame",
+   "short"
+  ],
+  "rating": 1040,
+  "solution": [
+   "h2a2",
+   "a4b5",
+   "a2a5"
+  ]
+ },
+ {
+  "id": "nbjma",
+  "fen": "r6k/2p1N1pp/p3P3/1p1Q4/8/6P1/P2q1r1P/2R1R2K b - - 4 26",
+  "answer": "f2h2",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 1417,
+  "solution": [
+   "f2h2",
+   "h1g1",
+   "d2f2"
+  ]
+ },
+ {
+  "id": "2BXv3",
+  "fen": "1R6/5ppk/7p/8/6PK/1p1r3P/1B6/8 b - - 5 35",
+  "answer": "g7g5",
+  "value": 100,
+  "themes": [
+   "deflection",
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 1055,
+  "solution": [
+   "g7g5",
+   "h4h5",
+   "d3h3"
+  ]
+ },
+ {
+  "id": "SLohO",
+  "fen": "3r1k2/p4p2/4p2P/4P1Q1/8/2N1P3/PPP2rP1/2K5 b - - 0 30",
+  "answer": "f2f1",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 883,
+  "solution": [
+   "f2f1",
+   "c3d1",
+   "f1d1"
+  ]
+ },
+ {
+  "id": "PCwOu",
+  "fen": "r1b3kb/pp2rp1p/3R2pB/4p3/3nn1P1/5N1P/PPP2P2/2K2B1R w - - 0 17",
+  "answer": "d6d8",
+  "value": 100,
+  "themes": [
+   "kingsideAttack",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "pillsburysMate",
+   "short"
+  ],
+  "rating": 939,
+  "solution": [
+   "d6d8",
+   "e7e8",
+   "d8e8"
+  ]
+ },
+ {
+  "id": "6rtHc",
+  "fen": "6k1/5r2/6P1/pp2p3/2ppP2R/3P4/PPP2rP1/1K5R b - - 0 28",
+  "answer": "f2f1",
+  "value": 100,
+  "themes": [
+   "backRankMate",
+   "endgame",
+   "mate",
+   "mateIn2",
+   "rookEndgame",
+   "short"
+  ],
+  "rating": 427,
+  "solution": [
+   "f2f1",
+   "h1f1",
+   "f7f1"
+  ]
+ },
+ {
+  "id": "I80CY",
+  "fen": "8/pp4Q1/5R1p/6pk/6R1/1P4P1/P4PKP/1q2r3 b - - 10 44",
+  "answer": "e1g1",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 1541,
+  "solution": [
+   "e1g1",
+   "g2h3",
+   "b1f1"
+  ]
+ },
+ {
+  "id": "1u7Ki",
+  "fen": "1r2kr2/1Bp1qpQ1/p6B/2bNp3/P2nP3/3P4/1PP2PP1/R4RK1 b - - 2 17",
+  "answer": "d4e2",
+  "value": 100,
+  "themes": [
+   "kingsideAttack",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 1037,
+  "solution": [
+   "d4e2",
+   "g1h1",
+   "e7h4"
+  ]
+ },
+ {
+  "id": "jVQxD",
+  "fen": "7r/1b3k2/p7/1p1pQB2/3P2p1/2N1P1P1/PP5r/R5K1 b - - 4 35",
+  "answer": "h2h1",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 1450,
+  "solution": [
+   "h2h1",
+   "g1g2",
+   "h8h2"
+  ]
+ },
+ {
+  "id": "KSEkf",
+  "fen": "r1b1qk1r/3np1b1/2p2nQ1/pp1p2Np/3P1B1P/2P1P3/PP1N1PP1/R4RK1 w - - 5 15",
+  "answer": "g5e6",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 1453,
+  "solution": [
+   "g5e6",
+   "f8g8",
+   "g6g7"
+  ]
+ },
+ {
+  "id": "zO462",
+  "fen": "1k1r4/pp2R3/3r4/8/2Q4P/PP6/KP6/3q4 w - - 0 51",
+  "answer": "c4c7",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 1064,
+  "solution": [
+   "c4c7",
+   "b8a8",
+   "c7b7"
+  ]
+ },
+ {
+  "id": "zJrqQ",
+  "fen": "Q7/6pk/7p/PP6/6PK/r7/7P/8 b - - 0 47",
+  "answer": "g7g5",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "queenRookEndgame",
+   "short"
+  ],
+  "rating": 1025,
+  "solution": [
+   "g7g5",
+   "h4h5",
+   "a3h3"
+  ]
+ },
+ {
+  "id": "tzoIK",
+  "fen": "6k1/pb1q1pn1/1p2p1BQ/1P1pbN2/P7/2r1P3/5PPP/3R2K1 w - - 6 33",
+  "answer": "h6h7",
+  "value": 100,
+  "themes": [
+   "kingsideAttack",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 1420,
+  "solution": [
+   "h6h7",
+   "g8f8",
+   "h7h8"
+  ]
+ },
+ {
+  "id": "48FE5",
+  "fen": "6rk/2p4p/p1pb1p2/1p1q3b/1P1P3P/P7/5QR1/6K1 w - - 6 36",
+  "answer": "f2f6",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 1128,
+  "solution": [
+   "f2f6",
+   "g8g7",
+   "f6g7"
+  ]
+ },
+ {
+  "id": "mG9zR",
+  "fen": "1k1r4/ppp5/3p3b/3n4/3P2Q1/2PB2p1/PP1BK1Pq/R3R3 b - - 2 27",
+  "answer": "h2g2",
+  "value": 100,
+  "themes": [
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 1485,
+  "solution": [
+   "h2g2",
+   "e2d1",
+   "g2d2"
+  ]
+ },
+ {
+  "id": "KTlH2",
+  "fen": "r3q1kr/1p2b3/p2pNn2/2pPpQp1/8/5P1B/PPP2P1P/2K1R3 w - - 0 23",
+  "answer": "f5g5",
+  "value": 100,
+  "themes": [
+   "kingsideAttack",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "short"
+  ],
+  "rating": 1138,
+  "solution": [
+   "f5g5",
+   "e8g6",
+   "g5g6"
+  ]
+ },
+ {
+  "id": "sTL3b",
+  "fen": "7k/3R2p1/6Bp/8/1r6/5r2/2K2bRP/8 w - - 3 34",
+  "answer": "d7d8",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "pillsburysMate",
+   "short"
+  ],
+  "rating": 692,
+  "solution": [
+   "d7d8",
+   "f3f8",
+   "d8f8"
+  ]
+ },
+ {
+  "id": "6ZTg0",
+  "fen": "2r3k1/5ppp/1N2p3/3p4/1P2b3/2r5/PR2QPPP/K7 b - - 0 35",
+  "answer": "c3c1",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "operaMate",
+   "short"
+  ],
+  "rating": 592,
+  "solution": [
+   "c3c1",
+   "b2b1",
+   "c1b1"
+  ]
+ },
+ {
+  "id": "ts3qz",
+  "fen": "1Qqk1b1r/p1pnpppp/8/8/5B2/7P/PPP2PP1/3R2K1 w - - 5 19",
+  "answer": "f4c7",
+  "value": 100,
+  "themes": [
+   "deflection",
+   "mate",
+   "mateIn2",
+   "middlegame",
+   "pin",
+   "short"
+  ],
+  "rating": 1169,
+  "solution": [
+   "f4c7",
+   "d8e8",
+   "b8c8"
+  ]
+ },
+ {
+  "id": "Ohk1W",
+  "fen": "7k/Q5pp/2p1R3/1pP2p2/5q2/PB1r4/1P2K1PP/8 b - - 4 32",
+  "answer": "d3d2",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short",
+   "triangleMate"
+  ],
+  "rating": 1665,
+  "solution": [
+   "d3d2",
+   "e2e1",
+   "f4f2"
+  ]
+ },
+ {
+  "id": "g56Lb",
+  "fen": "4Qnk1/3R2p1/8/2b5/p7/4q2P/6PK/8 w - - 10 50",
+  "answer": "e8f7",
+  "value": 100,
+  "themes": [
+   "endgame",
+   "mate",
+   "mateIn2",
+   "short"
+  ],
+  "rating": 1331,
+  "solution": [
+   "e8f7",
+   "g8h8",
+   "f7g7"
+  ]
+ }
+]

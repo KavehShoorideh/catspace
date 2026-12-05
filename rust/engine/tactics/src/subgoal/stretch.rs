@@ -30,6 +30,19 @@ use cs_rep::working::{parts_count, Visit, WorkingMemory};
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
+
+/// PLAN 79.83 STEP 1, THE STRETCH READ OUT (a print's and a test's door; nothing reads it back): what the search opened, picture by picture, position by position, in the tree's own words.
+#[derive(Debug, Clone)]
+pub struct StretchTrace { pub used: u64, pub budget: u64, pub depth: u32, pub win: bool, pub pictures: Vec<PicTrace> }
+#[derive(Debug, Clone)]
+pub struct PicTrace { pub name: String, pub state: &'static str, pub root: Option<PosTrace> }
+#[derive(Debug, Clone)]
+pub struct PosTrace { pub own: u32, pub value: String, pub status: String, pub expanded: bool, pub moves: Vec<MoveTrace> }
+#[derive(Debug, Clone)]
+pub struct MoveTrace { pub from: Place, pub to: Place, pub name: String, pub keep: bool, pub refused: Option<&'static str>, pub win: bool, pub status: String, pub replies: Vec<ReplyTrace> }
+#[derive(Debug, Clone)]
+pub struct ReplyTrace { pub name: String, pub ended: Option<bool>, pub child: Option<Box<PosTrace>> }
+
 /// One picture of the root, as the caller reads it.
 pub struct PictureAsk<'a, S> {
     /// the place the picture is at, in words
@@ -385,6 +398,20 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     }
 
     // ------------------------------------------------------------------------------------------------------------------------------ what came of it
+
+
+    /// PLAN 79.83 STEP 1: the stretch read out (see `StretchTrace`). None where no stretch was asked.
+    pub(super) fn trace(&self) -> Option<StretchTrace> {
+        let st = self.st.as_ref()?;
+        let pictures = st.pics.iter().map(|p| PicTrace { name: st.names[p.ask].clone(), state: match p.state { PicState::Waiting => "waiting", PicState::Open => "open", PicState::Dead => "dead", PicState::Found => "found" }, root: p.root_pos.map(|r| self.pos_trace(r)) }).collect();
+        Some(StretchTrace { used: st.used, budget: st.budget, depth: st.depth, win: false, pictures })
+    }
+
+    fn pos_trace(&self, pi: usize) -> PosTrace {
+        let st = self.st.as_ref().expect("a stretch");
+        let p = &st.pos[pi];
+        PosTrace { own: p.own, value: p.value.words(), status: format!("{:?}", p.status), expanded: p.expanded, moves: p.moves.iter().map(|m| MoveTrace { from: m.from, to: m.to, name: m.name.clone(), keep: m.keep, refused: m.refused, win: m.win, status: format!("{:?}", m.status), replies: m.replies.iter().map(|r| ReplyTrace { name: r.name.clone(), ended: r.ended, child: r.child.map(|c| Box::new(self.pos_trace(c))) }).collect() }).collect() }
+    }
 
     /// What became of the picture's goal, or of the root whose pictures were asked (None: not a goal of the stretch).
     pub(super) fn stretch_became(&self, i: usize) -> Option<Became> {
