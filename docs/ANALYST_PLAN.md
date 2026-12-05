@@ -19512,3 +19512,14 @@ NOT DONE: the decider is not in the walk; no new proposer, mined sub-goal, train
   (5) The five places where 79.89 says `refuted` because a limit ran out (79.91's report: roots.rs near lines 428, 440, 553, 594; arena.rs near 644) stay as they are in this plan; plan 79.94 mends them. In the mixture a `refuted` of that kind gives p or q of nought, as today.
   (6) The door tests of 79.91 must still pass; a fourth: a `Worth` that is always `Unanswered` gives no step by a number of its own (the end proven still answers; a unit's gain is said not had).
 
+
+## 79.91 READ (2026-12-05, the main agent, on Kaveh's word to go on; one run each; files under artifacts/experiments/assembled_79_91/, untracked)
+
+MERGED (both sides had appended to this file; both kept). Checked: no trailers; no hashed, protected or Cargo file touched; dated docs only appended; check_analysis_one_design.py passes; the workspace builds; `answers_79_85` passes; the 12 held lines: 0 differ (348.50 s one after another). Kept fresh sets: easy 83 of 100 (79.89: 83), a unit left loose 89 of 100 (89); median 0.24 s and 2.70 s a record. BEHAVIOUR UNCHANGED, the plan's property, holds on draws the builder never saw.
+
+WHAT THE DOORS ARE WORTH TODAY, said plainly: they are names and places where a piece can be exchanged, shown by four tests. They do not yet make the loop of the design: the arena still asks for nearer pictures together with the goal (so `TooFar` is only a way of saying a verdict, and `Proposer::below` is not called because of it); the decider reads the other side itself; the walk has its own door. Plans 79.93 and 79.94 are where the loop becomes real.
+
+THE PROPERTY (b) FELL SHORT in one place (the builder's report): on `decide`'s roots a proposer with nothing below the top does not bring back too far, since a way that exists is given as options; shown on the walk only.
+
+LISTED FOR 79.94: the five places where a limit of own moves says `refuted` (roots.rs near 428, 440, 553, 594; arena.rs near 644).
+
