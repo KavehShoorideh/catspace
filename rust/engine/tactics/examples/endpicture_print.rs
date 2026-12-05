@@ -27,7 +27,7 @@ pub fn world(game: &str) -> (KernelGame, Static) {
     let g = KernelGame::new(game, 518).unwrap();
     let text = std::fs::read_to_string(format!("{ROOT}/{game}.gdl")).unwrap();
     let steps = g.steps(&text, &["diagonal_of".to_string(), "step".to_string()], &[("square".to_string(), vec!["file".to_string(), "rank".to_string()])]).unwrap();
-    let mut st = Static::new(&steps, &Names::new(g.place_names(), g.kind_names(), g.roles())).unwrap();
+    let mut st = Static::new(&steps, &Names::new(g.place_names().into_owned(), g.kind_names(), g.roles())).unwrap();
     for t in PROFILE_TEXTS {
         let s = KernelGame::from_fen(game, t).unwrap().initial();
         let p = st.position(&g, &s);

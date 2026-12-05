@@ -46,7 +46,7 @@ struct Spec {
 fn build(sp: &Spec) -> Result<Model, String> {
     if sp.hops.is_empty() { return Err("the game's vocabulary names no medium of movement".into()); }
     let g = KernelGame::new(&sp.variant, 518)?;
-    let names = Names::new(g.place_names(), g.kind_names(), cs_game::Game::roles(&g));
+    let names = Names::new(g.place_names().into_owned(), g.kind_names(), cs_game::Game::roles(&g));
     let medium = Medium::new(&names, &sp.hops, &sp.overs, &sp.takes)?;
     let w: Vec<f64> = names.kinds.iter().map(|k| sp.worth.get(k).copied().unwrap_or(0.0)).collect();
     let goal_kind = match &sp.goal_kind { Some(k) => Some(names.kind(k)?), None => None };

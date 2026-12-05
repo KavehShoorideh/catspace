@@ -287,7 +287,7 @@ impl<T: Tr> Supported for Described<T> {
 }
 
 impl<T: Tr> Placed for Described<T> {
-    fn place_names(&self) -> Vec<String> { self.kernel.place_names() }
+    fn place_names(&self) -> std::borrow::Cow<'_, [String]> { self.kernel.place_names() }
     fn kind_names(&self) -> Vec<String> { self.kernel.kind_names() }
     fn cells(&self, s: &Self::State) -> Vec<(Role, Kind, Place)> { self.rows(s).cells.clone() }
     fn bearing_from(&self, s: &Self::State, owner: Role, kind: Kind, at: Place) -> Vec<Place> {

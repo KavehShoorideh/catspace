@@ -42,7 +42,7 @@ pub fn replay(k: &KernelGame, moves: &[String]) -> Vec<<KernelGame as Game>::Sta
 
 pub fn board_from_rules(k: &KernelGame, name: &str, like: &Board) -> Board {
     let steps = k.steps(&text_of(name), &["diagonal_of".to_string(), "step".to_string()], &[("square".to_string(), vec!["file".to_string(), "rank".to_string()])]).unwrap();
-    let b = Board::new(&steps, &Names::new(k.place_names(), k.kind_names(), k.roles())).unwrap();
+    let b = Board::new(&steps, &Names::new(k.place_names().into_owned(), k.kind_names(), k.roles())).unwrap();
     match &like.decl { Some(d) => b.with_decl(d.clone()), None => b }
 }
 

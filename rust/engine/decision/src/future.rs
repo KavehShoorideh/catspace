@@ -102,7 +102,7 @@ pub struct FutureRead { pub targets: Vec<TargetStmt>, pub goals: Vec<LineGoal>, 
 
 struct Words { roles: Vec<String>, kinds: Vec<String>, places: Vec<String> }
 impl Words {
-    fn of<G: Game + Placed>(g: &G) -> Words { Words { roles: g.roles(), kinds: g.kind_names(), places: g.place_names() } }
+    fn of<G: Game + Placed>(g: &G) -> Words { Words { roles: g.roles(), kinds: g.kind_names(), places: g.place_names().into_owned() } }
     fn unit(&self, u: &UnitRef) -> Said { Said { r: *u, text: format!("{} {} on {}", self.roles[u.owner], self.kinds[u.kind as usize], self.places[u.at as usize]) } }
     fn place(&self, p: Place) -> &str { &self.places[p as usize] }
 }

@@ -184,7 +184,7 @@ pub fn picture_way<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J,
     Some(PictureWay { far: PictureFar { ours, farthest, total: ours + farthest }, steps })
 }
 
-fn names<G: Game + Placed>(g: &G) -> (Vec<String>, Vec<String>, Vec<String>) { (g.roles(), g.kind_names(), g.place_names()) }
+fn names<G: Game + Placed>(g: &G) -> (Vec<String>, Vec<String>, std::borrow::Cow<'_, [String]>) { (g.roles(), g.kind_names(), g.place_names()) }
 
 /// THE SET of places where an end can be had (see the head).
 #[allow(clippy::too_many_arguments)]

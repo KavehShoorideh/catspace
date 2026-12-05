@@ -20,7 +20,7 @@ fn world_of(name: &str) -> (KernelGame, Static) {
     // the board's geometry is the first game's (the variant changes the rules of moving and ending, not the board)
     let text = std::fs::read_to_string(format!("{ROOT}/chess.gdl")).unwrap();
     let steps = g.steps(&text, &["diagonal_of".to_string(), "step".to_string()], &[("square".to_string(), vec!["file".to_string(), "rank".to_string()])]).unwrap();
-    let mut st = Static::new(&steps, &cs_rep::names::Names::new(g.place_names(), g.kind_names(), g.roles())).unwrap();
+    let mut st = Static::new(&steps, &cs_rep::names::Names::new(g.place_names().into_owned(), g.kind_names(), g.roles())).unwrap();
     // the static profile is learned from the first game's positions (the board's geometry does not change)
     let gc = KernelGame::new("chess", 518).unwrap();
     for t in driver::PROFILE_TEXTS {

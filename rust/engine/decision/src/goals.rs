@@ -513,7 +513,7 @@ pub fn goals_with<G: Game + Placed>(st: &Static, g: &G, s: &G::State, list: &Con
 /// `goals_with` that reads the root's graph from the decision's root when it is lent (PLAN 79.22 PART A).
 #[allow(clippy::too_many_arguments)]
 pub fn goals_with_in<G: Game + Placed>(st: &Static, root: Option<&Root>, g: &G, s: &G::State, list: &ConcreteList, side: Role, goal: Option<Kind>, depth: u8, cap: usize, keep_met: bool) -> Vec<Goal> {
-    let w = Words { roles: g.roles(), kinds: g.kind_names(), places: g.place_names() };
+    let w = Words { roles: g.roles(), kinds: g.kind_names(), places: g.place_names().into_owned() };
     let Some(s_t) = view_state(g, s, side) else { return vec![] };
     let v = view(st, root, g, &s_t, &w);
     let b = Bld { st, root, g, w: &w, goal, taker: side, owner: g.other(side), s_t, v, afters: Default::default(), bring_memo: Default::default(), legal: Default::default() };

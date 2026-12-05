@@ -592,7 +592,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
 
     /// The rows of the means and defects the arena's goals read, free of place (every place a placeholder): the material for saying where a technique applies without naming units. No matcher is built on it.
     fn shapes_of(&self) -> Vec<String> {
-        let places: BTreeSet<String> = self.g.place_names().into_iter().collect();
+        let places: BTreeSet<String> = self.g.place_names().iter().cloned().collect();
         let mut out: BTreeSet<String> = BTreeSet::new();
         for id in self.mn.iter().filter_map(|m| m.eid).chain(self.dn.iter().filter_map(|d| d.eid)) {
             let Some(e) = self.mem.get(id) else { continue };

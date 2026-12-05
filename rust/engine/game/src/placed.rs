@@ -20,8 +20,8 @@ impl NoStep {
 }
 
 pub trait Placed: Game {
-    /// The game's own names of its places, sorted by text; a place is an index into this list.
-    fn place_names(&self) -> Vec<String>;
+    /// The game's own names of its places, sorted by text; a place is an index into this list. PLAN 79.88: held by the game and lent (a reader that needs its own list takes `.into_owned()`), for it is asked at every position read.
+    fn place_names(&self) -> std::borrow::Cow<'_, [String]>;
     /// The game's own words for its kinds of unit, sorted by text; a kind is an index into this list.
     fn kind_names(&self) -> Vec<String>;
     /// Every unit standing in `s` as (owner, kind, place), in the game's own order of places.

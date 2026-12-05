@@ -40,7 +40,7 @@ fn main() {
         let k = KernelGame::new(name, 518).unwrap();
         let mut rng = Rng::new(2020_1120 + name.bytes().fold(0u64, |h, b| h.wrapping_mul(131).wrapping_add(b as u64)));
         let steps = k.steps(&text, &["diagonal_of".to_string(), "step".to_string()], &[("square".to_string(), vec!["file".to_string(), "rank".to_string()])]).unwrap();
-        let board = Board::new(&steps, &Names::new(k.place_names(), k.kind_names(), k.roles())).unwrap().with_decl(FactDecl { units: UnitDecl { relation: "cell".into(), owner: 2, kind: Some(3) }, tempo: Some("control".into()) });
+        let board = Board::new(&steps, &Names::new(k.place_names().into_owned(), k.kind_names(), k.roles())).unwrap().with_decl(FactDecl { units: UnitDecl { relation: "cell".into(), owner: 2, kind: Some(3) }, tempo: Some("control".into()) });
         let mut file = format!("key\t{}\nboard\t{}\n", key.to_json(), board.to_json());
         let mut positions = 0;
         for g in 0..PLAYED {

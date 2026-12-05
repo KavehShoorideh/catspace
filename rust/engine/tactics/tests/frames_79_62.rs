@@ -99,7 +99,7 @@ fn ask_answers_the_same_at_a_fixed_budget_on_the_recording_copy_of_the_game() {
 fn an_instance_has_its_record_shape_and_its_ground_rows_hold_in_its_position() {
     let g = open();
     let st = g.board().unwrap();
-    let names = Names::new(g.place_names(), g.kind_names(), g.roles());
+    let names = Names::new(g.place_names().into_owned(), g.kind_names(), g.roles());
     let rd = readings();
     let (mut made, mut menus, mut replies) = (0, 0, 0);
     for fen in positions_fixture().iter().take(250) {
@@ -137,7 +137,7 @@ fn an_instance_has_its_record_shape_and_its_ground_rows_hold_in_its_position() {
 fn an_instance_falls_when_a_row_of_its_support_changes_and_stands_when_none_does() {
     let g = open();
     let st = g.board().unwrap();
-    let names = Names::new(g.place_names(), g.kind_names(), g.roles());
+    let names = Names::new(g.place_names().into_owned(), g.kind_names(), g.roles());
     let rd = readings();
     let key = GameKey::of("chess", g.description());
     let (mut falls, mut stands, mut moved_falls, mut moved_stands) = (0, 0, 0, 0);
@@ -212,7 +212,7 @@ fn harness() {
     let facts_budget = env_u("FR_FACTS", 0);
     let g = open();
     let st = g.board().unwrap();
-    let names = Names::new(g.place_names(), g.kind_names(), g.roles());
+    let names = Names::new(g.place_names().into_owned(), g.kind_names(), g.roles());
     let rd = readings();
     let key = GameKey::of("chess", g.description());
     let set = settings(&names);

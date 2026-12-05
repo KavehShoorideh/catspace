@@ -170,7 +170,7 @@ impl BaseGraph {
             let file = cs_tactics::imagine::FrameFile::from_text(&text)?;
             let bare = file.bare.clone().ok_or("the frames file names no position for the symmetries (\"bare\")")?;
             let (g, s) = self.game(&bare).map_err(|e| e.to_string())?;
-            let names = cs_tactics::sheet::Names::new(cs_game::placed::Placed::place_names(&g), cs_game::placed::Placed::kind_names(&g), cs_game::Game::roles(&g));
+            let names = cs_tactics::sheet::Names::new(cs_game::placed::Placed::place_names(&g).into_owned(), cs_game::placed::Placed::kind_names(&g), cs_game::Game::roles(&g));
             let sym = cs_tactics::form::symmetries(&g, self.st.board(), &s);
             let kit = cs_tactics::imagine::Kit::new(self.st.board(), &names, sym);
             let door = cs_decision::need_door::ImagineDoor { frames: std::sync::Arc::new(file.frames), kit: std::sync::Arc::new(kit), names: std::sync::Arc::new(names), steps: IMAGINE_STEPS, share, k: IMAGINE_K, nodes: IMAGINE_NODES, depth: IMAGINE_DEPTH, strict };
@@ -198,7 +198,7 @@ impl BaseGraph {
     #[pyo3(signature = (variant, description, static_relations, objects, fact_decl=None))]
     fn new(variant: &str, description: &str, static_relations: Vec<String>, objects: Vec<(String, Vec<String>)>, fact_decl: Option<(String, usize, Option<usize>, Option<String>)>) -> PyResult<BaseGraph> {
         let g = KernelGame::new(variant, 518).map_err(bad)?;
-        let names = Names::new(g.place_names(), g.kind_names(), g.roles());
+        let names = Names::new(g.place_names().into_owned(), g.kind_names(), g.roles());
         let steps = g.steps(description, &static_relations, &objects).map_err(bad)?;
         let st = Static::new(&steps, &names).map_err(bad)?;
         let geo = cs_tactics::measure::Geometry::new(&st);

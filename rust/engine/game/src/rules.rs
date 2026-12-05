@@ -135,7 +135,7 @@ impl<G: Game + Placed> Ruled<G> {
     /// Layer 1's board of the game, read once from the game's own description through its own declaration.
     pub fn board(&self) -> Result<Static, String> {
         let steps = self.game.steps(&self.text, &self.decl.static_relations, &self.decl.objects)?;
-        let names = Names::new(self.game.place_names(), self.game.kind_names(), self.game.roles());
+        let names = Names::new(self.game.place_names().into_owned(), self.game.kind_names(), self.game.roles());
         Ok(Static::from_board(cs_rep::graph::Board::new(&steps, &names)?.with_decl(self.decl.fact_decl.clone())))
     }
 }
@@ -223,7 +223,7 @@ impl<G: Starts> Starts for Ruled<G> {
 }
 
 impl<G: Placed> Placed for Ruled<G> {
-    fn place_names(&self) -> Vec<String> { self.game.place_names() }
+    fn place_names(&self) -> std::borrow::Cow<'_, [String]> { self.game.place_names() }
     fn kind_names(&self) -> Vec<String> { self.game.kind_names() }
     fn cells(&self, s: &G::State) -> Vec<(Role, Kind, Place)> { self.game.cells(s) }
     fn bearing_from(&self, s: &G::State, owner: Role, kind: Kind, at: Place) -> Vec<Place> { self.game.bearing_from(s, owner, kind, at) }

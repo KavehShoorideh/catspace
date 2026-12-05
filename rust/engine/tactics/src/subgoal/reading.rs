@@ -19,9 +19,9 @@ use cs_game::{Game, Role};
 use cs_rep::fact::UNIT;
 use cs_rep::lemma::{Arg, Lit};
 
-pub struct Names { pub places: Vec<String>, pub kinds: Vec<String>, pub roles: Vec<String> }
+pub struct Names<'a> { pub places: std::borrow::Cow<'a, [String]>, pub kinds: Vec<String>, pub roles: Vec<String> }
 
-pub fn names<G: Game + Placed>(g: &G) -> Names { Names { places: g.place_names(), kinds: g.kind_names(), roles: g.roles() } }
+pub fn names<G: Game + Placed>(g: &G) -> Names<'_> { Names { places: g.place_names(), kinds: g.kind_names(), roles: g.roles() } }
 
 fn lit_of(rel: &str, neg: bool, args: &[&str]) -> Lit { let l = Lit::pos(rel, args); if neg { l.negated() } else { l } }
 

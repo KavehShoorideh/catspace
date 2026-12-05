@@ -127,7 +127,7 @@ impl<'a> Reference<'a> {
         for (d, name) in st.directions.iter().enumerate() {
             for p in 0..st.names.places.len() { if st.edge_distance[d][p] == 0 { statics.push(Fact::of_texts("on_edge", vec![st.names.places[p].clone(), name.clone()])); } }
         }
-        Reference { g, roles: g.roles(), kinds: g.kind_names(), places: g.place_names(), statics }
+        Reference { g, roles: g.roles(), kinds: g.kind_names(), places: g.place_names().into_owned(), statics }
     }
 
     /// The facts of a position, from the game's own questions.

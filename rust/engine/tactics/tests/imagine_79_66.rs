@@ -162,7 +162,7 @@ struct World { g: R, st: Static, names: Names, kit: Kit, file: FrameFile }
 fn world() -> World {
     let g = open();
     let st = g.board().unwrap();
-    let names = Names::new(g.place_names(), g.kind_names(), g.roles());
+    let names = Names::new(g.place_names().into_owned(), g.kind_names(), g.roles());
     let file = FrameFile::from_text(&fixture("frames_79_66.json")).unwrap();
     let sym = form::symmetries(&g, st.board(), &g.read_state_text(file.bare.as_ref().unwrap()).unwrap());
     let kit = Kit::new(st.board(), &names, sym);

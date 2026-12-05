@@ -503,7 +503,7 @@ fn starts_of(variant: &str) -> Vec<String> {
     match std::fs::read_to_string(p) { Ok(s) => s.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with('#')).collect(), Err(_) => vec![] }
 }
 
-fn game_names(kernel: &KernelGame) -> GameNames { GameNames { places: kernel.place_names(), kinds: kernel.kind_names(), roles: kernel.roles() } }
+fn game_names(kernel: &KernelGame) -> GameNames { GameNames { places: kernel.place_names().into_owned(), kinds: kernel.kind_names(), roles: kernel.roles() } }
 
 /// The names the kernel gives, against the description's own sorts (once a game): the places are the squares of the sorts `file` and `rank`, file by file; the kinds are the members of the sort `kind`, sorted by text.
 fn names_checked(text: &str, names: &GameNames, counts: &mut Counts) {

@@ -36,10 +36,13 @@ fn places_of(bb: shakmaty::Bitboard) -> Vec<Place> {
 /// PLAN 78.43 RULES INGESTION OF THE PLACED READING: the chess family's attack and step tables from shakmaty's bitboards, the board as it stands (a mirror of the codec's
 /// `cells`, `bearing_from` and `reach_from` that the Python question sheet reads).
 impl Placed for KernelGame {
-    fn place_names(&self) -> Vec<String> {
-        let mut v = vec![];
-        for f in 0..8u32 { for r in 0..8u32 { v.push(shakmaty::Square::from_coords(shakmaty::File::new(f), shakmaty::Rank::new(r)).to_string()); } }
-        v
+    fn place_names(&self) -> std::borrow::Cow<'_, [String]> {
+        static NAMES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+        std::borrow::Cow::Borrowed(NAMES.get_or_init(|| {
+            let mut v = vec![];
+            for f in 0..8u32 { for r in 0..8u32 { v.push(shakmaty::Square::from_coords(shakmaty::File::new(f), shakmaty::Rank::new(r)).to_string()); } }
+            v
+        }))
     }
     fn kind_names(&self) -> Vec<String> { KIND_NAMES.iter().map(|s| s.to_string()).collect() }
     fn cells(&self, s: &VariantPosition) -> Vec<(Role, Kind, Place)> {
