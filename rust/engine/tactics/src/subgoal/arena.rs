@@ -203,7 +203,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
 
     /// Make a goal node. A goal that holds, is over the limit or needs itself is settled at once; a literal goal is read (its means and their defects from the game, through the memory); an 'and' makes its lacking parts goals of the same arena.
     pub fn make_goal(&mut self, goal: Goal, left: u32, up: Up, read_key: Option<super::Key>, read_order: usize) -> usize {
-        self.cache.borrow_mut().clear();
+        self.forget_above(up);
         self.stats.goals += 1;
         let parsed = parse(self.g, &goal.says);
         let holding: Vec<bool> = parsed.parts.iter().map(|p| p.holds_in(self.g, &self.idx)).collect();
@@ -315,7 +315,19 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let mut made = vec![];
         for a in alts { made.push(self.make_goal(a, room, Up::Defect(d), Some(key), order)); }
         self.dn[d].alts = made;
-        self.cache.borrow_mut().clear();
+        self.forget_above(Up::Defect(d));
+    }
+
+    /// PLAN 79.84: THE MEMO OF WAYS IS DROPPED ONLY WHERE IT CAN HAVE CHANGED: a goal's ways depend on the nodes below it alone, so what is made or read below `up` changes the ways of the goals ABOVE it, the chain to the root, and of no other (before, the whole memo was dropped at every opening, and every caller asked every time: the stop of a root and the end at once cost the whole tree per defect read).
+    fn forget_above(&self, up: Up) {
+        let mut cache = self.cache.borrow_mut();
+        if cache.is_empty() { return; }
+        let mut up = up;
+        loop {
+            let g = match up { Up::Root => break, Up::Part(p) => p, Up::Defect(d) => self.mn[self.dn[d].m].g };
+            cache.remove(&g);
+            up = self.gn[g].up;
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ what is carried out (candidates), asked of the nodes
@@ -366,6 +378,8 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
     /// THE WAYS A GOAL IS CARRIED OUT, cheapest first (memoised until the arena changes): none where it is not known, one empty way where it holds.
     pub fn cands_g(&self, i: usize) -> Vec<Cand> {
         if let Some(c) = self.cache.borrow().get(&i) { return c.clone(); }
+        // PLAN 79.84: no way where none can be had as the arena stands (the cheap necessary condition, `has_way`): the memo is dropped at every opening and every caller (the stop of a root, the end at once) asks every time
+        if !self.has_way(i) { return vec![]; }
         let n = &self.gn[i];
         let mut out: Vec<Cand> = match n.state {
             Gs::Holds => vec![Cand { cost: 0, plan: vec![], units: vec![], via: None }],
@@ -580,10 +594,21 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
     /// PLAN 79.82: THE ROOT THAT HAS THE END OF THE GAME FOR US IN ONE OWN MOVE, and the way: a root of the stake `Win` with a way of one own move (each defect of it read) after which the other side has NO ANSWER, read by the mirror (`replies`: the other side's means toward the negation of the goal, each legal reply classed by the row of the goal it makes false: the bearer taken, a unit put between, the leader stepping away; a unit that may not move because it shields its leader has no legal reply, which layer 2 says). The answer is that root's plan before any other root's (`analyse`), and the reading stops at it (`run`).
     pub fn won_at_once(&self) -> Option<(usize, Cand)> {
         for &r in &self.roots {
-            if self.gn[r].goal.stake != Stake::Win { continue; }
+            if self.gn[r].goal.stake != Stake::Win || self.lb_g(r) > 1 || !self.has_way(r) { continue; }
             for c in self.cands_g(r).into_iter().filter(|c| c.cost == 1 && c.plan.len() == 1) { if self.unanswered(r, &c) { return Some((r, c)); } }
         }
         None
+    }
+
+    /// PLAN 79.84, THE CHEAP NECESSARY CONDITION OF A WAY (a speed, never a verdict): whether goal `i` can have a way at all as the arena stands, which is when it holds, or some means of it is alive with every defect read and a goal that can have a way among the defect's removals, or every part of it has a live means or can have a way. `cands_g` composes and replays every way and its memo is dropped at every opening, so `won_at_once`, asked after each defect of a root of the stake `Win` is read, asks this first, and the bound `lb_g` (a way of ONE own move has a bound of at most one); it returns false only where `cands_g` would return nothing.
+    fn has_way(&self, i: usize) -> bool {
+        let n = &self.gn[i];
+        match n.state {
+            Gs::Holds => true,
+            Gs::Expanded => n.means.iter().any(|&m| { let mn = &self.mn[m]; mn.dead.is_none() && !mn.over && mn.defects.iter().all(|&d| self.dn[d].read && self.dn[d].alts.iter().any(|&a| self.has_way(a))) }),
+            Gs::Parts => !n.parts.is_empty() && n.parts.iter().all(|&p| self.gn[p].state == Gs::Holds || self.gn[p].means.iter().any(|&m| self.mn[m].dead.is_none() && !self.mn[m].over) || self.has_way(p)),
+            _ => false,
+        }
     }
 
     /// Whether the other side has no answer to the one step of `c` for the goal of root `r`: no legal reply makes a row of the goal false (the mirror's reading of each reply).

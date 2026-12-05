@@ -37117,3 +37117,8 @@ RESULT (one run each, directions only; artifacts/experiments/plan_79_82/): on th
 ## 2026-12-05 02:18 plan 79.83 (branch plan-79-83; SYSTEM_SPEC 11, the end of the game forced within the limit; ledger rows 90, 85, 83, 68)
 WHAT: the first stage of the roots asks the stretch for the roots of the end: floor = `replies::end_had` (one function, also the arena's), last own move read at the leader's own end, replies read when opened, whole plan does not let it go, a sacrifice is not refused; pictures name more first steps (taking, one-move, shutter removal, other units); `outside.rs` `move_ends` without text.
 RESULT (one run each, directions only; artifacts/experiments/plan_79_83/): on the dev set of 100 the first step forces the end by the rules with `won` said in 0 before and 95 after; seconds a record median 0.88 and most 93.10 before, 0.41 and 6.75 after (parallel). Not merged.
+
+
+## 2026-12-05 04:15 plan 79.84 (branch plan-79-84; SYSTEM_SPEC 11, the roots from the stake down; ledger rows 73, 71, 79, 86, 87, 90)
+WHAT: the roots stage by stage (end, `Royal`, each worth), the gain on offer a root with its floor `replies::gain_kept`, a threat or a guard of nothing yet not a floor, the roots of the end read once, the memo of ways dropped only above what changed (`forget_above`, `has_way`), no stretch for the roots of `Royal`; `Seat` is the one maker of the roots.
+RESULT (one run each, directions only; artifacts/experiments/plan_79_84/): on the dev set of 100 a unit won the first step passes the referee in 18 before and 83 after; seconds a record median 13.12 and most 392 before, 5.53 and 15.90 after (parallel); over 30 s 31 before, none after. Not merged.

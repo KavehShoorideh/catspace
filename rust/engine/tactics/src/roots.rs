@@ -9,8 +9,9 @@
 use crate::arrival::exchange;
 use crate::endpicture::{end_goal, imagine_nearest, Ask, EndAsk, ImaginedEnd, Limits as EndLimits, Target};
 use crate::ledger::Judge;
-use crate::subgoal::reading::{parse, start_of};
-use crate::subgoal::{analyse as analyse_goals, index_of, Analysis as Read, Goal, Limits, Shown, Stake, Stretching, HOPEFUL_PRIORITY};
+use crate::subgoal::reading::{ends_without_our_win, parse, start_of};
+use crate::subgoal::replies::gain_kept;
+use crate::subgoal::{analyse as analyse_goals, index_of, Analysis as Read, Goal, Limits, Plan, Shown, Step, Stake, Stretching, HOPEFUL_PRIORITY};
 use cs_base::logic::Formula;
 use cs_game::graph::Static;
 use cs_game::graph_facts::BEAR;
@@ -32,7 +33,7 @@ pub enum Why { OwnLeader, TheirLeader, OwnUnit { kind: Kind, at: Place }, TheirU
 
 /// One root: what it is about, its stake, why it is ticked (None: it asks something), and the alternatives asked (each ONE goal).
 #[derive(Debug, Clone)]
-pub struct Root { pub why: Why, pub label: String, pub stake: Stake, pub ticked: Option<String>, pub ends: Vec<Goal>, pub notes: Vec<String> }
+pub struct Root { pub why: Why, pub label: String, pub stake: Stake, pub ticked: Option<String>, pub ends: Vec<Goal>, pub notes: Vec<String>, /** PLAN 79.84: for a root about our own leader or one of our units, the own moves the other side needs for what it wants of it, where its reading says (for a unit: 0 it holds now and the exchange is lost; 1 it has still to move before it takes; for the leader: 1 it has the end in one own move) */ pub threat: Option<u32> }
 
 fn lit(rel: &str, neg: bool, args: &[&str]) -> Lit { let l = Lit::pos(rel, args); if neg { l.negated() } else { l } }
 
@@ -84,11 +85,11 @@ pub fn win_roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::S
     let (places, kinds) = (g.place_names(), g.kind_names());
     let mut out: Vec<Root> = vec![];
     let Some(mine) = start_of(g, state, asker) else { return out };
-    let Some(theirs) = start_of(g, state, foe) else { return out };
+    // PLAN 79.84: where the leader stands is read from the cells, which do not depend on who is to move (the other side may have no move to be given here)
     let own_units = |s: &G::State, side: Role, kind: Kind| -> Vec<Place> { g.cells(s).into_iter().filter(|c| c.0 == side && c.1 == kind).map(|c| c.2).collect() };
     let end_limits = EndLimits { k: p.k, nodes: p.end_nodes };
-    for at in own_units(&theirs, foe, given.leader) {
-        let mut r = Root { why: Why::TheirLeader, label: format!("their {} on {}: our end", kinds[given.leader as usize], places[at as usize]), stake: Stake::Win, ticked: None, ends: vec![], notes: vec![] };
+    for at in own_units(state, foe, given.leader) {
+        let mut r = Root { why: Why::TheirLeader, label: format!("their {} on {}: our end", kinds[given.leader as usize], places[at as usize]), stake: Stake::Win, ticked: None, ends: vec![], notes: vec![], threat: None };
         match nearest_end(g, board, &mine, asker, given.leader, end_limits, judge) {
             None => r.ticked = Some("no end of it is imagined within k own moves".into()),
             Some((goal, note)) => { r.notes.push(note); r.ends = vec![goal]; }
@@ -98,87 +99,134 @@ pub fn win_roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::S
     out
 }
 
-/// THE ROOTS (see the head).
-pub fn roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J) -> Vec<Root> {
-    let foe = g.other(asker);
-    let (places, kinds, _roles) = (g.place_names(), g.kind_names(), g.roles());
-    let mut out: Vec<Root> = vec![];
-    let Some(mine) = start_of(g, state, asker) else { return out };
-    let Some(theirs) = start_of(g, state, foe) else { return out };
-    let own_units = |s: &G::State, side: Role, kind: Kind| -> Vec<Place> { g.cells(s).into_iter().filter(|c| c.0 == side && c.1 == kind).map(|c| c.2).collect() };
-    let end_limits = EndLimits { k: p.k, nodes: p.end_nodes };
-    // (1) our own leader, read from the other side
-    for at in own_units(&mine, asker, given.leader) {
-        let mut r = Root { why: Why::OwnLeader, label: format!("our {} on {}: the other side's end", kinds[given.leader as usize], places[at as usize]), stake: Stake::Royal, ticked: None, ends: vec![], notes: vec![] };
-        let list = imagine_nearest(&EndAsk { game: g, board, state: &theirs, asker: foe, target: Target { side: asker, kind: given.leader, ask: Ask::Ended }, limits: end_limits, judge, prior: None, xray: true });
+/// PLAN 79.84: THE SEAT OF A POSITION'S ROOTS, the one maker of them (SYSTEM_SPEC 11 "The analysis goes from the stake down", "THE ANALYSIS CORE, ONE DESIGN" row "Which goals a position has"; ledger rows 73, 90). `mine`: the position with the asker to move; `theirs`: the same with the other side to move, None where the rules give the other side no move there (the roots that read the other side's reading of ours are then not made and say so; those that need only our own move are). `own_leader` and `worth` are the roots of ONE stake each, in the order of the stake; `roots` is every stake in that order.
+pub struct Seat<'a, G: Game + Placed, J: Judge> { g: &'a G, board: &'a Static, asker: Role, foe: Role, given: &'a Given, p: &'a Params, judge: &'a J, mine: G::State, theirs: Option<G::State> }
+
+impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
+    /// The seat of a position (None where the asker cannot be given the move).
+    pub fn new(g: &'a G, board: &'a Static, state: &G::State, asker: Role, given: &'a Given, p: &'a Params, judge: &'a J) -> Option<Self> {
+        let foe = g.other(asker);
+        let mine = start_of(g, state, asker)?;
+        let theirs = start_of(g, state, foe);
+        Some(Seat { g, board, asker, foe, given, p, judge, mine, theirs })
+    }
+
+    fn units(&self, s: &G::State, side: Role, kind: Kind) -> Vec<Place> { self.g.cells(s).into_iter().filter(|c| c.0 == side && c.1 == kind).map(|c| c.2).collect() }
+
+    /// ONE root about our own leader standing on `at`, read from the other side at `theirs` (the position with it to move): the other side's imagined end of it by the same analysis; where that has a plan, our goals are the rows that put a defect into it.
+    fn leader_root(&self, theirs: &G::State, at: Place) -> Root {
+        let (g, board, p, judge) = (self.g, self.board, self.p, self.judge);
+        let (places, kinds) = (g.place_names(), g.kind_names());
+        let (asker, foe, given) = (self.asker, self.foe, self.given);
+        let end_limits = EndLimits { k: p.k, nodes: p.end_nodes };
+        let mut r = Root { why: Why::OwnLeader, label: format!("our {} on {}: the other side's end", kinds[given.leader as usize], places[at as usize]), stake: Stake::Royal, ticked: None, ends: vec![], notes: vec![], threat: None };
+        let list = imagine_nearest(&EndAsk { game: g, board, state: theirs, asker: foe, target: Target { side: asker, kind: given.leader, ask: Ask::Ended }, limits: end_limits, judge, prior: None, xray: true });
         match list.ends.first() {
             None => r.ticked = Some("the other side imagines no end of it within its own moves (safe as far as read)".into()),
             Some(e) => {
                 let goal = end_of(g, foe, given.leader, e);
                 r.notes.push(format!("the other side's nearest imagined end: {} at {}, price {} own moves, {} lacks", kinds[given.leader as usize], e.at_name, e.price, e.lack_count));
-                let t = foe_reading(g, board, &theirs, foe, goal, p, judge);
+                let t = foe_reading(g, board, theirs, foe, goal, p, judge);
                 r.notes.push(format!("its end: {}{}", t.verdict.word(), t.verdict.cost().map(|c| format!(" in {c} own moves")).unwrap_or_default()));
+                r.threat = t.verdict.cost();
                 if !t.verdict.said() { r.ticked = Some("its end has no plan the analysis finds within k own moves: safe as far as read".into()); }
                 else {
                     let mut rows: Vec<Lit> = vec![];
-                    for l in rows_against(g, board, &theirs, asker, foe, &t.plan) { if !rows.contains(&l) { rows.push(l); } }
+                    for l in rows_against(g, board, theirs, asker, foe, &t.plan) { if !rows.contains(&l) { rows.push(l); } }
                     r.ends = rows.into_iter().map(|l| Goal::new(asker, l).staking(Stake::Royal)).collect();
                     if r.ends.is_empty() { r.notes.push("its plan has no row we can put a defect into".into()); }
                 }
             }
         }
-        out.push(r);
+        r
     }
-    // (2) the other side's leader
-    out.extend(win_roots(g, board, state, asker, given, p, judge));
-    // (3) down the given worths: each unit of ours, then each of theirs, of one worth
-    let mut worths = given.worths.clone();
-    worths.sort_by_key(|w| std::cmp::Reverse(w.1));
-    let mut i = 0;
-    while i < worths.len() {
-        let w = worths[i].1;
-        let group: Vec<Kind> = worths[i..].iter().take_while(|x| x.1 == w).map(|x| x.0).collect();
-        i += group.len();
+
+    /// The roots of the stake `Royal`: our own leader, read from the other side.
+    pub fn own_leader(&self) -> Vec<Root> {
+        let (places, kinds) = (self.g.place_names(), self.g.kind_names());
+        let mut out = vec![];
+        for at in self.units(&self.mine, self.asker, self.given.leader) {
+            match &self.theirs {
+                Some(t) => out.push(self.leader_root(t, at)),
+                None => out.push(Root { why: Why::OwnLeader, label: format!("our {} on {}: the other side's end", kinds[self.given.leader as usize], places[at as usize]), stake: Stake::Royal, ticked: Some("the other side cannot be given the move here: not read".into()), ends: vec![], notes: vec![], threat: None }),
+            }
+        }
+        out
+    }
+
+    /// PLAN 79.84: whether the other side has the end of our leader in ONE own move at `after` (the position our step leaves, the other side to move): the same root, made at that position (`leader_root`), says it has.
+    pub fn threatened_after(&self, after: &G::State) -> bool {
+        self.units(after, self.asker, self.given.leader).into_iter().any(|at| self.leader_root(after, at).threat == Some(1))
+    }
+
+    /// The roots of the stake `Worth(w)`: each unit of ours, then each of theirs, of the given worth `w` (the kinds that have it, in the order given).
+    pub fn worth(&self, w: i64) -> Vec<Root> {
+        let (g, board, p, judge) = (self.g, self.board, self.p, self.judge);
+        let (places, kinds) = (g.place_names(), g.kind_names());
+        let (asker, foe, given) = (self.asker, self.foe, self.given);
+        let group: Vec<Kind> = given.worths.iter().filter(|x| x.1 == w).map(|x| x.0).collect();
+        let stake = Stake::Worth(w);
+        let mut out: Vec<Root> = vec![];
         for side in [asker, foe] {
             for &kind in &group {
-                for at in own_units(&mine, side, kind) {
-                    let stake = Stake::Worth(w);
+                for at in self.units(&self.mine, side, kind) {
                     if side == asker {
-                        let mut r = Root { why: Why::OwnUnit { kind, at }, label: format!("our {} on {} (worth {w})", kinds[kind as usize], places[at as usize], ), stake, ticked: None, ends: vec![], notes: vec![] };
+                        let mut r = Root { why: Why::OwnUnit { kind, at }, label: format!("our {} on {} (worth {w})", kinds[kind as usize], places[at as usize]), stake, ticked: None, ends: vec![], notes: vec![], threat: None };
+                        let Some(theirs) = &self.theirs else { r.ticked = Some("the other side cannot be given the move here: not read".into()); out.push(r); continue };
                         let row = Goal::new(foe, bear_goal(g, foe, at, &places));
-                        let bears = holds_now(g, board, &theirs, &row);
-                        let lost = exchange(g, &theirs, at, judge, &kinds);
+                        let bears = holds_now(g, board, theirs, &row);
+                        let lost = exchange(g, theirs, at, judge, &kinds);
                         r.notes.push(format!("the other side bears on it now: {bears}; the exchange it wins there now: {lost}"));
                         if bears && lost > 0 {
-                            let bearers: Vec<Place> = g.cells(&theirs).into_iter().filter(|c| c.0 == foe && g.bearing_from(&theirs, c.0, c.1, c.2).contains(&at)).map(|c| c.2).collect();
+                            r.threat = Some(0);
+                            let bearers: Vec<Place> = g.cells(theirs).into_iter().filter(|c| c.0 == foe && g.bearing_from(theirs, c.0, c.1, c.2).contains(&at)).map(|c| c.2).collect();
                             for b in bearers { r.ends.push(Goal::new(asker, lit(UNIT, true, &["?o", "?k", places[b as usize].as_str()])).staking(stake)); }
                             r.ends.push(Goal::new(asker, lit(UNIT, true, &["?o", "?k", places[at as usize].as_str()])).staking(stake));
                         } else if bears { r.ticked = Some("borne on, and the exchange there is not lost".into()); }
                         else {
-                            let t = foe_reading(g, board, &theirs, foe, row.clone(), p, judge);
+                            let t = foe_reading(g, board, theirs, foe, row.clone(), p, judge);
                             r.notes.push(format!("its goal: {}{}", t.verdict.word(), t.verdict.cost().map(|c| format!(" in {c} own moves")).unwrap_or_default()));
+                            r.threat = t.verdict.cost();
                             if !t.verdict.said() { r.ticked = Some("the other side cannot bear on it within k own moves: safe as far as read".into()); }
                             else {
                                 let mut rows: Vec<Lit> = vec![];
-                                for l in rows_against(g, board, &theirs, asker, foe, &t.plan) { if !rows.contains(&l) { rows.push(l); } }
+                                for l in rows_against(g, board, theirs, asker, foe, &t.plan) { if !rows.contains(&l) { rows.push(l); } }
                                 r.ends = rows.into_iter().map(|l| Goal::new(asker, l).staking(stake)).collect();
                             }
                         }
                         out.push(r);
                     } else {
-                        let mut r = Root { why: Why::TheirUnit { kind, at }, label: format!("their {} on {} (worth {w})", kinds[kind as usize], places[at as usize]), stake, ticked: None, ends: vec![], notes: vec![] };
+                        let mut r = Root { why: Why::TheirUnit { kind, at }, label: format!("their {} on {} (worth {w})", kinds[kind as usize], places[at as usize]), stake, ticked: None, ends: vec![], notes: vec![], threat: None };
                         let goal = Goal::new(asker, bear_goal(g, asker, at, &places));
-                        let bears = holds_now(g, board, &mine, &goal);
-                        let won = exchange(g, &mine, at, judge, &kinds);
+                        let bears = holds_now(g, board, &self.mine, &goal);
+                        let won = exchange(g, &self.mine, at, judge, &kinds);
                         r.notes.push(format!("we bear on it now: {bears}; the exchange we win there now (Ask::Won): {won}"));
-                        if bears && won > 0 { r.ticked = Some("borne on and the exchange is won now: a gain on offer".into()); }
+                        // PLAN 79.84: a gain on offer is a root, not a tick: its end is that a unit of ours stands where theirs stands (taken); its first step is what the one generator of means gives, and the floor (`replies::gain_kept`) says whether the gain is kept
+                        if bears && won > 0 { r.ends = vec![Goal::new(asker, lit(UNIT, false, &[g.roles()[asker].as_str(), "?k", places[at as usize].as_str()])).staking(stake)]; }
                         else { r.ends = vec![goal.staking(stake)]; }
                         out.push(r);
                     }
                 }
             }
         }
+        out
     }
+}
+
+/// The distinct given worths, the greatest first: the stages below the leader's, one stake each.
+pub fn worth_stages(given: &Given) -> Vec<i64> {
+    let mut v: Vec<i64> = given.worths.iter().map(|w| w.1).collect();
+    v.sort_by_key(|w| std::cmp::Reverse(*w));
+    v.dedup();
+    v
+}
+
+/// THE ROOTS (see the head): every stake in order, made by the one `Seat`.
+pub fn roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J) -> Vec<Root> {
+    let Some(seat) = Seat::new(g, board, state, asker, given, p, judge) else { return vec![] };
+    let mut out = seat.own_leader();
+    out.extend(win_roots(g, board, state, asker, given, p, judge));
+    for w in worth_stages(given) { out.extend(seat.worth(w)); }
     out
 }
 
@@ -231,17 +279,73 @@ fn won_analysis(win: Vec<Root>, read: Read) -> Analysis {
     Analysis { roots: win, read, first_end }
 }
 
-/// PLAN 79.82: THE ROOTS AND THEIR ANALYSIS, THE END OF THE GAME FIRST (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN", the roots from the stake down; ledger rows 73, 71): the roots of the stake `Win` are made and read alone first; where one has the end of the game for us in one own move (`Analysis::won`) nothing can happen before it and no other root is made; otherwise every root is made and ALL their ends are the roots of ONE analysis (the first reading is carried in `mem`, the memory held, not read again). `stretch`: the stretch search of the driver, asked of the first root as `subgoal::analyse` asks it.
+/// The analysis of the ends of one stage's roots (all their ends the roots of ONE analysis; the memory `mem` is carried).
 #[allow(clippy::too_many_arguments)]
-pub fn analyse_staged<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
-    let (win, first) = win_stage(g, board, state, asker, given, p, judge, limits, mem, stretch);
-    if let Some(read) = first { if read.won.is_some() { return won_analysis(win, read); } }
-    let rs = roots(g, board, state, asker, given, p, judge);
+fn read_stage<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, rs: Vec<Root>, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
     let mut all: Vec<Goal> = vec![];
     let mut first_end = vec![];
     for r in &rs { first_end.push(all.len()); all.extend(r.ends.iter().cloned()); }
     let read = analyse_goals(g, board, state, asker, &all, &HOPEFUL_PRIORITY, judge, limits, mem, stretch);
     Analysis { roots: rs, read, first_end }
+}
+
+impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
+    /// PLAN 79.84, THE STOP OF A STAGE, SAID ONCE: the first root of the stage, in the order of the stake, with an end that has a plan whose first step is an answer; None where the stage leaves the answer open. A step is an answer when (1) the rules do not end the game without our win after it, (2) where it takes the unit its root is about, the gain is KEPT (`replies::gain_kept`: no reply of the other side wins back as much), and (3) where `urgent` (the other side has the end of our leader in one own move, or the rules give it no move to read), the other side has not that end after it either (`threatened_after`). Returns (root, end, the plan, whether it is a threat).
+    fn answer_of(&self, an: &Analysis, urgent: bool, threats: bool) -> Option<(usize, usize, Vec<(Place, Place)>, bool)> {
+        for (i, r) in an.roots.iter().enumerate() {
+            if r.ticked.is_some() { continue; }
+            let mut cands: Vec<(u32, usize)> = an.shown(i).iter().enumerate().filter(|(_, t)| !t.plan.is_empty()).filter_map(|(e, t)| t.verdict.cost().filter(|c| *c > 0).map(|c| (c, e))).collect();
+            cands.sort();
+            for (_, e) in cands {
+                let plan = &an.shown(i)[e].plan;
+                let (f, t) = plan[0];
+                let Some(m) = self.g.find_step(&self.mine, f, t) else { continue };
+                let after = self.g.apply(&self.mine, &m);
+                if ends_without_our_win(self.g, &after, self.asker).is_some() { continue; }
+                let mut is_threat = matches!(r.why, Why::OwnUnit { .. }) && r.threat.is_some_and(|c| c >= 1);
+                if is_threat && !threats { continue; }
+                if let (Why::TheirUnit { at, .. }, Stake::Worth(w)) = (&r.why, r.stake) {
+                    // a step that does not take the unit is a THREAT, not a gain: nothing says yet that the other side has no reply that saves it (that is the stretch's floor, owed); it is an answer only as the last resort (`threats`)
+                    if t != *at && !threats { continue; }
+                    is_threat = t != *at;
+                    if t == *at && !gain_kept(self.g, self.judge, &after, self.asker, *at, w) { continue; }
+                }
+                if urgent && self.threatened_after(&after) { continue; }
+                return Some((i, e, plan.clone(), is_threat));
+            }
+        }
+        None
+    }
+}
+
+/// PLAN 79.82, 79.84: THE ROOTS AND THEIR ANALYSIS, STAGE BY STAGE FROM THE STAKE DOWN (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN", the roots from the stake down; ledger rows 73, 71, 79, 90). The roots of ONE stake are made and read at a time, and a later stage is made only where the earlier ones leave the answer open:
+///   (1) the end of the game for us (`win_stage`): had in one or forced within `win_depth` own moves: it is the answer and nothing else is made.
+///   (2) the stake `Royal`: our leader's safety, read with no stretch (the pictures the driver gives are the other leader's ends: they say nothing of our safety; the stretch is asked of the roots of the end in stage (1) only). Its answer does not stop the reading where the danger is not urgent: a danger that needs an answer (`urgent`: the other side has its end of our leader in one own move, or the rules give it no move) is not skipped by a gain below it, but the gain must meet it (the stop of (3)); where the other side's end needs more than one own move the stage leaves the answer open and its plan is kept as the last resort.
+///   (3) each given worth, the greatest first, our units before theirs (`Seat::worth`, no stretch: the pictures of the driver are the other leader's): the stage answers where `answer_of` finds a root with a plan whose first step the floor of its stake holds. A stage that does not answer leaves the next stage to be made. THE STOP PER STAGE, in words: a stage answers only with a step that is a floor of its stake: the taking of a unit whose gain is kept after every reply, a step for a unit of ours that the other side bears on NOW with the exchange lost (it holds now), and, where the danger to our leader is urgent, a step after which the other side has not its end in one. A step that only bears on a unit of theirs (a threat: it may step away) or that only guards a unit of ours that nothing bears on yet (the other side needs a move first) is NOT a floor: the first such step is kept as the last resort while the stages below are made for a floor; the answer of the stage `Royal` is the last of all.
+///   Where no stage answers the answer of (2) stands (its plan or its hold). `stretch`: the stretch search of the driver, asked of the roots of the end in stage (1) only. The returned `Analysis` is that of the stage that answered.
+#[allow(clippy::too_many_arguments)]
+pub fn analyse_staged<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
+    let (win, first) = win_stage(g, board, state, asker, given, p, judge, limits, mem, stretch);
+    // the roots of the end are read ONCE, in the first stage: a plan they have that does not force the end is kept as the last resort, not read again with the stakes below
+    let end_plan: Option<Analysis> = match first { Some(read) => { if read.won.is_some() { return won_analysis(win, read); } if read.plan.is_some() { Some(won_analysis(win, read)) } else { None } } None => None };
+    let Some(seat) = Seat::new(g, board, state, asker, given, p, judge) else { return end_plan.unwrap_or_else(|| read_stage(g, board, state, asker, vec![], judge, limits, mem, None)) };
+    let royal = read_stage(g, board, state, asker, seat.own_leader(), judge, limits, mem, None);
+    let urgent = seat.theirs.is_none() || royal.roots.iter().any(|r| r.threat == Some(1));
+    // the first threat that answers a stage (the last resort: a step toward a gain that nothing yet holds), kept while the stages below are read for a floor that holds
+    let mut threat: Option<Analysis> = None;
+    for w in worth_stages(given) {
+        let rs = seat.worth(w);
+        let mut an = read_stage(g, board, state, asker, rs, judge, limits, mem, None);
+        let found = seat.answer_of(&an, urgent, false).or_else(|| if threat.is_none() { seat.answer_of(&an, urgent, true) } else { None });
+        if let Some((i, e, plan, is_threat)) = found {
+            let serves = an.read.root_ids.get(an.first_end[i] + e).copied().unwrap_or(0);
+            an.read.plan = Some(Plan { steps: plan.iter().map(|&(from, to)| Step { from, to, serves }).collect() });
+            an.read.plans = vec![plan];
+            if !is_threat { return an; }
+            threat = Some(an);
+        }
+    }
+    threat.unwrap_or_else(|| if royal.read.plan.is_none() { end_plan.unwrap_or(royal) } else { royal })
 }
 
 /// Whether a shown goal has a verdict that says a plan.

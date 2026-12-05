@@ -142,5 +142,17 @@ unans = [(f, n) for f, n, l in alltac if re.search(r"\.all\(\|\w+\| \w+\.labels\
 check("no second reading of 'no reply makes a row false' outside replies.rs (the floor's body)", not unans, str(unans))
 reply_search = sorted({p.name for p in FILES for n, l in code_lines(p) if re.search(r"\b(?:self\.g|g|game)\.moves\(", l)})
 check("no search over the other side's replies outside stretch.rs and replies.rs (reading.rs asks only whether the other side has a move at all)", set(reply_search) <= {"stretch.rs", "replies.rs", "reading.rs"} and all(("reading.rs" != f) or ("g.moves(after).is_empty()" in (TAC / "subgoal/reading.rs").read_text()) for f in reply_search), str(reply_search))
+# PLAN 79.84: the floor of a gain is ONE function beside the floor of the end; the roots of every stake are made by ONE maker (the `Seat` of roots.rs); the memo of ways is the arena's alone
+gain_defs = [(f, n) for f, n, l in alltac if re.search(r"\bfn gain_kept\b", l)]
+check("the floor of a gain is one function (`gain_kept`, replies.rs)", len(gain_defs) == 1 and gain_defs[0][0] == "replies.rs", str(gain_defs))
+gain_calls = sorted({f for f, n, l in alltac if "gain_kept(" in l and "fn gain_kept" not in l and not l.strip().startswith("use ")})
+check("`gain_kept` is called by the roots' stage (roots.rs) and by no one else", gain_calls == ["roots.rs"], str(gain_calls))
+makers = [(f, n) for f, n, l in alltac if re.search(r"\bfn (own_leader|leader_root|worth_stages)\b|\bfn worth\(&self, w: i64\)", l)]
+check("the roots of the stakes below the end are made by one maker, the Seat of roots.rs (own_leader, leader_root, worth, worth_stages defined once, there)", sorted(f for f, _ in makers) == ["roots.rs"] * 4, str(makers))
+rootmade = sorted({f for f, n, l in alltac if re.search(r"\bRoot \{ why:", l)})
+check("a `Root` is made only in roots.rs", rootmade == ["roots.rs"], str(rootmade))
+memo = sorted({f for f, n, l in alltac if re.search(r"RefCell<HashMap<usize, Vec<Cand>>>", l)})
+forget = [(f, n) for f, n, l in alltac if re.search(r"\bfn forget_above\b", l)]
+check("the memo of ways is held and dropped by the arena alone (one memo, one place that drops it)", memo == ["arena.rs"] and len(forget) == 1 and forget[0][0] == "arena.rs", f"{memo} {forget}")
 print("RESULT:", "ALL CHECKS PASS" if not failed else f"FAILED: {failed}")
 sys.exit(1 if failed else 0)
