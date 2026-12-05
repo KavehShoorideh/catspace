@@ -105,6 +105,7 @@ pub fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u
         for l in &t.root.openings { match l.what { Opening::Defect(_) => defects += 1, Opening::Picture => by.entry(l.picture.clone()).or_default().0 += 1, Opening::Position => by.entry(l.picture.clone()).or_default().1 += 1 } }
         say(&mut log, format!("OBS 79.78 own move {}: the heap opened {} items: {} defects, {} pictures, {} positions; by picture (pictures opened/positions opened): {}", i + 1, t.root.openings.len(), defects, by.values().map(|v| v.0).sum::<usize>(), by.values().map(|v| v.1).sum::<usize>(), by.iter().map(|(p, v)| format!("{p} {}/{}", v.0, v.1)).collect::<Vec<_>>().join(", ")));
         say(&mut log, format!("OBS 79.78 own move {}: seconds {:.2}", i + 1, secs));
+        say(&mut log, format!("OBS 79.81 own move {}: verdict kind {}; {} openings of the heap",i + 1, if t.root.verdict.is_empty() { "-" } else { t.root.verdict.as_str() }, t.root.openings.len()));
         if let Some(sd) = &t.root.settled {
             let place = pl.iter().position(|x| *x == sd.picture).map(|x| x as u16);
             let tot = totals.get(&sd.picture).copied();

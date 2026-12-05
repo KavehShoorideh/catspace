@@ -15,7 +15,7 @@ use super::arena::{Arena, Gn, Gs, Item, Up, What};
 use super::drop::{Drop, DropStats, Found, Measure, NodeReader, Numbers, Read, Strat, StratReply, Technique, Value};
 use super::replies::{replies, Class};
 use super::entries::means_at;
-use super::reading::{parse, How};
+use super::reading::{ends_without_our_win, parse, How};
 use super::{change_of, index_of, Analysis, Became, Goal, Limits, Open, Opening, Priority, Stake, HOPEFUL_PRIORITY};
 use crate::arrival::exchange;
 use crate::ledger::Judge;
@@ -283,14 +283,11 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             let name = self.g.move_name(&state, &m);
             let s1 = self.g.apply(&state, &m);
             let mut mv = Mv { from: f, to: t, name, keep, refused: None, win: false, s1: None, replies: vec![], status: PS::Pending, pending: 0 };
-            if let Some(o) = self.g.outcome(&s1) {
-                if self.won_by_us(&o) { mv.win = true; mv.status = PS::Nearer; } else { mv.refused = Some("the rules end it without our win"); mv.status = PS::Dead; self.refuse("the rules end it without our win"); }
-                mv.s1 = Some(s1);
-                moves.push(mv);
-                continue;
-            }
+            // PLAN 79.81: the ONE test of a step after which the game ends without our win (`ends_without_our_win`, reading.rs), the same for a whole plan's step, a stretch's and a hold's
+            if let Some(w) = ends_without_our_win(self.g, &s1, side) { mv.refused = Some(w); mv.status = PS::Dead; self.refuse(w); mv.s1 = Some(s1); moves.push(mv); continue; }
+            if self.g.outcome(&s1).is_some() { mv.win = true; mv.status = PS::Nearer; mv.s1 = Some(s1); moves.push(mv); continue; }
             let reps = self.g.moves(&s1);
-            let refused: Option<&'static str> = if reps.is_empty() { Some("the other side has no move and it is not the end") } else if self.lost_unit(&s1) { Some("a unit of ours is lost by the exchange") } else {
+            let refused: Option<&'static str> = if self.lost_unit(&s1) { Some("a unit of ours is lost by the exchange") } else {
                 // the position after our step met before on the line (a position with the other side to move): the line comes round
                 let k1 = whole_key(self.g, &s1);
                 let key = self.st.as_ref().expect("a stretch").key.clone();
@@ -449,6 +446,38 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             }
         }
         out.into_iter().collect()
+    }
+
+    /// PLAN 79.81, THE HOLD (the KEEP of the design): where no stretch was settled, a step at the root of a picture that HOLDS the value now. The steps are the ones the stretch read (its candidates: the tree's means toward the picture and the moves that keep), each already refused for a unit lost, the game ended without our win (`ends_without_our_win`, asked there for a hold as for a stretch) and a position come round (`round_of` of the memory); of the rest, those after which EVERY reply's position has the measure's first number not above the root's. The best has the lowest worst value after the replies (the measure's tuple), then the fewest steps the other side's unit of the target kind can still make, then the steps' order. The carried target is not touched.
+    pub(super) fn find_hold(&self) -> Option<super::Hold> {
+        let st = self.st.as_ref()?;
+        if st.found.is_some() { return None; }
+        let mut best: Option<((Value, usize, Place, Place), usize, usize, Value)> = None;
+        for (pic, p) in st.pics.iter().enumerate() {
+            let Some(rp) = p.root_pos else { continue };
+            let root = &st.pos[rp];
+            let Value::At(now) = &root.value else { continue };
+            for mv in &root.moves {
+                if mv.refused.is_some() || mv.win || mv.replies.is_empty() { continue; }
+                let mut worst = Value::Floor;
+                let mut holds = true;
+                for r in &mv.replies {
+                    let v = match r.child { None => Value::Floor, Some(c) => st.pos[c].value.clone() };
+                    let ok = match &v { Value::Floor => true, Value::At(x) => x.first() <= now.first(), Value::Unknown => false };
+                    if !ok { holds = false; break; }
+                    if v > worst { worst = v; }
+                }
+                if !holds { continue; }
+                let leader_steps = match &mv.s1 { Some(s1) => self.g.moves(s1).iter().filter(|m| { let (f, _) = self.g.move_ends(s1, m); st.target_kind.is_none_or(|k| self.g.kind_at(s1, f) == Some(k)) }).count(), None => usize::MAX };
+                let key = (worst.clone(), leader_steps, mv.from, mv.to);
+                if best.as_ref().is_none_or(|b| key < b.0) { best = Some((key, pic, 0, worst)); }
+            }
+        }
+        let ((worst, leader_steps, from, to), pic, _, _) = best?;
+        let p = &st.pics[pic];
+        let root = &st.pos[p.root_pos?];
+        let name = root.moves.iter().find(|m| m.from == from && m.to == to).map(|m| m.name.clone()).unwrap_or_default();
+        Some(super::Hold { first: (from, to), name, picture: st.names[pic].clone(), cause: format!("against every reply the measure {} stays at most {} (worst {}); the other side's {} can still make {} steps", st.measure.term(), root.value.words(), worst.words(), "unit of the target kind", leader_steps), worst, now: root.value.clone() })
     }
 
     /// After the run: the verdict of the root's stretch. Found: the first step, the strategy, the target kept in the memory. Silent: the cause. None where no stretch was asked.

@@ -161,6 +161,14 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         self.heap.push(Item(k, self.seq, What::Defect(d)));
     }
 
+    /// PLAN 79.81: THE KEY OF WHAT A ROOT HAS SETTLED, as the one `Priority` gives it to an item of its stake whose moves are the own moves of the answer (a whole plan, or the stretch found) and nothing still to go; None where the root has no answer yet. An open item with no better key cannot better the answer.
+    pub(super) fn settled_key(&self, root: usize) -> Option<super::Key> {
+        let cost = match self.exact_g(root) { Some(c) => c, None => match &self.st { Some(st) if st.root == root => st.found.map(|f| f.2)?, _ => return None } };
+        let o = Open { what: Opening::Position, alts: 0, stake: self.gn[root].goal.stake, made: cost, distance: 0, depth: 0, replies: 0, numbers: Numbers::default() };
+        let blank = HowFar { progress: 0.0, own_needed: None, slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0, unmet: 0, parts: 0 };
+        Some(self.prio.key(&o, &blank))
+    }
+
     /// PLAN 79.78: put an open item of a stretch (a picture, a position) into THE heap, with the key the one `Priority` gives it; the far of a stretch item is the memory's blank (no goal entry is read for it).
     pub(super) fn push_item(&mut self, o: &Open, what: What) -> super::Key {
         let blank = HowFar { progress: 0.0, own_needed: None, slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0, unmet: 0, parts: 0 };
@@ -519,6 +527,10 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             if self.dn[d].read { continue; }
             let m = self.dn[d].m;
             if self.mn[m].dead.is_some() || self.mn[m].over { continue; }
+            // PLAN 79.81, THE STOP OF THE READING (the stop of a shortest-path search): the key an item was put with only ever gets worse, so an item whose key is no better than the key of what its root has settled cannot better it; it is not read and is counted as left
+            if let Some(ks) = self.settled_key(self.root_of(self.mn[m].g)) {
+                if k <= ks { self.stats.stopped += 1; parked.push(Item(k, sq, what)); continue; }
+            }
             let o = self.open(d);
             if o.distance >= INF { continue; }
             let g = self.mn[m].g;
@@ -544,7 +556,10 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let mut out: Vec<(Place, Place)> = vec![];
         for m in &self.mn {
             let st = match m.means.how { How::Step => (m.means.from, m.means.stop), How::Far { via } => (m.means.from, via), How::Stay { .. } => continue };
-            if self.g.find_step(&self.s, st.0, st.1).is_some() && !out.contains(&st) { out.push(st); }
+            // PLAN 79.81: a step after which the game ends without our win is not a first step (`ends_without_our_win`, the one test)
+            let Some(mv) = self.g.find_step(&self.s, st.0, st.1) else { continue };
+            if super::reading::ends_without_our_win(self.g, &self.g.apply(&self.s, &mv), self.side).is_some() { continue; }
+            if !out.contains(&st) { out.push(st); }
         }
         out
     }

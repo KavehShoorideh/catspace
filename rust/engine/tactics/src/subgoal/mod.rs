@@ -212,17 +212,19 @@ pub enum Verdict {
     Drop { first: (Place, Place), own_moves: u32 },
     /// PLAN 79.76: no drop was found (the cause said); not a no
     Silent { why: String },
+    /// PLAN 79.81: the stretch is silent and there is no whole plan: the tree gives a HOLDING step (the KEEP), with its cause
+    Hold { first: (Place, Place), why: String },
 }
 
 impl Verdict {
-    pub fn word(&self) -> &'static str { match self { Verdict::Holds => "holds", Verdict::OneMove { .. } => "one_move", Verdict::Needs { .. } => "needs", Verdict::No(_) => "no", Verdict::Cut(_) => "cut", Verdict::Drop { .. } => "drop", Verdict::Silent { .. } => "silent" } }
+    pub fn word(&self) -> &'static str { match self { Verdict::Holds => "holds", Verdict::OneMove { .. } => "one_move", Verdict::Needs { .. } => "needs", Verdict::No(_) => "no", Verdict::Cut(_) => "cut", Verdict::Drop { .. } => "drop", Verdict::Silent { .. } => "silent", Verdict::Hold { .. } => "hold" } }
     /// The own moves the verdict says (None for no and cut).
     pub fn cost(&self) -> Option<u32> { match self { Verdict::Holds => Some(0), Verdict::OneMove { .. } => Some(1), Verdict::Needs { own_moves } => Some(*own_moves), _ => None } }
     pub fn said(&self) -> bool { self.cost().is_some() }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Stats { pub goals: u64, pub means: u64, pub defects: u64, pub cut_limit: u64, pub cut_budget: u64, pub loops: u64, /** defects read, defects left in the heap, defects dropped because their key was no better than a plan found */ pub read: u64, pub heap_left: u64, pub pruned: u64, /** two-step means made because no one-move means was free of defects */ pub far_made: u64, /** readings of an 'and' whose assignments hit the named fuse */ pub assign_fuse: u64, /** PLAN 79.78: the pictures and the positions of stretches opened, and the items of stretches left in the heap */ pub stretch_opened: u64, pub stretch_left: u64 }
+pub struct Stats { pub goals: u64, pub means: u64, pub defects: u64, pub cut_limit: u64, pub cut_budget: u64, pub loops: u64, /** defects read, defects left in the heap, defects dropped because their key was no better than a plan found */ pub read: u64, pub heap_left: u64, pub pruned: u64, /** two-step means made because no one-move means was free of defects */ pub far_made: u64, /** readings of an 'and' whose assignments hit the named fuse */ pub assign_fuse: u64, /** PLAN 79.78: the pictures and the positions of stretches opened, and the items of stretches left in the heap */ pub stretch_opened: u64, pub stretch_left: u64, /** PLAN 79.81: defects not read because their key was no better than the key of what their root had settled */ pub stopped: u64 }
 
 /// One opening in the order of the heap's giving: the root it belongs to, what it is (a defect, a picture, a position), the picture it is on (the place's name, empty for a defect), the goal, the stake, the own moves made and the distance to go, and the key's ratio (stake times chance over moves; a royal stake says 0).
 #[derive(Debug, Clone, PartialEq)]
@@ -280,18 +282,24 @@ pub struct Analysis {
     pub goals: Vec<EntryId>,
     /// the openings in the order the heap gave them
     pub log: Vec<ReadLog>,
+    /// PLAN 79.81: the holding step the tree gives where the root's stretch is silent and there is no whole plan (the verdict is then `Hold`; the plan is that step; the carried target is not changed)
+    pub hold: Option<Hold>,
 }
+
+/// PLAN 79.81: A HOLDING STEP (the KEEP of the design; SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"): among our steps at the root position (the stretch's candidates), one after which, against EVERY legal reply, the measure's first number is not above its value now, no unit of ours is lost, the game does not end without our win and the position has not come round; the one with the lowest worst value after the replies (the measure's tuple: the total, then ours), then the fewest steps the other side's unit of the target kind can still make. `picture` is the picture whose value was held, `worst` the greatest value after any reply, `now` the value at the root.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hold { pub first: (Place, Place), pub name: String, pub picture: String, pub worst: Value, pub now: Value, pub cause: String }
 
 /// READ A POSITION (see the head): `roots` are goals of `side`, each read in ONE arena from ONE heap; `state` is the position (the side to move, or the other side's turn passed). PLAN 79.78: `stretch` is the ask of the search for a stretch that ends nearer: for the first root, where it cannot be had whole within the limit (`no_joint_plan`, or cut by the limit), every picture of the root is a goal of the same arena and every position on a stretch an open item of the same heap (stretch.rs); found: the verdict is `Drop` with the first step and the plan is that step; silent: the verdict says why and is not a no.
 #[allow(clippy::too_many_arguments)]
 pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::State, side: Role, roots: &[Goal], priority: &dyn Priority, judge: &J, limits: Limits, memory: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
     let Some(s0) = start_of(game, state, side) else {
         let shown = roots.iter().map(|r| Shown::cut(r.clone(), limits.k, CutWhy::NoPass)).collect();
-        return Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], plans: vec![], stretches: vec![], goals: vec![], log: vec![] };
+        return Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], plans: vec![], stretches: vec![], goals: vec![], log: vec![], hold: None };
     };
     let asking = stretch.filter(|_| limits.stretch_depth > 0 && !roots.is_empty());
     let asks: Vec<PictureAsk<G::State>> = match asking { Some(st) => (st.pictures)(&s0), None => vec![] };
-    let (root_ids, mut plan, mut shown, steps, plans, left_in_heap, stats, read, log, goals, mut stretched) = {
+    let (root_ids, mut plan, mut shown, steps, plans, left_in_heap, stats, read, log, goals, mut stretched, held) = {
         let mut a = Arena::new(game, judge, priority, board, memory, s0.clone(), side, roots, limits);
         for r in roots { let i = a.make_goal(r.clone(), limits.k, Up::Root, None, 0); a.roots.push(i); }
         if let Some(st) = asking { if !asks.is_empty() { let root = a.roots[0]; a.begin_stretch(st, &asks, root); } }
@@ -312,13 +320,15 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
         }
         let steps = a.first_steps();
         let stretched = a.finish_stretch(asking, &asks);
+        let held = if matches!(stretched, Some(Drop::Silent { .. })) { a.find_hold() } else { None };
         let mut goals: Vec<EntryId> = vec![];
         for n in &a.gn { if let Some(e) = n.eid { if !goals.contains(&e) { goals.push(e); } } }
-        (root_ids, plan, shown, steps, plans, a.stats.heap_left, a.stats, a.rd, std::mem::take(&mut a.log), goals, stretched)
+        (root_ids, plan, shown, steps, plans, a.stats.heap_left, a.stats, a.rd, std::mem::take(&mut a.log), goals, stretched, held)
     };
     let mut asked: Vec<Option<Drop>> = vec![None; roots.len()];
+    let mut hold: Option<Hold> = None;
     if let Some(d) = stretched.take() {
-        let whole_fails = match &shown[0].verdict { Verdict::No(c) => matches!(c.leaf, Leaf::NoJoint | Leaf::NoMeans) && c.chain.is_empty(), Verdict::Cut(CutWhy::Limit) => true, _ => false };
+        let whole_fails = match &shown[0].verdict { Verdict::No(c) => matches!(c.leaf, Leaf::NoJoint | Leaf::NoMeans) && c.chain.is_empty(), Verdict::Cut(CutWhy::Limit) | Verdict::Cut(CutWhy::Heap) => true, _ => false };
         if whole_fails {
             match &d {
                 Drop::Found(f) => {
@@ -326,12 +336,21 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
                     shown[0].plan = vec![f.first];
                     if plan.is_none() { plan = Some(Plan { steps: vec![Step { from: f.first.0, to: f.first.1, serves: root_ids.first().copied().unwrap_or(0) }] }); }
                 }
-                Drop::Silent { why, .. } => shown[0].verdict = Verdict::Silent { why: why.clone() },
+                Drop::Silent { why, .. } => match &held {
+                    // PLAN 79.81: silent is never a no and never nothing: the tree holds
+                    Some(h) => {
+                        shown[0].verdict = Verdict::Hold { first: h.first, why: format!("{} (the stretch is silent: {why})", h.cause) };
+                        shown[0].plan = vec![h.first];
+                        if plan.is_none() { plan = Some(Plan { steps: vec![Step { from: h.first.0, to: h.first.1, serves: root_ids.first().copied().unwrap_or(0) }] }); }
+                        hold = held.clone();
+                    }
+                    None => shown[0].verdict = Verdict::Silent { why: why.clone() },
+                },
             }
             asked[0] = Some(d);
         }
     }
-    Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, plans, stretches: asked, goals, log }
+    Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, plans, stretches: asked, goals, log, hold }
 }
 
 /// How far a goal is, asked of the memory for ANY goal of the arena by its entry (the goal's progress read from its formula, where it started, its best on the line).

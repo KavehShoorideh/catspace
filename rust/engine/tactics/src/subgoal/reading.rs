@@ -121,12 +121,12 @@ pub enum How {
 pub struct Means { pub kind: Kind, pub from: Place, pub stop: Place, pub how: How }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum DefectKind { LineShut, PlaceTaken, MayNotMove, UnitGone, Far, StopLost, LetsFall, ShutBy, NotMended }
+pub enum DefectKind { LineShut, PlaceTaken, MayNotMove, UnitGone, Far, StopLost, LetsFall, ShutBy, NotMended, /** PLAN 79.81: the step leaves a position where the game ends without our win */ GameEnds }
 
 impl DefectKind {
-    pub fn from_word(w: &str) -> Option<DefectKind> { [DefectKind::LineShut, DefectKind::PlaceTaken, DefectKind::MayNotMove, DefectKind::UnitGone, DefectKind::Far, DefectKind::StopLost, DefectKind::LetsFall, DefectKind::ShutBy, DefectKind::NotMended].into_iter().find(|k| k.word() == w) }
+    pub fn from_word(w: &str) -> Option<DefectKind> { [DefectKind::LineShut, DefectKind::PlaceTaken, DefectKind::MayNotMove, DefectKind::UnitGone, DefectKind::Far, DefectKind::StopLost, DefectKind::LetsFall, DefectKind::ShutBy, DefectKind::NotMended, DefectKind::GameEnds].into_iter().find(|k| k.word() == w) }
     pub fn word(self) -> &'static str {
-        match self { DefectKind::LineShut => "line_shut", DefectKind::PlaceTaken => "place_taken", DefectKind::MayNotMove => "may_not_move", DefectKind::UnitGone => "unit_gone", DefectKind::Far => "far", DefectKind::StopLost => "stop_lost", DefectKind::LetsFall => "lets_fall", DefectKind::ShutBy => "shut_by", DefectKind::NotMended => "not_mended" }
+        match self { DefectKind::LineShut => "line_shut", DefectKind::PlaceTaken => "place_taken", DefectKind::MayNotMove => "may_not_move", DefectKind::UnitGone => "unit_gone", DefectKind::Far => "far", DefectKind::StopLost => "stop_lost", DefectKind::LetsFall => "lets_fall", DefectKind::ShutBy => "shut_by", DefectKind::NotMended => "not_mended", DefectKind::GameEnds => "game_ends_without_our_win" }
     }
 }
 
@@ -236,6 +236,15 @@ fn held_at<G: Game + Placed>(g: &G, s: &G::State, at: &[Place]) -> Vec<(Role, Ki
 /// The rows that hold on a board, asked of layer 1's rows of it (`idx`).
 fn row_in(idx: &FactIndex, row: &Lit) -> bool { holds(&Formula::Lit(row.clone()), &Binding::new(), idx).unwrap_or(false) }
 
+/// PLAN 79.81, THE ONE PLACE WHERE A POSITION AFTER A STEP OF OURS IS ASKED WHETHER THE GAME ENDS WITHOUT OUR WIN (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 71, 79, 83): asked of layer 2 (`Game`) only, nothing about a kind of unit. `after` is the position our step leaves (the other side to move). The cause is given where the rules declare an end that is not ours, or where the other side has no legal move and the rules declare no end; None otherwise (the game goes on, or the end is ours).
+/// Called for a step of a whole plan (`step_defects`), of a stretch and of a hold (`stretch.rs`).
+pub fn ends_without_our_win<G: Game>(g: &G, after: &G::State, side: Role) -> Option<&'static str> {
+    match g.outcome(after) {
+        Some(o) => if o[side] > o[g.other(side)] { None } else { Some("the rules end it without our win") },
+        None => if g.moves(after).is_empty() { Some("the other side has no move and it is not the end") } else { None },
+    }
+}
+
 /// What the exchange at `stop` costs the side that stands there on the board `q` (the other side to move), and which of the other side's units bear on it: None where it costs nothing. The one reading of the exchange, shared by the defects and by the question asked again of a held means (`fingerprint`).
 fn lost_at<G: Game + Placed, J: Judge>(g: &G, q: &G::State, side: Role, stop: Place, judge: &J, kinds: &[String]) -> Option<(i64, Vec<Place>)> {
     let price = exchange(g, q, stop, judge, kinds);
@@ -254,7 +263,7 @@ fn stop_board<G: Game + Placed>(g: &G, s: &G::State, from: Place, stop: Place) -
 pub fn fingerprint<G: Game + Placed, J: Judge>(g: &G, s: &G::State, side: Role, m: &Means, judge: &J) -> String {
     let (from, stop) = match m.how { How::Step => (m.from, m.stop), How::Far { via } => (via, m.stop), How::Stay { .. } => return String::new() };
     let kinds = g.kind_names();
-    match stop_board(g, s, from, stop) { None => "none".into(), Some(q) => format!("{:?}", lost_at(g, &q, side, stop, judge, &kinds)) }
+    match stop_board(g, s, from, stop) { None => "none".into(), Some(q) => format!("{:?} {:?}", lost_at(g, &q, side, stop, judge, &kinds), ends_without_our_win(g, &q, side)) }
 }
 
 /// The defects of ONE STEP of a unit of `side` from `from` to `stop`, on the board `s` where it is the side's turn (`idx`: layer 1's rows of `s`, as far as `keeps` read them). `origin`: where the unit stood at the root.
@@ -286,6 +295,9 @@ fn step_defects<G: Game + Placed, J: Judge>(g: &G, n: &Names, s: &G::State, idx:
         }
     }
     let Some(q) = after else { return out };
+    // PLAN 79.81: a step after which the game ends without our win is a defect of its means (asked in the ONE place, `ends_without_our_win`); it has no remedy: the means is not used
+    begin();
+    if ends_without_our_win(g, &q, side).is_some() { out.push((Defect { kind: DefectKind::GameEnds, at: vec![stop], held: vec![], price: 0, alts: vec![] }, own())); }
     // the stop is lost by the exchange: the other side's units that bear on it, and a bearer of ours that is not the unit itself
     begin();
     if let Some((price, bearers)) = lost_at(g, &q, side, stop, judge, &n.kinds) {
