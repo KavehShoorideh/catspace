@@ -258,7 +258,9 @@ pub fn free_of_place(f: &Formula, places: &BTreeSet<String>) -> String {
         Formula::And(p) => p.iter().map(|x| free_of_place(x, places)).collect::<Vec<_>>().join(" & "),
         Formula::Or(p) => format!("({})", p.iter().map(|x| free_of_place(x, places)).collect::<Vec<_>>().join(" | ")),
         Formula::Not(b) => format!("not [{}]", free_of_place(b, places)),
-        other => format!("{other:?}"),
+        Formula::Some { var, body, .. } => format!("some {var}: [{}]", free_of_place(body, places)),
+        Formula::Every { var, body, .. } => format!("every {var}: [{}]", free_of_place(body, places)),
+        Formula::AtLeast { count, var, body, .. } => format!("at least {count} {var}: [{}]", free_of_place(body, places)),
     }
 }
 
