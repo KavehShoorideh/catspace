@@ -74,7 +74,7 @@ fn report(label: &str, fen: &str) {
     for (n, id) in all.iter().take(5) {
         let e = mem.get(*id).unwrap();
         let mut rel: BTreeMap<String, usize> = BTreeMap::new();
-        for l in e.statement.pattern.iter().filter(|l| l.relation != "with") { *rel.entry(l.relation.clone()).or_insert(0) += 1; }
+        for l in e.statement.pattern.iter().filter(|l| l.relation != "with") { *rel.entry(l.relation.to_string()).or_insert(0) += 1; }
         let head: String = e.statement.id.chars().take(90).collect();
         println!("OBS 79.79 {label}: widest: entry {id} kind {} reads {n} rows by {} literals {:?}; {head}", class_of(&mem, *id), lits_of(&mem, *id), rel);
     }
