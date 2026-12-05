@@ -18684,3 +18684,9 @@ NOT ASKED: any change of what is read or decided; the narrow reading; the protec
 
 RULES OF THE BUILD: as plan 79.78. Layer 0 names no thing of any world: the table is filled at run time and no name of a game is written in layers 0 to 2.
 
+
+## ADDED TO PLAN 79.79 BEFORE IT IS BUILT AGAIN (2026-12-04; Kaveh: "Agree"; SYSTEM_SPEC 11, block "A fact is held as numbers, not as text ... an entry's read set is what it asked"; ledger row 89). No builder is on 79.79; it starts again on main after 79.80 is merged, from the branch `plan-79-79` (its step 1 kept, rebased). Its interface gains, and its steps 2 to 4 are built through, THE RECORDING READER:
+  (a) an entry of the analysis never reads the board, the index of facts or `Placed` itself. While an entry is read, `cs_rep::working` hands it a READER (a method of the memory, layer 1) that answers and RECORDS every row asked; when the reading ends the record is the entry's read set. No caller writes a read set by hand; the hand-written ones in `subgoal/entries.rs` are removed.
+  (b) the reader offers POINTED questions only: what stands on a place, whether a row holds, the rows of a relation with given arguments fixed. A question over a whole relation or a whole side is a separate call `wide(cause)` that is counted and listed in the print of step 1 with its cause. What layer 2 would answer from another place (`reach_from`, `bearing_from`) is asked through the reader as well, which records the rows that answer depended on as layer 2 names them; if layer 2 cannot name them, say so in the report and record the places the question ranged over.
+  (c) TESTS FROM BOTH SIDES: too narrow: `memory_79_75` with no difference; too wide: a named far move marks none of a named means' entries, and a test fails when an entry of kind means or defect has made a `wide` call. The one-design script gains: no read set written by hand in the module.
+
