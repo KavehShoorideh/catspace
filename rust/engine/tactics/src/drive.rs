@@ -463,9 +463,9 @@ impl<'a, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for EndInstances<'a,
             },
         }
     }
-    fn make(&self, _at: &At<G, J>, mem: &mut WorkingMemory, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> {
-        // PLAN 79.98: the end is ordered by its rank (`Cx::end_proposal`, no price); its roots are made, priced, here, when the order takes it
-        match (&self.source, p.aim) { (EndSource::Roots(cx), Making::End) => cx.end_made(mem, p), _ => p }
+    fn make(&self, _at: &At<G, J>, _mem: &mut WorkingMemory, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> {
+        // the roots of the end were made with the proposal (`Cx::end_proposal`): its nearness is what it is ordered by
+        p
     }
     /// PLAN 79.94: the end that came back unread at `read_to` own moves is offered again one own move deeper (the same kind; the proposer's word, `Cx::deeper`), with the lower key of its nearness.
     fn below(&self, _at: &At<G, J>, _mem: &mut WorkingMemory, goal: &Proposal<'p, G::State>, got: &TooFar) -> Vec<Proposal<'p, G::State>> {

@@ -81,7 +81,7 @@ fn main() {
         println!("THE PROPOSALS, each a kind of goal by its nearest instance, in the order of their key (key = chance by nearness times gain over single moves; read as n: the order asked for it):");
         for r in &an.decision.proposals { println!("  {:?} of {} | near {} own moves | asked to {} own moves | gain {} | chance {} | key {} | {}", r.aim, if r.ours { "ours" } else { "theirs" }, r.near, r.within, r.gain.map(|g| format!("{g:+.3}")).unwrap_or_else(|| "not had".into()), r.chance.map(|c| format!("{c:.3}")).unwrap_or_else(|| "-".into()), r.key.map(|k| format!("{k:.4}")).unwrap_or_else(|| "-".into()), r.read.map(|n| format!("read as {n}")).unwrap_or_else(|| "not read".into()));
             // PLAN 79.98: the end is ordered by the RANK of its picture (the count of lacks, no price) and priced only when taken; a reading set aside waits unread behind the proposal read next and is taken up again
-            if r.aim == "End" { println!("      rank: {} lacks of the picture (a count, not a price); {}", r.near, if r.read.is_some() { "priced when taken (win_roots)" } else { "not priced: it was not taken" }); }
+            if r.aim == "End" { println!("      {}", r.note); }
             for l in &r.aside_log { println!("      {l}"); }
             if r.resumed > 0 { println!("      taken up again {} time(s) from its kept arena (no goal made twice)", r.resumed); }
         }

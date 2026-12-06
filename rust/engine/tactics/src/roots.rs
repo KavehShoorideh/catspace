@@ -399,7 +399,7 @@ pub struct Choice { pub step: (Place, Place), pub name: String, pub row: StepRow
 
 /// ONE PROPOSAL AS THE DECISION HELD IT (for the print): what kind of goal it was (`aim`), whose, its nearness in own moves, the gain it would give if had, the chance its nearness gives, its key (chance times gain over its single moves) and the order it was read in (None: not read, nothing in the order asked for it).
 #[derive(Debug, Clone)]
-pub struct ProposalRow { pub aim: String, pub by: &'static str, pub ours: bool, pub near: u32, /** PLAN 79.94: the own moves this asking reads to (0: not read by a depth) */ pub within: u32, pub gain: Option<f64>, pub chance: Option<f64>, pub moves: Option<u32>, pub key: Option<f64>, pub read: Option<usize>, /** PLAN 79.98: how often the reading was SET ASIDE (left, unread, for a proposal of a higher key) and how often it was taken up again */ pub asides: u32, /** one line for each time: the key it was left at and the proposal that was read next, behind which it waits */ pub aside_log: Vec<String>, pub resumed: u32 }
+pub struct ProposalRow { pub aim: String, pub by: &'static str, pub ours: bool, pub near: u32, /** PLAN 79.94: the own moves this asking reads to (0: not read by a depth) */ pub within: u32, pub gain: Option<f64>, pub chance: Option<f64>, pub moves: Option<u32>, pub key: Option<f64>, pub read: Option<usize>, /** PLAN 79.98: what the proposer gathered of it (the end: its rank in lacks beside its priced nearness), for the print only */ pub note: String, /** PLAN 79.98: how often the reading was SET ASIDE (left, unread, for a proposal of a higher key) and how often it was taken up again */ pub asides: u32, /** one line for each time: the key it was left at and the proposal that was read next, behind which it waits */ pub aside_log: Vec<String>, pub resumed: u32 }
 
 /// WHAT THE DECISION GIVES TO WHOEVER DECIDES: every goal of ours read, the goals of theirs read after the steps looked at, every candidate step with its mixture (`steps`, in the order they were made), the outcomes of the state now, the answer and the next best step.
 #[derive(Debug, Clone, Default)]
@@ -555,18 +555,16 @@ impl<'a, G: Game + Placed, J: Judge> Cx<'a, G, J> {
         p
     }
 
-    /// PLAN 79.93: THE PROPOSAL OF OUR END (`drive::EndInstances`): the nearest imagined end of their leader (`win_roots`: the nearest instance speaks for the kind), made now since its nearness is what the proposal is ordered by; the reading of it (the arena with the stretch for the end) is the searcher's and is made only when the order asks. None where no end is imagined. Gain: one less the score now.
+    /// PLAN 79.93: THE PROPOSAL OF OUR END (`drive::EndInstances`): the nearest imagined end of their leader (`win_roots`: the nearest instance speaks for the kind), made now since its nearness is what the proposal is ordered by; the reading of it (the arena with the stretch for the end) is the searcher's and is made only when the order asks. None where no end is imagined. Gain: one less the score now. PLAN 79.98 (follow-up): the RANK of the end's picture (`kept::rank`, the count of lacks, no price) is GATHERED here beside the priced nearness, in the proposal's `note`, for the print; no ordering and no decision reads it (a count of lacks is not a count of moves: ordering by it broke earlier plans' tests and saved nothing).
     pub fn end_proposal<'p, S>(&self, mem: &mut WorkingMemory, by: &'static str) -> Option<Proposal<'p, S>> {
-        // PLAN 79.98 (SYSTEM_SPEC 11 "Progress is a rank on the goal ...", (d); ledger row 103): THE CHEAP PASS. The end is ordered by the RANK of its picture (`kept::rank`: the count of lacks, no price, no arrival) and its roots are made, priced, only when the order takes the proposal (`end_made`). DEBT: the count of lacks stands for the own moves in `Near`; a count of lacks is not a count of moves, to be replaced by the calibrated chance of row 102. None where no picture of the end is read.
+        let roots = { let _m = cs_base::meter::span(&crate::meter_points::END_ROOTS_MADE); win_roots(mem, self.g, self.board, self.state, self.asker, self.given, self.p, self.judge) };
+        let near = roots.iter().filter(|r| r.ticked.is_none()).filter_map(|r| r.near).min()?;
         let a = EndAsk { game: self.g, board: self.board, state: &self.seat.mine, asker: self.asker, target: Target { side: self.g.other(self.asker), kind: self.given.leader, ask: Ask::Ended }, limits: EndLimits { k: 0, nodes: 0 }, judge: self.judge, prior: None, xray: true };
-        let rank = crate::subgoal::kept::rank(mem, &a)?;
-        Some(self.proposal(by, Making::End, self.now.map(|n| 1.0 - n.score()), true, rank.lacks.max(1)))
-    }
-
-    /// PLAN 79.98: THE END PROPOSAL MADE, when the order takes it: its roots, priced (`win_roots`: the nearest imagined end, arrival's price), under `tactics.end_roots_made`. A proposal that has its roots already (the same kind asked one own move deeper, `deeper`) is as it is.
-    pub fn end_made<'p, S>(&self, mem: &mut WorkingMemory, mut p: Proposal<'p, S>) -> Proposal<'p, S> {
-        if p.roots.is_empty() { let _m = cs_base::meter::span(&crate::meter_points::END_ROOTS_MADE); p.roots = win_roots(mem, self.g, self.board, self.state, self.asker, self.given, self.p, self.judge); }
-        p
+        let rank = crate::subgoal::kept::rank(mem, &a);
+        let mut p = self.proposal(by, Making::End, self.now.map(|n| 1.0 - n.score()), true, near);
+        p.note = match rank { Some(r) => format!("rank {} lacks of the picture (a count, gathered, not used in the order); priced nearness {} own moves", r.lacks, near), None => format!("no picture ranked; priced nearness {} own moves", near) };
+        p.roots = roots;
+        Some(p)
     }
 
     /// The gain and nearness of the units of one given worth: ours or theirs; the gain is the greatest over the units of what the position without the unit is worth, against now (what the unit would add: to us where it is theirs, to them where it is ours); the nearness is one own move where the side that would take it bears on it now, else two. None where no unit of the group stands (or the other side cannot move).
@@ -873,7 +871,7 @@ pub fn decide_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, sta
     let mut spent = Spent::default();
     // THE CLOCK, read in this one place and given to the decider in `spent.seconds` (PLAN 79.94)
 
-    let row_of = |x: &Proposal<'p, G::State>| ProposalRow { aim: format!("{:?}", x.aim), by: x.by, ours: x.ours, near: x.near.moves, within: x.within, gain: x.gain, chance: x.key.map(|k| k.chance), moves: x.key.map(|k| k.moves), key: x.key.map(|k| k.expected() / k.moves.max(1) as f64), read: None, asides: 0, aside_log: vec![], resumed: 0 };
+    let row_of = |x: &Proposal<'p, G::State>| ProposalRow { aim: format!("{:?}", x.aim), by: x.by, ours: x.ours, near: x.near.moves, within: x.within, gain: x.gain, chance: x.key.map(|k| k.chance), moves: x.key.map(|k| k.moves), key: x.key.map(|k| k.expected() / k.moves.max(1) as f64), read: None, note: x.note.clone(), asides: 0, aside_log: vec![], resumed: 0 };
     // THE ONE AGENDA: the proposals not yet made, each with the key of its chance and gain (a proposal's id is its row in `proposals`); opened in the order of that key (equal keys in the order listed); a goal that came back unread at a limit comes back into it one own move deeper (`Proposer::below`)
     let mut agenda: std::collections::VecDeque<(usize, Proposal<'p, G::State>)> = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); proposer.top(&at, &mut *mem).into_iter().enumerate().collect() };
     let mut proposals: Vec<ProposalRow> = agenda.iter().map(|(_, x)| row_of(x)).collect();

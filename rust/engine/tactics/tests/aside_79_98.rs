@@ -134,13 +134,13 @@ fn a_goal_far_off_is_set_aside_for_the_next_and_taken_up_again() {
 
 // ---------------------------------------------------------------------------------------------------------------- (4) the end is ranked, priced when taken
 
-/// The end's proposal is ordered by the count of lacks of its picture (no price) and its roots are priced only when it is taken: an end proposal that was not taken says it was not priced; one that was taken has its roots (a reading of it).
+/// The end is ordered by its PRICE (the nearness `win_roots` gives, as before 79.98) and the rank of its picture (a count of lacks, no price) is gathered beside it, for the print: the proposal's note says both, and the rank does not change the order.
 #[test]
-fn the_end_is_ranked_cheaply_and_priced_when_taken() {
+fn the_end_is_ordered_by_its_price_and_its_rank_is_gathered() {
     let (step, an) = decide_with(END_IN_TWO, Limits { move_seconds: f64::INFINITY, ..Limits::default() }, standard);
     let ends: Vec<_> = an.decision.proposals.iter().filter(|r| r.aim == "End").collect();
-    println!("OBS 79.98 test: the end proposals (rank in lacks, taken?): {:?}; answer {step:?}", ends.iter().map(|r| (r.near, r.read)).collect::<Vec<_>>());
-    assert!(!ends.is_empty() && ends.iter().all(|r| r.near >= 1), "the rank is a count of lacks, at least one in the key");
-    assert!(ends.iter().any(|r| r.read.is_some()), "the end was taken and priced");
+    println!("OBS 79.98 test: the end proposals (near, note): {:?}; answer {step:?}", ends.iter().map(|r| (r.near, r.note.clone())).collect::<Vec<_>>());
+    assert!(!ends.is_empty() && ends.iter().any(|r| r.read.is_some()), "the end was taken");
+    assert!(ends.iter().any(|r| r.note.contains("rank") && r.note.contains("priced nearness")), "the rank is gathered beside the priced nearness");
     assert_eq!(step.as_deref(), Some("h3g4"));
 }

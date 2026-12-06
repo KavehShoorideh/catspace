@@ -289,6 +289,8 @@ check("PLAN 79.98 (a): the rows of progress are read by no decision: only drop.r
 rank_defs = sorted({(f, n) for f, n, l in alltac if re.search(r"\bfn rank<G|\bstruct Rank \{ pub lacks|\bRank \{ lacks", l)})
 rank_calls = sorted({f for f, n, l in alltac if re.search(r"kept::rank\(", l)})
 check("PLAN 79.98 (a): `kept::rank` is the one place the rank of an end is made (`fn rank`, `struct Rank`, the `Rank { lacks, at }` value only in kept.rs) and is called from `Cx::end_proposal` (roots.rs) only", all(f == "kept.rs" for f, n in rank_defs) and len(rank_defs) >= 3 and rank_calls == ["roots.rs"], f"{rank_defs} called from {rank_calls}")
+rank_reads = [(f, n) for f, n, l in alltac if re.search(r"\bend_made\b|rank\.lacks|\.lacks\.max", l)]
+check("PLAN 79.98 (follow-up): the rank of an end is read by no decision: it is gathered into the proposal's note for the print only (no `end_made`, no `rank.lacks` in an order or a near)", not rank_reads, str(rank_reads))
 lim_text = (TAC / "limits.rs").read_text()
 check("PLAN 79.98: `Limits::aside_between` is a named limit with its doc line (limits.rs) and a default", "pub aside_between: bool" in lim_text and "aside_between:" in lim_text.split("impl Default for Limits")[1][:1200], "present")
 print("RESULT:", "ALL CHECKS PASS" if not failed else f"FAILED: {failed}")
