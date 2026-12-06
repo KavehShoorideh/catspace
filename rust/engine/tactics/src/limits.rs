@@ -34,15 +34,13 @@ pub struct Limits {
     pub unread_per_move: f64,
     /// PLAN 79.94: the seconds one move of the decision may use before the decider stops it (the clock is read once per proposal, in `roots::decide_through`; what it cut is listed unread in the `Decision`). The caller sets it from the clock of the game. DEBT: this default stands where a caller gives none; it is a number of time, not a depth, and no answer is read from it.
     pub move_seconds: f64,
-    /// PLAN 79.94: only the replies that are DEFENCES are read in the stretch (a reply that touches the read set of the reading that says our line holds); false: every legal reply is read. Left false where the comparison with reading every reply was not passed on every record of the fixtures.
-    pub defences_only: bool,
     /// PLAN 79.94: the instant the seconds of the move end (set by `roots::decide_through` from `move_seconds` where it starts; None: no clock). A stretch that reaches it stops opening positions, as at the end of its budget of positions: what it leaves is UNREAD (`DropStats::spent`). It is the same clock as the loop's, given down so that one deeper asking cannot use more than the move's seconds; it decides no answer.
     pub read_until: Option<std::time::Instant>,
 }
 
 impl Default for Limits {
     fn default() -> Limits {
-        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_first: WIN_FIRST, win_nodes: WIN_NODES, gain_first: GAIN_FIRST, gain_nodes: GAIN_NODES, gain_least: 0, unread_per_move: UNREAD_PER_MOVE, move_seconds: MOVE_SECONDS, defences_only: false, read_until: None }
+        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_first: WIN_FIRST, win_nodes: WIN_NODES, gain_first: GAIN_FIRST, gain_nodes: GAIN_NODES, gain_least: 0, unread_per_move: UNREAD_PER_MOVE, move_seconds: MOVE_SECONDS, read_until: None }
     }
 }
 

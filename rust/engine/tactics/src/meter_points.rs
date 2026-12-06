@@ -38,9 +38,8 @@ pub static GATHER_ROW: Point = Point::new("tactics.gather_row", 4);
 pub static WORTH_OF: Point = Point::new("tactics.worth_of", 4);
 pub static STATE_LEFT: Point = Point::new("tactics.state_left", 4);
 
-// PLAN 79.94: the replies of the other side the stretch opened (a position made of each), and those it did not open because they are no defence (`Limits::defences_only`).
+// PLAN 79.94: the replies of the other side the stretch opened (a position made of each).
 pub static STRETCH_REPLY: Point = Point::new("tactics.stretch_reply", 4);
-pub static STRETCH_REPLY_SKIPPED: Point = Point::new("tactics.stretch_reply_skipped", 4);
 
 // PLAN 79.92: the imagined ends kept in the working memory (`subgoal::kept`): a reading found again where its entry stands unmarked, and made anew (counted beside `tactics.end_imagined`, which is the making).
 pub static KEPT_FOUND: Point = Point::new("tactics.kept_found", 4);

@@ -451,11 +451,6 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                 let looped = key2 == root_key || self.mem.round_of(&Visit { goal: key, facts: key2, proj: key2, mover: self.g.mover(&sm2).map_or(u64::MAX, |x| x as u64), count: self.g.moves_before_draw(&sm2), own_moves: (self.mem.depth() / 2) as u32 + 1 }).looped.is_some();
                 if looped { why = Some("the memory says a loop: the same facts met again on the line"); break; }
                 let lost = if gain_mode { worth_of(self.g.move_info(&s1, &r).1) } else { 0 };
-                // PLAN 79.94 (D), ONLY DEFENCES ARE READ (SYSTEM_SPEC 11 "No depth number", (d); ledger row 98): where `Limits::defences_only` is set, a reply that touches nothing the goal's reading depends on (`would_mark` of its change against the entries of the arena's means and defects) is not opened: the entry would be found again unchanged. Kept only where every verdict equals reading every reply (the comparison of plan 79.94 step 5)
-                if self.lim.defences_only {
-                    let edge = Change::between_sorted(&facts_s1, &facts_of(self.g, self.board, &s2));
-                    if self.mem.would_mark(&edge).iter().all(|id| !watched.contains(id)) { let _m = cs_base::meter::span(&crate::meter_points::STRETCH_REPLY_SKIPPED); continue; }
-                }
                 ends.push((rname, s2, None, lost));
             }
             if let Some(w) = why { mv.refused = Some(w); mv.status = PS::Dead; self.refuse(w); mv.s1 = Some(s1); moves.push(mv); continue; }
