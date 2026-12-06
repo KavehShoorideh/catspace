@@ -1,0 +1,45 @@
+# IDEAS.md -- the list of ideas, kept between sessions (Kaveh 2026-12-06: yes to keeping it in the repo)
+
+How this file is used (agreed 2026-12-06). Kaveh sends ideas as they come, in any order. An idea goes on this list by default; it is NOT a plan and NOT a go.
+It becomes a build only on his word, or after a cheap test on the bench shows it is worth one. The main agent does the sequencing and says in one line
+where each idea went. Ideas that are the same need seen from another side are grouped. Numbers here are only ones a program printed, with their unit.
+
+States: PARKED (not looked at), TO TEST (waits for the bench), TESTED (with the result and where it is written), DECIDED (in SYSTEM_SPEC, with the
+ledger row), BUILT (with the plan), DROPPED (with the reason).
+
+## Group A: how likely is a line to work (one need, four ideas; priority = stake x weight x certainty, ledger row 105)
+
+| Idea | From | State | Where |
+|---|---|---|---|
+| Cohesion: the chance no unread defence breaks the line, product along it | Kaveh 2026-12-05 | DECIDED, not built: needs the count of defences, which costs more than it saves today | row 102; 79.96 READ |
+| Progress as a rank on the goal (count of what the picture lacks) | Kaveh 2026-12-06 | TESTED weak: on proven lines the count fell on 5 of 118 steps (ends in two) and 1 of 351 (units won) | row 103; 79.98 READ |
+| Weight of a line: one over the replies of the defending side, forced reply free | Kaveh 2026-12-06 | DECIDED, being built as plan 79.99; TO TEST on the bench against the others | row 104 |
+| Our own uncertainty: how far the estimate moves when read further | Kaveh 2026-12-06 | DECIDED; shell and a dumb version on main, not wired, no rows yet | row 105; tactics/src/order.rs |
+| Progress as the opponent's replies shrinking (checks and forcing moves) | main agent 2026-12-06 | folded into the weight | row 104 |
+| A learned progress model from the engine's own proven lines | Kaveh 2026-12-06 | PARKED until the counted ones are scored | row 103 (f) |
+
+## Group B: what to read next, and when to stop
+
+| Idea | From | State | Where |
+|---|---|---|---|
+| One heap for all goals of both sides | Kaveh (row 98), asked again 2026-12-06 | DECIDED; on main two structures made to behave as one (the yield), off by default; fold into one literal heap later | rows 98, 103; 79.98 READ |
+| Cheap pass over every goal first, deep where it seems likely | Kaveh 2026-12-06 | BUILT as the yield; saves nothing without a reason to leave a goal for good | 79.98 READ |
+| Drop a goal that makes no progress and go to the next | Kaveh 2026-12-06 | DECIDED in principle; needs a calibrated estimate; TO TEST on the bench as "unread priority below the gap between the best step and the next" | row 103 (e) |
+| Reply tested against the threats standing before it is opened (only defences read) | Kaveh 2026-12-05 | BUILT, sound, off: the test costs about 2 ms, the opening it saves about 0.09 ms | 79.96 READ |
+| Immediate threats of both sides near the top, the far end not lost | Kaveh 2026-12-06 | comes out of the key if the key is right; no rule added | row 92 |
+| What the last move changed orders the reading (in a game; puzzles hold the move before too, not verified) | Kaveh 2026-12-06 | PARKED; TO TEST on the bench as an ordering feature | not in the spec yet |
+| No division by the moves; moves only as tie-break and in the race | Kaveh 2026-12-06 | DECIDED, not wired | row 105 |
+| Stop: never by itself; proven, nothing could change the choice, or the clock; answer available at any moment; think on the other side's time | Kaveh and main agent 2026-12-06 | the three stops are on main; carrying readings to the next position does not work yet (79.92) | row 98 |
+| Measure a time curve (right at 1 s, 4 s, 15 s) and how often each kind of stop is right | main agent, Kaveh's go 2026-12-06 | TO DO in the measure after plan 79.99 | none yet |
+
+## Group C: how we work
+
+| Idea | From | State | Where |
+|---|---|---|---|
+| The bench: positions searched whole once with every line saved; any priority scored against it in seconds | main agent, Kaveh's yes 2026-12-06 | NEXT, ahead of further plans | SYSTEM_SPEC 11 |
+| Invented numbers allowed inside experiments on the bench, never on main | Kaveh's yes 2026-12-06 | DECIDED | SYSTEM_SPEC 11 |
+| The outcomes' worth (1, a half, 0) said by the game layer; the order's formula in one exposed file | Kaveh 2026-12-06 | DECIDED; the file is tactics/src/order.rs; the game layer's door not built | row 105 |
+
+## Parked from before (pointers only)
+
+The counterfactual explainer (row 97); mined sub-goals; the walk through the one decider (79.95 READ: waits for a worth or a calibrated chance that sees progress).
