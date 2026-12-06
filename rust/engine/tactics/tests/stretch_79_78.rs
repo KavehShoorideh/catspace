@@ -7,7 +7,7 @@ use cs_game::Game;
 use cs_rep::working::{HowFar, WorkingMemory};
 use cs_tactics::drive::{held_goal, hold_picture, picture_asks};
 use cs_tactics::limits::{Limits, END_NODES};
-use cs_tactics::plantree::{plan_tree_stretch, Deciding, Params};
+use cs_tactics::plantree::{plan_tree_stretch, Params};
 use cs_tactics::subgoal::{analyse, single_moves, Analysis, Became, Chance, Drop, Hopeful, Numbers, Open, Opening, Outlook, Priority, ReadLog, Stretching, GainChanceOverMoves, Key, Verdict, HOPEFUL_PRIORITY};
 use driver::{judge, leader_kind, world};
 use std::cell::RefCell;
@@ -170,9 +170,7 @@ fn the_walk_gives_an_outcome_for_every_goal_opened_and_rows_are_written() {
         let make = |m: &mut cs_rep::working::WorkingMemory, x: &<KernelGame as Game>::State, left: u32| held_goal(m, &g, &st, &j, 0, leader, x, left, END_NODES, &held);
         let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: None, gain_at: None };
         let lim = Limits { k: 3, nodes: 300, stretch_depth: 2, stretch_nodes: 400, ..Limits::default() };
-        let (worth_, gv_, rp_) = driver::deciding_parts(&g, "chess", leader, 3);
-        let deciding = Deciding { worth: &worth_, given: &gv_, roots: rp_ };
-        let t = plan_tree_stretch(&g, &st, &s, 0, Some(leader), Params::from_limits(&lim), &j, &|_| String::new(), &mut mem, &make, Some(&setup), lim, &deciding);
+        let t = plan_tree_stretch(&g, &st, &s, 0, Some(leader), Params::from_limits(&lim), &j, &|_| String::new(), &mut mem, &make, Some(&setup), lim);
         assert!(!t.outcomes.is_empty(), "own move {own}: goals were opened and each has an outcome");
         for o in &t.outcomes {
             assert!(matches!(o.became, Became::Had { .. } | Became::NotHad | Became::Left));

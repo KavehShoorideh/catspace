@@ -64,7 +64,7 @@ fn d_regions_of_other_kinds_are_read_the_same_way() {
 use cs_base::logic::Formula;
 use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::{driving_goal, goal_at};
-use cs_tactics::plantree::{plan_tree_with, Deciding, Params};
+use cs_tactics::plantree::{plan_tree_with, Params};
 use cs_tactics::progress::{mirror, progress};
 use cs_tactics::subgoal::index_of;
 
@@ -113,14 +113,10 @@ fn b_slack_is_read_from_the_game() {
     let s = KernelGame::from_fen("chess", "8/8/8/5RK1/8/8/7k/8 w - - 98 60").unwrap().initial();
     assert_eq!(g.moves_before_draw(&s), Some(2));
     let make = |m: &mut cs_rep::working::WorkingMemory, x: &<cs_game::rules::Ruled<KernelGame> as Game>::State, left: u32| goal_at(m, &g, &st, &j, 0, leader, x, left, 400_000);
-    let (worth_, gv_, rp_) = driver::deciding_parts(&g, "chess", leader, 3);
-    let deciding = Deciding { worth: &worth_, given: &gv_, roots: rp_ };
-    let t = plan_tree_with(&g, &st, &s, 0, Some(leader), Params { k: 3, read_nodes: 4000, nodes: 1 }, &j, &|_| String::new(), &mut WorkingMemory::new(), &make, &deciding);
+    let t = plan_tree_with(&g, &st, &s, 0, Some(leader), Params { k: 3, read_nodes: 4000, nodes: 1 }, &j, &|_| String::new(), &mut WorkingMemory::new(), &make);
     println!("OBS 79.75 4 B: slack at the root: {}; leaf {:?}", t.root.slack, t.root.leaf);
     assert!(t.root.slack.contains("2 moves left"));
     let fresh = KernelGame::from_fen("chess", "7K/8/8/3k4/8/8/8/R7 w - - 0 1").unwrap().initial();
-    let (worth_, gv_, rp_) = driver::deciding_parts(&g, "chess", leader, 3);
-    let deciding = Deciding { worth: &worth_, given: &gv_, roots: rp_ };
-    let t2 = plan_tree_with(&g, &st, &fresh, 0, Some(leader), Params { k: 3, read_nodes: 4000, nodes: 1 }, &j, &|_| String::new(), &mut WorkingMemory::new(), &make, &deciding);
+    let t2 = plan_tree_with(&g, &st, &fresh, 0, Some(leader), Params { k: 3, read_nodes: 4000, nodes: 1 }, &j, &|_| String::new(), &mut WorkingMemory::new(), &make);
     assert!(t2.root.slack.contains("100 moves left"), "{}", t2.root.slack);
 }

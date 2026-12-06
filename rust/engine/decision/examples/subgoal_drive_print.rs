@@ -15,18 +15,17 @@ use cs_game::rules::{Ruled, StateText};
 use cs_game::Game;
 use cs_tactics::drive::{best_key, held_after, held_goal, hold_picture, picture_asks};
 use cs_tactics::limits::{Limits, END_NODES, LINE_MOVES, OPPONENT_NODES, PRINT_OPENINGS, WALK_NODES};
-use cs_tactics::plantree::{plan_tree_stretch, plan_tree_through, render as render_plan, render_decision, Deciding, OurNode, Params};
+use cs_tactics::plantree::{plan_tree_stretch, plan_tree_through, render as render_plan, OurNode, Params};
 use cs_tactics::subgoal::shell::{label_in_game, Gathering, Proposed, Row, Sink};
 use cs_tactics::subgoal::{Opening, Stretching, Technique};
 use cs_rep::working::WorkingMemory;
 use cs_tactics::subgoal::change_of;
 use cs_tactics::region::region;
-use driver::{deciding_parts, judge, leader_kind, letter, world, GAME, ROOT};
+use driver::{judge, leader_kind, letter, world, GAME, ROOT};
 use rayon::prelude::*;
 use std::collections::BTreeMap;
 
 pub type R = Ruled<KernelGame>;
-
 
 pub fn ruled() -> R { Ruled::open(KernelGame::new(GAME, 518).unwrap(), GAME, std::path::Path::new(ROOT), "learned/chess/graph_vocabulary.json").unwrap() }
 
@@ -147,9 +146,7 @@ fn play_line(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: 
         let make = |m: &mut cs_rep::working::WorkingMemory, x: &<R as Game>::State, left: u32| held_goal(m, g, st, j, 0, leader, x, left, END_NODES, &held);
         let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: tech.clone(), measure: None, pictures: &pictures, show: Some(&show), end_at: None, gain_at: None };
         let gathering = match sink.as_deref_mut() { Some(sk) => { sk.own_move = i + 1; Gathering::On(sk) } None => Gathering::Off };
-        let (worth, gv, rp) = deciding_parts(g, GAME, leader, k);
-        let deciding = Deciding { worth: &worth, given: &gv, roots: rp };
-        let t = plan_tree_through(g, st, &s, 0, Some(leader), Params { k, read_nodes: lim.nodes, nodes: WALK_NODES }, j, &show, &mut mem, &make, Some(&setup), *lim, &deciding, gathering, &|d| d);
+        let t = plan_tree_through(g, st, &s, 0, Some(leader), Params { k, read_nodes: lim.nodes, nodes: WALK_NODES }, j, &show, &mut mem, &make, Some(&setup), *lim, gathering, &|d| d);
         if sink.is_some() { trail.proposed.push((trail.positions.len() - 1, t.proposed.clone())); }
         let secs = t0.elapsed().as_secs_f64();
         // what the heap opened, by picture
@@ -173,7 +170,6 @@ fn play_line(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: 
         if verbose { print!("{}", render_plan(&t)); }
         let n: &OurNode = &t.root;
         if n.end_note.starts_with("DRIVING") { drives += 1; } else if !n.end_note.is_empty() { ends += 1; }
-        if EXPLAIN.load(std::sync::atomic::Ordering::Relaxed) { if let Some(d) = &n.decision { say(&mut log, format!("EXPLAIN own move {}: position {}\n{}", i + 1, g.state_text(&s), render_decision(d, &pl))); } }
         if let Some(l) = &n.leaf {
             let why = l.clone();
             say(&mut log, format!("STOP at own move {}: {why}", i + 1));
@@ -226,14 +222,8 @@ pub const LINES: [(&str, &str, &str); 12] = [
 /// One start played down as the game test plays it; the record is one line of JSON: the unit, the start, why it is in the list, how the line stopped, the own moves made, and the steps (our step, then the reply, in the order played).
 pub fn line_of(unit: &str, start: &str, why: &str) -> (String, f64, f64) { line_of_clock(unit, start, why, false) }
 
-/// PLAN 79.95 (f): where set, each own move of a played line keeps the explanation of its decision in the line's log (`lines check --explain`).
-pub static EXPLAIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 /// PLAN 79.95 (D): the same with the clock of the move OFF (`Limits::move_seconds` unbounded: the held file does not depend on the machine) where `clock_off` is true.
-pub fn line_of_clock(unit: &str, start: &str, why: &str, clock_off: bool) -> (String, f64, f64) { let (r, s, o, _) = line_of_log(unit, start, why, clock_off); (r, s, o) }
-
-/// The same with the log of the play (its OBS lines and, where `EXPLAIN` is set, the explanation of every own move).
-pub fn line_of_log(unit: &str, start: &str, why: &str, clock_off: bool) -> (String, f64, f64, Vec<String>) {
+pub fn line_of_clock(unit: &str, start: &str, why: &str, clock_off: bool) -> (String, f64, f64) {
     let g = ruled();
     let (_, st) = world(GAME);
     let bare = KernelGame::new(GAME, 518).unwrap();
@@ -252,14 +242,14 @@ pub fn line_of_log(unit: &str, start: &str, why: &str, clock_off: bool) -> (Stri
     // the seconds of the walk itself (the own moves' readings), apart from the other side's plain search, from the OBS lines the play kept
     let own: f64 = p.log.iter().filter(|l| l.starts_with("OBS 79.78 own move ") && l.contains(": seconds ")).filter_map(|l| l.rsplit(' ').next().and_then(|x| x.parse::<f64>().ok())).sum();
     let stop = match &p.stop { Stop::NoPlan(w) => format!("NoPlan: {w}"), s => format!("{s:?}") };
-    (format!("{{\"unit\": \"{unit}\", \"start\": \"{start}\", \"why\": \"{why}\", \"stop\": \"{stop}\", \"own_moves\": {}, \"steps\": \"{}\"}}", p.moves, steps.join(", ")), secs, own, p.log)
+    (format!("{{\"unit\": \"{unit}\", \"start\": \"{start}\", \"why\": \"{why}\", \"stop\": \"{stop}\", \"own_moves\": {}, \"steps\": \"{}\"}}", p.moves, steps.join(", ")), secs, own)
 }
 
 /// The numbers of this driver: `Limits::default()` (limits.rs) with a flag that sets each (`--drop D` the own moves of a stretch, `--drop-nodes N` the positions of the search, `--read-nodes N` the goals of the arena), and `--technique <file>` (a mined technique, a file under artifacts).
 fn limit_args(flag: &dyn Fn(&str) -> Option<String>, k: u32) -> (Limits, Option<Technique>) {
     let d = Limits::default();
     let num = |f: &str| flag(f).and_then(|x| x.parse::<u64>().ok());
-    let lim = Limits { k, nodes: num("--read-nodes").unwrap_or(d.nodes), stretch_depth: num("--drop").map(|x| x as u32).unwrap_or(d.stretch_depth), stretch_nodes: num("--drop-nodes").unwrap_or(d.stretch_nodes), move_seconds: if flag("--clock").is_some_and(|c| c == "off") { f64::INFINITY } else { d.move_seconds }, ..d };
+    let lim = Limits { k, nodes: num("--read-nodes").unwrap_or(d.nodes), stretch_depth: num("--drop").map(|x| x as u32).unwrap_or(d.stretch_depth), stretch_nodes: num("--drop-nodes").unwrap_or(d.stretch_nodes), ..d };
     let tech = flag("--technique").map(|p| Technique::read(std::path::Path::new(&p)).expect("a technique file"));
     (lim, tech)
 }
@@ -311,10 +301,7 @@ fn main() {
             let make = |m: &mut cs_rep::working::WorkingMemory, x: &<R as Game>::State, left: u32| held_goal(m, &g, &st, &j, 0, leader, x, left, END_NODES, &held);
             let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: tech.clone(), measure: None, pictures: &pictures, show: Some(&show), end_at: None, gain_at: None };
             let t0 = std::time::Instant::now();
-            let (worth, gv, rp) = deciding_parts(&g, GAME, leader, k);
-            let deciding = Deciding { worth: &worth, given: &gv, roots: rp };
-            let t = plan_tree_stretch(&g, &st, &s, 0, Some(leader), Params { k, read_nodes: lim.nodes, nodes: WALK_NODES }, &j, &show, &mut mem, &make, Some(&setup), lim, &deciding);
-            if flag("--explain").is_some() { if let Some(d) = &t.root.decision { println!("OBS 79.95 explanation of the own move at {}: step {:?}, {:.2} s\n{}", args[1], t.root.step_name, t0.elapsed().as_secs_f64(), render_decision(d, &g.place_names())); } }
+            let t = plan_tree_stretch(&g, &st, &s, 0, Some(leader), Params { k, read_nodes: lim.nodes, nodes: WALK_NODES }, &j, &show, &mut mem, &make, Some(&setup), lim);
             println!("OBS 79.78 items: position {}; {} openings in all, {:.2} s; limits {:?}", args[1], t.root.openings.len(), t0.elapsed().as_secs_f64(), lim);
             let keyr = |l: &cs_tactics::subgoal::ReadLog| format!("{:.4}", l.chance / (l.made + l.distance).max(1) as f64);
             println!("OBS 79.78 items: order | kind | picture | made | distance | chance | key = chance / (made + distance)");
@@ -336,23 +323,12 @@ fn main() {
             let (mut out, mut sum, mut own_sum, mut differ) = (vec![], 0.0f64, 0.0f64, 0usize);
             for (i, (unit, start, why)) in LINES.iter().enumerate() {
                 if only.as_ref().is_some_and(|o| !o.contains(&i)) { continue; }
-                if args.iter().any(|a| a == "--explain") { EXPLAIN.store(true, std::sync::atomic::Ordering::Relaxed); }
-                let (rec, secs, own, log) = line_of_log(unit, start, why, flag("--clock").is_some_and(|c| c == "off"));
+                let (rec, secs, own) = line_of_clock(unit, start, why, flag("--clock").is_some_and(|c| c == "off"));
                 sum += secs; own_sum += own;
                 let own_moves: u64 = rec.split("\"own_moves\": ").nth(1).and_then(|r| r.split(',').next()).and_then(|r| r.trim().parse().ok()).unwrap_or(0);
                 analysed += own_moves; *played.get_or_insert(0) += own_moves;
                 println!("OBS 79.88 line {i} {unit} {start}: {} own moves, {secs:.2} s of the line, {own:.2} s of them the walk (the own moves' readings)", rec.split("\"own_moves\": ").nth(1).and_then(|r| r.split(',').next()).unwrap_or("?"));
-                if mode == "check" && was.get(i).map(|w| *w != rec).unwrap_or(true) {
-                    differ += 1;
-                    println!("DIFFERS line {i}:\n  was {}\n  now {rec}", was.get(i).cloned().unwrap_or_default());
-                    // PLAN 79.95 (b): the first own move that differs and the explanation of the decision there (the two scores of the mixture that decided it)
-                    let own_of = |r: &str| -> Vec<String> { r.split("\"steps\": \"").nth(1).unwrap_or("").trim_end_matches("\"}").split(", ").map(|t| t.split(' ').next().unwrap_or("").to_string()).collect() };
-                    let (a, b) = (own_of(was.get(i).map(|x| x.as_str()).unwrap_or("")), own_of(&rec));
-                    if let Some(m) = (0..a.len().max(b.len())).find(|&m| a.get(m) != b.get(m)) {
-                        println!("FIRST OWN MOVE THAT DIFFERS: own move {}: the file's {:?}, now {:?}", m + 1, a.get(m), b.get(m));
-                        if let Some(at) = log.iter().position(|l| l.starts_with(&format!("EXPLAIN own move {}:", m + 1))) { println!("{}", log[at]); }
-                    }
-                }
+                if mode == "check" && was.get(i).map(|w| *w != rec).unwrap_or(true) { differ += 1; println!("DIFFERS line {i}:\n  was {}\n  now {rec}", was.get(i).cloned().unwrap_or_default()); }
                 out.push(rec);
             }
             println!("OBS 79.88 lines: {} played, the seconds of them one after another {sum:.2}, the walk's {own_sum:.2}{}", out.len(), if mode == "check" { format!("; lines that differ from the file {differ}") } else { String::new() });

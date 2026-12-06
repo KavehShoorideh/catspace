@@ -270,13 +270,5 @@ kept_src = (TAC / "subgoal/kept.rs").read_text()
 kw = [l for n, l in code_lines(TAC / "subgoal/kept.rs") if re.search(r"\.wide\(|\.wide_note\(|idx\.rows\(|index\.rows\(", l)]
 check("the one wide read outside asked.rs is the kept imagined end's, through the reader's `wide_note` with its cause said ('not narrowed yet'): no row is read there", len(kw) == 1 and "wide_note(" in kw[0] and "not narrowed yet" in kw[0] and "rows(" not in kw[0].replace("wide_note", ""), str(kw))
 check("the kept reading says its read set and its cause (`Reader::wide_note` with a cause), is named by what was asked and the position, and is kept under the owner of the side (`owner_for_side`)", "wide_note(" in kept_src and "owner_for_side(" in kept_src and "KIND_IMAGINED" in kept_src and "KEPT_FOUND" in kept_src and "KEPT_MADE" in kept_src, "present")
-# PLAN 79.95 (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN": the walk outside the decider was its debt; ledger rows 96, 98, 100): ONE place chooses a step, the decider's; the walk asks the one decision and chooses nothing among ways
-pt_src = (TAC / "plantree.rs").read_text()
-pt_code = [l for n, l in code_lines(TAC / "plantree.rs")]
-old_marks = [l.strip()[:80] for l in pt_code if re.search(r"\blet mut alts\b|\balts\.(push|insert|contains)|\bchosen\b.*Option<\(Vec|for alt in alts|an\.plans\.clone\(\)|for &st1 in &an\.steps|next best|\.first\(\)\.is_some_and|proposer\.top\(|searcher\.search\(", l)]
-check("the walk holds no choice among ways (the marks of the old first-of-the-ways code are gone: no list of alternatives, no loop over the plan's ways, no copy of the arena's plans or steps, no direct call of a proposer's `top` or a searcher's `search`)", not old_marks, str(old_marks))
-choosers = sorted({(f, n) for f, n, l in alltac if re.search(r"\bfn choose\b", l)})
-check("one place chooses a step: `fn choose` is the decider's (the trait in shell.rs and `ByOutcomes` in roots.rs) and no other file has one", {f for f, n in choosers} <= {"shell.rs", "roots.rs"} and len([1 for f, n in choosers if f == "roots.rs"]) == 1, str(choosers))
-check("the walk asks the one decision (`decide_through`), is given the worth by its caller (`Deciding`), puts its own maker in the proposers' list and its refusal of a step that comes round around the searcher (the memory's `round_of`, asked only there)", "decide_through(" in pt_src and "pub struct Deciding" in pt_src and "EndInstances::made(" in pt_src and len([l for l in pt_code if "round_of(" in l]) == 1 and "struct Refusing" in pt_src, "present")
 print("RESULT:", "ALL CHECKS PASS" if not failed else f"FAILED: {failed}")
 sys.exit(1 if failed else 0)

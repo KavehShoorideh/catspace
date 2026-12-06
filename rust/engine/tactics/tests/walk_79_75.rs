@@ -8,7 +8,7 @@ use cs_game::placed::Placed;
 use cs_game::Game;
 use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::goal_at;
-use cs_tactics::plantree::{plan_tree_with, Deciding, OurNode, Params, ReplyClass};
+use cs_tactics::plantree::{plan_tree_with, OurNode, Params, ReplyClass};
 use driver::{judge, leader_kind, world};
 
 const TWO_STRONG: &str = "7k/8/8/8/8/3Q4/8/R3K3 w - - 0 1";
@@ -26,9 +26,7 @@ fn c_replies_are_labelled_from_the_row_they_make_false_and_a_reply_touching_noth
     let side = g.turn(&s);
     let make = |m: &mut cs_rep::working::WorkingMemory, x: &<KernelGame as Game>::State, left: u32| goal_at(m, &g, &st, &j, side, leader, x, left, 200_000);
     let mut mem = WorkingMemory::new();
-    let (worth_, gv_, rp_) = driver::deciding_parts(&g, "chess", leader, 3);
-    let deciding = Deciding { worth: &worth_, given: &gv_, roots: rp_ };
-    let t = plan_tree_with(&g, &st, &s, side, Some(leader), Params { k: 3, read_nodes: 4000, nodes: 400 }, &j, &|_| String::new(), &mut mem, &make, &deciding);
+    let t = plan_tree_with(&g, &st, &s, side, Some(leader), Params { k: 3, read_nodes: 4000, nodes: 400 }, &j, &|_| String::new(), &mut mem, &make);
     assert_eq!(mem.depth(), 0, "the memory is left at the depth it had");
     println!("{}", cs_tactics::plantree::render(&t));
     let (mut leader_steps, mut untouched, mut continued_untouched) = (0, 0, 0);
@@ -54,9 +52,7 @@ fn c_the_walk_reaches_the_end_the_rules_declare_and_classifies_every_legal_reply
         let show = |x: &<KernelGame as Game>::State| g.fen(x);
         let make = |m: &mut cs_rep::working::WorkingMemory, x: &<KernelGame as Game>::State, left: u32| goal_at(m, &g, &st, &j, side, leader, x, left, 200_000);
         let mut mem = WorkingMemory::new();
-        let (worth_, gv_, rp_) = driver::deciding_parts(&g, "chess", leader, 3);
-        let deciding = Deciding { worth: &worth_, given: &gv_, roots: rp_ };
-        let t = plan_tree_with(&g, &st, &s, side, Some(leader), Params { k: 3, read_nodes: 4000, nodes: 400 }, &j, &show, &mut mem, &make, &deciding);
+        let t = plan_tree_with(&g, &st, &s, side, Some(leader), Params { k: 3, read_nodes: 4000, nodes: 400 }, &j, &show, &mut mem, &make);
         let (mut ended, mut classified, mut legal) = (0, 0, 0);
         walk(&t.root, &mut |n| {
             if n.ended.is_some() || n.after_ended.is_some() { ended += 1; }
