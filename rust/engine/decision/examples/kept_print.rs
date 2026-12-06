@@ -1,9 +1,10 @@
 //! PLAN 79.92 STEPS 1 AND 6, THE PRINT OF THE IMAGINED ENDS KEPT IN THE WORKING MEMORY (SYSTEM_SPEC 11 block "What is known from having read a position is held in the working memory; the other side's goals ... a decision reads both sides", (a); ledger rows 93, 89, 77, 98; piece: tactical reasoner, layer 4). A printing driver, a MEASURE: nothing in the reasoning reads it. It names the game (allowed in an example driver).
 //! INTERFACE.
-//!   kept_print answers <out.txt> [--clock on]       the answers of the three short fixtures (ends in one, ends in two, easy), one core, the records in order, the CLOCK OFF by default (`Limits::move_seconds` unbounded, so `read_until` is None): one line a record `fixture<TAB>id<TAB>step<TAB>kind<TAB>verdict<TAB>won`, and the seconds of each fixture as an OBS line.
+//!   kept_print answers <out.txt> [--clock on] [--skip id,id]       the answers of the three short fixtures (ends in one, ends in two, easy), one core, the records in order, the CLOCK OFF by default (`Limits::move_seconds` unbounded, so `read_until` is None): one line a record `fixture<TAB>id<TAB>step<TAB>kind<TAB>verdict<TAB>won`, and the seconds of each fixture as an OBS line.
 //!   kept_print compare <before.txt> <after.txt>     the count of records compared and the count that differ, and each that differs.
 //!   kept_print cost                                 the cost of turning an `EndList` into the form of the memory's statement (JSON text) and back, against the making of it, on the first 25 records of each short fixture (PLAN 79.92 (C)): the condition for a typed value beside the statement is that this costs more than a tenth of making it.
 //!   kept_print entries <fixture> <id> [--clock on]  asks one record and prints the entries of kind imagined that the memory holds at the end of the decision: each with how often it was found again, how often made, and the size of its read set (PLAN 79.92 (e)).
+//!   kept_print check <fixture> [records]            PLAN 79.92 (B), THE CHECK OF THE NARROW READ SET: for the first `records` (default 15) records of a short fixture, from the position of the record every own move and every reply of the other side (the positions a stretch of one own move opens on), the list carried over the step by `endpicture::imagine_end_carried` (the 79.69 read set: the places the picture and arrival's walk looked at, and the units that bear on them) against the list made anew; the count compared (a list kept whole, no candidate made again) and the count that differ. The ends are asked as the stretch's leaf asks them (k one).
 //!   `--meter` prints the table by layer at the end (plan 79.90).
 #![allow(dead_code)]
 #[path = "puzzle_print.rs"]
@@ -40,13 +41,16 @@ fn limits_of(args: &[String]) -> Limits {
     lim
 }
 
-fn answers(out: &str, lim: &Limits) {
+fn answers(out: &str, lim: &Limits, args: &[String]) {
+    // records the clock-off run cannot finish (no instant ends their asking: they are listed, not compared)
+    let mut skip: Vec<String> = args.iter().position(|a| a == "--skip").and_then(|i| args.get(i + 1)).map(|x| x.split(',').map(|y| y.to_string()).collect()).unwrap_or_default();
+    if args.iter().any(|a| a == "--resume") { if let Ok(t) = std::fs::read_to_string(format!("{out}.progress")) { for l in t.lines().filter(|l| !l.starts_with("start ")) { if let Some(id) = l.split('\t').nth(1) { skip.push(id.to_string()); } } } }
     let (leader, gv) = given_of();
     let mut lines: Vec<String> = vec![];
     for (name, text) in SHORT {
         let recs = records_of(text).unwrap();
         let mut secs: Vec<f64> = vec![];
-        for r in &recs {
+        for r in recs.iter().filter(|r| !skip.contains(&r.id)) {
             { use std::io::Write; let _ = std::fs::OpenOptions::new().create(true).append(true).open(format!("{out}.progress")).and_then(|mut f| writeln!(f, "start {name} {}", r.id)); }
             let g = ruled();
             let (_, st) = world(GAME);
@@ -57,6 +61,7 @@ fn answers(out: &str, lim: &Limits) {
             { use std::io::Write; let _ = std::fs::OpenOptions::new().create(true).append(true).open(format!("{out}.progress")).and_then(|mut f| writeln!(f, "{}\t{:.2}", lines.last().unwrap(), a.seconds)); }
         }
         secs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        if secs.is_empty() { continue; }
         println!("OBS 79.92 answers {name} (one core, in order, clock {}): records {}, median {:.2} s, most {:.2} s, sum {:.1} s", if lim.move_seconds.is_finite() { "on" } else { "off" }, secs.len(), secs[secs.len() / 2], secs[secs.len() - 1], secs.iter().sum::<f64>());
     }
     lines.push(String::new());
@@ -64,12 +69,15 @@ fn answers(out: &str, lim: &Limits) {
 }
 
 fn compare(a: &str, b: &str) {
-    let (ta, tb) = (std::fs::read_to_string(a).unwrap(), std::fs::read_to_string(b).unwrap());
-    let (la, lb): (Vec<&str>, Vec<&str>) = (ta.lines().filter(|l| !l.is_empty()).collect(), tb.lines().filter(|l| !l.is_empty()).collect());
-    let mut differ = 0usize;
-    if la.len() != lb.len() { println!("DIFFERS {} records before, {} after", la.len(), lb.len()); }
-    for (x, y) in la.iter().zip(lb.iter()) { if x != y { differ += 1; println!("DIFFERS before {x} | after {y}"); } }
-    println!("OBS 79.92 compared: records compared {}, records that differ {}", la.len().min(lb.len()), differ);
+    // the first six columns of every finished line of a progress file (or of an answers file), by fixture and record
+    let rows = |p: &str| -> std::collections::BTreeMap<(String, String), String> {
+        std::fs::read_to_string(p).unwrap().lines().filter(|l| !l.is_empty() && !l.starts_with("start ")).filter_map(|l| { let f: Vec<&str> = l.split('\t').collect(); if f.len() < 6 { return None; } Some(((f[0].to_string(), f[1].to_string()), f[..6].join("\t"))) }).collect()
+    };
+    let (ra, rb) = (rows(a), rows(b));
+    let (mut compared, mut differ, mut only_a, mut only_b) = (0usize, 0usize, 0usize, 0usize);
+    for (k, x) in &ra { match rb.get(k) { Some(y) => { compared += 1; if x != y { differ += 1; println!("DIFFERS before {x} | after {y}"); } } None => { only_a += 1; println!("ONLY BEFORE {} {}", k.0, k.1); } } }
+    for k in rb.keys() { if !ra.contains_key(k) { only_b += 1; println!("ONLY AFTER {} {}", k.0, k.1); } }
+    println!("OBS 79.92 compared: records compared {compared}, records that differ {differ}, only in the first file {only_a}, only in the second {only_b}");
 }
 
 fn entries(fixture: &str, id: &str, lim: &Limits) {
@@ -108,6 +116,41 @@ fn entries(fixture: &str, id: &str, lim: &Limits) {
     println!("OBS 79.92 entries {fixture} {id}: {} entries of kind imagined (ours {}, theirs {}), met again {} times in all, made {} times in all, {} literals of read set in all", ids.len(), of(OWNER), of(OWNER_THEIRS), met_all, made_all, size_all);
 }
 
+fn check(fixture: &str, count: usize) {
+    use cs_tactics::endpicture::{imagine_end, imagine_end_carried, lists_equal, Ask, Carry, EndAsk, Limits as EL, Target};
+    let (leader, _gv) = given_of();
+    let Some((_, text)) = SHORT.iter().find(|(n, _)| *n == fixture) else { eprintln!("no fixture {fixture}"); return };
+    let recs = records_of(text).unwrap();
+    let (mut asked, mut whole, mut partial, mut differ) = (0usize, 0usize, 0usize, 0usize);
+    let mut shown = 0;
+    for r in recs.iter().take(count) {
+        let (g, st) = world(GAME);
+        let j = judge(GAME);
+        let s0 = KernelGame::from_fen(GAME, &r.fen).unwrap().initial();
+        let Some(asker) = Game::mover(&g, &s0) else { continue };
+        fn mk<'a>(g: &'a KernelGame, st: &'a cs_tactics::sheet::base_graph::Static, j: &'a cs_tactics::ledger::Worth, s: &'a <KernelGame as Game>::State, asker: usize, leader: u8) -> cs_tactics::endpicture::EndAsk<'a, KernelGame, cs_tactics::ledger::Worth> { cs_tactics::endpicture::EndAsk { game: g, board: st, state: s, asker, target: cs_tactics::endpicture::Target { side: 1 - asker, kind: leader, ask: cs_tactics::endpicture::Ask::Ended }, limits: cs_tactics::endpicture::Limits { k: cs_tactics::limits::END_LEAF_K, nodes: cs_tactics::limits::PUZZLE_END_NODES }, judge: j, prior: None, xray: true } }
+        let mut base = Carry::new();
+        let _ = imagine_end_carried(&mk(&g, &st, &j, &s0, asker, leader), &mut base);
+        for m in g.moves(&s0) {
+            let s1 = g.apply(&s0, &m);
+            if g.outcome(&s1).is_some() { continue; }
+            for rp in g.moves(&s1) {
+                let s2 = g.apply(&s1, &rp);
+                if g.outcome(&s2).is_some() { continue; }
+                asked += 1;
+                let mut c = base.clone();
+                let (carried, stats) = imagine_end_carried(&mk(&g, &st, &j, &s2, asker, leader), &mut c);
+                if stats.remade == 0 && stats.new == 0 && stats.kept > 0 {
+                    whole += 1;
+                    let d = lists_equal(&carried, &imagine_end(&mk(&g, &st, &j, &s2, asker, leader)));
+                    if !d.is_empty() { differ += 1; if shown < 20 { shown += 1; println!("DIFFERS {fixture} {} after {} {}: {:?}", r.id, g.move_name(&s0, &m), g.move_name(&s1, &rp), d); } }
+                } else if stats.kept > 0 { partial += 1; }
+            }
+        }
+    }
+    println!("OBS 79.92 check {fixture} (the first {count} records, one own move and one reply): positions asked {asked}, the list kept whole (the count compared) {whole}, some candidates kept and some made again {partial}, the count that differ {differ}");
+}
+
 fn cost() {
     use cs_tactics::endpicture::{imagine_end, Ask, EndAsk, Limits as EL, Target};
     let (leader, gv) = given_of();
@@ -142,11 +185,12 @@ fn main() {
     let metered = cs_rep::meter::args_on(&args);
     let lim = limits_of(&args);
     match (args.first().map(|x| x.as_str()), args.get(1), args.get(2)) {
-        (Some("answers"), Some(out), _) => answers(out, &lim),
+        (Some("answers"), Some(out), _) => answers(out, &lim, &args),
         (Some("compare"), Some(a), Some(b)) => compare(a, b),
         (Some("entries"), Some(f), Some(id)) => entries(f, id, &lim),
+        (Some("check"), Some(f), n) => check(f, n.and_then(|x| x.parse().ok()).unwrap_or(15)),
         (Some("cost"), _, _) => cost(),
-        _ => eprintln!("usage: kept_print answers <out.txt> [--clock on] | compare <a> <b> | entries <fixture> <id> | cost  [--meter]"),
+        _ => eprintln!("usage: kept_print answers <out.txt> [--clock on] [--skip id,id] | compare <a> <b> | entries <fixture> <id> | check <fixture> [records] | cost  [--meter]"),
     }
     if metered { cs_rep::meter::print_total(1, None); }
 }

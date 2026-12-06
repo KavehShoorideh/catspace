@@ -14,7 +14,7 @@ use super::entries::{named_entry, owner_for_side};
 use crate::arrival::Way;
 use crate::endpicture::{self, EndAsk, EndList, ImaginedEnd, Left, PictureNeed, Step, Why};
 use crate::ledger::Judge;
-use crate::meter_points::{KEPT_FOUND, KEPT_MADE};
+use crate::meter_points::{KEPT_FOUND, KEPT_MADE, KEPT_PICTURE_FOUND, KEPT_PICTURE_MADE};
 use crate::need::Need;
 use crate::surround::{Mask, Rows, Unread};
 use cs_base::logic::{FactIndex, Sym};
@@ -158,8 +158,8 @@ pub fn pictures_at<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, a: &EndA
     let owner = owner_for_side(mem, a.asker);
     let name = name_of(a, &format!("picture@{q}"));
     let (id, found) = standing(mem, owner, &name);
-    if let Some(v) = found.as_ref().and_then(|f| pictures_of_form(f).ok()) { cs_base::meter::count(&KEPT_FOUND); return v; }
-    cs_base::meter::count(&KEPT_MADE);
+    if let Some(v) = found.as_ref().and_then(|f| pictures_of_form(f).ok()) { cs_base::meter::count(&KEPT_PICTURE_FOUND); return v; }
+    cs_base::meter::count(&KEPT_PICTURE_MADE);
     let v = endpicture::picture_at(a, q);
     keep(mem, owner, &name, id, json!({"pictures": v.len(), "at": q}), pictures_form(&v));
     v
