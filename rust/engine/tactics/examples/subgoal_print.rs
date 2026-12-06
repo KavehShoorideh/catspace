@@ -13,7 +13,7 @@ use cs_game::Game;
 use cs_rep::lemma::{Arg, Lit};
 use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::goal_at;
-use cs_tactics::plantree::{plan_tree_with, render as render_walk, Params as WalkParams};
+use cs_tactics::plantree::{plan_tree_with, render as render_walk, Deciding, Params as WalkParams};
 use cs_tactics::roots::{analyse as analyse_roots, Given, Params, Why};
 use cs_tactics::subgoal::{analyse, change_of, render, HOPEFUL_PRIORITY, Goal, Limits};
 use driver::{given, judge, leader_kind, world};
@@ -120,7 +120,9 @@ fn main() {
             let show = |x: &<KernelGame as Game>::State| g.fen(x);
             let make = |m: &mut cs_rep::working::WorkingMemory, x: &<KernelGame as Game>::State, left: u32| goal_at(m, &g, &st, &j, asker, leader, x, left, 200_000);
             let mut mem = WorkingMemory::new();
-            let t = plan_tree_with(&g, &st, &s, asker, Some(leader), WalkParams { k, read_nodes: 4000, nodes }, &j, &show, &mut mem, &make);
+            let (worth_, gv_, rp_) = driver::deciding_parts(&g, "chess", leader, 3);
+            let deciding = Deciding { worth: &worth_, given: &gv_, roots: rp_ };
+            let t = plan_tree_with(&g, &st, &s, asker, Some(leader), WalkParams { k, read_nodes: 4000, nodes }, &j, &show, &mut mem, &make, &deciding);
             print!("{}", render_walk(&t));
             println!("OBS 79.75 walk: totals {:?}; the memory left at depth {}; {} entries", t.totals, mem.depth(), mem.len());
         }

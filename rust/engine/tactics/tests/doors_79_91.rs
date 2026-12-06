@@ -10,7 +10,7 @@ use cs_tactics::drive::{held_goal, hold_picture, picture_asks};
 use cs_tactics::ledger::{Judge, Worth};
 use cs_tactics::limits::{Limits, END_NODES};
 use cs_tactics::meter_points::{ARENA_RUN, GOAL_MADE, STRETCH_POSITION_EXPANDED, DECIDER_CHOOSE, DECIDER_ENOUGH, GATHER_ROW, PROPOSER_BELOW, PROPOSER_TOP, SEARCHER_SEARCH};
-use cs_tactics::plantree::{plan_tree_through, Params, Tree, WalkDoors};
+use cs_tactics::plantree::{plan_tree_through, Deciding, Params, Tree, WalkDoors};
 use cs_tactics::roots::{decide_through, end_maker, Analysis, Candidate, Chosen, Doors, Given, Held, Params as RootParams};
 use cs_tactics::subgoal::shell::{At, ByUnits, Decider, Found, Gathering, Proposal, Proposer, Rows, Searched, Searcher, Spent, Standing, TooFar, Unanswered, Unread, Worth as WorthDoor, Outcomes};
 use cs_tactics::subgoal::{Outlook, Stretching};
@@ -73,8 +73,8 @@ fn d_nothing_below<'d, 'p>(d: Doors<'d, 'p, KernelGame, Worth>) -> Doors<'d, 'p,
 fn d_uncertain<'d, 'p>(d: Doors<'d, 'p, KernelGame, Worth>) -> Doors<'d, 'p, KernelGame, Worth> { Doors { searcher: Box::new(AlwaysUncertain), ..d } }
 fn d_enough_at_once<'d, 'p>(d: Doors<'d, 'p, KernelGame, Worth>) -> Doors<'d, 'p, KernelGame, Worth> { Doors { decider: Box::new(EnoughAtOnce(d.decider)), searcher: Box::new(Recording(d.searcher)), ..d } }
 fn w_standard<'d, 'p>(d: WalkDoors<'d, 'p, KernelGame, Worth>) -> WalkDoors<'d, 'p, KernelGame, Worth> { d }
-fn w_nothing_below<'d, 'p>(d: WalkDoors<'d, 'p, KernelGame, Worth>) -> WalkDoors<'d, 'p, KernelGame, Worth> { WalkDoors { proposer: Box::new(NothingBelow(d.proposer)), searcher: Box::new(Recording(d.searcher)) } }
-fn w_uncertain<'d, 'p>(d: WalkDoors<'d, 'p, KernelGame, Worth>) -> WalkDoors<'d, 'p, KernelGame, Worth> { WalkDoors { proposer: d.proposer, searcher: Box::new(AlwaysUncertain) } }
+fn w_nothing_below<'d, 'p>(d: WalkDoors<'d, 'p, KernelGame, Worth>) -> WalkDoors<'d, 'p, KernelGame, Worth> { WalkDoors { proposer: Box::new(NothingBelow(d.proposer)), searcher: Box::new(Recording(d.searcher)), ..d } }
+fn w_uncertain<'d, 'p>(d: WalkDoors<'d, 'p, KernelGame, Worth>) -> WalkDoors<'d, 'p, KernelGame, Worth> { WalkDoors { searcher: Box::new(AlwaysUncertain), ..d } }
 
 // ---------------------------------------------------------------------------------------------------------------- the positions
 
@@ -118,7 +118,9 @@ fn walk_with<F: for<'d, 'p> Fn(WalkDoors<'d, 'p, KernelGame, Worth>) -> WalkDoor
     let make = |m: &mut cs_rep::working::WorkingMemory, x: &<KernelGame as Game>::State, left: u32| held_goal(m, &g, &st, &j, 0, leader, x, left, END_NODES, &held);
     let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: None, gain_at: None };
     let lim = Limits { k: 3, nodes: 500, stretch_depth: 2, stretch_nodes: 600, ..Limits::default() };
-    plan_tree_through(&g, &st, &s, 0, Some(leader), Params::from_limits(&lim), &j, &|_| String::new(), &mut mem, &make, Some(&setup), lim, gather, &change)
+    let (w, gv, rp) = driver::deciding_parts(&g, "chess", leader, 3);
+    let deciding = Deciding { worth: &w, given: &gv, roots: rp };
+    plan_tree_through(&g, &st, &s, 0, Some(leader), Params::from_limits(&lim), &j, &|_| String::new(), &mut mem, &make, Some(&setup), lim, &deciding, gather, &change)
 }
 
 /// A unit of ours takes a unit of theirs: the gain is a root, its first step is the taking.

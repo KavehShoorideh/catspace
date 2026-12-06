@@ -52,6 +52,13 @@ pub fn judge(game: &str) -> Worth {
 }
 
 pub const GAME: &str = "chess";
+
+/// PLAN 79.95: what the walk's one decision is given beside the position, as the puzzles' drivers give it: the worth door (layer 3's fitted table, `ByUnits`), the given leader and the given worths of the other kinds (`rules/given/<game>/worth.json`), and the roots' numbers (`k` the own moves of the walk; the nodes of an imagined end and of the other side's tree from limits.rs).
+pub fn deciding_parts<G: Game + Placed>(g: &G, game: &str, leader: u8, k: u32) -> (cs_tactics::subgoal::shell::ByUnits, cs_tactics::roots::Given, cs_tactics::roots::Params) {
+    let kinds = g.kind_names();
+    let worths: Vec<(u8, i64)> = given(game, "worth.json")["heads"]["odds_effect"]["kind_values"].as_object().unwrap().iter().filter_map(|(n, v)| kinds.iter().position(|x| x == n).map(|i| (i as u8, v.as_i64().unwrap()))).filter(|(i, _)| *i != leader).collect();
+    (cs_tactics::subgoal::shell::ByUnits::from_record(include_str!("../../value/tests/fixtures/value.fixture")).expect("the fitted table of layer 3's fixture"), cs_tactics::roots::Given { leader, worths }, cs_tactics::roots::Params { k, end_nodes: cs_tactics::limits::END_NODES, tree_nodes: cs_tactics::limits::PUZZLE_TREE_NODES })
+}
 // ---- PLAN 79.69: the listing of a set of units (shared by ladder_print and the chain's print)
 pub fn letter(kind: &str) -> char { match kind { "queen" => 'Q', "rook" => 'R', "bishop" => 'B', "knight" => 'N', "king" => 'K', _ => panic!("no letter for {kind}") } }
 
