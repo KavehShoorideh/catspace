@@ -19612,3 +19612,26 @@ CHOICES THE SPEC DID NOT SAY. `MOVE_SECONDS` 8.0 (a little above the longest rec
 THE ANSWERS FILE rewritten last in its own commit: 16 of 303 rows changed (ends in two 4: rZ6Nm, P6Gim, VVuwv, NE3ya go back to the older step/verdict word; units won 12: KVc6P, 6WM3V, w7QPn, 5GEHA, laIB9, wlPmT the same step with the verdict word plan -> stretch drop, pdqGg needs -> one_move, 7HbYw, WWdlo, v7JGC, arlOs, JCVaM other steps, causes above).
 OWNER TABLE (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN"), 79.93's table stands, with: the depth of an asking `Proposal::within`, made by `Cx::proposal` (first) and `Cx::deeper` (later), the proposers' `below`; the agenda `decide_through`'s; the stop `ByOutcomes::stop`; the clock the loop's `started`, given down as `Limits::read_until` (SECOND COPY: the stretch's items read it). Second copies still standing: those of 79.93 (i) to (v).
 COMMITS on plan-79-94 (not merged, not pushed): 99d93baa (steps 2 to 4), 053bc069 (the answers file), then this note and the journal line.
+
+
+## 79.94 READ (2026-12-05, the main agent, under Kaveh's scoped go; one run each, a direction and no more; files under artifacts/experiments/assembled_79_94/, untracked)
+
+MERGED (no conflict). Checked: no trailers, no hashed or protected file, Cargo.lock untouched, dated docs only appended; check_analysis_one_design.py passes; the whole workspace builds, the edge crate included.
+
+THE KEPT FRESH SETS (first step right of 100 puzzles; 79.89, then 79.93, then now; the median seconds a puzzle 79.93, then now):
+  end in one: 99, 99, 99; 0.11 s, 0.11 s.
+  end in two: 98, 98, 99; 0.25 s, 0.25 s.
+  a unit left hanging: 89, 91, 89; 1.40 s, 3.28 s.
+  two units attacked at once: 96, 92, 95; 1.69 s, 4.85 s.
+  end in three: 29, 23, 43; 2.40 s, 8.40 s.
+  easy: 83, 86, 84; 0.28 s, 0.28 s (five without an answer, as before).
+THE 12 HELD LINES: "lines that differ from the file 0", 346.20 s. The walk is unchanged, so the game test was not run again: it would repeat the lines.
+
+THE METER on the hanging set (79.93, then now): `tactics.end_read` whole 49.09 s over 70 calls, 211.22 s over 147 calls; `graph.keeper_make` 17582121 calls, 22788170; `tactics.theirs_after` whole 108.65 s, 108.49 s; the set 26.6 s, 49.5 s, metered. Shares now: layer 2 55.7 of a hundred parts, layer 4 32.0, layer 1 6.6, layer 0 5.6.
+
+WHAT THE NUMBERS SAY, as a direction. The far goals are read again and had: end in three rose by 20 of 100 over 79.93 and by 14 over the build with the fixed depth of two; the set of two units at once came back. The price is time, two to three and a half times the median on the three sets with far goals, and the reading of the end is again the largest cost: an end unread has the placeholder chance of a half for each own move, the stop asks whether its BEST case could change the choice, and the best case of an end always can, so the end is asked deeper until the clock or a proof. That is the decision of row 98 as written, built; what makes it dear is that nothing yet says an end is unlikely here (the counted chance, rows 86 and 95) and that a reading asked one own move deeper is made anew (plan 79.92).
+
+READ CRITICALLY. (1) THE CLOCK NOW DECIDES COUNTS. With `move_seconds` 8 a slower or loaded machine reads less and may choose otherwise; fixture tests that assert an exact count (the units-won test asserts 92) can fail from load alone. The builder saw 78, 80 and 87 on three fixtures before the clock was given down to the stretches. Owed: the tests' clock in positions read, not seconds, or a floor in place of an exact count. (2) Two fresh sets fell by 2 each against 79.93 (hanging, easy): the builder's trace on its own records says a step toward an unread end at chance 0.5 beats a unit won for certain. The same placeholder that hid far goals in 79.93 now overrates them; no number was tuned. (3) (D), only defences, cut the replies opened on the builder's set from 1962897 to 417669 but changed verdicts; it is OFF. Its read set was the goal's; the design asks for the read set of the reading that says our line holds, which the stretch does not keep per step. That is the same thing plan 79.92 must make (a reading as an entry with its read set), so (D) belongs after it. (4) (E), the walk through the decider, was not tried. (5) The clock is read in two places (the loop and the stretch), a second copy the builder said. (6) `MOVE_SECONDS` 8.0 is the builder's choice.
+
+NEXT: plan 79.92 written whole (the picture's reading as an entry of the memory with its read set), which also gives (D) what it lacked.
+
