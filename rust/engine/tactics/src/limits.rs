@@ -34,7 +34,7 @@ pub struct Limits {
     pub unread_per_move: f64,
     /// PLAN 79.94: the seconds one move of the decision may use before the decider stops it (the clock is read once per proposal, in `roots::decide_through`; what it cut is listed unread in the `Decision`). The caller sets it from the clock of the game. DEBT: this default stands where a caller gives none; it is a number of time, not a depth, and no answer is read from it.
     pub move_seconds: f64,
-    /// PLAN 79.96 (A): at a step of ours after which ONE own move is left, the lines standing after it (our steps that reach the floor with the other side given no move) are read first, and a reply is opened only where no line standing holds after it; false: every reply is opened. Left false where the check of the plan (first step and verdict equal, record by record, with it on and off, the clock off) was not passed. DEBT: a replay of the lines, not yet the cohesion chance of ledger row 102.
+    /// PLAN 79.96 (A): at a step of ours after which ONE own move is left, the lines standing after it (our steps that reach the floor with the other side given no move) are read first, and a reply is opened only where no line standing holds after it; false: every reply is opened. True by default since the check of the plan passed (first step and verdict equal, record by record, with it on and off, the clock off: 300 records of ends in one, ends in two and easy, 0 differ); false is the old reading of every reply, kept for the check. DEBT: a replay of the lines, not yet the cohesion chance of ledger row 102.
     pub lines_first: bool,
     /// PLAN 79.94: the instant the seconds of the move end (set by `roots::decide_through` from `move_seconds` where it starts; None: no clock). A stretch that reaches it stops opening positions, as at the end of its budget of positions: what it leaves is UNREAD (`DropStats::spent`). It is the same clock as the loop's, given down so that one deeper asking cannot use more than the move's seconds; it decides no answer.
     pub read_until: Option<std::time::Instant>,
@@ -42,7 +42,7 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Limits {
-        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_first: WIN_FIRST, win_nodes: WIN_NODES, gain_first: GAIN_FIRST, gain_nodes: GAIN_NODES, gain_least: 0, unread_per_move: UNREAD_PER_MOVE, move_seconds: MOVE_SECONDS, lines_first: false, read_until: None }
+        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_first: WIN_FIRST, win_nodes: WIN_NODES, gain_first: GAIN_FIRST, gain_nodes: GAIN_NODES, gain_least: 0, unread_per_move: UNREAD_PER_MOVE, move_seconds: MOVE_SECONDS, lines_first: true, read_until: None }
     }
 }
 
