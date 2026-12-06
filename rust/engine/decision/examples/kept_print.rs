@@ -38,6 +38,8 @@ fn limits_of(args: &[String]) -> Limits {
     let clock_on = args.iter().position(|a| a == "--clock").and_then(|i| args.get(i + 1)).is_some_and(|x| x == "on");
     let mut lim = Limits::default();
     if !clock_on { lim.move_seconds = f64::INFINITY; }
+    // PLAN 79.96: `--lines on` reads the lines standing first (`Limits::lines_first`); the default is the limit's
+    if let Some(x) = args.iter().position(|a| a == "--lines").and_then(|i| args.get(i + 1)) { lim.lines_first = x == "on"; }
     lim
 }
 
