@@ -6,6 +6,7 @@
 //!   `roots(game, board, state, asker, given, params, judge) -> Vec<Root>`   `Root { why, label, stake, ticked, ends, notes }`: `ends` are alternatives, each ONE `Goal` of the asker.
 //!   `analyse(game, board, state, asker, given, params, judge, limits, memory) -> Analysis`   the roots and ONE analysis over the ends of all of them; `Analysis::first()` the first root not ticked that has a plan and its best end.
 //!   Called by: tactics/examples/subgoal_print.rs (`analyse`), tests/roots_79_75.rs.
+//!   PLAN 79.92 (SYSTEM_SPEC 11 "What is known from having read a position is held in the working memory" (a); ledger row 93): every maker that imagines the end (`nearest_end`, `end_maker`'s closure, `win_roots`, `Seat::own_leader`, `roots`, `Cx::end_proposal`) takes the working memory first and asks `subgoal::kept::imagined`; the proposers' `top`, `make` and `below` take it too.
 use crate::arrival::exchange;
 use crate::endpicture::{end_goal, Ask, EndAsk, ImaginedEnd, Limits as EndLimits, Target};
 use crate::subgoal::kept::{imagined, Imagining};

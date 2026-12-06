@@ -8,6 +8,7 @@
 //!   `driving_goal(game, board, judge, side, leader, state, k, nodes) -> Result<Driving, String>`   the goal at a position where it is our move; the Err says why there is none. `Driving { goal, here, set, dist_here, places, covered, held, lacks, ahead, rows }`: `goal` is the formula; where it holds already `ahead` is the end at the nearest place the leader is then driven to, as one goal that
 //!       keeps every row of the driving goal.
 //!   Called by: tactics/src/plantree.rs (through the caller's maker), tactics/tests/drive_79_75.rs, the print drivers.
+//!   PLAN 79.92 (SYSTEM_SPEC 11 "What is known from having read a position is held in the working memory" (a); ledger row 93): every function that imagines (`pictures`, `picture_way`, `picture_far`, `end_set`, `driving_goal`, `held_goal`, `goal_at`, `goal_at_set`, `picture_asks`, the readers of `picture_reader`, the walk's `Make`) takes the working memory first and asks `subgoal::kept` (`imagined`, `pictures_at`); none calls `endpicture` itself.
 use crate::endpicture::{end_goal, end_goal_rows, runs_on, Ask, EndAsk, Limits as EndLimits, Target};
 use crate::subgoal::kept::{imagined, pictures_at, Imagining};
 use crate::ledger::Judge;
