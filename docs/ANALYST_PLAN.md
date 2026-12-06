@@ -19874,3 +19874,17 @@ THE PROPERTY. (a) the keeper's graph (tempo, every unit with its three slots) af
 (d) `scripts/check_analysis_one_design.py` ALL CHECKS PASS; `tests/test_plan78.py` 19 passed.
 
 CHOICES NOT IN THE PLAN: the change reaches `rep/src/live.rs` (layer 1) because the timing put the largest part of a make there; the plan named `LiveGraph::make` in its header. Left: `shut_places` (about 1 us a make, the rules' `line_shut` asked for each place beyond the farthest bearing of each unit of the side to move); the allocations of the lists the rules return; `make_supported`.
+
+
+## 79.97 READ (2026-12-06, the main agent, under Kaveh's go of 2026-12-05 evening; one run each, a direction and no more; files under artifacts/experiments/assembled_79_97/, untracked)
+
+MERGED. Checked: no trailers, no protected or hashed file, dated docs only appended; the scan passes; the whole workspace builds; `keeper_79_97` passes; certificates 12 fresh. The change reached layer 1 (`rep/src/live.rs`, the log of the live graph) because the builder's timing put the largest cost of a make there; no signature changed.
+
+THE KEPT SETS, first step right of 100 puzzles (79.96 with the lines off, then now): ends in one 99, 99; ends in two 99, 99; units won 93, 93; gain in two 94, 95; ends in three 39, 41; easy 85, 85.
+Median seconds a puzzle (79.96 lines off, now): ends in one 0.11, 0.10; ends in two 0.26, 0.22; units won 3.35, 2.64; gain in two 4.88, 3.92; ends in three 8.37, 8.34 (the clock binds there); easy 0.30, 0.28.
+The 12 held lines: 0 differ, 347.73 s one after another (348.15 s before): the walk's time is not in the keeper.
+
+THE METER on units won (79.96 with the lines on, then now with them off, so only the cost a call compares): `graph.keeper_make` own 6.476 us a call, now 4.022 us (22177268 calls, own 89.188 s); `tactics.end_imagined` 2485 calls, whole 197.723 s, about 80 ms whole a call where the metered run is loaded by its own cores; `tactics.decide` whole 462.083 s.
+
+WHAT IS LEFT, by the meter: the imagining of an end is still the largest part of a decision, and it is many makes (about 1500 for one end by the 79.96 count), not a dear make. Fewer makes is a matter of the walks of layer 4 (`arrival.rs`, `reach.rs`), not of layer 2. The 12 held lines take the same seconds as before: their cost is elsewhere and has not been read by the meter since 79.88.
+
