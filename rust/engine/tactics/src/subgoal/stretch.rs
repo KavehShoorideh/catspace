@@ -719,11 +719,20 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                 }
             }
         }
+        // the count of lacks at a position: the picture's unmet parts where the maker read it, else (a position of the last own move of a stretch for the end or a gain is read against the goal AT that position, not a picture) the unmet parts of that goal; None where the position was not read
+        let lacks = |i: usize| -> Option<u32> {
+            let p = &st.pos[i];
+            if let Some(n) = p.numbers_cache.as_ref() { return Some(n.unmet); }
+            let goal = p.goal.as_ref()?;
+            if !p.read { return None; }
+            let idx = index_of(self.g, self.board, &p.state, &goal.says);
+            Some(parts_count(&goal.says, &idx).0)
+        };
         let mut out = [0u64; 4];
         for (i, p) in st.pos.iter().enumerate() {
             let Some((pp, _)) = p.parent else { continue };
-            let (Some(a), Some(b)) = (st.pos[pp].numbers_cache.as_ref(), p.numbers_cache.as_ref()) else { continue };
-            let k = if b.unmet < a.unmet { 0 } else { 2 };
+            let (Some(a), Some(b)) = (lacks(pp), lacks(i)) else { continue };
+            let k = if b < a { 0 } else { 2 };
             out[k] += 1;
             if proven[i] { out[k + 1] += 1; }
         }
