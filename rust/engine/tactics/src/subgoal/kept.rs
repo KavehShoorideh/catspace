@@ -5,7 +5,7 @@
 //!   `KIND_IMAGINED`                                  the kind of the entry (`by_kind` lists them).
 //!   `Imagining { All, Nearest, At(Place, u64) }`     which asking: every candidate end (`imagine_end`), the nearest (`imagine_nearest`: a root asks the first end only), the end at one place with a budget of arrival's positions (`imagine_at`).
 //!   `imagined(mem, &EndAsk, Imagining) -> EndList`   the ends asked for (for `At`: the one end in `ends`, or none, and `nodes` the positions arrival used).
-//!   `pictures_at(mem, &EndAsk, Place) -> Vec<PictureNeed>`   the pictures of the end at a place, without the price (`picture_at`).
+//!   `pictures_at(mem, &EndAsk, Place) -> Vec<PictureNeed>`   the pictures of the end at a place, without the price (`picture_at`): through this door and NOT kept (a departure from the plan, said at the function).
 //!   `made_of(mem, id) -> u64`, `list_form(&EndList) -> Value`, `list_of_form(&Value) -> Result<EndList, String>`   how many times the entry's reading was made; the form the memory keeps an answer in and its reading back (written here: no type of `endpicture` has a form of its own).
 //!   Called by: `roots.rs` (the nearest end: the proposer's nearness, the roots of the end, their end after a step; the other side's end of our leader), `drive.rs` (the pictures, the set of places an end can be had at, the walk's goals), and through the makers they give to `subgoal/stretch.rs`. A scan (`scripts/check_analysis_one_design.py`) holds that `imagine_end`, `imagine_nearest`, `imagine_at` and `picture_at` are called from this file and from examples and tests only.
 //! THE READ SET IS WIDE (step one of the plan's two): every relation the reading reads is recorded with no argument fixed and its cause said (`Reader::wide_note`), so any change marks the entry; an entry marked is read again. Because the memory is not always at the node of the position asked (the stretch reads positions of its tree with the memory at the arena's root; the other side's end after a step is read at that position with the memory where the decision is), the NAME of an entry holds the position (its key and the moves left before the game's count), so that an entry is never found again for a position it was not made for. The asker's game and judge are the memory owner's (one decision); an asking that gives a prior is not kept (a prior is a sleep thing, no decision gives one).
@@ -14,7 +14,7 @@ use super::entries::{named_entry, owner_for_side};
 use crate::arrival::Way;
 use crate::endpicture::{self, EndAsk, EndList, ImaginedEnd, Left, PictureNeed, Step, Why};
 use crate::ledger::Judge;
-use crate::meter_points::{KEPT_FOUND, KEPT_MADE, KEPT_PICTURE_FOUND, KEPT_PICTURE_MADE};
+use crate::meter_points::{KEPT_FOUND, KEPT_MADE, KEPT_PICTURE_MADE};
 use crate::need::Need;
 use crate::surround::{Mask, Rows, Unread};
 use cs_base::logic::{FactIndex, Sym};
@@ -95,12 +95,6 @@ pub fn list_of_form(v: &Value) -> Result<EndList, String> {
     Ok(EndList { ends: get(v, "ends")?.as_array().ok_or("ends is a list")?.iter().map(end_of_form).collect::<Result<Vec<_>, _>>()?, left, made: num(v, "made")? as usize, nodes: num(v, "nodes")?, unread, at: match get(v, "at")? { Value::Null => None, x => x.as_u64().map(|p| p as Place) }, steps_to })
 }
 
-fn pictures_form(v: &[PictureNeed]) -> Value { json!(v.iter().map(|p| json!({"need": p.need.to_json(), "lack_count": p.lack_count, "line": p.line, "low": p.low})).collect::<Vec<_>>()) }
-
-fn pictures_of_form(v: &Value) -> Result<Vec<PictureNeed>, String> {
-    v.as_array().ok_or("pictures is a list")?.iter().map(|p| Ok(PictureNeed { need: Need::from_json(get(p, "need")?)?, lack_count: num(p, "lack_count")? as usize, line: match get(p, "line")? { Value::Null => None, x => x.as_u64().map(|l| l as u32) }, low: match get(p, "low")? { Value::Null => None, x => x.as_bool() } })).collect()
-}
-
 // ------------------------------------------------------------------------------------------------------------------------------ the entry
 
 /// The statement's term of an entry, as a value.
@@ -152,15 +146,8 @@ pub fn imagined<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, a: &EndAsk<
     list
 }
 
-/// THE PICTURES OF THE END AT A PLACE, asked of the memory (see the head): `picture_at` found again or made anew.
-pub fn pictures_at<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, a: &EndAsk<G, J>, q: Place) -> Vec<PictureNeed> {
-    if a.prior.is_some() { return endpicture::picture_at(a, q); }
-    let owner = owner_for_side(mem, a.asker);
-    let name = name_of(a, &format!("picture@{q}"));
-    let (id, found) = standing(mem, owner, &name);
-    if let Some(v) = found.as_ref().and_then(|f| pictures_of_form(f).ok()) { cs_base::meter::count(&KEPT_PICTURE_FOUND); return v; }
+/// THE PICTURES OF THE END AT A PLACE (see the head): `picture_at`, asked through this file and NOT KEPT. A picture is made in about 70 microseconds (`tactics.picture_read`, the units-won fixture, one core) and keeping it as an entry cost more than finding it saved: on that fixture 7433 of 24307 askings were found again (0.6 s of making saved) while `memory.touch` rose by 3.8 s and the 12 held lines took 669 s against 353 s (79.92 BUILT note). The reading the entry is for is a costly one (the ends, 8.7 ms a making); a cheap one goes through the one door and is made, counted as `tactics.kept_picture_made`.
+pub fn pictures_at<G: Game + Placed, J: Judge>(_mem: &mut WorkingMemory, a: &EndAsk<G, J>, q: Place) -> Vec<PictureNeed> {
     cs_base::meter::count(&KEPT_PICTURE_MADE);
-    let v = endpicture::picture_at(a, q);
-    keep(mem, owner, &name, id, json!({"pictures": v.len(), "at": q}), pictures_form(&v));
-    v
+    endpicture::picture_at(a, q)
 }

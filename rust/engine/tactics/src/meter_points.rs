@@ -42,6 +42,5 @@ pub static STRETCH_REPLY_SKIPPED: Point = Point::new("tactics.stretch_reply_skip
 // PLAN 79.92: the imagined ends kept in the working memory (`subgoal::kept`): a reading found again where its entry stands unmarked, and made anew (counted beside `tactics.end_imagined`, which is the making).
 pub static KEPT_FOUND: Point = Point::new("tactics.kept_found", 4);
 pub static KEPT_MADE: Point = Point::new("tactics.kept_made", 4);
-/// The same for the pictures of an end at a place (`kept::pictures_at`), counted apart so that the lists of ends and the pictures can be told: `kept_found` and `kept_made` are the lists.
-pub static KEPT_PICTURE_FOUND: Point = Point::new("tactics.kept_picture_found", 4);
+/// The pictures of an end at a place made through the one door (`kept::pictures_at`, not kept as entries), counted apart from the lists (`kept_found` and `kept_made` are the lists).
 pub static KEPT_PICTURE_MADE: Point = Point::new("tactics.kept_picture_made", 4);

@@ -105,7 +105,8 @@ fn c_the_nearest_and_the_end_at_a_place_and_the_pictures_are_entries_equal_to_th
     for (x, y) in p1.iter().zip(p0.iter()) { assert_eq!(x.need.unmet.len(), y.need.unmet.len()); assert_eq!(x.line, y.line); assert_eq!(x.lack_count, y.lack_count); }
     let kept: Vec<u64> = mem.by_kind(KIND_IMAGINED).iter().map(|i| mem.meetings(*i)).collect();
     println!("OBS 79.92 test c: {} entries, met again {:?}", kept.len(), kept);
-    assert!(mem.by_kind(KIND_IMAGINED).iter().filter(|i| mem.meetings(**i) == 1).count() >= 2, "the end at a place and the pictures were found again");
+    assert_eq!(mem.by_kind(KIND_IMAGINED).len(), 3, "the pictures are not kept: the all, the nearest and the end at a place are the entries");
+    assert_eq!(mem.by_kind(KIND_IMAGINED).iter().filter(|i| mem.meetings(**i) == 1).count(), 1, "the end at a place was found again");
 }
 
 #[test]
