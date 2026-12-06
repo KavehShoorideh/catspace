@@ -19843,3 +19843,20 @@ NOT DONE: the full 300 records of the check were not run again after the builder
 
 NEXT, under the same go: the cohesion chance (row 102) as an ORDER of the reading with its calibration measured, counted from settled defences; and the speed of the imagined end, which is the largest part of a decision (334.784 s whole of 504.127 s of `tactics.decide` on units won).
 
+
+## PLAN 79.97 (2026-12-06, the main agent, under Kaveh's go of 2026-12-05 evening "trying to make things faster"; written whole, not amended while built): THE KEEPER'S MAKE CHEAPER, THE SAME GRAPH
+
+SERVES: SYSTEM_SPEC 11 "lower layers as fast as they can be" (ledger row 88), section 12. Piece: layer 2, `cs_game`, `rust/engine/game/src/keeper.rs` `GraphKeeper::make` (and `LiveGraph::make`, `Static::shut_places` in `graph.rs` only as far as the same answers are given). No interface changes: every signature stays, every caller is untouched.
+
+WHY. The 79.96 READ's meter on the kept set of units won: `graph.keeper_make` 29078409 calls, own 188.317 s, of `tactics.decide` whole 504.127 s. It is called once a node by the walks of layer 4 (`arrival.rs` 167, `reach.rs` 171 and 194), about 1500 times for one imagined end. Read of the code on main, to be confirmed by the builder's own timing before anything is changed: every call sorts the cells, makes a list of every unit's key, CLONES the bearing list of every unit that did not change (`bears_of`), and asks `shut_places` anew for every unit of the mover whether or not anything on its lines changed.
+
+WHAT IS BUILT. (A) FIRST THE TIMING, nothing changed: where the own time of one make goes (the cells and their sort, the lists of keys, the units asked again of the rules, the copies of the bearing lists, `shut_places`, the edit of the live graph), printed as OBS lines from a small example or bench over the positions the walks really make (take them from the fixture `rust/engine/decision/tests/fixtures/lines_79_88.txt` or from the units-won fixture; say which). (B) THEN the parts that cost, each made cheaper WITHOUT changing what the graph holds after the make or what `undo` restores: no copy of a list that is only read; no work for a unit nothing can have changed, where that is provable from what the code already knows (the places changed and the lines they share); buffers kept in the keeper in place of lists made at every call. `shut_places` for a unit may be skipped ONLY where its answer provably cannot differ; if that cannot be said from `Static` and the places changed, it is asked as before and only its copies go. No answer is approximated. (C) `make_supported` is left as it is unless the same change is plainly the same there.
+
+THE PROPERTY, as printed. (a) EQUAL GRAPHS: a test that walks many positions (every position of the held lines' own moves and replies, and random walks of at least 20000 makes with undo in between, seeds printed) and at each compares the keeper's graph after `make` with the graph `GraphKeeper::new` gives for the same state, and after `undo` with the graph before: 0 differ. The test must fail on a planted fault (plant one, show it fails, remove it). (b) The tests of `cs_game` pass; `cargo test --offline --release -p cs_tactics` passes (one test is ignored on main, leave it). (c) THE TIME: own microseconds a call of `graph.keeper_make` before and after on the same run (`puzzle_print <units won file> 100 --meter`, one core if the machine is shared; say the load), and the set's seconds. (d) check_analysis_one_design.py and tests/test_plan78.py pass.
+
+STOP CONDITION: if (a) shows one graph that differs and the cause is not found, put the part back and report it. If the timing of (A) shows the cost is elsewhere than read above, report the timing and change only what it shows.
+
+NOT IN THIS PLAN: fewer makes (the walks of layer 4 are untouched); the rules' own answers (`kernel.rs`, `gdl_game.rs` and the rules files are hashed by the certificates and are NOT touched); Cargo.lock is not touched.
+
+RULES OF THE BUILD: as plan 79.94.
+
