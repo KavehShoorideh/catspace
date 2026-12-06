@@ -20030,3 +20030,24 @@ CHOICES THE SPEC DID NOT SAY. (1) One door: `Chance::of_line`, used for `Opening
 WHAT THE SPEC SHOULD NOW SAY. The block "The weight of a line" is built as a count of replies in the key's chance for a position of a stretch, behind `Limits::weight_orders`, FALSE by default; the property (f) failed on the walk (3 of 12 held lines ended before and do not now: the weight moves the end of the budget of positions of the stretch the walk asks); the calibration rows are gathered (they put the proven positions in the weight-1 row and a light row); the weight does not yet reach the choice or a stop (row 104 (d)).
 
 WHAT IS LEFT BEHIND. The weight on pictures, defects and the proposals not yet made; defences in place of legal replies (row 104 (e)); the weight in the choice or a stop; why the walk's later positions find no drop in the budget with the weight on (a thing to read on lines 6 and 7 before the switch is turned on); the print of the order of the reading.
+
+
+## 79.99 READ (2026-12-06, the main agent; one run each unless said, a direction and no more; files under artifacts/experiments/assembled_79_99/, untracked)
+
+MERGED with `Limits::weight_orders` false, as the builder left it by the plan's rule. Checked: no trailers, no protected or hashed file, dated docs only appended; the scan passes; the whole workspace builds. Added by the main agent after the merge (Kaveh's go of the same day to measure a time curve and the stops): `puzzle_print --seconds N` (the seconds a move may use) and, on every record and in the summary, why the decider stopped.
+
+THE WEIGHT ON THE KEPT SETS, first step right of 100 puzzles, the clock of 8 s a move (weight off, weight on): ends in one 99, 99; ends in two 99, 99; units won 93, 93; gain in two 95, 95; ends in three 38, 82 (a second run on: 81); easy 85, 86.
+Median seconds a puzzle (off, on): ends in one 0.12, 0.12; ends in two 0.22, 0.23; units won 2.62, 2.72; gain in two 4.01, 3.44; ends in three 8.43, 2.16; easy 0.29, 0.26.
+Ends in three with the weight on at other clocks: 23 of 100 at 1 s a move, 82 at 15 s. So the weight finds within 8 s what the clock had cut, and more seconds add nothing after that.
+The 12 held lines with the weight off: 0 differ, 389.99 s. With it on (the builder's run): 5 differ, 3 that ended no longer end (two lines of the long-moving unit stop with no plan at 49 own moves, one spirals at 14); two lines of the strongest unit end sooner (14 and 19 own moves against 27 and 21). The cause was not read.
+
+THE TIME CURVE, weight off, first step right of 100 at 1 s, 4 s, 8 s, 15 s a move: ends in one 99, 99, 99, 99; ends in two 83, 98, 99, 99; units won 91, 93, 93, 93; gain in two 53, 88, 95, 95; ends in three 18, 30, 38, 53; easy 69, 84, 85, 85.
+Only ends in three still rises with the seconds when the weight is off; every other set is flat from 8 s.
+
+THE STOPS, how often each is right (weight off, 8 s a move; records, of them right). Proven: ends in one 100, 99; ends in two 95, 95; units won 9, 9; gain in two 12, 12; ends in three 27, 27; easy 53, 53. Nothing left could change the choice: ends in two 5, 4; units won 69, 67; gain in two 75, 72; ends in three 13, 2; easy 34, 26. The clock: units won 22, 17; gain in two 13, 11; ends in three 60, 9; easy 11, 6.
+WHAT IT SAYS: a proven stop is right on 295 of 296 records. "Nothing left could change the choice" is right where the answer is a gain (139 of 144 on the two sets of gains) and wrong on ends in three (2 of 13) and often on easy (26 of 34): it stops while an end it did not find was there, so on those records the stop's bound is not a bound. The clock's stops are the worst, as they should be.
+
+OPEN, Kaveh's to say: the weight is off by the plan's rule because of the walk; the walk is outside the decider and has its own choice. Either the weight is on for the decision's readings and the walk asks with it off (a split by caller, said as a debt until the walk's three lines are understood), or it stays off everywhere.
+
+NEXT: the bench (SYSTEM_SPEC 11 "How ideas are handled, and the bench"), which will hold the weight beside the other counts.
+

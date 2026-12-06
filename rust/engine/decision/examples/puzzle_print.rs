@@ -44,7 +44,7 @@ pub fn records_of(text: &str) -> Result<Vec<Record>, String> {
 
 /// What the core said of one record: the first step as names (None: no answer), the kind of the answer (`plan`, `stretch`, `hold`, `none`), the verdict's word, whether the first step equals the answer, the seconds.
 #[derive(Debug, Clone)]
-pub struct Answered { pub id: String, pub step: Option<String>, /** the first step before a late answer was counted as none (PLAN 79.82: the property is judged on it; the seconds are a measure beside) */ pub raw_step: Option<String>, /** PLAN 79.85: the kind of the verdict before a late answer was counted as none, and whether the end of the game was had in one own move (`Analysis::won`): what the differential print writes */ pub raw_kind: &'static str, pub won: bool, /** PLAN 79.82: where the seconds went: the roots, the pictures, the analysis */ pub phases: [f64; 3], /** the openings of the heap by kind */ pub opened: Vec<(String, usize)>, pub kind: &'static str, pub verdict: String, pub right: bool, pub seconds: f64, pub late: bool, pub note: String }
+pub struct Answered { pub id: String, pub step: Option<String>, /** the first step before a late answer was counted as none (PLAN 79.82: the property is judged on it; the seconds are a measure beside) */ pub raw_step: Option<String>, /** PLAN 79.85: the kind of the verdict before a late answer was counted as none, and whether the end of the game was had in one own move (`Analysis::won`): what the differential print writes */ pub raw_kind: &'static str, pub won: bool, /** PLAN 79.82: where the seconds went: the roots, the pictures, the analysis */ pub phases: [f64; 3], /** the openings of the heap by kind */ pub opened: Vec<(String, usize)>, pub kind: &'static str, pub verdict: String, pub right: bool, pub seconds: f64, pub late: bool, pub note: String, /** 2026-12-06: why the decider stopped (`proven`, `nothing_left`, `clock`; `-` where nothing was read) */ pub stop: &'static str }
 
 /// The step as the file writes a move: the from-place then the to-place.
 fn step_text(places: &[String], from: u16, to: u16) -> String { format!("{}{}", places[from as usize], places[to as usize]) }
@@ -58,7 +58,7 @@ pub fn ask_record(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tact
 /// The same, with what the reading made (None where there was no reading).
 pub fn ask_full(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactics::ledger::Worth, leader: u8, gv: &Given, rec: &Record, lim: &Limits) -> (Answered, Option<Full>) {
     let t0 = std::time::Instant::now();
-    let blank = |note: String| (Answered { id: rec.id.clone(), step: None, raw_step: None, raw_kind: "none", won: false, phases: [0.0; 3], opened: vec![], kind: "none", verdict: "-".into(), right: false, seconds: t0.elapsed().as_secs_f64(), late: false, note }, None);
+    let blank = |note: String| (Answered { id: rec.id.clone(), step: None, raw_step: None, raw_kind: "none", won: false, phases: [0.0; 3], opened: vec![], kind: "none", verdict: "-".into(), right: false, seconds: t0.elapsed().as_secs_f64(), late: false, note, stop: "-" }, None);
     let Ok(game) = KernelGame::from_fen(GAME, &rec.fen) else { return blank("the position could not be read".into()) };
     let s = game.initial();
     let Some(asker) = g.mover(&s) else { return blank("the game is over".into()) };
@@ -91,7 +91,7 @@ pub fn ask_full(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     let (kind, text) = if late { ("none", None) } else { (kind, text) };
     // the answer is compared here, after the reading: from-place and to-place (a promotion letter is not compared)
     let right = text.as_ref().is_some_and(|x| rec.answer.len() >= 4 && rec.answer[..4] == x[..]);
-    let a = Answered { id: rec.id.clone(), step: text, raw_step, raw_kind, won: an.won.is_some(), phases: [d_roots, d_pics, d_an], opened: opened.into_iter().collect(), kind, verdict, right, seconds, late, note: format!("{} roots, {} ends, {} openings, stopped {}", rs.len(), ends.len(), an.log.len(), an.stats.stopped) };
+    let a = Answered { id: rec.id.clone(), step: text, raw_step, raw_kind, won: an.won.is_some(), phases: [d_roots, d_pics, d_an], opened: opened.into_iter().collect(), kind, verdict, right, seconds, late, note: format!("{} roots, {} ends, {} openings, stopped {}", rs.len(), ends.len(), an.log.len(), an.stats.stopped), stop: match decision.stop { cs_tactics::subgoal::shell::Stop::Certain => "proven", cs_tactics::subgoal::shell::Stop::NothingCouldChange => "nothing_left", cs_tactics::subgoal::shell::Stop::Clock => "clock" } };
     let won = an.won.is_some();
     (a, Some(Full { decision, roots: rs, ends, analysis: an, won }))
 }
@@ -107,6 +107,10 @@ pub fn summary(out: &[Answered]) -> Vec<String> {
     let mut secs: Vec<f64> = out.iter().map(|a| a.seconds).collect();
     secs.sort_by(|a, b| a.partial_cmp(b).unwrap());
     if !secs.is_empty() { lines.push(format!("OBS 79.81 puzzles: seconds a puzzle: median {:.2}, most {:.2}; over the limit of {PUZZLE_SECONDS} s: {}", secs[secs.len() / 2], secs[secs.len() - 1], out.iter().filter(|a| a.late).count())); }
+    // 2026-12-06 (Kaveh's go: how often each kind of stop is right): the records by why the decider stopped
+    let mut st: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+    for a in out { let e = st.entry(a.stop).or_default(); e.0 += 1; if a.right { e.1 += 1; } }
+    for (k, (n, r)) in &st { lines.push(format!("OBS puzzles: stop {k}: records {n}, first step right {r}")); }
     lines
 }
 
@@ -122,6 +126,8 @@ fn main() {
     if let Some(n) = count { recs.truncate(n); }
     let mut lim = Limits { k, ..Limits::default() };
     // `--lines on|off` sets `Limits::lines_first` for a measure of the two side by side; the default is the limit's
+    // 2026-12-06 (the time curve): `--seconds N` sets the seconds one move may use (`Limits::move_seconds`); the default is the limit's
+    if let Some(x) = flag("--seconds").and_then(|x| x.parse::<f64>().ok()) { lim.move_seconds = x; }
     if let Some(x) = flag("--lines") { lim.lines_first = x == "on"; }
     // PLAN 79.98: `--aside on|off` sets `Limits::aside_between`; the default is the limit's
     if let Some(x) = flag("--aside") { lim.aside_between = x == "on"; }
@@ -137,7 +143,7 @@ fn main() {
     let out: Vec<Answered> = recs.par_iter().map(|r| { let g = ruled(); let (_, st) = world(GAME); ask_record(&g, &st, &judge(GAME), leader, &gv, r, &lim) }).collect();
     if metered { rayon::broadcast(|_| cs_rep::meter::deposit()); }
     for (r, a) in recs.iter().zip(out.iter()) {
-        println!("{} | step {} | answer {} | {} | kind {} (verdict {}) | {:.2} s | {} | themes {:?}", a.id, a.step.clone().unwrap_or_else(|| "-".into()), r.answer, if a.right { "EQUAL" } else { "differs" }, a.kind, a.verdict, a.seconds, a.note, r.themes);
+        println!("{} | step {} | answer {} | {} | kind {} (verdict {}) | {:.2} s | {} | stop {} | themes {:?}", a.id, a.step.clone().unwrap_or_else(|| "-".into()), r.answer, if a.right { "EQUAL" } else { "differs" }, a.kind, a.verdict, a.seconds, a.note, a.stop, r.themes);
     }
     for l in summary(&out) { println!("{l}"); }
     println!("OBS 79.81 puzzles: {:.1} s in all (parallel over the puzzles)", t0.elapsed().as_secs_f64());
