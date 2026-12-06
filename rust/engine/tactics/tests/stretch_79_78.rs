@@ -15,7 +15,7 @@ use std::path::PathBuf;
 
 fn blank() -> HowFar { HowFar { progress: 0.0, own_needed: None, slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0, unmet: 0, parts: 0 } }
 
-fn open(made: u32, distance: u32) -> Open { Open { what: Opening::Position, alts: 0, outlook: Outlook::Unread, made, distance, depth: 0, replies: 0, numbers: Numbers::default() } }
+fn open(made: u32, distance: u32) -> Open { Open { what: Opening::Position, alts: 0, outlook: Outlook::Unread, weight: 1.0, made, distance, depth: 0, replies: 0, numbers: Numbers::default() } }
 
 /// PLAN 79.89 STEP 2 (SYSTEM_SPEC 11 "The answer comes out of the key"; ledger row 92): the chance is what the reading set. A proven goal's key is above an unread one of the same stake and moves, a refuted one is below both whatever its stake, and a goal of ours with its next move is above a goal of theirs with its next move at one gain (the one scale of single moves).
 #[test]

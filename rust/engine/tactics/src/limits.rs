@@ -37,6 +37,8 @@ pub struct Limits {
     /// PLAN 79.98 (SYSTEM_SPEC 11 "Progress is a rank on the goal ..."; ledger row 103): a proposal's reading is SET ASIDE, unread, when its best item's key falls below the key of the next proposal in the agenda, and taken up again from its kept arena when its turn comes; false: every proposal is read whole before the next is looked at (as before 79.98). For the measure of the one against the other (`kept_print` and `puzzle_print` take `--aside on|off`).
     /// 79.98 READ: FALSE BY DEFAULT. Built and equal on its tests, but it saves no seconds (a reading set aside is nearly always taken up again: the decider may not stop while an unread end could change the choice) and with it on a step proven by the test of one move is no longer said as the end won; on again when a calibrated chance lets a goal be left unread for good (ledger rows 102, 103).
     pub aside_between: bool,
+    /// PLAN 79.99 (SYSTEM_SPEC 11 "The weight of a line ..."; ledger rows 104, 103, 92): the chance of an UNREAD position of a stretch in the arena's key is the WEIGHT of its line (its parent's weight over the count of legal replies the defending side had there; root 1; a forced reply keeps it whole) in place of the placeholder; false: the placeholder as before (the weight is made and its calibration rows gathered either way, read by no decision). DEBT: pictures, defects and the proposals not yet made have no line of replies and keep their chance.
+    pub weight_orders: bool,
     /// PLAN 79.96 (A): at a step of ours after which ONE own move is left, the lines standing after it (our steps that reach the floor with the other side given no move) are read first, and a reply is opened only where no line standing holds after it; false: every reply is opened. The check of the plan passed (first step and verdict equal, record by record, with it on and off, the clock off: 300 records of ends in one, ends in two and easy, 0 differ). FALSE BY DEFAULT since the 79.96 READ: under the clock it is dearer than what it saves (the goal of the end is imagined anew at the position after every reply, where opening the reply only makes a position), see that READ; to be on again when the test of a line is cheaper than the opening it saves. DEBT: a replay of the lines, not yet the cohesion chance of ledger row 102.
     pub lines_first: bool,
     /// PLAN 79.94: the instant the seconds of the move end (set by `roots::decide_through` from `move_seconds` where it starts; None: no clock). A stretch that reaches it stops opening positions, as at the end of its budget of positions: what it leaves is UNREAD (`DropStats::spent`). It is the same clock as the loop's, given down so that one deeper asking cannot use more than the move's seconds; it decides no answer.
@@ -45,7 +47,7 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Limits {
-        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_first: WIN_FIRST, win_nodes: WIN_NODES, gain_first: GAIN_FIRST, gain_nodes: GAIN_NODES, gain_least: 0, unread_per_move: UNREAD_PER_MOVE, move_seconds: MOVE_SECONDS, lines_first: false, aside_between: false, read_until: None }
+        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_first: WIN_FIRST, win_nodes: WIN_NODES, gain_first: GAIN_FIRST, gain_nodes: GAIN_NODES, gain_least: 0, unread_per_move: UNREAD_PER_MOVE, move_seconds: MOVE_SECONDS, lines_first: false, aside_between: false, weight_orders: false, read_until: None }
     }
 }
 
@@ -108,3 +110,6 @@ pub const NEAR_UNIT_BEARING: u32 = 1;
 pub const NEAR_UNIT_FAR: u32 = 2;
 /// PLAN 79.93: the own moves their end of our leader is said to need before it is read (the nearest it can be: imagining it from their side costs more than the rest of a decision, so the order is given by this guess and the reading is made only when the order asks).
 pub const NEAR_THEIR_END: u32 = 1;
+
+/// PLAN 79.99: the number of rows the calibration of the weight is printed in (halvings of the weight: 1, then below one down to a half, a quarter, and so on; the last row holds all that is lighter). A width of a printed table, not a limit of work.
+pub const WEIGHT_ROWS: usize = 10;

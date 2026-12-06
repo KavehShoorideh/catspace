@@ -18,6 +18,11 @@
 //!       Asked again after `memory.step(change)` it reads again only what the change marked and what the heap then reaches.
 //!   PLAN 79.98 `analyse_until(game, board, state, side, roots, priority, judge, limits, memory, stretch, long, until: Option<Key>, keep: &mut Keep) -> (Analysis, Option<Key>)`   `analyse` that may be LEFT (`Arena::run(asks, until) -> Ran { Done, Aside { best } }`): the second answer is the key the best item fell to, the arena stays in `keep` (`Keep::of(gain, ours)` puts item keys on the proposal's scale; `Long::of(stretch)` the functions of the stretch that outlive the call) and the next call with the same `keep` takes it up again (the stretch's `pictures` asked anew, no goal made twice). The arena's working memory is lent for each use (`Arena::lend`). `analyse` is this with no `until` and nothing kept. Called by `roots.rs` (`read_end_made`, `read_roots_until`) for the proposals of the decision, and by `analyse`.
 //!   STEP 0 OF PLAN 79.98, READ: an item's key on a stretch is `Priority::key(&Open)`: gain times chance over `Open::moves()` = own moves made (`Pos::own`) plus the distance still to go (`Numbers::total`, else the parts unmet = the count of lacks of the picture there); so an own move made with the count of lacks not falling raises `moves` by one and the key falls, and a move after which it falls by one leaves the key as it was. The key is the progress as a difference; no formula was written for it.
+//!   PLAN 79.99 (SYSTEM_SPEC 11 "The weight of a line: what a position is worth reading is divided among the replies of the side that defends; a forced reply keeps it whole"; ledger rows 104, 103, 92, 102), THE WEIGHT OF A LINE ORDERS THE READING OF A STRETCH:
+//!       `Open::weight: f64`   the weight of the line the item stands on, in (0, 1]; 1 for an item with no line of replies below the position the reading started at (a picture, a defect, a position put in by a proposal).
+//!       `Pos::weight: f64` (stretch.rs)   on a stretch: the root position 1; a position made after a reply to a step of the asker's: its parent's weight over the count of legal replies the defending side (the side that is not the stretch's asker, whoever that is) had there, those that end the game at once counted. MADE ONLY by `stretch::weight_below`; a single reply keeps it whole.
+//!       `Chance::of_line(outlook, weight) -> f64`   the ONE door: proven 1, refuted 0, unread the weight. `GainChanceOverMoves::key` reads it for a position of a stretch (`Opening::Position`) and nowhere else is the weight read: not the mixture, not the choice, not the decider's stop. `Limits::weight_orders` false puts weight 1 into the item (the placeholder's value), so the order is as before; the weight itself and its calibration rows (`DropStats::weight_read`, `weight_proven`, by halvings of the weight; meter points `tactics.weight_read_<n>`, `tactics.weight_proven_<n>`) are gathered either way and read by no decision.
+//!       DEBT: a picture, a defect and a proposal not yet made have no line of replies: they keep their chance (`Hopeful`, `unread_by_near`).
 //!   `Plan { steps: Vec<Step> }`, `Step { from, to, serves: EntryId }`   every step playable on the board the steps before it leave, read there.
 //!   `how_far(id, memory) -> Option<HowFar>`   the memory's, asked for any goal of the arena.
 //!   `Priority::key(&Open, &HowFar) -> Key`   the one order; `GainChanceOverMoves { chance }` the one implementation (79.78: stake, 79.93: gain, times chance over the own moves made plus the distance still to go; the replies a gap takes for granted and the own moves since the best enter the key here and nowhere else).
@@ -118,7 +123,7 @@ impl Opening {
 
 /// What the priority is shown of an open item: the whole chain above it (a means needs ALL its defects removed, a goal needs ONE of its means), how many rows could remove it, the own moves MADE on the way to it and the DISTANCE still to go (for a defect: the own moves of the cheapest plan through it, none made; for a position on a stretch: the total of the picture's distance there, the own moves of the stretch made), and (from a gap) the replies taken for granted. `numbers` are what its maker named (empty for a defect).
 #[derive(Debug, Clone)]
-pub struct Open { pub what: Opening, pub alts: usize, /** PLAN 79.89: what the reading says of the goal this item belongs to (`Chance::of` turns it into the chance of the key) */ pub outlook: Outlook, /** own moves made on the way */ pub made: u32, /** the distance in moves still to go */ pub distance: u32, pub depth: u32, pub replies: u32, pub numbers: Numbers }
+pub struct Open { pub what: Opening, pub alts: usize, /** PLAN 79.89: what the reading says of the goal this item belongs to (`Chance::of` turns it into the chance of the key) */ pub outlook: Outlook, /** PLAN 79.99: the weight of the line the item stands on, in (0, 1]; 1 where it has no line of replies (`Chance::of_line`); `Limits::weight_orders` false puts 1 here */ pub weight: f64, /** own moves made on the way */ pub made: u32, /** the distance in moves still to go */ pub distance: u32, pub depth: u32, pub replies: u32, pub numbers: Numbers }
 
 impl Open {
     /// The own moves made and the distance still to go.
@@ -166,6 +171,8 @@ pub trait Chance {
     fn unread_by_near(&self, near: u32, per_move: f64) -> f64 { per_move.powi(near as i32) }
     /// PLAN 79.93: the chance a reading sets for a goal that needs `near` own moves: one proven, nought refuted, `unread_by_near` unread.
     fn set_by(&self, outlook: Outlook, near: u32, per_move: f64) -> f64 { match outlook { Outlook::Proven => 1.0, Outlook::Refuted => 0.0, Outlook::Unread => self.unread_by_near(near, per_move) } }
+    /// PLAN 79.99, THE ONE DOOR OF THE WEIGHT (ledger row 104): the chance of a position on a line of replies: one proven, nought refuted, the weight of the line where it is unread. It orders the reading and never enters a value.
+    fn of_line(&self, outlook: Outlook, weight: f64) -> f64 { match outlook { Outlook::Proven => 1.0, Outlook::Refuted => 0.0, Outlook::Unread => weight } }
 }
 
 /// PLACEHOLDER: the chance is one for everything, said so. To be replaced by the table every sleep counts from the written-out outcomes (`Outcome`); a goal with no count starts hopeful so that it is tried. This is the ONE implementation of `Chance` in the layer.
@@ -193,7 +200,7 @@ impl Priority for GainChanceOverMoves<'_> {
     fn name(&self) -> &'static str { "gain_chance_over_moves" }
     fn key(&self, o: &Open, far: &HowFar) -> Key {
         let numbers = match o.what { Opening::Defect(_) => Numbers { unmet: far.unmet, parts: far.parts, own_needed: far.own_needed, maker: vec![] }, _ => o.numbers.clone() };
-        let chance = self.chance.of(o.outlook, &o.what.word(), &numbers);
+        let chance = if o.what == Opening::Position { self.chance.of_line(o.outlook, o.weight) } else { self.chance.of(o.outlook, &o.what.word(), &numbers) };
         Key { gain: 1.0, chance, moves: o.moves().saturating_add(o.replies).saturating_add(far.since), within: o.alts as u32 }
     }
 }
@@ -324,6 +331,9 @@ fn progress_counted(s: &DropStats) {
     for _ in 0..s.progress_fell_proven { cs_base::meter::count(&PROGRESS_KEPT_PROVEN); }
     for _ in 0..s.progress_not_fell { cs_base::meter::count(&PROGRESS_LOST); }
     for _ in 0..s.progress_not_fell_proven { cs_base::meter::count(&PROGRESS_LOST_PROVEN); }
+    // PLAN 79.99: the rows of calibration of the weight, one call of the meter for each position, by halvings
+    for (r, n) in s.weight_read.iter().enumerate() { for _ in 0..*n { cs_base::meter::count(crate::meter_points::WEIGHT_READ[r]); } }
+    for (r, n) in s.weight_proven.iter().enumerate() { for _ in 0..*n { cs_base::meter::count(crate::meter_points::WEIGHT_PROVEN[r]); } }
 }
 
 /// PLAN 79.98: THE FUNCTIONS OF A STRETCH THAT OUTLIVE ONE CALL: `end_at` and `gain_at` of a `Stretching`, given with the lifetime of the arena that is kept (a reading set aside is taken up again by a later call, when the call's own `Stretching` is gone, whose `pictures` are asked again then).

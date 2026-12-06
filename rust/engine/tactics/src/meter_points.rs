@@ -60,3 +60,27 @@ pub static PROGRESS_KEPT: Point = Point::new("tactics.progress_kept", 4);
 pub static PROGRESS_LOST: Point = Point::new("tactics.progress_lost", 4);
 pub static PROGRESS_KEPT_PROVEN: Point = Point::new("tactics.progress_kept_proven", 4);
 pub static PROGRESS_LOST_PROVEN: Point = Point::new("tactics.progress_lost_proven", 4);
+
+// PLAN 79.99: the rows of calibration of the weight of a line, by halvings of the weight (row 0: weight 1; row n: from 2^-n up to under 2^-(n-1); the last row every lighter one): positions the maker read, and of them those under the settled strategy of a proven goal. Gathered, read by no decision.
+pub static WEIGHT_READ_0: Point = Point::new("tactics.weight_read_0", 4);
+pub static WEIGHT_READ_1: Point = Point::new("tactics.weight_read_1", 4);
+pub static WEIGHT_READ_2: Point = Point::new("tactics.weight_read_2", 4);
+pub static WEIGHT_READ_3: Point = Point::new("tactics.weight_read_3", 4);
+pub static WEIGHT_READ_4: Point = Point::new("tactics.weight_read_4", 4);
+pub static WEIGHT_READ_5: Point = Point::new("tactics.weight_read_5", 4);
+pub static WEIGHT_READ_6: Point = Point::new("tactics.weight_read_6", 4);
+pub static WEIGHT_READ_7: Point = Point::new("tactics.weight_read_7", 4);
+pub static WEIGHT_READ_8: Point = Point::new("tactics.weight_read_8", 4);
+pub static WEIGHT_READ_9: Point = Point::new("tactics.weight_read_9", 4);
+pub static WEIGHT_PROVEN_0: Point = Point::new("tactics.weight_proven_0", 4);
+pub static WEIGHT_PROVEN_1: Point = Point::new("tactics.weight_proven_1", 4);
+pub static WEIGHT_PROVEN_2: Point = Point::new("tactics.weight_proven_2", 4);
+pub static WEIGHT_PROVEN_3: Point = Point::new("tactics.weight_proven_3", 4);
+pub static WEIGHT_PROVEN_4: Point = Point::new("tactics.weight_proven_4", 4);
+pub static WEIGHT_PROVEN_5: Point = Point::new("tactics.weight_proven_5", 4);
+pub static WEIGHT_PROVEN_6: Point = Point::new("tactics.weight_proven_6", 4);
+pub static WEIGHT_PROVEN_7: Point = Point::new("tactics.weight_proven_7", 4);
+pub static WEIGHT_PROVEN_8: Point = Point::new("tactics.weight_proven_8", 4);
+pub static WEIGHT_PROVEN_9: Point = Point::new("tactics.weight_proven_9", 4);
+pub static WEIGHT_READ: [&Point; 10] = [&WEIGHT_READ_0, &WEIGHT_READ_1, &WEIGHT_READ_2, &WEIGHT_READ_3, &WEIGHT_READ_4, &WEIGHT_READ_5, &WEIGHT_READ_6, &WEIGHT_READ_7, &WEIGHT_READ_8, &WEIGHT_READ_9];
+pub static WEIGHT_PROVEN: [&Point; 10] = [&WEIGHT_PROVEN_0, &WEIGHT_PROVEN_1, &WEIGHT_PROVEN_2, &WEIGHT_PROVEN_3, &WEIGHT_PROVEN_4, &WEIGHT_PROVEN_5, &WEIGHT_PROVEN_6, &WEIGHT_PROVEN_7, &WEIGHT_PROVEN_8, &WEIGHT_PROVEN_9];
