@@ -385,7 +385,7 @@ impl Held {
 
 /// ONE CANDIDATE STEP'S OUTCOMES, as the choice reads them: `p` the chance our end is had through it (and `p_moves` its single moves), `q` the chance their end is had after it (`q_read`: whether their reading after it was made; unread, q stands at nought and the outcomes are the best the step can have), `ours_first` which end lands first on the scale of single moves, `left` the outcomes of the state it leaves (the exchange on its landing played out), `outcomes` the mixture of the three, `moves` its single moves.
 #[derive(Debug, Clone)]
-pub struct StepRow { pub step: (Place, Place), pub name: String, pub p: f64, pub q: f64, pub q_read: bool, pub ours_first: bool, pub left: Option<Outcomes>, pub outcomes: Option<Outcomes>, /** the outcomes the step would have if their end after it were nought (a reading that proves a line against every reply gives the other side no move): the most a reading not yet made could lift it to */ pub best_case: Option<Outcomes>, pub moves: u32 }
+pub struct StepRow { pub step: (Place, Place), pub name: String, pub p: f64, pub q: f64, pub q_read: bool, pub ours_first: bool, pub left: Option<Outcomes>, pub outcomes: Option<Outcomes>, /** the outcomes the step would have if their end after it were nought (a reading that proves a line against every reply gives the other side no move): the most a reading not yet made could lift it to */ pub best_case: Option<Outcomes>, pub moves: u32, /** PLAN 79.96 (D): the goals NOT YET READ that the step serves (ours) or that stand against it (theirs), each with its chance by nearness: an ESTIMATE NOT USED IN THE CHOICE (p and q are had from proven readings only; the chance orders the reading and enters the stop's best case) */ pub unread: Vec<(String, f64)> }
 
 /// A step of ours chosen or next best: its row and the goals of both sides that made it.
 #[derive(Debug, Clone)]
@@ -415,9 +415,9 @@ fn keep_held(mem: &mut WorkingMemory, h: &Held, depends: &[EntryId]) {
 pub struct Candidate { pub step: (Place, Place), pub plan: Vec<(Place, Place)>, pub reading: usize, pub serves: EntryId, pub held: Vec<Held> }
 
 impl Candidate {
-    /// The chance our end is had through the step and its single moves (the best of the ends it serves; nought and one single move where it serves none).
+    /// The chance our end is had through the step and its single moves (the best of the ends it serves that are PROVEN; nought and one single move where it serves none: PLAN 79.96 (D), a goal not yet read gives nought here, its chance stays in the key and in the decider's stop).
     fn end_chance(&self) -> (f64, u32) {
-        self.held.iter().filter(|h| h.end).map(|h| (h.chance, h.moves)).fold((0.0, 1), |a, b| if b.0 > a.0 || (b.0 == a.0 && b.1 < a.1) { b } else { a })
+        self.held.iter().filter(|h| h.end && h.outlook == Outlook::Proven).map(|h| (h.chance, h.moves)).fold((0.0, 1), |a, b| if b.0 > a.0 || (b.0 == a.0 && b.1 < a.1) { b } else { a })
     }
     fn forced(&self) -> bool { self.held.iter().any(|h| h.forced && h.outlook == Outlook::Proven) }
 }
@@ -753,7 +753,7 @@ impl<'a, G: Game + Placed, J: Judge> ByOutcomes<'a, G, J> {
         let (p, p_moves) = c.end_chance();
         let forced = c.forced();
         let (q, q_moves, q_read) = match th {
-            Some(v) => match v.iter().filter(|h| h.end).max_by(|a, b| a.chance.total_cmp(&b.chance)) { Some(h) => (h.chance, h.moves, true), None => (0.0, 2, true) },
+            Some(v) => match v.iter().filter(|h| h.end && h.outlook == Outlook::Proven).max_by(|a, b| a.chance.total_cmp(&b.chance)) { Some(h) => (h.chance, h.moves, true), None => (0.0, 2, true) },
             None => (0.0, 2, forced),
         };
         // a goal had inside a line proven against every reply gives the other side no move: q is nought there
@@ -764,7 +764,8 @@ impl<'a, G: Game + Placed, J: Judge> ByOutcomes<'a, G, J> {
         let outcomes = step_outcomes(p, q, ours_first, left);
         let best_case = if q > 0.0 { step_outcomes(p, 0.0, ours_first, left) } else { outcomes };
         let moves = c.held.iter().map(|h| h.moves).min().unwrap_or(1);
-        StepReading { row: StepRow { step: c.step, name: format!("{}{}", places[c.step.0 as usize], places[c.step.1 as usize]), p, q, q_read, ours_first, left, outcomes, best_case, moves }, forced }
+        let unread: Vec<(String, f64)> = c.held.iter().filter(|h| h.end && h.outlook == Outlook::Unread).map(|h| (format!("ours: {}", h.label), h.chance)).chain(th.iter().flatten().filter(|h| h.end && h.outlook == Outlook::Unread).map(|h| (format!("theirs: {}", h.label), h.chance))).collect();
+        StepReading { row: StepRow { step: c.step, name: format!("{}{}", places[c.step.0 as usize], places[c.step.1 as usize]), p, q, q_read, ours_first, left, outcomes, best_case, moves, unread }, forced }
     }
 }
 

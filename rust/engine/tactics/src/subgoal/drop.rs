@@ -120,14 +120,14 @@ pub type NodeReader<'a, S> = Box<dyn Fn(&mut cs_rep::working::WorkingMemory, &S)
 
 /// One reply of the other side in a strategy.
 #[derive(Debug, Clone)]
-pub struct StratReply { pub name: String, pub value: Value, pub class: Option<Class>, pub labels: Vec<String>, pub ended: Option<String>, pub position: String, pub child: Option<usize>, pub next: Option<Box<Strat>> }
+pub struct StratReply { pub name: String, pub value: Value, pub class: Option<Class>, pub labels: Vec<String>, pub ended: Option<String>, pub position: String, pub child: Option<usize>, pub next: Option<Box<Strat>>, /** PLAN 79.96: the reply was not opened: this line standing after our step answers it (the name of its step) */ pub answered: Option<String> }
 
 /// A strategy of ours: our step, and against each legal reply the value after it, or our next step.
 #[derive(Debug, Clone)]
 pub struct Strat { pub step: (Place, Place), pub name: String, pub keep: bool, pub win: bool, pub after: String, pub replies: Vec<StratReply>, pub node: usize, pub mv: usize }
 
 #[derive(Debug, Clone, Default)]
-pub struct DropStats { pub expanded: u64, pub nodes: u64, pub moves_seen: u64, pub refused: BTreeMap<String, u64>, pub own_candidates: u64, pub keeps: u64, /** the budget of positions was spent before the search ended */ pub spent: bool, /** PLAN 79.94: no stretch was settled and a line was left unread by a limit of own moves or of positions: the verdict is unread, not refuted */ pub limit: bool, /** PLAN 79.94: the own moves the stretch was asked to read to */ pub read_to: u32 }
+pub struct DropStats { pub expanded: u64, pub nodes: u64, pub moves_seen: u64, pub refused: BTreeMap<String, u64>, pub own_candidates: u64, pub keeps: u64, /** the budget of positions was spent before the search ended */ pub spent: bool, /** PLAN 79.94: no stretch was settled and a line was left unread by a limit of own moves or of positions: the verdict is unread, not refuted */ pub limit: bool, /** PLAN 79.94: the own moves the stretch was asked to read to */ pub read_to: u32, /** PLAN 79.96 (C), gathered and not used: for the steps read with one own move left after them, the replies, those answered by a line standing, the defences opened and those that broke the step */ pub replies: u64, pub replies_answered: u64, pub defences_opened: u64, pub defences_broke: u64 }
 
 #[derive(Debug, Clone)]
 pub struct Found {
@@ -181,7 +181,7 @@ fn render_strat(s: &Strat, places: &[String], ind: usize, out: &mut String) {
     out.push_str(&format!("{pad}OUR STEP {} ({} -> {}){}{}{}\n", s.name, pl(places, s.step.0), pl(places, s.step.1), if s.keep { "  [a keeping move]" } else { "  [a step of the tree's means]" }, if s.win { "  -> the rules declare our win" } else { "" }, if s.after.is_empty() { String::new() } else { format!("  position after: {}", s.after) }));
     for r in &s.replies {
         let cl = r.class.map(|c| c.word()).unwrap_or("not classed");
-        out.push_str(&format!("{pad}  REPLY {} -- {}{}; value after {}{}{}\n", r.name, cl, if r.labels.is_empty() { String::new() } else { format!(" [{}]", r.labels.join("; ")) }, r.value.words(), r.ended.as_ref().map(|e| format!("; {e}")).unwrap_or_default(), if r.position.is_empty() { String::new() } else { format!("; position {}", r.position) }));
+        out.push_str(&format!("{pad}  REPLY {} -- {}{}; value after {}{}{}{}\n", r.name, cl, if r.labels.is_empty() { String::new() } else { format!(" [{}]", r.labels.join("; ")) }, r.value.words(), r.ended.as_ref().map(|e| format!("; {e}")).unwrap_or_default(), if r.position.is_empty() { String::new() } else { format!("; position {}", r.position) }, r.answered.as_ref().map(|a| format!("; answered by the line standing: {a}")).unwrap_or_default()));
         if let Some(n) = &r.next { render_strat(n, places, ind + 2, out); }
     }
 }
