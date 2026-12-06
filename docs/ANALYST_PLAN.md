@@ -19703,3 +19703,36 @@ WHERE THE TIME IS NOW (the hanging set, metered): the imagining of ends, about 1
 
 THE AGREED SEQUENCE (79.91, 79.93, 79.94, 79.92) ENDS HERE. Nothing further is started without Kaveh's word.
 
+
+## PLAN 79.95 (2026-12-05; on Kaveh's word the same day, "3.yes 2.yes" to the open points of the 79.92 report: the leftovers of 79.94 and the breakdown of the proposer's seconds): the game driver's walk goes through the one decider; the proposer's seconds are metered apart (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN" (the walk outside the decider is its debt), "No depth number", "What is at stake is said in the outcomes of the game"; ledger rows 96, 98, 100; piece: tactical reasoner, layer 4)
+
+WHY. Two things choose a move on main: `roots::decide_through` (the puzzles' path: proposals of both sides, the mixture, the decider's stop) and `plantree`'s `Walker::our_turn` (the game driver's path: the position's goal and its nearer pictures, read, and "the first of the plan's ways that does not come round"). One concept, two owners; the walk knows nothing of the other side's goals, of the outcomes, of the stop. The 79.94 plan asked for this as its part (E) and the builder did not try it. Second, `tactics.proposer_top` is whole 175.24 s over 965 calls on the kept hanging set (one metered run) and the span covers both `Proposer::top` and `Proposer::make`; what is inside is not known. This plan is written whole and is not amended while it is built.
+
+THE DESIGN.
+  (A) THE METER APART. `tactics.proposer_top` spans `top` only; a new point `tactics.proposer_make` spans `make`; inside `Cx::end_proposal` the making of the end's roots has a point of its own (`tactics.end_roots_made`). Nothing else changes. The builder prints the three on the units-won fixture.
+  (B) ONE DECISION. `Walker::our_turn` asks `roots::decide_through` at the position, with the walk's doors given to it: the driver's proposers (`EndInstances` over the walk's maker, `SameButNearer` over the stretch's pictures) are IN THE LIST with the standard ones (`TargetsByGain`, the end's roots), the searcher is the arena's with the walk's stretch, the decider is `ByOutcomes`, the worth is given by the caller (`plan_tree_through` takes `worth: &dyn Worth<G>`; `WalkDoors` gains the decider). Our step is the decision's answer. The walk keeps what is the walk's: stepping the memory, classing the replies for the tree, the tree's nodes and print. "The first way that does not come round" goes: a step that comes round is refused where steps are refused elsewhere (the memory's `round_of`, as the stretch does), so it is never a candidate of the decision; if that needs the decision to be told of the visits, the visits are the memory's, read by the reading, not a list given to the decider.
+  (C) WHAT THE WALK SHOWED IS STILL SHOWN. The tree's node says the plan, the progress, the drop text as before, read from the `Decision` and the `Analysis` it holds; a field that can no longer be said is listed in the report, not filled with a stand-in.
+  (D) THE CLOCK IN THE WALK. Each own move of a line is one decision with `Limits::move_seconds`; the lines' check is run with the clock OFF (`move_seconds` infinite) so that the held file does not depend on the machine, and once with the default clock, both printed.
+
+THE PROPERTY. (a) The scan: ONE place chooses a step (`ByOutcomes::choose`); `plantree.rs` holds no choice among ways (the scan names the old code's marks and holds them gone). (b) The 12 held lines with the clock off: each line listed as same, or changed with the first own move that differs and the two scores of the mixture that decided it; of the 10 lines that end the game on main (the builder counts them from the file) none is lost, or the lost ones are listed with their cause in p, q, left. STOP CONDITION: if more than 2 lines that ended the game no longer do, stop, leave the walk as on main behind the old entry point, and report the lines and causes; do not mend with a rule. (c) The fixtures of the puzzles' path do not move (they do not go through the walk): counts at their floors. (d) Time: the seconds of the 12 lines one after another, before and after, clock off and on. (e) The meter of (A) printed. (f) One explanation print of an own move of a held line: the proposals of both sides with their keys, the steps with p, q, left, the choice.
+
+THE INTERFACE (heads before bodies; the whole of it).
+  `plantree::WalkDoors { proposer, searcher, decider }`; `plan_tree_through(.., worth: &dyn Worth<G>, ..)`; the callers (`subgoal_drive_print`, tests) give `ByUnits` from layer 3's fixture as the puzzles' drivers do.
+  `roots::decide_through` gains nothing if the walk's proposers can be given through `change`; if it needs the walk's maker as an argument, that is said.
+  Meter points `tactics.proposer_make`, `tactics.end_roots_made`.
+
+WHAT IS ASKED, in this order; commit at each.
+(1) THE STATE BEFORE: the 12 lines' check with the clock off and on (seconds, which lines end the game), the fixtures' counts, the meter on units won; kept under artifacts/experiments/plan_79_95/.
+(2) (A); the three numbers printed.
+(3) (B) and (C); the door test of 79.91 for the walk updated (a decider changed changes the walk's step); unit tests (a position where their goal stands after the walk's old step: the decision does not play it; a position with only our end to drive: the same step as before).
+(4) (D) and the property (b): the lines' check, the list of lines; the stop condition obeyed.
+(5) The lines file rewritten LAST in its own commit, only if (b) holds, every changed line listed with its cause.
+(6) The property (a) to (f) printed; `check_analysis_one_design.py`, `tests/test_plan78.py`, all of cs_tactics' tests and the decision fixtures pass.
+(7) BUILT note and a journal line; the owner table with every second copy; every departure.
+
+TESTS BY THE BUILDER: the piece only. Never a file whose name holds `rand82`, `rand84` or `rand86`; no sets of starts; no game test (`subgoal_drive_print run ...`): the main agent runs it after the merge.
+
+NOT ASKED: only defences read (the plan after this one: it needs a reading of our line with the other side given no move, and that reading's read set); the counted chance (under discussion with Kaveh); making an imagined end cheaper; new kinds of sub-goal; frames; Lean; the real store; layers 0 to 3.
+
+RULES OF THE BUILD: as plan 79.94.
+
