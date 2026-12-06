@@ -158,7 +158,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let root = self.root_of(g);
         // PLAN 79.79 STEP 5, the ONE place a defect's distance is set: a defect is counted at the own moves made on the way plus the distance of the GOAL IT SERVES, not at the moves of its own removal; where its root has no whole plan yet and pictures of it are held, that distance is the nearest picture's total (a defect near a far goal is not nearer for being small)
         let (made, distance) = match self.picture_distance(root) { Some(total) if self.exact_g(root).is_none() => (add(self.ctx(g), self.mn[m].own), total), _ => (0, moves) };
-        Open { what: Opening::Defect(self.dn[d].defect.kind), alts: self.dn[d].defect.alts.len(), outlook: Outlook::Unread, made, distance, depth: self.gn[g].depth, replies: 0, numbers: Numbers::default() }
+        Open { what: Opening::Defect(self.dn[d].defect.kind), alts: self.dn[d].defect.alts.len(), outlook: Outlook::Unread, weight: 1.0, made, distance, depth: self.gn[g].depth, replies: 0, numbers: Numbers::default() }
     }
     /// How far the goal of a defect is, asked of the memory (the goal's entry keeps its start and its best).
     fn far_of(&mut self, g: usize, own_needed: u32) -> HowFar {
@@ -180,7 +180,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
     /// PLAN 79.81: THE KEY OF WHAT A ROOT HAS SETTLED, as the one `Priority` gives it to an item of its stake whose moves are the own moves of the answer (a whole plan, or the stretch found) and nothing still to go; None where the root has no answer yet. An open item with no better key cannot better the answer.
     pub(super) fn settled_key(&self, root: usize) -> Option<super::Key> {
         let cost = match self.exact_g(root) { Some(c) => c, None => match &self.st { Some(st) if st.root == root => st.found.map(|f| f.2)?, _ => return None } };
-        let o = Open { what: Opening::Position, alts: 0, outlook: Outlook::Proven, made: cost, distance: 0, depth: 0, replies: 0, numbers: Numbers::default() };
+        let o = Open { what: Opening::Position, alts: 0, outlook: Outlook::Proven, weight: 1.0, made: cost, distance: 0, depth: 0, replies: 0, numbers: Numbers::default() };
         let blank = HowFar { progress: 0.0, own_needed: None, slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0, unmet: 0, parts: 0 };
         Some(self.prio.key(&o, &blank))
     }
@@ -620,7 +620,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
 
     /// PLAN 79.89: THE KEY OF A ROOT'S CHEAPEST WAY, said once: stake times chance over the single moves of `own_moves` own moves of ours (`single_moves`); nothing was read against the replies of the other side, so its outlook is unread. The answer of `analyse` is the root of the greatest of these (the stretch's settled goal is proven and has its own key, `settled_key`).
     pub(super) fn root_key(&self, root: usize, own_moves: u32) -> super::Key {
-        let o = Open { what: Opening::Position, alts: 0, outlook: Outlook::Unread, made: 0, distance: super::single_moves(true, own_moves, false), depth: 0, replies: 0, numbers: Numbers::default() };
+        let o = Open { what: Opening::Position, alts: 0, outlook: Outlook::Unread, weight: 1.0, made: 0, distance: super::single_moves(true, own_moves, false), depth: 0, replies: 0, numbers: Numbers::default() };
         let blank = HowFar { progress: 0.0, own_needed: None, slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0, unmet: 0, parts: 0 };
         self.prio.key(&o, &blank)
     }

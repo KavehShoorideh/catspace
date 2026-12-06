@@ -54,7 +54,7 @@ fn main() {
     let gv = Given { leader, worths };
     let num = |name: &str| -> Option<f64> { args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).and_then(|v| v.parse().ok()) };
     // `--seconds x` the seconds of the move (`Limits::move_seconds`); `--first n` the own moves the first asking of the end and of a gain reads to (the proposer then offers it deeper)
-    let lim = Limits { move_seconds: num("--seconds").unwrap_or(Limits::default().move_seconds), win_first: num("--first").map(|x| x as u32).unwrap_or(Limits::default().win_first), gain_first: num("--first-gain").or(num("--first")).map(|x| x as u32).unwrap_or(Limits::default().gain_first), lines_first: args.iter().position(|a| a == "--lines").and_then(|i| args.get(i + 1)).is_some_and(|x| x == "on"), aside_between: args.iter().position(|a| a == "--aside").and_then(|i| args.get(i + 1)).is_some_and(|x| x == "on"), ..Limits::default() };
+    let lim = Limits { move_seconds: num("--seconds").unwrap_or(Limits::default().move_seconds), win_first: num("--first").map(|x| x as u32).unwrap_or(Limits::default().win_first), gain_first: num("--first-gain").or(num("--first")).map(|x| x as u32).unwrap_or(Limits::default().gain_first), lines_first: args.iter().position(|a| a == "--lines").and_then(|i| args.get(i + 1)).is_some_and(|x| x == "on"), aside_between: args.iter().position(|a| a == "--aside").and_then(|i| args.get(i + 1)).is_some_and(|x| x == "on"), weight_orders: args.iter().position(|a| a == "--weight").and_then(|i| args.get(i + 1)).map_or(Limits::default().weight_orders, |x| x == "on"), ..Limits::default() };
     let g = ruled();
     let (_, st) = world(GAME);
     let j = judge(GAME);

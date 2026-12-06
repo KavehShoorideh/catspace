@@ -120,14 +120,14 @@ pub type NodeReader<'a, S> = Box<dyn Fn(&mut cs_rep::working::WorkingMemory, &S)
 
 /// One reply of the other side in a strategy.
 #[derive(Debug, Clone)]
-pub struct StratReply { pub name: String, pub value: Value, pub class: Option<Class>, pub labels: Vec<String>, pub ended: Option<String>, pub position: String, pub child: Option<usize>, pub next: Option<Box<Strat>>, /** PLAN 79.96: the reply was not opened: this line standing after our step answers it (the name of its step) */ pub answered: Option<String> }
+pub struct StratReply { pub name: String, pub value: Value, pub class: Option<Class>, pub labels: Vec<String>, pub ended: Option<String>, pub position: String, pub child: Option<usize>, pub next: Option<Box<Strat>>, /** PLAN 79.96: the reply was not opened: this line standing after our step answers it (the name of its step) */ pub answered: Option<String>, /** PLAN 79.99 (the print): the weight of the line this reply stands on, and the counts of legal replies it was divided by along the line from the root ("weight 1/1 x 1/3"); made by `stretch::weight_below`, read by no decision */ pub weight: f64, pub divided: Vec<usize> }
 
 /// A strategy of ours: our step, and against each legal reply the value after it, or our next step.
 #[derive(Debug, Clone)]
 pub struct Strat { pub step: (Place, Place), pub name: String, pub keep: bool, pub win: bool, pub after: String, pub replies: Vec<StratReply>, pub node: usize, pub mv: usize }
 
 #[derive(Debug, Clone, Default)]
-pub struct DropStats { pub expanded: u64, pub nodes: u64, pub moves_seen: u64, pub refused: BTreeMap<String, u64>, pub own_candidates: u64, pub keeps: u64, /** the budget of positions was spent before the search ended */ pub spent: bool, /** PLAN 79.94: no stretch was settled and a line was left unread by a limit of own moves or of positions: the verdict is unread, not refuted */ pub limit: bool, /** PLAN 79.94: the own moves the stretch was asked to read to */ pub read_to: u32, /** PLAN 79.96 (C), gathered and not used: for the steps read with one own move left after them, the replies, those answered by a line standing, the defences opened and those that broke the step */ pub replies: u64, pub replies_answered: u64, pub defences_opened: u64, pub defences_broke: u64, /** PLAN 79.98 (SYSTEM_SPEC 11 "Progress is a rank on the goal ...", (b); ledger row 103), THE ROWS OF PROGRESS, gathered and read by no decision: over the positions of the stretch that were read (each after a step of ours and the reply), those whose count of lacks fell against the parent's position and those whose count did not fall, and of each how many lie in the strategy of a settled stretch (under a proven goal) */ pub progress_fell: u64, pub progress_fell_proven: u64, pub progress_not_fell: u64, pub progress_not_fell_proven: u64 }
+pub struct DropStats { pub expanded: u64, pub nodes: u64, pub moves_seen: u64, pub refused: BTreeMap<String, u64>, pub own_candidates: u64, pub keeps: u64, /** the budget of positions was spent before the search ended */ pub spent: bool, /** PLAN 79.94: no stretch was settled and a line was left unread by a limit of own moves or of positions: the verdict is unread, not refuted */ pub limit: bool, /** PLAN 79.94: the own moves the stretch was asked to read to */ pub read_to: u32, /** PLAN 79.96 (C), gathered and not used: for the steps read with one own move left after them, the replies, those answered by a line standing, the defences opened and those that broke the step */ pub replies: u64, pub replies_answered: u64, pub defences_opened: u64, pub defences_broke: u64, /** PLAN 79.98 (SYSTEM_SPEC 11 "Progress is a rank on the goal ...", (b); ledger row 103), THE ROWS OF PROGRESS, gathered and read by no decision: over the positions of the stretch that were read (each after a step of ours and the reply), those whose count of lacks fell against the parent's position and those whose count did not fall, and of each how many lie in the strategy of a settled stretch (under a proven goal) */ pub progress_fell: u64, pub progress_fell_proven: u64, pub progress_not_fell: u64, pub progress_not_fell_proven: u64, /** PLAN 79.99 (SYSTEM_SPEC 11 "The weight of a line ..."; ledger row 104), THE ROWS OF CALIBRATION OF THE WEIGHT, gathered and read by no decision: the positions the maker read, by halvings of the weight of their line (row 0: weight 1; row n: from 2^-n up to under 2^-(n-1); the last row every lighter one), and of them those under the settled strategy of a proven goal */ pub weight_read: [u64; crate::limits::WEIGHT_ROWS], pub weight_proven: [u64; crate::limits::WEIGHT_ROWS] }
 
 #[derive(Debug, Clone)]
 pub struct Found {
@@ -176,12 +176,18 @@ pub fn render_found(f: &Found, places: &[String]) -> String {
     out
 }
 
+/// PLAN 79.99 (the print): the weight of a line and what it was divided by, "weight 1/1 x 1/3 = 0.333" (one factor for each reply of the other side along the line from the root; a forced reply is 1/1). Words only; no decision reads it.
+pub fn weight_words(weight: f64, divided: &[usize]) -> String {
+    let parts: Vec<String> = divided.iter().map(|n| format!("1/{n}")).collect();
+    format!("weight {} = {:.4}", if parts.is_empty() { "1".to_string() } else { parts.join(" x ") }, weight)
+}
+
 fn render_strat(s: &Strat, places: &[String], ind: usize, out: &mut String) {
     let pad = "  ".repeat(ind);
     out.push_str(&format!("{pad}OUR STEP {} ({} -> {}){}{}{}\n", s.name, pl(places, s.step.0), pl(places, s.step.1), if s.keep { "  [a keeping move]" } else { "  [a step of the tree's means]" }, if s.win { "  -> the rules declare our win" } else { "" }, if s.after.is_empty() { String::new() } else { format!("  position after: {}", s.after) }));
     for r in &s.replies {
         let cl = r.class.map(|c| c.word()).unwrap_or("not classed");
-        out.push_str(&format!("{pad}  REPLY {} -- {}{}; value after {}{}{}{}\n", r.name, cl, if r.labels.is_empty() { String::new() } else { format!(" [{}]", r.labels.join("; ")) }, r.value.words(), r.ended.as_ref().map(|e| format!("; {e}")).unwrap_or_default(), if r.position.is_empty() { String::new() } else { format!("; position {}", r.position) }, r.answered.as_ref().map(|a| format!("; answered by the line standing: {a}")).unwrap_or_default()));
+        out.push_str(&format!("{pad}  REPLY {} -- {}{}; value after {}{}{}{}; {}\n", r.name, cl, if r.labels.is_empty() { String::new() } else { format!(" [{}]", r.labels.join("; ")) }, r.value.words(), r.ended.as_ref().map(|e| format!("; {e}")).unwrap_or_default(), if r.position.is_empty() { String::new() } else { format!("; position {}", r.position) }, r.answered.as_ref().map(|a| format!("; answered by the line standing: {a}")).unwrap_or_default(), weight_words(r.weight, &r.divided)));
         if let Some(n) = &r.next { render_strat(n, places, ind + 2, out); }
     }
 }

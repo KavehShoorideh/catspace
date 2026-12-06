@@ -37,7 +37,7 @@ pub struct StretchTrace { pub used: u64, pub budget: u64, pub depth: u32, pub wi
 #[derive(Debug, Clone)]
 pub struct PicTrace { pub name: String, pub state: &'static str, pub root: Option<PosTrace> }
 #[derive(Debug, Clone)]
-pub struct PosTrace { pub own: u32, pub value: String, pub status: String, pub expanded: bool, pub moves: Vec<MoveTrace> }
+pub struct PosTrace { /** PLAN 79.99 (the print): the weight of the position's line and the counts it was divided by from the root */ pub weight: f64, pub divided: Vec<usize>, pub own: u32, pub value: String, pub status: String, pub expanded: bool, pub moves: Vec<MoveTrace> }
 #[derive(Debug, Clone)]
 pub struct MoveTrace { pub from: Place, pub to: Place, pub name: String, pub keep: bool, pub refused: Option<&'static str>, pub win: bool, pub status: String, pub replies: Vec<ReplyTrace> }
 #[derive(Debug, Clone)]
@@ -94,6 +94,7 @@ pub(super) struct Pos<S> {
     /** PLAN 79.83: the maker has not read this position yet (a reply's position on a stretch for the end is read when the heap opens it, not when the step is made: a step that fails after one reply is never read after the others); `hint` is the distance it is put in the heap with until it is read */ read: bool, hint: u32,
     /** PLAN 79.86: for a stretch for a root of gain: the gain of the line so far at this position (what our steps took less what the replies took from us), and the gains on offer here (the goals the last own move is read against) */ net: i64, floors: Vec<Goal>,
     /** PLAN 79.94: dead because a limit of own moves ran out below it (a natural end of every line below it is not a limit) */ limit: bool,
+    /** PLAN 79.99: the weight of the line this position stands on (`weight_below`): the root 1, else its parent's over the legal replies the defending side had; `was_read`: the maker read it (what the calibration rows count) */ weight: f64, was_read: bool,
 }
 
 /// The stretch search of a root: its pictures and the positions opened so far (the nodes of the strategies; every one is also a node of the memory's tree of changes through `step`, `back`), the target, the budget, the verdict.
@@ -104,6 +105,12 @@ pub(super) struct StretchRun<S> {
     /** (picture, step at the root, own moves of the strategy) once a stretch is settled */ pub found: Option<(usize, usize, u32)>,
     stats: DropStats, opened: usize,
 }
+
+/// PLAN 79.99, THE WEIGHT OF A LINE (SYSTEM_SPEC 11 "The weight of a line ..."; ledger row 104): the weight of a position made after a reply is its parent's weight over the count of legal replies the defending side had there (the replies that end the game at once counted); a single reply keeps it whole. The ONE place the weight is made; the defending side is whoever replies to the stretch's asker, and nothing here says whose it is.
+pub(super) fn weight_below(parent: f64, replies: usize) -> f64 { parent / replies.max(1) as f64 }
+
+/// The row of the calibration of a weight: 0 where it is 1, else the number of halvings (1: from a half up to under 1; 2: from a quarter up to under a half; and so on), the last row holding every lighter weight (`limits::WEIGHT_ROWS`). A row of a print, read by no decision.
+pub(super) fn weight_row(w: f64) -> usize { if w >= 1.0 { return 0; } (((1.0 / w).log2().floor() as usize) + 1).min(crate::limits::WEIGHT_ROWS - 1) }
 
 /// The distance of a position, in moves: the maker's `total` where it names one, else the parts unmet.
 fn dist_of(n: &Numbers) -> u32 { n.get("total").unwrap_or(n.unmet as i64).max(0) as u32 }
@@ -127,7 +134,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             run.numbers.push(a.numbers.clone());
             run.names.push(a.name.clone());
         }
-        let items: Vec<(usize, Open)> = asks.iter().enumerate().map(|(i, a)| (i, Open { what: Opening::Picture, alts: 0, outlook: Outlook::Unread, made: 0, distance: dist_of(&a.numbers), depth: 0, replies: 0, numbers: a.numbers.clone() })).collect();
+        let items: Vec<(usize, Open)> = asks.iter().enumerate().map(|(i, a)| (i, Open { what: Opening::Picture, alts: 0, outlook: Outlook::Unread, weight: 1.0, made: 0, distance: dist_of(&a.numbers), depth: 0, replies: 0, numbers: a.numbers.clone() })).collect();
         self.st = Some(run);
         for (i, o) in items { self.push_item(&o, What::Picture(i)); }
     }
@@ -197,7 +204,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             st.opened += 1;
         }
         let state = self.s.clone();
-        let pi = self.make_pos(asks, p, state, 0, vec![], None);
+        let pi = self.make_pos(asks, p, state, 0, vec![], None, 1.0);
         if let Some(st) = self.st.as_mut() { st.pics[p].root_pos = Some(pi); }
         self.expand_pos(pi, asks);
     }
@@ -217,6 +224,9 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     }
     fn leave(&mut self, n: usize) { let k = self.st.as_ref().expect("a stretch").pos[n].trail.len(); for _ in 0..k { self.mem.back(); } }
 
+    /// PLAN 79.99: the weight an item is put in the heap with: the position's weight where `Limits::weight_orders`, else 1 (the placeholder's value; the order is as before). Read by the key only.
+    fn open_weight(&self, w: f64) -> f64 { if self.lim.weight_orders { w } else { 1.0 } }
+
     fn refuse(&mut self, why: &'static str) { if let Some(st) = self.st.as_mut() { *st.stats.refused.entry(why.to_string()).or_insert(0) += 1; } }
 
     fn lost_unit(&self, s1: &G::State) -> bool { super::replies::unit_lost(self.g, self.judge, s1, self.side) }
@@ -226,13 +236,13 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     // ------------------------------------------------------------------------------------------------------------------------------ a position
 
     /// A position of ours on the stretch of picture `pic`, read by the picture's maker: its goal, its numbers, its value, its status (nearer at once: below the target or the floor; dead: unreadable, beyond the own moves allowed, or no own move left by the game's count; else open, and an item of the heap with the one key). The root position is open whatever its value.
-    fn make_pos(&mut self, asks: &[PictureAsk<G::State>], pic: usize, state: G::State, own: u32, trail: Vec<(Change, G::State)>, parent: Option<(usize, usize)>) -> usize {
+    fn make_pos(&mut self, asks: &[PictureAsk<G::State>], pic: usize, state: G::State, own: u32, trail: Vec<(Change, G::State)>, parent: Option<(usize, usize)>, weight: f64) -> usize {
         let ask = &asks[self.st.as_ref().expect("a stretch").pics[pic].ask];
         // PLAN 79.83: for the roots of the end the own moves allowed are the stretch's: a position beyond them is dead and is not read (only an end counts there, and it is found by the step that makes it)
         if parent.is_some() && self.st.as_ref().is_some_and(|s| s.forced() && own >= s.depth) {
             let st = self.st.as_mut().expect("a stretch");
             let i = st.pos.len();
-            st.pos.push(Pos { pic, state, own, trail, parent, goal: None, value: Value::Unknown, by_value: false, status: PS::Dead, expanded: false, moves: vec![], toward: vec![], numbers_cache: None, read: true, hint: 0, net: 0, floors: vec![], limit: true });
+            st.pos.push(Pos { pic, state, own, trail, parent, goal: None, value: Value::Unknown, by_value: false, status: PS::Dead, expanded: false, moves: vec![], toward: vec![], numbers_cache: None, read: true, hint: 0, net: 0, floors: vec![], limit: true, weight, was_read: false });
             st.stats.nodes += 1;
             return i;
         }
@@ -242,8 +252,8 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                 let st = self.st.as_mut().expect("a stretch");
                 let hint = st.pos[pp].hint_dist();
                 let i = st.pos.len();
-                st.pos.push(Pos { pic, state, own, trail, parent, goal: None, value: Value::Unknown, by_value: false, status: PS::Pending, expanded: false, moves: vec![], toward: vec![], numbers_cache: None, read: false, hint, net: 0, floors: vec![], limit: false });
-                let o = Open { what: Opening::Position, alts: 0, outlook: Outlook::Unread, made: own, distance: hint, depth: own, replies: 0, numbers: Numbers::default() };
+                st.pos.push(Pos { pic, state, own, trail, parent, goal: None, value: Value::Unknown, by_value: false, status: PS::Pending, expanded: false, moves: vec![], toward: vec![], numbers_cache: None, read: false, hint, net: 0, floors: vec![], limit: false, weight, was_read: false });
+                let o = Open { what: Opening::Position, alts: 0, outlook: Outlook::Unread, weight: self.open_weight(weight), made: own, distance: hint, depth: own, replies: 0, numbers: Numbers::default() };
                 self.push_item(&o, What::Position(i));
                 return i;
             }
@@ -272,10 +282,10 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         let limit = status == PS::Dead && parent.is_some() && own >= depth && value != Value::Unknown;
         let st = self.st.as_mut().expect("a stretch");
         let i = st.pos.len();
-        st.pos.push(Pos { pic, state, own, trail, parent, goal, value, by_value, status, expanded: false, moves: vec![], toward, numbers_cache: numbers.clone(), read: true, hint: 0, net: 0, floors: vec![], limit });
+        st.pos.push(Pos { pic, state, own, trail, parent, goal, value, by_value, status, expanded: false, moves: vec![], toward, numbers_cache: numbers.clone(), read: true, hint: 0, net: 0, floors: vec![], limit, weight, was_read: true });
         st.stats.nodes += 1;
         if status == PS::Pending && parent.is_some() {
-            let o = Open { what: Opening::Position, alts: 0, outlook: Outlook::Unread, made: own, distance: dist, depth: own, replies: 0, numbers: numbers.unwrap_or_default() };
+            let o = Open { what: Opening::Position, alts: 0, outlook: Outlook::Unread, weight: self.open_weight(weight), made: own, distance: dist, depth: own, replies: 0, numbers: numbers.unwrap_or_default() };
             self.push_item(&o, What::Position(i));
         }
         i
@@ -285,6 +295,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     /// PLAN 79.83: read a position that was put in the heap unread (see `Pos::read`): the maker's reading of it, its numbers and its steps. Unreadable: the position is dead and the step above it with it. Returns whether the position is still to be expanded.
     fn read_pos(&mut self, pi: usize, asks: &[PictureAsk<G::State>]) -> bool {
         let _m = cs_base::meter::span(&crate::meter_points::STRETCH_POSITION_READ);
+        self.st.as_mut().expect("a stretch").pos[pi].was_read = true;
         let (pic, state, own) = { let p = &self.st.as_ref().expect("a stretch").pos[pi]; (p.pic, p.state.clone(), p.own) };
         // PLAN 79.83: a position of the last own move of a stretch for the end is read against the end of the game at THAT position (the roots' own maker), not against a picture: whatever a reply made of the other side's leader, the end is where it stands
         if self.st.as_ref().is_some_and(|s| s.win && own + 1 >= s.depth) {
@@ -467,6 +478,8 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             mv.counted = counted;
             let pic_goal: Option<Goal> = Some(asks[self.st.as_ref().expect("a stretch").pics[pic].ask].goal.clone());
             let lines: Vec<StandingLine> = if counted && self.lim.lines_first { self.lines_standing(&s1, net + took_w, &pic_goal) } else { vec![] };
+            // PLAN 79.99: the weight of every position after a reply to this step (the replies were counted above, those that end the game at once among them)
+            let below = weight_below(self.st.as_ref().expect("a stretch").pos[pi].weight, ends.len());
             let mut rps: Vec<Rp> = vec![];
             let mut dead = false;
             let mut dead_natural = false;
@@ -496,7 +509,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                 let mut tr = trail.clone();
                 tr.push((edge_ours.clone(), s1.clone()));
                 tr.push((edge_theirs, s2.clone()));
-                let c = self.make_pos(asks, pic, sm2, own + 1, tr, Some((pi, moves.len())));
+                let c = self.make_pos(asks, pic, sm2, own + 1, tr, Some((pi, moves.len())), below);
                 if gain_mode { if let Some(st) = self.st.as_mut() { st.pos[c].net = net + took_w - lost; } }
                 match self.st.as_ref().expect("a stretch").pos[c].status { PS::Dead => { dead = true; if !self.st.as_ref().expect("a stretch").pos[c].limit { dead_natural = true; } if counted { if let Some(st) = self.st.as_mut() { st.stats.defences_broke += 1; } let _b = cs_base::meter::span(&crate::meter_points::DEFENCE_BROKE); } }, PS::Pending => mv.pending += 1, PS::Nearer => {} }
                 rps.push(Rp { name: rname, ended: None, child: Some(c), answered_by: None });
@@ -627,7 +640,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     fn pos_trace(&self, pi: usize) -> PosTrace {
         let st = self.st.as_ref().expect("a stretch");
         let p = &st.pos[pi];
-        PosTrace { own: p.own, value: p.value.words(), status: format!("{:?}", p.status), expanded: p.expanded, moves: p.moves.iter().map(|m| MoveTrace { from: m.from, to: m.to, name: m.name.clone(), keep: m.keep, refused: m.refused, win: m.win, status: format!("{:?}", m.status), replies: m.replies.iter().map(|r| ReplyTrace { name: r.name.clone(), ended: r.ended, child: r.child.map(|c| Box::new(self.pos_trace(c))), answered: r.answered_by.as_ref().map(|l| l.name.clone()) }).collect() }).collect() }
+        PosTrace { weight: p.weight, divided: self.divided_by(pi), own: p.own, value: p.value.words(), status: format!("{:?}", p.status), expanded: p.expanded, moves: p.moves.iter().map(|m| MoveTrace { from: m.from, to: m.to, name: m.name.clone(), keep: m.keep, refused: m.refused, win: m.win, status: format!("{:?}", m.status), replies: m.replies.iter().map(|r| ReplyTrace { name: r.name.clone(), ended: r.ended, child: r.child.map(|c| Box::new(self.pos_trace(c))), answered: r.answered_by.as_ref().map(|l| l.name.clone()) }).collect() }).collect() }
     }
 
     /// What became of the picture's goal, or of the root whose pictures were asked (None: not a goal of the stretch).
@@ -665,9 +678,19 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             let next = r.child.and_then(|c| { let p = &st.pos[c]; if p.by_value { None } else { p.moves.iter().position(|m| m.status == PS::Nearer).map(|k| Box::new(self.strat_of(c, k, show))) } });
             let position = match (r.child, show) { (Some(c), Some(f)) => f(&st.pos[c].state), _ => String::new() };
             let next = next.or_else(|| r.answered_by.as_ref().map(|l| Box::new(Strat { step: (l.from, l.to), name: l.name.clone(), keep: false, win: true, after: String::new(), replies: vec![], node: pi, mv: mi })));
-            reps.push(StratReply { name: r.name.clone(), value, class, labels, ended, position, child: r.child, next, answered: r.answered_by.as_ref().map(|l| format!("{}{}", l.name, l.gain.map(|g| format!(" (gain {g})")).unwrap_or_default())) });
+            reps.push(StratReply { name: r.name.clone(), value, class, labels, ended, position, child: r.child, next, answered: r.answered_by.as_ref().map(|l| format!("{}{}", l.name, l.gain.map(|g| format!(" (gain {g})")).unwrap_or_default())), weight: weight_below(pos.weight, mv.replies.len()), divided: { let mut d = self.divided_by(pi); d.push(mv.replies.len()); d } });
         }
         Strat { step: (mv.from, mv.to), name: mv.name.clone(), keep: mv.keep, win: mv.win, after, replies: reps, node: pi, mv: mi }
+    }
+
+    /// PLAN 79.99 (the print): the counts of legal replies a position's weight was divided by, along the line from the root (read back from the steps' replies); words for the print only.
+    fn divided_by(&self, pi: usize) -> Vec<usize> {
+        let st = self.st.as_ref().expect("a stretch");
+        let mut out = vec![];
+        let mut at = pi;
+        while let Some((pp, mi)) = st.pos[at].parent { out.push(st.pos[pp].moves[mi].replies.len()); at = pp; }
+        out.reverse();
+        out
     }
 
     /// PLAN 79.86: the LEAST gain over the replies of the strategy that starts with step `mi` of position `pi` (the gain of the line at its floors: what our steps took less what the replies took from us); where the rules end the game for us it is as great as can be said.
@@ -701,9 +724,9 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         out.into_iter().collect()
     }
 
-    /// PLAN 79.98, THE ROWS OF PROGRESS (gathered, read by no decision; see `DropStats::progress_fell`): for every position of the stretch that was read and has a parent that was read, the count of lacks (`Numbers::unmet`) at the parent (before our step) against the count at it (after the step and the reply); and whether the position lies in the strategy of a settled stretch (reached from the settled step by the replies and, at each position, the step that is nearer). Returns (fell, fell under a proven goal, not fell, not fell under a proven goal).
-    pub(super) fn progress_rows(&self) -> [u64; 4] {
-        let Some(st) = self.st.as_ref() else { return [0; 4] };
+    /// The positions that lie in the strategy of a settled stretch (reached from the settled step by the replies and, at each position, the step that is nearer): "under a proven goal". The one place it is made (the rows of progress and the rows of the weight read it).
+    fn under_proven(&self) -> Vec<bool> {
+        let Some(st) = self.st.as_ref() else { return vec![] };
         let mut proven = vec![false; st.pos.len()];
         if let Some((pic, mi, _)) = st.found {
             if let Some(rp) = st.pics[pic].root_pos {
@@ -719,6 +742,27 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                 }
             }
         }
+        proven
+    }
+
+    /// PLAN 79.99, THE ROWS OF CALIBRATION OF THE WEIGHT (gathered, read by no decision, on with the switch off too): over the positions of the stretch that the maker read, by halvings of their weight (`weight_row`), how many were read and how many of them lie under the settled strategy of a proven goal. Returns (read, proven) by row.
+    pub(super) fn weight_rows(&self) -> ([u64; crate::limits::WEIGHT_ROWS], [u64; crate::limits::WEIGHT_ROWS]) {
+        let (mut read, mut proven) = ([0u64; crate::limits::WEIGHT_ROWS], [0u64; crate::limits::WEIGHT_ROWS]);
+        let Some(st) = self.st.as_ref() else { return (read, proven) };
+        let under = self.under_proven();
+        for (i, p) in st.pos.iter().enumerate() {
+            if !p.was_read { continue; }
+            let r = weight_row(p.weight);
+            read[r] += 1;
+            if under[i] { proven[r] += 1; }
+        }
+        (read, proven)
+    }
+
+    /// PLAN 79.98, THE ROWS OF PROGRESS (gathered, read by no decision; see `DropStats::progress_fell`): for every position of the stretch that was read and has a parent that was read, the count of lacks (`Numbers::unmet`) at the parent (before our step) against the count at it (after the step and the reply); and whether the position lies in the strategy of a settled stretch (reached from the settled step by the replies and, at each position, the step that is nearer). Returns (fell, fell under a proven goal, not fell, not fell under a proven goal).
+    pub(super) fn progress_rows(&self) -> [u64; 4] {
+        let Some(st) = self.st.as_ref() else { return [0; 4] };
+        let proven = self.under_proven();
         // the count of lacks at a position: the picture's unmet parts where the maker read it, else (a position of the last own move of a stretch for the end or a gain is read against the goal AT that position, not a picture) the unmet parts of that goal; None where the position was not read
         let lacks = |i: usize| -> Option<u32> {
             let p = &st.pos[i];
@@ -783,6 +827,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         stats.limit = st.found.is_none() && (stats.spent || st.pics.iter().any(|p| p.limit || matches!(p.state, PicState::Open | PicState::Waiting)));
         stats.read_to = st.depth;
         [stats.progress_fell, stats.progress_fell_proven, stats.progress_not_fell, stats.progress_not_fell_proven] = self.progress_rows();
+        (stats.weight_read, stats.weight_proven) = self.weight_rows();
         let silent = |why: String| Some(Drop::Silent { why, stats: stats.clone() });
         let win = st.forced();
         let now_t = match (&now, win) { (Value::At(v), _) => Some(v.clone()), (_, true) => None, _ => return silent(format!("the measure {} cannot be read at the position ({})", measure.term(), now.words())) };
