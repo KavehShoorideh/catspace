@@ -42,6 +42,8 @@ fn limits_of(args: &[String]) -> Limits {
     if let Some(x) = args.iter().position(|a| a == "--lines").and_then(|i| args.get(i + 1)) { lim.lines_first = x == "on"; }
     // PLAN 79.98: `--aside on|off` sets `Limits::aside_between` (a reading is set aside for a proposal of a higher key); the default is the limit's
     if let Some(x) = args.iter().position(|a| a == "--aside").and_then(|i| args.get(i + 1)) { lim.aside_between = x == "on"; }
+    // PLAN 79.99: `--weight on|off` sets `Limits::weight_orders` (the weight of a line is the chance of an unread position of a stretch); the default is the limit's
+    if let Some(x) = args.iter().position(|a| a == "--weight").and_then(|i| args.get(i + 1)) { lim.weight_orders = x == "on"; }
     lim
 }
 
