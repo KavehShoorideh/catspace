@@ -1,0 +1,113 @@
+//! PLAN 79.92 STEPS 1 AND 6, THE PRINT OF THE IMAGINED ENDS KEPT IN THE WORKING MEMORY (SYSTEM_SPEC 11 block "What is known from having read a position is held in the working memory; the other side's goals ... a decision reads both sides", (a); ledger rows 93, 89, 77, 98; piece: tactical reasoner, layer 4). A printing driver, a MEASURE: nothing in the reasoning reads it. It names the game (allowed in an example driver).
+//! INTERFACE.
+//!   kept_print answers <out.txt> [--clock on]       the answers of the three short fixtures (ends in one, ends in two, easy), one core, the records in order, the CLOCK OFF by default (`Limits::move_seconds` unbounded, so `read_until` is None): one line a record `fixture<TAB>id<TAB>step<TAB>kind<TAB>verdict<TAB>won`, and the seconds of each fixture as an OBS line.
+//!   kept_print compare <before.txt> <after.txt>     the count of records compared and the count that differ, and each that differs.
+//!   kept_print cost                                 the cost of turning an `EndList` into a form of the memory's statement and back, against the making of it, on the first record of each short fixture (PLAN 79.92 (C)): the lower bound is `Need::to_json` and `Need::from_json` of every end of the list.
+//!   `--meter` prints the table by layer at the end (plan 79.90).
+#![allow(dead_code)]
+#[path = "puzzle_print.rs"]
+pub mod puzzle;
+use cs_game::kernel::KernelGame;
+use cs_game::placed::Placed;
+use cs_game::Game;
+use cs_tactics::limits::Limits;
+use cs_tactics::roots::Given;
+use puzzle::driver::{given, judge, leader_kind, world};
+use puzzle::{ask_full, records_of, ruled, GAME};
+
+/// The three short fixtures: the name and the text of the file.
+pub const SHORT: [(&str, &str); 3] = [
+    ("ends_in_one_79_82", include_str!("../tests/fixtures/ends_in_one_79_82.json")),
+    ("ends_in_two_79_83", include_str!("../tests/fixtures/ends_in_two_79_83.json")),
+    ("easy_79_87", include_str!("../tests/fixtures/easy_79_87.json")),
+];
+
+fn given_of() -> (u8, Given) {
+    let bare = KernelGame::new(GAME, 518).unwrap();
+    let leader = leader_kind(&bare, GAME);
+    let kinds = bare.kind_names();
+    let worths: Vec<(u8, i64)> = given(GAME, "worth.json")["heads"]["odds_effect"]["kind_values"].as_object().unwrap().iter().filter_map(|(n, v)| kinds.iter().position(|x| x == n).map(|i| (i as u8, v.as_i64().unwrap()))).filter(|(i, _)| *i != leader).collect();
+    (leader, Given { leader, worths })
+}
+
+/// The limits of a comparison: the clock off (the seconds of a move unbounded) unless `--clock on`.
+fn limits_of(args: &[String]) -> Limits {
+    let clock_on = args.iter().position(|a| a == "--clock").and_then(|i| args.get(i + 1)).is_some_and(|x| x == "on");
+    let mut lim = Limits::default();
+    if !clock_on { lim.move_seconds = f64::INFINITY; }
+    lim
+}
+
+fn answers(out: &str, lim: &Limits) {
+    let (leader, gv) = given_of();
+    let mut lines: Vec<String> = vec![];
+    for (name, text) in SHORT {
+        let recs = records_of(text).unwrap();
+        let mut secs: Vec<f64> = vec![];
+        for r in &recs {
+            { use std::io::Write; let _ = std::fs::OpenOptions::new().create(true).append(true).open(format!("{out}.progress")).and_then(|mut f| writeln!(f, "start {name} {}", r.id)); }
+            let g = ruled();
+            let (_, st) = world(GAME);
+            let a = ask_full(&g, &st, &judge(GAME), leader, &gv, r, lim).0;
+            lines.push(format!("{name}\t{}\t{}\t{}\t{}\t{}", a.id, a.raw_step.clone().unwrap_or_else(|| "-".into()), a.raw_kind, a.verdict, a.won));
+            secs.push(a.seconds);
+            if a.seconds > 5.0 { eprintln!("slow record {name} {} {:.1} s", a.id, a.seconds); }
+            { use std::io::Write; let _ = std::fs::OpenOptions::new().create(true).append(true).open(format!("{out}.progress")).and_then(|mut f| writeln!(f, "{}\t{:.2}", lines.last().unwrap(), a.seconds)); }
+        }
+        secs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        println!("OBS 79.92 answers {name} (one core, in order, clock {}): records {}, median {:.2} s, most {:.2} s, sum {:.1} s", if lim.move_seconds.is_finite() { "on" } else { "off" }, secs.len(), secs[secs.len() / 2], secs[secs.len() - 1], secs.iter().sum::<f64>());
+    }
+    lines.push(String::new());
+    std::fs::write(out, lines.join("\n")).unwrap();
+}
+
+fn compare(a: &str, b: &str) {
+    let (ta, tb) = (std::fs::read_to_string(a).unwrap(), std::fs::read_to_string(b).unwrap());
+    let (la, lb): (Vec<&str>, Vec<&str>) = (ta.lines().filter(|l| !l.is_empty()).collect(), tb.lines().filter(|l| !l.is_empty()).collect());
+    let mut differ = 0usize;
+    if la.len() != lb.len() { println!("DIFFERS {} records before, {} after", la.len(), lb.len()); }
+    for (x, y) in la.iter().zip(lb.iter()) { if x != y { differ += 1; println!("DIFFERS before {x} | after {y}"); } }
+    println!("OBS 79.92 compared: records compared {}, records that differ {}", la.len().min(lb.len()), differ);
+}
+
+fn cost() {
+    use cs_tactics::endpicture::{imagine_end, Ask, EndAsk, Limits as EL, Target};
+    let (leader, gv) = given_of();
+    let _ = &gv;
+    for (name, text) in SHORT {
+        let recs = records_of(text).unwrap();
+        let (mut make, mut turn, mut n_ends, mut n_pos) = (0.0f64, 0.0f64, 0usize, 0usize);
+        for r in recs.iter().take(25) {
+            let g = ruled();
+            let (_, st) = world(GAME);
+            let j = judge(GAME);
+            let game = KernelGame::from_fen(GAME, &r.fen).unwrap();
+            let s = game.initial();
+            let Some(asker) = cs_game::Game::mover(&g, &s) else { continue };
+            let foe = 1 - asker;
+            let a = EndAsk { game: &g, board: &st, state: &s, asker, target: Target { side: foe, kind: leader, ask: Ask::Ended }, limits: EL { k: 2, nodes: 200_000 }, judge: &j, prior: None, xray: true };
+            let t = std::time::Instant::now();
+            let list = imagine_end(&a);
+            make += t.elapsed().as_secs_f64();
+            let t = std::time::Instant::now();
+            for e in &list.ends { let v = e.need.to_json(); let back = cs_tactics::need::Need::from_json(&v); std::hint::black_box(&back); }
+            turn += t.elapsed().as_secs_f64();
+            n_ends += list.ends.len();
+            n_pos += 1;
+        }
+        println!("OBS 79.92 cost {name}: {n_pos} positions, {n_ends} ends; making {:.4} s; the need of each end to JSON and back (the lower bound of the form) {:.4} s; ratio {:.3}", make, turn, turn / make.max(1e-9));
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let metered = cs_rep::meter::args_on(&args);
+    let lim = limits_of(&args);
+    match (args.first().map(|x| x.as_str()), args.get(1), args.get(2)) {
+        (Some("answers"), Some(out), _) => answers(out, &lim),
+        (Some("compare"), Some(a), Some(b)) => compare(a, b),
+        (Some("cost"), _, _) => cost(),
+        _ => eprintln!("usage: kept_print answers <out.txt> [--clock on] | compare <a> <b> | cost  [--meter]"),
+    }
+    if metered { cs_rep::meter::print_total(1, None); }
+}
