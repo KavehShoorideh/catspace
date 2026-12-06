@@ -551,7 +551,7 @@ impl<'a, G: Game + Placed, J: Judge> Cx<'a, G, J> {
 
     /// PLAN 79.93: THE PROPOSAL OF OUR END (`drive::EndInstances`): the nearest imagined end of their leader (`win_roots`: the nearest instance speaks for the kind), made now since its nearness is what the proposal is ordered by; the reading of it (the arena with the stretch for the end) is the searcher's and is made only when the order asks. None where no end is imagined. Gain: one less the score now.
     pub fn end_proposal<'p, S>(&self, mem: &mut WorkingMemory, by: &'static str) -> Option<Proposal<'p, S>> {
-        let roots = win_roots(mem, self.g, self.board, self.state, self.asker, self.given, self.p, self.judge);
+        let roots = { let _m = cs_base::meter::span(&crate::meter_points::END_ROOTS_MADE); win_roots(mem, self.g, self.board, self.state, self.asker, self.given, self.p, self.judge) };
         let near = roots.iter().filter(|r| r.ticked.is_none()).filter_map(|r| r.near).min()?;
         let mut p = self.proposal(by, Making::End, self.now.map(|n| 1.0 - n.score()), true, near);
         p.roots = roots;
@@ -882,7 +882,7 @@ pub fn decide_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, sta
         let Some((id, proposal)) = agenda.pop_front() else { break { let _m = cs_base::meter::span(&crate::meter_points::DECIDER_CHOOSE); decider.choose(&at, mem, &cands, &mut theirs) } };
         if let Some(row) = proposals.get_mut(id) { row.read = Some(taken + 1); }
         taken += 1;
-        let proposal = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); proposer.make(&at, &mut *mem, proposal) };
+        let proposal = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_MAKE); proposer.make(&at, &mut *mem, proposal) };
         // the nearer sub-goals are asked by the searcher where its reading needs them (what did not fit (a), shell.rs): the proposer's `below` at a position
         let below = |m: &mut WorkingMemory, x: &G::State| -> Vec<Proposal<'p, G::State>> { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_BELOW); proposer.below(&at.at(x), m, &proposal, &TooFar { near: Near { moves: limits.k, read: false }, read_to: None, why: "asked with the goal: the arena reads the stretch in the same heap".into() }) };
         let searched = { let _m = cs_base::meter::span(&crate::meter_points::SEARCHER_SEARCH); searcher.search(&at, mem, &proposal, &below, &limits) };
