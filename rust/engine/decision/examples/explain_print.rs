@@ -90,6 +90,8 @@ fn main() {
         for r in &an.decision.steps { println!("  {}", step_line(r)); }
         if let Some(c) = &an.decision.answer { println!("THE CHOICE (the greatest score): {}", step_line(&c.row)); }
         if let Some(c) = &an.decision.next { println!("THE NEXT BEST: {}", step_line(&c.row)); }
+        // PLAN 79.96 (B): the stretch's tree where one was settled, each reply either opened (its own line follows) or ANSWERED BY A LINE STANDING (not opened)
+        for d in an.read.stretches.iter().flatten() { if let cs_tactics::subgoal::Drop::Found(f) = d { println!("THE STRETCH SETTLED ({} replies answered by a line standing, {} defences opened, {} defences that broke a step):\n{}", f.stats.replies_answered, f.stats.defences_opened, f.stats.defences_broke, cs_tactics::subgoal::drop::render_found(f, &places)); } }
         println!("THE OTHER SIDE'S PART OF THE WORKING MEMORY (entries under the owner {OWNER_THEIRS}):");
         let mine = mem.by_owner(OWNER_THEIRS);
         let held: Vec<_> = mine.iter().filter(|id| mem.get(**id).is_some_and(|e| e.kind == "held")).collect();

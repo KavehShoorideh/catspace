@@ -473,8 +473,8 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                 if counted {
                     if let Some(st) = self.st.as_mut() { st.stats.replies += 1; }
                     // PLAN 79.96 (A): the lines standing are tried in the position after the reply, in their order; the first that holds answers it and the reply is not opened
-                    if !lines.is_empty() && self.reply_alive(&sm2) {
-                        let eg = self.floor_goal(&sm2, &pic_goal);
+                    let eg = if lines.is_empty() { None } else { self.floor_goal(&sm2, &pic_goal) };
+                    if !lines.is_empty() && self.reply_alive(&sm2, &eg) {
                         let net2 = net + took_w - lost;
                         let mut hit: Option<StandingLine> = None;
                         for l in &lines { if let Some(g) = self.line_holds(&sm2, l, eg.as_ref(), net2) { hit = Some(StandingLine { gain: g, ..l.clone() }); break; } }
@@ -525,11 +525,11 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         match self.end_at { Some(f) => f(&mut *self.mem, sm), None => picture.clone() }
     }
 
-    /// Whether a position after a reply is one the stretch would read at all (the tests `read_pos` makes: the end or a gain on offer there, the game's count of moves before a draw).
-    fn reply_alive(&mut self, sm: &G::State) -> bool {
+    /// Whether a position after a reply is one the stretch would read at all (the tests `read_pos` makes: the game's count of moves before a draw; a gain on offer there; for the end, the goal of the end there, `end_goal`, read once by the caller with `floor_goal`).
+    fn reply_alive(&mut self, sm: &G::State, end_goal: &Option<Goal>) -> bool {
         if let Some(left) = self.g.moves_before_draw(sm) { if (left + 1) / 2 < 1 { return false; } }
         let (win, gain) = { let s = self.st.as_ref().expect("a stretch"); (s.win, s.gain) };
-        if win && self.end_at.is_some() { return self.end_at.is_some_and(|f| f(&mut *self.mem, sm).is_some()); }
+        if win && self.end_at.is_some() { return end_goal.is_some(); }
         if gain { if let Some(ga) = self.gain_at { return !ga(sm).is_empty(); } }
         true
     }
