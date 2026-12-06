@@ -81,10 +81,10 @@ pub(super) struct Pic { pub ask: usize, pub gn: usize, pub state: PicState, pub 
 
 /// PLAN 79.96 (A), A LINE STANDING after a step of ours (SYSTEM_SPEC 11 "Several goals pursued at once: the other side has one reply ..."; ledger rows 102, 98): our step at the position with the other side given NO move (`Game::pass`) that reaches the floor of the stretch (the end had with no answer, or a taking that keeps its gain); `gain` is, for a stretch for a gain, what the line gains (at the pass: what it takes; where it answers a reply: the net gain of the line so far with it), None where the rules end the game for us or the floor is the end.
 #[derive(Clone, Debug)]
-pub(super) struct Line { from: Place, to: Place, name: String, gain: Option<i64> }
+pub(super) struct StandingLine { from: Place, to: Place, name: String, gain: Option<i64> }
 
 /// A reply to a step of ours: opened (`child`), ended by the rules, or ANSWERED by a line standing (`answered_by`: not made a position of the stretch).
-pub(super) struct Rp { name: String, ended: Option<bool>, child: Option<usize>, /** PLAN 79.96 (A) */ answered_by: Option<Line> }
+pub(super) struct Rp { name: String, ended: Option<bool>, child: Option<usize>, /** PLAN 79.96 (A) */ answered_by: Option<StandingLine> }
 
 pub(super) struct Mv<S> { from: Place, to: Place, name: String, keep: bool, refused: Option<&'static str>, win: bool, s1: Option<S>, replies: Vec<Rp>, status: PS, pending: usize, /** PLAN 79.94: dead because a limit of own moves ran out on its line, not by a natural end */ limit: bool, /** PLAN 79.86: the gain of the line where this step is the floor of a stretch for a root of gain */ gain: Option<i64>, /** PLAN 79.96 (C): the step was read with one own move left after it (its replies are counted) */ counted: bool }
 
@@ -463,7 +463,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             let counted = forced && own + 2 == depth;
             mv.counted = counted;
             let pic_goal: Option<Goal> = Some(asks[self.st.as_ref().expect("a stretch").pics[pic].ask].goal.clone());
-            let lines: Vec<Line> = if counted && self.lim.lines_first { self.lines_standing(&s1, net + took_w, &pic_goal) } else { vec![] };
+            let lines: Vec<StandingLine> = if counted && self.lim.lines_first { self.lines_standing(&s1, net + took_w, &pic_goal) } else { vec![] };
             let mut rps: Vec<Rp> = vec![];
             let mut dead = false;
             let mut dead_natural = false;
@@ -476,8 +476,8 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                     if !lines.is_empty() && self.reply_alive(&sm2) {
                         let eg = self.floor_goal(&sm2, &pic_goal);
                         let net2 = net + took_w - lost;
-                        let mut hit: Option<Line> = None;
-                        for l in &lines { if let Some(g) = self.line_holds(&sm2, l, eg.as_ref(), net2) { hit = Some(Line { gain: g, ..l.clone() }); break; } }
+                        let mut hit: Option<StandingLine> = None;
+                        for l in &lines { if let Some(g) = self.line_holds(&sm2, l, eg.as_ref(), net2) { hit = Some(StandingLine { gain: g, ..l.clone() }); break; } }
                         if let Some(l) = hit {
                             if let Some(st) = self.st.as_mut() { st.stats.replies_answered += 1; }
                             let _a = cs_base::meter::span(&crate::meter_points::REPLY_ANSWERED);
@@ -549,14 +549,14 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     }
 
     /// THE LINES STANDING after our step (`s1`, the other side to move): read with the other side given NO move (`Game::pass`: where the game gives none there are no lines), our steps there that reach the floor, best first (a gain: the greater first; the end of the game for us, before any gain). `net` is the net gain of the line up to and with the step that led here.
-    fn lines_standing(&mut self, s1: &G::State, net: i64, picture: &Option<Goal>) -> Vec<Line> {
+    fn lines_standing(&mut self, s1: &G::State, net: i64, picture: &Option<Goal>) -> Vec<StandingLine> {
         let Some(sm1) = self.g.pass(s1) else { return vec![] };
         let eg = self.floor_goal(&sm1, picture);
-        let mut out: Vec<Line> = vec![];
+        let mut out: Vec<StandingLine> = vec![];
         for m in self.g.moves(&sm1) {
             if let Some(g) = self.floor_of(&sm1, &m, eg.as_ref(), net) {
                 let (f, t) = self.g.move_ends(&sm1, &m);
-                out.push(Line { from: f, to: t, name: self.g.move_name(&sm1, &m), gain: g });
+                out.push(StandingLine { from: f, to: t, name: self.g.move_name(&sm1, &m), gain: g });
             }
         }
         out.sort_by(|a, b| b.gain.unwrap_or(i64::MAX).cmp(&a.gain.unwrap_or(i64::MAX)));
@@ -564,7 +564,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     }
 
     /// Whether a line standing holds in the position `sm2` after a reply: the step is still a step of the rules there and the SAME floor test holds there. Returns Some(gain of the line there) where it holds.
-    fn line_holds(&mut self, sm2: &G::State, line: &Line, end_goal: Option<&Goal>, net: i64) -> Option<Option<i64>> {
+    fn line_holds(&mut self, sm2: &G::State, line: &StandingLine, end_goal: Option<&Goal>, net: i64) -> Option<Option<i64>> {
         let m = self.g.find_step(sm2, line.from, line.to)?;
         self.floor_of(sm2, &m, end_goal, net)
     }

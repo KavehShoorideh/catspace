@@ -40,7 +40,7 @@ fn held_line(h: &Held, places: &[String]) -> String {
 }
 
 fn step_line(r: &StepRow) -> String {
-    format!("step {} | p {:.3} | q {:.3}{} | {} first | single moves {} | left: {} | mixture: {}", r.name, r.p, r.q, if r.q_read { "" } else { " (their end after it not read: the best the step can have)" }, if r.ours_first { "ours" } else { "theirs" }, r.moves, three(&r.left), three(&r.outcomes))
+    format!("step {} | p {:.3} | q {:.3}{} | {} first | single moves {} | left: {} | mixture: {}", r.name, r.p, r.q, if r.q_read { "" } else { " (their end after it not read: the best the step can have)" }, if r.ours_first { "ours" } else { "theirs" }, r.moves, three(&r.left), three(&r.outcomes)) + &if r.unread.is_empty() { String::new() } else { format!(" | unread goals served, an ESTIMATE NOT USED IN THE CHOICE: {}", r.unread.iter().map(|(l, c)| format!("{l} (chance {c:.3})")).collect::<Vec<_>>().join("; ")) }
 }
 
 fn main() {
@@ -54,7 +54,7 @@ fn main() {
     let gv = Given { leader, worths };
     let num = |name: &str| -> Option<f64> { args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).and_then(|v| v.parse().ok()) };
     // `--seconds x` the seconds of the move (`Limits::move_seconds`); `--first n` the own moves the first asking of the end and of a gain reads to (the proposer then offers it deeper)
-    let lim = Limits { move_seconds: num("--seconds").unwrap_or(Limits::default().move_seconds), win_first: num("--first").map(|x| x as u32).unwrap_or(Limits::default().win_first), gain_first: num("--first-gain").or(num("--first")).map(|x| x as u32).unwrap_or(Limits::default().gain_first), ..Limits::default() };
+    let lim = Limits { move_seconds: num("--seconds").unwrap_or(Limits::default().move_seconds), win_first: num("--first").map(|x| x as u32).unwrap_or(Limits::default().win_first), gain_first: num("--first-gain").or(num("--first")).map(|x| x as u32).unwrap_or(Limits::default().gain_first), lines_first: args.iter().position(|a| a == "--lines").and_then(|i| args.get(i + 1)).is_some_and(|x| x == "on"), ..Limits::default() };
     let g = ruled();
     let (_, st) = world(GAME);
     let j = judge(GAME);
