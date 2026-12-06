@@ -36,8 +36,23 @@ pub struct Edit {
     pub last: Vec<((Role, Kind, Place), Vec<Place>)>,
 }
 
+/// PLAN 79.97: what one tempo replaced, kept to take it back. The lists a tempo writes anew are MOVED here from the units, not copied: nothing a unit still holds is cloned, and a unit the tempo did not touch costs nothing.
 #[derive(Debug, Clone)]
-struct Undo { mover: Option<Role>, units: Vec<LiveUnit> }
+enum Back {
+    /// the last slot of the unit was not empty and was emptied (`clear_last`): its old list
+    Cleared((Role, Kind, Place), Vec<Place>),
+    /// the unit was taken away, whole as it then stood
+    Removed(LiveUnit),
+    /// the unit was put in
+    Added((Role, Kind, Place)),
+    /// the first two slots were replaced: their old lists
+    Rewrote((Role, Kind, Place), [Vec<Place>; 2]),
+    /// the last slot was replaced: its old list
+    Last((Role, Kind, Place), Vec<Place>),
+}
+
+#[derive(Debug, Clone)]
+struct Undo { mover: Option<Role>, ops: Vec<Back> }
 
 #[derive(Debug, Clone)]
 pub struct LiveGraph { mover: Option<Role>, units: Vec<LiveUnit>, log: Vec<Undo> }
@@ -53,25 +68,44 @@ impl LiveGraph {
     /// PLAN 79.22: the graph is kept between decisions: what it could be taken back to is let go (a game's graph carries no log of the whole game).
     pub fn settle(&mut self) { self.log.clear(); }
 
-    /// One tempo. The log keeps the whole unit list before it (a clone of a few dozen small units: cheaper than the nodes and ids a rebuild makes, and exact).
+    /// One tempo. The log keeps what the tempo replaced, in the order it replaced it (PLAN 79.97: the old lists moved, not the whole unit list cloned; `undo` gives the same units, slots and tempo the clone gave).
     pub fn make(&mut self, e: Edit) {
-        self.log.push(Undo { mover: self.mover, units: self.units.clone() });
-        self.mover = e.tempo;
-        if e.clear_last { for u in &mut self.units { u.slots[LIVE_SLOTS - 1].clear(); } }
-        for k in &e.removed { if let Ok(i) = self.units.binary_search_by_key(k, |u| u.key()) { self.units.remove(i); } }
+        let emptied = if e.clear_last { self.units.iter().filter(|u| !u.slots[LIVE_SLOTS - 1].is_empty()).count() } else { 0 };
+        let mut ops = Vec::with_capacity(emptied + e.removed.len() + e.added.len() + e.rewrite.len() + e.last.len());
+        if e.clear_last {
+            for u in &mut self.units { if !u.slots[LIVE_SLOTS - 1].is_empty() { ops.push(Back::Cleared(u.key(), std::mem::take(&mut u.slots[LIVE_SLOTS - 1]))); } }
+        }
+        for k in &e.removed { if let Ok(i) = self.units.binary_search_by_key(k, |u| u.key()) { ops.push(Back::Removed(self.units.remove(i))); } }
         for k in &e.added {
-            if let Err(i) = self.units.binary_search_by_key(k, |u| u.key()) { self.units.insert(i, LiveUnit::new(k.0, k.1, k.2)); }
+            if let Err(i) = self.units.binary_search_by_key(k, |u| u.key()) { self.units.insert(i, LiveUnit::new(k.0, k.1, k.2)); ops.push(Back::Added(*k)); }
         }
         for (k, [first, second]) in e.rewrite {
-            if let Ok(i) = self.units.binary_search_by_key(&k, |u| u.key()) { self.units[i].slots[0] = first; self.units[i].slots[1] = second; }
+            if let Ok(i) = self.units.binary_search_by_key(&k, |u| u.key()) {
+                let u = &mut self.units[i];
+                let old = [std::mem::replace(&mut u.slots[0], first), std::mem::replace(&mut u.slots[1], second)];
+                ops.push(Back::Rewrote(k, old));
+            }
         }
         for (k, last) in e.last {
-            if let Ok(i) = self.units.binary_search_by_key(&k, |u| u.key()) { self.units[i].slots[LIVE_SLOTS - 1] = last; }
+            if let Ok(i) = self.units.binary_search_by_key(&k, |u| u.key()) { ops.push(Back::Last(k, std::mem::replace(&mut self.units[i].slots[LIVE_SLOTS - 1], last))); }
         }
+        self.log.push(Undo { mover: self.mover, ops });
+        self.mover = e.tempo;
     }
 
     pub fn undo(&mut self) -> bool {
-        match self.log.pop() { Some(u) => { self.mover = u.mover; self.units = u.units; true } None => false }
+        let Some(u) = self.log.pop() else { return false };
+        self.mover = u.mover;
+        for op in u.ops.into_iter().rev() {
+            match op {
+                Back::Last(k, old) => { let i = self.units.binary_search_by_key(&k, |u| u.key()).expect("a unit the tempo wrote is there when it is taken back"); self.units[i].slots[LIVE_SLOTS - 1] = old; }
+                Back::Rewrote(k, [first, second]) => { let i = self.units.binary_search_by_key(&k, |u| u.key()).expect("a unit the tempo rewrote is there when it is taken back"); self.units[i].slots[0] = first; self.units[i].slots[1] = second; }
+                Back::Added(k) => { let i = self.units.binary_search_by_key(&k, |u| u.key()).expect("a unit the tempo put in is there when it is taken back"); self.units.remove(i); }
+                Back::Removed(unit) => { let i = self.units.binary_search_by_key(&unit.key(), |u| u.key()).expect_err("a unit the tempo took away is not there when it is taken back"); self.units.insert(i, unit); }
+                Back::Cleared(k, old) => { let i = self.units.binary_search_by_key(&k, |u| u.key()).expect("a unit the tempo emptied is there when it is taken back"); self.units[i].slots[LIVE_SLOTS - 1] = old; }
+            }
+        }
+        true
     }
 
     /// Who stands where, as `PositionPart::occupant` says it: place -> index in `units()` + 1 (0: nothing stands there). For a question asked of the graph as it is, with no node made.
@@ -108,6 +142,38 @@ mod tests {
         assert_eq!((g.tempo(), g.units().len(), g.units()[0].slots[0].clone()), (Some(1), 2, vec![3]));
         assert!(g.undo());
         assert_eq!((g.tempo(), g.units().to_vec()), before);
+        assert!(!g.undo());
+    }
+
+    /// PLAN 79.97: the log of what a tempo replaced gives back exactly what the clone of the whole unit list gave: random edits (units out, in, rewritten, last slots, `clear_last` or not, keys that are not there) made and taken back, compared with the snapshots taken before each.
+    #[test]
+    fn undo_gives_the_snapshot_before_each_make_over_random_edits() {
+        let mut x: u64 = 79_97;
+        let mut next = move |n: usize| { x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); ((x >> 33) as usize) % n };
+        let key = |n: &mut dyn FnMut(usize) -> usize| (n(2), n(3) as u8, n(12) as u16);
+        let mut g = LiveGraph::new(Some(0), (0..6).map(|i| { let mut un = u(i % 2, (i % 3) as u8, i as u16 * 2); un.slots[2] = vec![i as u16]; un }).collect());
+        let mut stack: Vec<(Option<usize>, Vec<LiveUnit>)> = vec![];
+        for _ in 0..4000 {
+            if !stack.is_empty() && next(3) == 0 {
+                let (t, units) = stack.pop().unwrap();
+                assert!(g.undo());
+                assert_eq!((g.tempo(), g.units().to_vec()), (t, units));
+            } else {
+                stack.push((g.tempo(), g.units().to_vec()));
+                let mut list = |n: &mut dyn FnMut(usize) -> usize| (0..n(4)).map(|_| key(n)).collect::<Vec<_>>();
+                let removed = list(&mut next);
+                let added = list(&mut next);
+                let rewrite = list(&mut next).into_iter().map(|k| (k, [vec![next(9) as u16; next(3)], vec![next(9) as u16; next(3)]])).collect();
+                let last = list(&mut next).into_iter().map(|k| (k, vec![next(9) as u16; next(3)])).collect();
+                g.make(Edit { tempo: if next(5) == 0 { None } else { Some(next(2)) }, removed, added, rewrite, clear_last: next(2) == 0, last });
+                let keys: Vec<_> = g.units().iter().map(|un| un.key()).collect();
+                let mut sorted = keys.clone();
+                sorted.sort();
+                sorted.dedup();
+                assert_eq!(keys, sorted);
+            }
+        }
+        while let Some((t, units)) = stack.pop() { assert!(g.undo()); assert_eq!((g.tempo(), g.units().to_vec()), (t, units)); }
         assert!(!g.undo());
     }
 }
