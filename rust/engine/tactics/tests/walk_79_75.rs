@@ -24,7 +24,7 @@ fn c_replies_are_labelled_from_the_row_they_make_false_and_a_reply_touching_noth
     // a leader with a spare unit of the other side: its moves touch nothing, the leader's steps leave the end's picture
     let s = KernelGame::from_fen("chess", "7k/8/8/8/p7/3Q4/8/R3K3 w - - 0 1").unwrap().initial();
     let side = g.turn(&s);
-    let make = |x: &<KernelGame as Game>::State, left: u32| goal_at(&g, &st, &j, side, leader, x, left, 200_000);
+    let make = |m: &mut cs_rep::working::WorkingMemory, x: &<KernelGame as Game>::State, left: u32| goal_at(m, &g, &st, &j, side, leader, x, left, 200_000);
     let mut mem = WorkingMemory::new();
     let t = plan_tree_with(&g, &st, &s, side, Some(leader), Params { k: 3, read_nodes: 4000, nodes: 400 }, &j, &|_| String::new(), &mut mem, &make);
     assert_eq!(mem.depth(), 0, "the memory is left at the depth it had");
@@ -50,7 +50,7 @@ fn c_the_walk_reaches_the_end_the_rules_declare_and_classifies_every_legal_reply
         let s = KernelGame::from_fen("chess", text).unwrap().initial();
         let side = g.turn(&s);
         let show = |x: &<KernelGame as Game>::State| g.fen(x);
-        let make = |x: &<KernelGame as Game>::State, left: u32| goal_at(&g, &st, &j, side, leader, x, left, 200_000);
+        let make = |m: &mut cs_rep::working::WorkingMemory, x: &<KernelGame as Game>::State, left: u32| goal_at(m, &g, &st, &j, side, leader, x, left, 200_000);
         let mut mem = WorkingMemory::new();
         let t = plan_tree_with(&g, &st, &s, side, Some(leader), Params { k: 3, read_nodes: 4000, nodes: 400 }, &j, &show, &mut mem, &make);
         let (mut ended, mut classified, mut legal) = (0, 0, 0);

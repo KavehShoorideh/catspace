@@ -7,7 +7,8 @@
 //!   `analyse(game, board, state, asker, given, params, judge, limits, memory) -> Analysis`   the roots and ONE analysis over the ends of all of them; `Analysis::first()` the first root not ticked that has a plan and its best end.
 //!   Called by: tactics/examples/subgoal_print.rs (`analyse`), tests/roots_79_75.rs.
 use crate::arrival::exchange;
-use crate::endpicture::{end_goal, imagine_nearest, Ask, EndAsk, ImaginedEnd, Limits as EndLimits, Target};
+use crate::endpicture::{end_goal, Ask, EndAsk, ImaginedEnd, Limits as EndLimits, Target};
+use crate::subgoal::kept::{imagined, Imagining};
 use crate::ledger::Judge;
 use crate::subgoal::reading::{ends_without_our_win, parse, start_of};
 use crate::subgoal::replies::{end_had, exchange_loss, gain_kept, state_left};
@@ -67,23 +68,23 @@ fn foe_reading<G: Game + Placed, J: Judge>(g: &G, board: &Static, foe_state: &G:
 fn end_of<G: Game + Placed>(g: &G, side: Role, leader: Kind, e: &ImaginedEnd) -> Goal { end_goal(g, side, leader, e) }
 
 /// PLAN 79.83: THE END OF THE GAME FOR US AT A POSITION, as ONE goal, said once: the other side's leader's nearest imagined end read from `mine` (a position with `asker` to move), the goal staked `Win`, and the words that say it. Called by `win_roots` (the root's end) and by `win_stage` (the end at any position of the stretch for the roots of the end: `Stretching::end_at`).
-pub fn nearest_end<G: Game + Placed, J: Judge>(g: &G, board: &Static, mine: &G::State, asker: Role, leader: Kind, end_limits: EndLimits, judge: &J) -> Option<(Goal, String, u32)> {
+pub fn nearest_end<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, board: &Static, mine: &G::State, asker: Role, leader: Kind, end_limits: EndLimits, judge: &J) -> Option<(Goal, String, u32)> {
     let foe = g.other(asker);
     let kinds = g.kind_names();
-    let list = imagine_nearest(&EndAsk { game: g, board, state: mine, asker, target: Target { side: foe, kind: leader, ask: Ask::Ended }, limits: end_limits, judge, prior: None, xray: true });
+    let list = imagined(mem, &EndAsk { game: g, board, state: mine, asker, target: Target { side: foe, kind: leader, ask: Ask::Ended }, limits: end_limits, judge, prior: None, xray: true }, Imagining::Nearest);
     let e = list.ends.first()?;
     Some((end_of(g, asker, leader, e), format!("nearest imagined end: {} at {}, price {} own moves, {} lacks", kinds[leader as usize], e.at_name, e.price, e.lack_count), e.price))
 }
 
 /// PLAN 79.83: THE END AT A POSITION, for the driver's `Stretching::end_at` (the floor of the stretch for the roots of the end): a function from a position of the stretch (our move) to the end of the game for us there, as ONE goal (`nearest_end` read there with the limits of `p`), None where no end is imagined. The driver gives it beside its pictures; the first stage uses it at the last own move of the stretch.
-pub fn end_maker<'a, G: Game + Placed, J: Judge>(g: &'a G, board: &'a Static, asker: Role, leader: Kind, p: &Params, judge: &'a J) -> impl Fn(&G::State) -> Option<Goal> + 'a {
+pub fn end_maker<'a, G: Game + Placed, J: Judge>(g: &'a G, board: &'a Static, asker: Role, leader: Kind, p: &Params, judge: &'a J) -> impl Fn(&mut WorkingMemory, &G::State) -> Option<Goal> + 'a {
     // at the last own move of the stretch ONE own move is left: the end is imagined as far as one own move (`limits::END_LEAF_K`), not as far as the root's end is
     let end_limits = EndLimits { k: crate::limits::END_LEAF_K.min(p.k), nodes: p.end_nodes };
-    move |x: &G::State| { let mine = start_of(g, x, asker)?; nearest_end(g, board, &mine, asker, leader, end_limits, judge).map(|e| e.0) }
+    move |m: &mut WorkingMemory, x: &G::State| { let mine = start_of(g, x, asker)?; nearest_end(m, g, board, &mine, asker, leader, end_limits, judge).map(|e| e.0) }
 }
 
 /// PLAN 79.82: THE ROOTS OF THE STAKE `Win` ALONE (part (2) of `roots`, the one body): the other side's leader, our end of it as ONE goal. Made first by `analyse_staged`: what the end of the game for us in one own move needs is these roots and nothing else.
-pub fn win_roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J) -> Vec<Root> {
+pub fn win_roots<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J) -> Vec<Root> {
     let foe = g.other(asker);
     let (places, kinds) = (g.place_names(), g.kind_names());
     let mut out: Vec<Root> = vec![];
@@ -93,7 +94,7 @@ pub fn win_roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::S
     let end_limits = EndLimits { k: p.k, nodes: p.end_nodes };
     for at in own_units(state, foe, given.leader) {
         let mut r = Root { why: Why::TheirLeader, label: format!("their {} on {}: our end", kinds[given.leader as usize], places[at as usize]), worth: None, near: None, ticked: None, ends: vec![], notes: vec![], threat: None };
-        match nearest_end(g, board, &mine, asker, given.leader, end_limits, judge) {
+        match nearest_end(&mut *mem, g, board, &mine, asker, given.leader, end_limits, judge) {
             None => r.ticked = Some("no end of it is imagined within k own moves".into()),
             Some((goal, note, price)) => { r.notes.push(note); r.ends = vec![goal]; r.near = Some(price.max(1)); }
         }
@@ -117,13 +118,13 @@ impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
     fn units(&self, s: &G::State, side: Role, kind: Kind) -> Vec<Place> { self.g.cells(s).into_iter().filter(|c| c.0 == side && c.1 == kind).map(|c| c.2).collect() }
 
     /// ONE root about our own leader standing on `at`, read from the other side at `theirs` (the position with it to move): the other side's imagined end of it by the same analysis; where that has a plan, our goals are the rows that put a defect into it.
-    fn leader_root(&self, theirs: &G::State, at: Place) -> Root {
+    fn leader_root(&self, mem: &mut WorkingMemory, theirs: &G::State, at: Place) -> Root {
         let (g, board, p, judge) = (self.g, self.board, self.p, self.judge);
         let (places, kinds) = (g.place_names(), g.kind_names());
         let (asker, foe, given) = (self.asker, self.foe, self.given);
         let end_limits = EndLimits { k: p.k, nodes: p.end_nodes };
         let mut r = Root { why: Why::OwnLeader, label: format!("our {} on {}: the other side's end", kinds[given.leader as usize], places[at as usize]), worth: None, near: None, ticked: None, ends: vec![], notes: vec![], threat: None };
-        let list = imagine_nearest(&EndAsk { game: g, board, state: theirs, asker: foe, target: Target { side: asker, kind: given.leader, ask: Ask::Ended }, limits: end_limits, judge, prior: None, xray: true });
+        let list = imagined(mem, &EndAsk { game: g, board, state: theirs, asker: foe, target: Target { side: asker, kind: given.leader, ask: Ask::Ended }, limits: end_limits, judge, prior: None, xray: true }, Imagining::Nearest);
         match list.ends.first() {
             None => r.ticked = Some("the other side imagines no end of it within its own moves (safe as far as read)".into()),
             Some(e) => {
@@ -145,12 +146,12 @@ impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
     }
 
     /// The roots of the stake `Royal`: our own leader, read from the other side.
-    pub fn own_leader(&self) -> Vec<Root> {
+    pub fn own_leader(&self, mem: &mut WorkingMemory) -> Vec<Root> {
         let (places, kinds) = (self.g.place_names(), self.g.kind_names());
         let mut out = vec![];
         for at in self.units(&self.mine, self.asker, self.given.leader) {
             match &self.theirs {
-                Some(t) => out.push(self.leader_root(t, at)),
+                Some(t) => out.push(self.leader_root(&mut *mem, t, at)),
                 None => out.push(Root { why: Why::OwnLeader, label: format!("our {} on {}: the other side's end", kinds[self.given.leader as usize], places[at as usize]), worth: None, near: None, ticked: Some("the other side cannot be given the move here: not read".into()), ends: vec![], notes: vec![], threat: None }),
             }
         }
@@ -247,11 +248,11 @@ pub fn worths_down(given: &Given) -> Vec<i64> {
 }
 
 /// THE ROOTS (see the head): every stake in order, made by the one `Seat`.
-pub fn roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J) -> Vec<Root> {
+pub fn roots<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J) -> Vec<Root> {
     let _m = cs_base::meter::span(&crate::meter_points::ROOTS_MADE);
     let Some(seat) = Seat::new(g, board, state, asker, given, p, judge) else { return vec![] };
-    let mut out = seat.own_leader();
-    out.extend(win_roots(g, board, state, asker, given, p, judge));
+    let mut out = seat.own_leader(&mut *mem);
+    out.extend(win_roots(&mut *mem, g, board, state, asker, given, p, judge));
     for w in worths_down(given) { out.extend(seat.worth(w)); }
     out
 }
@@ -279,7 +280,7 @@ impl Analysis {
 #[allow(clippy::too_many_arguments)]
 pub fn analyse<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory) -> Analysis {
     let _m = cs_base::meter::span(&crate::meter_points::ANALYSE);
-    let rs = roots(g, board, state, asker, given, p, judge);
+    let rs = roots(&mut *mem, g, board, state, asker, given, p, judge);
     let mut all: Vec<Goal> = vec![];
     let mut first_end = vec![];
     for r in &rs { first_end.push(all.len()); all.extend(r.ends.iter().cloned()); }
@@ -290,7 +291,7 @@ pub fn analyse<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::Sta
 /// PLAN 79.83, NAMED FOR WHAT IT READS IN 79.89: THE END OF THE GAME FOR US, READ. The roots of the end (`win_roots`) and ONE analysis of their ends with the stretch for the end asked (`Limits::win_depth` own moves, `win_nodes` positions): the floor of the stretch is the end had with no answer (`replies::end_had`), the candidates of our step are the steps toward every picture of the end, every legal reply is read. Returns the roots and the analysis (None where no root has an end to ask); `Read::won` says the end of the game for us is PROVEN (forced in up to `win_depth` own moves) and the plan's first step is its first step. It says nothing of the order in which this and any other root are answered: that is the key's (`decide`). `stretch`: the stretch search of the driver.
 #[allow(clippy::too_many_arguments)]
 pub fn read_end<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> (Vec<Root>, Option<Read>) {
-    let win = win_roots(g, board, state, asker, given, p, judge);
+    let win = win_roots(&mut *mem, g, board, state, asker, given, p, judge);
     let ends: Vec<Goal> = win.iter().flat_map(|r| r.ends.iter().cloned()).collect();
     if ends.is_empty() { return (win, None); }
     let read = read_end_made(g, board, state, asker, &ends, judge, limits, limits.win_first, mem, stretch);
@@ -347,12 +348,12 @@ impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
         if pics.is_empty() { return Err(false); }
         // PLAN 79.87: THE OTHER SIDE'S LEADER is a root too: a step of ours that bears on it forces the other side's reply (it has to answer for its leader), so the replies to it are few and every one is read; its picture is that a unit of ours bears on the place the leader stands on. Its steps are candidates of the first own move only (the leader moves, its place is stale after a reply).
         for at in self.units(&self.mine, self.foe, self.given.leader) { pics.push((places[at as usize].clone(), at, Goal::new(self.asker, bear_goal(g, self.asker, at, &places)))); }
-        let pictures = |_s: &G::State| -> Vec<PictureAsk<G::State>> {
+        let pictures = |_m: &mut WorkingMemory, _s: &G::State| -> Vec<PictureAsk<G::State>> {
             pics.iter().map(|(name, place, goal)| {
                 let idx = index_of(g, board, &self.mine, &goal.says);
                 let (unmet, parts) = cs_rep::working::parts_count(&goal.says, &idx);
                 let own = goal.clone();
-                PictureAsk { name: name.clone(), place: *place, goal: goal.clone(), numbers: Numbers { unmet, parts, own_needed: None, maker: vec![] }, reader: Box::new(move |_x: &G::State| Reading::Goal { goal: own.clone(), maker: vec![], steps: vec![] }) }
+                PictureAsk { name: name.clone(), place: *place, goal: goal.clone(), numbers: Numbers { unmet, parts, own_needed: None, maker: vec![] }, reader: Box::new(move |_m: &mut WorkingMemory, _x: &G::State| Reading::Goal { goal: own.clone(), maker: vec![], steps: vec![] }) }
             }).collect()
         };
         let gains = |x: &G::State| -> Vec<Goal> { match Seat::new(g, board, x, self.asker, self.given, self.p, judge) { Some(seat) => seat.gains_on_offer(w), None => vec![] } };
@@ -438,7 +439,7 @@ pub fn theirs_after<G: Game + Placed, J: Judge>(cx: &Cx<G, J>, after: &G::State,
     if loss > 0 { out.push(cx.held(foe, false, "their gain of a unit of ours by the exchange".into(), false, Outlook::Proven, 1, Some(step), false, None)); }
     if cx.asked {
         let leader = given.leader;
-        let pictures = |x: &G::State| crate::drive::picture_asks(g, board, judge, foe, leader, x).1;
+        let pictures = |m: &mut WorkingMemory, x: &G::State| crate::drive::picture_asks(m, g, board, judge, foe, leader, x).1;
         let end_at = end_maker(g, board, foe, leader, p, judge);
         let st = Stretching { key: "theirs".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
         let (rs, first) = read_end(g, board, after, foe, given, p, judge, limits, mem, Some(&st));
@@ -450,7 +451,7 @@ pub fn theirs_after<G: Game + Placed, J: Judge>(cx: &Cx<G, J>, after: &G::State,
             out.push(h);
         }
     } else {
-        let rs = win_roots(g, board, after, foe, given, p, judge);
+        let rs = win_roots(&mut *mem, g, board, after, foe, given, p, judge);
         if rs.iter().any(|r| r.ticked.is_none()) {
             let an = read_roots(g, board, after, foe, rs, judge, limits, mem, None);
             let c = an.read.shown.iter().filter_map(|s| s.verdict.cost()).filter(|c| *c > 0).min();
@@ -548,8 +549,8 @@ impl<'a, G: Game + Placed, J: Judge> Cx<'a, G, J> {
     }
 
     /// PLAN 79.93: THE PROPOSAL OF OUR END (`drive::EndInstances`): the nearest imagined end of their leader (`win_roots`: the nearest instance speaks for the kind), made now since its nearness is what the proposal is ordered by; the reading of it (the arena with the stretch for the end) is the searcher's and is made only when the order asks. None where no end is imagined. Gain: one less the score now.
-    pub fn end_proposal<'p, S>(&self, by: &'static str) -> Option<Proposal<'p, S>> {
-        let roots = win_roots(self.g, self.board, self.state, self.asker, self.given, self.p, self.judge);
+    pub fn end_proposal<'p, S>(&self, mem: &mut WorkingMemory, by: &'static str) -> Option<Proposal<'p, S>> {
+        let roots = win_roots(mem, self.g, self.board, self.state, self.asker, self.given, self.p, self.judge);
         let near = roots.iter().filter(|r| r.ticked.is_none()).filter_map(|r| r.near).min()?;
         let mut p = self.proposal(by, Making::End, self.now.map(|n| 1.0 - n.score()), true, near);
         p.roots = roots;
@@ -582,7 +583,7 @@ pub struct TargetsByGain<'a, G: Game + Placed, J: Judge> { pub cx: &'a Cx<'a, G,
 impl<'a, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for TargetsByGain<'a, G, J> {
     fn name(&self) -> &'static str { "targets_by_gain" }
     fn debt(&self) -> Option<&'static str> { Some(crate::subgoal::shell::TARGETS_BY_GAIN_DEBT) }
-    fn top(&self, _at: &At<G, J>) -> Vec<Proposal<'p, G::State>> {
+    fn top(&self, _at: &At<G, J>, _mem: &mut WorkingMemory) -> Vec<Proposal<'p, G::State>> {
         let (cx, by) = (self.cx, self.name());
         let mut out: Vec<Proposal<'p, G::State>> = vec![];
         // their end of our leader: its nearness is guessed at one own move (what imagining it from their side would say costs more than all the rest of a decision: the guess says `read: false`; the reading of it is made only when the order asks)
@@ -597,13 +598,13 @@ impl<'a, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for TargetsByGain<'a
         out.sort_by(|a, b| b.key.cmp(&a.key));
         out
     }
-    fn make(&self, _at: &At<G, J>, mut p: Proposal<'p, G::State>) -> Proposal<'p, G::State> {
+    fn make(&self, _at: &At<G, J>, mem: &mut WorkingMemory, mut p: Proposal<'p, G::State>) -> Proposal<'p, G::State> {
         let seat = self.cx.seat;
-        p.roots = match p.aim { Making::Safety => seat.own_leader(), Making::TheirUnits(w) | Making::Gain(w) => seat.their_roots(w), Making::OwnUnits(w) => seat.own_units(w), _ => return p };
+        p.roots = match p.aim { Making::Safety => seat.own_leader(mem), Making::TheirUnits(w) | Making::Gain(w) => seat.their_roots(w), Making::OwnUnits(w) => seat.own_units(w), _ => return p };
         p
     }
     /// PLAN 79.94: a gain that came back unread at `read_to` own moves is offered again one own move deeper; nothing else is the proposer's to offer here.
-    fn below(&self, _at: &At<G, J>, goal: &Proposal<'p, G::State>, got: &TooFar) -> Vec<Proposal<'p, G::State>> {
+    fn below(&self, _at: &At<G, J>, _mem: &mut WorkingMemory, goal: &Proposal<'p, G::State>, got: &TooFar) -> Vec<Proposal<'p, G::State>> {
         match (goal.aim, got.read_to) { (Making::Gain(_), Some(r)) => vec![self.cx.deeper(self.name(), goal, r)], _ => vec![] }
     }
 }
@@ -837,8 +838,8 @@ pub fn decide_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, sta
     let Some(seat) = Seat::new(g, board, state, asker, given, p, judge) else { return read_roots(g, board, state, asker, vec![], judge, limits, mem, None) };
     let now = worth.of(g, state, asker).ok();
     let started = std::time::Instant::now();
-    // the instant the move's seconds end, given down to the stretches so that no one asking uses more than the move has (it decides no answer: what it cuts is unread)
-    let limits = Limits { read_until: Some(started + std::time::Duration::from_secs_f64(limits.move_seconds.max(0.0))), ..limits };
+    // the instant the move's seconds end, given down to the stretches so that no one asking uses more than the move has (it decides no answer: what it cuts is unread); PLAN 79.92 (D): where the seconds are unbounded (infinite: the clock off, for a comparison of answers) there is no instant
+    let limits = Limits { read_until: if limits.move_seconds.is_finite() { Some(started + std::time::Duration::from_secs_f64(limits.move_seconds.max(0.0))) } else { None }, ..limits };
     let cx = Cx { g, board, state, asker, given, p, judge, limits, seat: &seat, asked: stretch.is_some(), gain_asked: limits.gain_first > 0, worth, now, lefts: Default::default() };
     let pictures = stretch.map(|s| s.pictures);
     let standard = Doors::<G, J> {
@@ -856,7 +857,7 @@ pub fn decide_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, sta
 
     let row_of = |x: &Proposal<'p, G::State>| ProposalRow { aim: format!("{:?}", x.aim), by: x.by, ours: x.ours, near: x.near.moves, within: x.within, gain: x.gain, chance: x.key.map(|k| k.chance), moves: x.key.map(|k| k.moves), key: x.key.map(|k| k.expected() / k.moves.max(1) as f64), read: None };
     // THE ONE AGENDA: the proposals not yet made, each with the key of its chance and gain (a proposal's id is its row in `proposals`); opened in the order of that key (equal keys in the order listed); a goal that came back unread at a limit comes back into it one own move deeper (`Proposer::below`)
-    let mut agenda: std::collections::VecDeque<(usize, Proposal<'p, G::State>)> = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); proposer.top(&at).into_iter().enumerate().collect() };
+    let mut agenda: std::collections::VecDeque<(usize, Proposal<'p, G::State>)> = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); proposer.top(&at, &mut *mem).into_iter().enumerate().collect() };
     let mut proposals: Vec<ProposalRow> = agenda.iter().map(|(_, x)| row_of(x)).collect();
     let mut taken = 0usize;
     // PLAN 79.94: what the proposals left could do at their BEST case (the goal had for certain): the greatest gain of ours that would be had, the greatest of theirs that would be taken from us
@@ -880,14 +881,14 @@ pub fn decide_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, sta
         let Some((id, proposal)) = agenda.pop_front() else { break { let _m = cs_base::meter::span(&crate::meter_points::DECIDER_CHOOSE); decider.choose(&at, mem, &cands, &mut theirs) } };
         if let Some(row) = proposals.get_mut(id) { row.read = Some(taken + 1); }
         taken += 1;
-        let proposal = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); proposer.make(&at, proposal) };
+        let proposal = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); proposer.make(&at, &mut *mem, proposal) };
         // the nearer sub-goals are asked by the searcher where its reading needs them (what did not fit (a), shell.rs): the proposer's `below` at a position
-        let below = |x: &G::State| -> Vec<Proposal<'p, G::State>> { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_BELOW); proposer.below(&at.at(x), &proposal, &TooFar { near: Near { moves: limits.k, read: false }, read_to: None, why: "asked with the goal: the arena reads the stretch in the same heap".into() }) };
+        let below = |m: &mut WorkingMemory, x: &G::State| -> Vec<Proposal<'p, G::State>> { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_BELOW); proposer.below(&at.at(x), m, &proposal, &TooFar { near: Near { moves: limits.k, read: false }, read_to: None, why: "asked with the goal: the arena reads the stretch in the same heap".into() }) };
         let searched = { let _m = cs_base::meter::span(&crate::meter_points::SEARCHER_SEARCH); searcher.search(&at, mem, &proposal, &below, &limits) };
         spent.searched += 1;
         // PLAN 79.94, "too far goes back to the proposer": a goal that came back unread at a limit of own moves is offered again one own move deeper, with the lower key of its nearness, and waits in the agenda among the proposals of both sides
         if let Some(tf) = &searched.deeper {
-            for np in { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_BELOW); proposer.below(&at, &proposal, tf) } {
+            for np in { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_BELOW); proposer.below(&at, &mut *mem, &proposal, tf) } {
                 let id = proposals.len();
                 proposals.push(row_of(&np));
                 let at_ix = agenda.iter().position(|(_, x)| x.key < np.key).unwrap_or(agenda.len());

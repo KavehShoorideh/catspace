@@ -13,7 +13,7 @@ fn nearest(g: &KernelGame, st: &cs_tactics::sheet::base_graph::Static, s: &<Kern
     let leader = leader_kind(g, "chess");
     let d = driven(g, &j, 0, leader, s)?;
     let places = g.place_names();
-    pictures(g, st, &j, 0, leader, s).iter().filter_map(|p| picture_far(g, st, &j, 0, leader, p, s, &d).map(|f| (f.total, f.ours, f.farthest, places[p.place as usize].clone()))).min()
+    pictures(&mut cs_rep::working::WorkingMemory::new(), g, st, &j, 0, leader, s).iter().filter_map(|p| picture_far(&mut cs_rep::working::WorkingMemory::new(), g, st, &j, 0, leader, p, s, &d).map(|f| (f.total, f.ours, f.farthest, places[p.place as usize].clone()))).min()
 }
 
 fn after(g: &KernelGame, s: &<KernelGame as Game>::State, from: &str, to: &str) -> <KernelGame as Game>::State {

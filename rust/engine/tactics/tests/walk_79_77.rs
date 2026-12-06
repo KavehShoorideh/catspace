@@ -17,7 +17,7 @@ fn a_line_that_comes_round_asks_the_next_best_step() {
     let leader = leader_kind(&g, "chess");
     let s = KernelGame::from_fen("chess", "7k/8/8/8/8/3Q4/8/R3K3 w - - 0 1").unwrap().initial();
     let side = g.turn(&s);
-    let make = |x: &<KernelGame as Game>::State, left: u32| goal_at(&g, &st, &j, side, leader, x, left, 200_000);
+    let make = |m: &mut cs_rep::working::WorkingMemory, x: &<KernelGame as Game>::State, left: u32| goal_at(m, &g, &st, &j, side, leader, x, left, 200_000);
     let p = Params { k: 3, read_nodes: 4000, nodes: 1 };
     let mut mem = WorkingMemory::new();
     let t1 = plan_tree_with(&g, &st, &s, side, Some(leader), p, &j, &|_| String::new(), &mut mem, &make);

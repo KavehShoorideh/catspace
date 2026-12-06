@@ -63,10 +63,10 @@ pub struct Stretching<'a, S> {
     pub target: Option<Kind>,
     pub technique: Option<Technique>,
     pub measure: Option<Measure>,
-    pub pictures: &'a dyn Fn(&S) -> Vec<PictureAsk<'a, S>>,
+    pub pictures: &'a dyn Fn(&mut WorkingMemory, &S) -> Vec<PictureAsk<'a, S>>,
     pub show: Option<&'a dyn Fn(&S) -> String>,
     /// PLAN 79.83: for a root of the stake `Win` (the end of the game for us): the end of the other side's leader AT A POSITION of the stretch, as ONE goal of ours (the roots' own maker, `roots::win_roots`, read at that position). The floor of the stretch is read against it at the last own move: the candidates there are the first steps of the means toward its lacks, and the end is had when the goal holds and the other side has no answer (`replies::end_had`). Where it is None the floor is read against the picture's goal.
-    pub end_at: Option<&'a dyn Fn(&S) -> Option<Goal>>,
+    pub end_at: Option<&'a dyn Fn(&mut WorkingMemory, &S) -> Option<Goal>>,
     /// PLAN 79.86: for a stretch for a root of GAIN (a worth stage of the roots): the gains on offer AT A POSITION of the stretch (our move), as goals of ours (the roots' own maker, `roots::Seat::gains_on_offer`, read at that position). The stretch is then read as that of the end is (its own moves are `Limits::stretch_depth`, a whole plan does not let it go, a reply's position is read when it comes out), but its floor at the last own move is a taking by us that keeps its gain (`replies::gain_taken`) of at least the stake of the root and, with what we took before and what the replies took from us, a gain above nought; the candidates there are the first steps of the means toward those goals. Where it is None the stretch is the end's or the drive's.
     pub gain_at: Option<&'a dyn Fn(&S) -> Vec<Goal>>,
 }
@@ -240,7 +240,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                 return i;
             }
         }
-        let (numbers, goal, toward, floor) = match (ask.reader)(&state) {
+        let (numbers, goal, toward, floor) = match (ask.reader)(&mut *self.mem, &state) {
             Read::Goal { goal, maker, steps } => {
                 let idx = index_of(self.g, self.board, &state, &goal.says);
                 let (unmet, parts) = parts_count(&goal.says, &idx);
@@ -281,7 +281,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         // PLAN 79.83: a position of the last own move of a stretch for the end is read against the end of the game at THAT position (the roots' own maker), not against a picture: whatever a reply made of the other side's leader, the end is where it stands
         if self.st.as_ref().is_some_and(|s| s.win && own + 1 >= s.depth) {
             if let Some(end_at) = self.end_at {
-                let goal = end_at(&state);
+                let goal = end_at(&mut *self.mem, &state);
                 let mut dead = goal.is_none();
                 if !dead { if let Some(left) = self.g.moves_before_draw(&state) { if (left + 1) / 2 < 1 { dead = true; self.refuse("slack is spent"); } } }
                 let st = self.st.as_mut().expect("a stretch");
@@ -310,7 +310,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             }
         }
         let ask = &asks[self.st.as_ref().expect("a stretch").pics[pic].ask];
-        let (numbers, goal, toward, floor) = match (ask.reader)(&state) {
+        let (numbers, goal, toward, floor) = match (ask.reader)(&mut *self.mem, &state) {
             Read::Goal { goal, maker, steps } => {
                 let idx = index_of(self.g, self.board, &state, &goal.says);
                 let (unmet, parts) = parts_count(&goal.says, &idx);
@@ -702,25 +702,25 @@ pub enum Answer { Drop(u32), None, Unreadable }
 
 /// ONE SAMPLE POSITION ASKED OF MANY MEASURES (the miner of the sleep, `examples/drop_mine.rs`): the same search, one picture (the goal given), a given measure; whether a stretch exists within d at the position when the target is the measure's own value there. Each ask is a whole search (79.78 removed the table of nodes the 79.76 probe shared across measures).
 pub struct Probe<'x, G: Game + Placed, J: Judge> {
-    g: &'x G, board: &'x Static, judge: &'x J, side: Role, state: G::State, goal: Goal, reader: Rc<dyn Fn(&G::State) -> Read + 'x>, limits: Limits, mem: &'x mut WorkingMemory, nodes: u64, last: DropStats, asked: u64,
+    g: &'x G, board: &'x Static, judge: &'x J, side: Role, state: G::State, goal: Goal, reader: Rc<dyn Fn(&mut WorkingMemory, &G::State) -> Read + 'x>, limits: Limits, mem: &'x mut WorkingMemory, nodes: u64, last: DropStats, asked: u64,
 }
 
 impl<'x, G: Game + Placed, J: Judge> Probe<'x, G, J> {
     #[allow(clippy::too_many_arguments)]
     pub fn new(g: &'x G, board: &'x Static, judge: &'x J, side: Role, state: &G::State, goal: &Goal, reader: Option<NodeReader<'x, G::State>>, limits: Limits, mem: &'x mut WorkingMemory, nodes: u64) -> Probe<'x, G, J> {
         let plain = goal.clone();
-        let reader: Rc<dyn Fn(&G::State) -> Read + 'x> = match reader { Some(r) => Rc::from(r), None => Rc::new(move |_s: &G::State| Read::Goal { goal: plain.clone(), maker: vec![], steps: vec![] }) };
+        let reader: Rc<dyn Fn(&mut WorkingMemory, &G::State) -> Read + 'x> = match reader { Some(r) => Rc::from(r), None => Rc::new(move |_m: &mut WorkingMemory, _s: &G::State| Read::Goal { goal: plain.clone(), maker: vec![], steps: vec![] }) };
         Probe { g, board, judge, side, state: state.clone(), goal: goal.clone(), reader, limits, mem, nodes, last: DropStats::default(), asked: 0 }
     }
-    fn root_read(&self) -> Option<Numbers> {
-        match (self.reader)(&self.state) {
+    fn root_read(&mut self) -> Option<Numbers> {
+        match (self.reader)(&mut *self.mem, &self.state) {
             Read::Goal { goal, maker, .. } => { let idx = index_of(self.g, self.board, &self.state, &goal.says); let (unmet, parts) = parts_count(&goal.says, &idx); Some(Numbers { unmet, parts, own_needed: None, maker }) }
             _ => None,
         }
     }
     /// The atoms the root offers by name.
     pub fn atoms(&mut self) -> Vec<String> { self.root_read().map(|n| n.names()).unwrap_or_default() }
-    pub fn root_numbers(&self) -> Option<Numbers> { self.root_read() }
+    pub fn root_numbers(&mut self) -> Option<Numbers> { self.root_read() }
     /// The fewest own moves, up to `d`, of a stretch of the measure with the target its value at the root; Answer::None where there is none (or the budget was spent: `spent()`).
     pub fn ask(&mut self, m: &Measure, d: u32) -> Answer {
         let Some(root) = self.root_read() else { return Answer::Unreadable };
@@ -730,7 +730,7 @@ impl<'x, G: Game + Placed, J: Judge> Probe<'x, G, J> {
         let (place, name) = (0 as Place, "probe".to_string());
         let numbers = root;
         let goal = self.goal.clone();
-        let make = move |_s: &G::State| -> Vec<PictureAsk<G::State>> { let r = reader.clone(); vec![PictureAsk { name: name.clone(), place, goal: goal.clone(), numbers: numbers.clone(), reader: Box::new(move |s: &G::State| r(s)) }] };
+        let make = move |_m: &mut WorkingMemory, _s: &G::State| -> Vec<PictureAsk<G::State>> { let r = reader.clone(); vec![PictureAsk { name: name.clone(), place, goal: goal.clone(), numbers: numbers.clone(), reader: Box::new(move |m: &mut WorkingMemory, s: &G::State| r(m, s)) }] };
         let st = Stretching { key: format!("probe{}", self.asked), goal_kind: "probe".into(), target: None, technique: None, measure: Some(m.clone()), pictures: &make, show: None, end_at: None, gain_at: None };
         let lim = Limits { stretch_depth: d, stretch_nodes: self.nodes, ..self.limits };
         let an: Analysis = super::analyse(self.g, self.board, &self.state, self.side, &[Goal { side: self.side, says: self.goal.says.clone(), }], &HOPEFUL_PRIORITY as &dyn Priority, self.judge, lim, self.mem, Some(&st));

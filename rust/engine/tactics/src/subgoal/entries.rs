@@ -32,6 +32,9 @@ pub const OWNER_THEIRS: &str = "tactics.theirs";
 /// The owner an entry about this goal is put under: ours, or the other side's part.
 pub fn owner_for(mem: &WorkingMemory, goal: &Goal) -> &'static str { mem.owner_of_side(goal.side, OWNER, OWNER_THEIRS) }
 
+/// PLAN 79.92: the owner an entry about a side is put under (a reading kept for an asker: `subgoal::kept`).
+pub fn owner_for_side(mem: &WorkingMemory, side: Role) -> &'static str { mem.owner_of_side(side, OWNER, OWNER_THEIRS) }
+
 /// What a move changed in the rows of the position.
 pub fn change_of<G: Game + Placed>(g: &G, board: &Static, before: &G::State, after: &G::State) -> Change {
     Change::between_sorted(&facts_of(g, board, before), &facts_of(g, board, after))
@@ -128,7 +131,7 @@ fn text_entry(owner: &str, id: String, pattern: Vec<Lit>, kind: &str, term: &Val
 pub fn goal_text(goal: &Goal) -> String { format!("goal|{}|{:?}", goal.side, goal.says) }
 
 /// An entry of this layer: known by its name `ctx` (what it is), saying `term`, and reading what its reading recorded (`read`: the record of the memory's reader; none yet where it has not been read). No read set is written here: the pattern is the name's marker and the record, nothing else.
-fn named_entry(owner: &str, ctx: String, kind: &str, term: &Value, read: Option<&Read>, depends: &[EntryId]) -> Entry {
+pub(super) fn named_entry(owner: &str, ctx: String, kind: &str, term: &Value, read: Option<&Read>, depends: &[EntryId]) -> Entry {
     let mut pattern = vec![Lit::pos("with", &[ctx.as_str()])];
     if let Some(r) = read { pattern.extend(r.pattern.iter().cloned()); }
     text_entry(owner, ctx, pattern, kind, term, depends)

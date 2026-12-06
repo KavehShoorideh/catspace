@@ -118,7 +118,7 @@ fn main() {
             let asker = g.turn(&s);
             let leader = leader_kind(&g, game);
             let show = |x: &<KernelGame as Game>::State| g.fen(x);
-            let make = |x: &<KernelGame as Game>::State, left: u32| goal_at(&g, &st, &j, asker, leader, x, left, 200_000);
+            let make = |m: &mut cs_rep::working::WorkingMemory, x: &<KernelGame as Game>::State, left: u32| goal_at(m, &g, &st, &j, asker, leader, x, left, 200_000);
             let mut mem = WorkingMemory::new();
             let t = plan_tree_with(&g, &st, &s, asker, Some(leader), WalkParams { k, read_nodes: 4000, nodes }, &j, &show, &mut mem, &make);
             print!("{}", render_walk(&t));

@@ -2,7 +2,8 @@
 //! INTERFACE.
 //!   kept_print answers <out.txt> [--clock on]       the answers of the three short fixtures (ends in one, ends in two, easy), one core, the records in order, the CLOCK OFF by default (`Limits::move_seconds` unbounded, so `read_until` is None): one line a record `fixture<TAB>id<TAB>step<TAB>kind<TAB>verdict<TAB>won`, and the seconds of each fixture as an OBS line.
 //!   kept_print compare <before.txt> <after.txt>     the count of records compared and the count that differ, and each that differs.
-//!   kept_print cost                                 the cost of turning an `EndList` into a form of the memory's statement and back, against the making of it, on the first record of each short fixture (PLAN 79.92 (C)): the lower bound is `Need::to_json` and `Need::from_json` of every end of the list.
+//!   kept_print cost                                 the cost of turning an `EndList` into the form of the memory's statement (JSON text) and back, against the making of it, on the first 25 records of each short fixture (PLAN 79.92 (C)): the condition for a typed value beside the statement is that this costs more than a tenth of making it.
+//!   kept_print entries <fixture> <id> [--clock on]  asks one record and prints the entries of kind imagined that the memory holds at the end of the decision: each with how often it was found again, how often made, and the size of its read set (PLAN 79.92 (e)).
 //!   `--meter` prints the table by layer at the end (plan 79.90).
 #![allow(dead_code)]
 #[path = "puzzle_print.rs"]
@@ -12,6 +13,7 @@ use cs_game::placed::Placed;
 use cs_game::Game;
 use cs_tactics::limits::Limits;
 use cs_tactics::roots::Given;
+use cs_rep::working::WorkingMemory;
 use puzzle::driver::{given, judge, leader_kind, world};
 use puzzle::{ask_full, records_of, ruled, GAME};
 
@@ -70,6 +72,42 @@ fn compare(a: &str, b: &str) {
     println!("OBS 79.92 compared: records compared {}, records that differ {}", la.len().min(lb.len()), differ);
 }
 
+fn entries(fixture: &str, id: &str, lim: &Limits) {
+    use cs_tactics::roots::{decide, end_maker, Params};
+    use cs_tactics::subgoal::kept::{made_of, KIND_IMAGINED};
+    use cs_tactics::subgoal::entries::{OWNER, OWNER_THEIRS};
+    use cs_tactics::subgoal::Stretching;
+    let (leader, gv) = given_of();
+    let Some((_, text)) = SHORT.iter().find(|(n, _)| *n == fixture) else { eprintln!("no fixture {fixture}"); return };
+    let recs = records_of(text).unwrap();
+    let Some(r) = recs.iter().find(|r| r.id == id) else { eprintln!("no record {id}"); return };
+    let g = ruled();
+    let (_, st) = world(GAME);
+    let j = judge(GAME);
+    let game = KernelGame::from_fen(GAME, &r.fen).unwrap();
+    let s = game.initial();
+    let asker = Game::mover(&g, &s).unwrap();
+    let p = Params { k: lim.k, end_nodes: cs_tactics::limits::PUZZLE_END_NODES, tree_nodes: cs_tactics::limits::PUZZLE_TREE_NODES };
+    let pictures = |m: &mut WorkingMemory, x: &<puzzle::R as Game>::State| cs_tactics::drive::picture_asks(m, &g, &st, &j, asker, leader, x).1;
+    let end_at = end_maker(&g, &st, asker, leader, &p, &j);
+    let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
+    let mut mem = WorkingMemory::new();
+    let t = std::time::Instant::now();
+    let an = decide(&g, &st, &s, asker, &gv, &p, &j, &puzzle::worth(), *lim, &mut mem, Some(&setup));
+    println!("OBS 79.92 entries {fixture} {id}: decided in {:.2} s, the answer's first step {:?}", t.elapsed().as_secs_f64(), an.read.plan.as_ref().and_then(|p| p.steps.first()).map(|x| (x.from, x.to)));
+    let ids = mem.by_kind(KIND_IMAGINED);
+    let (mut met_all, mut made_all, mut size_all) = (0u64, 0u64, 0usize);
+    let mut shown = 0;
+    for id in &ids {
+        let e = mem.get(*id).unwrap();
+        let (met, made, size) = (mem.meetings(*id), made_of(&mem, *id), e.statement.pattern.len().saturating_sub(1));
+        if shown < 12 { println!("OBS 79.92 entry {id}: owner {} name {} met again {} times, made {} times, read set {} literals, wide causes {}", e.owner, e.statement.id, met, made, size, mem.wide_causes_of(*id).len()); shown += 1; }
+        met_all += met; made_all += made; size_all += size;
+    }
+    let of = |o: &str| mem.by_owner(o).iter().filter(|i| mem.get(**i).is_some_and(|e| e.kind == KIND_IMAGINED)).count();
+    println!("OBS 79.92 entries {fixture} {id}: {} entries of kind imagined (ours {}, theirs {}), met again {} times in all, made {} times in all, {} literals of read set in all", ids.len(), of(OWNER), of(OWNER_THEIRS), met_all, made_all, size_all);
+}
+
 fn cost() {
     use cs_tactics::endpicture::{imagine_end, Ask, EndAsk, Limits as EL, Target};
     let (leader, gv) = given_of();
@@ -90,12 +128,12 @@ fn cost() {
             let list = imagine_end(&a);
             make += t.elapsed().as_secs_f64();
             let t = std::time::Instant::now();
-            for e in &list.ends { let v = e.need.to_json(); let back = cs_tactics::need::Need::from_json(&v); std::hint::black_box(&back); }
+            let text = cs_rep::serde_json::to_string(&cs_tactics::subgoal::kept::list_form(&list)).unwrap(); let back = cs_rep::serde_json::from_str::<cs_rep::serde_json::Value>(&text).ok().and_then(|v| cs_tactics::subgoal::kept::list_of_form(&v).ok()); assert!(back.as_ref().is_some_and(|b| cs_tactics::endpicture::lists_equal(&list, b).is_empty()), "the form reads back equal"); std::hint::black_box(&back);
             turn += t.elapsed().as_secs_f64();
             n_ends += list.ends.len();
             n_pos += 1;
         }
-        println!("OBS 79.92 cost {name}: {n_pos} positions, {n_ends} ends; making {:.4} s; the need of each end to JSON and back (the lower bound of the form) {:.4} s; ratio {:.3}", make, turn, turn / make.max(1e-9));
+        println!("OBS 79.92 cost {name}: {n_pos} positions, {n_ends} ends; making {:.4} s; the whole list to the form's text and back (equal, checked) {:.4} s; ratio {:.3}", make, turn, turn / make.max(1e-9));
     }
 }
 
@@ -106,8 +144,9 @@ fn main() {
     match (args.first().map(|x| x.as_str()), args.get(1), args.get(2)) {
         (Some("answers"), Some(out), _) => answers(out, &lim),
         (Some("compare"), Some(a), Some(b)) => compare(a, b),
+        (Some("entries"), Some(f), Some(id)) => entries(f, id, &lim),
         (Some("cost"), _, _) => cost(),
-        _ => eprintln!("usage: kept_print answers <out.txt> [--clock on] | compare <a> <b> | cost  [--meter]"),
+        _ => eprintln!("usage: kept_print answers <out.txt> [--clock on] | compare <a> <b> | entries <fixture> <id> | cost  [--meter]"),
     }
     if metered { cs_rep::meter::print_total(1, None); }
 }

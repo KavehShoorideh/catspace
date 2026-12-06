@@ -28,13 +28,13 @@ pub fn label_game(g: &KernelGame, st: &cs_tactics::sheet::base_graph::Static, j:
         s = g.apply(&s, &mv);
         positions.push(s.clone());
     }
-    let make = |x: &<KernelGame as Game>::State, left: u32| goal_at(g, st, j, 0, leader, x, left, END_NODES);
+    let make = |m: &mut cs_rep::working::WorkingMemory, x: &<KernelGame as Game>::State, left: u32| goal_at(m, g, st, j, 0, leader, x, left, END_NODES);
     let proposer = EndInstances::<KernelGame, cs_tactics::ledger::Worth>::made(&make);
     let mut out = vec![];
     for i in (0..positions.len()).step_by(2) {
         if g.outcome(&positions[i]).is_some() { break; }
         let at = At { g, board: st, judge: j, state: &positions[i], side: 0, left: k };
-        let tops = Proposer::<'_, KernelGame, cs_tactics::ledger::Worth>::top(&proposer, &at);
+        let tops = Proposer::<'_, KernelGame, cs_tactics::ledger::Worth>::top(&proposer, &at, &mut cs_rep::working::WorkingMemory::new());
         let proposed: Vec<_> = tops.iter().flat_map(|p| p.proposed()).collect();
         for row in label_in_game(g, st, &proposed, &positions[i + 1..]) { out.push((i / 2 + 1, row)); }
     }

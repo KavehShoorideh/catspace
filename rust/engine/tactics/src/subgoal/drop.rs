@@ -114,7 +114,7 @@ impl Technique {
 pub enum Read { Goal { goal: Goal, maker: Vec<(String, i64)>, /** PLAN 79.77: the first steps of the units toward the stops of the picture's assignment (legal now): our moves that bring the distance down, beside the tree's means and the keeping moves */ steps: Vec<(Place, Place)> }, /** the position is where the goal can be had (the rules' end): the lowest value */ Floor, Unknown }
 
 /// The maker's reading of a position, made once for a picture (it may carry what the maker read at the root).
-pub type NodeReader<'a, S> = Box<dyn Fn(&S) -> Read + 'a>;
+pub type NodeReader<'a, S> = Box<dyn Fn(&mut cs_rep::working::WorkingMemory, &S) -> Read + 'a>;
 
 // ------------------------------------------------------------------------------------------------------------------------------ the answer
 

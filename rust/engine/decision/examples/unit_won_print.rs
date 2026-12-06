@@ -123,13 +123,13 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     let p = Params { k: lim.k, end_nodes: PUZZLE_END_NODES, tree_nodes: PUZZLE_TREE_NODES };
     // the time of the makers, apart (a measure beside: the roots are made again inside the staged analysis)
     let t_win = std::time::Instant::now();
-    let _ = win_roots(g, st, &s, asker, gv, &p, j);
+    let _ = win_roots(&mut cs_rep::working::WorkingMemory::new(), g, st, &s, asker, gv, &p, j);
     d.phases[0] = t_win.elapsed().as_secs_f64();
     let t_roots = std::time::Instant::now();
-    let all_roots = roots(g, st, &s, asker, gv, &p, j);
+    let all_roots = roots(&mut cs_rep::working::WorkingMemory::new(), g, st, &s, asker, gv, &p, j);
     d.phases[1] = t_roots.elapsed().as_secs_f64();
     d.roots_made = all_roots.len();
-    let pictures = |x: &State| picture_asks(g, st, j, asker, leader, x).1;
+    let pictures = |m: &mut cs_rep::working::WorkingMemory, x: &State| picture_asks(m, g, st, j, asker, leader, x).1;
     let end_at = end_maker(g, st, asker, leader, &p, j);
     let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
     let t_an = std::time::Instant::now();

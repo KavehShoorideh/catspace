@@ -8,7 +8,8 @@
 //!   `driving_goal(game, board, judge, side, leader, state, k, nodes) -> Result<Driving, String>`   the goal at a position where it is our move; the Err says why there is none. `Driving { goal, here, set, dist_here, places, covered, held, lacks, ahead, rows }`: `goal` is the formula; where it holds already `ahead` is the end at the nearest place the leader is then driven to, as one goal that
 //!       keeps every row of the driving goal.
 //!   Called by: tactics/src/plantree.rs (through the caller's maker), tactics/tests/drive_79_75.rs, the print drivers.
-use crate::endpicture::{end_goal, end_goal_rows, imagine_at, picture_at, runs_on, Ask, EndAsk, Limits as EndLimits, Target};
+use crate::endpicture::{end_goal, end_goal_rows, runs_on, Ask, EndAsk, Limits as EndLimits, Target};
+use crate::subgoal::kept::{imagined, pictures_at, Imagining};
 use crate::ledger::Judge;
 use crate::region::{region, region_with, step_distance};
 use crate::limits::PICTURE_ASSIGN_FUSE;
@@ -75,14 +76,14 @@ pub struct PictureWay { pub far: PictureFar, pub steps: Vec<(Place, Place)> }
 
 /// THE PICTURES of a position: the picture of the end of the other side's leader at every place it could stand on (the places no unit holds, its own place included), as `endpicture::picture_at` reads them from the position as it stands, in the order of the places. NOT limited by a price: the pictures `end_set` lists are those within the limit's own moves of arrival's roll, and a picture is a far picture when our units are far (the distance in moves is read by `picture_far`, which says None for a picture our units cannot make). The floor (the end had whole within the limit) is `end_set`'s and the tree's.
 #[allow(clippy::too_many_arguments)]
-pub fn pictures<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, side: Role, leader: Kind, s: &G::State) -> Vec<Picture> {
+pub fn pictures<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, board: &Static, judge: &J, side: Role, leader: Kind, s: &G::State) -> Vec<Picture> {
     let foe = g.other(side);
     let a = EndAsk { game: g, board, state: s, asker: side, target: Target { side: foe, kind: leader, ask: Ask::Ended }, limits: EndLimits { k: 0, nodes: 0 }, judge, prior: None, xray: true };
     let n = g.place_names().len();
     let pl = g.place_names();
     let mut out = vec![];
     for q in 0..n as Place {
-        let Some(first) = picture_at(&a, q).into_iter().find(|x| x.line.is_none()) else { continue };
+        let Some(first) = pictures_at(&mut *mem, &a, q).into_iter().find(|x| x.line.is_none()) else { continue };
         let need = first.need;
         let mut read: Vec<Place> = vec![q];
         for l in &need.unmet { if let Some(cs_rep::lemma::Arg::Const(c)) = l.args.last() { if let Some(i) = pl.iter().position(|x| x == c) { read.push(i as Place); } } }
@@ -112,11 +113,11 @@ pub fn driven<G: Game + Placed, J: Judge>(g: &G, judge: &J, side: Role, leader: 
 ///   `farthest`: over the driven unit's region as it stands (`Driven`) and the place it stands on, the greatest `region::step_distance` from the picture's place.
 ///   None where the picture cannot be put on the board, or some part has no stop for our units (the picture cannot be made by the units we have), or the driven unit cannot reach the picture's place.
 #[allow(clippy::too_many_arguments)]
-pub fn picture_far<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, side: Role, leader: Kind, picture: &Picture, s: &G::State, driven: &Driven<G::State>) -> Option<PictureFar> { picture_way(g, board, judge, side, leader, picture, s, driven).map(|w| w.far) }
+pub fn picture_far<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, board: &Static, judge: &J, side: Role, leader: Kind, picture: &Picture, s: &G::State, driven: &Driven<G::State>) -> Option<PictureFar> { picture_way(mem, g, board, judge, side, leader, picture, s, driven).map(|w| w.far) }
 
 /// `picture_far` with the first steps of the assignment (see `PictureWay`): the same reading, the one body.
 #[allow(clippy::too_many_arguments)]
-pub fn picture_way<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, side: Role, leader: Kind, picture: &Picture, s: &G::State, driven: &Driven<G::State>) -> Option<PictureWay> {
+pub fn picture_way<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, board: &Static, judge: &J, side: Role, leader: Kind, picture: &Picture, s: &G::State, driven: &Driven<G::State>) -> Option<PictureWay> {
     let here = driven.here;
     let bs = if here == picture.place { driven.base.clone() } else { g.relocate(&driven.base, here, picture.place)? };
     // OURS: the picture is read AGAIN on the board with the driven unit on its place (a line that runs on through it is read there, each line a reading of its own); each reading's rows, the lacks and the closed places that must stay closed, are the parts: a unit that holds one now may stay (no move), or go and then another must hold it
@@ -130,7 +131,7 @@ pub fn picture_way<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J,
     // PLAN 79.88: our units on the board `bs` with the places each bears on, read once (the same for every part of every reading below)
     let own_bears: std::cell::OnceCell<Vec<(Kind, Place, Vec<Place>)>> = std::cell::OnceCell::new();
     let own_bears = || own_bears.get_or_init(|| g.cells(&bs).into_iter().filter(|c| c.0 == side).map(|(o, k, p0)| (k, p0, g.bearing_from(&bs, o, k, p0))).collect::<Vec<_>>());
-    for pn in picture_at(&a, picture.place) {
+    for pn in pictures_at(&mut *mem, &a, picture.place) {
         let rows = Formula::And(pn.need.unmet.iter().cloned().map(Formula::Lit).collect());
         let parsed = parse(g, &rows);
         let mut lists: Vec<Vec<(Place, Place, u32)>> = vec![];
@@ -193,7 +194,7 @@ fn names<G: Game + Placed>(g: &G) -> (Vec<String>, Vec<String>, std::borrow::Cow
 
 /// THE SET of places where an end can be had (see the head).
 #[allow(clippy::too_many_arguments)]
-pub fn end_set<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, side: Role, leader: Kind, s: &G::State, k: u32, nodes: u64) -> EndSet {
+pub fn end_set<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, board: &Static, judge: &J, side: Role, leader: Kind, s: &G::State, k: u32, nodes: u64) -> EndSet {
     let foe = g.other(side);
     let mut out = EndSet::default();
     let Some(here) = g.cells(s).into_iter().find(|c| c.0 == foe && c.1 == leader).map(|c| c.2) else { return out };
@@ -207,9 +208,9 @@ pub fn end_set<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, sid
     for q in order {
         if spent >= nodes { out.cut += 1; continue; }
         out.tried += 1;
-        let (e, used) = imagine_at(&a, q, nodes - spent);
-        spent += used;
-        if let Some(e) = e { out.places.push((q, e.price)) }
+        let got = imagined(&mut *mem, &a, Imagining::At(q, nodes - spent));
+        spent += got.nodes;
+        if let Some(e) = got.ends.first() { out.places.push((q, e.price)) }
     }
     out.nodes = spent;
     out
@@ -259,11 +260,11 @@ fn drive_formula<G: Game + Placed>(g: &G, side: Role, places: &[Place]) -> Formu
 
 /// THE DRIVING GOAL (see the head).
 #[allow(clippy::too_many_arguments)]
-pub fn driving_goal<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, side: Role, leader: Kind, s: &G::State, k: u32, nodes: u64) -> Result<Driving, String> {
+pub fn driving_goal<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, board: &Static, judge: &J, side: Role, leader: Kind, s: &G::State, k: u32, nodes: u64) -> Result<Driving, String> {
     let foe = g.other(side);
     let (_roles, _kinds, pl) = names(g);
     let here0 = g.cells(s).into_iter().find(|c| c.0 == foe && c.1 == leader).map(|c| c.2).ok_or("their leader is not on the board")?;
-    let set = end_set(g, board, judge, side, leader, s, k, nodes);
+    let set = end_set(&mut *mem, g, board, judge, side, leader, s, k, nodes);
     if set.places.is_empty() { return Err(format!("no place is found where an end can be had within {k} own moves ({} places tried, {} cut by the budget)", set.tried, set.cut)); }
     let srcs: Vec<Place> = set.places.iter().map(|p| p.0).collect();
     let _ = here0;
@@ -279,8 +280,8 @@ pub fn driving_goal<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J
         let a = EndAsk { game: g, board, state: s, asker: side, target: Target { side: foe, kind: leader, ask: Ask::Ended }, limits: EndLimits { k, nodes }, judge, prior: None, xray: true };
         for &(p, dp) in &rows {
             if !dp.is_some_and(|x| x < dist_here) { continue; }
-            let (e, _) = imagine_at(&a, p, nodes);
-            let Some(e) = e else { continue };
+            let got = imagined(&mut *mem, &a, Imagining::At(p, nodes));
+            let Some(e) = got.ends.into_iter().next() else { continue };
             if ahead.as_ref().is_some_and(|x| x.price <= e.price) { continue; }
             let eg = end_goal(g, side, leader, &e);
             let says = Formula::And(vec![eg.says, formula.clone()]);
@@ -312,16 +313,16 @@ pub fn held_key(key: &str) -> String { format!("{key}#held") }
 pub fn best_key(key: &str) -> String { format!("{key}#best") }
 
 /// The numbers the maker names for the drop at a position: the driving goal's own (`region`, `dist`, read toward the picture's place) and the picture's (`ours`, `farthest`, `total`); None where the picture has no distance there.
-fn picture_numbers<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, side: Role, leader: Kind, held: &Picture, st: &G::State) -> Option<(PictureWay, Option<DriveRead>)> {
+fn picture_numbers<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, board: &Static, judge: &J, side: Role, leader: Kind, held: &Picture, st: &G::State) -> Option<(PictureWay, Option<DriveRead>)> {
     let drv = driven(g, judge, side, leader, st)?;
-    let w = picture_way(g, board, judge, side, leader, held, st, &drv)?;
+    let w = picture_way(mem, g, board, judge, side, leader, held, st, &drv)?;
     Some((w, read_drive(g, judge, side, leader, st, &[held.place]).ok()))
 }
 
 /// THE MAKER'S READING OF A POSITION toward ONE picture, at any position of a stretch (PLAN 79.78; 79.77's `drop_reader`, now one for every picture): the driving goal (the means: the places of the leader's region not nearer to the picture's place are to be borne on or held by its own side), the numbers named (`ours`, `farthest`, `total`, the distance from the picture; `region`, `dist` of the goal) and the first steps of the units toward the stops of the picture's assignment. `Read::Floor` where the total is nought (the units stand as the picture has them and the leader stands on its place). The maker plans nothing.
 pub fn picture_reader<'a, G: Game + Placed, J: Judge>(g: &'a G, board: &'a Static, judge: &'a J, side: Role, leader: Kind, picture: Picture) -> NodeReader<'a, G::State> {
-    Box::new(move |st: &G::State| {
-        let Some((way, drive)) = picture_numbers(g, board, judge, side, leader, &picture, st) else { return Read::Unknown };
+    Box::new(move |mem: &mut WorkingMemory, st: &G::State| {
+        let Some((way, drive)) = picture_numbers(mem, g, board, judge, side, leader, &picture, st) else { return Read::Unknown };
         let f = way.far;
         if f.total == 0 { return Read::Floor; }
         let mut maker = vec![("ours".to_string(), f.ours as i64), ("farthest".to_string(), f.farthest as i64), ("total".to_string(), f.total as i64)];
@@ -331,12 +332,12 @@ pub fn picture_reader<'a, G: Game + Placed, J: Judge>(g: &'a G, board: &'a Stati
 }
 
 /// EVERY PICTURE OF A POSITION THAT HAS A DISTANCE, as an ask of the one heap (`subgoal::Stretching::pictures`): the picture as a goal (its end rows), its numbers read at this position and its reader. The pictures themselves are returned beside, in the same order (the held picture is chosen among them).
-pub fn picture_asks<'a, G: Game + Placed, J: Judge>(g: &'a G, board: &'a Static, judge: &'a J, side: Role, leader: Kind, s: &G::State) -> (Vec<Picture>, Vec<PictureAsk<'a, G::State>>) {
+pub fn picture_asks<'a, G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &'a G, board: &'a Static, judge: &'a J, side: Role, leader: Kind, s: &G::State) -> (Vec<Picture>, Vec<PictureAsk<'a, G::State>>) {
     let pl = g.place_names();
     let (mut pics, mut asks) = (vec![], vec![]);
-    for p in pictures(g, board, judge, side, leader, s) {
+    for p in pictures(&mut *mem, g, board, judge, side, leader, s) {
         let reader = picture_reader(g, board, judge, side, leader, p.clone());
-        let (maker, goal) = match reader(s) {
+        let (maker, goal) = match reader(&mut *mem, s) {
             Read::Goal { goal, maker, .. } => (maker, goal),
             Read::Floor => (vec![("ours".to_string(), 0), ("farthest".to_string(), 0), ("total".to_string(), 0)], Goal::says(side, Formula::And(vec![]))),
             Read::Unknown => continue,
@@ -380,12 +381,12 @@ pub fn held_after(mem: &mut WorkingMemory, key: &str, place: Place, worst_total:
 
 /// THE GOAL OF A POSITION toward the held picture (the maker the walk is given): the end of their leader at the place it stands (the first imagined end there) where one is within the limit, else the driving goal toward the held picture's place (where it holds already, the held picture's end had together with it). A maker's answer: a `Goal` and a note on what it read, or why there is none.
 #[allow(clippy::too_many_arguments)]
-pub fn held_goal<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, side: Role, leader: Kind, s: &G::State, left: u32, end_nodes: u64, held: &Held) -> Result<(Goal, String), String> {
+pub fn held_goal<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, board: &Static, judge: &J, side: Role, leader: Kind, s: &G::State, left: u32, end_nodes: u64, held: &Held) -> Result<(Goal, String), String> {
     let foe = g.other(side);
     let pl = g.place_names();
     let here = g.cells(s).into_iter().find(|c| c.0 == foe && c.1 == leader).map(|c| c.2).ok_or("their leader is not on the board")?;
     let a = EndAsk { game: g, board, state: s, asker: side, target: Target { side: foe, kind: leader, ask: Ask::Ended }, limits: EndLimits { k: left, nodes: end_nodes }, judge, prior: None, xray: true };
-    if let (Some(e), _) = imagine_at(&a, here, end_nodes) {
+    if let Some(e) = imagined(&mut *mem, &a, Imagining::At(here, end_nodes)).ends.into_iter().next() {
         return Ok((end_goal(g, side, leader, &e), format!("the end imagined: leader at {}, price {} own moves, {} lacks, {} kept rows", e.at_name, e.price, e.lack_count, e.need.unmet.len() - e.lack_count)));
     }
     // the leader stands on the held picture's place and no end is within the limit: nothing is to be driven, the goal is the picture's end itself (its rows, the units of ours to stand as it has them); the drop brings it nearer
@@ -404,23 +405,23 @@ pub fn held_goal<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, s
 
 /// THE GOAL OF A POSITION for the walk: the end of their leader at the place it stands (the first imagined end there), else the driving goal (where it holds already, the end ahead had together with it), else the end at the nearest place the leader could be driven to. A maker's answer: a `Goal` and a note on what it read, or why there is none.
 #[allow(clippy::too_many_arguments)]
-pub fn goal_at<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, side: Role, leader: Kind, s: &G::State, left: u32, end_nodes: u64) -> Result<(Goal, String), String> {
-    goal_at_set(g, board, judge, side, leader, s, left, end_nodes).map(|(goal, note, _)| (goal, note))
+pub fn goal_at<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, board: &Static, judge: &J, side: Role, leader: Kind, s: &G::State, left: u32, end_nodes: u64) -> Result<(Goal, String), String> {
+    goal_at_set(mem, g, board, judge, side, leader, s, left, end_nodes).map(|(goal, note, _)| (goal, note))
 }
 
 /// `goal_at` and the set of places an end can be had at that the driving goal read (empty where the goal is an end): a drop asked at the same position is given it (`drop_reader`) and does not read it again.
 #[allow(clippy::too_many_arguments)]
-pub fn goal_at_set<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J, side: Role, leader: Kind, s: &G::State, left: u32, end_nodes: u64) -> Result<(Goal, String, Vec<Place>), String> {
+pub fn goal_at_set<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, board: &Static, judge: &J, side: Role, leader: Kind, s: &G::State, left: u32, end_nodes: u64) -> Result<(Goal, String, Vec<Place>), String> {
     let foe = g.other(side);
     let at_now = g.cells(s).into_iter().find(|c| c.0 == foe && c.1 == leader).map(|c| c.2);
     let pl = g.place_names();
-    let list = crate::endpicture::imagine_end(&EndAsk { game: g, board, state: s, asker: side, target: Target { side: foe, kind: leader, ask: Ask::Ended }, limits: EndLimits { k: left, nodes: end_nodes }, judge, prior: None, xray: true });
+    let list = imagined(&mut *mem, &EndAsk { game: g, board, state: s, asker: side, target: Target { side: foe, kind: leader, ask: Ask::Ended }, limits: EndLimits { k: left, nodes: end_nodes }, judge, prior: None, xray: true }, Imagining::All);
     // an end at the place the leader stands is the goal; where there is none, the driving goal is tried
     if let Some(e) = list.ends.iter().find(|e| Some(e.at) == at_now) {
         let note = format!("the end imagined: leader at {}, price {} own moves, {} lacks, {} kept rows", e.at_name, e.price, e.lack_count, e.need.unmet.len() - e.lack_count);
         return Ok((end_goal(g, side, leader, e), note, vec![]));
     }
-    match driving_goal(g, board, judge, side, leader, s, left, end_nodes) {
+    match driving_goal(&mut *mem, g, board, judge, side, leader, s, left, end_nodes) {
         Ok(d) => {
             let note = format!("DRIVING GOAL (no end of their leader at the place it stands within {left} own moves): the leader stands on {}, {} steps from the nearest of the {} places where an end can be had [{}]; every place [{}] of its region that is not nearer is to be borne on by us or held by its own side ({} borne on now, {} held by its own side, {} lacking)",
                 pl[d.here as usize], d.dist_here, d.set.len(), d.set.iter().take(12).map(|(p, c)| format!("{}:{}", pl[*p as usize], c)).collect::<Vec<_>>().join(" "), d.places.iter().map(|p| pl[*p as usize].as_str()).collect::<Vec<_>>().join(" "), d.covered.len(), d.held.len(), d.lacks.len());
@@ -437,7 +438,7 @@ pub fn goal_at_set<G: Game + Placed, J: Judge>(g: &G, board: &Static, judge: &J,
 // ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.91: TWO PROPOSERS (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN"; ledger rows 96, 95, 94)
 
 /// Where the instances of the end come from: the roots' maker (`decide`: the end of their leader as a root not yet made, `roots::win_roots`, which asks `endpicture`) or a maker the walk is given (`Make`: `held_goal`, `goal_at`).
-pub enum EndSource<'a, G: Game + Placed, J: Judge> { Roots(&'a Cx<'a, G, J>), Made(&'a dyn Fn(&G::State, u32) -> Result<(Goal, String), String>) }
+pub enum EndSource<'a, G: Game + Placed, J: Judge> { Roots(&'a Cx<'a, G, J>), Made(&'a dyn Fn(&mut WorkingMemory, &G::State, u32) -> Result<(Goal, String), String>) }
 
 /// THE PROPOSER OF THE END'S INSTANCES (DEBT: `shell::END_INSTANCES_DEBT`): the end of their leader, imagined at the places it can stand, nearest first (`endpicture`, `held_goal`, `goal_at`): the one statement about the leader that is hand-written. `top` gives it as a root not yet made (`decide`) or as the walk's goal at the position (`Make`); its goal is made where its turn comes. Body: `roots::win_roots`, `held_goal`, `goal_at` and `endpicture` above.
 pub struct EndInstances<'a, G: Game + Placed, J: Judge> { pub source: EndSource<'a, G, J> }
@@ -446,48 +447,48 @@ impl<'a, G: Game + Placed, J: Judge> EndInstances<'a, G, J> {
     /// The end of their leader as a root of `decide`.
     pub fn roots(cx: &'a Cx<'a, G, J>) -> Self { EndInstances { source: EndSource::Roots(cx) } }
     /// The walk's goal at a position, from the maker the walk is given.
-    pub fn made(make: &'a dyn Fn(&G::State, u32) -> Result<(Goal, String), String>) -> Self { EndInstances { source: EndSource::Made(make) } }
+    pub fn made(make: &'a dyn Fn(&mut WorkingMemory, &G::State, u32) -> Result<(Goal, String), String>) -> Self { EndInstances { source: EndSource::Made(make) } }
 }
 
 impl<'a, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for EndInstances<'a, G, J> {
     fn name(&self) -> &'static str { "end_instances" }
     fn debt(&self) -> Option<&'static str> { Some(END_INSTANCES_DEBT) }
-    fn top(&self, at: &At<G, J>) -> Vec<Proposal<'p, G::State>> {
+    fn top(&self, at: &At<G, J>, mem: &mut WorkingMemory) -> Vec<Proposal<'p, G::State>> {
         match &self.source {
-            EndSource::Roots(cx) => cx.end_proposal(self.name()).into_iter().collect(),
-            EndSource::Made(make) => match make(at.state, at.left) {
+            EndSource::Roots(cx) => cx.end_proposal(mem, self.name()).into_iter().collect(),
+            EndSource::Made(make) => match make(mem, at.state, at.left) {
                 Ok((goal, note)) => vec![Proposal::whole(self.name(), goal, Near { moves: at.left, read: false }, note)],
                 Err(why) => vec![Proposal::refused(self.name(), why)],
             },
         }
     }
-    fn make(&self, _at: &At<G, J>, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> {
+    fn make(&self, _at: &At<G, J>, _mem: &mut WorkingMemory, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> {
         // the roots of the end were made with the proposal (`Cx::end_proposal`): its nearness is what it is ordered by
         p
     }
     /// PLAN 79.94: the end that came back unread at `read_to` own moves is offered again one own move deeper (the same kind; the proposer's word, `Cx::deeper`), with the lower key of its nearness.
-    fn below(&self, _at: &At<G, J>, goal: &Proposal<'p, G::State>, got: &TooFar) -> Vec<Proposal<'p, G::State>> {
+    fn below(&self, _at: &At<G, J>, _mem: &mut WorkingMemory, goal: &Proposal<'p, G::State>, got: &TooFar) -> Vec<Proposal<'p, G::State>> {
         match (&self.source, goal.aim, got.read_to) { (EndSource::Roots(cx), Making::End, Some(r)) => vec![cx.deeper(self.name(), goal, r)], _ => vec![] }
     }
 }
 
 /// THE PROPOSER OF THE SAME, NEARER (DEBT: `shell::SAME_BUT_NEARER_DEBT`): for a goal found too far, the pictures of the position as the stretch's items (`picture_asks`: every picture that has a distance, the ask of the one heap), each a proposal serving the goal; the stretch's "the measure of this picture below its value now" is what the arena then reads. It is handed the caller's `pictures` (the driver wires `picture_asks`); with none it proposes nothing below the top. Body: `picture_asks` above and the arena's stretch.
-pub struct SameButNearer<'p, S> { pictures: Option<&'p dyn Fn(&S) -> Vec<PictureAsk<'p, S>>> }
+pub struct SameButNearer<'p, S> { pictures: Option<&'p dyn Fn(&mut WorkingMemory, &S) -> Vec<PictureAsk<'p, S>>> }
 
 impl<'p, S> SameButNearer<'p, S> {
-    pub fn new(pictures: Option<&'p dyn Fn(&S) -> Vec<PictureAsk<'p, S>>>) -> Self { SameButNearer { pictures } }
+    pub fn new(pictures: Option<&'p dyn Fn(&mut WorkingMemory, &S) -> Vec<PictureAsk<'p, S>>>) -> Self { SameButNearer { pictures } }
 }
 
 impl<'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for SameButNearer<'p, G::State> {
     fn name(&self) -> &'static str { "same_but_nearer" }
     fn debt(&self) -> Option<&'static str> { Some(SAME_BUT_NEARER_DEBT) }
-    fn top(&self, _at: &At<G, J>) -> Vec<Proposal<'p, G::State>> { vec![] }
-    fn make(&self, _at: &At<G, J>, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> { p }
-    fn below(&self, at: &At<G, J>, _goal: &Proposal<'p, G::State>, got: &TooFar) -> Vec<Proposal<'p, G::State>> {
+    fn top(&self, _at: &At<G, J>, _mem: &mut WorkingMemory) -> Vec<Proposal<'p, G::State>> { vec![] }
+    fn make(&self, _at: &At<G, J>, _mem: &mut WorkingMemory, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> { p }
+    fn below(&self, at: &At<G, J>, mem: &mut WorkingMemory, _goal: &Proposal<'p, G::State>, got: &TooFar) -> Vec<Proposal<'p, G::State>> {
         // PLAN 79.94: a goal that came back unread at a limit of own moves is offered one own move DEEPER (by the proposer of its kind), not as nearer pictures
         if got.read_to.is_some() { return vec![]; }
         let Some(pictures) = self.pictures else { return vec![] };
-        pictures(at.state).into_iter().map(|a| {
+        pictures(mem, at.state).into_iter().map(|a| {
             let goal = a.goal.clone();
             let near = Near { moves: a.numbers.own_needed.unwrap_or(a.numbers.unmet), read: true };
             Proposal { aim: Making::Whole, within: 0, gain: None, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by: "same_but_nearer", note: format!("the picture at {}", a.name), refused: None, ask: Some(a) }

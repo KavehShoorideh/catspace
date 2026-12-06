@@ -31,6 +31,7 @@ pub mod arena;
 pub mod asked;
 pub mod drop;
 pub mod entries;
+pub mod kept;
 pub mod reading;
 pub mod replies;
 pub mod shell;
@@ -322,7 +323,7 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
         return Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], plans: vec![], stretches: vec![], goals: vec![], log: vec![], hold: None, won: None, trace: None, stretch_stats: None };
     };
     let asking = stretch.filter(|_| limits.stretch_depth > 0 && !roots.is_empty());
-    let asks: Vec<PictureAsk<G::State>> = match asking { Some(st) => (st.pictures)(&s0), None => vec![] };
+    let asks: Vec<PictureAsk<G::State>> = match asking { Some(st) => (st.pictures)(&mut *memory, &s0), None => vec![] };
     let (root_ids, mut plan, mut shown, steps, mut plans, left_in_heap, stats, read, log, goals, mut stretched, held, mut won_at, trace) = {
         let mut a = Arena::new(game, judge, priority, board, memory, s0.clone(), side, roots, limits);
         for r in roots { let i = a.make_goal(r.clone(), limits.k, Up::Root, None, 0); a.roots.push(i); }
@@ -429,9 +430,9 @@ fn ways_of_reading(an: &Analysis) -> Vec<shell::Way> {
 
 impl<'g, 'r, 'p, G: Game + Placed, J: Judge> shell::Searcher<'p, G, J> for ArenaSearcher<'g, 'r, 'p, G, J> {
     fn name(&self) -> &'static str { "arena" }
-    fn search(&mut self, at: &shell::At<G, J>, mem: &mut WorkingMemory, p: &shell::Proposal<'p, G::State>, below: &dyn Fn(&G::State) -> Vec<shell::Proposal<'p, G::State>>, limits: &Limits) -> shell::Searched {
+    fn search(&mut self, at: &shell::At<G, J>, mem: &mut WorkingMemory, p: &shell::Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<shell::Proposal<'p, G::State>>, limits: &Limits) -> shell::Searched {
         // the stretch of the caller, its pictures the nearer sub-goals the proposer gives where the arena asks for them
-        let pictures = |s: &G::State| -> Vec<PictureAsk<G::State>> { below(s).into_iter().filter_map(|q| q.ask).collect() };
+        let pictures = |m: &mut WorkingMemory, s: &G::State| -> Vec<PictureAsk<G::State>> { below(m, s).into_iter().filter_map(|q| q.ask).collect() };
         let st = self.stretch.map(|st| Stretching { key: st.key.clone(), goal_kind: st.goal_kind.clone(), target: st.target, technique: st.technique.clone(), measure: st.measure.clone(), pictures: &pictures, show: st.show, end_at: st.end_at, gain_at: st.gain_at });
         let searched = match p.aim {
             shell::Making::Whole => match &p.goal {

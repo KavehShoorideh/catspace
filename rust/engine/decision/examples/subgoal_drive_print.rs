@@ -132,7 +132,7 @@ fn play_line(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: 
         say(&mut log, format!("\n=== OWN MOVE {} (position {}; the game's count: {:?} moves left before it draws)", i + 1, g.state_text(&s), g.moves_before_draw(&s)));
         let t0 = std::time::Instant::now();
         // EVERY PICTURE a goal of the one heap (PLAN 79.78); the picture held is the picture of the step last played (kept in the memory), the nearest where none is
-        let (pics, asks0) = picture_asks(g, st, j, 0, leader, &sm0);
+        let (pics, asks0) = picture_asks(&mut cs_rep::working::WorkingMemory::new(), g, st, j, 0, leader, &sm0);
         let best_before = mem.target_of(&best_key("drive")).and_then(|v| v.first().copied());
         let held = match hold_picture(&pics, &asks0, "drive", &mut mem) {
             Ok(h) => h,
@@ -142,8 +142,8 @@ fn play_line(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: 
         say(&mut log, format!("OBS 79.78 own move {}: HELD picture {} ours {} farthest {} total {}; best total reached {}; {} pictures have a distance, the nearest {} {}", i + 1, pl[held.picture.place as usize], held.far.ours, held.far.farthest, held.far.total, held.best, held.all.len(), pl[held.all[0].0 as usize], held.all[0].1.total));
         let totals: std::collections::BTreeMap<String, u32> = held.all.iter().map(|(p, f)| (pl[*p as usize].clone(), f.total)).collect();
         let cell = std::cell::RefCell::new(Some(asks0));
-        let pictures = |x: &<R as Game>::State| cell.borrow_mut().take().unwrap_or_else(|| picture_asks(g, st, j, 0, leader, x).1);
-        let make = |x: &<R as Game>::State, left: u32| held_goal(g, st, j, 0, leader, x, left, END_NODES, &held);
+        let pictures = |m: &mut cs_rep::working::WorkingMemory, x: &<R as Game>::State| cell.borrow_mut().take().unwrap_or_else(|| picture_asks(m, g, st, j, 0, leader, x).1);
+        let make = |m: &mut cs_rep::working::WorkingMemory, x: &<R as Game>::State, left: u32| held_goal(m, g, st, j, 0, leader, x, left, END_NODES, &held);
         let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: tech.clone(), measure: None, pictures: &pictures, show: Some(&show), end_at: None, gain_at: None };
         let gathering = match sink.as_deref_mut() { Some(sk) => { sk.own_move = i + 1; Gathering::On(sk) } None => Gathering::Off };
         let t = plan_tree_through(g, st, &s, 0, Some(leader), Params { k, read_nodes: lim.nodes, nodes: WALK_NODES }, j, &show, &mut mem, &make, Some(&setup), *lim, gathering, &|d| d);
@@ -289,12 +289,12 @@ fn main() {
             let s = KernelGame::from_fen(GAME, &args[1]).unwrap().initial();
             let sm = if g.mover(&s) == Some(0) { s.clone() } else { g.pass(&s).unwrap() };
             let show = |x: &<R as Game>::State| g.state_text(x);
-            let (pics, asks0) = picture_asks(&g, &st, &j, 0, leader, &sm);
+            let (pics, asks0) = picture_asks(&mut cs_rep::working::WorkingMemory::new(), &g, &st, &j, 0, leader, &sm);
             let mut mem = WorkingMemory::new();
             let held = hold_picture(&pics, &asks0, "drive", &mut mem).expect("a held picture");
             let cell = std::cell::RefCell::new(Some(asks0));
-            let pictures = |x: &<R as Game>::State| cell.borrow_mut().take().unwrap_or_else(|| picture_asks(&g, &st, &j, 0, leader, x).1);
-            let make = |x: &<R as Game>::State, left: u32| held_goal(&g, &st, &j, 0, leader, x, left, END_NODES, &held);
+            let pictures = |m: &mut cs_rep::working::WorkingMemory, x: &<R as Game>::State| cell.borrow_mut().take().unwrap_or_else(|| picture_asks(m, &g, &st, &j, 0, leader, x).1);
+            let make = |m: &mut cs_rep::working::WorkingMemory, x: &<R as Game>::State, left: u32| held_goal(m, &g, &st, &j, 0, leader, x, left, END_NODES, &held);
             let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: tech.clone(), measure: None, pictures: &pictures, show: Some(&show), end_at: None, gain_at: None };
             let t0 = std::time::Instant::now();
             let t = plan_tree_stretch(&g, &st, &s, 0, Some(leader), Params { k, read_nodes: lim.nodes, nodes: WALK_NODES }, &j, &show, &mut mem, &make, Some(&setup), lim);

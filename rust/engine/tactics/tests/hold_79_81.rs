@@ -20,11 +20,11 @@ fn ask(fen: &str) -> Analysis {
     let leader = leader_kind(&g, "chess");
     let s = KernelGame::from_fen("chess", fen).unwrap().initial();
     let mut mem = WorkingMemory::new();
-    let (pics, asks) = picture_asks(&g, &st, &j, 0, leader, &s);
+    let (pics, asks) = picture_asks(&mut cs_rep::working::WorkingMemory::new(), &g, &st, &j, 0, leader, &s);
     let held = hold_picture(&pics, &asks, "drive", &mut mem).expect("a held picture");
-    let (goal, _) = held_goal(&g, &st, &j, 0, leader, &s, 3, END_NODES, &held).expect("a goal toward the held picture");
+    let (goal, _) = held_goal(&mut cs_rep::working::WorkingMemory::new(), &g, &st, &j, 0, leader, &s, 3, END_NODES, &held).expect("a goal toward the held picture");
     let cell = RefCell::new(Some(asks));
-    let pictures = |_x: &S| cell.borrow_mut().take().unwrap_or_default();
+    let pictures = |_m: &mut cs_rep::working::WorkingMemory, _x: &S| cell.borrow_mut().take().unwrap_or_default();
     let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: None, gain_at: None };
     let lim = Limits { k: 3, nodes: 500, ..Limits::default() };
     analyse(&g, &st, &s, 0, &[goal], &HOPEFUL_PRIORITY, &j, lim, &mut mem, Some(&setup))
@@ -93,21 +93,21 @@ fn silent_on_the_stuck_position_gives_a_holding_step() {
     // the total is not above the value before against every reply, for the picture held
     let before = {
         let drv = driven(&g, &j, 0, leader, &s).expect("a driven unit");
-        let pics = cs_tactics::drive::pictures(&g, &st, &j, 0, leader, &s);
-        pics.iter().filter_map(|p| picture_far(&g, &st, &j, 0, leader, p, &s, &drv).map(|f| (p.place, f.total))).collect::<Vec<_>>()
+        let pics = cs_tactics::drive::pictures(&mut cs_rep::working::WorkingMemory::new(), &g, &st, &j, 0, leader, &s);
+        pics.iter().filter_map(|p| picture_far(&mut cs_rep::working::WorkingMemory::new(), &g, &st, &j, 0, leader, p, &s, &drv).map(|f| (p.place, f.total))).collect::<Vec<_>>()
     };
     let h = a.hold.as_ref();
     if let Some(h) = h {
         let place = g.place_names().iter().position(|x| *x == h.picture).expect("a picture place") as Place;
         let value_before = before.iter().find(|x| x.0 == place).expect("a picture with a distance before").1;
-        let pics = cs_tactics::drive::pictures(&g, &st, &j, 0, leader, &s);
+        let pics = cs_tactics::drive::pictures(&mut cs_rep::working::WorkingMemory::new(), &g, &st, &j, 0, leader, &s);
         let p = pics.iter().find(|p| p.place == place).unwrap();
         let mut worst = 0;
         for r in g.moves(&s1) {
             let s2 = g.apply(&s1, &r);
             let sm = if g.mover(&s2) == Some(0) { s2.clone() } else { g.pass(&s2).unwrap() };
             let drv = driven(&g, &j, 0, leader, &sm).expect("a driven unit after the reply");
-            let t = picture_far(&g, &st, &j, 0, leader, p, &sm, &drv).map(|f| f.total).unwrap_or(0);
+            let t = picture_far(&mut cs_rep::working::WorkingMemory::new(), &g, &st, &j, 0, leader, p, &sm, &drv).map(|f| f.total).unwrap_or(0);
             worst = worst.max(t);
             assert!(t <= value_before, "after reply the total {t} is above the value before {value_before}");
         }

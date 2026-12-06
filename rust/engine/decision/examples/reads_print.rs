@@ -48,11 +48,11 @@ fn report(label: &str, fen: &str) {
     let leader = leader_kind(&g, "chess");
     let s = KernelGame::from_fen("chess", fen).unwrap().initial();
     let mut mem = WorkingMemory::new();
-    let (pics, asks) = picture_asks(&g, &st, &j, 0, leader, &s);
+    let (pics, asks) = picture_asks(&mut cs_rep::working::WorkingMemory::new(), &g, &st, &j, 0, leader, &s);
     let held = hold_picture(&pics, &asks, "drive", &mut mem).expect("a held picture");
-    let (goal, _) = held_goal(&g, &st, &j, 0, leader, &s, 3, END_NODES, &held).expect("a goal toward the held picture");
+    let (goal, _) = held_goal(&mut cs_rep::working::WorkingMemory::new(), &g, &st, &j, 0, leader, &s, 3, END_NODES, &held).expect("a goal toward the held picture");
     let cell = RefCell::new(Some(asks));
-    let pictures = |_x: &<KernelGame as Game>::State| cell.borrow_mut().take().unwrap_or_default();
+    let pictures = |_m: &mut cs_rep::working::WorkingMemory, _x: &<KernelGame as Game>::State| cell.borrow_mut().take().unwrap_or_default();
     let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: None, gain_at: None };
     let lim = Limits { k: 3, nodes: 500, stretch_depth: 2, stretch_nodes: 600, ..Limits::default() };
     let a = analyse(&g, &st, &s, 0, &[goal], &HOPEFUL_PRIORITY, &j, lim, &mut mem, Some(&setup));

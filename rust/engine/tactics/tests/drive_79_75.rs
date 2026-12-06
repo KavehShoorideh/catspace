@@ -78,7 +78,7 @@ fn e_the_driving_goal_is_a_formula_over_the_leaders_region_and_the_tree_plans_it
     let s = KernelGame::from_fen("chess", "7K/8/8/3k4/8/8/8/R7 w - - 0 1").unwrap().initial();
     let asker = g.turn(&s);
     let leader = driver::leader_kind(&g, "chess");
-    let d = driving_goal(&g, &st, &j, asker, leader, &s, 3, 400_000).expect("a driving goal");
+    let d = driving_goal(&mut cs_rep::working::WorkingMemory::new(), &g, &st, &j, asker, leader, &s, 3, 400_000).expect("a driving goal");
     let pl = g.place_names();
     println!("OBS 79.75 4 E: leader on {}, {} places where an end can be had, {} steps from the nearest, goal over {:?}, {} lacks, {} borne on, {} held", pl[d.here as usize], d.set.len(), d.dist_here, d.places.iter().map(|p| pl[*p as usize].as_str()).collect::<Vec<_>>(), d.lacks.len(), d.covered.len(), d.held.len());
     assert!(matches!(d.goal.says, Formula::Every { .. }));
@@ -112,7 +112,7 @@ fn b_slack_is_read_from_the_game() {
     // the count is at 98 of 100: two moves before the game calls the draw
     let s = KernelGame::from_fen("chess", "8/8/8/5RK1/8/8/7k/8 w - - 98 60").unwrap().initial();
     assert_eq!(g.moves_before_draw(&s), Some(2));
-    let make = |x: &<cs_game::rules::Ruled<KernelGame> as Game>::State, left: u32| goal_at(&g, &st, &j, 0, leader, x, left, 400_000);
+    let make = |m: &mut cs_rep::working::WorkingMemory, x: &<cs_game::rules::Ruled<KernelGame> as Game>::State, left: u32| goal_at(m, &g, &st, &j, 0, leader, x, left, 400_000);
     let t = plan_tree_with(&g, &st, &s, 0, Some(leader), Params { k: 3, read_nodes: 4000, nodes: 1 }, &j, &|_| String::new(), &mut WorkingMemory::new(), &make);
     println!("OBS 79.75 4 B: slack at the root: {}; leaf {:?}", t.root.slack, t.root.leaf);
     assert!(t.root.slack.contains("2 moves left"));
