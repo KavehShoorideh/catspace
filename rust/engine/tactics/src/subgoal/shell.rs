@@ -36,6 +36,7 @@
 //!
 //! PLAN 79.93 (SYSTEM_SPEC 11 "What is at stake is said in the outcomes of the game" with its confirmation; ledger rows 100, 99, 101): `Outcomes` is layer 3's `Chance { win, draw, loss }` (no second type); `trait Worth<G> { name, debt, of(g, state, side) -> Result<Outcomes, Unanswered> }` is the one function from a state to outcomes, `ByUnits` its one implementation; `mixture(p, q, ours_first, left) -> Outcomes` is a step's outcomes (never a sum of stakes); `Proposal` carries `gain` (what it would add to the score) in place of a stake; `Decider::standing`/`enough` are told what the proposals left could add (`Unread`); `Label::Simulation { moved }` gathers the stability. The doors are the three of 79.91 and the fourth, `Worth`, given to `decide_through` beside them.
 //!
+//! PLAN 79.98 (SYSTEM_SPEC 11 "Progress is a rank on the goal; the reading goes over every item first and goes deep where progress is seen; a goal on which no progress is made is set aside for the next"; ledger rows 103, 98, 96): THE SEARCHER MAY LEAVE A READING. `Searcher::search_until(at, mem, p, below, limits, until: Option<Key>) -> Searched` is `search` that, where `until` is given and the best item's key (on the proposal's scale: its gain times the item's chance over single moves) falls below it, SETS THE READING ASIDE: `Searched::aside: Some(best)`, the reading as it stands (unread, never refuted: nowhere is `Outlook::Refuted` written for it) and its arena kept under the proposal's id (`Proposal::id`, set by `decide_through`); the next `search_until` for the same id takes it up again, no root made twice. ONE searcher call (`search_until`); `search` is `search_until(.., None)`, kept for the walk (`plantree.rs`, which this plan does not touch). Called only by `roots::decide_through`, which gives `until` as the key of the head of its agenda after the proposal is taken (None where the agenda is empty or `Limits::aside_between` is false) and puts a reading set aside back into the agenda at `best`, by the rule of insertion of `below`'s proposals, with the same id. `Spent::{aside, resumed}` count them. A proposal's own `make` is not made again on taking up.
 //! THE INTERFACE (the doors; what each takes, returns, who calls it).
 //!   `At { g, board, judge, state, side, left }`   the position a door is asked at: the game, its board, the judge of worths, the position, the side to move, the own moves left.
 //!   `Proposal { aim, goal, roots, stake, ours, key, serves, near, by, note, refused, ask }`   a goal not yet read: `aim` what it is (a root not yet made, `Making`); `goal` the goal where it is one (the walk's goal, a nearer picture's); `roots` the roots made for a target (plan 79.89's `Root`s); `near` the approximate own moves to have it; `by` the proposer's name; `refused` why a proposer made nothing. Called by: the loops.
@@ -74,6 +75,8 @@ pub enum Making { Whole, End, Safety, TheirUnits(i64), OwnUnits(i64), Gain(i64) 
 
 /// A PROPOSAL: the heap's item for a goal not yet read. `ours`: a goal of ours (else of the other side's); `gain`: what having it would add to the score of the game (the outcomes of the state it leaves less the outcomes now, `Worth`; None where the worth is unanswered: its gain is not had); `key`: the key it waits with (its chance by nearness, `Limits::unread_per_move`, times its gain, over its single moves on the one scale), None where the caller orders by nothing; `serves`: the entry of the goal it serves (None on main: a nearer picture's root is not made when it is proposed); `note`: how it was made; `refused`: why a proposer made nothing; `ask`: a nearer picture's ask for the stretch, which the arena opens.
 pub struct Proposal<'p, S> {
+    /// PLAN 79.98: the proposal's id in the decision's agenda (its row in `Decision::proposals`), set by `decide_through` when it takes the proposal; the searcher keeps a reading set aside under it. 0 where the proposal is not in an agenda (the walk's).
+    pub id: usize,
     pub aim: Making,
     /// PLAN 79.94: the own moves the proposal is to be read to (its asking: the first asking starts from `Limits::win_first` or `gain_first`, a later one is one own move deeper than the unread answer before it, `Proposer::below`); 0 where a proposal is not read by a depth
     pub within: u32,
@@ -93,17 +96,17 @@ pub struct Proposal<'p, S> {
 impl<'p, S> Proposal<'p, S> {
     /// A proposal of a goal already made.
     pub fn whole(by: &'static str, goal: Goal, near: Near, note: String) -> Self {
-        Proposal { aim: Making::Whole, within: 0, gain: None, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by, note, refused: None, ask: None }
+        Proposal { id: 0, aim: Making::Whole, within: 0, gain: None, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by, note, refused: None, ask: None }
     }
     /// A target not yet made (a root of plan 79.89): waits with its key.
     pub fn target(by: &'static str, aim: Making, gain: Option<f64>, ours: bool, key: Option<Key>, near: Near) -> Self {
-        Proposal { aim, within: 0, goal: None, roots: vec![], gain, ours, key, serves: None, near, by, note: String::new(), refused: None, ask: None }
+        Proposal { id: 0, aim, within: 0, goal: None, roots: vec![], gain, ours, key, serves: None, near, by, note: String::new(), refused: None, ask: None }
     }
     /// The same proposal, to be read to `within` own moves.
     pub fn within(mut self, within: u32) -> Self { self.within = within; self }
     /// A proposer that made nothing, and why.
     pub fn refused(by: &'static str, why: String) -> Self {
-        Proposal { aim: Making::Whole, within: 0, goal: None, roots: vec![], gain: None, ours: true, key: None, serves: None, near: Near { moves: 0, read: false }, by, note: String::new(), refused: Some(why), ask: None }
+        Proposal { id: 0, aim: Making::Whole, within: 0, goal: None, roots: vec![], gain: None, ours: true, key: None, serves: None, near: Near { moves: 0, read: false }, by, note: String::new(), refused: Some(why), ask: None }
     }
     /// The goals the proposal says, made or not: the goal, else the ends of the roots.
     pub fn goals(&self) -> Vec<&Goal> {
@@ -148,11 +151,11 @@ impl Found {
 }
 
 /// What a searcher gives back: the answer, and the reading it was taken from (the arena's `Analysis`, which the print and the walk read; None where nothing was read).
-pub struct Searched { pub found: Found, pub read: Option<Read>, /** PLAN 79.94: where the reading ended unread at a limit of own moves (the budget of positions being spent is not this): how far it got, so that the proposer may offer the same kind one own move deeper (`Proposer::below`); None otherwise */ pub deeper: Option<TooFar> }
+pub struct Searched { /** PLAN 79.98: Some(best): the reading was SET ASIDE with its best item at this key (on the proposal's scale); its `found` and `read` are what stood when it was left (unread, never refuted), and the searcher keeps its arena under the proposal's id to take it up again at the next `search` of the same proposal; None: the reading ended as before */ pub aside: Option<Key>, pub found: Found, pub read: Option<Read>, /** PLAN 79.94: where the reading ended unread at a limit of own moves (the budget of positions being spent is not this): how far it got, so that the proposer may offer the same kind one own move deeper (`Proposer::below`); None otherwise */ pub deeper: Option<TooFar> }
 
 /// What was spent so far: the proposals searched, and the seconds the decision has used (read in one place, `roots::decide_through`'s loop).
 #[derive(Debug, Clone, Copy, Default)]
-pub struct Spent { pub searched: usize, pub seconds: f64 }
+pub struct Spent { pub searched: usize, pub seconds: f64, /** PLAN 79.98: the readings set aside, and the times one was taken up again */ pub aside: usize, pub resumed: usize }
 
 /// PLAN 79.94: WHY THE DECIDER STOPPED (SYSTEM_SPEC 11 "No depth number ... the decider says when it is enough", (e)): `Certain` the choice is proven at the best score and nothing can pass it; `NothingCouldChange` no proposal left, at its best case, could lift a step above the choice and no goal of theirs unread could pull it below the next step (or none is left); `Clock` the seconds of the move (`Limits::move_seconds`) are used and what was left is listed unread.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -268,6 +271,9 @@ pub trait Proposer<'p, G: Game + Placed, J: crate::ledger::Judge> {
 pub trait Searcher<'p, G: Game + Placed, J: crate::ledger::Judge> {
     fn name(&self) -> &'static str;
     fn search(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<Proposal<'p, G::State>>, limits: &Limits) -> Searched;
+    /// PLAN 79.98: `search` that may SET THE READING ASIDE: where `until` is given and the best item's key falls below it, the reading is left (`Searched::aside`) and kept under the proposal's id, and the next `search_until` of the same proposal takes it up again. A searcher that cannot leave a reading ignores `until` (the default). Called only by `roots::decide_through`; the walk (`plantree.rs`) calls `search`, which is this with no `until` (the walk's file is not touched by this plan).
+    #[allow(clippy::too_many_arguments)]
+    fn search_until(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<Proposal<'p, G::State>>, limits: &Limits, until: Option<Key>) -> Searched { let _ = until; self.search(at, mem, p, below, limits) }
 }
 
 /// THE DECIDER (see the head): the key over both sides' goals; the stop belongs to it (SYSTEM_SPEC 11 "No depth number", (e)).

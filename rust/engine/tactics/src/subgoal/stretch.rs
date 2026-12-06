@@ -701,6 +701,35 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         out.into_iter().collect()
     }
 
+    /// PLAN 79.98, THE ROWS OF PROGRESS (gathered, read by no decision; see `DropStats::progress_fell`): for every position of the stretch that was read and has a parent that was read, the count of lacks (`Numbers::unmet`) at the parent (before our step) against the count at it (after the step and the reply); and whether the position lies in the strategy of a settled stretch (reached from the settled step by the replies and, at each position, the step that is nearer). Returns (fell, fell under a proven goal, not fell, not fell under a proven goal).
+    pub(super) fn progress_rows(&self) -> [u64; 4] {
+        let Some(st) = self.st.as_ref() else { return [0; 4] };
+        let mut proven = vec![false; st.pos.len()];
+        if let Some((pic, mi, _)) = st.found {
+            if let Some(rp) = st.pics[pic].root_pos {
+                proven[rp] = true;
+                let mut stack = vec![(rp, mi)];
+                while let Some((pi, mi)) = stack.pop() {
+                    for r in &st.pos[pi].moves[mi].replies {
+                        let Some(c) = r.child else { continue };
+                        proven[c] = true;
+                        let p = &st.pos[c];
+                        if !p.by_value { if let Some(k) = p.moves.iter().position(|m| m.status == PS::Nearer) { stack.push((c, k)); } }
+                    }
+                }
+            }
+        }
+        let mut out = [0u64; 4];
+        for (i, p) in st.pos.iter().enumerate() {
+            let Some((pp, _)) = p.parent else { continue };
+            let (Some(a), Some(b)) = (st.pos[pp].numbers_cache.as_ref(), p.numbers_cache.as_ref()) else { continue };
+            let k = if b.unmet < a.unmet { 0 } else { 2 };
+            out[k] += 1;
+            if proven[i] { out[k + 1] += 1; }
+        }
+        out
+    }
+
     /// PLAN 79.81, THE HOLD (the KEEP of the design): where no stretch was settled, a step at the root of a picture that HOLDS the value now. The steps are the ones the stretch read (its candidates: the tree's means toward the picture and the moves that keep), each already refused for a unit lost, the game ended without our win (`ends_without_our_win`, asked there for a hold as for a stretch) and a position come round (`round_of` of the memory); of the rest, those after which EVERY reply's position has the measure's first number not above the root's. The best has the lowest worst value after the replies (the measure's tuple), then the fewest steps the other side's unit of the target kind can still make, then the steps' order. The carried target is not touched.
     pub(super) fn find_hold(&self) -> Option<super::Hold> {
         let st = self.st.as_ref()?;
@@ -744,6 +773,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         // PLAN 79.94: nothing was settled and some line was left unread by a limit of own moves (or the budget): the answer is unread, never refuted
         stats.limit = st.found.is_none() && (stats.spent || st.pics.iter().any(|p| p.limit || matches!(p.state, PicState::Open | PicState::Waiting)));
         stats.read_to = st.depth;
+        [stats.progress_fell, stats.progress_fell_proven, stats.progress_not_fell, stats.progress_not_fell_proven] = self.progress_rows();
         let silent = |why: String| Some(Drop::Silent { why, stats: stats.clone() });
         let win = st.forced();
         let now_t = match (&now, win) { (Value::At(v), _) => Some(v.clone()), (_, true) => None, _ => return silent(format!("the measure {} cannot be read at the position ({})", measure.term(), now.words())) };

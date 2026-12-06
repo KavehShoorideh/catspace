@@ -463,9 +463,9 @@ impl<'a, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for EndInstances<'a,
             },
         }
     }
-    fn make(&self, _at: &At<G, J>, _mem: &mut WorkingMemory, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> {
-        // the roots of the end were made with the proposal (`Cx::end_proposal`): its nearness is what it is ordered by
-        p
+    fn make(&self, _at: &At<G, J>, mem: &mut WorkingMemory, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> {
+        // PLAN 79.98: the end is ordered by its rank (`Cx::end_proposal`, no price); its roots are made, priced, here, when the order takes it
+        match (&self.source, p.aim) { (EndSource::Roots(cx), Making::End) => cx.end_made(mem, p), _ => p }
     }
     /// PLAN 79.94: the end that came back unread at `read_to` own moves is offered again one own move deeper (the same kind; the proposer's word, `Cx::deeper`), with the lower key of its nearness.
     fn below(&self, _at: &At<G, J>, _mem: &mut WorkingMemory, goal: &Proposal<'p, G::State>, got: &TooFar) -> Vec<Proposal<'p, G::State>> {
@@ -492,7 +492,7 @@ impl<'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for SameButNearer<'p, G:
         pictures(mem, at.state).into_iter().map(|a| {
             let goal = a.goal.clone();
             let near = Near { moves: a.numbers.own_needed.unwrap_or(a.numbers.unmet), read: true };
-            Proposal { aim: Making::Whole, within: 0, gain: None, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by: "same_but_nearer", note: format!("the picture at {}", a.name), refused: None, ask: Some(a) }
+            Proposal { id: 0, aim: Making::Whole, within: 0, gain: None, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by: "same_but_nearer", note: format!("the picture at {}", a.name), refused: None, ask: Some(a) }
         }).collect()
     }
 }
