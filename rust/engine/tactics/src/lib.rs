@@ -4,6 +4,7 @@
 //! n = 1, 2, ... while the budget lasts; a cut is a GAP, never a refutation. The order of our moves: those that end the game first, then those that leave the other
 //! side the fewest replies (the forcing ones) -- an order, never a verdict.
 pub mod meter_points; // plan 79.90: the points of the meter in layer 4
+pub mod order;        // 2026-12-06 (ledger row 105): the order of the reading (stake x weight x certainty) and the door of our own uncertainty; the one exposed file of the order
 pub mod census;
 pub mod choice_audit;
 pub mod arrival;
