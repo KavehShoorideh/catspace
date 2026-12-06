@@ -19683,3 +19683,23 @@ CHOICES THE SPEC DID NOT SAY: the position in the name; pictures not kept (cheap
 OWNER TABLE (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN"), 79.94's table stands, with: the reading of the imagined ends kept in the memory: `subgoal::kept` (the one door), its making `endpicture`; the entry's owner `owner_for_side`. SECOND COPIES: (i) the position's identity is in the entry's name beside the memory's node; (ii) `endpicture::Carry` (79.69's carried list, used only by endchain.rs and its tests) is a second form of "found again where the read set is untouched", not used in a decision; (iii) kept.rs's `READS` names the relations the imagining reads beside what arrival and the picture read; (iv) `list_form` is a second copy of the fields of `ImaginedEnd`, `Way`, `Rows`; (v) the clock: as 79.94.
 WHAT THE SPEC SHOULD SAY: row 93: the ends are an entry (wide read, the position in the name), found again 59 of 3275 on the units-won fixture, so no saving there; narrow read: none kept across a move and a reply; pictures not kept; the memory marks cost `memory.touch` +1.0 s of 24.8 s. The next saving is in the making of an end (8.7 ms, `tactics.end_imagined` whole 317 s of 453 s).
 COMMITS on plan-79-92 (not merged, not pushed): see git log; this note and the journal line are the last.
+
+
+## 79.92 READ (2026-12-05, the main agent, under Kaveh's scoped go; one run each, a direction and no more; files under artifacts/experiments/assembled_79_92/, untracked)
+
+MERGED (no conflict). Checked: no trailers, no hashed or protected file, no file of layers 0 to 3, Cargo.lock untouched, dated docs only appended; check_analysis_one_design.py passes; the whole workspace builds.
+
+THE KEPT FRESH SETS (first step right of 100 puzzles; 79.94, then now; median seconds a puzzle 79.94, then now): end in one 99, 99; 0.11 s, 0.11 s. End in two 99, 99; 0.25 s, 0.27 s. A unit left hanging 89, 89; 3.28 s, 3.39 s. Two units attacked at once 95, 95; 4.85 s, 4.90 s. End in three 43, 43; 8.40 s, 8.45 s. Easy 84, 84; 0.28 s, 0.33 s. The 12 held lines: "lines that differ from the file 0", 349.68 s.
+
+THE METER on the hanging set (79.94, then now): `tactics.end_imagined` 2410 calls whole 261.97 s, 2363 calls whole 260.55 s; `tactics.kept_found` 7 against `tactics.kept_made` 2363; `tactics.decide` whole 507.89 s, 509.07 s; `tactics.proposer_top` whole 175.47 s, 175.24 s; the set 49.5 s, 47.9 s, metered.
+
+WHAT THE NUMBERS SAY. Nothing moved: the answers are the same, the seconds are the same. THE PLAN'S PREMISE WAS WRONG, and it was the main agent's: from 965 calls of the proposer and 2410 imaginings a set I read that the same end was imagined again at the same position. The builder's log shows the askings are of positions that are almost all new (the position after each candidate step, the positions of a stretch), and its check shows that a narrow read set would keep nothing either, because a move and a reply always change a place the imagining reads (0 of 48121 lists kept). A short count of repeated askings before writing the plan would have shown this; the plan was written from the totals. So row 93 (a) stands as a matter of design (one door, no table beside the memory) and gives no speed for this reading.
+
+WHAT IS WORTH KEEPING FROM IT. The one door (every imagining through `kept.rs`); fixture tests as floors; the clock that can be off, with the three short fixtures equal record by record before and after (300 records, 0 differ, the builder's run); the finding itself.
+
+WHAT IS NOT EXPLAINED. `tactics.proposer_top` is whole 175 s over 965 calls though the imaginings are not repeated; what it holds inside was not broken down. It should be read before any plan about speed is written.
+
+WHERE THE TIME IS NOW (the hanging set, metered): the imagining of ends, about 10 ms each and a few thousand a set, is half of a decision; under it the making of positions' facts in layer 2 (`graph.keeper_make` 22767181 calls). The saving left is in making one imagined end cheaper or in asking for fewer, not in remembering them.
+
+THE AGREED SEQUENCE (79.91, 79.93, 79.94, 79.92) ENDS HERE. Nothing further is started without Kaveh's word.
+
