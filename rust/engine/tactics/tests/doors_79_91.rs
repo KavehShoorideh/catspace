@@ -12,7 +12,7 @@ use cs_tactics::limits::{Limits, END_NODES};
 use cs_tactics::meter_points::{ARENA_RUN, GOAL_MADE, STRETCH_POSITION_EXPANDED, DECIDER_CHOOSE, DECIDER_ENOUGH, GATHER_ROW, PROPOSER_BELOW, PROPOSER_TOP, SEARCHER_SEARCH};
 use cs_tactics::plantree::{plan_tree_through, Params, Tree, WalkDoors};
 use cs_tactics::roots::{decide_through, end_maker, Analysis, Candidate, Chosen, Doors, Given, Held, Params as RootParams};
-use cs_tactics::subgoal::shell::{At, Decider, Found, Gathering, Proposal, Proposer, Rows, Searched, Searcher, Spent, TooFar};
+use cs_tactics::subgoal::shell::{At, ByUnits, Decider, Found, Gathering, Proposal, Proposer, Rows, Searched, Searcher, Spent, Standing, TooFar, Unanswered, Unread, Worth as WorthDoor, Outcomes};
 use cs_tactics::subgoal::{Outlook, Stretching};
 use driver::{given, judge, leader_kind, world};
 use std::cell::RefCell;
@@ -62,7 +62,8 @@ struct EnoughAtOnce<'d, G: Game + Placed, J: Judge>(Box<dyn Decider<G, J> + 'd>)
 impl<'d, G: Game + Placed, J: Judge> Decider<G, J> for EnoughAtOnce<'d, G, J> {
     fn name(&self) -> &'static str { "enough_at_once" }
     fn choose(&self, at: &At<G, J>, mem: &mut WorkingMemory, cands: &[Candidate], theirs: &mut Vec<Option<Vec<Held>>>) -> Chosen { self.0.choose(at, mem, cands, theirs) }
-    fn enough(&self, _best: Option<cs_tactics::subgoal::Key>, _unread: Option<cs_tactics::subgoal::Key>, _spent: &Spent) -> bool { true }
+    fn standing(&self, cands: &[Candidate], theirs: &[Option<Vec<Held>>]) -> Standing { self.0.standing(cands, theirs) }
+    fn enough(&self, _standing: &Standing, _unread: Unread, _spent: &Spent) -> bool { true }
 }
 
 // the changes, as functions that take the standard doors and give back the ones to use
@@ -76,6 +77,9 @@ fn w_nothing_below<'d, 'p>(d: WalkDoors<'d, 'p, KernelGame, Worth>) -> WalkDoors
 fn w_uncertain<'d, 'p>(d: WalkDoors<'d, 'p, KernelGame, Worth>) -> WalkDoors<'d, 'p, KernelGame, Worth> { WalkDoors { proposer: d.proposer, searcher: Box::new(AlwaysUncertain) } }
 
 // ---------------------------------------------------------------------------------------------------------------- the positions
+
+/// PLAN 79.93: the worth door's one implementation on main, its table the one fitted on game results that layer 3's fixture holds (read, never written).
+fn worth() -> ByUnits { ByUnits::from_record(include_str!("../../value/tests/fixtures/value.fixture")).expect("the fitted table of layer 3's fixture") }
 
 fn setup() -> (KernelGame, cs_tactics::sheet::base_graph::Static, Worth, u8, Given) {
     let (g, st) = world("chess");
@@ -94,7 +98,7 @@ fn decide_with<F: for<'d, 'p> Fn(Doors<'d, 'p, KernelGame, Worth>) -> Doors<'d, 
     let pictures = |x: &<KernelGame as Game>::State| picture_asks(&g, &st, &j, asker, leader, x).1;
     let end_at = end_maker(&g, &st, asker, leader, &p, &j);
     let stretch = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
-    let an = decide_through(&g, &st, &s, asker, &gv, &p, &j, Limits::default(), &mut WorkingMemory::new(), Some(&stretch), Gathering::Off, &change);
+    let an = decide_through(&g, &st, &s, asker, &gv, &p, &j, &worth(), Limits::default(), &mut WorkingMemory::new(), Some(&stretch), Gathering::Off, &change);
     let names = g.place_names();
     let step = an.read.plan.as_ref().and_then(|p| p.steps.first()).map(|x| format!("{}{}", names[x.from as usize], names[x.to as usize]));
     (step, an)
@@ -196,7 +200,8 @@ fn a_decider_for_which_it_is_enough_at_once_reads_no_more_than_the_first_proposa
         assert!(!once.is_empty() && once.len() <= standard.len(), "it reads no more than the standard decider");
         assert_eq!(once[..], standard[..once.len()], "what it read is the beginning of what the standard decider read");
         assert!(step_once.is_some() && an.decision.answer.is_some(), "it answers");
-        if fen == GAIN { assert!(once.len() < standard.len(), "and where the standard decider reads on, it reads less"); }
+        // PLAN 79.93: the standard decider stops by the outcomes (no proposal left could lift a step above the choice), so on the gain on offer it reads no more than the first proposal either
+        if fen == GAIN { assert!(standard.len() <= once.len() + 1, "the standard decider reads at most as far as enough-at-once does, and one more"); }
     }
 }
 
@@ -227,4 +232,59 @@ fn the_meter_shows_the_proposer_the_searcher_the_decider_and_the_gatherer_as_poi
     assert_eq!(walk_off.root.step_name, walk_on.root.step_name, "gathering changes no answer");
     assert_eq!(walk_off.root.verdict, walk_on.root.verdict);
     assert_eq!(step_off.as_deref(), Some("d1e3"));
+}
+
+// ---------------------------------------------------------------------------------------------------------------- PLAN 79.93: the fourth door, the worth
+
+/// A worth that is always unanswered (a table that is not there): the door's gap.
+struct NoWorth;
+impl<G: Game> WorthDoor<G> for NoWorth {
+    fn name(&self) -> &'static str { "no_worth" }
+    fn debt(&self) -> Option<&'static str> { None }
+    fn of(&self, _g: &G, _state: &G::State, _side: cs_game::Role) -> Result<Outcomes, Unanswered> { Err(Unanswered("no table".into())) }
+}
+
+/// The decision of a position through a worth the caller gives (the standard proposer, searcher and decider).
+fn decide_worth(fen: &str, w: &dyn WorthDoor<KernelGame>, gather: Gathering<'_>) -> (Option<String>, Analysis) {
+    let (g, st, j, leader, gv) = setup();
+    let s = KernelGame::from_fen("chess", fen).unwrap().initial();
+    let asker = g.turn(&s);
+    let p = RootParams { k: 3, end_nodes: 200_000, tree_nodes: 4000 };
+    let pictures = |x: &<KernelGame as Game>::State| picture_asks(&g, &st, &j, asker, leader, x).1;
+    let end_at = end_maker(&g, &st, asker, leader, &p, &j);
+    let stretch = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
+    let an = decide_through(&g, &st, &s, asker, &gv, &p, &j, w, Limits::default(), &mut WorkingMemory::new(), Some(&stretch), gather, &d_standard);
+    let names = g.place_names();
+    let step = an.read.plan.as_ref().and_then(|p| p.steps.first()).map(|x| format!("{}{}", names[x.from as usize], names[x.to as usize]));
+    (step, an)
+}
+
+/// A worth that is always unanswered gives no step by a number of its own: the end proven still answers; the gain of a unit is said not had.
+#[test]
+fn a_worth_that_is_always_unanswered_gives_no_step_by_a_number_of_its_own() {
+    let (step_end, an_end) = decide_worth(ONE_MOVE, &NoWorth, Gathering::Off);
+    let (step_gain, an_gain) = decide_worth(GAIN, &NoWorth, Gathering::Off);
+    println!("OBS 79.93 doors: with the worth always unanswered the end in one own move answers {step_end:?}; the gain of a unit answers {step_gain:?}");
+    assert_eq!(step_end.as_deref(), Some("a1a8"), "the end proven still answers");
+    assert!(an_end.decision.answer.as_ref().is_some_and(|c| c.row.p >= 1.0), "by its proof, not by a number of the worth");
+    assert!(step_gain.is_none() && an_gain.decision.answer.is_none(), "a unit's gain is said not had: no step is given by a number");
+    assert!(an_gain.decision.ours.iter().filter(|h| !h.end).all(|h| h.gain.is_none()), "the gain of a unit is not had");
+    assert!(an_gain.decision.steps.iter().all(|r| r.outcomes.is_none()), "no step has outcomes where the state it leaves has a share and the worth is unanswered");
+}
+
+/// PLAN 79.93 (4b): gathering on, a record where the reading finds a unit won gives a row whose two outcomes differ; gathering off, no row and the same answer.
+#[test]
+fn the_stability_is_gathered_with_the_simulation_row_and_changes_no_decision() {
+    let w = worth();
+    let (off, _) = decide_worth(GAIN, &w, Gathering::Off);
+    let mut rows = Rows::default();
+    let (on, _) = decide_worth(GAIN, &w, Gathering::On(&mut rows));
+    assert_eq!(off, on, "gathering changes no decision");
+    assert_eq!(off.as_deref(), Some("d1e3"));
+    let moved: Vec<(Outcomes, Outcomes)> = rows.0.iter().filter_map(|r| match &r.label { cs_tactics::subgoal::shell::Label::Simulation { moved: Some(m), .. } => Some(*m), _ => None }).collect();
+    println!("OBS 79.93 doors: gathering on: {} rows, {} with the outcomes before and after the reading; before/after score of each: {:?}", rows.0.len(), moved.len(), moved.iter().map(|(b, a)| (format!("{:.3}", b.score()), format!("{:.3}", a.score()))).collect::<Vec<_>>());
+    assert!(!rows.0.is_empty() && !moved.is_empty(), "rows are written with the stability");
+    assert!(moved.iter().any(|(b, a)| (b.score() - a.score()).abs() > 1e-9), "the reading that finds the unit won moves the outcomes");
+    let json = rows.0.iter().map(|r| r.line()).collect::<Vec<_>>().join("\n");
+    assert!(json.contains("\"moved\":{"), "the row says it in its json: {json}");
 }

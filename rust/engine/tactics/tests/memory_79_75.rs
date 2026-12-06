@@ -10,7 +10,7 @@ use cs_game::placed::Placed;
 use cs_game::{Game, Role};
 use cs_rep::lemma::Lit;
 use cs_rep::working::WorkingMemory;
-use cs_tactics::subgoal::{analyse, change_of, HOPEFUL_PRIORITY, Goal, Limits, Stake};
+use cs_tactics::subgoal::{analyse, change_of, HOPEFUL_PRIORITY, Goal, Limits};
 use cs_tactics::ledger::Worth;
 use driver::{judge, ROOT};
 
@@ -41,7 +41,7 @@ fn roots_of(g: &KernelGame, s: &<KernelGame as Game>::State, side: Role) -> Vec<
     theirs.sort();
     theirs.truncate(3);
     let row = |p: u16, i: usize| Lit::pos("bear", &[roles[side].as_str(), format!("?k{i}").as_str(), format!("?p{i}").as_str(), places[p as usize].as_str()]);
-    let mut out: Vec<Goal> = theirs.iter().enumerate().map(|(i, &p)| Goal::new(side, row(p, 0)).staking(Stake::Worth(1 + i as i64))).collect();
+    let mut out: Vec<Goal> = theirs.iter().enumerate().map(|(i, &p)| Goal::new(side, row(p, 0))).collect();
     if theirs.len() >= 2 { out.push(Goal::says(side, Formula::And(vec![Formula::Lit(row(theirs[0], 0)), Formula::Lit(row(theirs[1], 1))]))); }
     out
 }

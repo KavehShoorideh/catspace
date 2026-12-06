@@ -86,7 +86,7 @@ fn main() {
             let an = analyse_roots(&g, &st, &s, asker, &gv, &p, &j, Limits { k, ..Limits::default() }, &mut mem);
             println!("ANALYSIS of {} for {} (k {k}): {} roots in one arena, {} goals, {} defects read, left in the heap {}, entries in the memory {}", args[1], roles[asker], an.roots.len(), an.read.stats.goals, an.read.stats.read, an.read.left_in_heap, mem.len());
             for (i, r) in an.roots.iter().enumerate() {
-                println!("\nROOT {i} [{}] stake {}: {}", match &r.why { Why::OwnLeader => "own leader", Why::TheirLeader => "their leader", Why::OwnUnit { .. } => "own unit", Why::TheirUnit { .. } => "their unit" }, r.stake.words(), r.label);
+                println!("\nROOT {i} [{}] worth {:?}: {}", match &r.why { Why::OwnLeader => "own leader", Why::TheirLeader => "their leader", Why::OwnUnit { .. } => "own unit", Why::TheirUnit { .. } => "their unit" }, r.worth, r.label);
                 for n in &r.notes { println!("  note: {n}"); }
                 match &r.ticked { Some(t) => println!("  TICKED: {t}"), None => for t in an.shown(i) { print!("{}", render(t, &places, &kinds, &roles, max)); } }
             }

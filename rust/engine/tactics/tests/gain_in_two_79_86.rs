@@ -10,8 +10,12 @@ use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::Limits;
 use cs_tactics::roots::{decide, end_maker, Analysis, Given, Params};
-use cs_tactics::subgoal::{Drop, Stake, Strat, Stretching};
+use cs_tactics::subgoal::{Drop, Strat, Stretching};
 use driver::{given, judge, leader_kind, world};
+
+/// PLAN 79.93: the worth door's one implementation on main, its table the one fitted on game results that layer 3's fixture holds (read, never written).
+fn worth() -> cs_tactics::subgoal::shell::ByUnits { cs_tactics::subgoal::shell::ByUnits::from_record(include_str!("../../value/tests/fixtures/value.fixture")).expect("the fitted table of layer 3's fixture") }
+
 
 fn setup() -> (KernelGame, cs_tactics::sheet::base_graph::Static, cs_tactics::ledger::Worth, u8, Given) {
     let (g, st) = world("chess");
@@ -30,7 +34,7 @@ fn staged(fen: &str) -> (Option<String>, Analysis, Option<Strat>, Option<i64>, u
     let pictures = |x: &<KernelGame as Game>::State| picture_asks(&g, &st, &j, asker, leader, x).1;
     let end_at = end_maker(&g, &st, asker, leader, &p, &j);
     let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
-    let an = decide(&g, &st, &s, asker, &gv, &p, &j, Limits::default(), &mut WorkingMemory::new(), Some(&setup));
+    let an = decide(&g, &st, &s, asker, &gv, &p, &j, &worth(), Limits::default(), &mut WorkingMemory::new(), Some(&setup));
     let names = g.place_names();
     let step = an.read.plan.as_ref().and_then(|p| p.steps.first()).map(|x| format!("{}{}", names[x.from as usize], names[x.to as usize]));
     let (strat, gain) = match an.read.stretches.first() { Some(Some(Drop::Found(f))) => (Some(f.strat.clone()), f.gain), _ => (None, None) };
@@ -50,7 +54,7 @@ fn a_step_that_forces_a_kept_gain_after_every_reply_is_the_answer_of_the_stage()
     let (step, an, strat, gain, legal) = staged("6k1/1Q3p2/2p3p1/1p6/3p2n1/2PNq1b1/PP4PP/5B1K w - - 0 27");
     assert_eq!(step.as_deref(), Some("b7c8"));
     assert!(an.read.won.is_none(), "the end of the game is not forced here: the gain is");
-    assert!(an.roots.iter().all(|r| r.stake == Stake::Worth(3)), "the stage of the worth of the unit taken answered: only its roots were read");
+    assert!(an.roots.iter().all(|r| r.worth == Some(3)), "the stage of the worth of the unit taken answered: only its roots were read");
     assert_eq!(gain, Some(3), "the least gain over the replies is a unit of the worth three");
     carries_every_reply(&strat.expect("the strategy tree"), legal);
 }

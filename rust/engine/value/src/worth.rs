@@ -81,15 +81,20 @@ impl Kept for KindModel {
     fn as_any(&self) -> &dyn Any { self }
 }
 
-fn decode_kind_model(v: &Json) -> Result<Arc<dyn Kept>, String> {
-    let kinds: Vec<String> = v.get("kinds").and_then(|x| x.as_array()).ok_or("kinds")?.iter().map(|k| k.as_str().map(|s| s.to_string()).ok_or("a kind is a text")).collect::<Result<_, _>>()?;
-    let rows = v.get("coef").and_then(|x| x.as_array()).ok_or("coef")?;
-    if rows.len() != 3 { return Err("coef has a row per class".into()); }
-    let row = |i: usize| -> Result<Vec<f64>, String> { rows[i].as_array().ok_or("a row of coef")?.iter().map(|x| x.as_f64().ok_or_else(|| "a coefficient is a number".to_string())).collect() };
-    let coef = [row(0)?, row(1)?, row(2)?];
-    if coef.iter().any(|r| r.len() != kinds.len()) { return Err("a row of coef has a coefficient per kind".into()); }
-    Ok(Arc::new(KindModel { kinds, intercept: three(nums(v, "intercept")?, "intercept")?, coef, count: v.get("count").and_then(|x| x.as_u64()).ok_or("count")?, source: text(v, "source")? }))
+impl KindModel {
+    /// A table from its JSON form (the form `to_json` writes and the stored head has): the kinds it reads, a coefficient row per class, the intercepts, the count of positions it was fitted on and its source.
+    pub fn from_json(v: &Json) -> Result<KindModel, String> {
+        let kinds: Vec<String> = v.get("kinds").and_then(|x| x.as_array()).ok_or("kinds")?.iter().map(|k| k.as_str().map(|s| s.to_string()).ok_or("a kind is a text")).collect::<Result<_, _>>()?;
+        let rows = v.get("coef").and_then(|x| x.as_array()).ok_or("coef")?;
+        if rows.len() != 3 { return Err("coef has a row per class".into()); }
+        let row = |i: usize| -> Result<Vec<f64>, String> { rows[i].as_array().ok_or("a row of coef")?.iter().map(|x| x.as_f64().ok_or_else(|| "a coefficient is a number".to_string())).collect() };
+        let coef = [row(0)?, row(1)?, row(2)?];
+        if coef.iter().any(|r| r.len() != kinds.len()) { return Err("a row of coef has a coefficient per kind".into()); }
+        Ok(KindModel { kinds, intercept: three(nums(v, "intercept")?, "intercept")?, coef, count: v.get("count").and_then(|x| x.as_u64()).ok_or("count")?, source: text(v, "source")? })
+    }
 }
+
+fn decode_kind_model(v: &Json) -> Result<Arc<dyn Kept>, String> { Ok(Arc::new(KindModel::from_json(v)?)) }
 
 /// The table of the PLAIN COUNT of material: every unit counts one, the same form with one coefficient per class.
 #[derive(Debug, Clone, PartialEq)]

@@ -82,7 +82,7 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     let step_val = first.and_then(|(f, t)| unit::referee_value(g, &s, f, t, j));
     let passes = d.equal || matches!((rec_val, step_val), (Some(r), Some(v)) if v >= r);
     // the stage that answered and the kind of its step, in the tree's words
-    let stage = full.as_ref().and_then(|f| f.roots.first()).map(|r| format!("{:?} {}", r.stake, r.label)).unwrap_or_else(|| "no roots".into());
+    let stage = full.as_ref().and_then(|f| f.roots.first()).map(|r| format!("worth {:?} {}", r.worth, r.label)).unwrap_or_else(|| "no roots".into());
     let kind_of_step = match (first, asker_mine(g, &s, asker)) {
         (Some((f, t)), Some(mine)) => match g.find_step(&mine, f, t) {
             Some(m) => { let after = g.apply(&mine, &m); match gain_taken(g, j, &mine, &m, &after, asker) { Some(w) => format!("a taking of worth {w} whose gain is kept"), None => if g.move_info(&mine, &m).1.is_some() { "a taking whose gain is not kept".to_string() } else { "a step that takes nothing".to_string() } } }

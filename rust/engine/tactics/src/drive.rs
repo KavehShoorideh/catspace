@@ -12,9 +12,9 @@ use crate::endpicture::{end_goal, end_goal_rows, imagine_at, picture_at, runs_on
 use crate::ledger::Judge;
 use crate::region::{region, region_with, step_distance};
 use crate::limits::PICTURE_ASSIGN_FUSE;
-use crate::roots::{win_roots, Cx};
+use crate::roots::Cx;
 use crate::subgoal::shell::{At, Making, Near, Proposal, Proposer, TooFar, END_INSTANCES_DEBT, SAME_BUT_NEARER_DEBT};
-use crate::subgoal::{assign_stops, index_of, parse, stops_lazy, Goal, How, NodeReader, Numbers, PictureAsk, Read, Shape, Stake};
+use crate::subgoal::{assign_stops, index_of, parse, stops_lazy, Goal, How, NodeReader, Numbers, PictureAsk, Read, Shape};
 use cs_base::logic::{Domain, Formula};
 use cs_game::graph::Static;
 use cs_game::graph_facts::BEAR;
@@ -454,15 +454,15 @@ impl<'a, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for EndInstances<'a,
     fn debt(&self) -> Option<&'static str> { Some(END_INSTANCES_DEBT) }
     fn top(&self, at: &At<G, J>) -> Vec<Proposal<'p, G::State>> {
         match &self.source {
-            EndSource::Roots(_) => vec![crate::roots::target_proposal(self.name(), Making::End, Stake::Royal, true)],
+            EndSource::Roots(cx) => cx.end_proposal(self.name()).into_iter().collect(),
             EndSource::Made(make) => match make(at.state, at.left) {
                 Ok((goal, note)) => vec![Proposal::whole(self.name(), goal, Near { moves: at.left, read: false }, note)],
                 Err(why) => vec![Proposal::refused(self.name(), why)],
             },
         }
     }
-    fn make(&self, _at: &At<G, J>, mut p: Proposal<'p, G::State>) -> Proposal<'p, G::State> {
-        if let (EndSource::Roots(cx), Making::End) = (&self.source, p.aim) { p.roots = win_roots(cx.g, cx.board, cx.state, cx.asker, cx.given, cx.p, cx.judge); }
+    fn make(&self, _at: &At<G, J>, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> {
+        // the roots of the end were made with the proposal (`Cx::end_proposal`): its nearness is what it is ordered by
         p
     }
     fn below(&self, _at: &At<G, J>, _goal: &Proposal<'p, G::State>, _got: &TooFar) -> Vec<Proposal<'p, G::State>> { vec![] }
@@ -485,7 +485,7 @@ impl<'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for SameButNearer<'p, G:
         pictures(at.state).into_iter().map(|a| {
             let goal = a.goal.clone();
             let near = Near { moves: a.numbers.own_needed.unwrap_or(a.numbers.unmet), read: true };
-            Proposal { aim: Making::Whole, stake: goal.stake, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by: "same_but_nearer", note: format!("the picture at {}", a.name), refused: None, ask: Some(a) }
+            Proposal { aim: Making::Whole, gain: None, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by: "same_but_nearer", note: format!("the picture at {}", a.name), refused: None, ask: Some(a) }
         }).collect()
     }
 }

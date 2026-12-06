@@ -24,6 +24,9 @@ use std::collections::BTreeMap;
 
 pub type R = Ruled<KernelGame>;
 
+/// PLAN 79.93: the worth door's one implementation on main (`ByUnits`), its table the one fitted on game results that layer 3's fixture holds (the stored head of plan 78.59, read here, never written).
+pub fn worth() -> cs_tactics::subgoal::shell::ByUnits { cs_tactics::subgoal::shell::ByUnits::from_record(include_str!("../../value/tests/fixtures/value.fixture")).expect("the fitted table of layer 3's fixture") }
+
 pub fn ruled() -> R { Ruled::open(KernelGame::new(GAME, 518).unwrap(), GAME, std::path::Path::new(ROOT), "learned/chess/graph_vocabulary.json").unwrap() }
 
 /// One record of a puzzle file.
@@ -67,7 +70,7 @@ pub fn ask_full(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
     let mut mem = WorkingMemory::new();
     let t_an = std::time::Instant::now();
-    let staged = decide(g, st, &s, asker, gv, &p, j, *lim, &mut mem, Some(&setup));
+    let staged = decide(g, st, &s, asker, gv, &p, j, &worth(), *lim, &mut mem, Some(&setup));
     let d_an = t_an.elapsed().as_secs_f64();
     let (rs, an, decision) = (staged.roots, staged.read, staged.decision);
     let ends: Vec<Goal> = rs.iter().flat_map(|r| r.ends.iter().cloned()).collect();

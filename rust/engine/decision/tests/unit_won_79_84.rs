@@ -14,7 +14,7 @@ use rayon::prelude::*;
 const DEV: &str = include_str!("fixtures/unit_won_79_84.json");
 
 /// What the dev set reaches. Before plan 79.84: 18 of 100; 83 after plan 79.84; 86 after plan 79.86 (a step for a unit of ours that gives up more than it takes is no longer a floor of its stage).
-const REACHED: usize = 91; // 88 before plan 79.89 (the answer by the key); 86 before plan 79.87
+const REACHED: usize = 93; // 91 before plan 79.93 (the choice by the outcomes of the game: four records right that were not, JCVaM and arlOs not, causes in the BUILT note of 79.93); 88 before plan 79.89
 
 #[test]
 fn the_first_step_of_the_answer_wins_the_unit_on_the_dev_set() {

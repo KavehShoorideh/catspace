@@ -4,7 +4,7 @@
 //! Not limits (said, so that they are not read as ones): `subgoal::arena::INF` (the sentinel of an unreachable sum), the number of places or kinds a game has, the width of a printed list.
 
 /// The limits of one analysis and of the stretch search that shares its heap. `Limits::default()` is the table of defaults below; `Limits::new(k, nodes)` is the default with those two set (what every caller that names only them gives).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Limits {
     /// the own moves a goal may take to be had whole (the tree's depth of removal)
     pub k: u32,
@@ -28,11 +28,15 @@ pub struct Limits {
     pub gain_depth: u32,
     /// PLAN 79.86: the positions the stretch of a worth stage may open
     pub gain_nodes: u64,
+    /// PLAN 79.93: the given worth a taking must be at least, for the stretch for a gain to count it (the group of units a proposal is about; 0: every taking counts). DEBT: a given table of worths, ledger rows 99 and 94, which the exchange also reads.
+    pub gain_least: i64,
+    /// PLAN 79.93: the chance that a goal not yet read is had, for each own move it is said to need (the chance of an unread goal is this to the power of its own moves). DEBT: stands for the counted chance that a goal of this kind at this nearness is had, from the gathered in-game rows, ledger rows 86 and 95.
+    pub unread_per_move: f64,
 }
 
 impl Default for Limits {
     fn default() -> Limits {
-        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_depth: WIN_DEPTH, win_nodes: WIN_NODES, gain_depth: GAIN_DEPTH, gain_nodes: GAIN_NODES }
+        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_depth: WIN_DEPTH, win_nodes: WIN_NODES, gain_depth: GAIN_DEPTH, gain_nodes: GAIN_NODES, gain_least: 0, unread_per_move: UNREAD_PER_MOVE }
     }
 }
 
@@ -63,6 +67,8 @@ pub const WIN_NODES: u64 = 1500;
 pub const GAIN_DEPTH: u32 = 2;
 /// PLAN 79.86: the positions the stretch of a worth stage may open in one analysis.
 pub const GAIN_NODES: u64 = 1500;
+/// PLAN 79.93: the chance of a goal not yet read, for each own move it needs (`Limits::unread_per_move`). DEBT: stands for the counted chance that a goal of this kind at this nearness is had, from the gathered in-game rows, ledger rows 86 and 95.
+pub const UNREAD_PER_MOVE: f64 = 0.5;
 /// The nodes of the assignment of our units to the stops of a picture visited at most this many times for one picture (`subgoal::assign_stops`'s fuse, called from `drive::picture_way`).
 pub const PICTURE_ASSIGN_FUSE: u32 = 20_000;
 /// The nodes arrival's price of an end may use (the makers' `end_nodes`; a driver passes it to `drive::goal_at`, `held_goal`).
@@ -85,3 +91,9 @@ pub const PUZZLE_END_NODES: u64 = 200_000;
 pub const PUZZLE_TREE_NODES: u64 = 4000;
 /// PLAN 79.83: the own moves the end imagined at the LAST own move of a stretch for the end of the game may take (one own move is left there: `roots::end_maker`).
 pub const END_LEAF_K: u32 = 1;
+/// PLAN 79.93: the own moves a kind of unit is said to need, before anything is read, where the side that would take a unit of it bears on one now (it takes it next move). A guess, `Near::read` false; stands for the nearness a proposer will count (ledger rows 86 and 95).
+pub const NEAR_UNIT_BEARING: u32 = 1;
+/// PLAN 79.93: the same where no unit of the kind is borne on (to bear on it, then to take it).
+pub const NEAR_UNIT_FAR: u32 = 2;
+/// PLAN 79.93: the own moves their end of our leader is said to need before it is read (the nearest it can be: imagining it from their side costs more than the rest of a decision, so the order is given by this guess and the reading is made only when the order asks).
+pub const NEAR_THEIR_END: u32 = 1;
