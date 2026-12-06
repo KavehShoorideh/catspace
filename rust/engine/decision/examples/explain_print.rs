@@ -36,7 +36,7 @@ fn d_all<'d, 'p>(d: Doors<'d, 'p, puzzle::R, JudgeT>) -> Doors<'d, 'p, puzzle::R
 fn three(o: &Option<Outcomes>) -> String { match o { Some(o) => format!("win {:.3} draw {:.3} loss {:.3} (score {:.3})", o.win, o.draw, o.loss, o.score()), None => "not had (the worth is unanswered)".into() } }
 
 fn held_line(h: &Held, places: &[String]) -> String {
-    format!("{} | {} | reading: {} | own moves {} | single moves {} | chance {:.3} | gain {} | first step {}", h.label, if h.end { "the end of the game" } else { "a unit" }, h.outlook.word(), h.own_moves, h.moves, h.chance, h.gain.map(|g| format!("{g:+.3}")).unwrap_or_else(|| "not had".into()), h.step.map(|(a, b)| format!("{}{}", places[a as usize], places[b as usize])).unwrap_or_else(|| "-".into()))
+    format!("{} | {} | reading: {}{} | own moves {} | single moves {} | chance {:.3} | gain {} | first step {}", h.label, if h.end { "the end of the game" } else { "a unit" }, h.outlook.word(), h.read_to.map(|r| format!(" (read to {r} own moves)")).unwrap_or_default(), h.own_moves, h.moves, h.chance, h.gain.map(|g| format!("{g:+.3}")).unwrap_or_else(|| "not had".into()), h.step.map(|(a, b)| format!("{}{}", places[a as usize], places[b as usize])).unwrap_or_else(|| "-".into()))
 }
 
 fn step_line(r: &StepRow) -> String {
@@ -52,7 +52,9 @@ fn main() {
     let kinds = bare.kind_names();
     let worths: Vec<(u8, i64)> = given(GAME, "worth.json")["heads"]["odds_effect"]["kind_values"].as_object().unwrap().iter().filter_map(|(n, v)| kinds.iter().position(|x| x == n).map(|i| (i as u8, v.as_i64().unwrap()))).filter(|(i, _)| *i != leader).collect();
     let gv = Given { leader, worths };
-    let lim = Limits::default();
+    let num = |name: &str| -> Option<f64> { args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).and_then(|v| v.parse().ok()) };
+    // `--seconds x` the seconds of the move (`Limits::move_seconds`); `--first n` the own moves the first asking of the end and of a gain reads to (the proposer then offers it deeper)
+    let lim = Limits { move_seconds: num("--seconds").unwrap_or(Limits::default().move_seconds), win_first: num("--first").map(|x| x as u32).unwrap_or(Limits::default().win_first), gain_first: num("--first-gain").or(num("--first")).map(|x| x as u32).unwrap_or(Limits::default().gain_first), ..Limits::default() };
     let g = ruled();
     let (_, st) = world(GAME);
     let j = judge(GAME);
@@ -61,7 +63,7 @@ fn main() {
     let p = Params { k: lim.k, end_nodes: PUZZLE_END_NODES, tree_nodes: PUZZLE_TREE_NODES };
     let (count, source) = w.fitted_on();
     println!("OBS 79.93 the table `Worth` reads (by_units): fitted on {count} positions; {source}");
-    for id in args[1..].iter().filter(|a| !a.starts_with("--")) {
+    for id in args[1..].iter().filter(|a| !a.starts_with("--") && a.parse::<f64>().is_err()) {
         let Some(rec) = recs.iter().find(|r| &r.id == id) else { println!("no record {id}"); continue };
         let Ok(game) = KernelGame::from_fen(GAME, &rec.fen) else { continue };
         let s = game.initial();
@@ -77,7 +79,9 @@ fn main() {
         println!("read in {:.2} s", t0.elapsed().as_secs_f64());
         println!("THE STATE NOW: {}", three(&an.decision.now));
         println!("THE PROPOSALS, each a kind of goal by its nearest instance, in the order of their key (key = chance by nearness times gain over single moves; read as n: the order asked for it):");
-        for r in &an.decision.proposals { println!("  {:?} of {} | near {} own moves | gain {} | chance {} | key {} | {}", r.aim, if r.ours { "ours" } else { "theirs" }, r.near, r.gain.map(|g| format!("{g:+.3}")).unwrap_or_else(|| "not had".into()), r.chance.map(|c| format!("{c:.3}")).unwrap_or_else(|| "-".into()), r.key.map(|k| format!("{k:.4}")).unwrap_or_else(|| "-".into()), r.read.map(|n| format!("read as {n}")).unwrap_or_else(|| "not read".into())); }
+        for r in &an.decision.proposals { println!("  {:?} of {} | near {} own moves | asked to {} own moves | gain {} | chance {} | key {} | {}", r.aim, if r.ours { "ours" } else { "theirs" }, r.near, r.within, r.gain.map(|g| format!("{g:+.3}")).unwrap_or_else(|| "not had".into()), r.chance.map(|c| format!("{c:.3}")).unwrap_or_else(|| "-".into()), r.key.map(|k| format!("{k:.4}")).unwrap_or_else(|| "-".into()), r.read.map(|n| format!("read as {n}")).unwrap_or_else(|| "not read".into())); }
+        println!("THE STOP: {} (seconds used of the move: {:.2} of {})", an.decision.stop.word(), t0.elapsed().as_secs_f64(), lim.move_seconds);
+        println!("LEFT UNREAD ({}), by key: {}", an.decision.unread.len(), an.decision.unread.iter().map(|r| format!("{:?} asked to {} (key {})", r.aim, r.within, r.key.map(|k| format!("{k:.4}")).unwrap_or_else(|| "-".into()))).collect::<Vec<_>>().join("; "));
         println!("GOALS OF OURS READ (one line each):");
         for h in &an.decision.ours { println!("  {}", held_line(h, &places)); }
         println!("GOALS OF THE OTHER SIDE, read after the steps looked at:");

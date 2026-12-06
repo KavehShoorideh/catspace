@@ -16,27 +16,33 @@ pub struct Limits {
     pub cand_keep: usize,
     /// the ways an 'and' is had that are kept (the cheapest)
     pub and_keep: usize,
-    /// the own moves of a stretch (a stretch longer than this is not looked for)
+    /// the own moves one ASKING of a stretch reads to (PLAN 79.94: the argument of the asking, given by the proposal; a line longer than this is left UNREAD, never refuted; the default is the depth a first asking of a plain stretch starts from)
     pub stretch_depth: u32,
     /// the positions of all the stretches of one analysis that may be opened
     pub stretch_nodes: u64,
-    /// PLAN 79.83: the own moves of the end of the game for us that the first stage of the roots asks (the stretch for a root of the stake `Win`)
-    pub win_depth: u32,
+    /// PLAN 79.94: the own moves the FIRST asking of the end of the game for us reads to (the stretch for a root of the stake `Win`); it is no limit of how far: a reading that comes back unread at `n` own moves is offered again at `n + 1` by the proposer (`Proposer::below`), as deep as the order of the agenda and the decider's stop allow
+    pub win_first: u32,
     /// PLAN 79.83: the positions the stretch of the first stage may open
     pub win_nodes: u64,
-    /// PLAN 79.86: the own moves of a gain that a worth stage of the roots asks (the stretch for a root of gain: a taking that keeps its gain after every reply)
-    pub gain_depth: u32,
+    /// PLAN 79.94: the own moves the FIRST asking of a gain reads to (the stretch for a root of gain: a taking that keeps its gain after every reply); no limit of how far, as `win_first`
+    pub gain_first: u32,
     /// PLAN 79.86: the positions the stretch of a worth stage may open
     pub gain_nodes: u64,
     /// PLAN 79.93: the given worth a taking must be at least, for the stretch for a gain to count it (the group of units a proposal is about; 0: every taking counts). DEBT: a given table of worths, ledger rows 99 and 94, which the exchange also reads.
     pub gain_least: i64,
     /// PLAN 79.93: the chance that a goal not yet read is had, for each own move it is said to need (the chance of an unread goal is this to the power of its own moves). DEBT: stands for the counted chance that a goal of this kind at this nearness is had, from the gathered in-game rows, ledger rows 86 and 95.
     pub unread_per_move: f64,
+    /// PLAN 79.94: the seconds one move of the decision may use before the decider stops it (the clock is read once per proposal, in `roots::decide_through`; what it cut is listed unread in the `Decision`). The caller sets it from the clock of the game. DEBT: this default stands where a caller gives none; it is a number of time, not a depth, and no answer is read from it.
+    pub move_seconds: f64,
+    /// PLAN 79.94: only the replies that are DEFENCES are read in the stretch (a reply that touches the read set of the reading that says our line holds); false: every legal reply is read. Left false where the comparison with reading every reply was not passed on every record of the fixtures.
+    pub defences_only: bool,
+    /// PLAN 79.94: the instant the seconds of the move end (set by `roots::decide_through` from `move_seconds` where it starts; None: no clock). A stretch that reaches it stops opening positions, as at the end of its budget of positions: what it leaves is UNREAD (`DropStats::spent`). It is the same clock as the loop's, given down so that one deeper asking cannot use more than the move's seconds; it decides no answer.
+    pub read_until: Option<std::time::Instant>,
 }
 
 impl Default for Limits {
     fn default() -> Limits {
-        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_depth: WIN_DEPTH, win_nodes: WIN_NODES, gain_depth: GAIN_DEPTH, gain_nodes: GAIN_NODES, gain_least: 0, unread_per_move: UNREAD_PER_MOVE }
+        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_first: WIN_FIRST, win_nodes: WIN_NODES, gain_first: GAIN_FIRST, gain_nodes: GAIN_NODES, gain_least: 0, unread_per_move: UNREAD_PER_MOVE, move_seconds: MOVE_SECONDS, defences_only: false, read_until: None }
     }
 }
 
@@ -55,20 +61,22 @@ pub const ASSIGN_FUSE: u32 = 48;
 pub const CAND_KEEP: usize = 40;
 /// The ways an 'and' is had that are kept.
 pub const AND_KEEP: usize = 6;
-/// The own moves of a stretch.
+/// The own moves a first asking of a plain stretch reads to (the argument of an asking; a deeper asking is the proposer's).
 pub const STRETCH_DEPTH: u32 = 2;
 /// The positions a stretch search may open in one analysis.
 pub const STRETCH_NODES: u64 = 1500;
-/// PLAN 79.83: the own moves of the end of the game for us the first stage asks (the end forced against every reply within this many own moves).
-pub const WIN_DEPTH: u32 = 2;
+/// PLAN 79.94: the own moves the first asking of the end of the game for us reads to (the end forced against every reply within this many own moves); a first asking only: a line left unread at it is asked again one own move deeper.
+pub const WIN_FIRST: u32 = 2;
 /// PLAN 79.83: the positions the stretch of the first stage may open in one analysis.
 pub const WIN_NODES: u64 = 1500;
-/// PLAN 79.86: the own moves of a gain the worth stages ask (the gain forced against every reply within this many own moves).
-pub const GAIN_DEPTH: u32 = 2;
+/// PLAN 79.94: the own moves the first asking of a gain reads to (the gain forced against every reply within this many own moves); a first asking only, as `WIN_FIRST`.
+pub const GAIN_FIRST: u32 = 2;
 /// PLAN 79.86: the positions the stretch of a worth stage may open in one analysis.
 pub const GAIN_NODES: u64 = 1500;
 /// PLAN 79.93: the chance of a goal not yet read, for each own move it needs (`Limits::unread_per_move`). DEBT: stands for the counted chance that a goal of this kind at this nearness is had, from the gathered in-game rows, ledger rows 86 and 95.
 pub const UNREAD_PER_MOVE: f64 = 0.5;
+/// PLAN 79.94: the seconds one move of the decision may use (`Limits::move_seconds`). DEBT: a stand-in for the seconds the clock of the game gives a move, which the caller sets; chosen as a little above the longest record of the fixtures before this plan (7.86 s, the units-won set, one core) so that no record is cut by it that was not before.
+pub const MOVE_SECONDS: f64 = 8.0;
 /// The nodes of the assignment of our units to the stops of a picture visited at most this many times for one picture (`subgoal::assign_stops`'s fuse, called from `drive::picture_way`).
 pub const PICTURE_ASSIGN_FUSE: u32 = 20_000;
 /// The nodes arrival's price of an end may use (the makers' `end_nodes`; a driver passes it to `drive::goal_at`, `held_goal`).

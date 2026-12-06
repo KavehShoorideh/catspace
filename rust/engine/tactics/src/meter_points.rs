@@ -34,3 +34,7 @@ pub static GATHER_ROW: Point = Point::new("tactics.gather_row", 4);
 // PLAN 79.93: the worth door (shell.rs `Worth`) and the state a step leaves (replies.rs `state_left`).
 pub static WORTH_OF: Point = Point::new("tactics.worth_of", 4);
 pub static STATE_LEFT: Point = Point::new("tactics.state_left", 4);
+
+// PLAN 79.94: the replies of the other side the stretch opened (a position made of each), and those it did not open because they are no defence (`Limits::defences_only`).
+pub static STRETCH_REPLY: Point = Point::new("tactics.stretch_reply", 4);
+pub static STRETCH_REPLY_SKIPPED: Point = Point::new("tactics.stretch_reply_skipped", 4);

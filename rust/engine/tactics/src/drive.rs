@@ -465,7 +465,10 @@ impl<'a, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for EndInstances<'a,
         // the roots of the end were made with the proposal (`Cx::end_proposal`): its nearness is what it is ordered by
         p
     }
-    fn below(&self, _at: &At<G, J>, _goal: &Proposal<'p, G::State>, _got: &TooFar) -> Vec<Proposal<'p, G::State>> { vec![] }
+    /// PLAN 79.94: the end that came back unread at `read_to` own moves is offered again one own move deeper (the same kind; the proposer's word, `Cx::deeper`), with the lower key of its nearness.
+    fn below(&self, _at: &At<G, J>, goal: &Proposal<'p, G::State>, got: &TooFar) -> Vec<Proposal<'p, G::State>> {
+        match (&self.source, goal.aim, got.read_to) { (EndSource::Roots(cx), Making::End, Some(r)) => vec![cx.deeper(self.name(), goal, r)], _ => vec![] }
+    }
 }
 
 /// THE PROPOSER OF THE SAME, NEARER (DEBT: `shell::SAME_BUT_NEARER_DEBT`): for a goal found too far, the pictures of the position as the stretch's items (`picture_asks`: every picture that has a distance, the ask of the one heap), each a proposal serving the goal; the stretch's "the measure of this picture below its value now" is what the arena then reads. It is handed the caller's `pictures` (the driver wires `picture_asks`); with none it proposes nothing below the top. Body: `picture_asks` above and the arena's stretch.
@@ -480,12 +483,14 @@ impl<'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for SameButNearer<'p, G:
     fn debt(&self) -> Option<&'static str> { Some(SAME_BUT_NEARER_DEBT) }
     fn top(&self, _at: &At<G, J>) -> Vec<Proposal<'p, G::State>> { vec![] }
     fn make(&self, _at: &At<G, J>, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> { p }
-    fn below(&self, at: &At<G, J>, _goal: &Proposal<'p, G::State>, _got: &TooFar) -> Vec<Proposal<'p, G::State>> {
+    fn below(&self, at: &At<G, J>, _goal: &Proposal<'p, G::State>, got: &TooFar) -> Vec<Proposal<'p, G::State>> {
+        // PLAN 79.94: a goal that came back unread at a limit of own moves is offered one own move DEEPER (by the proposer of its kind), not as nearer pictures
+        if got.read_to.is_some() { return vec![]; }
         let Some(pictures) = self.pictures else { return vec![] };
         pictures(at.state).into_iter().map(|a| {
             let goal = a.goal.clone();
             let near = Near { moves: a.numbers.own_needed.unwrap_or(a.numbers.unmet), read: true };
-            Proposal { aim: Making::Whole, gain: None, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by: "same_but_nearer", note: format!("the picture at {}", a.name), refused: None, ask: Some(a) }
+            Proposal { aim: Making::Whole, within: 0, gain: None, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by: "same_but_nearer", note: format!("the picture at {}", a.name), refused: None, ask: Some(a) }
         }).collect()
     }
 }

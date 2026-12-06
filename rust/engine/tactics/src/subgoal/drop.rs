@@ -127,7 +127,7 @@ pub struct StratReply { pub name: String, pub value: Value, pub class: Option<Cl
 pub struct Strat { pub step: (Place, Place), pub name: String, pub keep: bool, pub win: bool, pub after: String, pub replies: Vec<StratReply>, pub node: usize, pub mv: usize }
 
 #[derive(Debug, Clone, Default)]
-pub struct DropStats { pub expanded: u64, pub nodes: u64, pub moves_seen: u64, pub refused: BTreeMap<String, u64>, pub own_candidates: u64, pub keeps: u64, /** the budget of positions was spent before the search ended */ pub spent: bool }
+pub struct DropStats { pub expanded: u64, pub nodes: u64, pub moves_seen: u64, pub refused: BTreeMap<String, u64>, pub own_candidates: u64, pub keeps: u64, /** the budget of positions was spent before the search ended */ pub spent: bool, /** PLAN 79.94: no stretch was settled and a line was left unread by a limit of own moves or of positions: the verdict is unread, not refuted */ pub limit: bool, /** PLAN 79.94: the own moves the stretch was asked to read to */ pub read_to: u32 }
 
 #[derive(Debug, Clone)]
 pub struct Found {

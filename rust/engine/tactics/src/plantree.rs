@@ -137,7 +137,7 @@ impl<'a, 'b, G: Game + Placed, J: Judge> Walker<'a, 'b, G, J> {
         let sm = sm_of(self.g, self.side, s);
         let at_sm = At { state: &sm, ..at };
         let lim = Limits { k: left, nodes: self.p.read_nodes, ..self.limits };
-        let below = |x: &G::State| { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_BELOW); proposer.below(&at_sm.at(x), &top, &TooFar { near: Near { moves: left, read: false }, why: "asked with the goal: the arena reads the stretch in the same heap".into() }) };
+        let below = |x: &G::State| { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_BELOW); proposer.below(&at_sm.at(x), &top, &TooFar { near: Near { moves: left, read: false }, read_to: None, why: "asked with the goal: the arena reads the stretch in the same heap".into() }) };
         let searched = { let _m = cs_base::meter::span(&crate::meter_points::SEARCHER_SEARCH); self.searcher.search(&at_sm, self.mem, &top, &below, &lim) };
         self.totals.analyses += 1;
         let Some(an) = searched.read else { n.leaf = Some(format!("NO PLAN: the searcher answered {}", searched.found.kind())); self.totals.no_plan += 1; return n; };

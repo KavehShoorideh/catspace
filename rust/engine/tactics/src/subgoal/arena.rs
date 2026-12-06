@@ -641,7 +641,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             (Became::Had { .. }, _, Some(_)) => Outlook::Proven,
             (Became::Had { own_moves: 0 }, _, _) => Outlook::Proven,
             (Became::Had { .. }, _, None) => Outlook::Unread,
-            (Became::NotHad, _, _) => Outlook::Refuted,
+            (Became::NotHad, _, _) => Outlook::Refuted, // NATURAL: PLAN 79.94: `NotHad` is a goal every way of which ended by the rules or by a reply; where a limit ran out the goal is `Left` (`stretch_became`, the arena's own cut states), so this says unread
             (Became::Left, _, _) => Outlook::Unread,
         };
         Outcome { kind, numbers, made, became, outlook }
