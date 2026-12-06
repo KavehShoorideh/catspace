@@ -40,6 +40,10 @@ pub struct Cand { pub cost: u32, pub plan: Vec<(Place, Place)>, pub units: Vec<(
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum What { Defect(usize), Picture(usize), Position(usize) }
 
+/// PLAN 79.98: how a run of the arena ended: `Done` (the heap is empty of what can be read, or the budget or the clock stopped it, as before) or `Aside { best }` (the best item's key, on the proposal's scale, fell below `until` and the run was left: the items stay in the heap, unread).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Ran { Done, Aside { best: super::Key } }
+
 pub(super) struct Item(pub super::Key, pub u64, pub What);
 impl PartialEq for Item { fn eq(&self, o: &Item) -> bool { self.cmp(o) == Ordering::Equal } }
 impl Eq for Item {}
@@ -89,7 +93,7 @@ pub fn assign_stops(lists: &[Vec<(Place, Place, u32)>], fuse: u32) -> (Option<(u
 }
 
 pub(super) struct Arena<'a, G: Game + cs_game::placed::Placed, J: Judge> {
-    pub g: &'a G, pub judge: &'a J, pub prio: &'a dyn Priority, pub board: &'a Static, pub mem: &'a mut WorkingMemory,
+    pub g: &'a G, pub judge: &'a J, pub prio: &'a dyn Priority, pub board: &'a Static, /** PLAN 79.98: the working memory is LENT to the arena for each session of its use (`lend`, swapped in and out: a placeholder stands here between sessions), so that an arena set aside can be kept beside the decision's other readings */ pub mem: WorkingMemory, /** PLAN 79.98: where a reading is read for a proposal of the decision, the gain and the side of that proposal: an item's key is put on the proposal's scale (`Arena::on_scale`) to be compared with the key of the next proposal; None: the arena yields to nothing */ pub scale: Option<(f64, bool)>,
     pub rd: ReadStats, pub terms: Terms, pub s: G::State, pub idx: FactIndex, pub wide: Rc<Formula>, pub side: Role,
     pub gn: Vec<Gn>, pub mn: Vec<Mn>, pub dn: Vec<Dn>, pub roots: Vec<usize>,
     pub used: u64, pub budget: u64, pub stats: Stats, pub seq: u64, pub reads: usize, pub(super) heap: BinaryHeap<Item>, pub log: Vec<ReadLog>,
@@ -102,14 +106,14 @@ pub(super) struct Arena<'a, G: Game + cs_game::placed::Placed, J: Judge> {
 
 impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
     #[allow(clippy::too_many_arguments)]
-    pub fn new(g: &'a G, judge: &'a J, prio: &'a dyn Priority, board: &'a Static, mem: &'a mut WorkingMemory, s: G::State, side: Role, roots: &[Goal], limits: Limits) -> Self {
+    pub fn new(g: &'a G, judge: &'a J, prio: &'a dyn Priority, board: &'a Static, s: G::State, side: Role, roots: &[Goal], limits: Limits) -> Self {
         let mut all: Vec<Formula> = roots.iter().map(|r| r.says.clone()).collect();
         // the rows every reading of this layer asks: who stands where and who bears on what
         all.push(Formula::Lit(Lit::pos(cs_rep::fact::UNIT, &["?o", "?k", "?p"])));
         all.push(Formula::Lit(Lit::pos(cs_game::graph_facts::BEAR, &["?o", "?k", "?p", "?q"])));
         let wide = Rc::new(Formula::And(all));
         let idx = index_of(g, board, &s, &wide);
-        Arena { g, judge, prio, board, mem, rd: ReadStats::default(), terms: Terms::of(g), s, idx, wide, side, gn: vec![], mn: vec![], dn: vec![], roots: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), log: vec![], cache: RefCell::new(HashMap::new()), fuse: RefCell::new(0), lim: limits, st: None, end_at: None, gain_at: None }
+        Arena { g, judge, prio, board, mem: WorkingMemory::new(), scale: None, rd: ReadStats::default(), terms: Terms::of(g), s, idx, wide, side, gn: vec![], mn: vec![], dn: vec![], roots: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), log: vec![], cache: RefCell::new(HashMap::new()), fuse: RefCell::new(0), lim: limits, st: None, end_at: None, gain_at: None }
     }
 
     /// Layer 1's rows of any board, as far as this analysis reads them.
@@ -212,7 +216,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let others_ok = parsed.others.iter().all(|f| holds(f, &Binding::new(), &self.idx).unwrap_or(false));
         let lacks: Vec<usize> = (0..parsed.parts.len()).filter(|&k| !holding[k]).collect();
         let keeps: Vec<Lit> = (0..parsed.parts.len()).filter(|&k| holding[k]).map(|k| parsed.parts[k].row.clone()).collect();
-        let eid = goal_id(self.mem, &goal).ok().map(|x| x.0);
+        let eid = goal_id(&mut self.mem, &goal).ok().map(|x| x.0);
         let chain = self.chain_of(up);
         let circular = match eid { Some(e) => self.mem.ask(e, &chain), None => false };
         if circular { if let Some(e) = eid { self.mem.mark_circular(e); } self.rd.circular += 1; }
@@ -256,7 +260,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let keeps = self.gn[i].keeps.clone();
         let (wide, g, board) = (self.wide.clone(), self.g, self.board);
         let ia = move |st: &G::State| index_of(g, board, st, &wide);
-        let (_, rms) = read_goal(self.mem, &mut self.rd, self.g, &self.terms, self.board, &self.s, &self.idx, &goal, &part, &keeps, left, self.judge, &ia).expect("the memory reads a goal");
+        let (_, rms) = read_goal(&mut self.mem, &mut self.rd, self.g, &self.terms, self.board, &self.s, &self.idx, &goal, &part, &keeps, left, self.judge, &ia).expect("the memory reads a goal");
         let mut read: Vec<(Means, Vec<Defect>, Option<EntryId>, Vec<Option<EntryId>>)> = rms.into_iter().map(|r| (r.means, r.defects.iter().map(|d| d.1.clone()).collect(), Some(r.id), r.defects.iter().map(|d| Some(d.0)).collect())).collect();
         // PLAN 79.82: a means whose stop does not satisfy the rows linked to the part is not a means of the goal
         let linked = linked_rows(&self.gn[i].parsed, k);
@@ -551,16 +555,37 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
 
     // ------------------------------------------------------------------------------------------------ the heap
 
+    /// PLAN 79.98: LEND THE WORKING MEMORY. Swaps the caller's memory with the one the arena holds: called once to put the real memory in before a session of the arena's use (`run`, `settle`, the finishing reads) and once to take it out after, so that between sessions the decision's other readings have it. The memory is at the ROOT of the decision between two items (every item that steps the memory goes back before it ends), so a session ends with it there.
+    pub fn lend(&mut self, mem: &mut WorkingMemory) { std::mem::swap(&mut self.mem, mem); }
+
+    /// PLAN 79.98: an item's key on the scale of the proposal the reading is for: that proposal's gain times the item's chance over the SINGLE moves of the item's own moves (`single_moves`, the one scale of both sides; no second conversion). Where no scale is set the key stays as it is.
+    pub(super) fn on_scale(&self, k: super::Key) -> super::Key {
+        match self.scale { Some((gain, ours)) => super::Key::of(gain, k.chance, super::single_moves(ours, k.moves, false)), None => k }
+    }
+
+    /// PLAN 79.98: whether the item of key `k` is to be left for the next proposal: `until` is given and the item's key on the proposal's scale is below it. Returns that key. The ONE test of a yield.
+    pub(super) fn yields(&self, k: super::Key, until: Option<super::Key>) -> Option<super::Key> {
+        let u = until?;
+        self.scale?;
+        let on = self.on_scale(k);
+        if on < u { Some(on) } else { None }
+    }
+
     /// THE ONE HEAP, READ: the best item of any kind, whichever root and whichever picture, is opened; after every opening the heap gives the next best (a defect of a means, a picture of a root, a position on a stretch), so a search is left for a better item and taken up again. An item whose kind has spent its budget is parked and goes back into the heap at the end (it is counted as left).
-    pub fn run(&mut self, asks: &[PictureAsk<'_, G::State>]) {
+    pub fn run(&mut self, asks: &[PictureAsk<'_, G::State>], until: Option<super::Key>) -> Ran {
         let _m = cs_base::meter::span(&crate::meter_points::ARENA_RUN);
         let mut parked: Vec<Item> = vec![];
+        let mut ran = Ran::Done;
         while let Some(Item(k, sq, what)) = self.heap.pop() {
             // PLAN 79.89 (SYSTEM_SPEC 11 "The reading stops when a root has its answer"): a stretch asked to be FORCED that has settled has a goal PROVEN with its first step to go: its key is stake, chance one, one move, and no item left in the heap can be above that (the items of its pictures have more moves and an unread chance); nothing is read after it
             if self.st.as_ref().is_some_and(|s| s.forced() && s.found.is_some()) { parked.push(Item(k, sq, what)); break; }
             let d = match what {
                 What::Defect(d) => d,
-                What::Picture(_) | What::Position(_) => { self.stretch_item(Item(k, sq, what), asks, &mut parked); continue; }
+                What::Picture(_) | What::Position(_) => {
+                    // PLAN 79.98: a stretch item whose key is below `until` goes back and the run is set aside (`stretch_item` tests it where the item would be opened)
+                    if let Some(best) = self.stretch_item(Item(k, sq, what), asks, &mut parked, until) { ran = Ran::Aside { best }; break; }
+                    continue;
+                }
             };
             if self.dn[d].read { continue; }
             let m = self.dn[d].m;
@@ -580,6 +605,8 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             let root = self.root_of(g);
             if let Some(c) = self.exact_g(root) { if o.moves() >= c { self.stats.pruned += 1; continue; } }
             if self.used >= self.budget { self.seq += 1; let sq = self.seq; parked.push(Item(kf, sq, what)); continue; }
+            // PLAN 79.98: the best item's key is below the key of the next proposal: the reading is SET ASIDE, unread (the item goes back into the heap; nothing is written of it)
+            if let Some(best) = self.yields(kf, until) { self.seq += 1; self.heap.push(Item(kf, self.seq, what)); ran = Ran::Aside { best }; break; }
             self.read_defect(d, kf);
         }
         for it in parked { self.heap.push(it); }
@@ -587,6 +614,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         self.stats.heap_left = left.iter().filter(|w| match w { What::Defect(d) => { let d = *d; let m = self.dn[d].m; !self.dn[d].read && self.mn[m].dead.is_none() && !self.mn[m].over && self.open(d).distance < INF } _ => false }).count() as u64;
         self.stats.stretch_left = left.iter().filter(|w| !matches!(w, What::Defect(_))).count() as u64;
         self.stats.assign_fuse = *self.fuse.borrow();
+        ran
     }
 
     /// PLAN 79.89: THE KEY OF A ROOT'S CHEAPEST WAY, said once: stake times chance over the single moves of `own_moves` own moves of ours (`single_moves`); nothing was read against the replies of the other side, so its outlook is unread. The answer of `analyse` is the root of the greatest of these (the stretch's settled goal is proven and has its own key, `settled_key`).
@@ -656,7 +684,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             let means = n.means.iter().map(|&m| (self.mn[m].eid, self.mn[m].defects.iter().map(|&d| (self.dn[d].eid, self.dn[d].alts.iter().filter(|&&a| self.gn[a].state != Gs::Loop).map(|&a| self.gn[a].eid).collect())).collect())).collect();
             (n.goal.clone(), Settle { goal: n.eid, means, parts: n.parts.iter().map(|&p| self.gn[p].eid).collect(), verdict, outcome })
         }).collect();
-        settle(self.mem, self.g, self.board, &rows);
+        settle(&mut self.mem, self.g, self.board, &rows);
     }
 
 }

@@ -38,7 +38,7 @@ pub mod shell;
 pub mod show;
 pub mod stretch;
 
-pub use arena::{assign_stops, Cand};
+pub use arena::{assign_stops, Cand, Ran};
 pub use drop::{Drop, DropStats, Found, Measure, NodeReader, Numbers, Read, Strat, StratReply, Technique, Value};
 pub use crate::limits::Limits;
 pub use stretch::{Answer, MoveTrace, PicTrace, PictureAsk, PosTrace, Probe, ReplyTrace, StretchTrace, Stretching};
@@ -315,22 +315,55 @@ pub struct Analysis {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hold { pub first: (Place, Place), pub name: String, pub picture: String, pub worst: Value, pub now: Value, pub cause: String }
 
-/// READ A POSITION (see the head): `roots` are goals of `side`, each read in ONE arena from ONE heap; `state` is the position (the side to move, or the other side's turn passed). PLAN 79.78: `stretch` is the ask of the search for a stretch that ends nearer: for the first root, where it cannot be had whole within the limit (`no_joint_plan`, or cut by the limit), every picture of the root is a goal of the same arena and every position on a stretch an open item of the same heap (stretch.rs); found: the verdict is `Drop` with the first step and the plan is that step; silent: the verdict says why and is not a no.
+/// PLAN 79.98: THE FUNCTIONS OF A STRETCH THAT OUTLIVE ONE CALL: `end_at` and `gain_at` of a `Stretching`, given with the lifetime of the arena that is kept (a reading set aside is taken up again by a later call, when the call's own `Stretching` is gone, whose `pictures` are asked again then).
+pub struct Long<'k, S> { pub end_at: Option<&'k dyn Fn(&mut WorkingMemory, &S) -> Option<Goal>>, pub gain_at: Option<&'k dyn Fn(&S) -> Vec<Goal>> }
+impl<'k, S> Clone for Long<'k, S> { fn clone(&self) -> Self { *self } }
+impl<'k, S> Copy for Long<'k, S> {}
+impl<'k, S> Long<'k, S> {
+    /// The functions of the caller's stretch (none where none is asked).
+    pub fn of(stretch: Option<&Stretching<'k, S>>) -> Long<'k, S> { Long { end_at: stretch.and_then(|s| s.end_at), gain_at: stretch.and_then(|s| s.gain_at) } }
+}
+
+/// PLAN 79.98: THE KEPT ARENA OF ONE PROPOSAL'S READING (SYSTEM_SPEC 11 "Progress is a rank on the goal ..."; ledger row 103). `Keep::of(gain, ours)` is the keep of a proposal that is to be read for `gain` (None: the reading yields to nothing); `analyse_until` puts the arena into it when a run is set aside, and takes it out when the proposal is taken up again. The searcher holds one per proposal set aside, by the proposal's id, and drops it at the end of the decision. The arena's working memory is lent at each use (`Arena::lend`).
+pub struct Keep<'k, G: Game + Placed, J: Judge> { held: Option<Box<Arena<'k, G, J>>>, scale: Option<(f64, bool)> }
+impl<'k, G: Game + Placed, J: Judge> Keep<'k, G, J> {
+    /// A keep that holds nothing, for a reading made in one run (the key is not compared to any).
+    pub fn empty() -> Self { Keep { held: None, scale: None } }
+    /// A keep for a reading of a proposal of this gain and side: the item keys are compared on the proposal's scale.
+    pub fn of(gain: Option<f64>, ours: bool) -> Self { Keep { held: None, scale: gain.map(|g| (g, ours)) } }
+    /// Whether a reading is kept in it (set aside, to be taken up again).
+    pub fn is_set(&self) -> bool { self.held.is_some() }
+}
+
+/// READ A POSITION (see the head): `roots` are goals of `side`, each read in ONE arena from ONE heap; `state` is the position (the side to move, or the other side's turn passed). PLAN 79.78: `stretch` is the ask of the search for a stretch that ends nearer: for the first root, where it cannot be had whole within the limit (`no_joint_plan`, or cut by the limit), every picture of the root is a goal of the same arena and every position on a stretch an open item of the same heap (stretch.rs); found: the verdict is `Drop` with the first step and the plan is that step; silent: the verdict says why and is not a no. PLAN 79.98: `analyse` is `analyse_until` with no `until` and nothing kept: the arena is run to its end.
 #[allow(clippy::too_many_arguments)]
 pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::State, side: Role, roots: &[Goal], priority: &dyn Priority, judge: &J, limits: Limits, memory: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
+    analyse_until(game, board, state, side, roots, priority, judge, limits, memory, stretch, Long::of(stretch), None, &mut Keep::empty()).0
+}
+
+/// PLAN 79.98, `analyse` THAT MAY BE LEFT (the arena's `run(asks, until)`): where `until` is given and the best item's key (on the keep's scale) falls below it, the run ends with `Some(best)` as the second answer; the Analysis is then the reading as it stands (what is read, the rest unread: `settle` says `Left` of it as it does where the budget ends a reading), and the arena stays in `keep` to be taken up again by a call with the same `keep`, which asks the stretch's `pictures` anew and runs on; no goal is made twice. Whether it is taken up or not, nothing is written of what was not read.
+#[allow(clippy::too_many_arguments)]
+pub fn analyse_until<'k, G: Game + Placed, J: Judge>(game: &'k G, board: &'k Static, state: &G::State, side: Role, roots: &[Goal], priority: &'k dyn Priority, judge: &'k J, limits: Limits, memory: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>, long: Long<'k, G::State>, until: Option<Key>, keep: &mut Keep<'k, G, J>) -> (Analysis, Option<Key>) {
     let Some(s0) = start_of(game, state, side) else {
         let shown = roots.iter().map(|r| Shown::cut(r.clone(), limits.k, CutWhy::NoPass)).collect();
-        return Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], plans: vec![], stretches: vec![], goals: vec![], log: vec![], hold: None, won: None, trace: None, stretch_stats: None };
+        return (Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], plans: vec![], stretches: vec![], goals: vec![], log: vec![], hold: None, won: None, trace: None, stretch_stats: None }, None);
     };
     let asking = stretch.filter(|_| limits.stretch_depth > 0 && !roots.is_empty());
-    let asks: Vec<PictureAsk<G::State>> = match asking { Some(st) => (st.pictures)(&mut *memory, &s0), None => vec![] };
-    let (root_ids, mut plan, mut shown, steps, mut plans, left_in_heap, stats, read, log, goals, mut stretched, held, mut won_at, trace) = {
-        let mut a = Arena::new(game, judge, priority, board, memory, s0.clone(), side, roots, limits);
-        for r in roots { let i = a.make_goal(r.clone(), limits.k, Up::Root, None, 0); a.roots.push(i); }
-        a.end_at = asking.and_then(|st| st.end_at);
-        a.gain_at = asking.and_then(|st| st.gain_at);
-        if let Some(st) = asking { if !asks.is_empty() { let root = a.roots[0]; a.begin_stretch(st, &asks, root); } }
-        a.run(&asks);
+    let taken = keep.held.take();
+    // the pictures are asked of the memory at the position the reading began at (a reading taken up again asks them anew, the same)
+    let asks: Vec<PictureAsk<G::State>> = match asking { Some(st) => (st.pictures)(&mut *memory, &taken.as_ref().map(|a| a.s.clone()).unwrap_or_else(|| s0.clone())), None => vec![] };
+    let (root_ids, mut plan, mut shown, steps, mut plans, left_in_heap, stats, read, log, goals, mut stretched, held, mut won_at, trace, ran) = {
+        let resumed = taken.is_some();
+        let mut a: Arena<'k, G, J> = match taken { Some(b) => *b, None => Arena::new(game, judge, priority, board, s0.clone(), side, roots, limits) };
+        a.lend(&mut *memory);
+        if !resumed {
+            a.scale = keep.scale;
+            for r in roots { let i = a.make_goal(r.clone(), limits.k, Up::Root, None, 0); a.roots.push(i); }
+            a.end_at = long.end_at.filter(|_| asking.is_some());
+            a.gain_at = long.gain_at.filter(|_| asking.is_some());
+            if let Some(st) = asking { if !asks.is_empty() { let root = a.roots[0]; a.begin_stretch(st, &asks, root); } }
+        }
+        let ran = a.run(&asks, until);
         a.settle();
         let shown: Vec<Shown> = a.roots.iter().map(|&i| a.shown_g(i)).collect();
         let root_ids: Vec<EntryId> = a.roots.iter().filter_map(|&i| a.gn[i].eid).collect();
@@ -356,7 +389,12 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
         let trace = a.trace();
         let mut goals: Vec<EntryId> = vec![];
         for n in &a.gn { if let Some(e) = n.eid { if !goals.contains(&e) { goals.push(e); } } }
-        (root_ids, plan, shown, steps, plans, a.stats.heap_left, a.stats, a.rd, std::mem::take(&mut a.log), goals, stretched, held, won_at, trace)
+        let aside = matches!(ran, Ran::Aside { .. });
+        let log = if aside { a.log.clone() } else { std::mem::take(&mut a.log) };
+        let out = (root_ids, plan, shown, steps, plans, a.stats.heap_left, a.stats, a.rd, log, goals, stretched, held, won_at, trace, ran);
+        a.lend(&mut *memory);
+        if aside { keep.held = Some(Box::new(a)); }
+        out
     };
     let stretch_stats: Option<DropStats> = match &stretched { Some(Drop::Found(f)) => Some(f.stats.clone()), Some(Drop::Silent { stats, .. }) => Some(stats.clone()), None => None };
     let mut asked: Vec<Option<Drop>> = vec![None; roots.len()];
@@ -405,7 +443,7 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
             asked[0] = Some(d);
         }
     }
-    Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, plans, stretches: asked, goals, log, hold, won: won_at, trace, stretch_stats }
+    (Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, plans, stretches: asked, goals, log, hold, won: won_at, trace, stretch_stats }, match ran { Ran::Aside { best } => Some(best), Ran::Done => None })
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.91: THE SEARCHER (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN" (3); ledger rows 96, 95)
