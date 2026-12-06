@@ -220,13 +220,17 @@ pub const LINES: [(&str, &str, &str); 12] = [
 ];
 
 /// One start played down as the game test plays it; the record is one line of JSON: the unit, the start, why it is in the list, how the line stopped, the own moves made, and the steps (our step, then the reply, in the order played).
-pub fn line_of(unit: &str, start: &str, why: &str) -> (String, f64, f64) {
+pub fn line_of(unit: &str, start: &str, why: &str) -> (String, f64, f64) { line_of_clock(unit, start, why, false) }
+
+/// PLAN 79.95 (D): the same with the clock of the move OFF (`Limits::move_seconds` unbounded: the held file does not depend on the machine) where `clock_off` is true.
+pub fn line_of_clock(unit: &str, start: &str, why: &str, clock_off: bool) -> (String, f64, f64) {
     let g = ruled();
     let (_, st) = world(GAME);
     let bare = KernelGame::new(GAME, 518).unwrap();
     let leader = leader_kind(&bare, GAME);
     let k = 3u32;
-    let (lim, tech) = limit_args(&|_| None, k);
+    let (mut lim, tech) = limit_args(&|_| None, k);
+    if clock_off { lim.move_seconds = f64::INFINITY; }
     let t0 = std::time::Instant::now();
     let p = play(&g, &st, start, k, leader, &judge(GAME), 2 * LINE_MOVES, Opp::Nodes(OPPONENT_NODES), false, &lim, &tech, None);
     let secs = t0.elapsed().as_secs_f64();
@@ -319,7 +323,7 @@ fn main() {
             let (mut out, mut sum, mut own_sum, mut differ) = (vec![], 0.0f64, 0.0f64, 0usize);
             for (i, (unit, start, why)) in LINES.iter().enumerate() {
                 if only.as_ref().is_some_and(|o| !o.contains(&i)) { continue; }
-                let (rec, secs, own) = line_of(unit, start, why);
+                let (rec, secs, own) = line_of_clock(unit, start, why, flag("--clock").is_some_and(|c| c == "off"));
                 sum += secs; own_sum += own;
                 let own_moves: u64 = rec.split("\"own_moves\": ").nth(1).and_then(|r| r.split(',').next()).and_then(|r| r.trim().parse().ok()).unwrap_or(0);
                 analysed += own_moves; *played.get_or_insert(0) += own_moves;
