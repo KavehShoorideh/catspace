@@ -165,7 +165,7 @@ fn main() {
             let asker = g.mover(&s).unwrap();
             let params = Params { k: lim.k, end_nodes: PUZZLE_END_NODES, tree_nodes: cs_tactics::limits::PUZZLE_TREE_NODES };
             let t = std::time::Instant::now();
-            let w = win_roots(&g, &st, &s, asker, &gv, &params, &j);
+            let w = win_roots(&mut cs_rep::working::WorkingMemory::new(), &g, &st, &s, asker, &gv, &params, &j);
             let t_win = t.elapsed().as_secs_f64();
             let t = std::time::Instant::now();
             let (a, full) = ask_full(&g, &st, &j, leader, &gv, rec, &lim);

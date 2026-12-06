@@ -257,17 +257,17 @@ pub trait Proposer<'p, G: Game + Placed, J: crate::ledger::Judge> {
     /// What a stand-in stands for (None: no debt).
     fn debt(&self) -> Option<&'static str>;
     /// The proposals of a position, in the order of their key.
-    fn top(&self, at: &At<G, J>) -> Vec<Proposal<'p, G::State>>;
+    fn top(&self, at: &At<G, J>, mem: &mut WorkingMemory) -> Vec<Proposal<'p, G::State>>;
     /// The goals of a proposal when its turn comes (a proposal that is made already is given back).
-    fn make(&self, at: &At<G, J>, p: Proposal<'p, G::State>) -> Proposal<'p, G::State>;
+    fn make(&self, at: &At<G, J>, mem: &mut WorkingMemory, p: Proposal<'p, G::State>) -> Proposal<'p, G::State>;
     /// The nearer sub-goals that serve a goal the searcher found too far.
-    fn below(&self, at: &At<G, J>, goal: &Proposal<'p, G::State>, got: &TooFar) -> Vec<Proposal<'p, G::State>>;
+    fn below(&self, at: &At<G, J>, mem: &mut WorkingMemory, goal: &Proposal<'p, G::State>, got: &TooFar) -> Vec<Proposal<'p, G::State>>;
 }
 
 /// THE SEARCHER (see the head). `below` is the proposer's `below` at a position, handed to it so that it asks for nearer sub-goals where it needs them (what did not fit (a)).
 pub trait Searcher<'p, G: Game + Placed, J: crate::ledger::Judge> {
     fn name(&self) -> &'static str;
-    fn search(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &Proposal<'p, G::State>, below: &dyn Fn(&G::State) -> Vec<Proposal<'p, G::State>>, limits: &Limits) -> Searched;
+    fn search(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<Proposal<'p, G::State>>, limits: &Limits) -> Searched;
 }
 
 /// THE DECIDER (see the head): the key over both sides' goals; the stop belongs to it (SYSTEM_SPEC 11 "No depth number", (e)).
@@ -297,16 +297,16 @@ impl<'p, 'd, G: Game + Placed, J: crate::ledger::Judge> Proposers<'p, 'd, G, J> 
 impl<'p, 'd, G: Game + Placed, J: crate::ledger::Judge> Proposer<'p, G, J> for Proposers<'p, 'd, G, J> {
     fn name(&self) -> &'static str { "proposers" }
     fn debt(&self) -> Option<&'static str> { None }
-    fn top(&self, at: &At<G, J>) -> Vec<Proposal<'p, G::State>> {
-        let mut all: Vec<Proposal<'p, G::State>> = self.list.iter().flat_map(|p| p.top(at)).collect();
+    fn top(&self, at: &At<G, J>, mem: &mut WorkingMemory) -> Vec<Proposal<'p, G::State>> {
+        let mut all: Vec<Proposal<'p, G::State>> = self.list.iter().flat_map(|p| p.top(at, &mut *mem)).collect();
         all.sort_by(|a, b| b.key.cmp(&a.key));
         all
     }
-    fn make(&self, at: &At<G, J>, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> {
-        match self.list.iter().find(|x| x.name() == p.by) { Some(x) => x.make(at, p), None => p }
+    fn make(&self, at: &At<G, J>, mem: &mut WorkingMemory, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> {
+        match self.list.iter().find(|x| x.name() == p.by) { Some(x) => x.make(at, mem, p), None => p }
     }
-    fn below(&self, at: &At<G, J>, goal: &Proposal<'p, G::State>, got: &TooFar) -> Vec<Proposal<'p, G::State>> {
-        self.list.iter().flat_map(|p| p.below(at, goal, got)).collect()
+    fn below(&self, at: &At<G, J>, mem: &mut WorkingMemory, goal: &Proposal<'p, G::State>, got: &TooFar) -> Vec<Proposal<'p, G::State>> {
+        self.list.iter().flat_map(|p| p.below(at, &mut *mem, goal, got)).collect()
     }
 }
 

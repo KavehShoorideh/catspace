@@ -32,7 +32,7 @@ impl Params {
     pub fn from_limits(l: &Limits) -> Params { Params { k: l.k, read_nodes: l.nodes, nodes: crate::limits::WALK_NODES } }
 }
 
-pub type Make<'a, S> = &'a dyn Fn(&S, u32) -> Result<(Goal, String), String>;
+pub type Make<'a, S> = &'a dyn Fn(&mut WorkingMemory, &S, u32) -> Result<(Goal, String), String>;
 
 #[derive(Debug, Clone)]
 pub struct Reply { pub rep: Rep, pub next: Option<Box<OurNode>> }
@@ -125,10 +125,10 @@ impl<'a, 'b, G: Game + Placed, J: Judge> Walker<'a, 'b, G, J> {
         // PLAN 79.91: the goal of the position is the proposer's (`top`, made where its turn comes); the nearer pictures are its `below`, asked by the searcher where the arena asks for them
         let at = At { g: self.g, board: self.board, judge: self.judge, state: s, side: self.side, left };
         let proposer = self.proposer;
-        let tops = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); proposer.top(&at) };
+        let tops = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); proposer.top(&at, &mut *self.mem) };
         let Some(top) = tops.into_iter().next() else { n.leaf = Some("NO PLAN: the proposer made no goal".to_string()); self.totals.no_plan += 1; return n; };
         if let Some(why) = &top.refused { n.leaf = Some(format!("NO PLAN: {why}")); self.totals.no_plan += 1; return n; }
-        let top = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); proposer.make(&at, top) };
+        let top = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); proposer.make(&at, &mut *self.mem, top) };
         let Some(goal) = top.goal.clone() else { n.leaf = Some("NO PLAN: the proposer made no goal".to_string()); self.totals.no_plan += 1; return n; };
         n.end_note = top.note.clone();
         n.goal_words = formula_words(&goal.says);
@@ -137,7 +137,7 @@ impl<'a, 'b, G: Game + Placed, J: Judge> Walker<'a, 'b, G, J> {
         let sm = sm_of(self.g, self.side, s);
         let at_sm = At { state: &sm, ..at };
         let lim = Limits { k: left, nodes: self.p.read_nodes, ..self.limits };
-        let below = |x: &G::State| { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_BELOW); proposer.below(&at_sm.at(x), &top, &TooFar { near: Near { moves: left, read: false }, read_to: None, why: "asked with the goal: the arena reads the stretch in the same heap".into() }) };
+        let below = |m: &mut WorkingMemory, x: &G::State| { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_BELOW); proposer.below(&at_sm.at(x), m, &top, &TooFar { near: Near { moves: left, read: false }, read_to: None, why: "asked with the goal: the arena reads the stretch in the same heap".into() }) };
         let searched = { let _m = cs_base::meter::span(&crate::meter_points::SEARCHER_SEARCH); self.searcher.search(&at_sm, self.mem, &top, &below, &lim) };
         self.totals.analyses += 1;
         let Some(an) = searched.read else { n.leaf = Some(format!("NO PLAN: the searcher answered {}", searched.found.kind())); self.totals.no_plan += 1; return n; };

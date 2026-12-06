@@ -19,16 +19,16 @@ struct NeverDeeper<'d, 'p, G: Game + Placed, J: Judge>(Box<dyn Proposer<'p, G, J
 impl<'d, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for NeverDeeper<'d, 'p, G, J> {
     fn name(&self) -> &'static str { "never_deeper" }
     fn debt(&self) -> Option<&'static str> { None }
-    fn top(&self, at: &At<G, J>) -> Vec<Proposal<'p, G::State>> { self.0.top(at) }
-    fn make(&self, at: &At<G, J>, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> { self.0.make(at, p) }
-    fn below(&self, _at: &At<G, J>, _goal: &Proposal<'p, G::State>, _got: &TooFar) -> Vec<Proposal<'p, G::State>> { vec![] }
+    fn top(&self, at: &At<G, J>, mem: &mut cs_rep::working::WorkingMemory) -> Vec<Proposal<'p, G::State>> { self.0.top(at, mem) }
+    fn make(&self, at: &At<G, J>, mem: &mut cs_rep::working::WorkingMemory, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> { self.0.make(at, mem, p) }
+    fn below(&self, _at: &At<G, J>, _mem: &mut cs_rep::working::WorkingMemory, _goal: &Proposal<'p, G::State>, _got: &TooFar) -> Vec<Proposal<'p, G::State>> { vec![] }
 }
 
 /// A searcher that cannot see farther than its asking: an end is said unread (and how far it was read) at every asking below `sees`, and read by the searcher it wraps at `sees` and deeper (a goal `sees` own moves off, said by a fake because no position with an end that far is at hand that the end's reading proves). Everything but the end is passed on.
 struct SeesTo<'d, 'p, G: Game + Placed, J: Judge> { inner: Box<dyn Searcher<'p, G, J> + 'd>, sees: u32 }
 impl<'d, 'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for SeesTo<'d, 'p, G, J> {
     fn name(&self) -> &'static str { "sees_to" }
-    fn search(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &Proposal<'p, G::State>, below: &dyn Fn(&G::State) -> Vec<Proposal<'p, G::State>>, limits: &Limits) -> Searched {
+    fn search(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<Proposal<'p, G::State>>, limits: &Limits) -> Searched {
         if p.aim == Making::End && p.within < self.sees {
             let tf = TooFar { near: Near { moves: p.within, read: true }, read_to: Some(p.within), why: "the fake sees no farther".into() };
             return Searched { found: Found::TooFar(tf.clone()), read: None, deeper: Some(tf) };
@@ -53,7 +53,7 @@ fn decide_with<F: for<'d, 'p> Fn(Doors<'d, 'p, KernelGame, Worth>) -> Doors<'d, 
     let s = KernelGame::from_fen("chess", fen).unwrap().initial();
     let asker = g.turn(&s);
     let p = RootParams { k: 3, end_nodes: 200_000, tree_nodes: 4000 };
-    let pictures = |x: &<KernelGame as Game>::State| picture_asks(&g, &st, &j, asker, leader, x).1;
+    let pictures = |m: &mut cs_rep::working::WorkingMemory, x: &<KernelGame as Game>::State| picture_asks(m, &g, &st, &j, asker, leader, x).1;
     let end_at = end_maker(&g, &st, asker, leader, &p, &j);
     let stretch = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
     let an = decide_through(&g, &st, &s, asker, &gv, &p, &j, &worth(), limits, &mut WorkingMemory::new(), Some(&stretch), Gathering::Off, &change);

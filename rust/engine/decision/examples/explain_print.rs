@@ -69,7 +69,7 @@ fn main() {
         let s = game.initial();
         let Some(asker) = g.mover(&s) else { continue };
         println!("=== {} | {} | the file's answer {}", rec.id, rec.fen, rec.answer);
-        let pictures = |x: &<puzzle::R as Game>::State| picture_asks(&g, &st, &j, asker, leader, x).1;
+        let pictures = |m: &mut cs_rep::working::WorkingMemory, x: &<puzzle::R as Game>::State| picture_asks(m, &g, &st, &j, asker, leader, x).1;
         let end_at = end_maker(&g, &st, asker, leader, &p, &j);
         let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
         let mut mem = WorkingMemory::new();

@@ -37,14 +37,14 @@ fn main() {
             g.apply(&s, &m)
         };
         let sm = state.clone();
-        let pics = pictures(&g, &st, &j, 0, leader, &sm);
+        let pics = pictures(&mut cs_rep::working::WorkingMemory::new(), &g, &st, &j, 0, leader, &sm);
         let drv = driven(&g, &j, 0, leader, &sm);
         println!("OBS 79.77 position after {label}: {}  ({} pictures readable, the driven unit's region {} places)", g.state_text(&state), pics.len(), drv.as_ref().map_or(0, |d| d.region.len()));
         let mut rows: Vec<(u32, u32, u32, String)> = vec![];
         let t0 = std::time::Instant::now();
         let mut none = 0usize;
         for p in &pics {
-            match drv.as_ref().and_then(|d| picture_far(&g, &st, &j, 0, leader, p, &sm, d)) {
+            match drv.as_ref().and_then(|d| picture_far(&mut cs_rep::working::WorkingMemory::new(), &g, &st, &j, 0, leader, p, &sm, d)) {
                 Some(f) => rows.push((f.total, f.ours, f.farthest, places[p.place as usize].clone())),
                 None => none += 1,
             }

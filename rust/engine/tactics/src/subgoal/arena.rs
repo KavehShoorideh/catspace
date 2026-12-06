@@ -96,7 +96,7 @@ pub(super) struct Arena<'a, G: Game + cs_game::placed::Placed, J: Judge> {
     cache: RefCell<HashMap<usize, Vec<Cand>>>, fuse: RefCell<u64>,
     /** the numbers that bound work (limits.rs) */ pub lim: Limits,
     /** PLAN 79.78: the stretch search of the first root, its pictures and positions (stretch.rs) */ pub(super) st: Option<StretchRun<G::State>>,
-    /** PLAN 79.83: the end of the game for us at a position, as one goal, where the caller gives it (`Stretching::end_at`): the floor of a stretch for the roots of the end is read against it at the last own move */ pub(super) end_at: Option<&'a dyn Fn(&G::State) -> Option<Goal>>,
+    /** PLAN 79.83: the end of the game for us at a position, as one goal, where the caller gives it (`Stretching::end_at`): the floor of a stretch for the roots of the end is read against it at the last own move */ pub(super) end_at: Option<&'a dyn Fn(&mut WorkingMemory, &G::State) -> Option<Goal>>,
     /** PLAN 79.86: the gains on offer at a position (our move), as goals, where the caller gives them (`Stretching::gain_at`): the stretch for a root of GAIN reads its last own move against them */ pub(super) gain_at: Option<&'a dyn Fn(&G::State) -> Vec<Goal>>,
 }
 

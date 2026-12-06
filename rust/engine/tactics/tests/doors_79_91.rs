@@ -32,16 +32,16 @@ struct NothingBelow<'d, 'p, G: Game + Placed, J: Judge>(Box<dyn Proposer<'p, G, 
 impl<'d, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for NothingBelow<'d, 'p, G, J> {
     fn name(&self) -> &'static str { "nothing_below" }
     fn debt(&self) -> Option<&'static str> { None }
-    fn top(&self, at: &At<G, J>) -> Vec<Proposal<'p, G::State>> { self.0.top(at) }
-    fn make(&self, at: &At<G, J>, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> { self.0.make(at, p) }
-    fn below(&self, _at: &At<G, J>, _goal: &Proposal<'p, G::State>, _got: &TooFar) -> Vec<Proposal<'p, G::State>> { vec![] }
+    fn top(&self, at: &At<G, J>, mem: &mut cs_rep::working::WorkingMemory) -> Vec<Proposal<'p, G::State>> { self.0.top(at, mem) }
+    fn make(&self, at: &At<G, J>, mem: &mut cs_rep::working::WorkingMemory, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> { self.0.make(at, mem, p) }
+    fn below(&self, _at: &At<G, J>, _mem: &mut cs_rep::working::WorkingMemory, _goal: &Proposal<'p, G::State>, _got: &TooFar) -> Vec<Proposal<'p, G::State>> { vec![] }
 }
 
 /// A searcher that always answers uncertain and reads nothing.
 struct AlwaysUncertain;
 impl<'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for AlwaysUncertain {
     fn name(&self) -> &'static str { "always_uncertain" }
-    fn search(&mut self, _at: &At<G, J>, _mem: &mut WorkingMemory, _p: &Proposal<'p, G::State>, _below: &dyn Fn(&G::State) -> Vec<Proposal<'p, G::State>>, _limits: &Limits) -> Searched {
+    fn search(&mut self, _at: &At<G, J>, _mem: &mut WorkingMemory, _p: &Proposal<'p, G::State>, _below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<Proposal<'p, G::State>>, _limits: &Limits) -> Searched {
         Searched { found: Found::Uncertain { chance: Outlook::Unread, spent: 0 }, read: None, deeper: None }
     }
 }
@@ -50,7 +50,7 @@ impl<'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for AlwaysUncertain {
 struct Recording<'d, 'p, G: Game + Placed, J: Judge>(Box<dyn Searcher<'p, G, J> + 'd>);
 impl<'d, 'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for Recording<'d, 'p, G, J> {
     fn name(&self) -> &'static str { "recording" }
-    fn search(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &Proposal<'p, G::State>, below: &dyn Fn(&G::State) -> Vec<Proposal<'p, G::State>>, limits: &Limits) -> Searched {
+    fn search(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<Proposal<'p, G::State>>, limits: &Limits) -> Searched {
         let s = self.0.search(at, mem, p, below, limits);
         SEEN.with(|v| v.borrow_mut().push((format!("{:?}", p.aim), s.found.kind())));
         s
@@ -95,7 +95,7 @@ fn decide_with<F: for<'d, 'p> Fn(Doors<'d, 'p, KernelGame, Worth>) -> Doors<'d, 
     let s = KernelGame::from_fen("chess", fen).unwrap().initial();
     let asker = g.turn(&s);
     let p = RootParams { k: 3, end_nodes: 200_000, tree_nodes: 4000 };
-    let pictures = |x: &<KernelGame as Game>::State| picture_asks(&g, &st, &j, asker, leader, x).1;
+    let pictures = |m: &mut cs_rep::working::WorkingMemory, x: &<KernelGame as Game>::State| picture_asks(m, &g, &st, &j, asker, leader, x).1;
     let end_at = end_maker(&g, &st, asker, leader, &p, &j);
     let stretch = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
     let an = decide_through(&g, &st, &s, asker, &gv, &p, &j, &worth(), Limits::default(), &mut WorkingMemory::new(), Some(&stretch), Gathering::Off, &change);
@@ -111,11 +111,11 @@ fn walk_with<F: for<'d, 'p> Fn(WalkDoors<'d, 'p, KernelGame, Worth>) -> WalkDoor
     let leader = leader_kind(&g, "chess");
     let s = KernelGame::from_fen("chess", fen).unwrap().initial();
     let mut mem = WorkingMemory::new();
-    let (pics, asks) = picture_asks(&g, &st, &j, 0, leader, &s);
+    let (pics, asks) = picture_asks(&mut cs_rep::working::WorkingMemory::new(), &g, &st, &j, 0, leader, &s);
     let held = hold_picture(&pics, &asks, "drive", &mut mem).expect("a held picture");
     let cell = RefCell::new(Some(asks));
-    let pictures = |_x: &<KernelGame as Game>::State| cell.borrow_mut().take().unwrap_or_default();
-    let make = |x: &<KernelGame as Game>::State, left: u32| held_goal(&g, &st, &j, 0, leader, x, left, END_NODES, &held);
+    let pictures = |_m: &mut cs_rep::working::WorkingMemory, _x: &<KernelGame as Game>::State| cell.borrow_mut().take().unwrap_or_default();
+    let make = |m: &mut cs_rep::working::WorkingMemory, x: &<KernelGame as Game>::State, left: u32| held_goal(m, &g, &st, &j, 0, leader, x, left, END_NODES, &held);
     let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: None, gain_at: None };
     let lim = Limits { k: 3, nodes: 500, stretch_depth: 2, stretch_nodes: 600, ..Limits::default() };
     plan_tree_through(&g, &st, &s, 0, Some(leader), Params::from_limits(&lim), &j, &|_| String::new(), &mut mem, &make, Some(&setup), lim, gather, &change)
@@ -250,7 +250,7 @@ fn decide_worth(fen: &str, w: &dyn WorthDoor<KernelGame>, gather: Gathering<'_>)
     let s = KernelGame::from_fen("chess", fen).unwrap().initial();
     let asker = g.turn(&s);
     let p = RootParams { k: 3, end_nodes: 200_000, tree_nodes: 4000 };
-    let pictures = |x: &<KernelGame as Game>::State| picture_asks(&g, &st, &j, asker, leader, x).1;
+    let pictures = |m: &mut cs_rep::working::WorkingMemory, x: &<KernelGame as Game>::State| picture_asks(m, &g, &st, &j, asker, leader, x).1;
     let end_at = end_maker(&g, &st, asker, leader, &p, &j);
     let stretch = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
     let an = decide_through(&g, &st, &s, asker, &gv, &p, &j, w, Limits::default(), &mut WorkingMemory::new(), Some(&stretch), gather, &d_standard);

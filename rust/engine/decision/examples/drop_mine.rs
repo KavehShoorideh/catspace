@@ -119,9 +119,9 @@ fn main() {
         let t1 = std::time::Instant::now();
         let units_key: Vec<String> = { let kn = g.kind_names(); let mut v: Vec<String> = g.cells(&s).into_iter().map(|c| kn[c.1 as usize].clone()).collect(); v.sort(); v };
         let mut mem0 = WorkingMemory::new();
-        let (pics, asks) = picture_asks(&g, &st, &j, 0, leader, &s);
+        let (pics, asks) = picture_asks(&mut cs_rep::working::WorkingMemory::new(), &g, &st, &j, 0, leader, &s);
         let held = match hold_picture(&pics, &asks, "probe", &mut mem0) { Ok(h) => h, Err(why) => return json!({"text": t, "class": "nogoal", "why": why, "units_key": units_key}).to_string() };
-        let (goal, note) = match held_goal(&g, &st, &j, 0, leader, &s, k, END_NODES, &held) { Ok(x) => x, Err(why) => return json!({"text": t, "class": "nogoal", "why": why, "units_key": units_key}).to_string() };
+        let (goal, note) = match held_goal(&mut cs_rep::working::WorkingMemory::new(), &g, &st, &j, 0, leader, &s, k, END_NODES, &held) { Ok(x) => x, Err(why) => return json!({"text": t, "class": "nogoal", "why": why, "units_key": units_key}).to_string() };
         let an = analyse(&g, &st, &s, 0, &[goal.clone()], &HOPEFUL_PRIORITY, &j, Limits::new(k, DEFAULT_NODES), &mut WorkingMemory::new(), None);
         if an.shown[0].verdict.said() { return json!({"text": t, "class": "floor", "note": note, "cost": an.shown[0].verdict.cost(), "units_key": units_key}).to_string(); }
         let reader = picture_reader(&g, &st, &j, 0, leader, held.picture.clone());

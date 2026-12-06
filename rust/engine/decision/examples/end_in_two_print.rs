@@ -60,7 +60,7 @@ fn words_of(p: &PosTrace, places: &[String], depth: usize, out: &mut Vec<String>
 pub fn stage_one(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactics::ledger::Worth, leader: u8, gv: &Given, s: &<R as Game>::State, asker: usize, lim: &Limits, phases: &mut [f64; 3]) -> (Vec<cs_tactics::roots::Root>, Option<cs_tactics::subgoal::Analysis>) {
     let p = Params { k: lim.k, end_nodes: PUZZLE_END_NODES, tree_nodes: PUZZLE_TREE_NODES };
     let pic_time = std::cell::Cell::new(0.0f64);
-    let pictures = |x: &<R as Game>::State| { let t = std::time::Instant::now(); let v = picture_asks(g, st, j, asker, leader, x).1; pic_time.set(pic_time.get() + t.elapsed().as_secs_f64()); v };
+    let pictures = |m: &mut cs_rep::working::WorkingMemory, x: &<R as Game>::State| { let t = std::time::Instant::now(); let v = picture_asks(m, g, st, j, asker, leader, x).1; pic_time.set(pic_time.get() + t.elapsed().as_secs_f64()); v };
     let end_at = end_maker(g, st, asker, leader, &p, j);
     let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
     let t = std::time::Instant::now();
@@ -151,12 +151,12 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     }
     if d.cause == "step_not_candidate" && std::env::var("PICTURES").is_ok() {
         // the pictures of the position as the stretch has them: which have a distance at the root, and the first steps each names (those of the forcing steps' units)
-        let (pics, asks) = picture_asks(g, st, j, asker, leader, &s);
-        let all = cs_tactics::drive::pictures(g, st, j, asker, leader, &s);
+        let (pics, asks) = picture_asks(&mut cs_rep::working::WorkingMemory::new(), g, st, j, asker, leader, &s);
+        let all = cs_tactics::drive::pictures(&mut cs_rep::working::WorkingMemory::new(), g, st, j, asker, leader, &s);
         d.lines.push(format!("pictures made {}, with a distance at the root {}", all.len(), asks.len()));
         let froms: Vec<String> = forcing.iter().map(|f| f[..2].to_string()).collect();
         for (a, pic) in asks.iter().zip(pics.iter()) {
-            if let cs_tactics::subgoal::Read::Goal { steps, maker, .. } = (a.reader)(&s) {
+            if let cs_tactics::subgoal::Read::Goal { steps, maker, .. } = (a.reader)(&mut cs_rep::working::WorkingMemory::new(), &s) {
                 let words: Vec<String> = steps.iter().map(|x| format!("{}{}", places[x.0 as usize], places[x.1 as usize])).collect();
                 let mine: Vec<&String> = words.iter().filter(|w| froms.contains(&w[..2].to_string())).collect();
                 d.lines.push(format!("  picture {} maker {:?} steps {} (of the forcing units: {:?}) rows {}", places[pic.place as usize], maker, words.len(), mine, if maker.iter().any(|m| m.0 == "total" && m.1 <= 2) { format!("{:?}", a.goal.says) } else { String::new() }));

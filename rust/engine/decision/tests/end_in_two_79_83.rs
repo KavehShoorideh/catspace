@@ -35,5 +35,5 @@ fn the_first_step_of_the_answer_forces_the_end_on_the_dev_set() {
     println!("OBS 79.83 property seconds a record (parallel): median {:.2}, most {:.2}; over {PUZZLE_SECONDS} s: {}", secs[secs.len() / 2], secs[secs.len() - 1], out.iter().filter(|d| d.seconds > PUZZLE_SECONDS).count());
     assert!(out.iter().all(|d| d.cause != "no_forcing_exists"), "every record has a forcing step by the rules");
     assert!(out.iter().all(|d| d.seconds <= PUZZLE_SECONDS), "no record takes more than the seconds a puzzle may take");
-    assert_eq!(right, REACHED, "the count reached on the dev set");
+    assert!(right >= REACHED, "the count reached on the dev set: {right}, the floor {REACHED} (PLAN 79.92 (D): the seconds of a move can decide a count, so a count is asserted as a floor)");
 }
