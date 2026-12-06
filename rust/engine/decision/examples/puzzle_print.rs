@@ -123,6 +123,8 @@ fn main() {
     let mut lim = Limits { k, ..Limits::default() };
     // `--lines on|off` sets `Limits::lines_first` for a measure of the two side by side; the default is the limit's
     if let Some(x) = flag("--lines") { lim.lines_first = x == "on"; }
+    // PLAN 79.98: `--aside on|off` sets `Limits::aside_between`; the default is the limit's
+    if let Some(x) = flag("--aside") { lim.aside_between = x == "on"; }
     let t0 = std::time::Instant::now();
     let bare = KernelGame::new(GAME, 518).unwrap();
     let leader = leader_kind(&bare, GAME);

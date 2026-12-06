@@ -141,7 +141,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
 
     /// A picture's goal in the arena: a goal node that is not read (a stretch is looked for toward it), with its entry in the memory.
     fn make_picture_goal(&mut self, goal: Goal) -> usize {
-        let eid = super::entries::goal_id(self.mem, &goal).ok().map(|x| x.0);
+        let eid = super::entries::goal_id(&mut self.mem, &goal).ok().map(|x| x.0);
         let i = self.gn.len();
         self.gn.push(Gn { goal, left: self.lim.k, depth: 0, up: Up::Root, state: Gs::Picture, parsed: Default::default(), lack: None, keeps: vec![], parts: vec![], means: vec![], read_key: None, read_order: 0, eid });
         i
@@ -150,16 +150,18 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     // ------------------------------------------------------------------------------------------------------------------------------ opening an item of a stretch
 
     /// An item of a stretch comes out of the heap: its picture or its position is opened, or it is let go (the root has a whole plan, a stretch is settled, it hangs below a step that is dead) or parked (the budget of positions is spent).
-    pub(super) fn stretch_item(&mut self, item: Item, asks: &[PictureAsk<G::State>], parked: &mut Vec<Item>) {
+    pub(super) fn stretch_item(&mut self, item: Item, asks: &[PictureAsk<G::State>], parked: &mut Vec<Item>, until: Option<super::Key>) -> Option<super::Key> {
         let Item(k, sq, what) = item;
-        let root = match &self.st { Some(st) => st.root, None => return };
-        if self.st.as_ref().is_some_and(|s| s.found.is_some() || (!s.forced() && self.exact_g(root).is_some())) { return; }
-        if let What::Position(n) = what { if !self.pos_live(n) { return; } }
-        if self.st.as_ref().is_some_and(|s| s.used >= s.budget) || self.lim.read_until.is_some_and(|t| std::time::Instant::now() >= t) { parked.push(Item(k, sq, what)); return; }
+        let root = match &self.st { Some(st) => st.root, None => return None };
+        if self.st.as_ref().is_some_and(|s| s.found.is_some() || (!s.forced() && self.exact_g(root).is_some())) { return None; }
+        if let What::Position(n) = what { if !self.pos_live(n) { return None; } }
+        if self.st.as_ref().is_some_and(|s| s.used >= s.budget) || self.lim.read_until.is_some_and(|t| std::time::Instant::now() >= t) { parked.push(Item(k, sq, what)); return None; }
+        // PLAN 79.98: the item is to be opened and its key is below `until`: it goes back, unread, and the run is set aside
+        if let Some(best) = self.yields(k, until) { self.heap.push(Item(k, sq, what)); return Some(best); }
         let (pic, made, distance) = match what {
             What::Picture(p) => (p, 0, self.st.as_ref().map(|s| dist_of(&s.numbers[p])).unwrap_or(0)),
             What::Position(n) => { let st = self.st.as_ref().expect("a stretch"); let p = &st.pos[n]; (p.pic, p.own, p.numbers_dist()) }
-            What::Defect(_) => return,
+            What::Defect(_) => return None,
         };
         let name = self.st.as_ref().map(|s| s.names[pic].clone()).unwrap_or_default();
         let order = self.log.len() + 1;
@@ -171,6 +173,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             What::Position(n) => self.expand_pos(n, asks),
             What::Defect(_) => {}
         }
+        None
     }
 
     /// Whether a position still matters: it and every step and position above it are undecided (a position hangs below a step that is already dead is let go).
@@ -245,7 +248,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                 return i;
             }
         }
-        let (numbers, goal, toward, floor) = match (ask.reader)(&mut *self.mem, &state) {
+        let (numbers, goal, toward, floor) = match (ask.reader)(&mut self.mem, &state) {
             Read::Goal { goal, maker, steps } => {
                 let idx = index_of(self.g, self.board, &state, &goal.says);
                 let (unmet, parts) = parts_count(&goal.says, &idx);
@@ -286,7 +289,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         // PLAN 79.83: a position of the last own move of a stretch for the end is read against the end of the game at THAT position (the roots' own maker), not against a picture: whatever a reply made of the other side's leader, the end is where it stands
         if self.st.as_ref().is_some_and(|s| s.win && own + 1 >= s.depth) {
             if let Some(end_at) = self.end_at {
-                let goal = end_at(&mut *self.mem, &state);
+                let goal = end_at(&mut self.mem, &state);
                 let mut dead = goal.is_none();
                 if !dead { if let Some(left) = self.g.moves_before_draw(&state) { if (left + 1) / 2 < 1 { dead = true; self.refuse("slack is spent"); } } }
                 let st = self.st.as_mut().expect("a stretch");
@@ -315,7 +318,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             }
         }
         let ask = &asks[self.st.as_ref().expect("a stretch").pics[pic].ask];
-        let (numbers, goal, toward, floor) = match (ask.reader)(&mut *self.mem, &state) {
+        let (numbers, goal, toward, floor) = match (ask.reader)(&mut self.mem, &state) {
             Read::Goal { goal, maker, steps } => {
                 let idx = index_of(self.g, self.board, &state, &goal.says);
                 let (unmet, parts) = parts_count(&goal.says, &idx);
@@ -377,7 +380,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             for part in lacks.iter().copied() {
                 // the goal the arena would read for this lack: the whole goal where one row lacks, the row with the rows that hold where several do
                 let asked = if lacks.len() == 1 { goal.clone() } else { let mut conj = vec![part.formula(self.g)]; conj.extend(keeps.iter().cloned().map(Formula::Lit)); Goal { side: goal.side, says: if conj.len() == 1 { conj.remove(0) } else { Formula::And(conj) } } };
-                let listed = means_at(self.mem, &mut self.rd, self.g, &self.terms, self.board, &state, &idx, &asked, part, &keeps, left).unwrap_or_default();
+                let listed = means_at(&mut self.mem, &mut self.rd, self.g, &self.terms, self.board, &state, &idx, &asked, part, &keeps, left).unwrap_or_default();
                 for m in listed {
                     let st1 = match m.how { How::Step => (m.from, m.stop), How::Far { via } => (m.from, via), How::Stay { .. } => continue };
                     if self.g.find_step(&state, st1.0, st1.1).is_some() && !cands.iter().any(|c| c.0 == st1.0 && c.1 == st1.1) { cands.push((st1.0, st1.1, false)); }
@@ -522,7 +525,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     /// The goal of the end that the floor of a stretch for the end is read against at a position of ours (the roots' own maker at that position, or the picture's goal where the caller gave none); None where there is none or the stretch is not for the end.
     fn floor_goal(&mut self, sm: &G::State, picture: &Option<Goal>) -> Option<Goal> {
         if !self.st.as_ref().is_some_and(|s| s.win) { return None; }
-        match self.end_at { Some(f) => f(&mut *self.mem, sm), None => picture.clone() }
+        match self.end_at { Some(f) => f(&mut self.mem, sm), None => picture.clone() }
     }
 
     /// Whether a position after a reply is one the stretch would read at all (the tests `read_pos` makes: the game's count of moves before a draw; a gain on offer there; for the end, the goal of the end there, `end_goal`, read once by the caller with `floor_goal`).
@@ -698,6 +701,44 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         out.into_iter().collect()
     }
 
+    /// PLAN 79.98, THE ROWS OF PROGRESS (gathered, read by no decision; see `DropStats::progress_fell`): for every position of the stretch that was read and has a parent that was read, the count of lacks (`Numbers::unmet`) at the parent (before our step) against the count at it (after the step and the reply); and whether the position lies in the strategy of a settled stretch (reached from the settled step by the replies and, at each position, the step that is nearer). Returns (fell, fell under a proven goal, not fell, not fell under a proven goal).
+    pub(super) fn progress_rows(&self) -> [u64; 4] {
+        let Some(st) = self.st.as_ref() else { return [0; 4] };
+        let mut proven = vec![false; st.pos.len()];
+        if let Some((pic, mi, _)) = st.found {
+            if let Some(rp) = st.pics[pic].root_pos {
+                proven[rp] = true;
+                let mut stack = vec![(rp, mi)];
+                while let Some((pi, mi)) = stack.pop() {
+                    for r in &st.pos[pi].moves[mi].replies {
+                        let Some(c) = r.child else { continue };
+                        proven[c] = true;
+                        let p = &st.pos[c];
+                        if !p.by_value { if let Some(k) = p.moves.iter().position(|m| m.status == PS::Nearer) { stack.push((c, k)); } }
+                    }
+                }
+            }
+        }
+        // the count of lacks at a position: the picture's unmet parts where the maker read it, else (a position of the last own move of a stretch for the end or a gain is read against the goal AT that position, not a picture) the unmet parts of that goal; None where the position was not read
+        let lacks = |i: usize| -> Option<u32> {
+            let p = &st.pos[i];
+            if let Some(n) = p.numbers_cache.as_ref() { return Some(n.unmet); }
+            let goal = p.goal.as_ref()?;
+            if !p.read { return None; }
+            let idx = index_of(self.g, self.board, &p.state, &goal.says);
+            Some(parts_count(&goal.says, &idx).0)
+        };
+        let mut out = [0u64; 4];
+        for (i, p) in st.pos.iter().enumerate() {
+            let Some((pp, _)) = p.parent else { continue };
+            let (Some(a), Some(b)) = (lacks(pp), lacks(i)) else { continue };
+            let k = if b < a { 0 } else { 2 };
+            out[k] += 1;
+            if proven[i] { out[k + 1] += 1; }
+        }
+        out
+    }
+
     /// PLAN 79.81, THE HOLD (the KEEP of the design): where no stretch was settled, a step at the root of a picture that HOLDS the value now. The steps are the ones the stretch read (its candidates: the tree's means toward the picture and the moves that keep), each already refused for a unit lost, the game ended without our win (`ends_without_our_win`, asked there for a hold as for a stretch) and a position come round (`round_of` of the memory); of the rest, those after which EVERY reply's position has the measure's first number not above the root's. The best has the lowest worst value after the replies (the measure's tuple), then the fewest steps the other side's unit of the target kind can still make, then the steps' order. The carried target is not touched.
     pub(super) fn find_hold(&self) -> Option<super::Hold> {
         let st = self.st.as_ref()?;
@@ -741,6 +782,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         // PLAN 79.94: nothing was settled and some line was left unread by a limit of own moves (or the budget): the answer is unread, never refuted
         stats.limit = st.found.is_none() && (stats.spent || st.pics.iter().any(|p| p.limit || matches!(p.state, PicState::Open | PicState::Waiting)));
         stats.read_to = st.depth;
+        [stats.progress_fell, stats.progress_fell_proven, stats.progress_not_fell, stats.progress_not_fell_proven] = self.progress_rows();
         let silent = |why: String| Some(Drop::Silent { why, stats: stats.clone() });
         let win = st.forced();
         let now_t = match (&now, win) { (Value::At(v), _) => Some(v.clone()), (_, true) => None, _ => return silent(format!("the measure {} cannot be read at the position ({})", measure.term(), now.words())) };

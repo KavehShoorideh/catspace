@@ -277,5 +277,21 @@ kept_src = (TAC / "subgoal/kept.rs").read_text()
 kw = [l for n, l in code_lines(TAC / "subgoal/kept.rs") if re.search(r"\.wide\(|\.wide_note\(|idx\.rows\(|index\.rows\(", l)]
 check("the one wide read outside asked.rs is the kept imagined end's, through the reader's `wide_note` with its cause said ('not narrowed yet'): no row is read there", len(kw) == 1 and "wide_note(" in kw[0] and "not narrowed yet" in kw[0] and "rows(" not in kw[0].replace("wide_note", ""), str(kw))
 check("the kept reading says its read set and its cause (`Reader::wide_note` with a cause), is named by what was asked and the position, and is kept under the owner of the side (`owner_for_side`)", "wide_note(" in kept_src and "owner_for_side(" in kept_src and "KIND_IMAGINED" in kept_src and "KEPT_FOUND" in kept_src and "KEPT_MADE" in kept_src, "present")
+# PLAN 79.98 (SYSTEM_SPEC 11 "Progress is a rank on the goal ..."; ledger rows 103, 98, 96): a reading is set aside for the next proposal and taken up again; the end is ranked cheaply first; the rows of progress are gathered only
+until_calls = sorted({(f, n) for f, n, l in alltac if re.search(r"searcher\.search_until\(", l)})
+check("PLAN 79.98 (a): `until` is given to the searcher only by `decide_through` (roots.rs): `search_until` is called from nowhere else", bool(until_calls) and all(f == "roots.rs" for f, n in until_calls), str(until_calls))
+aside_refuted = [(f, n) for f, n, l in alltac if re.search(r"[Aa]side", l) and re.search(r"Refuted", l)]
+check("PLAN 79.98 (a): no `Refuted` on the path of a set-aside: no line that sets a reading aside (the yield, `Ran::Aside`, the agenda's `aside`) writes `Outlook::Refuted`", not aside_refuted, str(aside_refuted))
+yield_tests = sorted({(f, n) for f, n, l in alltac if re.search(r"\.yields\(", l)})
+check("PLAN 79.98 (a): the one test of a yield (`Arena::yields`) is asked where an item would be opened (arena.rs `run`, stretch.rs `stretch_item`) and nowhere else", all(f in ("arena.rs", "stretch.rs") for f, n in yield_tests) and len(yield_tests) == 2, str(yield_tests))
+prog_users = sorted({f for f, n, l in alltac if re.search(r"progress_fell|progress_not_fell|progress_rows|progress_counted|PROGRESS_KEPT|PROGRESS_LOST", l)})
+check("PLAN 79.98 (a): the rows of progress are read by no decision: only drop.rs (the fields), stretch.rs (gathered), mod.rs (counted into the meter) and meter_points.rs name them; roots.rs, drive.rs, shell.rs and plantree.rs do not", set(prog_users) <= {"drop.rs", "stretch.rs", "mod.rs", "meter_points.rs"} and bool(prog_users), str(prog_users))
+rank_defs = sorted({(f, n) for f, n, l in alltac if re.search(r"\bfn rank<G|\bstruct Rank \{ pub lacks|\bRank \{ lacks", l)})
+rank_calls = sorted({f for f, n, l in alltac if re.search(r"kept::rank\(", l)})
+check("PLAN 79.98 (a): `kept::rank` is the one place the rank of an end is made (`fn rank`, `struct Rank`, the `Rank { lacks, at }` value only in kept.rs) and is called from `Cx::end_proposal` (roots.rs) only", all(f == "kept.rs" for f, n in rank_defs) and len(rank_defs) >= 3 and rank_calls == ["roots.rs"], f"{rank_defs} called from {rank_calls}")
+rank_reads = [(f, n) for f, n, l in alltac if re.search(r"\bend_made\b|rank\.lacks|\.lacks\.max", l)]
+check("PLAN 79.98 (follow-up): the rank of an end is read by no decision: it is gathered into the proposal's note for the print only (no `end_made`, no `rank.lacks` in an order or a near)", not rank_reads, str(rank_reads))
+lim_text = (TAC / "limits.rs").read_text()
+check("PLAN 79.98: `Limits::aside_between` is a named limit with its doc line (limits.rs) and a default", "pub aside_between: bool" in lim_text and "aside_between:" in lim_text.split("impl Default for Limits")[1][:1200], "present")
 print("RESULT:", "ALL CHECKS PASS" if not failed else f"FAILED: {failed}")
 sys.exit(1 if failed else 0)

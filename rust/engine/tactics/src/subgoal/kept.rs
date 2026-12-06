@@ -7,6 +7,7 @@
 //!   `imagined(mem, &EndAsk, Imagining) -> EndList`   the ends asked for (for `At`: the one end in `ends`, or none, and `nodes` the positions arrival used).
 //!   `pictures_at(mem, &EndAsk, Place) -> Vec<PictureNeed>`   the pictures of the end at a place, without the price (`picture_at`): through this door and NOT kept (a departure from the plan, said at the function).
 //!   `made_of(mem, id) -> u64`, `list_form(&EndList) -> Value`, `list_of_form(&Value) -> Result<EndList, String>`   how many times the entry's reading was made; the form the memory keeps an answer in and its reading back (written here: no type of `endpicture` has a form of its own).
+//!   `rank(mem, &EndAsk) -> Option<Rank>`, `Rank { lacks, at }`   PLAN 79.98 (SYSTEM_SPEC 11 "Progress is a rank on the goal ...", (a) and (d); ledger row 103): THE RANK OF AN END WITHOUT ITS PRICE: the least count of lacks over the pictures of the end at the target's place and the free places beside it (the places it bears on), read through `pictures_at`; no arrival is asked and nothing is kept. The ONE place the rank of an end is made; called by `Cx::end_proposal` (roots.rs), which GATHERS it beside the priced nearness for the print; no ordering and no decision reads it (79.98 follow-up). DEBT: a count of lacks is not a count of moves; it is to be replaced by the calibrated chance of row 102.
 //!   Called by: `roots.rs` (the nearest end: the proposer's nearness, the roots of the end, their end after a step; the other side's end of our leader), `drive.rs` (the pictures, the set of places an end can be had at, the walk's goals), and through the makers they give to `subgoal/stretch.rs`. A scan (`scripts/check_analysis_one_design.py`) holds that `imagine_end`, `imagine_nearest`, `imagine_at` and `picture_at` are called from this file and from examples and tests only.
 //! THE READ SET IS WIDE (step one of the plan's two): every relation the reading reads is recorded with no argument fixed and its cause said (`Reader::wide_note`), so any change marks the entry; an entry marked is read again. Because the memory is not always at the node of the position asked (the stretch reads positions of its tree with the memory at the arena's root; the other side's end after a step is read at that position with the memory where the decision is), the NAME of an entry holds the position (its key and the moves left before the game's count), so that an entry is never found again for a position it was not made for. The asker's game and judge are the memory owner's (one decision); an asking that gives a prior is not kept (a prior is a sleep thing, no decision gives one).
 //! SPEC NOTE (choices the spec did not say): (1) the position is in the name, so the wide read finds an entry again at the same position wherever the memory's node is, and the marks only take it from what a step changed. The narrow read set (the places the reading looked at and the units that bear on them, so that a step that touches none of them leaves the entry standing) would need the name without the position and the memory stepped to the node of every position asked: see the 79.92 BUILT note. (2) The answer is kept in the statement's form (JSON), not as a typed value beside it: turning it into the form and back costs a small part of making it (`kept_print cost`).
@@ -144,6 +145,30 @@ pub fn imagined<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, a: &EndAsk<
     let summary = json!({"ends": list.ends.len(), "left": list.left.len(), "nearest_price": list.ends.first().map(|e| e.price), "nodes": list.nodes, "how": format!("{how:?}")});
     keep(mem, owner, &name, id, summary, list_form(&list));
     list
+}
+
+/// PLAN 79.98: THE RANK OF AN END, without its price (see the head): `lacks` the least count of what a picture of the end still lacks, `at` the place of that picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rank { pub lacks: u32, pub at: Place }
+
+/// PLAN 79.98: the rank of the end asked (see the head). None where no picture of it is read at the target's place or beside it (no end is imagined to rank).
+pub fn rank<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, a: &EndAsk<G, J>) -> Option<Rank> {
+    let _m = cs_base::meter::span(&crate::meter_points::END_RANK);
+    let (g, side, kind) = (a.game, a.target.side, a.target.kind);
+    let mut best: Option<Rank> = None;
+    for c in g.cells(a.state).into_iter().filter(|c| c.0 == side && c.1 == kind) {
+        let mut at: Vec<Place> = vec![c.2];
+        at.extend(g.bearing_from(a.state, side, kind, c.2));
+        at.sort_unstable();
+        at.dedup();
+        for q in at {
+            for pn in pictures_at(&mut *mem, a, q) {
+                let lacks = pn.lack_count as u32;
+                if best.is_none_or(|b| lacks < b.lacks) { best = Some(Rank { lacks, at: q }); }
+            }
+        }
+    }
+    best
 }
 
 /// THE PICTURES OF THE END AT A PLACE (see the head): `picture_at`, asked through this file and NOT KEPT. A picture is made in about 70 microseconds (`tactics.picture_read`, the units-won fixture, one core) and keeping it as an entry cost more than finding it saved: on that fixture 7433 of 24307 askings were found again (0.6 s of making saved) while `memory.touch` rose by 3.8 s and the 12 held lines took 669 s against 353 s (79.92 BUILT note). The reading the entry is for is a costly one (the ends, 8.7 ms a making); a cheap one goes through the one door and is made, counted as `tactics.kept_picture_made`.

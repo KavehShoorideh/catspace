@@ -40,6 +40,8 @@ fn limits_of(args: &[String]) -> Limits {
     if !clock_on { lim.move_seconds = f64::INFINITY; }
     // PLAN 79.96: `--lines on` reads the lines standing first (`Limits::lines_first`); the default is the limit's
     if let Some(x) = args.iter().position(|a| a == "--lines").and_then(|i| args.get(i + 1)) { lim.lines_first = x == "on"; }
+    // PLAN 79.98: `--aside on|off` sets `Limits::aside_between` (a reading is set aside for a proposal of a higher key); the default is the limit's
+    if let Some(x) = args.iter().position(|a| a == "--aside").and_then(|i| args.get(i + 1)) { lim.aside_between = x == "on"; }
     lim
 }
 

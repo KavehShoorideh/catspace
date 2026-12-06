@@ -31,7 +31,7 @@ impl<'d, 'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for SeesTo<'d, 'p, G
     fn search(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<Proposal<'p, G::State>>, limits: &Limits) -> Searched {
         if p.aim == Making::End && p.within < self.sees {
             let tf = TooFar { near: Near { moves: p.within, read: true }, read_to: Some(p.within), why: "the fake sees no farther".into() };
-            return Searched { found: Found::TooFar(tf.clone()), read: None, deeper: Some(tf) };
+            return Searched { aside: None, found: Found::TooFar(tf.clone()), read: None, deeper: Some(tf) };
         }
         self.inner.search(at, mem, p, below, limits)
     }

@@ -51,3 +51,12 @@ pub static KEPT_FOUND: Point = Point::new("tactics.kept_found", 4);
 pub static KEPT_MADE: Point = Point::new("tactics.kept_made", 4);
 /// The pictures of an end at a place made through the one door (`kept::pictures_at`, not kept as entries), counted apart from the lists (`kept_found` and `kept_made` are the lists).
 pub static KEPT_PICTURE_MADE: Point = Point::new("tactics.kept_picture_made", 4);
+
+// PLAN 79.98: the readings set aside for a proposal of a higher key (`roots::decide_through`), and taken up again from their kept arena; the rank of the end without its price (`kept::rank`); the rows of progress gathered, read by no decision.
+pub static ASIDE_SET: Point = Point::new("tactics.aside_set", 4);
+pub static ASIDE_TAKEN_UP: Point = Point::new("tactics.aside_taken_up", 4);
+pub static END_RANK: Point = Point::new("tactics.end_rank", 4);
+pub static PROGRESS_KEPT: Point = Point::new("tactics.progress_kept", 4);
+pub static PROGRESS_LOST: Point = Point::new("tactics.progress_lost", 4);
+pub static PROGRESS_KEPT_PROVEN: Point = Point::new("tactics.progress_kept_proven", 4);
+pub static PROGRESS_LOST_PROVEN: Point = Point::new("tactics.progress_lost_proven", 4);

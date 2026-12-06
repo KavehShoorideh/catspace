@@ -42,7 +42,7 @@ struct AlwaysUncertain;
 impl<'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for AlwaysUncertain {
     fn name(&self) -> &'static str { "always_uncertain" }
     fn search(&mut self, _at: &At<G, J>, _mem: &mut WorkingMemory, _p: &Proposal<'p, G::State>, _below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<Proposal<'p, G::State>>, _limits: &Limits) -> Searched {
-        Searched { found: Found::Uncertain { chance: Outlook::Unread, spent: 0 }, read: None, deeper: None }
+        Searched { aside: None, found: Found::Uncertain { chance: Outlook::Unread, spent: 0 }, read: None, deeper: None }
     }
 }
 
