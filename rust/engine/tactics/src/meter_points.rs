@@ -25,6 +25,9 @@ pub static EXCHANGE: Point = Point::new("tactics.exchange", 4);
 
 // PLAN 79.91: the doors of the shell (shell.rs). The guard sits at the call of a door in the loop, so a replaced door is metered as the one it replaces.
 pub static PROPOSER_TOP: Point = Point::new("tactics.proposer_top", 4);
+// PLAN 79.95 (A): `proposer_top` spans `Proposer::top` only; the making of a proposal's goals when its turn comes (`Proposer::make`) is a point of its own, and so is the making of the end's roots inside `Cx::end_proposal` (the imagining of the ends of their leader, which the proposal of our end is ordered by).
+pub static PROPOSER_MAKE: Point = Point::new("tactics.proposer_make", 4);
+pub static END_ROOTS_MADE: Point = Point::new("tactics.end_roots_made", 4);
 pub static PROPOSER_BELOW: Point = Point::new("tactics.proposer_below", 4);
 pub static SEARCHER_SEARCH: Point = Point::new("tactics.searcher_search", 4);
 pub static DECIDER_CHOOSE: Point = Point::new("tactics.decider_choose", 4);
