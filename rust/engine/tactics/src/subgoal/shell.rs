@@ -75,6 +75,8 @@ pub enum Making { Whole, End, Safety, TheirUnits(i64), OwnUnits(i64), Gain(i64) 
 /// A PROPOSAL: the heap's item for a goal not yet read. `ours`: a goal of ours (else of the other side's); `gain`: what having it would add to the score of the game (the outcomes of the state it leaves less the outcomes now, `Worth`; None where the worth is unanswered: its gain is not had); `key`: the key it waits with (its chance by nearness, `Limits::unread_per_move`, times its gain, over its single moves on the one scale), None where the caller orders by nothing; `serves`: the entry of the goal it serves (None on main: a nearer picture's root is not made when it is proposed); `note`: how it was made; `refused`: why a proposer made nothing; `ask`: a nearer picture's ask for the stretch, which the arena opens.
 pub struct Proposal<'p, S> {
     pub aim: Making,
+    /// PLAN 79.94: the own moves the proposal is to be read to (its asking: the first asking starts from `Limits::win_first` or `gain_first`, a later one is one own move deeper than the unread answer before it, `Proposer::below`); 0 where a proposal is not read by a depth
+    pub within: u32,
     pub goal: Option<Goal>,
     pub roots: Vec<Root>,
     pub gain: Option<f64>,
@@ -91,15 +93,17 @@ pub struct Proposal<'p, S> {
 impl<'p, S> Proposal<'p, S> {
     /// A proposal of a goal already made.
     pub fn whole(by: &'static str, goal: Goal, near: Near, note: String) -> Self {
-        Proposal { aim: Making::Whole, gain: None, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by, note, refused: None, ask: None }
+        Proposal { aim: Making::Whole, within: 0, gain: None, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by, note, refused: None, ask: None }
     }
     /// A target not yet made (a root of plan 79.89): waits with its key.
     pub fn target(by: &'static str, aim: Making, gain: Option<f64>, ours: bool, key: Option<Key>, near: Near) -> Self {
-        Proposal { aim, goal: None, roots: vec![], gain, ours, key, serves: None, near, by, note: String::new(), refused: None, ask: None }
+        Proposal { aim, within: 0, goal: None, roots: vec![], gain, ours, key, serves: None, near, by, note: String::new(), refused: None, ask: None }
     }
+    /// The same proposal, to be read to `within` own moves.
+    pub fn within(mut self, within: u32) -> Self { self.within = within; self }
     /// A proposer that made nothing, and why.
     pub fn refused(by: &'static str, why: String) -> Self {
-        Proposal { aim: Making::Whole, goal: None, roots: vec![], gain: None, ours: true, key: None, serves: None, near: Near { moves: 0, read: false }, by, note: String::new(), refused: Some(why), ask: None }
+        Proposal { aim: Making::Whole, within: 0, goal: None, roots: vec![], gain: None, ours: true, key: None, serves: None, near: Near { moves: 0, read: false }, by, note: String::new(), refused: Some(why), ask: None }
     }
     /// The goals the proposal says, made or not: the goal, else the ends of the roots.
     pub fn goals(&self) -> Vec<&Goal> {
@@ -117,7 +121,7 @@ pub struct Proposed { pub goal: Goal, pub by: &'static str, pub near: Near }
 
 /// What a searcher says of a goal it found too far: how near it got and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TooFar { pub near: Near, pub why: String }
+pub struct TooFar { pub near: Near, /** PLAN 79.94: the own moves the reading got to where it said unread at a limit (None: a proposer's own question, or the arena asking for the pictures that serve a goal) */ pub read_to: Option<u32>, pub why: String }
 
 /// One way a goal can be had, as the decider reads it: its first step and the steps of the way, the single moves (one scale for both sides), what it gives up by the exchange (0: nothing on main reads it), its chance (`Outlook`: the type of row 92, no second one), the entry of the goal it serves, and the goal of ours the decision reads it as (None: it serves no goal of ours, it gives a step only).
 #[derive(Debug, Clone)]
@@ -138,17 +142,25 @@ impl Found {
         let verdicts: Vec<&Verdict> = read.shown.iter().map(|s| &s.verdict).collect();
         if verdicts.iter().any(|v| matches!(v, Verdict::Cut(crate::subgoal::CutWhy::Budget))) { return Found::Uncertain { chance: Outlook::Unread, spent: read.stats.goals }; }
         let far = verdicts.iter().any(|v| matches!(v, Verdict::Silent { .. } | Verdict::Hold { .. } | Verdict::Cut(crate::subgoal::CutWhy::Limit) | Verdict::Cut(crate::subgoal::CutWhy::Heap)) || matches!(v, Verdict::No(c) if matches!(c.leaf, crate::subgoal::Leaf::NoJoint | crate::subgoal::Leaf::NoMeans) && c.chain.is_empty()));
-        if far { return Found::TooFar(TooFar { near: Near { moves: limits.k, read: true }, why: "no way within the own moves allowed".into() }); }
+        if far { return Found::TooFar(TooFar { near: Near { moves: limits.k, read: true }, read_to: None, why: "no way within the own moves allowed".into() }); }
         Found::Options(vec![])
     }
 }
 
 /// What a searcher gives back: the answer, and the reading it was taken from (the arena's `Analysis`, which the print and the walk read; None where nothing was read).
-pub struct Searched { pub found: Found, pub read: Option<Read> }
+pub struct Searched { pub found: Found, pub read: Option<Read>, /** PLAN 79.94: where the reading ended unread at a limit of own moves (the budget of positions being spent is not this): how far it got, so that the proposer may offer the same kind one own move deeper (`Proposer::below`); None otherwise */ pub deeper: Option<TooFar> }
 
-/// What was spent so far: the proposals searched.
+/// What was spent so far: the proposals searched, and the seconds the decision has used (read in one place, `roots::decide_through`'s loop).
 #[derive(Debug, Clone, Copy, Default)]
-pub struct Spent { pub searched: usize }
+pub struct Spent { pub searched: usize, pub seconds: f64 }
+
+/// PLAN 79.94: WHY THE DECIDER STOPPED (SYSTEM_SPEC 11 "No depth number ... the decider says when it is enough", (e)): `Certain` the choice is proven at the best score and nothing can pass it; `NothingCouldChange` no proposal left, at its best case, could lift a step above the choice and no goal of theirs unread could pull it below the next step (or none is left); `Clock` the seconds of the move (`Limits::move_seconds`) are used and what was left is listed unread.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Stop { Certain, #[default] NothingCouldChange, Clock }
+
+impl Stop {
+    pub fn word(self) -> &'static str { match self { Stop::Certain => "the choice is proven and cannot be passed", Stop::NothingCouldChange => "nothing left could change the choice", Stop::Clock => "stopped by the clock" } }
+}
 
 /// The position a door is asked at.
 pub struct At<'a, G: Game + Placed, J: crate::ledger::Judge> { pub g: &'a G, pub board: &'a Static, pub judge: &'a J, pub state: &'a G::State, pub side: Role, pub left: u32 }
@@ -229,9 +241,9 @@ pub fn step_outcomes(p: f64, q: f64, ours_first: bool, left: Option<Outcomes>) -
     }
 }
 
-/// What the proposals still unread could add, as the decider's `enough` is told: none left; the greatest expected gain (the chance a proposal is had by its nearness times the gain it would give); or a proposal whose gain is not had (nothing can then be said to be out of reach).
+/// What the proposals still unread could add, as the decider's `stop` is told (PLAN 79.94: the BEST CASE, the goal had for certain, never the expected lift: the placeholder chance orders the reading and never ends it): none left; the greatest gain a proposal of ours would give if had (`ours`) and the greatest a proposal of theirs would take from us if had (`theirs`); or a proposal whose gain is not had (nothing can then be said to be out of reach).
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Unread { None, Lift(f64), Unknown }
+pub enum Unread { None, Lift { ours: f64, theirs: f64 }, Unknown }
 
 /// What the decider reads of the candidates so far: the score of the step that leads (None: no step has outcomes), the greatest score of any other step (or of the state now where there is none), and what a reading yet to be made could lift a dangerous step to.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -267,6 +279,8 @@ pub trait Decider<G: Game + Placed, J: crate::ledger::Judge> {
     fn choose(&self, at: &At<G, J>, mem: &mut WorkingMemory, cands: &[Candidate], theirs: &mut Vec<Option<Vec<Held>>>) -> Chosen;
     /// Whether the reading may go no further (PLAN 79.93): `best` the score of the step that leads, `rival` the greatest score of any other step (or of the state now where there is none), `unread` the proposals left, `spent` what was searched. Enough when no proposal left could, at its chance and gain, lift any step's score above the choice's.
     fn enough(&self, standing: &Standing, unread: Unread, spent: &Spent) -> bool;
+    /// PLAN 79.94: why the reading may stop, None where it may not (`enough` is `stop(..).is_some()`; a decider that says only `enough` stops as `NothingCouldChange`). The loop reads the clock once and gives it in `spent.seconds`.
+    fn stop(&self, standing: &Standing, unread: Unread, spent: &Spent) -> Option<Stop> { if self.enough(standing, unread, spent) { Some(Stop::NothingCouldChange) } else { None } }
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ the composition of proposers

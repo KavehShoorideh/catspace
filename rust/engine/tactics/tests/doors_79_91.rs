@@ -42,7 +42,7 @@ struct AlwaysUncertain;
 impl<'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for AlwaysUncertain {
     fn name(&self) -> &'static str { "always_uncertain" }
     fn search(&mut self, _at: &At<G, J>, _mem: &mut WorkingMemory, _p: &Proposal<'p, G::State>, _below: &dyn Fn(&G::State) -> Vec<Proposal<'p, G::State>>, _limits: &Limits) -> Searched {
-        Searched { found: Found::Uncertain { chance: Outlook::Unread, spent: 0 }, read: None }
+        Searched { found: Found::Uncertain { chance: Outlook::Unread, spent: 0 }, read: None, deeper: None }
     }
 }
 
@@ -200,8 +200,8 @@ fn a_decider_for_which_it_is_enough_at_once_reads_no_more_than_the_first_proposa
         assert!(!once.is_empty() && once.len() <= standard.len(), "it reads no more than the standard decider");
         assert_eq!(once[..], standard[..once.len()], "what it read is the beginning of what the standard decider read");
         assert!(step_once.is_some() && an.decision.answer.is_some(), "it answers");
-        // PLAN 79.93: the standard decider stops by the outcomes (no proposal left could lift a step above the choice), so on the gain on offer it reads no more than the first proposal either
-        if fen == GAIN { assert!(standard.len() <= once.len() + 1, "the standard decider reads at most as far as enough-at-once does, and one more"); }
+        // PLAN 79.94: the standard decider stops by the BEST case of what is unread, so where a greater goal could be had it reads further than enough-at-once does (79.93 read one more at most)
+        if fen == GAIN { assert!(standard.len() >= once.len(), "the standard decider reads at least as far as enough-at-once does"); }
     }
 }
 

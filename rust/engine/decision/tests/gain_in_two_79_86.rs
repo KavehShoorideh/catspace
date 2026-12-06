@@ -14,7 +14,7 @@ use rayon::prelude::*;
 const DEV: &str = include_str!("fixtures/gain_in_two_79_86.json");
 
 /// What the dev set reaches. Before plan 79.86: 30 of 100.
-const REACHED: usize = 93; // 97 before plan 79.93: LISTED, not mended (the BUILT note of 79.93: mqpCg, oD2zq, kxw3X, OM5LB; the placeholder chance of a goal two own moves off and the stand-in table of units); 95 before plan 79.89
+const REACHED: usize = 97; // 93 before plan 79.94 (a gain two own moves off is read deeper when the key asks: mqpCg, oD2zq, kxw3X, OM5LB right again; 9Rhlp newly wrong, see the 79.94 BUILT note); 97 before plan 79.93: LISTED, not mended (the BUILT note of 79.93: mqpCg, oD2zq, kxw3X, OM5LB; the placeholder chance of a goal two own moves off and the stand-in table of units); 95 before plan 79.89
 
 #[test]
 fn the_first_step_of_the_answer_wins_or_equals_the_record_on_the_dev_set() {

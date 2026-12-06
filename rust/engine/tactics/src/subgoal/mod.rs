@@ -306,6 +306,8 @@ pub struct Analysis {
     pub won: Option<usize>,
     /// PLAN 79.83 STEP 1: the stretch read out for a print or a test (None where none was asked)
     pub trace: Option<StretchTrace>,
+    /// PLAN 79.94: what the stretch asked of the first root counted, whether it settled or not (None where none was asked): `limit` says a line was left unread at a limit of own moves or of positions, `spent` that the budget of positions was used, `read_to` the own moves it was asked to read to
+    pub stretch_stats: Option<DropStats>,
 }
 
 /// PLAN 79.81: A HOLDING STEP (the KEEP of the design; SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"): among our steps at the root position (the stretch's candidates), one after which, against EVERY legal reply, the measure's first number is not above its value now, no unit of ours is lost, the game does not end without our win and the position has not come round; the one with the lowest worst value after the replies (the measure's tuple: the total, then ours), then the fewest steps the other side's unit of the target kind can still make. `picture` is the picture whose value was held, `worst` the greatest value after any reply, `now` the value at the root.
@@ -317,7 +319,7 @@ pub struct Hold { pub first: (Place, Place), pub name: String, pub picture: Stri
 pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::State, side: Role, roots: &[Goal], priority: &dyn Priority, judge: &J, limits: Limits, memory: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
     let Some(s0) = start_of(game, state, side) else {
         let shown = roots.iter().map(|r| Shown::cut(r.clone(), limits.k, CutWhy::NoPass)).collect();
-        return Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], plans: vec![], stretches: vec![], goals: vec![], log: vec![], hold: None, won: None, trace: None };
+        return Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], plans: vec![], stretches: vec![], goals: vec![], log: vec![], hold: None, won: None, trace: None, stretch_stats: None };
     };
     let asking = stretch.filter(|_| limits.stretch_depth > 0 && !roots.is_empty());
     let asks: Vec<PictureAsk<G::State>> = match asking { Some(st) => (st.pictures)(&s0), None => vec![] };
@@ -355,6 +357,7 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
         for n in &a.gn { if let Some(e) = n.eid { if !goals.contains(&e) { goals.push(e); } } }
         (root_ids, plan, shown, steps, plans, a.stats.heap_left, a.stats, a.rd, std::mem::take(&mut a.log), goals, stretched, held, won_at, trace)
     };
+    let stretch_stats: Option<DropStats> = match &stretched { Some(Drop::Found(f)) => Some(f.stats.clone()), Some(Drop::Silent { stats, .. }) => Some(stats.clone()), None => None };
     let mut asked: Vec<Option<Drop>> = vec![None; roots.len()];
     let mut hold: Option<Hold> = None;
     // PLAN 79.83: a root of the end (the caller gave `Stretching::end_at`) whose stretch is settled (against every reply the end of the game for us is had within the own moves allowed) is the end of the game forced: the stretch's first step is the plan whatever a whole plan of the root says (a whole plan answers no reply), `won` says so, and the strategy tree is the stretch's
@@ -401,7 +404,7 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
             asked[0] = Some(d);
         }
     }
-    Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, plans, stretches: asked, goals, log, hold, won: won_at, trace }
+    Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, plans, stretches: asked, goals, log, hold, won: won_at, trace, stretch_stats }
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.91: THE SEARCHER (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN" (3); ledger rows 96, 95)
@@ -435,13 +438,13 @@ impl<'g, 'r, 'p, G: Game + Placed, J: Judge> shell::Searcher<'p, G, J> for Arena
                 Some(goal) => {
                     let an = analyse(at.g, at.board, at.state, at.side, std::slice::from_ref(goal), &HOPEFUL_PRIORITY, at.judge, *limits, mem, st.as_ref());
                     let found = shell::Found::of_reading(&an, ways_of_reading(&an), limits);
-                    shell::Searched { found, read: Some(an) }
+                    shell::Searched { found, read: Some(an), deeper: None }
                 }
-                None => shell::Searched { found: shell::Found::Options(vec![]), read: None },
+                None => shell::Searched { found: shell::Found::Options(vec![]), read: None, deeper: None },
             },
             _ => match &self.roots {
                 Some(r) => r.read(mem, p, limits, st.as_ref()),
-                None => shell::Searched { found: shell::Found::Options(vec![]), read: None },
+                None => shell::Searched { found: shell::Found::Options(vec![]), read: None, deeper: None },
             },
         };
         if !p.goals().is_empty() { let found = &searched.found; self.gather.write(|| shell::simulation_row(p, found, &at.g.place_names(), self.roots.as_ref().and_then(|r| r.moved(found)))); }
