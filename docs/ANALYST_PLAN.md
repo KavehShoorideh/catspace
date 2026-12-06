@@ -19973,3 +19973,31 @@ WHAT IT SAYS. (1) THE YIELD SAVES NOTHING. The builder's meter on its units fixt
 
 NOT DONE: the one literal heap for all goals (Kaveh asked 2026-12-06 whether that was the design: it is, row 98; the yield is its behaviour on two structures). To be folded into one when the rank and the drop are decided.
 
+
+## PLAN 79.99 (2026-12-06, the main agent, on Kaveh's decision of the same day; written whole, not amended while built): THE WEIGHT OF A LINE ORDERS THE READING OF A STRETCH
+
+SERVES: SYSTEM_SPEC 11 block "The weight of a line: what a position is worth reading is divided among the replies of the side that defends; a forced reply keeps it whole" (ledger row 104), with "Progress is a rank on the goal" (row 103), "The answer comes out of the key" (row 92), "The chance of a goal not yet proven is the cohesion of its line" (row 102). Piece: tactical reasoner, layer 4. Files: `subgoal/mod.rs` (`Open`, `Chance`, `Priority`), `subgoal/stretch.rs` (`make_pos`, `push_item`, `Pos`), `subgoal/drop.rs` (`DropStats`), `meter_points.rs`, `limits.rs`, the explain print.
+
+WHY. An unread item of a reading has the same placeholder chance whatever its line (`Hopeful`; `GainChanceOverMoves::key` gives gain one, that chance, over the own moves made plus the distance). A position reached through three forced replies and one reached through three replies out of thirty each wait alike. The 79.98 READ: the count of lacks does not fall along the lines that end the game (5 of 118 steps under a proven goal on ends in two), so the distance tells them apart badly. The kept set of ends in three reads 39 to 41 of 100 with the clock binding. The decision of row 104: the weight of the line orders the reading.
+
+INTERFACE FIRST (in the head comment of `subgoal/mod.rs` before the bodies).
+  `Open::weight: f64`: the weight of the line the item stands on, in (0, 1]; 1 for an item with no line below the position the reading started at.
+  `Pos::weight: f64` on a stretch: the root position 1; a position made after a reply to a step of the asker's: its parent's weight over the count of legal replies the defending side had there (the replies that end the game at once counted as replies). The defending side is the side that is not the stretch's asker: a stretch read from the other side's seat (their goal against us) divides at OUR replies by the same code, with no word for whose it is.
+  `Chance::of_line(outlook, weight) -> f64` (or `of` given the weight; ONE door, the builder says which): proven 1, refuted 0, unread the weight. `Hopeful`'s placeholder for an unread item is no longer read where a weight is had.
+  The key stays `gain x chance / moves` (`GainChanceOverMoves::key`); only the chance of an unread item changes. Nothing else reads the weight: not the mixture, not the choice, not the decider's stop.
+
+WHAT IS BUILT, in steps, each a commit.
+  (1) STEP 0, READ AND SAY: what `Hopeful::of` gives today for an unread position of a stretch and for a picture, how `push_item` makes the key, where the count of replies of a step is known (`expand_pos` holds the replies of a step). Report it in the BUILT note.
+  (2) THE WEIGHT as above, behind `Limits::weight_orders: bool` (doc line; default set by the property (b)). Pictures and defects (no line of replies) have weight 1 and keep today's chance: said as a debt.
+  (3) THE ROWS OF CALIBRATION, GATHERED ONLY (on with the switch off too): for every position of a stretch that is read, its weight; at the end of the reading whether it lies under the settled strategy of a proven goal. Printed by halvings of the weight (1, at least a half, at least a quarter, and so on): positions read, positions under a proven goal. `DropStats` fields and a meter point; read by no decision (the scan holds it).
+  (4) THE EXPLANATION PRINT: a position of a stretch shows its weight and the replies it was divided by ("weight 1/1 x 1/3 x 1/1"), so the order of the reading can be judged against the board.
+  (5) `kept_print` and `puzzle_print` take `--weight on|off`.
+
+NOT IN THIS PLAN: the proposals not yet made (their `unread_by_near` stays: a goal with no line yet has nothing to divide; debt); the yield between goals (`aside_between` stays false); the weight in the choice or in a stop (row 104 (d)); defences in place of legal replies (row 104 (e)); the walk.
+
+THE PROPERTY, as printed. (a) The scan: the weight is made in one place, read by the key only, by no decider file; the rows of (3) read by no decision; `weight_orders` a named limit with its doc line. (b) The decision fixture tests with the clock on, switch on: counts at their floors (ends in one, ends in two, units won, gain in two, easy, puzzles); every record that changes listed with its cause; the switch is TRUE by default only if no count is below its floor. (c) Clock on, one core, `kept_print` or the fixture's own print on ends in two and units won with `--weight off` and `on`: right, median seconds, positions opened on stretches. (d) Tests of the piece: two positions of one stretch with equal own moves and distance, one behind a single reply and one behind a reply out of many: the first is opened first with the switch on; a stretch read from the other side's seat divides at our replies; proven and refuted items keep chance one and nought. (e) The table of (3) for ends in two and units won. (f) The 12 held lines: 0 differ if the walk reads no stretch with the switch; if they differ, each listed (the walk's own readings go through the same arena): more than 2 lines that ended and no longer do: leave the switch false and report. (g) Two explanation prints read against the board: is the line read first the one a strong player would look at first.
+
+STOP CONDITIONS: a count of (b) below its floor: list, mend nothing by a rule, lower no floor, leave the switch false. No number is tuned: the weight is the count of replies and nothing else; if a second number seems needed, stop and report.
+
+RULES OF THE BUILD: as plan 79.94.
+
