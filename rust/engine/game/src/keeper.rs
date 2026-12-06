@@ -74,6 +74,8 @@ pub struct GraphKeeper {
     live: LiveGraph, asked: (usize, usize), rows: (usize, usize),
     /// plan 79.57: the support of each unit's answers (only on a keeper made by `new_supported`), and for each make the old values of the keys it changed (for undo)
     supported: bool, sup: std::collections::BTreeMap<UnitKey, Support>, sup_undo: Vec<Vec<(UnitKey, Option<Support>)>>,
+    /// plan 79.97: the places a make found changed, a list kept between calls (only ever read inside one make)
+    changed: Vec<Place>,
 }
 
 impl GraphKeeper {
@@ -86,11 +88,11 @@ impl GraphKeeper {
         units.sort_by_key(|u| u.key());
         if let Some(m) = mover { for u in units.iter_mut().filter(|u| u.owner == m) { let shut = st.shut_places(g, s, u.at, u.bears()); u.slots[SHUT.slot as usize] = shut; } }
         let n = units.len();
-        GraphKeeper { live: LiveGraph::new(mover, units), asked: (n, n), rows: (0, 0), supported: false, sup: Default::default(), sup_undo: vec![] }
+        GraphKeeper { live: LiveGraph::new(mover, units), asked: (n, n), rows: (0, 0), supported: false, sup: Default::default(), sup_undo: vec![], changed: vec![] }
     }
 
     /// The keeper taken up again from the graph the game's memory kept.
-    pub fn from_live(live: LiveGraph) -> GraphKeeper { let n = live.units().len(); GraphKeeper { live, asked: (n, n), rows: (0, 0), supported: false, sup: Default::default(), sup_undo: vec![] } }
+    pub fn from_live(live: LiveGraph) -> GraphKeeper { let n = live.units().len(); GraphKeeper { live, asked: (n, n), rows: (0, 0), supported: false, sup: Default::default(), sup_undo: vec![], changed: vec![] } }
     /// The graph, to go back into the game's memory.
     pub fn into_live(self) -> LiveGraph { self.live }
 
@@ -99,35 +101,52 @@ impl GraphKeeper {
         let mover = g.mover(after);
         let mut cells = g.cells(after);
         cells.sort_by_key(|(o, k, p)| (*o, *k, *p));
-        let before: Vec<(usize, u8, Place)> = self.live.units().iter().map(|u| u.key()).collect();
-        let removed: Vec<_> = before.iter().filter(|k| cells.binary_search(k).is_err()).copied().collect();
-        let added: Vec<_> = cells.iter().filter(|k| before.binary_search(k).is_err()).copied().collect();
-        let changed: Vec<Place> = removed.iter().chain(added.iter()).map(|k| k.2).collect();
-        let mut rewrite = vec![];
+        // PLAN 79.97: the units the graph holds and the cells of the state reached are both in order of key: one walk along the two gives what was taken away and what was put in 
+        let units = self.live.units();
+        let (mut removed, mut added) = (vec![], vec![]);
+        let (mut i, mut j) = (0, 0);
+        while i < units.len() && j < cells.len() {
+            let held = units[i].key();
+            match held.cmp(&cells[j]) {
+                std::cmp::Ordering::Less => { removed.push(held); i += 1; while i < units.len() && units[i].key() == held { i += 1; } }
+                std::cmp::Ordering::Greater => { let c = cells[j]; added.push(c); j += 1; while j < cells.len() && cells[j] == c { j += 1; } }
+                std::cmp::Ordering::Equal => { i += 1; j += 1; while i < units.len() && units[i].key() == held { i += 1; } while j < cells.len() && cells[j] == held { j += 1; } }
+            }
+        }
+        while i < units.len() { let held = units[i].key(); removed.push(held); i += 1; while i < units.len() && units[i].key() == held { i += 1; } }
+        while j < cells.len() { let c = cells[j]; added.push(c); j += 1; while j < cells.len() && cells[j] == c { j += 1; } }
+        let mut changed = std::mem::take(&mut self.changed);
+        changed.clear();
+        changed.extend(removed.iter().chain(added.iter()).map(|k| k.2));
+        let mut rewrite = Vec::with_capacity(cells.len());
+        let mut shuts = Vec::with_capacity(cells.len() / 2 + 1);
         let (mut asked, mut rows_again, mut rows_all) = (0, 0usize, 0usize);
-        // the relations of every unit of the state reached, as they will stand: the old ones kept, the ones the tempo can have changed asked again
-        let mut bears_of: Vec<((usize, u8, Place), Vec<Place>)> = Vec::with_capacity(cells.len());
+        // the relations of every unit of the state reached, as they will stand: the old ones kept, the ones the tempo can have changed asked again; a bearing list is read where it stands, never copied (the shut lines of the side to move come from it)
+        let mut at_unit = 0;
         for &(owner, kind, at) in &cells {
             let key = (owner, kind, at);
-            let old = self.live.units().binary_search_by_key(&key, |u| u.key()).ok().map(|i| &self.live.units()[i]);
+            while at_unit < units.len() && units[at_unit].key() < key { at_unit += 1; }
+            let old = units.get(at_unit).filter(|u| u.key() == key);
             let again = match old {
                 None => true,
-                Some(u) => changed.iter().any(|&c| st.share_line(at, c) || u.bears().contains(&c) || u.reach().contains(&c)),
+                Some(u) => changed.iter().any(|&c| u.bears().contains(&c) || u.reach().contains(&c) || st.share_line(at, c)),
             };
             if again {
                 asked += 1;
                 let (bears, moves) = (g.bearing_from(after, owner, kind, at), g.reach_from(after, owner, kind, at));
                 rows_again += bears.len() + moves.len();
                 rows_all += bears.len() + moves.len();
-                bears_of.push((key, bears.clone()));
-                rewrite.push((key, [bears, moves]));
-            } else { let u = old.unwrap(); rows_all += u.bears().len() + u.reach().len(); bears_of.push((key, u.bears().clone())); }
+                if mover == Some(owner) { shuts.push((key, st.shut_places(g, after, at, &bears))); }
+                // an answer the unit already holds is not written again: the graph is the same and the log has nothing to keep
+                if !old.is_some_and(|u| *u.bears() == bears && *u.reach() == moves) { rewrite.push((key, [bears, moves])); }
+            } else {
+                let u = old.unwrap();
+                rows_all += u.bears().len() + u.reach().len();
+                if mover == Some(owner) { shuts.push((key, st.shut_places(g, after, at, u.bears()))); }
+            }
         }
         self.rows = (rows_again, rows_all);
-        let mut shuts = vec![];
-        if let Some(m) = mover {
-            for (key, bears) in &bears_of { if key.0 == m { shuts.push((*key, st.shut_places(g, after, key.2, bears))); } }
-        }
+        self.changed = changed;
         self.asked = (asked, cells.len());
         self.live.make(Edit { tempo: mover, removed, added, rewrite, clear_last: true, last: shuts });
     }
@@ -161,7 +180,7 @@ impl GraphKeeper {
         if let Some(m) = mover { for u in units.iter_mut().filter(|u| u.owner == m) { let shut = st.shut_places(g, s, u.at, u.bears()); u.slots[SHUT.slot as usize] = shut; } }
         let n = units.len();
         let rows = units.iter().map(|u| u.bears().len() + u.reach().len()).sum();
-        GraphKeeper { live: LiveGraph::new(mover, units), asked: (n, n), rows: (rows, rows), supported: true, sup, sup_undo: vec![] }
+        GraphKeeper { live: LiveGraph::new(mover, units), asked: (n, n), rows: (rows, rows), supported: true, sup, sup_undo: vec![], changed: vec![] }
     }
 
     /// One tempo by the SECOND RULE: a unit is asked again only when it is new or a place the tempo changed is in its support.
