@@ -13,10 +13,13 @@ ledger row), BUILT (with the plan), DROPPED (with the reason).
 |---|---|---|---|
 | Cohesion: the chance no unread defence breaks the line, product along it | Kaveh 2026-12-05 | DECIDED, not built: needs the count of defences, which costs more than it saves today | row 102; 79.96 READ |
 | Progress as a rank on the goal (count of what the picture lacks) | Kaveh 2026-12-06 | TESTED weak: on proven lines the count fell on 5 of 118 steps (ends in two) and 1 of 351 (units won) | row 103; 79.98 READ |
-| Weight of a line: one over the replies of the defending side, forced reply free | Kaveh 2026-12-06 | DECIDED, being built as plan 79.99; TO TEST on the bench against the others | row 104 |
+| Weight of a line: one over the replies of the defending side, forced reply free | Kaveh 2026-12-06 | BUILT and ON (79.99): ends in three 82 of 100 against 38; off for the walk only, cause traced | row 104; 79.99 DIAGNOSIS |
 | Our own uncertainty: how far the estimate moves when read further | Kaveh 2026-12-06 | DECIDED; shell and a dumb version on main, not wired, no rows yet | row 105; tactics/src/order.rs |
 | Progress as the opponent's replies shrinking (checks and forcing moves) | main agent 2026-12-06 | folded into the weight | row 104 |
 | A learned progress model from the engine's own proven lines | Kaveh 2026-12-06 | PARKED until the counted ones are scored | row 103 (f) |
+| Progress is not per move: it spirals (rook, knight, bishop and knight); measure it between waypoints | Kaveh 2026-12-06 | literature looked up: non-serializable sub-goals (Korf), better/worse in a forcing tree (Huberman), search until strictly better (FF), moves-left output (Leela) | 79.99 DIAGNOSIS |
+| The size of the area the defending leader can still reach, as a rank the other side cannot raise | main agent 2026-12-06 | PARKED: one more hand feature; cheap to print on the held lines if wanted | none |
+| Search until strictly better in place of the walk's window of two own moves | literature, 2026-12-06 | TO PLAN with the walk's return | 79.99 DIAGNOSIS |
 
 ## Group B: what to read next, and when to stop
 
@@ -30,7 +33,9 @@ ledger row), BUILT (with the plan), DROPPED (with the reason).
 | What the last move changed orders the reading (in a game; puzzles hold the move before too, not verified) | Kaveh 2026-12-06 | PARKED; TO TEST on the bench as an ordering feature | not in the spec yet |
 | No division by the moves; moves only as tie-break and in the race | Kaveh 2026-12-06 | DECIDED, not wired | row 105 |
 | Stop: never by itself; proven, nothing could change the choice, or the clock; answer available at any moment; think on the other side's time | Kaveh and main agent 2026-12-06 | the three stops are on main; carrying readings to the next position does not work yet (79.92) | row 98 |
-| Measure a time curve (right at 1 s, 4 s, 15 s) and how often each kind of stop is right | main agent, Kaveh's go 2026-12-06 | TO DO in the measure after plan 79.99 | none yet |
+| Measure a time curve (right at 1 s, 4 s, 15 s) and how often each kind of stop is right | main agent, Kaveh's go 2026-12-06 | DONE: proven stops right on 295 of 296 records; "nothing left could change the choice" right on 2 of 13 on ends in three | 79.99 READ |
+| Stay close to the literature: proof-number search inside a forced goal, a backed-up value across goals, B* bounds for the stop, a table keyed by position; goals stay as the proposer | Kaveh 2026-12-06 ("our algorithm should not be very different from what's out there") | PARKED until he says; the mapping was from memory, to be looked up | none |
+| The walk's choice by the one decider, ties by progress through the prior | Kaveh 2026-12-06 ("return to it then") | TO PLAN: first compare the stretches that settle (the traced cause) | 79.99 DIAGNOSIS |
 
 ## Group C: how we work
 
