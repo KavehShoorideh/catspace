@@ -44,11 +44,13 @@ pub struct Limits {
     pub lines_first: bool,
     /// PLAN 79.94: the instant the seconds of the move end (set by `roots::decide_through` from `move_seconds` where it starts; None: no clock). A stretch that reaches it stops opening positions, as at the end of its budget of positions: what it leaves is UNREAD (`DropStats::spent`). It is the same clock as the loop's, given down so that one deeper asking cannot use more than the move's seconds; it decides no answer.
     pub read_until: Option<std::time::Instant>,
+    /// PLAN 79.101 (SYSTEM_SPEC 11 block "How ideas are handled, and the bench"; ledger rows 105, 104, 103, 98): THE WHOLE READING, a MEASURING MODE of the bench (off by default, and it is meant to be: it is not a part of the engine left switched off). On: nothing ends the reading early (not the stop on a proven answer, not the decider's "nothing left could change it", not the prune of an item by the key of a plan or a stretch found, not the closing of what hangs below a settled or dead step, not the rules' end bound, not the skip of a step another picture already holds); the reading goes on until the heap is empty, or the items ONE reading (one arena of the decision) may open, `BENCH_NODES`, or the seconds of the move are spent, and every item made is recorded (`subgoal::bench`). The driver `decision/examples/bench_print.rs` sets it; no decision reads what it records.
+    pub whole_reading: bool,
 }
 
 impl Default for Limits {
     fn default() -> Limits {
-        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_first: WIN_FIRST, win_nodes: WIN_NODES, gain_first: GAIN_FIRST, gain_nodes: GAIN_NODES, gain_least: 0, unread_per_move: UNREAD_PER_MOVE, move_seconds: MOVE_SECONDS, lines_first: false, aside_between: false, weight_orders: true, read_until: None }
+        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_first: WIN_FIRST, win_nodes: WIN_NODES, gain_first: GAIN_FIRST, gain_nodes: GAIN_NODES, gain_least: 0, unread_per_move: UNREAD_PER_MOVE, move_seconds: MOVE_SECONDS, lines_first: false, aside_between: false, weight_orders: true, read_until: None, whole_reading: false }
     }
 }
 
@@ -114,3 +116,8 @@ pub const NEAR_THEIR_END: u32 = 1;
 
 /// PLAN 79.99: the number of rows the calibration of the weight is printed in (halvings of the weight: 1, then below one down to a half, a quarter, and so on; the last row holds all that is lighter). A width of a printed table, not a limit of work.
 pub const WEIGHT_ROWS: usize = 10;
+
+/// PLAN 79.101: the items ONE reading (one arena of the decision, one heap) may open in the whole reading; the driver gives it as the budget of every kind (`nodes`, `stretch_nodes`, `win_nodes`, `gain_nodes`). An arena that reaches it leaves items unread and its position is saved `whole: false` and is not scored (`Limits::whole_reading`). A first value chosen from the smoke run of the plan so that most of its positions are read whole (at most 1,896 items made in one arena there, 10,474 opened over all the arenas of the largest position); a bound of the measuring mode, no part of any decision.
+pub const BENCH_NODES: u64 = 20_000;
+/// PLAN 79.101: the wall seconds the whole reading of ONE position may take in `bench_print record`; a position over it is saved `whole: false`. A first value chosen from the same smoke run (the longest position took 30.2 s on one core while five ran together); a bound of the measuring mode.
+pub const BENCH_SECONDS: f64 = 60.0;

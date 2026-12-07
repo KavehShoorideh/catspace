@@ -36,6 +36,7 @@
 //! INSIDE. A node is a GOAL (a literal has MEANS; an 'and' has parts HAD TOGETHER), a MEANS with its DEFECTS (each an answer of the game or of the exchange, each with the goals that remove it), all in ONE arena; everything open waits in ONE `BinaryHeap` with the one key; every defect becomes a goal and nothing is refused for a defect.
 pub mod arena;
 pub mod asked;
+pub mod bench;
 pub mod drop;
 pub mod entries;
 pub mod kept;
@@ -318,6 +319,8 @@ pub struct Analysis {
     pub trace: Option<StretchTrace>,
     /// PLAN 79.94: what the stretch asked of the first root counted, whether it settled or not (None where none was asked): `limit` says a line was left unread at a limit of own moves or of positions, `spent` that the budget of positions was used, `read_to` the own moves it was asked to read to
     pub stretch_stats: Option<DropStats>,
+    /// PLAN 79.101: the number of the recorder's reading this analysis was made in (`bench::Recorder`), where `Limits::whole_reading` is on; None else. Read by the bench driver only.
+    pub bench_reading: Option<u32>,
 }
 
 impl Analysis {
@@ -372,13 +375,13 @@ pub fn analyse<G: Game + Placed, J: Judge>(game: &G, board: &Static, state: &G::
 pub fn analyse_until<'k, G: Game + Placed, J: Judge>(game: &'k G, board: &'k Static, state: &G::State, side: Role, roots: &[Goal], priority: &'k dyn Priority, judge: &'k J, limits: Limits, memory: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>, long: Long<'k, G::State>, until: Option<Key>, keep: &mut Keep<'k, G, J>) -> (Analysis, Option<Key>) {
     let Some(s0) = start_of(game, state, side) else {
         let shown = roots.iter().map(|r| Shown::cut(r.clone(), limits.k, CutWhy::NoPass)).collect();
-        return (Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], plans: vec![], stretches: vec![], goals: vec![], log: vec![], hold: None, won: None, trace: None, stretch_stats: None }, None);
+        return (Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], plans: vec![], stretches: vec![], goals: vec![], log: vec![], hold: None, won: None, trace: None, stretch_stats: None, bench_reading: None }, None);
     };
     let asking = stretch.filter(|_| limits.stretch_depth > 0 && !roots.is_empty());
     let taken = keep.held.take();
     // the pictures are asked of the memory at the position the reading began at (a reading taken up again asks them anew, the same)
     let asks: Vec<PictureAsk<G::State>> = match asking { Some(st) => (st.pictures)(&mut *memory, &taken.as_ref().map(|a| a.s.clone()).unwrap_or_else(|| s0.clone())), None => vec![] };
-    let (root_ids, mut plan, mut shown, steps, mut plans, left_in_heap, stats, read, log, goals, mut stretched, held, mut won_at, trace, ran) = {
+    let (root_ids, mut plan, mut shown, steps, mut plans, left_in_heap, stats, read, log, goals, mut stretched, held, mut won_at, trace, ran, bench_reading) = {
         let resumed = taken.is_some();
         let mut a: Arena<'k, G, J> = match taken { Some(b) => *b, None => Arena::new(game, judge, priority, board, s0.clone(), side, roots, limits) };
         a.lend(&mut *memory);
@@ -397,6 +400,7 @@ pub fn analyse_until<'k, G: Game + Placed, J: Judge>(game: &'k G, board: &'k Sta
         let mut plan = None;
         let mut plans: Vec<Vec<(Place, Place)>> = vec![];
         // PLAN 79.89 (SYSTEM_SPEC 11 "The answer comes out of the key"): the root whose way is the plan is the root of the GREATEST KEY (stake times chance over the single moves of its cheapest way: `Arena::root_key`), the first given where keys are equal; nothing is taken from a list in its order and nothing is answered first by a rule
+        let mut plan_chain: Option<Vec<usize>> = None;
         let mut best: Option<(usize, Vec<Cand>, Key)> = None;
         for &i in &a.roots {
             let cs: Vec<Cand> = a.cands_g(i).into_iter().filter(|c| c.cost > 0).collect();
@@ -406,6 +410,7 @@ pub fn analyse_until<'k, G: Game + Placed, J: Judge>(game: &'k G, board: &'k Sta
         }
         if let Some((i, cs, _)) = best {
             let serves = a.gn[i].eid.unwrap_or(0);
+            plan_chain = Some(cs[0].chain.clone());
             plan = Some(Plan { steps: cs[0].plan.iter().map(|&(from, to)| Step { from, to, serves }).collect() });
             plans = cs.iter().map(|c| c.plan.clone()).collect();
         }
@@ -414,13 +419,14 @@ pub fn analyse_until<'k, G: Game + Placed, J: Judge>(game: &'k G, board: &'k Sta
         let stretched = a.finish_stretch(asking, &asks);
         let held = if matches!(stretched, Some(Drop::Silent { .. })) { a.find_hold() } else { None };
         let trace = a.trace();
+        let bench_reading = a.bench_finish(plan_chain.as_deref());
         let mut goals: Vec<EntryId> = vec![];
         for n in &a.gn { if let Some(e) = n.eid { if !goals.contains(&e) { goals.push(e); } } }
         let aside = matches!(ran, Ran::Aside { .. });
         // PLAN 79.98: the rows of progress of a reading that is over are counted (the meter), once; read by no decision
         if !aside { if let Some(Drop::Found(f)) = &stretched { progress_counted(&f.stats); } else if let Some(Drop::Silent { stats, .. }) = &stretched { progress_counted(stats); } }
         let log = if aside { a.log.clone() } else { std::mem::take(&mut a.log) };
-        let out = (root_ids, plan, shown, steps, plans, a.stats.heap_left, a.stats, a.rd, log, goals, stretched, held, won_at, trace, ran);
+        let out = (root_ids, plan, shown, steps, plans, a.stats.heap_left, a.stats, a.rd, log, goals, stretched, held, won_at, trace, ran, bench_reading);
         a.lend(&mut *memory);
         if aside { keep.held = Some(Box::new(a)); }
         out
@@ -472,7 +478,7 @@ pub fn analyse_until<'k, G: Game + Placed, J: Judge>(game: &'k G, board: &'k Sta
             asked[0] = Some(d);
         }
     }
-    (Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, plans, stretches: asked, goals, log, hold, won: won_at, trace, stretch_stats }, match ran { Ran::Aside { best } => Some(best), Ran::Done => None })
+    (Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, plans, stretches: asked, goals, log, hold, won: won_at, trace, stretch_stats, bench_reading }, match ran { Ran::Aside { best } => Some(best), Ran::Done => None })
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.91: THE SEARCHER (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN" (3); ledger rows 96, 95)
