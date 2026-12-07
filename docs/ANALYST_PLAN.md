@@ -20215,3 +20215,43 @@ FINDINGS THAT SHAPE THE USE OF THE BENCH (the STOP condition (c) of the plan is 
   (e) `same_as` stands for the same memory entry in the same arena (not a proven answer by the memory); the scorer answers such an item at no cost by default (`--same-as off` pays).
 
 WHAT SHOULD GO IN THE SPEC (the builder does not edit it): SYSTEM_SPEC 12: the bench (recorder `subgoal/bench.rs`, `Limits::whole_reading`, `bench_print`, the three scripts); 11 block "How ideas are handled, and the bench": the whole reading of a position does not end for positions that need a third own move (a), a whole plan's answer rests on no opened item (b), and the saved tree is one valid tree (the pictures' order), not the only one (ii). Ledger rows 105, 104, 103, 98: the bench exists; no verdict on any order is drawn from five positions.
+
+
+## 79.101 READ (2026-12-07, the main agent; one run, a direction and no more; files under artifacts/experiments/bench_79_101/, untracked)
+
+MERGED. Checked: no trailer, no protected file, the dated docs only appended; check_analysis_one_design.py passes; the workspace builds; cargo test -p cs_tactics -p cs_decision: 562 passed, 0 failed, 12 ignored (run after the builder's last edit, which the builder had not).
+
+THE RECORD RUN (`bench_print record`, the first 20 positions of each of five dev draws, 60 s a position, 8 cores):
+
+| set | read whole | scored | unit |
+| ends in two (rand81) | 18 | 18 | of 20 positions |
+| ends in three (rand83) | 1 | 0 | of 20 positions |
+| two units at once, short (rand83) | 11 | 11 | of 20 positions |
+| a unit left loose, short (rand83) | 10 | 2 | of 20 positions |
+| any kind, easy (rand85) | 13 | 10 | of 20 positions |
+| all | 53 | 41 | of 100 positions |
+
+Not scored: 47 not read whole within the limit; 12 read whole whose answer rests on no opened item (a whole plan or an estimate).
+
+THE SCORE (`bench_score.py`, the 41 positions settled by a proof; items opened on ONE frontier until the answer's items are opened; the fewer the better):
+
+| order | median | mean | fewer / same / more than main's key | unit |
+| the engine's own order of opening | 32 | 403.0 | 36 / 1 / 4 | items opened; positions |
+| the fewer things the picture lacks first | 116 | 624.7 | 34 / 0 / 7 | items opened; positions |
+| the weight of the line | 235 | 996.7 | 18 / 14 / 9 | items opened; positions |
+| main's key on one frontier | 846 | 1443.7 | the base | items opened |
+| stake times weight (stake one where none is carried) | 1205 | 1290.8 | 25 / 0 / 16 | items opened; positions |
+| the fewer own moves first | 1925 | 2252.4 | 9 / 2 / 30 | items opened; positions |
+| at random, five seeds | 2007 to 2244 | 2361.8 to 2680.2 | 9 to 13 fewer | items opened; positions |
+
+READ, with what it does and does not say.
+(1) THE BENCH WORKS AS A TOOL for positions settled within two own moves: the replay of the recorded order is exact, every order is well apart from the random floor or shown to be at it, and a table takes seconds.
+(2) THE ENGINE'S OWN ORDER IS FAR AHEAD OF ITS OWN KEY ON ONE FRONTIER (32 against 846). The engine keeps a heap for each reading and takes the readings in a fixed sequence, the end first; the scorer puts all on one frontier. So the row of main's key is what the one heap of row 98 would cost with today's key: the keys of the different readings are not on one scale. This is the two-scales defect of the 79.100 READ, counted.
+(3) NO ORDER TRIED BEATS THE ENGINE'S FIXED SEQUENCE. The count of what the picture lacks comes nearest (116) and is better than main's key on 34 of 41; the weight alone is better on 18 and the same on 14. Stake times weight with a stake of one is not better than main's key in the median: with no stake carried it has nothing to tell the readings apart. This is what row 105 says is owed (every item carries its goal's stake); the bench now shows the cost of its absence.
+(4) WHAT THE TABLE CANNOT SAY. It is one run on 41 positions, 18 of them ends in two; the answer's items are few (two on the smoke positions), so the score is close to "when is the right picture opened". It says nothing of positions that need a third own move, where the engine is weakest (ends in three: 1 of 20 read whole). Not a verdict on any order.
+
+OPEN.
+  (a) DEPTH THREE. A whole reading makes hundreds of thousands of items at the second own move. To bench those positions the whole reading must be bounded (the first depth only, or the items within some count of the answer's line); a choice for the spec, not made here.
+  (b) THE STAKE of an item, and the `estimate` and `lacks` fields that are empty for many items: without them stake times weight cannot be scored fairly.
+  (c) The 12 answers that rest on no opened item need a marking of what a whole plan rests on.
+

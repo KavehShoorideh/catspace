@@ -43,7 +43,7 @@ ledger row), BUILT (with the plan), DROPPED (with the reason).
 
 | Idea | From | State | Where |
 |---|---|---|---|
-| The bench: positions searched whole once with every line saved; any priority scored against it in seconds | main agent, Kaveh's yes 2026-12-06 | NEXT, ahead of further plans | SYSTEM_SPEC 11 |
+| The bench: positions searched whole once with every line saved; any priority scored against it in seconds | main agent, Kaveh's yes 2026-12-06 | BUILT (79.101): 41 of 100 dev positions scored; does not reach positions that need a third own move | 79.101 READ |
 | Invented numbers allowed inside experiments on the bench, never on main | Kaveh's yes 2026-12-06 | DECIDED | SYSTEM_SPEC 11 |
 | The outcomes' worth (1, a half, 0) said by the game layer; the order's formula in one exposed file | Kaveh 2026-12-06 | DECIDED; the file is tactics/src/order.rs; the game layer's door not built | row 105 |
 
