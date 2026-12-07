@@ -166,6 +166,8 @@ impl Eq for Key {}
 /// THE CHANCE OF AN OPENING COMING OUT (ledger row 86): ONE place behind the `Priority` interface, the kind of the opening (`Opening::word`) and the numbers its maker named. It orders the reading and never enters a value; no oracle.
 pub trait Chance {
     fn name(&self) -> &'static str;
+    /// PLAN 79.104: what this kind says of itself (door `chance`).
+    fn card(&self) -> shell::KindCard;
     /// The chance of a goal the reading has not settled (`Outlook::Unread`): the one place the counted table will come.
     fn unread(&self, kind: &str, numbers: &Numbers) -> f64;
     /// PLAN 79.89: the chance the reading sets: one where it is proven, nought where it is refuted, `unread` where it is not read.
@@ -181,7 +183,11 @@ pub trait Chance {
 /// PLACEHOLDER: the chance is one for everything, said so. To be replaced by the table every sleep counts from the written-out outcomes (`Outcome`); a goal with no count starts hopeful so that it is tried. This is the ONE implementation of `Chance` in the layer.
 pub struct Hopeful;
 
+/// PLAN 79.104: the card of the placeholder chance (door `chance`): USED.
+pub const HOPEFUL_CARD: shell::KindCard = shell::KindCard { door: "chance", name: "hopeful", why: "the chance of a goal the reading has not settled is one for everything (PLACEHOLDER), so that a goal with no count is tried; to be replaced by the table every sleep counts from the written-out outcomes (ledger row 86)", standing: shell::KindStanding::Used, reason: "", evidence: "" };
+
 impl Chance for Hopeful {
+    fn card(&self) -> shell::KindCard { HOPEFUL_CARD }
     fn name(&self) -> &'static str { "hopeful (PLACEHOLDER: one for everything)" }
     fn unread(&self, _kind: &str, _numbers: &Numbers) -> f64 { 1.0 }
 }
@@ -189,6 +195,8 @@ impl Chance for Hopeful {
 /// THE ORDER OF READING: the one key. Never a value and never a cut.
 pub trait Priority {
     fn name(&self) -> &'static str;
+    /// PLAN 79.104: what this kind says of itself (door `priority`).
+    fn card(&self) -> shell::KindCard;
     /// The key of an open item (the greater is read first): `how_far` is the memory's answer for the goal it belongs to.
     fn key(&self, open: &Open, far: &HowFar) -> Key;
 }
@@ -199,7 +207,11 @@ pub struct GainChanceOverMoves<'a> { pub chance: &'a dyn Chance }
 /// The priority with the placeholder chance (what every caller that has no table gives).
 pub const HOPEFUL_PRIORITY: GainChanceOverMoves<'static> = GainChanceOverMoves { chance: &Hopeful };
 
+/// PLAN 79.104: the card of the one order of the reading (door `priority`): USED.
+pub const GAIN_CHANCE_OVER_MOVES_CARD: shell::KindCard = shell::KindCard { door: "priority", name: "gain_chance_over_moves", why: "the order of the reading: the gain times the chance over the own moves made plus the distance still to go, the greater first; it orders and never enters a value (ledger rows 86, 104, 105)", standing: shell::KindStanding::Used, reason: "", evidence: "" };
+
 impl Priority for GainChanceOverMoves<'_> {
+    fn card(&self) -> shell::KindCard { GAIN_CHANCE_OVER_MOVES_CARD }
     fn name(&self) -> &'static str { "gain_chance_over_moves" }
     fn key(&self, o: &Open, far: &HowFar) -> Key {
         let numbers = match o.what { Opening::Defect(_) => Numbers { unmet: far.unmet, parts: far.parts, own_needed: far.own_needed, maker: vec![] }, _ => o.numbers.clone() };

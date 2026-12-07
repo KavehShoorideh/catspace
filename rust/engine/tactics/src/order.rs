@@ -25,7 +25,7 @@
 //!
 //! WHAT THIS IS NOT: not the value (AGENTS.md rule 7: it orders the reading and never enters the value); not the weight (the weight is the branching of the other side, the certainty is our own error); not a depth limit (nothing is refused by it, a light item waits).
 
-use crate::subgoal::shell::Outcomes;
+use crate::subgoal::shell::{KindCard, KindStanding, Outcomes};
 
 /// DEBT of the stake's one number: the worth of an outcome is read from layer 3's `Outcomes::score` (win plus half the draw) until the game layer says it (row 105 (b)).
 pub const SCORE_DEBT: &str = "the worth of an outcome is layer 3's score (win plus half the draw); to be said by the game layer and exposed there, ledger row 105";
@@ -33,6 +33,11 @@ pub const SCORE_DEBT: &str = "the worth of an outcome is layer 3's score (win pl
 pub const NOT_COUNTED_DEBT: &str = "our own uncertainty is not counted yet: certainty one everywhere; to be counted from the gathered rows of how far the outcomes moved when read further, ledger rows 105 and 101";
 /// DEBT of the dumb implementation.
 pub const BY_MEAN_SHIFT_DEBT: &str = "certainty by the count of own moves only, the mean shift of the score, no smoothing and no holding out; to be replaced by a certainty learned from the facts at the end of the line, ledger row 105";
+
+/// PLAN 79.104: the card of the stand-in (door `certainty`): USED. No decision reads the door yet (`Certainty::holds` is called by no key), so its answer of one changes nothing.
+pub const NOT_COUNTED_CARD: KindCard = KindCard { door: "certainty", name: "not_counted", why: "our own uncertainty is not counted: certainty one everywhere; DEBT: to be counted from the gathered rows of how far the outcomes moved when read further (ledger rows 105, 101)", standing: KindStanding::Used, reason: "", evidence: "" };
+/// PLAN 79.104: the card of the dumb implementation (door `certainty`): CANDIDATE.
+pub const BY_MEAN_SHIFT_CARD: KindCard = KindCard { door: "certainty", name: "by_mean_shift", why: "certainty by the count of own moves only: one less the mean distance the score moved between the estimate before a reading and the outcomes after it; DEBT: no smoothing and no holding out", standing: KindStanding::Candidate, reason: "not yet compared: its table is to be counted from the gathered rows and its calibration printed before anything reads it, and no decision reads the door yet; its unit tests stand", evidence: "" };
 
 /// What the door is asked about: the end of one line of the reading.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -48,6 +53,8 @@ pub struct EndOfLine {
 /// THE DOOR OF OUR OWN UNCERTAINTY: the chance, in [0, 1], that what is estimated at the end of a line still holds when the position there is read further. `debt`: what a stand-in stands for (None: no debt). An implementation gives 1 where `by_rules`, and 1 where it has no count for what it is asked (it says nothing rather than guess).
 pub trait Certainty {
     fn name(&self) -> &'static str;
+    /// PLAN 79.104: what this kind says of itself (door `certainty`).
+    fn card(&self) -> KindCard;
     fn debt(&self) -> Option<&'static str>;
     fn holds(&self, end: &EndOfLine) -> f64;
 }
@@ -57,6 +64,7 @@ pub struct NotCounted;
 
 impl Certainty for NotCounted {
     fn name(&self) -> &'static str { "not_counted" }
+    fn card(&self) -> KindCard { NOT_COUNTED_CARD }
     fn debt(&self) -> Option<&'static str> { Some(NOT_COUNTED_DEBT) }
     fn holds(&self, _end: &EndOfLine) -> f64 { 1.0 }
 }
@@ -86,6 +94,7 @@ impl ByMeanShift {
 
 impl Certainty for ByMeanShift {
     fn name(&self) -> &'static str { "by_mean_shift" }
+    fn card(&self) -> KindCard { BY_MEAN_SHIFT_CARD }
     fn debt(&self) -> Option<&'static str> { Some(BY_MEAN_SHIFT_DEBT) }
     fn holds(&self, end: &EndOfLine) -> f64 {
         if end.by_rules || end.worth != self.worth { return 1.0; }

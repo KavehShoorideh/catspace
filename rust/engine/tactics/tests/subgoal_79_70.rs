@@ -157,6 +157,7 @@ struct Reversed;
 
 impl Priority for Reversed {
     fn name(&self) -> &'static str { "reversed" }
+    fn card(&self) -> cs_tactics::subgoal::shell::KindCard { cs_tactics::subgoal::shell::KindCard::stand_in("priority", "reversed") }
     fn key(&self, o: &Open, far: &HowFar) -> Key { let k = HOPEFUL_PRIORITY.key(o, far); Key { moves: 1000 - k.moves.min(999), ..k } }
 }
 

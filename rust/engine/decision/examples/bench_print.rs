@@ -54,6 +54,8 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(|s| s.as_str()) != Some("record") || args.len() < 5 { eprintln!("usage: bench_print record <set file> <first> <count> <out dir> [--weight on|off] [--k N]"); return; }
     let flag = |f: &str| args.iter().position(|a| a == f).and_then(|i| args.get(i + 1)).cloned();
+    // PLAN 79.104: `--assembly <name>` and `--with <door>=<kind>` (the default is `main`)
+    match puzzle::assembly_from_args(&args) { Ok(a) => puzzle::set_assembly(a), Err(e) => { eprintln!("{e}"); return; } }
     let (first, count): (usize, usize) = (args[2].parse().expect("first"), args[3].parse().expect("count"));
     let out = std::path::PathBuf::from(&args[4]);
     std::fs::create_dir_all(&out).expect("the out dir");

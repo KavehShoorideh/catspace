@@ -9,7 +9,7 @@
 //!   the proposer: targets by gain        `roots.rs` `Seat` (the one maker of roots), behind `TargetsByGain`          (DEBT, below; PLAN 79.93: ordered by chance by nearness times the gain in the outcomes of the game, no stake)
 //!   the proposer: instances of the end   `drive.rs` (`held_goal`, `goal_at`) and `roots.rs` `win_roots` (which asks `endpicture`), behind `EndInstances`   (DEBT, below)
 //!   the proposer: the same, nearer       `drive.rs` `picture_asks` (the pictures of a position, the stretch's items), behind `SameButNearer`                   (DEBT, below)
-//!   the searcher                         `subgoal/searchers/` (PLAN 79.103: `first_proof::FirstProofSearcher`, the former `ArenaSearcher` moved and renamed, the reference; `by_bounds::BoundsSearcher`, the one used; the choice is `roots::decide_through_kind`): the arena's plan (`analyse`, arena.rs, the ONE heap) and the stretch against every reply (stretch.rs, with the mirror replies.rs); the reading of roots is `roots.rs` `RootsReading`
+//!   the searcher                         `subgoal/searchers/` (PLAN 79.103: `first_proof::FirstProofSearcher`, the former `ArenaSearcher` moved and renamed, the reference; `by_bounds::BoundsSearcher`, the one used; PLAN 79.104: the choice is the assembly's, `assembly::Assembly`): the arena's plan (`analyse`, arena.rs, the ONE heap) and the stretch against every reply (stretch.rs, with the mirror replies.rs); the reading of roots is `roots.rs` `RootsReading`
 //!   the chance                           `subgoal/mod.rs` `Outlook` (the type of a way's chance and of an uncertain answer's: no second type), `Chance`, `Priority`
 //!   the decider                          `roots.rs` `ByOutcomes` (`choose`: the step of the greatest score of its mixture; `standing`, `enough`: the stop of the loop; `theirs_after`: their end after the step that leads); its output types `Decision`, `Held`, `Choice`, `StepRow`, `ProposalRow` are roots.rs's
 //!   the worth (PLAN 79.93)               `Worth` here, behind it `ByUnits` (layer 3's `Value` through `Assess`, its table fitted on results); the state a step leaves: `replies.rs` `state_left` (the exchange played out: `arrival::exchange_played`) and `roots.rs` `Cx::line_left` (the strategy the stretch proved, followed against the reply that leaves us least); the mixture `mixture` and `step_outcomes` here
@@ -206,6 +206,29 @@ impl<'a, G: Game + Placed, J: crate::ledger::Judge> At<'a, G, J> {
     pub fn at<'b>(&self, state: &'b G::State) -> At<'b, G, J> where 'a: 'b { At { g: self.g, board: self.board, judge: self.judge, state, side: self.side, left: self.left } }
 }
 
+// ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.104: THE CARD OF A KIND
+
+/// PLAN 79.104 (SYSTEM_SPEC 11 block "The pieces of a decision are building blocks: kinds behind doors ...", (b); ledger row 108): THE STANDING OF A KIND, one of four. (`Standing` of this file is the decider's reading of the candidates, so the name here is `KindStanding`.)
+///   USED       the kind a decision on main runs (`assembly::Assembly::named("main")`).
+///   REFERENCE  kept and tested, not used, with the reason.
+///   REJECTED   kept and tested, with the reason and where the evidence is printed.
+///   CANDIDATE  not yet compared.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KindStanding { Used, Reference, Rejected, Candidate }
+
+impl KindStanding {
+    pub fn word(self) -> &'static str { match self { KindStanding::Used => "used", KindStanding::Reference => "reference", KindStanding::Rejected => "rejected", KindStanding::Candidate => "candidate" } }
+}
+
+/// PLAN 79.104: WHAT A KIND SAYS OF ITSELF, in code, for the table `docs/KINDS.md` (made by `compare_print cards` from these, so the doc and the code cannot drift). `door`: which door it stands behind (`worth`, `certainty`, `proposer`, `chance`, `priority`, `searcher`, `decider`). `name`: the name an assembly gives it. `why`: one sentence, what it is for. `reason`: why it has the standing it has (empty for USED). `evidence`: where its evidence is printed, a section of `docs/ANALYST_PLAN.md` or a file under `artifacts/` (empty where none is printed yet: the table then says "none yet"). A card says only what the code and the ledger already say; the debts are the reasons.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KindCard { pub door: &'static str, pub name: &'static str, pub why: &'static str, pub standing: KindStanding, pub reason: &'static str, pub evidence: &'static str }
+
+impl KindCard {
+    /// The card of a kind made for a test or a driver (not a kind of main): a CANDIDATE that says so, so that a test's own implementation of a door needs no more than this line.
+    pub const fn stand_in(door: &'static str, name: &'static str) -> KindCard { KindCard { door, name, why: "a stand-in made by a test or a driver", standing: KindStanding::Candidate, reason: "not a kind of main", evidence: "" } }
+}
+
 // ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.93: THE WORTH DOOR AND THE MIXTURE (SYSTEM_SPEC 11 "What is at stake is said in the outcomes of the game" with its confirmation; ledger rows 100, 99, 30, 60)
 
 /// The debt of the proposer of targets by gain (ledger rows 99 and 94, on Kaveh's word of 2026-12-05 that the gain of material is a hand-given stand-in): said by its `debt`, and by `check_analysis_one_design.py`.
@@ -218,6 +241,10 @@ pub const BY_UNITS_DEBT: &str = "reads the count of each kind of unit only; to b
 pub trait Worth<G: Game> {
     fn name(&self) -> &'static str;
     fn debt(&self) -> Option<&'static str>;
+    /// PLAN 79.104: what this kind says of itself (door `worth`).
+    fn card(&self) -> KindCard;
+    /// The positions the worth's table was fitted on and what it was fitted on, in words, for a print (None: a worth with no table; the default).
+    fn fitted_on(&self) -> Option<(u64, String)> { None }
     fn of(&self, g: &G, state: &G::State, side: Role) -> Result<Outcomes, Unanswered>;
     /// PLAN 79.102: THE WORTH'S STANDARD RECORD (SYSTEM_SPEC 11 "Every functional piece of a decision gives a standard output ..."; ledger row 106): what it was asked of (`asked_of`, in words), what it read of the state (`counts`: a worth says it; the default says nothing), and what it answered. A measure: the same answer `of` gives, no decision reads it.
     fn record(&self, g: &G, state: &G::State, side: Role, asked_of: &str) -> crate::subgoal::record::WorthRecord where G: Placed {
@@ -227,6 +254,9 @@ pub trait Worth<G: Game> {
     /// What this worth reads of a state, in words, for the record (the default says nothing).
     fn counts(&self, g: &G, state: &G::State, side: Role) -> String where G: Placed { let _ = (g, state, side); String::new() }
 }
+
+/// PLAN 79.104: the card of `ByUnits` (door `worth`). Used; its debt is said in `why`.
+pub const BY_UNITS_CARD: KindCard = KindCard { door: "worth", name: "by_units", why: "the count of each kind of unit, ours less theirs, read through a table fitted on the results of games; DEBT: to be replaced by the worth learned from sets of facts (ledger row 94)", standing: KindStanding::Used, reason: "", evidence: "" };
 
 /// THE ONE IMPLEMENTATION ON MAIN (DEBT: `BY_UNITS_DEBT`): layer 3's `Value` asked through `Assess`: the count of each kind of unit, ours less theirs, fitted on the RESULTS of games (`KindModel`, never assumed); a position the game has ended is not a value but the result of the game, said by the rules. Its table is made by `from_record` from a record that holds the fitted `KindModel`; none is written here.
 pub struct ByUnits { value: cs_value::worth::Value }
@@ -252,6 +282,8 @@ impl ByUnits {
 impl<G: Game> Worth<G> for ByUnits {
     fn name(&self) -> &'static str { "by_units" }
     fn debt(&self) -> Option<&'static str> { Some(BY_UNITS_DEBT) }
+    fn card(&self) -> KindCard { BY_UNITS_CARD }
+    fn fitted_on(&self) -> Option<(u64, String)> { let (n, s) = ByUnits::fitted_on(self); Some((n, s.to_string())) }
     fn of(&self, g: &G, state: &G::State, side: Role) -> Result<Outcomes, Unanswered> {
         let _m = cs_base::meter::span(&crate::meter_points::WORTH_OF);
         if let Some(out) = g.outcome(state) {
@@ -306,6 +338,8 @@ pub struct Standing { pub best: Option<f64>, pub rival: Option<f64>, /** the gre
 /// THE PROPOSER (see the head).
 pub trait Proposer<'p, G: Game + Placed, J: crate::ledger::Judge> {
     fn name(&self) -> &'static str;
+    /// PLAN 79.104: what this kind says of itself (door `proposer`).
+    fn card(&self) -> KindCard;
     /// What a stand-in stands for (None: no debt).
     fn debt(&self) -> Option<&'static str>;
     /// The proposals of a position, in the order of their key.
@@ -320,10 +354,12 @@ pub trait Proposer<'p, G: Game + Placed, J: crate::ledger::Judge> {
 ///   TAKES  `search_until(at, mem, p, below, limits, until)`: the position (`At`), the working memory, a MADE proposal (a goal of one side, or roots not yet read), `below` (the proposer's nearer sub-goals at a position), the limits.
 ///   GIVES  `Searched { found, read, deeper, aside }`. `found` is `Options(ways)`: EVERY first step the searcher settled, each a `Way` with its `Bounds` where the kind answers in bounds (`answers_in_bounds`), not the first alone; or `TooFar`, or `Uncertain` (never a no unless every way was read and refuted: then the options are empty).
 ///   WHAT MUST HOLD OF THE BOUNDS (sound): `least_net` is only what is proven against every reply read, never above it; `least` is the worth's reading of the state the worst line leaves and says so (an estimate unless the line ends the game by the rules); `most` is the rules' best for the asker wherever something below the step is unread, never the goal's worth and never an estimate; a way whose bounds the kind cannot give has `bounds: None` and the record says why.
-///   WHO CALLS `roots::decide_through` (the decision) and the walk (`plantree.rs`, through the same trait). `why()` is one sentence for a reader coming to the kind cold: what it is for and why it is or is not the one used. THE KINDS ON MAIN: `searchers::first_proof::FirstProofSearcher` (the reference, not the one used for a decision's gains) and `searchers::by_bounds::BoundsSearcher` (the one used: `roots::STANDARD_SEARCHER`).
+///   WHO CALLS `roots::decide_through` (the decision) and the walk (`plantree.rs`, through the same trait). `why()` is one sentence for a reader coming to the kind cold: what it is for and why it is or is not the one used. THE KINDS ON MAIN: `searchers::first_proof::FirstProofSearcher` (the reference, not the one used for a decision's gains) and `searchers::by_bounds::BoundsSearcher` (the one used: the searcher of the assembly `main`).
 /// `below` is the proposer's `below` at a position, handed to it so that it asks for nearer sub-goals where it needs them (what did not fit (a)).
 pub trait Searcher<'p, G: Game + Placed, J: crate::ledger::Judge> {
     fn name(&self) -> &'static str;
+    /// PLAN 79.104: what this kind says of itself (door `searcher`); its `why` is `why()`.
+    fn card(&self) -> KindCard;
     /// PLAN 79.103: whether the ways it gives carry `Way::bounds` (a kind that does not says so here and in its head).
     fn answers_in_bounds(&self) -> bool;
     /// PLAN 79.103: one sentence: what this kind is for and why it is or is not the one used.
@@ -336,18 +372,11 @@ pub trait Searcher<'p, G: Game + Placed, J: crate::ledger::Judge> {
     fn take_record(&mut self) -> Option<crate::subgoal::record::SearchRecord> { None }
 }
 
-/// PLAN 79.103: THE KINDS OF SEARCHER ON MAIN, by name. Which one answers a decision is said in one place (`roots::STANDARD_SEARCHER`, `roots::decide_through_kind`); nothing above the door reads it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SearcherKind { FirstProof, ByBounds }
-
-impl SearcherKind {
-    pub fn name(self) -> &'static str { match self { SearcherKind::FirstProof => "first_proof", SearcherKind::ByBounds => "by_bounds" } }
-    pub fn parse(text: &str) -> Option<SearcherKind> { match text { "first_proof" => Some(SearcherKind::FirstProof), "by_bounds" => Some(SearcherKind::ByBounds), _ => None } }
-}
-
 /// THE DECIDER (see the head): the key over both sides' goals; the stop belongs to it (SYSTEM_SPEC 11 "No depth number", (e)).
 pub trait Decider<G: Game + Placed, J: crate::ledger::Judge> {
     fn name(&self) -> &'static str;
+    /// PLAN 79.104: what this kind says of itself (door `decider`).
+    fn card(&self) -> KindCard;
     /// PLAN 79.93: where the candidates stand now (the leading step's score and the closest rival's), the ones whose their-end reading was not made at the best they could have.
     fn standing(&self, cands: &[Candidate], theirs: &[Option<Vec<Held>>]) -> Standing;
     /// The step to answer among the candidates the ways made (in the order they were made), the goals of the other side after a step read once and kept in `theirs`.
@@ -371,6 +400,7 @@ impl<'p, 'd, G: Game + Placed, J: crate::ledger::Judge> Proposers<'p, 'd, G, J> 
 
 impl<'p, 'd, G: Game + Placed, J: crate::ledger::Judge> Proposer<'p, G, J> for Proposers<'p, 'd, G, J> {
     fn name(&self) -> &'static str { "proposers" }
+    fn card(&self) -> KindCard { KindCard { door: "proposer", name: "proposers", why: "the list of the proposers an assembly names, asked in order", standing: KindStanding::Used, reason: "", evidence: "" } }
     fn debt(&self) -> Option<&'static str> { None }
     fn top(&self, at: &At<G, J>, mem: &mut WorkingMemory) -> Vec<Proposal<'p, G::State>> {
         let mut all: Vec<Proposal<'p, G::State>> = self.list.iter().flat_map(|p| p.top(at, &mut *mem)).collect();

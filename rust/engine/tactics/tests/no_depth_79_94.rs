@@ -18,6 +18,7 @@ use driver::{given, judge, leader_kind, world};
 struct NeverDeeper<'d, 'p, G: Game + Placed, J: Judge>(Box<dyn Proposer<'p, G, J> + 'd>);
 impl<'d, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for NeverDeeper<'d, 'p, G, J> {
     fn name(&self) -> &'static str { "never_deeper" }
+    fn card(&self) -> cs_tactics::subgoal::shell::KindCard { cs_tactics::subgoal::shell::KindCard::stand_in("proposer", "never_deeper") }
     fn debt(&self) -> Option<&'static str> { None }
     fn top(&self, at: &At<G, J>, mem: &mut cs_rep::working::WorkingMemory) -> Vec<Proposal<'p, G::State>> { self.0.top(at, mem) }
     fn make(&self, at: &At<G, J>, mem: &mut cs_rep::working::WorkingMemory, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> { self.0.make(at, mem, p) }
@@ -28,6 +29,7 @@ impl<'d, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for NeverDeeper<'d, 
 struct SeesTo<'d, 'p, G: Game + Placed, J: Judge> { inner: Box<dyn Searcher<'p, G, J> + 'd>, sees: u32 }
 impl<'d, 'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for SeesTo<'d, 'p, G, J> {
     fn name(&self) -> &'static str { "sees_to" }
+    fn card(&self) -> cs_tactics::subgoal::shell::KindCard { cs_tactics::subgoal::shell::KindCard::stand_in("searcher", "sees_to") }
     fn answers_in_bounds(&self) -> bool { self.inner.answers_in_bounds() }
     fn why(&self) -> &'static str { self.inner.why() }
     fn search(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<Proposal<'p, G::State>>, limits: &Limits) -> Searched {

@@ -87,7 +87,7 @@ fn compare(a: &str, b: &str) {
 }
 
 fn entries(fixture: &str, id: &str, lim: &Limits) {
-    use cs_tactics::roots::{decide, end_maker, Params};
+    use cs_tactics::roots::{decide_through_assembly, end_maker, Params};
     use cs_tactics::subgoal::kept::{made_of, KIND_IMAGINED};
     use cs_tactics::subgoal::entries::{OWNER, OWNER_THEIRS};
     use cs_tactics::subgoal::Stretching;
@@ -107,7 +107,7 @@ fn entries(fixture: &str, id: &str, lim: &Limits) {
     let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
     let mut mem = WorkingMemory::new();
     let t = std::time::Instant::now();
-    let an = decide(&g, &st, &s, asker, &gv, &p, &j, &puzzle::worth(), *lim, &mut mem, Some(&setup));
+    let an = decide_through_assembly(&puzzle::assembly(), &g, &st, &s, asker, &gv, &p, &j, &*puzzle::worth(), *lim, &mut mem, Some(&setup), cs_tactics::subgoal::shell::Gathering::Off, &|d| d);
     println!("OBS 79.92 entries {fixture} {id}: decided in {:.2} s, the answer's first step {:?}", t.elapsed().as_secs_f64(), an.read.plan.as_ref().and_then(|p| p.steps.first()).map(|x| (x.from, x.to)));
     let ids = mem.by_kind(KIND_IMAGINED);
     let (mut met_all, mut made_all, mut size_all) = (0u64, 0u64, 0usize);
@@ -189,6 +189,8 @@ fn cost() {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let metered = cs_rep::meter::args_on(&args);
+    // PLAN 79.104: `--assembly <name>` and `--with <door>=<kind>` (the default is `main`)
+    match puzzle::assembly_from_args(&args) { Ok(a) => puzzle::set_assembly(a), Err(e) => { eprintln!("{e}"); return; } }
     let lim = limits_of(&args);
     match (args.first().map(|x| x.as_str()), args.get(1), args.get(2)) {
         (Some("answers"), Some(out), _) => answers(out, &lim, &args),

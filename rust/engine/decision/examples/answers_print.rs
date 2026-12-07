@@ -90,8 +90,8 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (Some(mode), Some(path)) = (args.first(), args.get(1)) else { eprintln!("usage: answers_print write|check <answers.json> [<times.txt>] [--only <fixture>] [--ids a,b] [--repeat N] [--meter]  (--ids and --repeat for a profile; --meter prints the table by layer, plan 79.90)"); return; };
     let metered = cs_rep::meter::args_on(&args);
-    // PLAN 79.103: `--searcher first_proof|by_bounds` (the default is the kind the decision uses)
-    if let Some(x) = args.iter().position(|a| a == "--searcher").and_then(|i| args.get(i + 1)) { match cs_tactics::subgoal::shell::SearcherKind::parse(x) { Some(k) => puzzle::set_searcher(k), None => { eprintln!("--searcher is first_proof or by_bounds"); return; } } }
+    // PLAN 79.104: `--assembly <name>` and `--with <door>=<kind>` (the default is `main`, what a decision runs)
+    match puzzle::assembly_from_args(&args) { Ok(a) => puzzle::set_assembly(a), Err(e) => { eprintln!("{e}"); return; } }
     let only = args.iter().position(|a| a == "--only").and_then(|i| args.get(i + 1)).cloned();
     let ids: Option<Vec<String>> = args.iter().position(|a| a == "--ids").and_then(|i| args.get(i + 1)).map(|x| x.split(',').map(|y| y.to_string()).collect());
     let repeat: usize = args.iter().position(|a| a == "--repeat").and_then(|i| args.get(i + 1)).and_then(|x| x.parse().ok()).unwrap_or(1);

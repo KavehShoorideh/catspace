@@ -6,13 +6,13 @@ mod answers;
 use answers::{answers_of_records, diff, rows_of_json, FIXTURES};
 use rayon::prelude::*;
 
-/// PLAN 79.103: the answers are those of the file for BOTH kinds of searcher: the first-proof kind reproduces them unchanged (plan 79.103 check (iv)), and the kind by bounds, the one used, gives the same first steps on these 303 records (none changed; the file stays as it was written).
+/// PLAN 79.103: the answers are those of the file for BOTH kept assemblies (`before_79_103`, then `main`; PLAN 79.104): the first-proof kind reproduces them unchanged (plan 79.103 check (iv)), and the kind by bounds, the one used, gives the same first steps on these 303 records (none changed; the file stays as it was written).
 #[test]
 fn the_answers_of_the_four_fixtures_are_those_written_before_the_change() {
     let before = rows_of_json(include_str!("fixtures/answers_79_85.json"));
     let mut bad = vec![];
-    for kind in [cs_tactics::subgoal::shell::SearcherKind::FirstProof, cs_tactics::subgoal::shell::SearcherKind::ByBounds] {
-        answers::puzzle::set_searcher(kind);
+    for kind in [cs_tactics::assembly::Assembly::named("before_79_103").unwrap(), cs_tactics::assembly::Assembly::main()] {
+        answers::puzzle::set_assembly(kind.clone());
         for (name, text) in FIXTURES {
             let recs = answers::puzzle::records_of(text).unwrap();
             let rows: Vec<answers::Row> = recs.par_iter().map(|r| answers_of_records(std::slice::from_ref(r)).0.remove(0)).collect();

@@ -31,6 +31,7 @@ fn seen() -> Vec<(String, &'static str)> { SEEN.with(|v| std::mem::take(&mut *v.
 struct NothingBelow<'d, 'p, G: Game + Placed, J: Judge>(Box<dyn Proposer<'p, G, J> + 'd>);
 impl<'d, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for NothingBelow<'d, 'p, G, J> {
     fn name(&self) -> &'static str { "nothing_below" }
+    fn card(&self) -> cs_tactics::subgoal::shell::KindCard { cs_tactics::subgoal::shell::KindCard::stand_in("proposer", "nothing_below") }
     fn debt(&self) -> Option<&'static str> { None }
     fn top(&self, at: &At<G, J>, mem: &mut cs_rep::working::WorkingMemory) -> Vec<Proposal<'p, G::State>> { self.0.top(at, mem) }
     fn make(&self, at: &At<G, J>, mem: &mut cs_rep::working::WorkingMemory, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> { self.0.make(at, mem, p) }
@@ -41,6 +42,7 @@ impl<'d, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for NothingBelow<'d,
 struct AlwaysUncertain;
 impl<'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for AlwaysUncertain {
     fn name(&self) -> &'static str { "always_uncertain" }
+    fn card(&self) -> cs_tactics::subgoal::shell::KindCard { cs_tactics::subgoal::shell::KindCard::stand_in("searcher", "always_uncertain") }
     fn answers_in_bounds(&self) -> bool { false }
     fn why(&self) -> &'static str { "a test searcher that answers uncertain and reads nothing" }
     fn search(&mut self, _at: &At<G, J>, _mem: &mut WorkingMemory, _p: &Proposal<'p, G::State>, _below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<Proposal<'p, G::State>>, _limits: &Limits) -> Searched {
@@ -52,6 +54,7 @@ impl<'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for AlwaysUncertain {
 struct Recording<'d, 'p, G: Game + Placed, J: Judge>(Box<dyn Searcher<'p, G, J> + 'd>);
 impl<'d, 'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for Recording<'d, 'p, G, J> {
     fn name(&self) -> &'static str { "recording" }
+    fn card(&self) -> cs_tactics::subgoal::shell::KindCard { cs_tactics::subgoal::shell::KindCard::stand_in("searcher", "recording") }
     fn answers_in_bounds(&self) -> bool { self.0.answers_in_bounds() }
     fn why(&self) -> &'static str { self.0.why() }
     fn search(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<Proposal<'p, G::State>>, limits: &Limits) -> Searched {
@@ -65,6 +68,7 @@ impl<'d, 'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for Recording<'d, 'p
 struct EnoughAtOnce<'d, G: Game + Placed, J: Judge>(Box<dyn Decider<G, J> + 'd>);
 impl<'d, G: Game + Placed, J: Judge> Decider<G, J> for EnoughAtOnce<'d, G, J> {
     fn name(&self) -> &'static str { "enough_at_once" }
+    fn card(&self) -> cs_tactics::subgoal::shell::KindCard { cs_tactics::subgoal::shell::KindCard::stand_in("decider", "enough_at_once") }
     fn choose(&self, at: &At<G, J>, mem: &mut WorkingMemory, cands: &[Candidate], theirs: &mut Vec<Option<Vec<Held>>>) -> Chosen { self.0.choose(at, mem, cands, theirs) }
     fn standing(&self, cands: &[Candidate], theirs: &[Option<Vec<Held>>]) -> Standing { self.0.standing(cands, theirs) }
     fn enough(&self, _standing: &Standing, _unread: Unread, _spent: &Spent) -> bool { true }
@@ -244,6 +248,7 @@ fn the_meter_shows_the_proposer_the_searcher_the_decider_and_the_gatherer_as_poi
 struct NoWorth;
 impl<G: Game> WorthDoor<G> for NoWorth {
     fn name(&self) -> &'static str { "no_worth" }
+    fn card(&self) -> cs_tactics::subgoal::shell::KindCard { cs_tactics::subgoal::shell::KindCard::stand_in("worth", "no_worth") }
     fn debt(&self) -> Option<&'static str> { None }
     fn of(&self, _g: &G, _state: &G::State, _side: cs_game::Role) -> Result<Outcomes, Unanswered> { Err(Unanswered("no table".into())) }
 }

@@ -13,7 +13,7 @@ use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::{Limits, PUZZLE_END_NODES, PUZZLE_TREE_NODES};
 use cs_tactics::ledger::Judge;
-use cs_tactics::roots::{decide_through_kind, end_maker, Candidate, Chosen, Doors, Given, Held, Params, StepRow};
+use cs_tactics::roots::{decide_through_assembly, end_maker, Candidate, Chosen, Doors, Given, Held, Params, StepRow};
 use cs_tactics::subgoal::shell::{At, Decider, Gathering, Outcomes, Rows, Spent, Standing, Unread};
 use cs_tactics::subgoal::Stretching;
 use cs_tactics::subgoal::record::DecisionTrace;
@@ -24,6 +24,7 @@ use puzzle::{records_of, ruled, worth, GAME};
 struct NeverEnough<'d, G: Game + Placed, J: Judge>(Box<dyn Decider<G, J> + 'd>);
 impl<'d, G: Game + Placed, J: Judge> Decider<G, J> for NeverEnough<'d, G, J> {
     fn name(&self) -> &'static str { "never_enough" }
+    fn card(&self) -> cs_tactics::subgoal::shell::KindCard { cs_tactics::subgoal::shell::KindCard::stand_in("decider", "never_enough") }
     fn standing(&self, cands: &[Candidate], theirs: &[Option<Vec<Held>>]) -> Standing { self.0.standing(cands, theirs) }
     fn choose(&self, at: &At<G, J>, mem: &mut cs_rep::working::WorkingMemory, cands: &[Candidate], theirs: &mut Vec<Option<Vec<Held>>>) -> Chosen { self.0.choose(at, mem, cands, theirs) }
     fn enough(&self, _standing: &Standing, unread: Unread, _spent: &Spent) -> bool { unread == Unread::None }
@@ -39,8 +40,8 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(file) = args.first() else { eprintln!("usage: explain_print <file.json> <id> ..."); return; };
     let recs = records_of(&std::fs::read_to_string(file).expect("the file")).expect("records");
-    // PLAN 79.103: `--searcher first_proof|by_bounds` (the default is the kind the decision uses)
-    if let Some(x) = args.iter().position(|a| a == "--searcher").and_then(|i| args.get(i + 1)) { match cs_tactics::subgoal::shell::SearcherKind::parse(x) { Some(k) => puzzle::set_searcher(k), None => { eprintln!("--searcher is first_proof or by_bounds"); return; } } }
+    // PLAN 79.104: `--assembly <name>` and `--with <door>=<kind>` (the default is `main`, what a decision runs)
+    match puzzle::assembly_from_args(&args) { Ok(a) => puzzle::set_assembly(a), Err(e) => { eprintln!("{e}"); return; } }
     let bare = KernelGame::new(GAME, 518).unwrap();
     let leader = leader_kind(&bare, GAME);
     let kinds = bare.kind_names();
@@ -55,9 +56,10 @@ fn main() {
     let w = worth();
     let places = g.place_names();
     let p = Params { k: lim.k, end_nodes: PUZZLE_END_NODES, tree_nodes: PUZZLE_TREE_NODES };
-    let (count, source) = w.fitted_on();
-    println!("OBS 79.93 the table `Worth` reads (by_units): fitted on {count} positions; {source}");
-    for id in args[1..].iter().filter(|a| !a.starts_with("--") && a.parse::<f64>().is_err() && !matches!(a.as_str(), "first_proof" | "by_bounds")) {
+    let (count, source) = w.fitted_on().unwrap_or((0, String::new()));
+    println!("OBS 79.93 the table `Worth` reads ({}): fitted on {count} positions; {source}", w.name());
+    let valued: Vec<usize> = args.iter().enumerate().filter(|(_, a)| matches!(a.as_str(), "--assembly" | "--with")).map(|(i, _)| i + 1).collect();
+    for id in args.iter().enumerate().skip(1).filter(|(i, a)| !valued.contains(i) && !a.starts_with("--") && a.parse::<f64>().is_err()).map(|(_, a)| a) {
         let Some(rec) = recs.iter().find(|r| &r.id == id) else { println!("no record {id}"); continue };
         let Ok(game) = KernelGame::from_fen(GAME, &rec.fen) else { continue };
         let s = game.initial();
@@ -71,7 +73,7 @@ fn main() {
         let all = args.iter().any(|a| a == "--all");
         let json = args.iter().any(|a| a == "--json");
         let mut rows = Rows::default();
-        let an = decide_through_kind(puzzle::searcher(), &g, &st, &s, asker, &gv, &p, &j, &w, lim, &mut mem, if std::env::var("NOSTRETCH").is_ok() { None } else { Some(&setup) }, Gathering::On(&mut rows), if all { &d_all } else { &d_std });
+        let an = decide_through_assembly(&puzzle::assembly(), &g, &st, &s, asker, &gv, &p, &j, &*w, lim, &mut mem, if std::env::var("NOSTRETCH").is_ok() { None } else { Some(&setup) }, Gathering::On(&mut rows), if all { &d_all } else { &d_std });
         let Some(trace) = &an.decision.trace else { println!("no record was made (the pieces gave none)"); continue };
         if json { println!("{}", cs_rep::serde_json::json!({"id": rec.id, "fen": rec.fen, "file_answer": rec.answer, "trace": trace.to_json()})); continue; }
         println!("read in {:.2} s", t0.elapsed().as_secs_f64());
