@@ -45,6 +45,7 @@ pub mod reading;
 pub mod replies;
 pub mod shell;
 pub mod show;
+pub mod searchers;
 pub mod stretch;
 
 pub use arena::{assign_stops, Cand, Ran};
@@ -480,110 +481,6 @@ pub fn analyse_until<'k, G: Game + Placed, J: Judge>(game: &'k G, board: &'k Sta
         }
     }
     (Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, plans, stretches: asked, goals, log, hold, won: won_at, trace, stretch_stats, bench_reading }, match ran { Ran::Aside { best } => Some(best), Ran::Done => None })
-}
-
-// ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.91: THE SEARCHER (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN" (3); ledger rows 96, 95)
-
-/// THE SEARCHER ON MAIN, ONE (`shell::Searcher`): the arena's plan and the stretch against every reply. `search` takes a made proposal and answers with the three answers of the shell and the reading they were taken from. A proposal that is a goal (the walk's) is read by `analyse` (the one arena, the one heap, the stretch asked of the nearer pictures the proposer gave); a proposal of roots (a root of `decide`) is read by `roots::RootsReading`. Behaviour is `analyse`'s: nothing is read that was not read before. Rows: where the gatherer is on, one SIMULATION row is written when the searcher answers.
-pub struct ArenaSearcher<'g, 'r, 'p, G: Game + Placed, J: Judge> {
-    /// the caller's stretch, whose pictures are the proposer's `below`
-    pub stretch: Option<&'r Stretching<'p, G::State>>,
-    /// the reading of roots (`decide` gives it; the walk does not)
-    pub roots: Option<crate::roots::RootsReading<'r, G, J>>,
-    pub gather: shell::Gathering<'g>,
-    /// PLAN 79.102: the standard record of the last proposal answered (made only where `Limits::record` is on; taken by `Searcher::take_record`)
-    pub record: Option<record::SearchRecord>,
-}
-
-/// The ways a reading of one goal gives: each whole plan of the goal (the cheapest first), its chance proven where a stretch was settled against every reply, else unread (nothing was read against the replies).
-fn ways_of_reading(an: &Analysis) -> Vec<shell::Way> {
-    let chance = if matches!(an.stretches.first(), Some(Some(Drop::Found(_)))) { Outlook::Proven } else { Outlook::Unread };
-    let serves = an.root_ids.first().copied().unwrap_or(0);
-    let mut plans: Vec<Vec<(Place, Place)>> = an.plans.clone();
-    if plans.is_empty() { if let Some(p) = &an.plan { plans.push(p.steps.iter().map(|s| (s.from, s.to)).collect()); } }
-    plans.into_iter().filter(|p| !p.is_empty()).map(|plan| shell::Way { first: plan[0], single_moves: single_moves(true, plan.len() as u32, false), gives_up: 0, chance, plan, serves, held: None }).collect()
-}
-
-impl<'g, 'r, 'p, G: Game + Placed, J: Judge> ArenaSearcher<'g, 'r, 'p, G, J> {
-    /// PLAN 79.102: THE SEARCHER'S STANDARD RECORD of one answer (SYSTEM_SPEC 11 "Every functional piece of a decision gives a standard output ..."; ledger row 106). The goal and what it was asked to, the verdict the answer says, the first step given to the decider, and EVERY first step the reading met: those the stretch listed at the roots of its pictures (`DropStats::tried`, with the outcomes the worth gives the end of a settled step's worst line, asked here where the reading's door holds the worth) and then the first steps of the ways the answer gave that the stretch did not list, each with what became of it. Reads nothing the answer did not read (the worth, asked again of a line, is a measure: no decision reads it).
-    fn record_of(&self, at: &shell::At<G, J>, p: &shell::Proposal<'p, G::State>, s: &shell::Searched) -> record::SearchRecord {
-        use record::{step_name, Fate, SearchRecord, SearchVerdict, Tried};
-        let places = at.g.place_names();
-        let aim = format!("{:?} of {}", p.aim, if p.ours { "ours" } else { "theirs" });
-        let goal = match p.aim { shell::Making::Whole => format!("{aim}: {}", shell::proposal_text(p, &places)), _ => aim };
-        let ways: &[shell::Way] = match &s.found { shell::Found::Options(w) => w, _ => &[] };
-        let verdict = match &s.found {
-            shell::Found::Options(w) if w.iter().any(|x| x.chance == Outlook::Proven) => SearchVerdict::Proven,
-            shell::Found::Options(w) if w.is_empty() => SearchVerdict::Refuted,
-            shell::Found::Options(_) => SearchVerdict::Unread,
-            shell::Found::TooFar(tf) => SearchVerdict::TooFar(tf.why.clone()),
-            shell::Found::Uncertain { .. } => SearchVerdict::Unread,
-        };
-        let returned = ways.first().map(|w| step_name(&places, w.first));
-        // the first steps the stretch met: kept by the roots' reading where the answer is a gain (a reading that failed keeps them too), else in the stretch's own verdict
-        let from_gain = self.roots.as_ref().map(|r| std::mem::take(&mut *r.tried.borrow_mut())).unwrap_or_default();
-        let from_read = || -> Vec<(Tried, Option<Strat>)> { match s.read.as_ref().and_then(|r| r.stretches.first()) { Some(Some(Drop::Found(f))) => f.stats.tried.clone(), Some(Some(Drop::Silent { stats, .. })) => stats.tried.clone(), _ => vec![] } };
-        let met = if from_gain.is_empty() { from_read() } else { from_gain };
-        let mut tried: Vec<Tried> = met.into_iter().map(|(mut t, strat)| {
-            if let (Some(st), Some(r)) = (&strat, &self.roots) { t.left = r.cx.line_left(st); }
-            t
-        }).collect();
-        for w in ways {
-            let name = step_name(&places, w.first);
-            if tried.iter().any(|t| t.first_step == name) { continue; }
-            let mut t = Tried { first_step: name, ..Default::default() };
-            match (&w.held, w.chance) {
-                (Some(h), Outlook::Proven) => { t.became = Fate::Settled; t.why = format!("the reading kept the goal after every reply: {}", h.label); }
-                (Some(h), Outlook::Refuted /* NATURAL: read, not written here */) => { t.became = Fate::Dead; t.why = format!("a reply leaves the goal not kept: {}", h.label); }
-                (Some(h), Outlook::Unread) => { t.became = Fate::NotRead; t.why = format!("no reply was read against it (a way that bears on the goal): {}", h.label); }
-                (None, c) => { t.became = if c == Outlook::Proven { Fate::Settled } else { Fate::NotRead }; t.why = "a step of a plan that serves no goal of ours as a way of its own".into(); }
-            }
-            if let Some(h) = &w.held { t.own_moves = Some(h.own_moves); t.worst = h.gain.map(|g| format!("gain {g:+.3} in score")).unwrap_or_else(|| "not had".into()); t.left = h.line; }
-            tried.push(t);
-        }
-        // the step given to the decider: the stretch's own mark where it names that step, else the first of that name
-        if let Some(r) = &returned {
-            if !tried.iter().any(|t| t.returned && &t.first_step == r) { for t in tried.iter_mut() { t.returned = false; } if let Some(t) = tried.iter_mut().find(|t| &t.first_step == r) { t.returned = true; } }
-        } else { for t in tried.iter_mut() { t.returned = false; } }
-        SearchRecord { goal, asked_to: p.within, verdict, returned, tried }
-    }
-}
-
-impl<'g, 'r, 'p, G: Game + Placed, J: Judge> shell::Searcher<'p, G, J> for ArenaSearcher<'g, 'r, 'p, G, J> {
-    fn name(&self) -> &'static str { "arena" }
-    fn take_record(&mut self) -> Option<record::SearchRecord> { self.record.take() }
-    fn search(&mut self, at: &shell::At<G, J>, mem: &mut WorkingMemory, p: &shell::Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<shell::Proposal<'p, G::State>>, limits: &Limits) -> shell::Searched { self.search_until(at, mem, p, below, limits, None) }
-    /// PLAN 79.98: a proposal of roots (the end's, the plain readings of units) is read by `RootsReading::read` through `analyse_until` and may be set aside; the arena is kept in the roots' reading (`RootsReading::kept`) under `p.id` and taken up again by the next call for the same proposal (no goal made twice). A goal of the walk (`Making::Whole`) and the stretch for a gain (their functions are local to the reading) are read in one run, as before.
-    fn search_until(&mut self, at: &shell::At<G, J>, mem: &mut WorkingMemory, p: &shell::Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<shell::Proposal<'p, G::State>>, limits: &Limits, until: Option<Key>) -> shell::Searched {
-        // the stretch of the caller, its pictures the nearer sub-goals the proposer gives where the arena asks for them
-        let pictures = |m: &mut WorkingMemory, s: &G::State| -> Vec<PictureAsk<G::State>> { below(m, s).into_iter().filter_map(|q| q.ask).collect() };
-        let st = self.stretch.map(|st| Stretching { key: st.key.clone(), goal_kind: st.goal_kind.clone(), target: st.target, technique: st.technique.clone(), measure: st.measure.clone(), pictures: &pictures, show: st.show, end_at: st.end_at, gain_at: st.gain_at });
-        let searched = match p.aim {
-            shell::Making::Whole => match &p.goal {
-                Some(goal) => {
-                    let an = analyse(at.g, at.board, at.state, at.side, std::slice::from_ref(goal), &HOPEFUL_PRIORITY, at.judge, *limits, mem, st.as_ref());
-                    let found = shell::Found::of_reading(&an, ways_of_reading(&an), limits);
-                    shell::Searched { aside: None, found, read: Some(an), deeper: None }
-                }
-                None => shell::Searched { aside: None, found: shell::Found::Options(vec![]), read: None, deeper: None },
-            },
-            _ => match &self.roots {
-                Some(r) => {
-                    // the functions of the caller's stretch that outlive this call (the arena kept holds them)
-                    let long: Long<'r, G::State> = Long::of(self.stretch);
-                    let yielding = matches!(p.aim, shell::Making::End | shell::Making::Safety | shell::Making::TheirUnits(_) | shell::Making::OwnUnits(_));
-                    let mut keep = match r.kept.borrow_mut().remove(&p.id) { Some(k) => k, None => Keep::of(p.gain, p.ours) };
-                    let s = r.read(mem, p, limits, st.as_ref(), long, if yielding { until } else { None }, &mut keep);
-                    if s.aside.is_some() { r.kept.borrow_mut().insert(p.id, keep); }
-                    s
-                }
-                None => shell::Searched { aside: None, found: shell::Found::Options(vec![]), read: None, deeper: None },
-            },
-        };
-        if limits.record { self.record = Some(self.record_of(at, p, &searched)); }
-        if !p.goals().is_empty() { let found = &searched.found; self.gather.write(|| shell::simulation_row(p, found, &at.g.place_names(), self.roots.as_ref().and_then(|r| r.moved(found)))); }
-        searched
-    }
 }
 
 /// How far a goal is, asked of the memory for ANY goal of the arena by its entry (the goal's progress read from its formula, where it started, its best on the line).

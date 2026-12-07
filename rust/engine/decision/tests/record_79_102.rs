@@ -1,5 +1,6 @@
 //! PLAN 79.102, THE STANDARD RECORD OF EACH FUNCTIONAL PIECE (SYSTEM_SPEC 11 "Every functional piece of a decision gives a standard output that can be printed"; ledger row 106; piece: tactical reasoner). A test file: it names the game (allowed here).
 //! CHECK (i): on record 8jpRQ (`fixtures/record_79_102.json`: that one record of the kept draw, by id) the search record of the gain of worth 9 lists the first steps it tried; with the reading that does not stop at the first settled step (`Limits::whole_reading`, the existing measuring mode) at least two settled, each with its worst net gain, and one is marked returned and the other says why it was not. With the default reading the step that was never settled says that the reading stopped. Also: gathering off makes no record; gathering on moves no answer.
+//! PLAN 79.103: these tests ask the searcher that returns the first proof (`SearcherKind::FirstProof`), the reading plan 79.102 recorded; the searcher by bounds is held by `bounds_79_103.rs`.
 //! Run: `timeout 900 cargo test --offline --release -p cs_decision --test record_79_102 -- --nocapture`.
 #[path = "../examples/puzzle_print.rs"]
 mod puzzle;
@@ -9,7 +10,7 @@ use cs_game::Game;
 use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::{Limits, PUZZLE_END_NODES, PUZZLE_TREE_NODES};
-use cs_tactics::roots::{decide_through, end_maker, Doors, Given, Params};
+use cs_tactics::roots::{end_maker, Doors, Given, Params};
 use cs_tactics::subgoal::record::{DecisionTrace, Fate};
 use cs_tactics::subgoal::shell::{Gathering, Rows};
 use cs_tactics::subgoal::Stretching;
@@ -41,7 +42,7 @@ fn ask(lim: Limits, gather: bool) -> (Option<String>, Option<DecisionTrace>) {
     let mut mem = WorkingMemory::new();
     let mut rows = Rows::default();
     let places = g.place_names();
-    let an = decide_through(&g, &st, &s, asker, &gv, &p, &j, &w, lim, &mut mem, Some(&setup), if gather { Gathering::On(&mut rows) } else { Gathering::Off }, &|d: Doors<puzzle::R, cs_tactics::ledger::Worth>| d);
+    let an = cs_tactics::roots::decide_through_kind(cs_tactics::subgoal::shell::SearcherKind::FirstProof, &g, &st, &s, asker, &gv, &p, &j, &w, lim, &mut mem, Some(&setup), if gather { Gathering::On(&mut rows) } else { Gathering::Off }, &|d: Doors<puzzle::R, cs_tactics::ledger::Worth>| d);
     let step = an.decision.answer.as_ref().map(|c| format!("{}{}", places[c.step.0 as usize], places[c.step.1 as usize]));
     (step, an.decision.trace)
 }

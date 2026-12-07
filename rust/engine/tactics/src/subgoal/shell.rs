@@ -9,7 +9,7 @@
 //!   the proposer: targets by gain        `roots.rs` `Seat` (the one maker of roots), behind `TargetsByGain`          (DEBT, below; PLAN 79.93: ordered by chance by nearness times the gain in the outcomes of the game, no stake)
 //!   the proposer: instances of the end   `drive.rs` (`held_goal`, `goal_at`) and `roots.rs` `win_roots` (which asks `endpicture`), behind `EndInstances`   (DEBT, below)
 //!   the proposer: the same, nearer       `drive.rs` `picture_asks` (the pictures of a position, the stretch's items), behind `SameButNearer`                   (DEBT, below)
-//!   the searcher                         `subgoal/mod.rs` `ArenaSearcher`: the arena's plan (`analyse`, arena.rs, the ONE heap) and the stretch against every reply (stretch.rs, with the mirror replies.rs); the reading of roots is `roots.rs` `RootsReading`
+//!   the searcher                         `subgoal/searchers/` (PLAN 79.103: `first_proof::FirstProofSearcher`, the former `ArenaSearcher` moved and renamed, the reference; `by_bounds::BoundsSearcher`, the one used; the choice is `roots::decide_through_kind`): the arena's plan (`analyse`, arena.rs, the ONE heap) and the stretch against every reply (stretch.rs, with the mirror replies.rs); the reading of roots is `roots.rs` `RootsReading`
 //!   the chance                           `subgoal/mod.rs` `Outlook` (the type of a way's chance and of an uncertain answer's: no second type), `Chance`, `Priority`
 //!   the decider                          `roots.rs` `ByOutcomes` (`choose`: the step of the greatest score of its mixture; `standing`, `enough`: the stop of the loop; `theirs_after`: their end after the step that leads); its output types `Decision`, `Held`, `Choice`, `StepRow`, `ProposalRow` are roots.rs's
 //!   the worth (PLAN 79.93)               `Worth` here, behind it `ByUnits` (layer 3's `Value` through `Assess`, its table fitted on results); the state a step leaves: `replies.rs` `state_left` (the exchange played out: `arrival::exchange_played`) and `roots.rs` `Cx::line_left` (the strategy the stretch proved, followed against the reply that leaves us least); the mixture `mixture` and `step_outcomes` here
@@ -41,7 +41,7 @@
 //!   `At { g, board, judge, state, side, left }`   the position a door is asked at: the game, its board, the judge of worths, the position, the side to move, the own moves left.
 //!   `Proposal { aim, goal, roots, stake, ours, key, serves, near, by, note, refused, ask }`   a goal not yet read: `aim` what it is (a root not yet made, `Making`); `goal` the goal where it is one (the walk's goal, a nearer picture's); `roots` the roots made for a target (plan 79.89's `Root`s); `near` the approximate own moves to have it; `by` the proposer's name; `refused` why a proposer made nothing. Called by: the loops.
 //!   `trait Proposer { top, make, below, name, debt }`   `top(at)`: the proposals of both sides at a position, in the order of their key; `make(at, p)`: the goals of a proposal when its turn comes; `below(at, p, got)`: the nearer sub-goals that serve a goal found too far; `debt`: what a stand-in stands for. On main three, composed by `Proposers` in the order `TargetsByStake`, `EndInstances`, `SameButNearer`.
-//!   `trait Searcher { search, name }`   `search(at, mem, p, below, limits) -> Searched`: the answer to a made proposal, with the reading it came from (the print and the walk read it). On main one: `ArenaSearcher`.
+//!   `trait Searcher { search, name, answers_in_bounds, why }`   `search(at, mem, p, below, limits) -> Searched`: the answer to a made proposal, with the reading it came from (the print and the walk read it). PLAN 79.103: the contract of a searcher of any kind is the head of the trait below; the ways it gives carry `Bounds`; on main two kinds, `FirstProofSearcher` and `BoundsSearcher` (the one used).
 //!   `trait Decider { choose, enough, name }`   `choose(at, mem, candidates, theirs) -> Chosen`: the key over the goals of both sides; `enough(best, unread, spent) -> bool`: whether the reading may stop. On main one: `ByKey`.
 //!   `Gathering { Off, On(&mut dyn Sink) }`, `Sink::write(Row)`, `Row`, `Label`, `label_in_game`: the rows, behind the switch.
 use crate::limits::Limits;
@@ -128,9 +128,39 @@ pub struct Proposed { pub goal: Goal, pub by: &'static str, pub near: Near }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TooFar { pub near: Near, /** PLAN 79.94: the own moves the reading got to where it said unread at a limit (None: a proposer's own question, or the arena asking for the pictures that serve a goal) */ pub read_to: Option<u32>, pub why: String }
 
+/// PLAN 79.103: THE BOUNDS OF ONE FIRST STEP, for the side that asks (SYSTEM_SPEC 11 block "A searcher answers in bounds; searchers are kinds behind one door; the proposer proposes threats", (a) and its corrections of 2026-12-07 (i) and (ii); ledger row 107; literature: B* (Berliner 1979), Score Bounded search (Cazenave and Saffidine 2010), the backed-up value of a forcing tree).
+///   `least_net`  WHAT IS PROVEN, in the measure: the net of units (what our steps took less what the replies took from us) that the step keeps against EVERY reply the stretch read (the least over the replies, the greatest over our steps); None where the line ends the game by the rules (no net is said then).
+///   `least`      the outcomes the worth reads of the state the worst line leaves: an ESTIMATE, except where the line ends the game by the rules (`ends_by_rules`: then it is the result the rules give and a bound in the outcomes too).
+///   `most`       what the step could still reach: the rules' best outcome for the asker (the win) wherever something below the step is unread, NEVER the goal's worth (a line toward a goal of one worth can end with more than that worth had); equal to `least` only where the line ends the game by the rules.
+///   `against`    the replies the proof was made against, at the first step (a count).
+/// A yes or no is the special case in which the two meet. The stop by separation of bounds (the least of the best step no lower than the most of every other) is sound in the measure only, and is not built in this plan.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bounds { pub least_net: Option<i64>, pub least: Outcomes, pub most: Outcomes, pub ends_by_rules: bool, pub against: u32 }
+
+impl Bounds {
+    /// The rules' best outcome for the asker (the win): `most` wherever something below a step is unread.
+    pub fn rules_best() -> Outcomes { Outcomes { win: 1.0, draw: 0.0, loss: 0.0 } }
+    /// A forced gain of `net` units against `against` replies, the state its worst line leaves read by the worth as `least`; below the line nothing is read, so `most` is the rules' best.
+    pub fn of_net(net: i64, least: Outcomes, against: u32) -> Bounds { Bounds { least_net: Some(net), least, most: Bounds::rules_best(), ends_by_rules: false, against } }
+    /// A line that ends the game with our win by the rules: both bounds are the win and they meet.
+    pub fn of_end(against: u32) -> Bounds { Bounds { least_net: None, least: Bounds::rules_best(), most: Bounds::rules_best(), ends_by_rules: true, against } }
+    /// Whether the bounds meet: `least` equals `most` (nothing below the step is unread).
+    pub fn met(&self) -> bool { self.least == self.most }
+    /// WHAT EACH SIDE OF THE BOUND RESTS ON, in words: (the least, the most).
+    pub fn sound_from(&self) -> (String, String) {
+        let least = match (self.least_net, self.ends_by_rules) {
+            (_, true) => format!("the rules: the line ends the game (proven against {} replies)", self.against),
+            (Some(n), false) => format!("proven in the measure: a net of {n} against {} replies; the outcomes are the worth's estimate of the state the worst line leaves", self.against),
+            (None, false) => "not proven (an estimate of the worth only)".to_string(),
+        };
+        let most = if self.met() { "the rules: nothing below the step is unread".to_string() } else { "unread: the rules' best outcome for the asker (the win)".to_string() };
+        (least, most)
+    }
+}
+
 /// One way a goal can be had, as the decider reads it: its first step and the steps of the way, the single moves (one scale for both sides), what it gives up by the exchange (0: nothing on main reads it), its chance (`Outlook`: the type of row 92, no second one), the entry of the goal it serves, and the goal of ours the decision reads it as (None: it serves no goal of ours, it gives a step only).
 #[derive(Debug, Clone)]
-pub struct Way { pub first: (Place, Place), pub plan: Vec<(Place, Place)>, pub single_moves: u32, pub gives_up: i64, pub chance: Outlook, pub serves: EntryId, pub held: Option<Held> }
+pub struct Way { pub first: (Place, Place), pub plan: Vec<(Place, Place)>, pub single_moves: u32, pub gives_up: i64, pub chance: Outlook, pub serves: EntryId, pub held: Option<Held>, /** PLAN 79.103: the bounds of the first step (None only from a searcher that does not answer in bounds, or for a step whose worst line the worth cannot read; said in the searcher's head and in its record) */ pub bounds: Option<Bounds> }
 
 /// The chance of a way, said once: row 92's `Outlook`.
 pub type ChanceOf = Outlook;
@@ -286,15 +316,33 @@ pub trait Proposer<'p, G: Game + Placed, J: crate::ledger::Judge> {
     fn below(&self, at: &At<G, J>, mem: &mut WorkingMemory, goal: &Proposal<'p, G::State>, got: &TooFar) -> Vec<Proposal<'p, G::State>>;
 }
 
-/// THE SEARCHER (see the head). `below` is the proposer's `below` at a position, handed to it so that it asks for nearer sub-goals where it needs them (what did not fit (a)).
+/// THE SEARCHER, THE CONTRACT OF A SEARCHER OF ANY KIND (SYSTEM_SPEC 11 "A searcher answers in bounds; searchers are kinds behind one door; the proposer proposes threats"; plan 79.103; ledger rows 107, 96). Nothing above this door knows which kind answers.
+///   TAKES  `search_until(at, mem, p, below, limits, until)`: the position (`At`), the working memory, a MADE proposal (a goal of one side, or roots not yet read), `below` (the proposer's nearer sub-goals at a position), the limits.
+///   GIVES  `Searched { found, read, deeper, aside }`. `found` is `Options(ways)`: EVERY first step the searcher settled, each a `Way` with its `Bounds` where the kind answers in bounds (`answers_in_bounds`), not the first alone; or `TooFar`, or `Uncertain` (never a no unless every way was read and refuted: then the options are empty).
+///   WHAT MUST HOLD OF THE BOUNDS (sound): `least_net` is only what is proven against every reply read, never above it; `least` is the worth's reading of the state the worst line leaves and says so (an estimate unless the line ends the game by the rules); `most` is the rules' best for the asker wherever something below the step is unread, never the goal's worth and never an estimate; a way whose bounds the kind cannot give has `bounds: None` and the record says why.
+///   WHO CALLS `roots::decide_through` (the decision) and the walk (`plantree.rs`, through the same trait). `why()` is one sentence for a reader coming to the kind cold: what it is for and why it is or is not the one used. THE KINDS ON MAIN: `searchers::first_proof::FirstProofSearcher` (the reference, not the one used for a decision's gains) and `searchers::by_bounds::BoundsSearcher` (the one used: `roots::STANDARD_SEARCHER`).
+/// `below` is the proposer's `below` at a position, handed to it so that it asks for nearer sub-goals where it needs them (what did not fit (a)).
 pub trait Searcher<'p, G: Game + Placed, J: crate::ledger::Judge> {
     fn name(&self) -> &'static str;
+    /// PLAN 79.103: whether the ways it gives carry `Way::bounds` (a kind that does not says so here and in its head).
+    fn answers_in_bounds(&self) -> bool;
+    /// PLAN 79.103: one sentence: what this kind is for and why it is or is not the one used.
+    fn why(&self) -> &'static str;
     fn search(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<Proposal<'p, G::State>>, limits: &Limits) -> Searched;
     /// PLAN 79.98: `search` that may SET THE READING ASIDE: where `until` is given and the best item's key falls below it, the reading is left (`Searched::aside`) and kept under the proposal's id, and the next `search_until` of the same proposal takes it up again. A searcher that cannot leave a reading ignores `until` (the default). Called only by `roots::decide_through`; the walk (`plantree.rs`) calls `search`, which is this with no `until` (the walk's file is not touched by this plan).
     #[allow(clippy::too_many_arguments)]
     fn search_until(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<Proposal<'p, G::State>>, limits: &Limits, until: Option<Key>) -> Searched { let _ = until; self.search(at, mem, p, below, limits) }
     /// PLAN 79.102: THE SEARCHER'S STANDARD RECORD of the last proposal it answered (SYSTEM_SPEC 11 "Every functional piece of a decision gives a standard output ..."; ledger row 106): the goal, what it was asked to, its verdict, the first step returned and EVERY first step it tried with what became of it and why. Made only where `Limits::record` is on; taken (and so emptied) by `roots::decide_through`, which gives it to the trace. A searcher that makes none gives None (the default).
     fn take_record(&mut self) -> Option<crate::subgoal::record::SearchRecord> { None }
+}
+
+/// PLAN 79.103: THE KINDS OF SEARCHER ON MAIN, by name. Which one answers a decision is said in one place (`roots::STANDARD_SEARCHER`, `roots::decide_through_kind`); nothing above the door reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearcherKind { FirstProof, ByBounds }
+
+impl SearcherKind {
+    pub fn name(self) -> &'static str { match self { SearcherKind::FirstProof => "first_proof", SearcherKind::ByBounds => "by_bounds" } }
+    pub fn parse(text: &str) -> Option<SearcherKind> { match text { "first_proof" => Some(SearcherKind::FirstProof), "by_bounds" => Some(SearcherKind::ByBounds), _ => None } }
 }
 
 /// THE DECIDER (see the head): the key over both sides' goals; the stop belongs to it (SYSTEM_SPEC 11 "No depth number", (e)).
