@@ -886,14 +886,17 @@ pub fn decide_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, sta
     let chosen = loop {
         spent.seconds = started.elapsed().as_secs_f64();
         // no proposal left to read could change the choice (or the clock is out): the steps are asked what stands against them
-        let enough = { let _m = cs_base::meter::span(&crate::meter_points::DECIDER_ENOUGH); decider.stop(&decider.standing(&cands, &theirs), unread_of(&agenda), &spent) };
+        // PLAN 79.101: the whole reading (`Limits::whole_reading`) is not ended by the decider's stop: every proposal is read, until the agenda is empty or the seconds of the move end it (the items one reading may open are its arena's budgets, `Limits::nodes` and the stretch's)
+        let whole = limits.whole_reading;
+        let enough = if whole { None } else { let _m = cs_base::meter::span(&crate::meter_points::DECIDER_ENOUGH); decider.stop(&decider.standing(&cands, &theirs), unread_of(&agenda), &spent) };
         if let Some(first_stop) = enough {
             let c = { let _m = cs_base::meter::span(&crate::meter_points::DECIDER_CHOOSE); decider.choose(&at, mem, &cands, &mut theirs) };
             spent.seconds = started.elapsed().as_secs_f64();
             let again = decider.stop(&decider.standing(&cands, &theirs), unread_of(&agenda), &spent);
             if agenda.is_empty() || (c.answer.is_some() && again.is_some()) { stop = again.unwrap_or(first_stop); break c; }
         }
-        let Some((id, mut proposal)) = agenda.pop_front() else { break { let _m = cs_base::meter::span(&crate::meter_points::DECIDER_CHOOSE); decider.choose(&at, mem, &cands, &mut theirs) } };
+        let bound = whole && spent.seconds >= limits.move_seconds;
+        let Some((id, mut proposal)) = (if bound { None } else { agenda.pop_front() }) else { break { let _m = cs_base::meter::span(&crate::meter_points::DECIDER_CHOOSE); decider.choose(&at, mem, &cands, &mut theirs) } };
         // PLAN 79.98: a proposal set aside is MADE already (its roots, its arena kept by the searcher): it is not made again
         let resumed = set_aside.contains_key(&id);
         if let Some(row) = proposals.get_mut(id) { if resumed { row.resumed += 1; } else { row.read = Some(taken + 1); } }

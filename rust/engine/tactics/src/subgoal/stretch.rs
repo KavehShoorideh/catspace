@@ -14,6 +14,7 @@
 //!   `Probe` (the miner's door) asks the same search of one picture and a given measure.
 //!   Called by: `analyse` (mod.rs) only. The floor of a position is the maker's (`Read::Floor`): a whole plan at a position would be an arena of its own and is not made (said in the BUILT note).
 use super::arena::{Arena, Gn, Gs, Item, Up, What};
+use super::bench::{Answer as BenchAnswer, Recorder};
 use super::drop::{Drop, DropStats, Found, Measure, NodeReader, Numbers, Read, Strat, StratReply, Technique, Value};
 use super::replies::{replies, Class};
 use super::entries::means_at;
@@ -138,7 +139,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         }
         let items: Vec<(usize, Open)> = asks.iter().enumerate().map(|(i, a)| (i, Open { what: Opening::Picture, alts: 0, outlook: Outlook::Unread, weight: 1.0, made: 0, distance: dist_of(&a.numbers), depth: 0, replies: 0, numbers: a.numbers.clone() })).collect();
         self.st = Some(run);
-        for (i, o) in items { self.push_item(&o, What::Picture(i)); }
+        for (i, o) in items { let k = self.push_item(&o, What::Picture(i)); self.bench_item(What::Picture(i), None, &o, k, Some(o.numbers.unmet)); }
     }
 
     /// The distance of the nearest picture of the root (its total where the maker names one, else the parts unmet), None where the root has no picture still standing: what a defect of that root is counted at (arena.rs `open`).
@@ -163,10 +164,12 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         let Item(k, sq, what) = item;
         let root = match &self.st { Some(st) => st.root, None => return None };
         // PLAN 79.100 (1): a stretch that is NOT forced keeps reading after the first stretch settles (the best is chosen where the reading ends, `choose_stretch`); a forced one is as before (a settled one is a proof); a whole plan of the root ends either
-        if self.st.as_ref().is_some_and(|s| (s.forced() && s.found.is_some()) || (!s.forced() && self.exact_g(root).is_some())) { return None; }
+        // PLAN 79.101: the whole reading (`Limits::whole_reading`) is not ended by a settled stretch or a whole plan, and keeps no bound from the rules' end
+        let whole = self.lim.whole_reading;
+        if !whole && self.st.as_ref().is_some_and(|s| (s.forced() && s.found.is_some()) || (!s.forced() && self.exact_g(root).is_some())) { return None; }
         if let What::Position(n) = what { if !self.pos_live(n) { return None; } }
         // PLAN 79.100 FOLLOW-UP, THE RULES' END AS A BOUND: a settled stretch every line of which ends the game for the asker by the rules in N own moves cannot be bettered by an item that has made N or more own moves (nothing is below the end of the game, and the own moves are the second key); such an item is not read and is counted as left
-        if let Some(n) = self.rules_end_bound() {
+        if let Some(n) = self.rules_end_bound().filter(|_| !whole) {
             let made = match what { What::Position(p) => self.st.as_ref().map(|s| s.pos[p].own).unwrap_or(0), _ => 0 };
             if made >= n { self.stats.stopped += 1; parked.push(Item(k, sq, what)); return None; }
         }
@@ -182,6 +185,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         let order = self.log.len() + 1;
         self.log.push(super::ReadLog { order, end: 0, what: if matches!(what, What::Picture(_)) { Opening::Picture } else { Opening::Position }, picture: name, goal: String::new(), made, distance, chance: k.chance });
         self.stats.stretch_opened += 1;
+        self.bench_opened(what);
         if let Some(s) = self.st.as_mut() { s.used += 1; }
         match what {
             What::Picture(p) => self.open_picture(p, asks),
@@ -196,6 +200,8 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         let st = self.st.as_ref().expect("a stretch");
         if st.pos[n].status != PS::Pending { return false; }
         let forced = st.forced();
+        // PLAN 79.101: in the whole reading nothing is closed by what hangs above it (the tree must not depend on the order the items were opened in)
+        if self.lim.whole_reading { return true; }
         let closed = |s: PS| if forced { s != PS::Pending } else { s == PS::Dead };
         let mut at = n;
         while let Some((pp, mi)) = st.pos[at].parent {
@@ -215,6 +221,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         let state = self.s.clone();
         let pi = self.make_pos(asks, p, state, 0, vec![], None, 1.0);
         if let Some(st) = self.st.as_mut() { st.pics[p].root_pos = Some(pi); }
+        if let Some(r) = self.bench.as_mut() { r.alias((1, pi), (0, p)); }
         self.expand_pos(pi, asks);
     }
 
@@ -263,7 +270,8 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                 let i = st.pos.len();
                 st.pos.push(Pos { pic, state, own, trail, parent, goal: None, value: Value::Unknown, by_value: false, status: PS::Pending, expanded: false, moves: vec![], toward: vec![], numbers_cache: None, read: false, hint, net: 0, floors: vec![], limit: false, weight, was_read: false });
                 let o = Open { what: Opening::Position, alts: 0, outlook: Outlook::Unread, weight: self.open_weight(weight), made: own, distance: hint, depth: own, replies: 0, numbers: Numbers::default() };
-                self.push_item(&o, What::Position(i));
+                let k = self.push_item(&o, What::Position(i));
+                self.bench_item(What::Position(i), parent.map(|(pp, _)| What::Position(pp)), &o, k, None);
                 return i;
             }
         }
@@ -294,8 +302,10 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         st.pos.push(Pos { pic, state, own, trail, parent, goal, value, by_value, status, expanded: false, moves: vec![], toward, numbers_cache: numbers.clone(), read: true, hint: 0, net: 0, floors: vec![], limit, weight, was_read: true });
         st.stats.nodes += 1;
         if status == PS::Pending && parent.is_some() {
+            let lacks = numbers.as_ref().map(|n| n.unmet);
             let o = Open { what: Opening::Position, alts: 0, outlook: Outlook::Unread, weight: self.open_weight(weight), made: own, distance: dist, depth: own, replies: 0, numbers: numbers.unwrap_or_default() };
-            self.push_item(&o, What::Position(i));
+            let k = self.push_item(&o, What::Position(i));
+            self.bench_item(What::Position(i), parent.map(|(pp, _)| What::Position(pp)), &o, k, lacks);
         }
         i
     }
@@ -347,6 +357,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             Read::Floor => (None, None, vec![], true),
             Read::Unknown => (None, None, vec![], false),
         };
+        if let (Some(r), Some(n)) = (self.bench.as_mut(), numbers.as_ref()) { r.set_lacks((1, pi), n.unmet); }
         let (measure_value, depth) = { let st = self.st.as_ref().expect("a stretch"); (if floor { Value::Floor } else { match &numbers { Some(n) => st.measure.value(n), None => Value::Unknown } }, st.depth) };
         let mut dead = measure_value == Value::Unknown || own >= depth;
         let limit = own >= depth && measure_value != Value::Unknown;
@@ -523,6 +534,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                 match self.st.as_ref().expect("a stretch").pos[c].status { PS::Dead => { dead = true; if !self.st.as_ref().expect("a stretch").pos[c].limit { dead_natural = true; } if counted { if let Some(st) = self.st.as_mut() { st.stats.defences_broke += 1; } let _b = cs_base::meter::span(&crate::meter_points::DEFENCE_BROKE); } }, PS::Pending => mv.pending += 1, PS::Nearer => {} }
                 rps.push(Rp { name: rname, ended: None, child: Some(c), answered_by: None });
             }
+            if let Some(r) = self.bench.as_mut() { let n = rps.len(); for rp in &rps { if let Some(c) = rp.child { r.set_replies((1, c), n); } } }
             mv.replies = rps;
             mv.s1 = Some(s1);
             mv.status = if dead { PS::Dead } else if mv.pending == 0 { PS::Nearer } else { PS::Pending };
@@ -719,6 +731,19 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     }
 
     // ------------------------------------------------------------------------------------------------------------------------------ what came of it
+
+    /// PLAN 79.101: what the reading says of each item of the stretch at the end of it (a picture: its state; a position: nearer is proven, dead by a natural end refuted, the rest unread) and the marks of the answers it can give: the strategy of the stretch settled (`under_proven`: from the root that was proven, at a step of ours the step that was taken, at a reply of the other side every reply), and the roots of the pictures a holding step is taken among. Read by no decision.
+    pub(super) fn bench_stretch(&self, rec: &mut Recorder) {
+        let Some(st) = self.st.as_ref() else { return };
+        for (i, p) in st.pics.iter().enumerate() {
+            rec.end_outlook((0, i), match p.state { PicState::Found => "proven", PicState::Dead if !p.limit => "refuted", _ => "unread" });
+            if p.root_pos.is_some() { rec.mark((0, i), BenchAnswer::Hold); }
+        }
+        for (i, p) in st.pos.iter().enumerate() {
+            if p.parent.is_some() { rec.end_outlook((1, i), match p.status { PS::Nearer => "proven", PS::Dead if !p.limit => "refuted", _ => "unread" }); }
+        }
+        for (i, on) in self.under_proven().iter().enumerate() { if *on { rec.mark((1, i), BenchAnswer::Proof); } }
+    }
 
 
     /// PLAN 79.83 STEP 1: the stretch read out (see `StretchTrace`). None where no stretch was asked.

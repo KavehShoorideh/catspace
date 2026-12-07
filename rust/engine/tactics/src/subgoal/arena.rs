@@ -6,6 +6,7 @@
 use super::asked::Terms;
 use super::entries::{goal_id, index_of, read_goal, settle, ReadStats, Settle};
 use super::reading::{defects, means_lazy, parse, play_plan, reread, start_of, would_bear, Defect, DefectKind, How, Means, Parsed};
+use super::bench::{Answer, Fields, Recorder, Thing};
 use super::stretch::{PictureAsk, StretchRun};
 use super::{Became, Cause, Goal, Leaf, Limits, Numbers, Open, Opening, Outcome, Outlook, Priority, ReadLog, Stats};
 use crate::ledger::Judge;
@@ -35,7 +36,7 @@ pub(super) struct Dn { pub m: usize, pub defect: Defect, pub alts: Vec<usize>, p
 
 /// One way a goal is carried out: its steps in order (every one playable on the board the ones before it leave), the units it moves (from, stop).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Cand { pub cost: u32, pub plan: Vec<(Place, Place)>, pub units: Vec<(Place, Place)>, /** the means a literal goal's candidate rests on */ pub via: Option<usize> }
+pub struct Cand { pub cost: u32, pub plan: Vec<(Place, Place)>, pub units: Vec<(Place, Place)>, /** the means a literal goal's candidate rests on */ pub via: Option<usize>, /** PLAN 79.101: the defects whose readings the candidate rests on (the defects of the means it goes by and, below them, those of the candidate chosen for each); filled only where the bench's recorder is on (`Limits::whole_reading`), empty else; read by the bench's marking of the answer, by no decision */ pub chain: Vec<usize> }
 
 /// What an item of the one heap points at: a defect of a means, a picture of a root (its index among the stretch's pictures), a position on a stretch (its index among the positions).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -103,6 +104,7 @@ pub(super) struct Arena<'a, G: Game + cs_game::placed::Placed, J: Judge> {
     /** PLAN 79.78: the stretch search of the first root, its pictures and positions (stretch.rs) */ pub(super) st: Option<StretchRun<G::State>>,
     /** PLAN 79.83: the end of the game for us at a position, as one goal, where the caller gives it (`Stretching::end_at`): the floor of a stretch for the roots of the end is read against it at the last own move */ pub(super) end_at: Option<&'a dyn Fn(&mut WorkingMemory, &G::State) -> Option<Goal>>,
     /** PLAN 79.86: the gains on offer at a position (our move), as goals, where the caller gives them (`Stretching::gain_at`): the stretch for a root of GAIN reads its last own move against them */ pub(super) gain_at: Option<&'a dyn Fn(&G::State) -> Vec<Goal>>,
+    /** PLAN 79.101: the bench's recorder, where `Limits::whole_reading` is on (bench.rs): written to, never read by a decision */ pub bench: Option<Recorder>,
 }
 
 impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
@@ -114,7 +116,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         all.push(Formula::Lit(Lit::pos(cs_game::graph_facts::BEAR, &["?o", "?k", "?p", "?q"])));
         let wide = Rc::new(Formula::And(all));
         let idx = index_of(g, board, &s, &wide);
-        Arena { g, judge, prio, board, mem: WorkingMemory::new(), scale: None, rd: ReadStats::default(), terms: Terms::of(g), s, idx, wide, side, gn: vec![], mn: vec![], dn: vec![], roots: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), log: vec![], cache: RefCell::new(HashMap::new()), fuse: RefCell::new(0), lim: limits, st: None, end_at: None, gain_at: None }
+        Arena { g, judge, prio, board, mem: WorkingMemory::new(), scale: None, rd: ReadStats::default(), terms: Terms::of(g), s, idx, wide, side, gn: vec![], mn: vec![], dn: vec![], roots: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), log: vec![], cache: RefCell::new(HashMap::new()), fuse: RefCell::new(0), lim: limits, st: None, end_at: None, gain_at: None, bench: if limits.whole_reading { Some(Recorder::new()) } else { None } }
     }
 
     /// Layer 1's rows of any board, as far as this analysis reads them.
@@ -175,6 +177,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let k = self.prio.key(&o, &far);
         self.seq += 1;
         self.heap.push(Item(k, self.seq, What::Defect(d)));
+        self.bench_defect(d, &o, k);
     }
 
     /// PLAN 79.81: THE KEY OF WHAT A ROOT HAS SETTLED, as the one `Priority` gives it to an item of its stake whose moves are the own moves of the answer (a whole plan, or the stretch found) and nothing still to go; None where the root has no answer yet. An open item with no better key cannot better the answer.
@@ -314,6 +317,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let sib = self.mn[m].defects.iter().filter(|&&x| x != d).fold(0, |a, &x| add(a, self.lb_d(x)));
         let room = self.gn[g].left.saturating_sub(self.mn[m].own).saturating_sub(sib);
         let order = self.log.len() + 1;
+        self.bench_opened(What::Defect(d));
         self.reads += 1;
         self.stats.read += 1;
         self.dn[d].read = true;
@@ -357,6 +361,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let side = gn.goal.side;
         let mut cur = self.s.clone();
         let mut plan: Vec<(Place, Place)> = vec![];
+        let mut chain: Vec<usize> = vec![];
         for &d in &n.defects {
             let dn = &self.dn[d];
             if !dn.read { return None; }
@@ -367,6 +372,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
                 let Some(nb) = play_plan(self.g, &cur, side, &c.plan) else { continue };
                 if self.persists(&nb, m, &dn.defect) { continue; }
                 cur = nb;
+                if self.bench.is_some() { chain.push(d); chain.extend(c.chain.iter().copied()); }
                 plan.extend(c.plan);
                 done = true;
                 break;
@@ -379,7 +385,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             if !reread(self.g, &cur, side, &gn.parsed.parts[k], &gn.keeps, &n.means, self.judge, &ia).is_empty() { return None; }
         }
         let unit = match n.means.how { How::Step => { plan.push((n.means.from, n.means.stop)); (n.means.from, n.means.stop) } How::Far { via } => { plan.push((via, n.means.stop)); (n.means.from, n.means.stop) } How::Stay { .. } => (n.means.from, n.means.stop) };
-        Some(Cand { cost: plan.len() as u32, plan, units: vec![unit], via: Some(m) })
+        Some(Cand { cost: plan.len() as u32, plan, units: vec![unit], via: Some(m), chain })
     }
 
     /// THE WAYS A GOAL IS CARRIED OUT, cheapest first (memoised until the arena changes): none where it is not known, one empty way where it holds.
@@ -389,7 +395,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         if !self.has_way(i) { return vec![]; }
         let n = &self.gn[i];
         let mut out: Vec<Cand> = match n.state {
-            Gs::Holds => vec![Cand { cost: 0, plan: vec![], units: vec![], via: None }],
+            Gs::Holds => vec![Cand { cost: 0, plan: vec![], units: vec![], via: None, chain: vec![] }],
             Gs::Expanded => n.means.iter().filter_map(|&m| self.cand_m(m)).collect(),
             Gs::Parts => self.and_cands(i),
             _ => vec![],
@@ -470,7 +476,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let end = self.order_steps(&self.s, side, &steps, &mut vec![], &mut plan)?;
         let idx = self.rows_of(&end);
         if !n.parsed.parts.iter().all(|p| p.holds_in(self.g, &idx)) || !n.parsed.others.iter().all(|f| holds(f, &Binding::new(), &idx).unwrap_or(false)) || !holds(&n.goal.says, &Binding::new(), &idx).unwrap_or(false) { return None; }
-        Some(Cand { cost: plan.len() as u32, plan, units, via: None })
+        Some(Cand { cost: plan.len() as u32, plan, units, via: None, chain: vec![] })
     }
 
     #[allow(clippy::type_complexity)]
@@ -538,7 +544,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         // every row of the goal, read on the board after the steps
         let idx = self.rows_of(&end);
         if !n.parsed.parts.iter().all(|p| p.holds_in(self.g, &idx)) || !n.parsed.others.iter().all(|f| holds(f, &Binding::new(), &idx).unwrap_or(false)) || !holds(&n.goal.says, &Binding::new(), &idx).unwrap_or(false) { return None; }
-        Some(Cand { cost: plan.len() as u32, plan, units, via: None })
+        Some(Cand { cost: plan.len() as u32, plan, units, via: None, chain: if self.bench.is_some() { chosen.iter().enumerate().flat_map(|(j, &c)| lists[j][c].chain.iter().copied()).collect() } else { vec![] } })
     }
 
     /// An order of the parts' plans in which each can be made on the board the ones before it leave (depth first over the plans left); the board after them.
@@ -577,9 +583,11 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let _m = cs_base::meter::span(&crate::meter_points::ARENA_RUN);
         let mut parked: Vec<Item> = vec![];
         let mut ran = Ran::Done;
+        // PLAN 79.101: the whole reading (`Limits::whole_reading`): nothing below ends the reading early or drops an item for the key of what is settled
+        let whole = self.lim.whole_reading;
         while let Some(Item(k, sq, what)) = self.heap.pop() {
             // PLAN 79.89 (SYSTEM_SPEC 11 "The reading stops when a root has its answer"): a stretch asked to be FORCED that has settled has a goal PROVEN with its first step to go: its key is stake, chance one, one move, and no item left in the heap can be above that (the items of its pictures have more moves and an unread chance); nothing is read after it
-            if self.st.as_ref().is_some_and(|s| s.forced() && s.found.is_some()) { parked.push(Item(k, sq, what)); break; }
+            if !whole && self.st.as_ref().is_some_and(|s| s.forced() && s.found.is_some()) { parked.push(Item(k, sq, what)); break; }
             let d = match what {
                 What::Defect(d) => d,
                 What::Picture(_) | What::Position(_) => {
@@ -592,7 +600,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             let m = self.dn[d].m;
             if self.mn[m].dead.is_some() || self.mn[m].over { continue; }
             // PLAN 79.81, THE STOP OF THE READING (the stop of a shortest-path search): the key an item was put with only ever gets worse, so an item whose key is no better than the key of what its root has settled cannot better it; it is not read and is counted as left
-            if let Some(ks) = self.settled_key(self.root_of(self.mn[m].g)) {
+            if let Some(ks) = self.settled_key(self.root_of(self.mn[m].g)).filter(|_| !whole) {
                 if k <= ks { self.stats.stopped += 1; parked.push(Item(k, sq, what)); continue; }
             }
             let o = self.open(d);
@@ -604,7 +612,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             if kf < k { self.seq += 1; self.heap.push(Item(kf, self.seq, what)); continue; }
             // a plan already found for its root that this chain cannot beat: dropped, counted
             let root = self.root_of(g);
-            if let Some(c) = self.exact_g(root) { if o.moves() >= c { self.stats.pruned += 1; continue; } }
+            if let Some(c) = self.exact_g(root).filter(|_| !whole) { if o.moves() >= c { self.stats.pruned += 1; continue; } }
             if self.used >= self.budget { self.seq += 1; let sq = self.seq; parked.push(Item(kf, sq, what)); continue; }
             // PLAN 79.98: the best item's key is below the key of the next proposal: the reading is SET ASIDE, unread (the item goes back into the heap; nothing is written of it)
             if let Some(best) = self.yields(kf, until) { self.seq += 1; self.heap.push(Item(kf, self.seq, what)); ran = Ran::Aside { best }; break; }
@@ -647,6 +655,54 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             if !out.contains(&st) { out.push(st); }
         }
         out
+    }
+
+    // ------------------------------------------------------------------------------------------------ PLAN 79.101: the recorder (write only; no decision reads it)
+
+    fn bench_thing(what: What) -> Thing { match what { What::Picture(i) => (0, i), What::Position(i) => (1, i), What::Defect(i) => (2, i) } }
+
+    /// The goal a goal hangs under, as the item whose opening made it: the defect above it (through the parts of an 'and'), None for a root.
+    fn bench_parent_goal(&self, i: usize) -> Option<Thing> {
+        let mut c = i;
+        loop { match self.gn[c].up { Up::Root => return None, Up::Part(p) => c = p, Up::Defect(d) => return Some((2, d)) } }
+    }
+
+    /// A defect is put into the heap with key `k`: the item is made.
+    pub(super) fn bench_defect(&mut self, d: usize, o: &Open, k: super::Key) {
+        if self.bench.is_none() { return; }
+        let g = self.mn[self.dn[d].m].g;
+        let root = self.root_of(g);
+        let parent = self.bench_parent_goal(g);
+        let f = Fields { open: o.clone(), root, goal_ours: self.gn[root].goal.side == self.side, to_move_ours: self.gn[g].goal.side == self.side, lacks: None, key: k, stake: self.scale.map(|s| s.0), entry: self.dn[d].eid };
+        if let Some(r) = self.bench.as_mut() { r.made((2, d), parent, f); }
+    }
+
+    /// An item of the stretch (a picture, a position) is put into the heap with key `k`: the item is made. `parent` is the position above it (the picture's item stands for the picture's root position).
+    pub(super) fn bench_item(&mut self, what: What, parent: Option<What>, o: &Open, k: super::Key, lacks: Option<u32>) {
+        if self.bench.is_none() { return; }
+        let Some(root) = self.st.as_ref().map(|s| s.root) else { return };
+        let f = Fields { open: o.clone(), root, goal_ours: self.gn[root].goal.side == self.side, to_move_ours: true, lacks, key: k, stake: self.scale.map(|s| s.0), entry: None };
+        if let Some(r) = self.bench.as_mut() { r.made(Self::bench_thing(what), parent.map(Self::bench_thing), f); }
+    }
+
+    /// An item comes out of the heap and is opened.
+    pub(super) fn bench_opened(&mut self, what: What) { if let Some(r) = self.bench.as_mut() { r.opened(Self::bench_thing(what)); } }
+
+    /// Where the reading of the arena ends: what the reading says of each item, the marks of the three kinds of answer, the items left unread. `chain`: the defects the best whole plan rests on (None where there is none). Returns the recorder's number of this reading.
+    pub(super) fn bench_finish(&mut self, chain: Option<&[usize]>) -> Option<u32> {
+        let mut rec = self.bench.take()?;
+        let mut outlook: HashMap<usize, Outlook> = HashMap::new();
+        for d in 0..self.dn.len() {
+            let g = self.mn[self.dn[d].m].g;
+            let o = match outlook.get(&g) { Some(o) => *o, None => { let o = self.outcome_g(g).outlook; outlook.insert(g, o); o } };
+            rec.end_outlook((2, d), o.word());
+        }
+        for d in chain.unwrap_or(&[]) { rec.mark((2, *d), Answer::Plan); }
+        self.bench_stretch(&mut rec);
+        rec.left(self.stats.heap_left + self.stats.stretch_left);
+        let r = rec.reading();
+        self.bench = Some(rec);
+        Some(r)
     }
 
     /// What became of goal `i` (see `Outcome`): the kind from where it hangs in the arena, the numbers its maker or its own form holds, the own moves above it, and the verdict. A picture is had when its stretch settled, not had when its stretch is dead, left when it was not opened or was not settled when the search ended; a root whose whole plan does not exist is had if a stretch of its pictures settled.
