@@ -385,6 +385,7 @@ pub fn analyse_until<'k, G: Game + Placed, J: Judge>(game: &'k G, board: &'k Sta
             if let Some(st) = asking { if !asks.is_empty() { let root = a.roots[0]; a.begin_stretch(st, &asks, root); } }
         }
         let ran = a.run(&asks, until);
+        a.choose_stretch();
         a.settle();
         let shown: Vec<Shown> = a.roots.iter().map(|&i| a.shown_g(i)).collect();
         let root_ids: Vec<EntryId> = a.roots.iter().filter_map(|&i| a.gn[i].eid).collect();
