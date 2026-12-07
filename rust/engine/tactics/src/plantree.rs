@@ -15,7 +15,8 @@ use crate::subgoal::replies::{replies, Class, Reply as Rep};
 use crate::limits::Limits;
 use crate::drive::{EndInstances, SameButNearer};
 use crate::subgoal::shell::{At, Gathering, Near, Proposed, Proposer, Proposers, Searcher, TooFar};
-use crate::subgoal::{change_of, formula_words, outcomes_of, ArenaSearcher, Drop as Dropped, Goal, Outcome, ReadLog, Stretching, Verdict};
+use crate::subgoal::searchers::first_proof::FirstProofSearcher;
+use crate::subgoal::{change_of, formula_words, outcomes_of, Drop as Dropped, Goal, Outcome, ReadLog, Stretching, Verdict};
 use cs_base::logic::Formula;
 use cs_game::graph::Static;
 use cs_game::placed::{Kind, Place, Placed};
@@ -279,7 +280,7 @@ pub fn plan_tree_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, 
     let pictures = stretch.map(|s| s.pictures);
     let standard = WalkDoors::<G, J> {
         proposer: Box::new(Proposers::new(vec![Box::new(EndInstances::made(make)), Box::new(SameButNearer::new(pictures))])),
-        searcher: Box::new(ArenaSearcher::<G, J> { record: None, stretch, roots: None, gather }),
+        searcher: Box::new(FirstProofSearcher::<G, J> { record: None, stretch, roots: None, gather }),
     };
     let WalkDoors { proposer, mut searcher } = change(standard);
     let mut w = Walker { g, board, judge, side, target, p, show, totals: Totals::default(), mem, proposer: &*proposer, searcher: &mut *searcher, limits, outcomes: vec![], proposed: vec![] };

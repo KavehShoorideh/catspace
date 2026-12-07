@@ -1,5 +1,6 @@
 //! PLAN 79.89 (d), PLAN 79.93 (d), PLAN 79.102: THE EXPLANATION PRINT (SYSTEM_SPEC 11 "Every functional piece of a decision gives a standard output that can be printed", "The answer comes out of the key"; ledger rows 106, 92, 93, 100; piece: tactical reasoner). A printing driver, a MEASURE: nothing in the reasoning reads it. It names the game (allowed in an example driver).
 //! INTERFACE.
+//!   PLAN 79.103: `--searcher first_proof|by_bounds` (the kind of searcher asked; the default is the one the decision uses) and `--brief` (only the counts: the candidates, the readings of the other side, the positions the gain readings open, the choice; for a set of records).
 //!   cargo run --release -p cs_decision --example explain_print -- <file.json> <id> [<id> ...] [--json] [--all] [--seconds x] [--first n] [--first-gain n] [--lines on] [--aside on] [--weight on] [--whole on]
 //!   For each record id of the file: the position and the answer of the file, then the STANDARD RECORD of each piece of the decision (`cs_tactics::subgoal::record::DecisionTrace`, made by the pieces where the gathering switch is on, and printed here from that one value, nothing twice): (1) THE WORTH (what it read of the state now and what it gave), (2) THE PROPOSALS by key (each kind of goal with its nearness, gain, chance, key, the order it was read in), (3) THE SEARCHES (for each proposal read: the verdict, the step returned and EVERY first step tried with what became of it, why, its worst line, own moves and positions opened), (4) THE DECISION (every candidate with the goals it serves, the state it leaves, their answer after it, its mixture; the choice, the next best, why it stopped, the seconds). `--json` writes the `DecisionTrace` as JSON instead. `--all`: a decider for which it is never enough, so that every proposal is read.
 #![allow(dead_code)]
@@ -12,7 +13,7 @@ use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::{Limits, PUZZLE_END_NODES, PUZZLE_TREE_NODES};
 use cs_tactics::ledger::Judge;
-use cs_tactics::roots::{decide_through, end_maker, Candidate, Chosen, Doors, Given, Held, Params, StepRow};
+use cs_tactics::roots::{decide_through_kind, end_maker, Candidate, Chosen, Doors, Given, Held, Params, StepRow};
 use cs_tactics::subgoal::shell::{At, Decider, Gathering, Outcomes, Rows, Spent, Standing, Unread};
 use cs_tactics::subgoal::Stretching;
 use cs_tactics::subgoal::record::DecisionTrace;
@@ -38,6 +39,8 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(file) = args.first() else { eprintln!("usage: explain_print <file.json> <id> ..."); return; };
     let recs = records_of(&std::fs::read_to_string(file).expect("the file")).expect("records");
+    // PLAN 79.103: `--searcher first_proof|by_bounds` (the default is the kind the decision uses)
+    if let Some(x) = args.iter().position(|a| a == "--searcher").and_then(|i| args.get(i + 1)) { match cs_tactics::subgoal::shell::SearcherKind::parse(x) { Some(k) => puzzle::set_searcher(k), None => { eprintln!("--searcher is first_proof or by_bounds"); return; } } }
     let bare = KernelGame::new(GAME, 518).unwrap();
     let leader = leader_kind(&bare, GAME);
     let kinds = bare.kind_names();
@@ -54,7 +57,7 @@ fn main() {
     let p = Params { k: lim.k, end_nodes: PUZZLE_END_NODES, tree_nodes: PUZZLE_TREE_NODES };
     let (count, source) = w.fitted_on();
     println!("OBS 79.93 the table `Worth` reads (by_units): fitted on {count} positions; {source}");
-    for id in args[1..].iter().filter(|a| !a.starts_with("--") && a.parse::<f64>().is_err()) {
+    for id in args[1..].iter().filter(|a| !a.starts_with("--") && a.parse::<f64>().is_err() && !matches!(a.as_str(), "first_proof" | "by_bounds")) {
         let Some(rec) = recs.iter().find(|r| &r.id == id) else { println!("no record {id}"); continue };
         let Ok(game) = KernelGame::from_fen(GAME, &rec.fen) else { continue };
         let s = game.initial();
@@ -68,11 +71,11 @@ fn main() {
         let all = args.iter().any(|a| a == "--all");
         let json = args.iter().any(|a| a == "--json");
         let mut rows = Rows::default();
-        let an = decide_through(&g, &st, &s, asker, &gv, &p, &j, &w, lim, &mut mem, if std::env::var("NOSTRETCH").is_ok() { None } else { Some(&setup) }, Gathering::On(&mut rows), if all { &d_all } else { &d_std });
+        let an = decide_through_kind(puzzle::searcher(), &g, &st, &s, asker, &gv, &p, &j, &w, lim, &mut mem, if std::env::var("NOSTRETCH").is_ok() { None } else { Some(&setup) }, Gathering::On(&mut rows), if all { &d_all } else { &d_std });
         let Some(trace) = &an.decision.trace else { println!("no record was made (the pieces gave none)"); continue };
         if json { println!("{}", cs_rep::serde_json::json!({"id": rec.id, "fen": rec.fen, "file_answer": rec.answer, "trace": trace.to_json()})); continue; }
         println!("read in {:.2} s", t0.elapsed().as_secs_f64());
-        show(trace, &lim);
+        show(trace, &lim, args.iter().any(|a| a == "--brief"));
     }
 }
 
@@ -80,7 +83,13 @@ fn o3(o: &Option<Outcomes>) -> String { match o { Some(o) => format!("{:.3} | {:
 fn f3(x: Option<f64>) -> String { x.map(|v| format!("{v:.3}")).unwrap_or_else(|| "-".into()) }
 
 /// The four blocks of the record, in order. Every number carries its unit in the column head.
-fn show(t: &DecisionTrace, lim: &Limits) {
+fn show(t: &DecisionTrace, lim: &Limits, brief: bool) {
+    if !brief { show_blocks(t, lim); }
+    show_counts(t, lim, brief);
+}
+
+/// The four blocks of the record (the print the plan 79.102 made), then the counts.
+fn show_blocks(t: &DecisionTrace, lim: &Limits) {
     println!("1. THE WORTH (`{}`): what it read of the state and what it gave", t.worth_now.name);
     println!("   state asked of | what it read (units of each kind, ours v theirs; count) | win (chance 0..1) | draw (chance 0..1) | loss (chance 0..1) | score (0..1)");
     println!("   {} | {} | {} | {}{}", t.worth_now.asked_of, if t.worth_now.counts.is_empty() { "(not said)" } else { &t.worth_now.counts }, o3(&t.worth_now.outcomes), f3(t.worth_now.score), t.worth_now.gap.as_ref().map(|u| format!(" | gap: {u}")).unwrap_or_default());
@@ -91,13 +100,37 @@ fn show(t: &DecisionTrace, lim: &Limits) {
     for p in ps { println!("   {} | {} | {} | {} | {} | {} | {} | {} | {} | {}", p.goal, if p.ours { "ours" } else { "theirs" }, p.by, p.near_own_moves, p.single_moves, f3(p.gain), f3(p.chance), p.key.map(|k| format!("{k:.4}")).unwrap_or_else(|| "-".into()), p.read_as.map(|n| n.to_string()).unwrap_or_else(|| "not read".into()), p.asked_to); }
     println!("3. THE SEARCHES: {} answers, in the order given", t.searches.len());
     for (i, s) in t.searches.iter().enumerate() {
-        println!("   search {}: {} | asked to {} own moves | verdict: {} | returned to the decider: {}", i + 1, s.goal, s.asked_to, s.verdict.word(), s.returned.clone().unwrap_or_else(|| "none".into()));
+        println!("   search {}: {} | by {} | asked to {} own moves | verdict: {} | returned to the decider: {} | stretch positions opened (count): {}{}", i + 1, s.goal, s.kind, s.asked_to, s.verdict.word(), s.returned.clone().unwrap_or_else(|| "none".into()), s.opened, if s.from_kept { " | ANSWERED FROM THE SETTLED FIRST STEPS KEPT IN THE WORKING MEMORY (no stretch was read)" } else { "" });
         if s.tried.is_empty() { println!("      no first step was listed"); continue; }
-        println!("      first step | toward (place) | became | worst line | net gain (given worth units) | left: win | draw | loss (chance 0..1) | own moves (count) | positions opened (count) | returned | why");
-        for x in &s.tried { println!("      {} | {} | {} | {} | {} | {} | {} | {} | {} | {}", x.first_step, if x.toward.is_empty() { "-" } else { &x.toward }, x.became.word(), x.worst, x.net.map(|n| n.to_string()).unwrap_or_else(|| "-".into()), o3(&x.left), x.own_moves.map(|n| n.to_string()).unwrap_or_else(|| "-".into()), x.positions_opened, if x.returned { "YES" } else { "no" }, x.why); }
+        println!("      first step | toward (place) | became | worst line | net gain (given worth units) | left: win | draw | loss (chance 0..1) | BOUNDS: least net (given worth units) | least: win | draw | loss (chance 0..1) | most: win | draw | loss (chance 0..1) | met | own moves (count) | positions opened (count) | returned | why");
+        for x in &s.tried {
+            let b = match &x.bounds { Some(b) => format!("{} | {:.3} | {:.3} | {:.3} | {:.3} | {:.3} | {:.3} | {}", b.least_net.map(|n| n.to_string()).unwrap_or_else(|| "(rules)".into()), b.least.win, b.least.draw, b.least.loss, b.most.win, b.most.draw, b.most.loss, if b.met() { "met" } else { "not met" }), None => "no bounds | - | - | - | - | - | - | -".to_string() };
+            println!("      {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {}", x.first_step, if x.toward.is_empty() { "-" } else { &x.toward }, x.became.word(), x.worst, x.net.map(|n| n.to_string()).unwrap_or_else(|| "-".into()), o3(&x.left), b, x.own_moves.map(|n| n.to_string()).unwrap_or_else(|| "-".into()), x.positions_opened, if x.returned { "YES" } else { "no" }, x.why);
+            if let Some(b) = &x.bounds { let (l, m) = b.sound_from(); println!("         least rests on: {l}; most rests on: {m}"); }
+        }
     }
     println!("4. THE DECISION");
     println!("   candidate step | serves goals of ours (outlook) | state left asked of | left: win | draw | loss (chance 0..1) | p our end (chance 0..1) | q their end (chance 0..1) | their goals after it (outlook, chance 0..1) | mixture: win | draw | loss (chance 0..1) | score (0..1)");
     for c in &t.decision.candidates { println!("   {} | {} | {} | {} | {:.3} | {:.3}{} | {} | {} | {}", c.step, if c.from_goals.is_empty() { "-".to_string() } else { c.from_goals.join("; ") }, c.left_asked_of, o3(&c.left), c.p, c.q, if c.q_read { "" } else { " (not read)" }, if c.their_goals.is_empty() { "-".to_string() } else { c.their_goals.join("; ") }, o3(&c.outcomes), f3(c.score)); }
     println!("   CHOSEN {} | NEXT BEST {} | STOP: {} | {:.2} s of the move's {} s", t.decision.chosen.clone().unwrap_or_else(|| "none".into()), t.decision.next_best.clone().unwrap_or_else(|| "none".into()), t.decision.stop, t.decision.seconds, lim.move_seconds);
+}
+
+/// The counts of a decision: the candidates and the readings of the other side (point (5) of the addition to plan 79.103), the positions the readings open (points (4) and (6)), the choice.
+fn show_counts(t: &DecisionTrace, lim: &Limits, brief: bool) {
+    println!("   COUNTS: candidates {} (count) | readings of the other side's goals after a candidate made {} (count) | candidates whose reading of the other side was not needed {} (count)", t.decision.candidates.len(), t.decision.their_readings, t.decision.their_skipped);
+    if brief { println!("   CHOSEN {} | STOP: {} | {:.2} s of the move's {} s", t.decision.chosen.clone().unwrap_or_else(|| "none".into()), t.decision.stop, t.decision.seconds, lim.move_seconds); }
+    // PLAN 79.103 (4) and (6): the positions the readings of one decision open, from the searches' own records (nothing is read again here)
+    println!("5. THE POSITIONS THE READINGS OPEN (stretch positions expanded, counts; from the records of the searches)");
+    let mut by_goal: Vec<(String, Vec<(u32, u64, bool)>)> = vec![];
+    for sr in &t.searches { match by_goal.iter_mut().find(|g| g.0 == sr.goal) { Some(g) => g.1.push((sr.asked_to, sr.opened, sr.from_kept)), None => by_goal.push((sr.goal.clone(), vec![(sr.asked_to, sr.opened, sr.from_kept)])) } }
+    println!("   goal | askings, each: asked to (own moves) -> positions opened (count)");
+    for (goal, a) in &by_goal { println!("   {goal} | {}", a.iter().map(|(w, n, k)| format!("to {w} -> {n}{}", if *k { " (from the memory)" } else { "" })).collect::<Vec<_>>().join(" ; ")); }
+    let gain: Vec<&cs_tactics::subgoal::record::SearchRecord> = t.searches.iter().filter(|x| x.goal.starts_with("Gain(")).collect();
+    let total: u64 = gain.iter().map(|x| x.opened_keys.len() as u64).sum();
+    let mut seen: std::collections::BTreeMap<u64, u32> = Default::default();
+    for x in &gain { let mut mine: Vec<u64> = x.opened_keys.clone(); mine.sort_unstable(); mine.dedup(); for k in mine { *seen.entry(k).or_default() += 1; } }
+    let distinct = seen.len() as u64;
+    let repeated = seen.values().filter(|n| **n > 1).count() as u64;
+    let opened_again: u64 = seen.values().filter(|n| **n > 1).map(|n| (*n - 1) as u64).sum();
+    println!("   OBS 79.103 gain readings of this decision: {} readings, positions opened in all {} (count), distinct positions {} (count), positions opened by more than one gain reading {} (count), openings that repeated a position {} (count); readings answered from the working memory {} (count)", gain.len(), total, distinct, repeated, opened_again, gain.iter().filter(|x| x.from_kept).count());
 }

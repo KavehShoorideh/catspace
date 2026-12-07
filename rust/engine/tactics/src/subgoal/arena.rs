@@ -587,7 +587,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let whole = self.lim.whole_reading;
         while let Some(Item(k, sq, what)) = self.heap.pop() {
             // PLAN 79.89 (SYSTEM_SPEC 11 "The reading stops when a root has its answer"): a stretch asked to be FORCED that has settled has a goal PROVEN with its first step to go: its key is stake, chance one, one move, and no item left in the heap can be above that (the items of its pictures have more moves and an unread chance); nothing is read after it
-            if !whole && self.st.as_ref().is_some_and(|s| s.forced() && s.found.is_some()) { parked.push(Item(k, sq, what)); break; }
+            if !whole && self.forced_done() { parked.push(Item(k, sq, what)); break; }
             let d = match what {
                 What::Defect(d) => d,
                 What::Picture(_) | What::Position(_) => {

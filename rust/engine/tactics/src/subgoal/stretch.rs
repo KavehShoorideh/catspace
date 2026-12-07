@@ -15,7 +15,7 @@
 //!   Called by: `analyse` (mod.rs) only. The floor of a position is the maker's (`Read::Floor`): a whole plan at a position would be an arena of its own and is not made (said in the BUILT note).
 use super::arena::{Arena, Gn, Gs, Item, Up, What};
 use super::bench::{Answer as BenchAnswer, Recorder};
-use super::drop::{Drop, DropStats, Found, Measure, NodeReader, Numbers, Read, Strat, StratReply, Technique, Value};
+use super::drop::{Drop, DropStats, Found, Measure, NodeReader, Numbers, Read, SettledFirst, Strat, StratReply, Technique, Value};
 use super::replies::{replies, Class};
 use super::entries::means_at;
 use super::reading::{ends_without_our_win, parse, How};
@@ -88,7 +88,7 @@ pub(super) struct StandingLine { from: Place, to: Place, name: String, gain: Opt
 /// A reply to a step of ours: opened (`child`), ended by the rules, or ANSWERED by a line standing (`answered_by`: not made a position of the stretch).
 pub(super) struct Rp { name: String, ended: Option<bool>, child: Option<usize>, /** PLAN 79.96 (A) */ answered_by: Option<StandingLine> }
 
-pub(super) struct Mv<S> { from: Place, to: Place, name: String, keep: bool, refused: Option<&'static str>, win: bool, s1: Option<S>, replies: Vec<Rp>, status: PS, pending: usize, /** PLAN 79.94: dead because a limit of own moves ran out on its line, not by a natural end */ limit: bool, /** PLAN 79.86: the gain of the line where this step is the floor of a stretch for a root of gain */ gain: Option<i64>, /** PLAN 79.96 (C): the step was read with one own move left after it (its replies are counted) */ counted: bool }
+pub(super) struct Mv<S> { from: Place, to: Place, name: String, keep: bool, refused: Option<&'static str>, win: bool, s1: Option<S>, replies: Vec<Rp>, status: PS, pending: usize, /** PLAN 79.94: dead because a limit of own moves ran out on its line, not by a natural end */ limit: bool, /** PLAN 79.86: the gain of the line where this step is the floor of a stretch for a root of gain */ gain: Option<i64>, /** PLAN 79.96 (C): the step was read with one own move left after it (its replies are counted) */ counted: bool, /** PLAN 79.103 (3), THE CUT: the step was closed because a reply read leaves it a net no greater than the best net proven so far; the greatest net it could still have (None: not closed) */ cut: Option<i64> }
 
 pub(super) struct Pos<S> {
     pic: usize, state: S, own: u32, trail: Vec<(Change, S)>, parent: Option<(usize, usize)>,
@@ -106,6 +106,7 @@ pub(super) struct StretchRun<S> {
     pub pics: Vec<Pic>, pos: Vec<Pos<S>>, numbers: Vec<Numbers>, names: Vec<String>,
     /** (picture, step at the root, own moves of the strategy) once a stretch is settled */ pub found: Option<(usize, usize, u32)>,
     stats: DropStats, opened: usize,
+    /** PLAN 79.103 (3): for a stretch for a gain read with `Limits::settled_kept`: the greatest net the rules allow here (the worths of the other side's units standing); the reading ends when a net meets it */ ceiling: i64, /** PLAN 79.103 (3): the greatest net proven at the root so far, and whether it met the ceiling (the reading of the stretch ends) */ best: Option<i64>, met: bool,
     /** PLAN 79.100 (f): the settled stretches the choice compared (`choose_stretch`) */ compared: Vec<super::drop::Compared>,
 }
 
@@ -130,7 +131,9 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         let measure = st.measure.clone().or_else(|| tech.map(|t| t.measure.clone())).unwrap_or_else(|| if asks.iter().any(|a| a.numbers.get("total").is_some()) { Measure::distance() } else { Measure::plain() });
         let now = asks.iter().map(|a| measure.value(&a.numbers)).filter(|v| matches!(v, Value::At(_))).min().unwrap_or(Value::Unknown);
         let (target, carried) = match self.mem.target_of(&st.key).map(Value::At) { Some(t) if now >= t => (t, true), _ => (now.clone(), false) };
-        let mut run = StretchRun { root, gain, win: st.end_at.is_some(), key: st.key.clone(), target_kind: st.target, measure, tech: tech.is_some(), depth, budget: self.lim.stretch_nodes, used: 0, target, carried, now, root_key: whole_key(self.g, &self.s), pics: vec![], pos: vec![], numbers: vec![], names: vec![], found: None, stats: DropStats::default(), opened: 0, compared: vec![] };
+        let mut run = StretchRun { root, gain, win: st.end_at.is_some(), key: st.key.clone(), target_kind: st.target, measure, tech: tech.is_some(), depth, budget: self.lim.stretch_nodes, used: 0, target, carried, now, root_key: whole_key(self.g, &self.s), pics: vec![], pos: vec![], numbers: vec![], names: vec![], found: None, stats: DropStats::default(), opened: 0, ceiling: i64::MAX, best: None, met: false, compared: vec![] };
+        // PLAN 79.103 (3): the greatest net the rules allow here: the worths of the other side's units standing
+        if gain && self.lim.settled_kept { let kinds = self.g.kind_names(); run.ceiling = self.g.cells(&self.s).iter().filter(|c| c.0 != self.side).map(|c| self.judge.worth(&kinds[c.1 as usize])).sum(); }
         for (i, a) in asks.iter().enumerate() {
             let gi = self.make_picture_goal(Goal { side: a.goal.side, says: a.goal.says.clone() });
             run.pics.push(Pic { ask: i, gn: gi, state: PicState::Waiting, root_pos: None, limit: false });
@@ -166,7 +169,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         // PLAN 79.100 (1): a stretch that is NOT forced keeps reading after the first stretch settles (the best is chosen where the reading ends, `choose_stretch`); a forced one is as before (a settled one is a proof); a whole plan of the root ends either
         // PLAN 79.101: the whole reading (`Limits::whole_reading`) is not ended by a settled stretch or a whole plan, and keeps no bound from the rules' end
         let whole = self.lim.whole_reading;
-        if !whole && self.st.as_ref().is_some_and(|s| (s.forced() && s.found.is_some()) || (!s.forced() && self.exact_g(root).is_some())) { return None; }
+        if !whole && (self.forced_done() || self.st.as_ref().is_some_and(|s| !s.forced() && self.exact_g(root).is_some())) { return None; }
         if let What::Position(n) = what { if !self.pos_live(n) { return None; } }
         // PLAN 79.100 FOLLOW-UP, THE RULES' END AS A BOUND: a settled stretch every line of which ends the game for the asker by the rules in N own moves cannot be bettered by an item that has made N or more own moves (nothing is below the end of the game, and the own moves are the second key); such an item is not read and is counted as left
         if let Some(n) = self.rules_end_bound().filter(|_| !whole) {
@@ -192,6 +195,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             What::Position(n) => self.expand_pos(n, asks),
             What::Defect(_) => {}
         }
+        self.after_opening();
         None
     }
 
@@ -203,9 +207,12 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         // PLAN 79.101: in the whole reading nothing is closed by what hangs above it (the tree must not depend on the order the items were opened in)
         if self.lim.whole_reading { return true; }
         let closed = |s: PS| if forced { s != PS::Pending } else { s == PS::Dead };
+        // PLAN 79.103: where the settled first steps are kept (a stretch for a gain), the root position's own settling closes nothing (its other first steps are still read), and a first step closed by the cut closes what hangs below it
+        let kept = self.keeps_settled();
         let mut at = n;
         while let Some((pp, mi)) = st.pos[at].parent {
-            if closed(st.pos[pp].status) || closed(st.pos[pp].moves[mi].status) { return false; }
+            let at_root = st.pos[pp].parent.is_none();
+            if (!(kept && at_root) && closed(st.pos[pp].status)) || closed(st.pos[pp].moves[mi].status) || (kept && at_root && st.pos[pp].moves[mi].cut.is_some()) { return false; }
             at = pp;
         }
         true
@@ -440,7 +447,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             let Some(m) = self.g.find_step(&state, f, t) else { continue };
             let name = self.g.move_name(&state, &m);
             let s1 = self.g.apply(&state, &m);
-            let mut mv = Mv { from: f, to: t, name, keep, refused: None, win: false, s1: None, replies: vec![], status: PS::Pending, pending: 0, limit: false, gain: None, counted: false };
+            let mut mv = Mv { from: f, to: t, name, keep, refused: None, win: false, s1: None, replies: vec![], status: PS::Pending, pending: 0, limit: false, gain: None, counted: false, cut: None };
             // PLAN 79.81: the ONE test of a step after which the game ends without our win (`ends_without_our_win`, reading.rs), the same for a whole plan's step, a stretch's and a hold's
             if let Some(w) = ends_without_our_win(self.g, &s1, side) { mv.refused = Some(w); mv.status = PS::Dead; self.refuse(w); mv.s1 = Some(s1); moves.push(mv); continue; }
             if self.g.outcome(&s1).is_some() { mv.win = true; mv.status = PS::Nearer; mv.s1 = Some(s1); moves.push(mv); continue; }
@@ -644,7 +651,9 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
 
     /// PLAN 79.100 (1), THE ORDER OF TWO SETTLED STRETCHES, the ONE place two of them are compared (SYSTEM_SPEC 11 "Progress is a rank on the goal"; ledger rows 103, 104): the LOWER WORST VALUE of the measure after it (the measure's own order, as `Value` compares), then the FEWER OWN MOVES, then the EARLIER FIRST STEP in the order of the rules' moves at the position (arbitrary, said plainly: it only makes the choice independent of the order of the reading). Nothing else: no weight, no kind of unit, no number. Returns (worst value, own moves, the step's place in the rules' order).
     fn order_key(&self, pi: usize, mi: usize) -> (Value, u32, usize) {
-        let (worst, own) = self.worst_and_own(pi, mi);
+        let (mut worst, own) = self.worst_and_own(pi, mi);
+        // PLAN 79.103: for a stretch for a gain whose settled first steps are kept the worst value is the NEGATED NET (so the lower is the greater net); the order of two settled steps is still this one
+        if self.keeps_settled() { worst = Value::At(vec![-self.gain_of(pi, mi).min(i64::MAX - 1)]); }
         let st = self.st.as_ref().expect("a stretch");
         let (p, mv) = (&st.pos[pi], &st.pos[pi].moves[mi]);
         let rules = self.g.moves(&p.state).iter().position(|m| self.g.move_ends(&p.state, m) == (mv.from, mv.to)).unwrap_or(usize::MAX);
@@ -655,7 +664,8 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     fn best_step(&self, pi: usize) -> Option<usize> {
         let st = self.st.as_ref().expect("a stretch");
         let mut nearer = st.pos[pi].moves.iter().enumerate().filter(|(_, m)| m.status == PS::Nearer).map(|(i, _)| i);
-        if st.forced() { nearer.next() } else { nearer.min_by_key(|&i| self.order_key(pi, i)) }
+        // PLAN 79.103: where the settled steps are kept the step taken is the one of the greatest net (the greatest over our steps), the first among equals
+        if st.forced() { if self.keeps_settled() { nearer.max_by_key(|&i| (self.gain_of(pi, i), std::cmp::Reverse(i))) } else { nearer.next() } } else { nearer.min_by_key(|&i| self.order_key(pi, i)) }
     }
 
     /// The worst value the strategy that starts with step `mi` of position `pi` can end at, and the own moves of it (this one and the most any reply needs after it), the inner steps being those `best_step` takes.
@@ -706,7 +716,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     /// PLAN 79.100 (1): where the reading ends, the stretch of a stretch that is not forced is the BEST of all the pictures settled and, below each, of the steps settled (`order_key`; pictures equal in it by their place in the ask). Sets `found`. A forced stretch keeps the first (a settled one is a proof); none settled: nothing.
     pub(super) fn choose_stretch(&mut self) {
         let Some(st) = self.st.as_ref() else { return };
-        if st.forced() || st.found.is_none() { return; }
+        if (st.forced() && !self.keeps_settled()) || st.found.is_none() { return; }
         let mut best: Option<((Value, u32, usize), usize, usize)> = None;
         for (pic, p) in st.pics.iter().enumerate() {
             let Some(rp) = p.root_pos else { continue };
@@ -728,6 +738,62 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         compared.sort_by(|a, b| (&a.0.worst, a.0.own_moves, a.0.rules, a.1).cmp(&(&b.0.worst, b.0.own_moves, b.0.rules, b.1)));
         let compared: Vec<super::drop::Compared> = compared.into_iter().map(|c| c.0).collect();
         if let Some(st) = self.st.as_mut() { st.found = Some((pic, mi, key.1)); st.compared = compared; }
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.103: the stretch for a gain read on after a first step settles, and the cut
+
+    /// Whether this is a stretch for a gain read with its settled first steps kept (`Limits::settled_kept`, set by the searcher by bounds).
+    pub(super) fn keeps_settled(&self) -> bool { self.lim.settled_kept && self.st.as_ref().is_some_and(|s| s.gain) }
+
+    /// Whether a FORCED stretch has done reading: it has settled and (a settled one is a proof) it stops there; where the settled first steps are kept it stops only when a net met the greatest the rules allow (`StretchRun::ceiling`), else when no open item is left or the budget or the clock ends it.
+    pub(super) fn forced_done(&self) -> bool {
+        let Some(s) = self.st.as_ref() else { return false };
+        if !s.forced() || s.found.is_none() { return false; }
+        if self.keeps_settled() { s.met } else { true }
+    }
+
+    /// The root steps (position, move) of every picture, whatever became of them.
+    fn root_steps(&self) -> Vec<(usize, usize)> {
+        let st = self.st.as_ref().expect("a stretch");
+        st.pics.iter().filter_map(|p| p.root_pos).flat_map(|rp| (0..st.pos[rp].moves.len()).map(move |m| (rp, m))).collect()
+    }
+
+    /// The most a first step could still net, from what is read (alpha-beta's upper bound): a settled or floor step its net, a dead one nothing, a step with a reply not yet read no bound (`i64::MAX`), else the least over its replies of the most their positions could net.
+    fn net_ub_move(&self, pi: usize, mi: usize) -> i64 {
+        let st = self.st.as_ref().expect("a stretch");
+        let mv = &st.pos[pi].moves[mi];
+        if mv.status == PS::Dead { return i64::MIN; }
+        if let Some(g) = mv.gain { return g; }
+        mv.replies.iter().map(|r| if let Some(l) = &r.answered_by { l.gain.unwrap_or(i64::MAX) } else { match r.child { None => i64::MAX, Some(c) => self.net_ub_pos(c) } }).min().unwrap_or(i64::MAX)
+    }
+
+    /// The most a position of ours could net: the greatest over its steps of their upper bound; none read yet, no bound.
+    fn net_ub_pos(&self, pi: usize) -> i64 {
+        let st = self.st.as_ref().expect("a stretch");
+        let p = &st.pos[pi];
+        if p.status == PS::Dead { return i64::MIN; }
+        if !p.expanded { return i64::MAX; }
+        (0..p.moves.len()).map(|m| self.net_ub_move(pi, m)).max().unwrap_or(i64::MIN)
+    }
+
+    /// THE CUT, called after every opening of a stretch for a gain whose settled first steps are kept (SYSTEM_SPEC 11 "A searcher answers in bounds ...", correction (iii); plan 79.103 addition (3)): the best net proven so far at the root is kept; a first step is closed as soon as what is read of its replies leaves it a net no greater than that best; the reading of the stretch ends when the best meets the greatest net the rules allow. This is alpha-beta's cut at the root and the first reply; no number is in it.
+    fn after_opening(&mut self) {
+        if !self.keeps_settled() { return; }
+        let steps = self.root_steps();
+        let mut best: Option<i64> = None;
+        for &(rp, mi) in &steps { if self.st.as_ref().expect("a stretch").pos[rp].moves[mi].status == PS::Nearer { let g = self.gain_of(rp, mi); best = Some(best.map_or(g, |b: i64| b.max(g))); } }
+        let Some(best) = best else { return };
+        let mut closing: Vec<(usize, usize, i64)> = vec![];
+        for &(rp, mi) in &steps {
+            let mv = &self.st.as_ref().expect("a stretch").pos[rp].moves[mi];
+            if mv.status != PS::Pending || mv.cut.is_some() { continue; }
+            let ub = self.net_ub_move(rp, mi);
+            if ub <= best { closing.push((rp, mi, ub)); }
+        }
+        let st = self.st.as_mut().expect("a stretch");
+        st.best = Some(best);
+        if best >= st.ceiling { st.met = true; }
+        for (rp, mi, ub) in closing { st.pos[rp].moves[mi].cut = Some(ub); }
     }
 
     // ------------------------------------------------------------------------------------------------------------------------------ what came of it
@@ -923,6 +989,22 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         Some(super::Hold { first: (from, to), name, picture: st.names[pic].clone(), cause: format!("against every reply the measure {} stays at most {} (worst {}); the other side's {} can still make {} steps", st.measure.term(), root.value.words(), worst.words(), "unit of the target kind", leader_steps), worst, now: root.value.clone() })
     }
 
+    /// PLAN 79.103: EVERY first step of the stretch that settled, best first by `order_key` (for a stretch for a gain read with its settled steps kept: the greater net, then the fewer own moves, then the rules' order), each with its net, own moves and strategy: what the searcher by bounds turns into ways with bounds.
+    fn settled_firsts(&self) -> Vec<SettledFirst> {
+        let st = self.st.as_ref().expect("a stretch");
+        let mut all: Vec<((Value, u32, usize), usize, usize, usize)> = vec![];
+        for (pc, p) in st.pics.iter().enumerate() {
+            let Some(rp) = p.root_pos else { continue };
+            for (mi, mv) in st.pos[rp].moves.iter().enumerate() { if mv.status == PS::Nearer { all.push((self.order_key(rp, mi), pc, rp, mi)); } }
+        }
+        all.sort_by(|a, b| (&a.0, a.1).cmp(&(&b.0, b.1)));
+        all.into_iter().map(|(key, pc, rp, mi)| {
+            let mv = &st.pos[rp].moves[mi];
+            let g = self.gain_of(rp, mi);
+            SettledFirst { first: (mv.from, mv.to), name: mv.name.clone(), net: if g == i64::MAX { None } else { Some(g) }, own_moves: key.1, strat: self.strat_of(rp, mi, None), picture: st.names[st.pics[pc].ask].clone() }
+        }).collect()
+    }
+
     /// PLAN 79.102 (SYSTEM_SPEC 11 "Every functional piece of a decision gives a standard output ..."; ledger row 106), THE FIRST STEPS THE STRETCH MET, listed (a measure: it reads what the run already holds, no position is read for it): at the root of each picture, every first step with what became of it (settled, refused by a test with its reason, dead by a reply, not read), the reply that broke it or the limit that ran out, the worst line it leaves (the net gain where the stretch is for a gain), its own moves and the positions opened below it. A settled step gives its strategy too (the searcher may ask the worth of the end of its worst line). Where a forced stretch settled more than one step, the one returned is the first (`settle_picture`, `best_step`) and the others say so.
     fn tried_of(&self) -> Vec<(super::record::Tried, Option<Strat>)> {
         use super::record::{step_name, Fate, Tried};
@@ -950,6 +1032,8 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                                 if g == i64::MAX { t.worst = "the rules end the game with our win".into(); } else { t.net = Some(g); t.worst = format!("net gain {g} in the given worth"); }
                             } else { t.worst = format!("worst value {}", w.words()); }
                             t.why = match (returned, st.forced()) {
+                                (true, true) if self.keeps_settled() => "returned: the settled first step of the greatest net (the stretch for a gain keeps every first step that settles and compares their nets)".into(),
+                                (false, true) if self.keeps_settled() => "not returned as the first: a settled first step of a greater net (or an equal net and fewer own moves) ranks before it; it is given too, with its bounds".into(),
                                 (true, true) => "returned: the first step that settled (a forced stretch keeps the first, a settled one is a proof; the settled steps are not compared)".into(),
                                 (true, false) => "returned: the best of the settled steps (lower worst value, then fewer own moves, then the rules' order)".into(),
                                 (false, true) => "not returned: another step settled first (a forced stretch keeps the first that settles and does not compare the settled steps)".into(),
@@ -966,6 +1050,12 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                                 _ => None,
                             });
                             t.why = cause.unwrap_or_else(|| "no reply is listed for it".into());
+                        }
+                        PS::Pending if mv.cut.is_some() => {
+                            t.became = Fate::Closed;
+                            let ub = mv.cut.unwrap_or(i64::MAX);
+                            t.worst = if ub == i64::MIN { "closed: no line is left".to_string() } else { format!("net at most {ub} in the given worth (not settled)") };
+                            t.why = format!("closed by the cut: a reply read leaves it a net of at most {ub}, no greater than the best net proven so far ({}); {} of its {} replies were not settled", st.best.map(|b| b.to_string()).unwrap_or_else(|| "none".into()), mv.pending, mv.replies.len());
                         }
                         PS::Pending => {
                             t.became = Fate::NotRead;
@@ -999,7 +1089,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         stats.read_to = st.depth;
         [stats.progress_fell, stats.progress_fell_proven, stats.progress_not_fell, stats.progress_not_fell_proven] = self.progress_rows();
         (stats.weight_read, stats.weight_proven) = self.weight_rows();
-        if self.lim.record { stats.tried = self.tried_of(); }
+        if self.lim.record { stats.tried = self.tried_of(); stats.opened_keys = st.pos.iter().filter(|p| p.expanded).map(|p| whole_key(self.g, &p.state)).collect(); }
         let silent = |why: String| Some(Drop::Silent { why, stats: stats.clone() });
         let win = st.forced();
         let now_t = match (&now, win) { (Value::At(v), _) => Some(v.clone()), (_, true) => None, _ => return silent(format!("the measure {} cannot be read at the position ({})", measure.term(), now.words())) };
@@ -1012,11 +1102,12 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         let worst = self.worst_and_own(root_pos, mi).0;
         let (opened, name, compared) = (st.opened, st.names[pic].clone(), st.compared.clone());
         let gain = if st.gain { Some(self.gain_of(root_pos, mi)) } else { None };
+        let settled: Vec<SettledFirst> = if self.keeps_settled() { self.settled_firsts() } else { vec![] };
         let (first, mname) = { let mv = &st.pos[root_pos].moves[mi]; ((mv.from, mv.to), mv.name.clone()) };
         let read = self.shapes_of();
         if let Some(now_t) = now_t.filter(|_| !win) { self.mem.set_target(&key, target.tuple().unwrap_or(now_t)); }
         let _ = asks;
-        Some(Drop::Found(Box::new(Found { first, name: mname, own_moves: own, target, carried, now, worst, strat, measure, technique: tech, stats, read, last_read: None, last_position: String::new(), picture: name, pictures_opened: opened, gain, compared })))
+        Some(Drop::Found(Box::new(Found { first, name: mname, own_moves: own, target, carried, now, worst, strat, measure, technique: tech, stats, read, last_read: None, last_position: String::new(), picture: name, pictures_opened: opened, gain, compared, settled })))
     }
 }
 

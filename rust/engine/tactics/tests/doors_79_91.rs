@@ -41,6 +41,8 @@ impl<'d, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for NothingBelow<'d,
 struct AlwaysUncertain;
 impl<'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for AlwaysUncertain {
     fn name(&self) -> &'static str { "always_uncertain" }
+    fn answers_in_bounds(&self) -> bool { false }
+    fn why(&self) -> &'static str { "a test searcher that answers uncertain and reads nothing" }
     fn search(&mut self, _at: &At<G, J>, _mem: &mut WorkingMemory, _p: &Proposal<'p, G::State>, _below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<Proposal<'p, G::State>>, _limits: &Limits) -> Searched {
         Searched { aside: None, found: Found::Uncertain { chance: Outlook::Unread, spent: 0 }, read: None, deeper: None }
     }
@@ -50,6 +52,8 @@ impl<'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for AlwaysUncertain {
 struct Recording<'d, 'p, G: Game + Placed, J: Judge>(Box<dyn Searcher<'p, G, J> + 'd>);
 impl<'d, 'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for Recording<'d, 'p, G, J> {
     fn name(&self) -> &'static str { "recording" }
+    fn answers_in_bounds(&self) -> bool { self.0.answers_in_bounds() }
+    fn why(&self) -> &'static str { self.0.why() }
     fn search(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<Proposal<'p, G::State>>, limits: &Limits) -> Searched {
         let s = self.0.search(at, mem, p, below, limits);
         SEEN.with(|v| v.borrow_mut().push((format!("{:?}", p.aim), s.found.kind())));

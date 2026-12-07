@@ -207,7 +207,7 @@ traits = {t: [(f, n) for f, n, l in alltac if re.search(r"\bpub trait " + t + r"
 check("one `Proposer` trait, one `Searcher` trait and one `Decider` trait in the layer, all in subgoal/shell.rs", all(len(v) == 1 and v[0][0] == "shell.rs" for v in traits.values()), str(traits))
 impls = {t: sorted({(f, re.search(r"\bfor\s+(\w+)", l).group(1)) for f, n, l in alltac if re.search(r"\bimpl\b.*\b" + t + r"\b.*\bfor\b", l) and re.search(r"\bfor\s+(\w+)", l)}) for t in ("Proposer", "Searcher", "Decider")}
 check("the proposers on main are three behind one list, each in the file that owned its body: TargetsByGain in roots.rs, EndInstances and SameButNearer in drive.rs (the list `Proposers` is shell.rs's)", impls["Proposer"] == [("drive.rs", "EndInstances"), ("drive.rs", "SameButNearer"), ("roots.rs", "TargetsByGain"), ("shell.rs", "Proposers")], str(impls["Proposer"]))
-check("ONE searcher on main (`ArenaSearcher`, subgoal/mod.rs, over `analyse` and the reading of roots in roots.rs)", impls["Searcher"] == [("mod.rs", "ArenaSearcher")], str(impls["Searcher"]))
+check("TWO kinds of searcher on main behind the one door (PLAN 79.103: `FirstProofSearcher`, searchers/first_proof.rs, today's searcher moved and renamed; `BoundsSearcher`, searchers/by_bounds.rs, the one used), each over `analyse` and the reading of roots in roots.rs", impls["Searcher"] == [("by_bounds.rs", "BoundsSearcher"), ("first_proof.rs", "FirstProofSearcher")], str(impls["Searcher"]))
 check("ONE decider on main (`ByOutcomes`, roots.rs: `choose` and the stop of the loop)", impls["Decider"] == [("roots.rs", "ByOutcomes")], str(impls["Decider"]))
 rows_made = sorted({f for f, n, l in alltac if re.search(r"\bRow \{ goal:", l)})
 writers = [(str(f.relative_to(ROOT)), n) for f in sorted((ROOT / "rust/engine/decision/examples").glob("*.rs")) for n, l in code_lines(f) if re.search(r"\bo\.line\(\)|outcome_json\(", l)]
@@ -238,7 +238,7 @@ check("the chance of a goal unread is a NAMED limit with its debt in its doc lin
 end_reads = sorted({(f, n) for f, n, l in alltac if re.search(r"\bread_end_made\(", l) and "fn read_end_made" not in l})
 check("the end is not read whole before the order asks for it: the arena's reading of the end (`read_end_made`) is called from the searcher's reading of a proposal (`RootsReading::read`) and from `read_end` (their end after a step, asked only for the step that leads)", len(end_reads) == 2 and all(f == "roots.rs" for f, n in end_reads), str(end_reads))
 check("the proposer gives the nearest instance of each kind first with its nearness (`Cx::end_proposal`, `TargetsByGain::top`: key = chance by nearness times gain over single moves), and the decider's `enough` is told what the proposals left could add (`Unread`)", "fn end_proposal" in roots_src and "Unread::Lift {" in roots_src and "fn stop(&self, st: &Standing, unread: Unread" in roots_src, "present")
-gath = "moved: Option<(Outcomes, Outcomes)>" in shell_src and "r.moved(found)" in mod_src and "fn moved" in roots_src
+gath = "moved: Option<(Outcomes, Outcomes)>" in shell_src and "r.moved(found)" in (mod_src + (TAC / "subgoal/searchers/first_proof.rs").read_text()) and "fn moved" in roots_src
 check("the stability is gathered with each simulation row (`Label::Simulation { moved }`: the outcomes before the reading and after it), written only through the one gatherer and computed only where gathering is on", gath and "Gathering::On(" not in roots_src, "present")
 by_hand = [(f, n) for f, n, l in alltac if f in ("roots.rs", "shell.rs") and re.search(r"\b(threshold|THRESHOLD|royal|Royal)\b", l)]
 check("no threshold, no royal stake and no rule for the end of the game in the choice or the proposals (precedence comes out of p, q and the state left)", not by_hand, str(by_hand[:4]))
@@ -313,5 +313,17 @@ check("PLAN 79.100 (e): no reading of a stretch that is not forced ends at its f
 widen_defs = sorted({f for f, n, l in alltac if re.search(r"\bfn deeper_could\b", l)})
 widen_users = sorted({f for f, n, l in alltac if re.search(r"\bdeeper_could\(\)", l)})
 check("PLAN 79.100 (e): the question 'could a deeper asking pass the limit' is asked in ONE place (`Analysis::deeper_could`, mod.rs) by the decision's agenda (roots.rs) and the walk's widening (plantree.rs)", widen_defs == ["mod.rs"] and widen_users == ["plantree.rs", "roots.rs"], f"{widen_defs} used by {widen_users}")
+# PLAN 79.103 (SYSTEM_SPEC 11 block "A searcher answers in bounds; searchers are kinds behind one door ..."; ledger rows 107, 96): the kinds of searcher, the one place that chooses, the cut and the memory of the settled steps
+fp_src = (TAC / "subgoal/searchers/first_proof.rs").read_text()
+bb_src = (TAC / "subgoal/searchers/by_bounds.rs").read_text()
+check("PLAN 79.103: each kind of searcher has a head comment that says why it is or is not the one used (searchers/first_proof.rs: WHY IT IS NOT THE ONE USED; searchers/by_bounds.rs: WHY IT IS THE ONE USED) and says `why()` in one sentence", "WHY IT IS NOT THE ONE USED" in fp_src and "WHY IT IS THE ONE USED" in bb_src and "fn why(&self)" in fp_src and "fn why(&self)" in bb_src, "present")
+choosers = sorted({(f, n) for f, n, l in alltac if re.search(r"Box::new\((BoundsSearcher::new|FirstProofSearcher)", l)})
+check("PLAN 79.103: which kind of searcher answers is chosen in ONE place (`roots::decide_through_kind`; `STANDARD_SEARCHER` names the kind used) and the walk's searcher (plantree.rs) is the first-proof kind: only roots.rs and plantree.rs make one", sorted({f for f, n in choosers}) == ["plantree.rs", "roots.rs"] and "pub const STANDARD_SEARCHER" in roots_src and "SearcherKind::ByBounds" in roots_src.split("pub const STANDARD_SEARCHER")[1][:80], str(choosers))
+check("PLAN 79.103: `Limits::settled_kept` is a named limit with its doc line (limits.rs) and a default, and the searcher by bounds is the only caller that sets it (through `Seat::gain_read`)", "pub settled_kept: bool" in lim_text and "settled_kept: false" in lim_text and len([1 for f, n, l in alltac if re.search(r"settled_kept,\s*\.\.limits|settled_kept: settled_kept", l)]) == 1, "present")
+cut_defs = sorted({(f, n) for f, n, l in alltac if re.search(r"\bfn after_opening\b|\bfn net_ub_move\b|\bfn forced_done\b", l)})
+check("PLAN 79.103: the cut and the end of the reading of a stretch for a gain are in the stretch alone (`after_opening`, `net_ub_move`, `forced_done`, stretch.rs): one reading, one owner", sorted({f for f, n in cut_defs}) == ["stretch.rs"] and len(cut_defs) == 3, str(cut_defs))
+gn_users = sorted({f for f, n, l in alltac if re.search(r"\bgains_(recall|keep)\(", l) and "pub fn gains_" not in l})
+check("PLAN 79.103: the settled first steps of a gain are kept in the working memory through kept.rs (`gains_keep`, `gains_recall`), called from the roots' reading (and kept.rs itself) only", gn_users == ["kept.rs", "roots.rs"], str(gn_users))
+
 print("RESULT:", "ALL CHECKS PASS" if not failed else f"FAILED: {failed}")
 sys.exit(1 if failed else 0)

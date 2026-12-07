@@ -233,6 +233,9 @@ pub fn state_left<G: Game + Placed, J: Judge>(game: &G, judge: &J, after: &G::St
 /// PLAN 79.86, A UNIT OF OURS LOST BY THE EXCHANGE: after our step some unit of ours stands where the exchange the other side wins is above nought (`exchange_loss`). Called by the stretch (a step that leaves a unit lost is refused).
 pub fn unit_lost<G: Game + Placed, J: Judge>(game: &G, judge: &J, after: &G::State, us: Role) -> bool { exchange_loss(game, judge, after, us) > 0 }
 
+/// PLAN 79.103: the replies the other side has at a position (a count): what a proof against every reply was made against. The one place a count of replies is made outside the stretch.
+pub fn reply_count<G: Game + Placed>(game: &G, after: &G::State) -> u32 { game.moves(after).len() as u32 }
+
 /// PLAN 79.86, THE FLOOR OF A TAKING, SAID ONCE, BESIDE `gain_kept` (SYSTEM_SPEC 11 "The end of the game for us, forced within the limit", "The roots are made and read stage by stage from the stake down"; ledger rows 91, 90): the step `m` of ours, made at `before` with `after` as the result (the other side to move), takes a unit (worth `taken`, the given worth of its kind) and the gain is KEPT (`gain_kept`). Takes: the game, the judge, the position before, the step, the position after, our side. Returns the worth taken where the step takes a unit and keeps the gain, else None. The stretch for a root of gain asks it at the last own move of the line (`stretch.rs`), the stage asks `gain_kept` itself for a step it names; no kind of step is listed.
 pub fn gain_taken<G: Game + Placed, J: Judge>(game: &G, judge: &J, before: &G::State, m: &G::Move, after: &G::State, us: Role) -> Option<i64> {
     let _m = cs_base::meter::span(&crate::meter_points::MIRROR_GAIN_TAKEN);

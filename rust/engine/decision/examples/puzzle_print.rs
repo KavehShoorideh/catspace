@@ -15,7 +15,9 @@ use cs_rep::serde_json::Value;
 use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::{Limits, PUZZLE_END_NODES, PUZZLE_SECONDS, PUZZLE_TREE_NODES};
-use cs_tactics::roots::{decide, end_maker, Given, Params};
+use cs_tactics::roots::{decide_through_kind, end_maker, Given, Params, STANDARD_SEARCHER};
+use cs_tactics::subgoal::shell::{Gathering, SearcherKind};
+use std::sync::atomic::{AtomicU8, Ordering};
 use cs_tactics::subgoal::{analyse, Goal, Stretching, Verdict, HOPEFUL_PRIORITY};
 pub use driver::GAME;
 use driver::{given, judge, leader_kind, world, ROOT};
@@ -23,6 +25,11 @@ use rayon::prelude::*;
 use std::collections::BTreeMap;
 
 pub type R = Ruled<KernelGame>;
+
+/// PLAN 79.103: the kind of searcher the print asks (`--searcher first_proof|by_bounds`; the default is the one the decision uses, `roots::STANDARD_SEARCHER`). A process-wide choice of the driver, set once by `main` (or by a test) before the readings: it keeps the signature of `ask_record` as the tests call it.
+static SEARCHER: AtomicU8 = AtomicU8::new(u8::MAX);
+pub fn set_searcher(k: SearcherKind) { SEARCHER.store(match k { SearcherKind::FirstProof => 0, SearcherKind::ByBounds => 1 }, Ordering::Relaxed); }
+pub fn searcher() -> SearcherKind { match SEARCHER.load(Ordering::Relaxed) { 0 => SearcherKind::FirstProof, 1 => SearcherKind::ByBounds, _ => STANDARD_SEARCHER } }
 
 /// PLAN 79.93: the worth door's one implementation on main (`ByUnits`), its table the one fitted on game results that layer 3's fixture holds (the stored head of plan 78.59, read here, never written).
 pub fn worth() -> cs_tactics::subgoal::shell::ByUnits { cs_tactics::subgoal::shell::ByUnits::from_record(include_str!("../../value/tests/fixtures/value.fixture")).expect("the fitted table of layer 3's fixture") }
@@ -70,7 +77,7 @@ pub fn ask_full(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
     let mut mem = WorkingMemory::new();
     let t_an = std::time::Instant::now();
-    let staged = decide(g, st, &s, asker, gv, &p, j, &worth(), *lim, &mut mem, Some(&setup));
+    let staged = decide_through_kind(searcher(), g, st, &s, asker, gv, &p, j, &worth(), *lim, &mut mem, Some(&setup), Gathering::Off, &|d| d);
     let d_an = t_an.elapsed().as_secs_f64();
     let (rs, an, decision) = (staged.roots, staged.read, staged.decision);
     let ends: Vec<Goal> = rs.iter().flat_map(|r| r.ends.iter().cloned()).collect();
@@ -119,6 +126,8 @@ fn main() {
     let metered = cs_rep::meter::args_on(&args);   // plan 79.90: `--meter` prints the table by layer at the end
     let Some(path) = args.first() else { eprintln!("usage: puzzle_print <file.json> [count] [--k N] [--verbose]"); return; };
     let flag = |f: &str| args.iter().position(|a| a == f).and_then(|i| args.get(i + 1)).cloned();
+    // PLAN 79.103: `--searcher first_proof|by_bounds` (the default is the kind the decision uses)
+    if let Some(x) = flag("--searcher") { match SearcherKind::parse(&x) { Some(k) => set_searcher(k), None => { eprintln!("--searcher is first_proof or by_bounds"); return; } } }
     let count: Option<usize> = args.get(1).and_then(|x| x.parse().ok());
     let k: u32 = flag("--k").and_then(|x| x.parse().ok()).unwrap_or(Limits::default().k);
     let text = std::fs::read_to_string(path).expect("the puzzle file");
@@ -139,7 +148,7 @@ fn main() {
     let kinds = bare.kind_names();
     let worths: Vec<(u8, i64)> = given(GAME, "worth.json")["heads"]["odds_effect"]["kind_values"].as_object().unwrap().iter().filter_map(|(n, v)| kinds.iter().position(|x| x == n).map(|i| (i as u8, v.as_i64().unwrap()))).filter(|(i, _)| *i != leader).collect();
     let gv = Given { leader, worths };
-    println!("OBS given: leader kind {}; the answer is compared after the reading; limits {:?}", kinds[leader as usize], lim);
+    println!("OBS given: leader kind {}; the answer is compared after the reading; searcher {}; limits {:?}", kinds[leader as usize], searcher().name(), lim);
     let out: Vec<Answered> = recs.par_iter().map(|r| { let g = ruled(); let (_, st) = world(GAME); ask_record(&g, &st, &judge(GAME), leader, &gv, r, &lim) }).collect();
     if metered { rayon::broadcast(|_| cs_rep::meter::deposit()); }
     for (r, a) in recs.iter().zip(out.iter()) {

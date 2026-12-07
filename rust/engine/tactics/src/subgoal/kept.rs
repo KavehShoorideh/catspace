@@ -107,8 +107,8 @@ fn term_of(mem: &WorkingMemory, id: EntryId) -> Option<Value> {
 pub fn made_of(mem: &WorkingMemory, id: EntryId) -> u64 { term_of(mem, id).and_then(|v| v.get("made").and_then(|x| x.as_u64())).unwrap_or(0) }
 
 /// The entry for `name`: its id and, where it stands unmarked and holds its answer, the answer's form. (The entry is put by its name if it is not held; a meeting counts.)
-fn standing(mem: &mut WorkingMemory, owner: &str, name: &str) -> (Option<EntryId>, Option<Value>) {
-    let stub = named_entry(owner, name.to_string(), KIND_IMAGINED, &json!({"made": 0}), None, &[]);
+fn standing(mem: &mut WorkingMemory, owner: &str, name: &str, kind: &str) -> (Option<EntryId>, Option<Value>) {
+    let stub = named_entry(owner, name.to_string(), kind, &json!({"made": 0}), None, &[]);
     match mem.put_named(stub) {
         Ok((id, false)) if !mem.marked(id) => (Some(id), term_of(mem, id).and_then(|mut v| v.get_mut("answer").map(|a| a.take())).filter(|a| !a.is_null())),
         Ok((id, _)) => (Some(id), None),
@@ -117,12 +117,12 @@ fn standing(mem: &mut WorkingMemory, owner: &str, name: &str) -> (Option<EntryId
 }
 
 /// Keep what was made: the entry says what it holds and the answer in the form the memory keeps, and reads the whole position.
-fn keep(mem: &mut WorkingMemory, owner: &str, name: &str, id: Option<EntryId>, mut summary: Value, answer: Value) {
+fn keep(mem: &mut WorkingMemory, owner: &str, name: &str, kind: &str, id: Option<EntryId>, mut summary: Value, answer: Value) {
     let Some(id) = id else { return };
     summary["made"] = json!(made_of(mem, id) + 1);
     summary["answer"] = answer;
     let read = wide_read();
-    let e = named_entry(owner, name.to_string(), KIND_IMAGINED, &summary, Some(&read), &[]);
+    let e = named_entry(owner, name.to_string(), kind, &summary, Some(&read), &[]);
     if mem.replace(id, e).is_ok() { mem.finish_read(id, &read); }
 }
 
@@ -138,13 +138,60 @@ pub fn imagined<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, a: &EndAsk<
     if a.prior.is_some() { return make(); }
     let owner = owner_for_side(mem, a.asker);
     let name = name_of(a, &format!("{how:?}"));
-    let (id, found) = standing(mem, owner, &name);
+    let (id, found) = standing(mem, owner, &name, KIND_IMAGINED);
     if let Some(list) = found.as_ref().and_then(|f| list_of_form(f).ok()) { cs_base::meter::count(&KEPT_FOUND); return list; }
     cs_base::meter::count(&KEPT_MADE);
     let list = make();
     let summary = json!({"ends": list.ends.len(), "left": list.left.len(), "nearest_price": list.ends.first().map(|e| e.price), "nodes": list.nodes, "how": format!("{how:?}")});
-    keep(mem, owner, &name, id, summary, list_form(&list));
+    keep(mem, owner, &name, KIND_IMAGINED, id, summary, list_form(&list));
     list
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.103: THE SETTLED FIRST STEPS OF A GAIN AT A POSITION (SYSTEM_SPEC 11 "A searcher answers in bounds ...", plan 79.103 addition (4): ONE READING FOR EVERY WORTH)
+
+/// The kind of an entry that holds the settled first steps of the readings for a gain at a position.
+pub const KIND_GAIN_NETS: &str = "gain_nets";
+
+/// One first step that settled in a reading for a gain, as the memory keeps it: the step, the net its worst line keeps (None: the rules end the game with our win), the own moves of its strategy, and the outcomes the worth read of the state its worst line leaves (win, draw, loss; None where the worth was unanswered).
+#[derive(Debug, Clone, PartialEq)]
+pub struct KeptStep { pub first: (Place, Place), pub net: Option<i64>, pub own_moves: u32, pub least: Option<[f64; 3]>, /** the replies the proof was made against at the first step (a count) */ pub against: u32 }
+
+/// The settled first steps kept under a position, with the own moves the reading that made them was asked to read to.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct KeptGains { pub within: u32, pub steps: Vec<KeptStep> }
+
+fn gains_name<G: Game + Placed>(g: &G, state: &G::State, asker: usize) -> String { format!("gain_nets|{asker}|{:x}|{:?}", g.key(state), g.moves_before_draw(state)) }
+
+/// The settled first steps kept under this position for this asker, found again where the entry stands unmarked (a step or reply that marked what it read makes it be read again); None where none is kept.
+pub fn gains_recall<G: Game + Placed>(mem: &mut WorkingMemory, g: &G, state: &G::State, asker: usize) -> Option<KeptGains> {
+    let owner = owner_for_side(mem, asker);
+    let name = gains_name(g, state, asker);
+    let (_, found) = standing(mem, owner, &name, KIND_GAIN_NETS);
+    let v = found?;
+    let within = v.get("within")?.as_u64()? as u32;
+    let steps = v.get("steps")?.as_array()?.iter().map(|x| {
+        let f = x.get("first")?.as_array()?;
+        let least = match x.get("least")? { Value::Null => None, a => { let a = a.as_array()?; Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?, a.get(2)?.as_f64()?]) } };
+        Some(KeptStep { first: (f.first()?.as_u64()? as Place, f.get(1)?.as_u64()? as Place), net: x.get("net")?.as_i64(), own_moves: x.get("own_moves")?.as_u64()? as u32, least, against: x.get("against")?.as_u64()? as u32 })
+    }).collect::<Option<Vec<_>>>()?;
+    Some(KeptGains { within, steps })
+}
+
+/// Keep the settled first steps of a reading for a gain under this position (the entry reads the whole position, as the imagined ends do). The steps already kept are joined by the new ones (the greater net of a step kept twice), and `within` is the greater of the two askings.
+pub fn gains_keep<G: Game + Placed>(mem: &mut WorkingMemory, g: &G, state: &G::State, asker: usize, new: &KeptGains) {
+    let owner = owner_for_side(mem, asker);
+    let name = gains_name(g, state, asker);
+    let (id, _) = standing(mem, owner, &name, KIND_GAIN_NETS);
+    let mut all = gains_recall(mem, g, state, asker).unwrap_or_default();
+    all.within = all.within.max(new.within);
+    for s in &new.steps {
+        match all.steps.iter_mut().find(|k| k.first == s.first) {
+            Some(k) => { if s.net.unwrap_or(i64::MAX) > k.net.unwrap_or(i64::MAX) { *k = s.clone(); } }
+            None => all.steps.push(s.clone()),
+        }
+    }
+    let steps: Vec<Value> = all.steps.iter().map(|k| json!({"first": [k.first.0, k.first.1], "net": k.net, "own_moves": k.own_moves, "least": k.least, "against": k.against})).collect();
+    keep(mem, owner, &name, KIND_GAIN_NETS, id, json!({"steps": all.steps.len(), "within": all.within}), json!({"within": all.within, "steps": steps}));
 }
 
 /// PLAN 79.98: THE RANK OF AN END, without its price (see the head): `lacks` the least count of what a picture of the end still lacks, `at` the place of that picture.
