@@ -223,6 +223,8 @@ pub const LINES: [(&str, &str, &str); 12] = [
 pub fn line_of(unit: &str, start: &str, why: &str) -> (String, f64, f64) { line_of_clock(unit, start, why, false) }
 
 /// PLAN 79.95 (D): the same with the clock of the move OFF (`Limits::move_seconds` unbounded: the held file does not depend on the machine) where `clock_off` is true.
+/// 2026-12-06: `lines check --weight on` reads the held lines with `Limits::weight_orders` set (the diagnosis of the 79.99 READ); off unless the flag sets it.
+pub static LINES_WEIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn line_of_clock(unit: &str, start: &str, why: &str, clock_off: bool) -> (String, f64, f64) {
     let g = ruled();
     let (_, st) = world(GAME);
@@ -230,6 +232,7 @@ pub fn line_of_clock(unit: &str, start: &str, why: &str, clock_off: bool) -> (St
     let leader = leader_kind(&bare, GAME);
     let k = 3u32;
     let (mut lim, tech) = limit_args(&|_| None, k);
+    if LINES_WEIGHT.load(std::sync::atomic::Ordering::Relaxed) { lim.weight_orders = true; }
     if clock_off { lim.move_seconds = f64::INFINITY; }
     let t0 = std::time::Instant::now();
     let p = play(&g, &st, start, k, leader, &judge(GAME), 2 * LINE_MOVES, Opp::Nodes(OPPONENT_NODES), false, &lim, &tech, None);
@@ -249,7 +252,7 @@ pub fn line_of_clock(unit: &str, start: &str, why: &str, clock_off: bool) -> (St
 fn limit_args(flag: &dyn Fn(&str) -> Option<String>, k: u32) -> (Limits, Option<Technique>) {
     let d = Limits::default();
     let num = |f: &str| flag(f).and_then(|x| x.parse::<u64>().ok());
-    let lim = Limits { k, nodes: num("--read-nodes").unwrap_or(d.nodes), stretch_depth: num("--drop").map(|x| x as u32).unwrap_or(d.stretch_depth), stretch_nodes: num("--drop-nodes").unwrap_or(d.stretch_nodes), ..d };
+    let lim = Limits { k, nodes: num("--read-nodes").unwrap_or(d.nodes), stretch_depth: num("--drop").map(|x| x as u32).unwrap_or(d.stretch_depth), stretch_nodes: num("--drop-nodes").unwrap_or(d.stretch_nodes), weight_orders: flag("--weight").is_some_and(|x| x == "on"), ..d };   // DEBT (79.99 READ): the walk asks with the weight OFF unless the flag sets it, because the walk takes the first stretch that settles and so chooses by the order of the reading; to go when the walk's choice is the decider's   // `--weight on|off`: `Limits::weight_orders` (79.99), for reading the walk's lines with the weight
     let tech = flag("--technique").map(|p| Technique::read(std::path::Path::new(&p)).expect("a technique file"));
     (lim, tech)
 }
@@ -323,6 +326,7 @@ fn main() {
             let (mut out, mut sum, mut own_sum, mut differ) = (vec![], 0.0f64, 0.0f64, 0usize);
             for (i, (unit, start, why)) in LINES.iter().enumerate() {
                 if only.as_ref().is_some_and(|o| !o.contains(&i)) { continue; }
+                if flag("--weight").is_some_and(|w| w == "on") { LINES_WEIGHT.store(true, std::sync::atomic::Ordering::Relaxed); }
                 let (rec, secs, own) = line_of_clock(unit, start, why, flag("--clock").is_some_and(|c| c == "off"));
                 sum += secs; own_sum += own;
                 let own_moves: u64 = rec.split("\"own_moves\": ").nth(1).and_then(|r| r.split(',').next()).and_then(|r| r.trim().parse().ok()).unwrap_or(0);

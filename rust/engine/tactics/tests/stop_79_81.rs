@@ -25,7 +25,8 @@ fn ask(fen: &str) -> Analysis {
     let cell = RefCell::new(Some(asks));
     let pictures = |_m: &mut cs_rep::working::WorkingMemory, _x: &<KernelGame as Game>::State| cell.borrow_mut().take().unwrap_or_default();
     let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: None, gain_at: None };
-    let lim = Limits { k: 3, nodes: 500, ..Limits::default() };
+    // 79.99 READ, diagnosed 2026-12-06: this is the walk's kind of stretch (a measure and a target; the first stretch that settles is taken), so it is asked as the walk asks, with the weight of a line OFF; the assertions are unchanged
+    let lim = Limits { k: 3, nodes: 500, weight_orders: false, ..Limits::default() };
     analyse(&g, &st, &s, 0, &[goal], &HOPEFUL_PRIORITY, &j, lim, &mut mem, Some(&setup))
 }
 

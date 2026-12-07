@@ -254,7 +254,7 @@
   {"id": "4CLhx", "step": "g1h2", "kind": "plan", "verdict": "one_move", "won": false},
   {"id": "gORAy", "step": "b2c1", "kind": "plan", "verdict": "one_move", "won": false},
   {"id": "UlNZG", "step": "f5h6", "kind": "plan", "verdict": "one_move", "won": false},
-  {"id": "umllT", "step": "f8d8", "kind": "plan", "verdict": "one_move", "won": false},
+  {"id": "umllT", "step": "e5f3", "kind": "stretch", "verdict": "drop", "won": false},
   {"id": "c3hpq", "step": "e7d8", "kind": "plan", "verdict": "one_move", "won": false},
   {"id": "C40yV", "step": "g5c1", "kind": "stretch", "verdict": "drop", "won": false},
   {"id": "Jg2js", "step": "c6d7", "kind": "plan", "verdict": "needs", "won": false},

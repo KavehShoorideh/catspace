@@ -20051,3 +20051,16 @@ OPEN, Kaveh's to say: the weight is off by the plan's rule because of the walk; 
 
 NEXT: the bench (SYSTEM_SPEC 11 "How ideas are handled, and the bench"), which will hold the weight beside the other counts.
 
+
+## 79.99 DIAGNOSIS (2026-12-06, the main agent, on Kaveh's reminder that off is not built: a sound addition that regresses is followed to its cause and switched on; files under artifacts/experiments/assembled_79_99/, untracked)
+
+REPRODUCED: `subgoal_drive_print lines check <file> --weight on` (the check now honours the switch; a first run of mine did not and read 0 differ, which was the weight off): 5 of the 12 held lines differ; lines 6 and 7 (the long-moving unit, 48 own moves) stop with no plan at 49 own moves; line 11 ends in a spiral at 14; lines 1 and 5 (the strongest unit) end sooner, in 14 and 19 own moves against 27 and 21. 314.81 s one after another.
+
+THE CAUSE, read at the position where lines 6 and 7 first depart (own move 30; `drive "<position>" 3 --moves 1 --weight off|on`): with the weight off the stretch that settles first has the first step of the long-moving unit to one place, worst value after it (4, 1); with it on another first step, worst value (4, 2). Both meet the target (5, 1). THE WALK TAKES THE FIRST STRETCH THAT SETTLES and reads no further: the order of the reading is its choice among stretches that all meet the target. So any change of the order, however sound, changes the line it plays. This is the walk's debt (its choice is hidden in the order and is outside the one decider, 79.95 READ), not a fault of the weight and not a missing learned part.
+
+DONE: `Limits::weight_orders` TRUE by default (the decision's readings: the kept set of ends in three 82 and 81 of 100 against 38, no other kept set lower, 79.99 READ). The walk's driver (`limit_args`) asks with it false unless `--weight on`; the walk-kind test `stop_79_81` asks with it false, assertions unchanged. The answers file: one row changed, umllT of units won, from a plan that was wrong to a stretch found. Tests of cs_tactics and cs_decision pass; the scan passes.
+
+LITERATURE looked up the same day on Kaveh's word (progress that goes back before it goes on): the walk's "a step after which the measure is lower against every reply" is Huberman's better/worse within a forcing tree (1968); its window of two own moves is enforced hill-climbing with a fixed depth (Hoffmann and Nebel: search until a strictly better state); sub-goals that must be undone to go on are Korf's non-serializable sub-goals (1982, macro-operators); the exact rank is the tablebases' distance; the learned one is the moves-left output of Leela Chess Zero. Nobody defines progress per move for these endings.
+
+NEXT for the walk (Kaveh: "return to it then"): compare the stretches that settle instead of taking the first; search until strictly better instead of a window of two; then the weight goes on for the walk and the split by caller is removed. To be planned with him.
+
