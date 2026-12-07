@@ -923,6 +923,69 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         Some(super::Hold { first: (from, to), name, picture: st.names[pic].clone(), cause: format!("against every reply the measure {} stays at most {} (worst {}); the other side's {} can still make {} steps", st.measure.term(), root.value.words(), worst.words(), "unit of the target kind", leader_steps), worst, now: root.value.clone() })
     }
 
+    /// PLAN 79.102 (SYSTEM_SPEC 11 "Every functional piece of a decision gives a standard output ..."; ledger row 106), THE FIRST STEPS THE STRETCH MET, listed (a measure: it reads what the run already holds, no position is read for it): at the root of each picture, every first step with what became of it (settled, refused by a test with its reason, dead by a reply, not read), the reply that broke it or the limit that ran out, the worst line it leaves (the net gain where the stretch is for a gain), its own moves and the positions opened below it. A settled step gives its strategy too (the searcher may ask the worth of the end of its worst line). Where a forced stretch settled more than one step, the one returned is the first (`settle_picture`, `best_step`) and the others say so.
+    fn tried_of(&self) -> Vec<(super::record::Tried, Option<Strat>)> {
+        use super::record::{step_name, Fate, Tried};
+        let st = self.st.as_ref().expect("a stretch");
+        let places = self.g.place_names();
+        let mut out = vec![];
+        for (pc, p) in st.pics.iter().enumerate() {
+            let Some(rp) = p.root_pos else { continue };
+            for (mi, mv) in st.pos[rp].moves.iter().enumerate() {
+                let returned = st.found.is_some_and(|f| (f.0, f.1) == (pc, mi));
+                let mut t = Tried { first_step: step_name(&places, (mv.from, mv.to)), toward: st.names[p.ask].clone(), returned, positions_opened: self.opened_below(rp, mi), ..Default::default() };
+                let mut strat = None;
+                if let Some(r) = mv.refused {
+                    t.became = Fate::Refused;
+                    t.why = r.to_string();
+                    t.worst = "not read: refused before its replies".into();
+                } else {
+                    match mv.status {
+                        PS::Nearer => {
+                            t.became = Fate::Settled;
+                            let (w, own) = self.worst_and_own(rp, mi);
+                            t.own_moves = Some(own);
+                            if st.gain {
+                                let g = self.gain_of(rp, mi);
+                                if g == i64::MAX { t.worst = "the rules end the game with our win".into(); } else { t.net = Some(g); t.worst = format!("net gain {g} in the given worth"); }
+                            } else { t.worst = format!("worst value {}", w.words()); }
+                            t.why = match (returned, st.forced()) {
+                                (true, true) => "returned: the first step that settled (a forced stretch keeps the first, a settled one is a proof; the settled steps are not compared)".into(),
+                                (true, false) => "returned: the best of the settled steps (lower worst value, then fewer own moves, then the rules' order)".into(),
+                                (false, true) => "not returned: another step settled first (a forced stretch keeps the first that settles and does not compare the settled steps)".into(),
+                                (false, false) => "not returned: another settled step ranked before it (lower worst value, then fewer own moves, then the rules' order)".into(),
+                            };
+                            strat = Some(self.strat_of(rp, mi, None));
+                        }
+                        PS::Dead => {
+                            t.became = Fate::Dead;
+                            t.worst = "broken by a reply".into();
+                            let cause = mv.replies.iter().find_map(|r| match (r.child, r.ended) {
+                                (Some(c), _) if st.pos[c].status == PS::Dead => Some(format!("the reply {} leaves no line forced (its position settled dead{})", r.name, if st.pos[c].limit { ": a limit of own moves ran out below it" } else { "" })),
+                                (None, Some(false)) => Some(format!("the reply {} ends the game without our win", r.name)),
+                                _ => None,
+                            });
+                            t.why = cause.unwrap_or_else(|| "no reply is listed for it".into());
+                        }
+                        PS::Pending => {
+                            t.became = Fate::NotRead;
+                            t.worst = "not settled".into();
+                            t.why = if st.forced() && st.found.is_some() { format!("the reading stopped when another step settled (a forced stretch stops at the first settled one: `Limits::whole_reading` off); {} of its {} replies were not settled", mv.pending, mv.replies.len()) } else { format!("the reading ended with {} of its {} replies not settled", mv.pending, mv.replies.len()) };
+                        }
+                    }
+                }
+                out.push((t, strat));
+            }
+        }
+        out
+    }
+
+    /// The positions made below step `mi` of position `pi` (the replies' positions and all below them).
+    fn opened_below(&self, pi: usize, mi: usize) -> u64 {
+        let st = self.st.as_ref().expect("a stretch");
+        st.pos[pi].moves[mi].replies.iter().filter_map(|r| r.child).map(|c| 1 + (0..st.pos[c].moves.len()).map(|k| self.opened_below(c, k)).sum::<u64>()).sum()
+    }
+
     /// After the run: the verdict of the root's stretch. Found: the first step, the strategy, the target kept in the memory. Silent: the cause. None where no stretch was asked.
     pub(super) fn finish_stretch(&mut self, asking: Option<&Stretching<G::State>>, asks: &[PictureAsk<G::State>]) -> Option<Drop> {
         let st = self.st.as_ref()?;
@@ -936,6 +999,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         stats.read_to = st.depth;
         [stats.progress_fell, stats.progress_fell_proven, stats.progress_not_fell, stats.progress_not_fell_proven] = self.progress_rows();
         (stats.weight_read, stats.weight_proven) = self.weight_rows();
+        if self.lim.record { stats.tried = self.tried_of(); }
         let silent = |why: String| Some(Drop::Silent { why, stats: stats.clone() });
         let win = st.forced();
         let now_t = match (&now, win) { (Value::At(v), _) => Some(v.clone()), (_, true) => None, _ => return silent(format!("the measure {} cannot be read at the position ({})", measure.term(), now.words())) };

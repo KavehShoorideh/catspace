@@ -46,11 +46,13 @@ pub struct Limits {
     pub read_until: Option<std::time::Instant>,
     /// PLAN 79.101 (SYSTEM_SPEC 11 block "How ideas are handled, and the bench"; ledger rows 105, 104, 103, 98): THE WHOLE READING, a MEASURING MODE of the bench (off by default, and it is meant to be: it is not a part of the engine left switched off). On: nothing ends the reading early (not the stop on a proven answer, not the decider's "nothing left could change it", not the prune of an item by the key of a plan or a stretch found, not the closing of what hangs below a settled or dead step, not the rules' end bound, not the skip of a step another picture already holds); the reading goes on until the heap is empty, or the items ONE reading (one arena of the decision) may open, `BENCH_NODES`, or the seconds of the move are spent, and every item made is recorded (`subgoal::bench`). The driver `decision/examples/bench_print.rs` sets it; no decision reads what it records.
     pub whole_reading: bool,
+    /// PLAN 79.102 (SYSTEM_SPEC 11 block "Every functional piece of a decision gives a standard output that can be printed"; ledger row 106): THE RECORD SWITCH given down to the pieces: on, each piece of a decision makes its standard record (`subgoal::record`); off (the default, on purpose: a measure), nothing is made. `roots::decide_through` sets it from the gathering switch (`Gathering::On`); no decision reads it.
+    pub record: bool,
 }
 
 impl Default for Limits {
     fn default() -> Limits {
-        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_first: WIN_FIRST, win_nodes: WIN_NODES, gain_first: GAIN_FIRST, gain_nodes: GAIN_NODES, gain_least: 0, unread_per_move: UNREAD_PER_MOVE, move_seconds: MOVE_SECONDS, lines_first: false, aside_between: false, weight_orders: true, read_until: None, whole_reading: false }
+        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_first: WIN_FIRST, win_nodes: WIN_NODES, gain_first: GAIN_FIRST, gain_nodes: GAIN_NODES, gain_least: 0, unread_per_move: UNREAD_PER_MOVE, move_seconds: MOVE_SECONDS, lines_first: false, aside_between: false, weight_orders: true, read_until: None, whole_reading: false, record: false }
     }
 }
 

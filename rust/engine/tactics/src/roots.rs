@@ -344,7 +344,7 @@ fn read_roots_until<'k, G: Game + Placed, J: Judge>(g: &'k G, board: &'k Static,
 
 impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
     /// PLAN 79.86, THE STRETCH FOR A ROOT OF GAIN, asked of a worth `w` (SYSTEM_SPEC 11 "The roots are made and read stage by stage from the stake down", "The end of the game for us, forced within the limit", "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 91, 90, 85, 68). The roots of THEIR units of the worth (`their_roots`) are the roots of ONE analysis; each one's end is the picture of the stretch (the root's own goal, no end is imagined), so the candidates of our first step are the first steps of the ways of those roots, from the memory, and no other; every legal reply is read by the stretch (`subgoal::stretch`, the one stretch search, the one heap, the mirror); the floor of a position after a reply is a taking by us that keeps its gain (`replies::gain_taken`) where the units stand THEN: the gains on offer there are the roots' own maker at that position (`gains_on_offer`), so a step that bears on two is found because whichever the other side saves the other is taken, and nothing here says two. Takes: the worth, the limits (`gain_nodes`), the own moves of this asking (`within`), the memory. Returns the analysis of those roots where the stretch is settled and its first step is not one after which the game ends without our win, else Err: whether a limit of own moves left a line unread (a deeper asking could pass it). PLAN 79.89: whether the other side then has a goal of its own is not asked here (a line settled against every reply has read them all); the decision reads it for a step that is not such a line. The tree of replies is in `Analysis::read.stretches[0]`, the least gain over the replies in `Found::gain`.
-    fn gain_read(&self, rs: Vec<Root>, w: i64, limits: Limits, within: u32, mem: &mut WorkingMemory) -> Result<Analysis, bool> {
+    fn gain_read(&self, rs: Vec<Root>, w: i64, limits: Limits, within: u32, mem: &mut WorkingMemory, tried: &mut Vec<(crate::subgoal::record::Tried, Option<Strat>)>) -> Result<Analysis, bool> {
         let (g, board, judge) = (self.g, self.board, self.judge);
         let places = g.place_names();
         let mut pics: Vec<(String, Place, Goal)> = vec![];
@@ -364,6 +364,8 @@ impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
         let st = Stretching { key: "gain".into(), goal_kind: "gain".into(), target: None, technique: None, measure: None, pictures: &pictures, show: None, end_at: None, gain_at: Some(&gains) };
         let lim = Limits { stretch_depth: within, stretch_nodes: limits.gain_nodes, gain_least: w, ..limits };
         let an = read_roots(g, board, &self.mine, self.asker, rs, judge, lim, mem, Some(&st));
+        // PLAN 79.102: the first steps the stretch met, kept for the record whether or not the reading goes on (a measure: nothing below reads it)
+        if limits.record { match an.read.stretches.first() { Some(Some(Drop::Found(f))) => tried.extend(f.stats.tried.iter().cloned()), Some(Some(Drop::Silent { stats, .. })) => tried.extend(stats.tried.iter().cloned()), _ => {} } }
         let Some(Some(Drop::Found(f))) = an.read.stretches.first() else { return Err(an.read.deeper_could()) };
         let (from, to) = f.first;
         let Some(m) = g.find_step(&self.mine, from, to) else { return Err(false) };
@@ -400,7 +402,7 @@ pub struct ProposalRow { pub aim: String, pub by: &'static str, pub ours: bool, 
 
 /// WHAT THE DECISION GIVES TO WHOEVER DECIDES: every goal of ours read, the goals of theirs read after the steps looked at, every candidate step with its mixture (`steps`, in the order they were made), the outcomes of the state now, the answer and the next best step.
 #[derive(Debug, Clone, Default)]
-pub struct Decision { pub proposals: Vec<ProposalRow>, /** PLAN 79.94: the proposals left unread when the decider stopped, with their keys (the clock's cut is reported here) */ pub unread: Vec<ProposalRow>, /** PLAN 79.94: why the decider stopped */ pub stop: Stop, pub ours: Vec<Held>, pub theirs: Vec<Held>, pub steps: Vec<StepRow>, pub now: Option<Outcomes>, pub answer: Option<Choice>, pub next: Option<Choice> }
+pub struct Decision { pub proposals: Vec<ProposalRow>, /** PLAN 79.94: the proposals left unread when the decider stopped, with their keys (the clock's cut is reported here) */ pub unread: Vec<ProposalRow>, /** PLAN 79.94: why the decider stopped */ pub stop: Stop, pub ours: Vec<Held>, pub theirs: Vec<Held>, pub steps: Vec<StepRow>, pub now: Option<Outcomes>, pub answer: Option<Choice>, pub next: Option<Choice>, /** PLAN 79.102: the decider's standard record (its stop and seconds are put by the loop), and the one value the decision gives when asked for it (`record::DecisionTrace`); None unless gathering is on. Read by no decision */ pub record: Option<crate::subgoal::record::DecisionRecord>, pub trace: Option<crate::subgoal::record::DecisionTrace> }
 
 /// What the decider's `choose` returns (plan 79.91, `shell::Decider`): the candidates best first (those whose outcomes are not had last), the index of the answer among them, and the whole `Decision` made of them.
 #[derive(Debug, Clone)]
@@ -541,7 +543,10 @@ impl<'a, G: Game + Placed, J: Judge> Cx<'a, G, J> {
         let chance = crate::subgoal::Hopeful.unread_by_near(near, self.limits.unread_per_move);
         // PLAN 79.94: the own moves the FIRST asking of a kind reads to (the proposer's word; a later asking is `deeper`)
         let within = match aim { Making::End => self.limits.win_first, Making::Gain(_) => self.limits.gain_first, _ => 0 };
-        Proposal::target(by, aim, gain, ours, gain.map(|g| Key::of(g, chance, single_moves(ours, near, false))), Near { moves: near, read: false }).within(within)
+        let mut p = Proposal::target(by, aim, gain, ours, gain.map(|g| Key::of(g, chance, single_moves(ours, near, false))), Near { moves: near, read: false }).within(within);
+        // PLAN 79.102: the proposer's standard record (a measure, made only where `Limits::record` is on)
+        if self.limits.record { p.record = Some(crate::subgoal::record::ProposalRecord { goal: format!("{aim:?}"), by: by.into(), ours, near_own_moves: near, single_moves: single_moves(ours, near, false), gain, chance: Some(chance), key: p.key.map(|k| k.expected() / k.moves.max(1) as f64), read_as: None, asked_to: within }); }
+        p
     }
 
     /// PLAN 79.94, THE SAME KIND ONE OWN MOVE DEEPER (SYSTEM_SPEC 11 "How \"no depth number\" is to be built on what exists", (a); ledger rows 98, 95): the proposal of a goal that came back unread at `read_to` own moves, asked again to `read_to + 1`; its nearness is at least that many own moves, so its chance is the product along the line (`Chance::unread_by_near`) and its key is lower. It waits in the one agenda among the proposals of both sides. Called by the proposers' `below`.
@@ -626,6 +631,8 @@ pub struct RootsReading<'a, G: Game + Placed, J: Judge> {
     pub cx: &'a Cx<'a, G, J>,
     /// PLAN 79.98: the arenas of the readings SET ASIDE, by the proposal's id in the agenda (`Proposal::id`); taken out when the proposal is read again, dropped with the reading at the end of the decision (the walk makes none: its searcher has no roots)
     pub kept: std::cell::RefCell<std::collections::BTreeMap<usize, Keep<'a, G, J>>>,
+    /// PLAN 79.102: the first steps the last stretch for a gain met (with the strategy of each that settled), for the searcher's record; made only where `Limits::record` is on, emptied by the searcher
+    pub tried: std::cell::RefCell<Vec<(crate::subgoal::record::Tried, Option<Strat>)>>,
 }
 
 impl<'a, G: Game + Placed, J: Judge> RootsReading<'a, G, J> {
@@ -700,7 +707,10 @@ impl<'a, G: Game + Placed, J: Judge> RootsReading<'a, G, J> {
             Making::Gain(w) => {
                 let within = p.within.max(1);
                 let far = |why: &str, deeper: bool| { let tf = TooFar { near: Near { moves: within, read: true }, read_to: Some(within), why: why.into() }; Searched { aside: None, found: Found::TooFar(tf.clone()), read: None, deeper: if deeper { Some(tf) } else { None } } };
-                let an = match cx.seat.gain_read(p.roots.clone(), w, limits, within, mem) { Ok(an) => an, Err(limit) => return far(&format!("no gain is forced within {within} own moves of the gain stretch"), limit) };
+                let mut met = vec![];
+                let read = cx.seat.gain_read(p.roots.clone(), w, limits, within, mem, &mut met);
+                if limits.record { *self.tried.borrow_mut() = met; }
+                let an = match read { Ok(an) => an, Err(limit) => return far(&format!("no gain is forced within {within} own moves of the gain stretch"), limit) };
                 let Some(Some(Drop::Found(f))) = an.read.stretches.first() else { return far("the stretch for a gain settled nothing", false) };
                 let gain = f.gain.unwrap_or(0);
                 if gain <= 0 { return far("the stretch for a gain found no gain", false) }
@@ -811,7 +821,17 @@ impl<'a, G: Game + Placed, J: Judge> Decider<G, J> for ByOutcomes<'a, G, J> {
         let answer = order.first().copied().filter(|&i| rd[i].row.outcomes.is_some());
         let choice = |ci: usize| -> Choice { let c = &cands[ci]; Choice { step: c.step, name: rd[ci].row.name.clone(), row: rd[ci].row.clone(), serving: c.held.clone(), against: theirs.get(ci).cloned().flatten().unwrap_or_default() } };
         let next = answer.and_then(|a| order.iter().copied().find(|&x| x != a && rd[x].row.outcomes.is_some()));
-        let decision = Decision { proposals: vec![], unread: vec![], stop: Stop::NothingCouldChange, ours: cands.iter().flat_map(|c| c.held.iter().cloned()).collect(), theirs: theirs.iter().flatten().flatten().cloned().collect(), steps: rd.iter().map(|r| r.row.clone()).collect(), now: cx.now, answer: answer.map(choice), next: next.map(choice) };
+        let record = if cx.limits.record {
+            // PLAN 79.102: the decider's standard record: every candidate, best first, with the goals it serves, what its state left was asked of, their answer after it, its mixture; the choice and the next best
+            use crate::subgoal::record::{CandidateRecord, DecisionRecord};
+            let candidates = order.iter().map(|&ci| {
+                let (c, r) = (&cands[ci], &rd[ci].row);
+                let proven_line = c.held.iter().any(|h| h.outlook == Outlook::Proven && h.line.is_some());
+                CandidateRecord { step: r.name.clone(), from_goals: c.held.iter().map(|h| format!("{} ({})", h.label, h.outlook.word())).collect(), left_asked_of: if proven_line { "the end of the line the stretch proved, against the reply that leaves us least".into() } else { "the position after the step, the exchange on its landing played out".into() }, left: r.left, p: r.p, q: r.q, q_read: r.q_read, their_goals: theirs.get(ci).cloned().flatten().unwrap_or_default().iter().map(|h| format!("{} ({}, chance {:.3})", h.label, h.outlook.word(), h.chance)).collect(), outcomes: r.outcomes, score: r.outcomes.map(|o| o.score()) }
+            }).collect();
+            Some(DecisionRecord { candidates, chosen: answer.map(|i| rd[i].row.name.clone()), next_best: next.map(|i| rd[i].row.name.clone()), stop: String::new(), seconds: 0.0 })
+        } else { None };
+        let decision = Decision { proposals: vec![], unread: vec![], stop: Stop::NothingCouldChange, ours: cands.iter().flat_map(|c| c.held.iter().cloned()).collect(), theirs: theirs.iter().flatten().flatten().cloned().collect(), steps: rd.iter().map(|r| r.row.clone()).collect(), now: cx.now, answer: answer.map(choice), next: next.map(choice), record, trace: None };
         Chosen { order, answer, decision }
     }
     /// WHEN IT IS ENOUGH (PLAN 79.94; SYSTEM_SPEC 11 "No depth number ...", (e); ledger row 98): `Certain` where the choice is proven at the best score; `NothingCouldChange` where no proposal left, AT ITS BEST CASE (its goal had for certain, chance one: never the expected lift, which the placeholder chance would turn into a threshold), could lift any step above the choice, and no goal of theirs left unread could, at its worst case for us, pull the choice below the next step; `Clock` where the seconds of the move are used (the last safety: read from `Spent`, given once by the loop), and what was left is listed unread by the loop. The closest rival is the one asked, and the state now is always one (a step a proposal has yet to give starts from it).
@@ -852,12 +872,14 @@ pub fn decide_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, sta
     let now = worth.of(g, state, asker).ok();
     let started = std::time::Instant::now();
     // the instant the move's seconds end, given down to the stretches so that no one asking uses more than the move has (it decides no answer: what it cuts is unread); PLAN 79.92 (D): where the seconds are unbounded (infinite: the clock off, for a comparison of answers) there is no instant
-    let limits = Limits { read_until: if limits.move_seconds.is_finite() { Some(started + std::time::Duration::from_secs_f64(limits.move_seconds.max(0.0))) } else { None }, ..limits };
+    // PLAN 79.102: the gathering switch is the record switch given down to the pieces
+    let record = gather.is_on();
+    let limits = Limits { record, read_until: if limits.move_seconds.is_finite() { Some(started + std::time::Duration::from_secs_f64(limits.move_seconds.max(0.0))) } else { None }, ..limits };
     let cx = Cx { g, board, state, asker, given, p, judge, limits, seat: &seat, asked: stretch.is_some(), gain_asked: limits.gain_first > 0, worth, now, lefts: Default::default() };
     let pictures = stretch.map(|s| s.pictures);
     let standard = Doors::<G, J> {
         proposer: Box::new(Proposers::new(vec![Box::new(TargetsByGain { cx: &cx }), Box::new(EndInstances::roots(&cx)), Box::new(SameButNearer::new(pictures))])),
-        searcher: Box::new(ArenaSearcher { stretch, roots: Some(RootsReading { cx: &cx, kept: Default::default() }), gather }),
+        searcher: Box::new(ArenaSearcher { record: None, stretch, roots: Some(RootsReading { cx: &cx, kept: Default::default(), tried: Default::default() }), gather }),
         decider: Box::new(ByOutcomes { cx: &cx }),
     };
     let Doors { proposer, mut searcher, decider } = change(standard);
@@ -872,6 +894,9 @@ pub fn decide_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, sta
     // THE ONE AGENDA: the proposals not yet made, each with the key of its chance and gain (a proposal's id is its row in `proposals`); opened in the order of that key (equal keys in the order listed); a goal that came back unread at a limit comes back into it one own move deeper (`Proposer::below`)
     let mut agenda: std::collections::VecDeque<(usize, Proposal<'p, G::State>)> = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); proposer.top(&at, &mut *mem).into_iter().enumerate().collect() };
     let mut proposals: Vec<ProposalRow> = agenda.iter().map(|(_, x)| row_of(x)).collect();
+    // PLAN 79.102: the proposers' notes, parallel to `proposals`, and the searcher's notes, one for each answer
+    let mut proposal_records: Vec<Option<crate::subgoal::record::ProposalRecord>> = agenda.iter().map(|(_, x)| x.record.clone()).collect();
+    let mut search_records: Vec<crate::subgoal::record::SearchRecord> = vec![];
     let mut taken = 0usize;
     // PLAN 79.98: the readings SET ASIDE (by the proposal's id): the reading's index in `readings` and what it put into `cands`, to be taken back where the reading is taken up again
     let mut set_aside: std::collections::BTreeMap<usize, AsideRow> = Default::default();
@@ -900,6 +925,7 @@ pub fn decide_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, sta
         // PLAN 79.98: a proposal set aside is MADE already (its roots, its arena kept by the searcher): it is not made again
         let resumed = set_aside.contains_key(&id);
         if let Some(row) = proposals.get_mut(id) { if resumed { row.resumed += 1; } else { row.read = Some(taken + 1); } }
+        if !resumed { if let Some(Some(r)) = proposal_records.get_mut(id) { r.read_as = Some(taken + 1); } }
         if resumed { spent.resumed += 1; let _t = cs_base::meter::span(&crate::meter_points::ASIDE_TAKEN_UP); } else { taken += 1; }
         let mut proposal = if resumed { proposal } else { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_MAKE); proposer.make(&at, &mut *mem, proposal) };
         proposal.id = id;
@@ -909,11 +935,13 @@ pub fn decide_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, sta
         let below = |m: &mut WorkingMemory, x: &G::State| -> Vec<Proposal<'p, G::State>> { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_BELOW); proposer.below(&at.at(x), m, &proposal, &TooFar { near: Near { moves: limits.k, read: false }, read_to: None, why: "asked with the goal: the arena reads the stretch in the same heap".into() }) };
         let searched = { let _m = cs_base::meter::span(&crate::meter_points::SEARCHER_SEARCH); searcher.search_until(&at, mem, &proposal, &below, &limits, until) };
         spent.searched += 1;
+        if record { if let Some(r) = searcher.take_record() { search_records.push(r); } }
         // PLAN 79.94, "too far goes back to the proposer": a goal that came back unread at a limit of own moves is offered again one own move deeper, with the lower key of its nearness, and waits in the agenda among the proposals of both sides
         if let Some(tf) = &searched.deeper {
             for np in { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_BELOW); proposer.below(&at, &mut *mem, &proposal, tf) } {
                 let id = proposals.len();
                 proposals.push(row_of(&np));
+                proposal_records.push(np.record.clone());
                 let at_ix = agenda.iter().position(|(_, x)| x.key < np.key).unwrap_or(agenda.len());
                 agenda.insert(at_ix, (id, np));
             }
@@ -951,6 +979,13 @@ pub fn decide_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, sta
     decision.unread = agenda.iter().filter_map(|(id, _)| proposals.get(*id).cloned()).collect();
     decision.stop = stop;
     decision.proposals = proposals;
+    if record {
+        // PLAN 79.102: the one value a decision gives when asked for it: the worth's record of the state now, the proposers', the searchers', the decider's with the stop and the clock this loop owns
+        let mut d = decision.record.take().unwrap_or_default();
+        d.stop = match stop { Stop::Certain => "proven", Stop::NothingCouldChange => "nothing_left", Stop::Clock => "clock" }.into();
+        d.seconds = started.elapsed().as_secs_f64();
+        decision.trace = Some(crate::subgoal::record::DecisionTrace { worth_now: worth.record(g, state, asker, "the position now"), proposals: proposal_records.into_iter().flatten().collect(), searches: search_records, decision: d });
+    }
     let Some(a) = answer else {
         let mut an = readings.pop().unwrap_or_else(|| read_roots(g, board, state, asker, vec![], judge, limits, mem, None));
         an.decision = decision;
