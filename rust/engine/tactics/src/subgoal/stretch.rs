@@ -165,6 +165,11 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         // PLAN 79.100 (1): a stretch that is NOT forced keeps reading after the first stretch settles (the best is chosen where the reading ends, `choose_stretch`); a forced one is as before (a settled one is a proof); a whole plan of the root ends either
         if self.st.as_ref().is_some_and(|s| (s.forced() && s.found.is_some()) || (!s.forced() && self.exact_g(root).is_some())) { return None; }
         if let What::Position(n) = what { if !self.pos_live(n) { return None; } }
+        // PLAN 79.100 FOLLOW-UP, THE RULES' END AS A BOUND: a settled stretch every line of which ends the game for the asker by the rules in N own moves cannot be bettered by an item that has made N or more own moves (nothing is below the end of the game, and the own moves are the second key); such an item is not read and is counted as left
+        if let Some(n) = self.rules_end_bound() {
+            let made = match what { What::Position(p) => self.st.as_ref().map(|s| s.pos[p].own).unwrap_or(0), _ => 0 };
+            if made >= n { self.stats.stopped += 1; parked.push(Item(k, sq, what)); return None; }
+        }
         if self.st.as_ref().is_some_and(|s| s.used >= s.budget) || self.lim.read_until.is_some_and(|t| std::time::Instant::now() >= t) { parked.push(Item(k, sq, what)); return None; }
         // PLAN 79.98: the item is to be opened and its key is below `until`: it goes back, unread, and the run is set aside
         if let Some(best) = self.yields(k, until) { self.heap.push(Item(k, sq, what)); return Some(best); }
@@ -658,6 +663,32 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             }
         }
         (worst, 1 + most)
+    }
+
+    /// PLAN 79.100 FOLLOW-UP, THE ONE TRUE BOUND OF THE READING THAT GOES ON BELOW WHAT HAS SETTLED, from the rules of the game and not from the measure: the own moves N of the fewest-moved settled stretch of which EVERY line ends the game for the asker by the rules' own outcome (`rules_end_of`); None while none does, and for a stretch that is forced (it stops at the first settled one). No bound is made for a stretch that does not end the game.
+    fn rules_end_bound(&self) -> Option<u32> {
+        let st = self.st.as_ref()?;
+        if st.forced() || st.found.is_none() { return None; }
+        st.pics.iter().filter_map(|p| p.root_pos).filter(|&rp| st.pos[rp].status == PS::Nearer)
+            .flat_map(|rp| (0..st.pos[rp].moves.len()).filter(move |&m| st.pos[rp].moves[m].status == PS::Nearer).map(move |m| (rp, m)))
+            .filter_map(|(rp, m)| self.rules_end_of(rp, m)).min()
+    }
+
+    /// The own moves of the strategy that starts with step `mi` of position `pi` where every line of it (the inner steps being those `best_step` takes) ends by the rules with our win: our step ends the game, or every reply ends it with our win, or leads to a position whose strategy does; None where some line ends by a value of the measure or by the maker's floor.
+    fn rules_end_of(&self, pi: usize, mi: usize) -> Option<u32> {
+        let st = self.st.as_ref().expect("a stretch");
+        let mv = &st.pos[pi].moves[mi];
+        if mv.win { return Some(1); }
+        let mut most = 0u32;
+        for r in &mv.replies {
+            if r.answered_by.is_some() { return None; }
+            let Some(c) = r.child else { if r.ended == Some(true) { continue; } else { return None; } };
+            let p = &st.pos[c];
+            if p.by_value { return None; }
+            let k = self.best_step(c)?;
+            most = most.max(self.rules_end_of(c, k)?);
+        }
+        Some(1 + most)
     }
 
     /// PLAN 79.100 (1): where the reading ends, the stretch of a stretch that is not forced is the BEST of all the pictures settled and, below each, of the steps settled (`order_key`; pictures equal in it by their place in the ask). Sets `found`. A forced stretch keeps the first (a settled one is a proof); none settled: nothing.

@@ -37,7 +37,10 @@ fn the_reading_stops_when_the_root_has_its_answer() {
     let a = ask(SECOND);
     let defects = a.log.iter().filter(|l| matches!(l.what, cs_tactics::subgoal::Opening::Defect(_))).count();
     println!("OBS 79.81 stop {SECOND}: openings on main {OPENINGS_ON_MAIN}, now {} ({} defects); left in heap {}, stopped {}; verdict {:?}", a.log.len(), defects, a.left_in_heap, a.stats.stopped, a.shown[0].verdict);
-    assert!(a.log.len() < OPENINGS_ON_MAIN, "fewer openings than on main");
+    // PLAN 79.100 (follow-up): the count "fewer openings than on main" tested the stop at the FIRST settled stretch, which plan 79.100 removes by design (the walk keeps reading and takes the best settled stretch by `order_key`), so the count is no longer held; what is held now is that the stretch chosen is the best by `order_key` among those settled (listed in `Found::compared`, the chosen one first and alone marked), and the openings are printed above.
+    let Some(Some(cs_tactics::subgoal::Drop::Found(f))) = a.stretches.first() else { panic!("a stretch was settled") };
+    assert!(!f.compared.is_empty() && f.compared[0].chosen && f.compared.iter().filter(|c| c.chosen).count() == 1, "the chosen stretch is the first of those compared");
+    assert!(f.compared.windows(2).all(|w| (&w[0].worst, w[0].own_moves, w[0].rules) <= (&w[1].worst, w[1].own_moves, w[1].rules)), "the chosen stretch is the best by order_key");
     assert!(a.stats.stopped > 0, "the stop was what ended it");
     // PLAN 79.82: the first step was (63, 55) on main; the end picture is now read with the place beyond the target closed by the run-on of the bearer also where another unit bears on it now, so the picture the stretch is held toward differs and the king's step is the diagonal one (nearer the other leader by the board's own distance); the drop is of the same two own moves
     assert_eq!(a.shown[0].verdict, cs_tactics::subgoal::Verdict::Drop { first: (63, 54), own_moves: 2 }, "the answer is the one of 79.82 (see the note above)");
