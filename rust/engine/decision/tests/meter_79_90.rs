@@ -1,5 +1,5 @@
 //! PLAN 79.90 THE METER, THE TEST OF THE PROPERTY (SYSTEM_SPEC 11 block "THE SHELL, ONE DESIGN" (7); ledger rows 96, 94, 87). This file names the game (a test source).
-//! THE PROPERTY: with the meter ON, the answers of the four fixtures are those of `fixtures/answers_79_85.json` and the held lines are those of `fixtures/lines_79_88.txt` (the same two checks as `answers_79_85` and `lines_79_88`, which run with the meter off); and the meter has seen the calls into the rules (its table is not empty).
+//! THE PROPERTY: with the meter ON, the answers of the four fixtures are those of `fixtures/answers_79_85.json` and the held lines are those of `fixtures/lines_79_100.txt` (79.100) (the same two checks as `answers_79_85` and `lines_79_88`, which run with the meter off); and the meter has seen the calls into the rules (its table is not empty).
 //! Run with a timeout and all cores: `timeout 1800 cargo test --offline --release -p cs_decision --test meter_79_90 -- --nocapture`.
 #[path = "../examples/answers_print.rs"]
 mod answers;
@@ -36,7 +36,7 @@ fn the_answers() {
 
 fn the_lines() {
     cs_rep::meter::on(true);
-    let was: Vec<&str> = include_str!("fixtures/lines_79_88.txt").lines().collect();
+    let was: Vec<&str> = include_str!("fixtures/lines_79_100.txt").lines().collect();
     let held = [2usize, 3, 8, 9];
     let now: Vec<(usize, String)> = held.par_iter().map(|&i| { let (u, s, w) = LINES[i]; (i, line_of(u, s, w).0) }).collect();
     rayon::broadcast(|_| cs_rep::meter::deposit());

@@ -320,6 +320,11 @@ pub struct Analysis {
     pub stretch_stats: Option<DropStats>,
 }
 
+impl Analysis {
+    /// PLAN 79.94, used by PLAN 79.100 (2) too: whether the reading ended unread at a limit of own moves that a deeper asking could pass (the budget of positions or the clock being spent is not one: the same would be spent again). THE ONE PLACE of the question; the decision's agenda (`roots.rs`, one own move deeper through the proposer) and the walk's widening (`plantree.rs`, one own move wider in place) both ask it here.
+    pub fn deeper_could(&self) -> bool { self.stretch_stats.as_ref().is_some_and(|s| s.limit && !s.spent) }
+}
+
 /// PLAN 79.81: A HOLDING STEP (the KEEP of the design; SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN"): among our steps at the root position (the stretch's candidates), one after which, against EVERY legal reply, the measure's first number is not above its value now, no unit of ours is lost, the game does not end without our win and the position has not come round; the one with the lowest worst value after the replies (the measure's tuple: the total, then ours), then the fewest steps the other side's unit of the target kind can still make. `picture` is the picture whose value was held, `worst` the greatest value after any reply, `now` the value at the root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hold { pub first: (Place, Place), pub name: String, pub picture: String, pub worst: Value, pub now: Value, pub cause: String }
@@ -385,6 +390,7 @@ pub fn analyse_until<'k, G: Game + Placed, J: Judge>(game: &'k G, board: &'k Sta
             if let Some(st) = asking { if !asks.is_empty() { let root = a.roots[0]; a.begin_stretch(st, &asks, root); } }
         }
         let ran = a.run(&asks, until);
+        a.choose_stretch();
         a.settle();
         let shown: Vec<Shown> = a.roots.iter().map(|&i| a.shown_g(i)).collect();
         let root_ids: Vec<EntryId> = a.roots.iter().filter_map(|&i| a.gn[i].eid).collect();

@@ -1,7 +1,7 @@
 //! PLAN 79.75 STEP 3, LAYER 4: THE WALK DOWN A LINE AND NOTHING ELSE (SYSTEM_SPEC 11 "THE ANALYSIS CORE, ONE DESIGN" table row "The walk down a line"; ledger rows 82, 75, 74, 81; piece: tactical reasoner). Game-free.
 //! THE WORK. At a position where it is our move: ask the maker for the goal (`Make`: the end of the other side's leader, or the driving goal, as a `Goal`), `subgoal::analyse` it in the caller's working memory, take the first step of its plan, make our step a `step` of the memory beside the game's, read
 //! the other side's replies (`subgoal::replies`: its means toward the negated goal, every legal reply classed once), make each reply a `step` of the memory, `analyse` again at the position after it, `back` on the way up. A loop and a spiral are asked of the memory (`round_of`, `visit`), as is how far the goal is (`how_far`).
-//! The walk keeps no history of its own and plans nothing: the plan is the analysis's.
+//! The walk keeps no history of its own and plans nothing: the plan is the analysis's. PLAN 79.100 (2), THE WIDENING: where the stretch was asked and none of its own moves settled, and a line was left unread by the limit of own moves (`Analysis::deeper_could`, the one place of the question), `our_turn` asks it again one own move wider (`Limits::stretch_depth` + 1) until one settles or the budget of positions, the clock, the asking's own cap or the game's own count of moves before a draw ends it; the leaf `NO PLAN` then says from how many to how many own moves it was asked, and `Totals::widened` counts the extra askings. (The decision's agenda widens through the proposer, `Proposer::below`, which asks the goal of a root again at one own move deeper with a lower key; the walk has one goal at a position and no agenda, so it widens in place: the same question, `deeper_could`, one answer.)
 //! INTERFACE.
 //!   `Make`   `&dyn Fn(&State, own_moves_left) -> Result<(Goal, String), String>`: the goal at a position and a note on how it was made, or why there is none (the makers of `endpicture` and `drive` give these; the caller wires them).
 //!   `Params { k, read_nodes, nodes }`   own moves along a line; the arena's budget for one analysis; the nodes of the walk (`Params::from_limits`: the defaults are limits.rs's).
@@ -38,7 +38,7 @@ pub type Make<'a, S> = &'a dyn Fn(&mut WorkingMemory, &S, u32) -> Result<(Goal, 
 pub struct Reply { pub rep: Rep, pub next: Option<Box<OurNode>> }
 
 #[derive(Debug, Clone, Default)]
-pub struct Totals { pub nodes: u64, pub analyses: u64, pub spirals: u64, pub not_read: u64, pub does_not_touch: u64, pub named: u64, pub legal: u64, pub ended: u64, pub no_plan: u64, pub limit: u64, pub budget: u64, pub loops: u64, pub not_built: u64, pub dead: u64 }
+pub struct Totals { pub nodes: u64, pub analyses: u64, pub spirals: u64, pub not_read: u64, pub does_not_touch: u64, pub named: u64, pub legal: u64, pub ended: u64, pub no_plan: u64, pub limit: u64, pub budget: u64, pub loops: u64, pub not_built: u64, pub dead: u64, /** PLAN 79.100 (2): the askings of a stretch made one own move wider */ pub widened: u64 }
 
 #[derive(Debug, Clone, Default)]
 pub struct OurNode {
@@ -80,7 +80,7 @@ pub struct OurNode {
 
 /// The stretch that was settled: the picture it is toward (a place's name), its own moves, how many of the root's pictures were opened before it settled, the first step's name, and the greatest total it can end at.
 #[derive(Debug, Clone)]
-pub struct Settled { pub picture: String, pub own_moves: u32, pub pictures_opened: usize, pub first: String, pub worst_total: Option<i64> }
+pub struct Settled { pub picture: String, pub own_moves: u32, pub pictures_opened: usize, pub first: String, pub worst_total: Option<i64>, /** PLAN 79.100: the worst value of the measure after the stretch, whole (in words) */ pub worst: String }
 
 #[derive(Debug, Clone)]
 pub struct Tree { pub root: OurNode, pub totals: Totals, pub slack_note: String, /** PLAN 79.78: what became of every goal opened along the walk, read from the memory's entries */ pub outcomes: Vec<Outcome>, /** PLAN 79.91: what the proposer proposed at the first position (the part of it that is kept: the in-game label reads it, `shell::label_in_game`) */ pub proposed: Vec<Proposed> }
@@ -136,10 +136,25 @@ impl<'a, 'b, G: Game + Placed, J: Judge> Walker<'a, 'b, G, J> {
         // the goal is read by the one method, in the caller's memory: a position after a move is a step of the memory, so what the move did not touch is held
         let sm = sm_of(self.g, self.side, s);
         let at_sm = At { state: &sm, ..at };
-        let lim = Limits { k: left, nodes: self.p.read_nodes, ..self.limits };
+        let mut lim = Limits { k: left, nodes: self.p.read_nodes, ..self.limits };
         let below = |m: &mut WorkingMemory, x: &G::State| { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_BELOW); proposer.below(&at_sm.at(x), m, &top, &TooFar { near: Near { moves: left, read: false }, read_to: None, why: "asked with the goal: the arena reads the stretch in the same heap".into() }) };
-        let searched = { let _m = cs_base::meter::span(&crate::meter_points::SEARCHER_SEARCH); self.searcher.search(&at_sm, self.mem, &top, &below, &lim) };
+        let mut searched = { let _m = cs_base::meter::span(&crate::meter_points::SEARCHER_SEARCH); self.searcher.search(&at_sm, self.mem, &top, &below, &lim) };
         self.totals.analyses += 1;
+        // PLAN 79.100 (2), THE WIDENING (SYSTEM_SPEC 11 "No depth number bounds a reading"; the literature's enforced hill-climbing: search wider until a strictly better state is found): where the stretch was asked and no stretch of its own moves settled, and a line was left unread by the limit of own moves (`Analysis::deeper_could`, the one place of the question: not the budget of positions nor the clock), it is asked again ONE OWN MOVE WIDER, until one settles or the budget, the clock, the asking's own cap or the game's own count of moves before a draw ends it
+        let first_asked = lim.stretch_depth;
+        loop {
+            let Some(an) = &searched.read else { break };
+            if !matches!(an.stretches.first(), Some(Some(Dropped::Silent { .. }))) || !an.deeper_could() { break; }
+            // an asking that could not be made wider (a technique's own depth caps it) is not asked again
+            if an.stretch_stats.as_ref().is_some_and(|x| x.read_to < lim.stretch_depth) { break; }
+            let wider = lim.stretch_depth + 1;
+            if self.g.moves_before_draw(&sm).is_some_and(|m| (m as i64 + 1) / 2 < wider as i64) { break; }
+            lim.stretch_depth = wider;
+            searched = { let _m = cs_base::meter::span(&crate::meter_points::SEARCHER_SEARCH); self.searcher.search(&at_sm, self.mem, &top, &below, &lim) };
+            self.totals.analyses += 1;
+            self.totals.widened += 1;
+        }
+        let asked_words = if lim.stretch_depth > first_asked { format!(" (the stretch was asked from {first_asked} to {} own moves)", lim.stretch_depth) } else { String::new() };
         let Some(an) = searched.read else { n.leaf = Some(format!("NO PLAN: the searcher answered {}", searched.found.kind())); self.totals.no_plan += 1; return n; };
         self.outcomes.extend(outcomes_of(self.mem, &an.goals));
         let shown = &an.shown[0];
@@ -148,12 +163,12 @@ impl<'a, 'b, G: Game + Placed, J: Judge> Walker<'a, 'b, G, J> {
         n.read = format!("{:?}", an.read);
         n.openings = an.log.clone();
         n.verdict = shown.verdict.word().to_string();
-        if let Some(Some(Dropped::Found(f))) = an.stretches.first() { n.drop_text = crate::subgoal::drop::render_found(f, &self.g.place_names()); n.drop_read = Some((f.read.clone(), f.last_read.clone())); n.settled = Some(Settled { picture: f.picture.clone(), own_moves: f.own_moves, pictures_opened: f.pictures_opened, first: f.name.clone(), worst_total: f.worst.tuple().and_then(|v| v.first().copied()) }); }
+        if let Some(Some(Dropped::Found(f))) = an.stretches.first() { n.drop_text = crate::subgoal::drop::render_found(f, &self.g.place_names()); n.drop_read = Some((f.read.clone(), f.last_read.clone())); n.settled = Some(Settled { picture: f.picture.clone(), own_moves: f.own_moves, pictures_opened: f.pictures_opened, first: f.name.clone(), worst_total: f.worst.tuple().and_then(|v| v.first().copied()), worst: f.worst.words() }); }
         if let Some(Some(Dropped::Silent { why, stats })) = an.stretches.first() { n.drop_text = format!("DROP SILENT: {why}; read: {} positions expanded of {} made, refused {:?}\n", stats.expanded, stats.nodes, stats.refused); }
         if let Some(h) = &an.hold { n.drop_text = format!("HOLD: step {} ({}) of picture {}: {}\n", h.name, "the KEEP; the carried target is not changed", h.picture, h.cause); }
         if shown.verdict == Verdict::Holds { n.leaf = Some("NOT BUILT: the goal's rows all hold at our move and the rules do not declare the end; no means names a waiting step".into()); self.totals.not_built += 1; return n; }
         let Some(plan) = an.plan.clone() else {
-            n.leaf = Some(format!("NO PLAN within {left} own moves: the goal is {}", match &shown.verdict { Verdict::No(c) => format!("no ({})", c.words()), Verdict::Silent { why } => format!("silent (a drop was asked and none was found; not a no): {why}"), v => v.word().to_string() }));
+            n.leaf = Some(format!("NO PLAN within {left} own moves{asked_words}: the goal is {}", match &shown.verdict { Verdict::No(c) => format!("no ({})", c.words()), Verdict::Silent { why } => format!("silent (a drop was asked and none was found; not a no): {why}"), v => v.word().to_string() }));
             self.totals.no_plan += 1;
             return n;
         };
