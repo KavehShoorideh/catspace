@@ -20255,3 +20255,37 @@ OPEN.
   (b) THE STAKE of an item, and the `estimate` and `lacks` fields that are empty for many items: without them stake times weight cannot be scored fairly.
   (c) The 12 answers that rest on no opened item need a marking of what a whole plan rests on.
 
+
+## A FAILING POSITION TRACED (2026-12-07, the main agent, with Kaveh; record 8jpRQ of the kept draw of two units at once; prints of `explain_print` and `gain_in_two_print --only`, one run each)
+
+The record's first step takes a unit of worth 1 with a threat on the other side's leader and on its unit of worth 9; after each of the 3 replies a taking of worth 9 keeps the gain (the cause print: `gain_seen_after_every_reply`). The engine answered with a taking of worth 5.
+TRACED TO THE CODE. (1) `roots.rs` `gain_read` asks the stretch for a root of gain with `gain_least: w`. (2) `stretch.rs` `floor_of` calls a line of that stretch settled where a taking of worth at least `gain_least` is had and the NET of the line is above nought (`w >= gain_least && net + w > 0`): a yes or no, whatever the size of the net. (3) `settle_picture` keeps the FIRST step that is nearer, and `choose_stretch` returns at once for a forced stretch ("a settled one is a proof"); plan 79.100 made the comparison for the stretch that is not forced only. (4) `roots.rs` (the arm `Making::Gain`) gives the decider ONE way, the first of `stretches`. Here two first steps settle: one whose worst line nets 1 (the units of worth 9 are exchanged) and the record's, whose worst line nets 7. The first in the order of the steps was kept; the record's step never reached the decider.
+WHAT IS DEEPER. The goal is asked as a yes or no ("is a taking of this worth forced with some net gain") while the decision needs an amount (the outcomes the line leaves). For the end of the game a proof is a proof and the first is as good as any but for its length; for a gain the proofs differ in size, and "forced" was treated as "all alike". The standard form is the backed-up value of a forcing tree: the least over the replies, the greatest over our steps.
+THE STOP ("nothing left could change the choice", at 3.0 s of 8 s) followed from this: the goal read proven, so nothing deeper was asked. It is not a second cause here.
+NOT MENDED HERE. Kaveh: the output first (plan 79.102), then the cause shown in it, then the fix.
+
+
+## PLAN 79.102 (2026-12-07, the main agent, on Kaveh's word "Put the fix in the output first"; written whole, not amended while built): THE STANDARD RECORD OF EACH FUNCTIONAL PIECE, AND ONE PRINT OF A POSITION
+
+SERVES. SYSTEM_SPEC 11, block "Every functional piece of a decision gives a standard output that can be printed"; ledger row 106; the shell of row 96 (proposer, searcher, gatherer, decider, worth). Layer 4 and one example driver. No decision changes: every held answer and line stays the same.
+
+THE INTERFACE, before any body. One new file `rust/engine/tactics/src/subgoal/record.rs` holding the forms, each with `to_json()` and one line of words:
+  `WorthRecord { asked_of (what the state is: now, after a step, the end of a line), counts (what the worth read), outcomes (win, draw, loss), score }`
+  `ProposalRecord { goal (kind, whose), near_own_moves, single_moves, gain, chance, key, read_as (the order it was read in, None: not read), asked_to }`
+  `SearchRecord { goal, asked_to, verdict (proven, refuted, unread, too far with the cause), returned (the first step given to the decider, None), tried: [Tried] }`
+  `Tried { first_step, became (settled, refused, dead, not read), why (the cause in the piece's own words: the reply that refutes it, the limit that ran out, "another step settled first"), worst (what the worst line leaves: the net gain or the outcomes where the piece has them), own_moves, positions_opened }`
+  `DecisionRecord { candidates: [ (step, from which goals, outcomes left, their answer read, mixture score) ], chosen, next_best, stop (proven, nothing_left, clock), seconds }`
+  `DecisionTrace { worth_now, proposals, searches, decision }`: the one value a decision gives when asked for it.
+  Who makes them: each piece makes its own record where it already holds the values (the proposer in `roots.rs` `Cx::proposal`, the searcher in the arms of `ArenaSearcher`/`search`, the stretch in `stretch.rs` for `Tried`, the decider where it chooses). Who calls: the driver only. One owner: `explain_print` and `gain_in_two_print` print parts of this today under other names; the new print REPLACES the body of `explain_print` (it prints the trace), and nothing is printed twice from two sources. Where a value a record needs is not held by the piece, say so in the report; do not compute it a second time in the driver.
+  Gathering is asked for through the existing gathering switch of the shell; off, nothing is made (a measure, off by default on purpose).
+THE PRINT. `explain_print <file> <id> [--json]`: the four blocks in order (worth, proposals by key, searches with every `Tried`, decision), every number with its unit in the column head. `--json` writes the `DecisionTrace`.
+
+THE CHECKS (the builder's piece only).
+  (i) On record `8jpRQ` of `data/derived/ledger_puzzles_rand84_100_fork_short.json` (this ONE record of that file may be read, by id; no other) the search record of the gain of worth 9 lists at least two first steps that settled, each with its worst net, and marks which was returned and why the other was not. A test holds this.
+  (ii) The answers do not move: `answers_79_85`, `lines_79_100`, the tests of the two crates, the scan.
+  (iii) With gathering off the time of the first 20 records of `rand81_100_mateIn2` is within the run's noise of main (printed, one run each).
+
+NOT IN THIS PLAN: any change to what the gain stretch settles or returns. The trace above is to be SEEN in the record first.
+STOP AND SAY SO IF a piece cannot list what it tried without reading more than it reads today (then say which piece and what it would cost).
+DONE WHEN the three checks pass and the BUILT note with the print of `8jpRQ` is appended here.
+
