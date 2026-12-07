@@ -327,9 +327,6 @@ fn unproven(read: &Read, within: u32) -> (Outlook, u32) {
     }
 }
 
-/// PLAN 79.94: whether a reading ended unread at a limit of own moves that a deeper asking could pass (the budget of positions being spent is not one: the same budget would be spent again).
-fn deeper_could(read: &Read) -> bool { read.stretch_stats.as_ref().is_some_and(|s| s.limit && !s.spent) }
-
 /// The analysis of the ends of some roots (all their ends the roots of ONE analysis; the memory `mem` is carried).
 #[allow(clippy::too_many_arguments)]
 fn read_roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, rs: Vec<Root>, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
@@ -367,7 +364,7 @@ impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
         let st = Stretching { key: "gain".into(), goal_kind: "gain".into(), target: None, technique: None, measure: None, pictures: &pictures, show: None, end_at: None, gain_at: Some(&gains) };
         let lim = Limits { stretch_depth: within, stretch_nodes: limits.gain_nodes, gain_least: w, ..limits };
         let an = read_roots(g, board, &self.mine, self.asker, rs, judge, lim, mem, Some(&st));
-        let Some(Some(Drop::Found(f))) = an.read.stretches.first() else { return Err(deeper_could(&an.read)) };
+        let Some(Some(Drop::Found(f))) = an.read.stretches.first() else { return Err(an.read.deeper_could()) };
         let (from, to) = f.first;
         let Some(m) = g.find_step(&self.mine, from, to) else { return Err(false) };
         let after = g.apply(&self.mine, &m);
@@ -690,7 +687,7 @@ impl<'a, G: Game + Placed, J: Judge> RootsReading<'a, G, J> {
                     }
                 }
                 // PLAN 79.94: nothing proven and a limit of own moves left a line unread: the same kind is to be asked one own move deeper
-                let deeper = if aside.is_none() && an.read.won.is_none() && !ways.iter().any(|w| w.chance == Outlook::Proven) && deeper_could(&an.read) { Some(TooFar { near: Near { moves: within, read: true }, read_to: Some(within), why: format!("the end is not proven within {within} own moves and a line was left unread at that limit") }) } else { None };
+                let deeper = if aside.is_none() && an.read.won.is_none() && !ways.iter().any(|w| w.chance == Outlook::Proven) && an.read.deeper_could() { Some(TooFar { near: Near { moves: within, read: true }, read_to: Some(within), why: format!("the end is not proven within {within} own moves and a line was left unread at that limit") }) } else { None };
                 let found = Found::of_reading(&an.read, ways, &limits);
                 Searched { aside, found, read: Some(an.read), deeper }
             }
