@@ -7,8 +7,11 @@
 //!   (4) ONE READING FOR EVERY WORTH: the gain is asked once for each worth of unit standing; the settled first steps with their nets are kept under the position in the working memory (`kept::gains_keep`) and a later gain at the same position is answered from them where a net of at least its worth was proven (`RootsReading::recalled`); else the stretch is read.
 //!   Ways of a plain reading of units carry no bounds (nothing was read against a reply, and no `least` is proven); the ways that have the end of the game for us carry `Bounds::of_end` (the rules).
 //! THE DECIDER reads it: a step with a net proven scores by its `least` (`roots::ByOutcomes::reading`); where several ways serve a step, the greatest `least`. The stop is not touched here.
-//! INTERFACE. `BoundsSearcher::new(stretch, roots, gather)`; implements `shell::Searcher`; chosen in ONE place (`roots::decide_through_kind`, `roots::STANDARD_SEARCHER`); the driver `puzzle_print` and `explain_print` take `--searcher first_proof|by_bounds`.
+//! INTERFACE. `BoundsSearcher::new(stretch, roots, gather)`; implements `shell::Searcher`; chosen by the assembly (PLAN 79.104: `assembly::Assembly`; the drivers take `--assembly <name>` and `--with searcher=<kind>`).
 use super::first_proof::FirstProofSearcher;
+
+/// PLAN 79.104: the card of the kind by bounds (door `searcher`): USED.
+pub const BY_BOUNDS_CARD: shell::KindCard = shell::KindCard { door: "searcher", name: "by_bounds", why: "answers in bounds: every first step that settles, with the net its worst line keeps (proven), the outcomes that line leaves (the worth's estimate) and the rules' best, so that the decider has an amount and the stop can have a bound", standing: shell::KindStanding::Used, reason: "", evidence: "docs/ANALYST_PLAN.md: 79.103 BUILT" };
 use crate::ledger::Judge;
 use crate::limits::Limits;
 use crate::roots::RootsReading;
@@ -31,6 +34,7 @@ impl<'g, 'r, 'p, G: Game + Placed, J: Judge> BoundsSearcher<'g, 'r, 'p, G, J> {
 
 impl<'g, 'r, 'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for BoundsSearcher<'g, 'r, 'p, G, J> {
     fn name(&self) -> &'static str { "by_bounds" }
+    fn card(&self) -> shell::KindCard { BY_BOUNDS_CARD }
     fn answers_in_bounds(&self) -> bool { true }
     fn why(&self) -> &'static str { "the one used: the decision needs an amount and the stop needs a bound, so every first step that settles is given with the net its worst line keeps (proven, in the measure), the outcomes that line leaves (the worth's estimate) and the rules' best; one currency for every goal, read with the same arena and stretch as the first-proof kind" }
     fn take_record(&mut self) -> Option<record::SearchRecord> { self.inner.take_record() }

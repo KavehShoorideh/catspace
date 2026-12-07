@@ -15,9 +15,9 @@ use cs_rep::serde_json::Value;
 use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::{Limits, PUZZLE_END_NODES, PUZZLE_SECONDS, PUZZLE_TREE_NODES};
-use cs_tactics::roots::{decide_through_kind, end_maker, Given, Params, STANDARD_SEARCHER};
-use cs_tactics::subgoal::shell::{Gathering, SearcherKind};
-use std::sync::atomic::{AtomicU8, Ordering};
+use cs_tactics::assembly::Assembly;
+use cs_tactics::roots::{decide_through_assembly, end_maker, Given, Params};
+use cs_tactics::subgoal::shell::Gathering;
 use cs_tactics::subgoal::{analyse, Goal, Stretching, Verdict, HOPEFUL_PRIORITY};
 pub use driver::GAME;
 use driver::{given, judge, leader_kind, world, ROOT};
@@ -26,13 +26,26 @@ use std::collections::BTreeMap;
 
 pub type R = Ruled<KernelGame>;
 
-/// PLAN 79.103: the kind of searcher the print asks (`--searcher first_proof|by_bounds`; the default is the one the decision uses, `roots::STANDARD_SEARCHER`). A process-wide choice of the driver, set once by `main` (or by a test) before the readings: it keeps the signature of `ask_record` as the tests call it.
-static SEARCHER: AtomicU8 = AtomicU8::new(u8::MAX);
-pub fn set_searcher(k: SearcherKind) { SEARCHER.store(match k { SearcherKind::FirstProof => 0, SearcherKind::ByBounds => 1 }, Ordering::Relaxed); }
-pub fn searcher() -> SearcherKind { match SEARCHER.load(Ordering::Relaxed) { 0 => SearcherKind::FirstProof, 1 => SearcherKind::ByBounds, _ => STANDARD_SEARCHER } }
+/// PLAN 79.104: the assembly a print asks (`--assembly <name>` and `--with <door>=<kind>`; the default is `main`, what a decision runs). A process-wide choice of the driver, set once by `main` (or by a test) before the readings: it keeps the arguments of `ask_record` as they were; `ask_full_with` takes an assembly said, for a caller that compares two (`compare_print`).
+static ASSEMBLY: std::sync::Mutex<Option<Assembly>> = std::sync::Mutex::new(None);
+pub fn set_assembly(a: Assembly) { *ASSEMBLY.lock().unwrap() = Some(a); }
+pub fn assembly() -> Assembly { ASSEMBLY.lock().unwrap().clone().unwrap_or_else(Assembly::main) }
+/// The assembly the arguments name: `--assembly <name>` (default `main`), then each `--with <door>=<kind>` in order. An error says what is wrong and lists the names known.
+pub fn assembly_from_args(args: &[String]) -> Result<Assembly, String> {
+    let mut a = match args.iter().position(|x| x == "--assembly").and_then(|i| args.get(i + 1)) { Some(n) => Assembly::named_or_err(n)?, None => Assembly::main() };
+    for (i, x) in args.iter().enumerate() {
+        if x == "--with" {
+            let spec = args.get(i + 1).ok_or("--with takes <door>=<kind>")?;
+            let (door, kind) = spec.split_once('=').ok_or_else(|| format!("--with takes <door>=<kind>, not `{spec}`"))?;
+            a = a.with(door, kind)?;
+        }
+    }
+    Ok(a)
+}
 
-/// PLAN 79.93: the worth door's one implementation on main (`ByUnits`), its table the one fitted on game results that layer 3's fixture holds (the stored head of plan 78.59, read here, never written).
-pub fn worth() -> cs_tactics::subgoal::shell::ByUnits { cs_tactics::subgoal::shell::ByUnits::from_record(include_str!("../../value/tests/fixtures/value.fixture")).expect("the fitted table of layer 3's fixture") }
+/// PLAN 79.93: the worth the assembly names (on main `by_units`, made by `Assembly::worth_of`), its table the one fitted on game results that layer 3's fixture holds (the stored head of plan 78.59, read here, never written).
+pub fn worth_for(a: &Assembly) -> Box<dyn cs_tactics::subgoal::shell::Worth<R>> { a.worth_of::<R>(include_str!("../../value/tests/fixtures/value.fixture")).expect("the fitted table of layer 3's fixture") }
+pub fn worth() -> Box<dyn cs_tactics::subgoal::shell::Worth<R>> { worth_for(&assembly()) }
 
 pub fn ruled() -> R { Ruled::open(KernelGame::new(GAME, 518).unwrap(), GAME, std::path::Path::new(ROOT), "learned/chess/graph_vocabulary.json").unwrap() }
 
@@ -63,7 +76,11 @@ pub struct Full { pub decision: cs_tactics::roots::Decision, pub roots: Vec<cs_t
 pub fn ask_record(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactics::ledger::Worth, leader: u8, gv: &Given, rec: &Record, lim: &Limits) -> Answered { ask_full(g, st, j, leader, gv, rec, lim).0 }
 
 /// The same, with what the reading made (None where there was no reading).
-pub fn ask_full(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactics::ledger::Worth, leader: u8, gv: &Given, rec: &Record, lim: &Limits) -> (Answered, Option<Full>) {
+pub fn ask_full(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactics::ledger::Worth, leader: u8, gv: &Given, rec: &Record, lim: &Limits) -> (Answered, Option<Full>) { ask_full_with(&assembly(), g, st, j, leader, gv, rec, lim) }
+
+/// The same through the assembly said (PLAN 79.104).
+#[allow(clippy::too_many_arguments)]
+pub fn ask_full_with(assembly: &Assembly, g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactics::ledger::Worth, leader: u8, gv: &Given, rec: &Record, lim: &Limits) -> (Answered, Option<Full>) {
     let t0 = std::time::Instant::now();
     let blank = |note: String| (Answered { id: rec.id.clone(), step: None, raw_step: None, raw_kind: "none", won: false, phases: [0.0; 3], opened: vec![], kind: "none", verdict: "-".into(), right: false, seconds: t0.elapsed().as_secs_f64(), late: false, note, stop: "-" }, None);
     let Ok(game) = KernelGame::from_fen(GAME, &rec.fen) else { return blank("the position could not be read".into()) };
@@ -77,7 +94,7 @@ pub fn ask_full(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
     let mut mem = WorkingMemory::new();
     let t_an = std::time::Instant::now();
-    let staged = decide_through_kind(searcher(), g, st, &s, asker, gv, &p, j, &worth(), *lim, &mut mem, Some(&setup), Gathering::Off, &|d| d);
+    let staged = decide_through_assembly(assembly, g, st, &s, asker, gv, &p, j, &*worth_for(assembly), *lim, &mut mem, Some(&setup), Gathering::Off, &|d| d);
     let d_an = t_an.elapsed().as_secs_f64();
     let (rs, an, decision) = (staged.roots, staged.read, staged.decision);
     let ends: Vec<Goal> = rs.iter().flat_map(|r| r.ends.iter().cloned()).collect();
@@ -126,8 +143,8 @@ fn main() {
     let metered = cs_rep::meter::args_on(&args);   // plan 79.90: `--meter` prints the table by layer at the end
     let Some(path) = args.first() else { eprintln!("usage: puzzle_print <file.json> [count] [--k N] [--verbose]"); return; };
     let flag = |f: &str| args.iter().position(|a| a == f).and_then(|i| args.get(i + 1)).cloned();
-    // PLAN 79.103: `--searcher first_proof|by_bounds` (the default is the kind the decision uses)
-    if let Some(x) = flag("--searcher") { match SearcherKind::parse(&x) { Some(k) => set_searcher(k), None => { eprintln!("--searcher is first_proof or by_bounds"); return; } } }
+    // PLAN 79.104: `--assembly <name>` and `--with <door>=<kind>` (the default is `main`, what a decision runs)
+    match assembly_from_args(&args) { Ok(a) => set_assembly(a), Err(e) => { eprintln!("{e}"); return; } }
     let count: Option<usize> = args.get(1).and_then(|x| x.parse().ok());
     let k: u32 = flag("--k").and_then(|x| x.parse().ok()).unwrap_or(Limits::default().k);
     let text = std::fs::read_to_string(path).expect("the puzzle file");
@@ -148,7 +165,7 @@ fn main() {
     let kinds = bare.kind_names();
     let worths: Vec<(u8, i64)> = given(GAME, "worth.json")["heads"]["odds_effect"]["kind_values"].as_object().unwrap().iter().filter_map(|(n, v)| kinds.iter().position(|x| x == n).map(|i| (i as u8, v.as_i64().unwrap()))).filter(|(i, _)| *i != leader).collect();
     let gv = Given { leader, worths };
-    println!("OBS given: leader kind {}; the answer is compared after the reading; searcher {}; limits {:?}", kinds[leader as usize], searcher().name(), lim);
+    println!("OBS given: leader kind {}; the answer is compared after the reading; assembly {}; limits {:?}", kinds[leader as usize], assembly().describe(), lim);
     let out: Vec<Answered> = recs.par_iter().map(|r| { let g = ruled(); let (_, st) = world(GAME); ask_record(&g, &st, &judge(GAME), leader, &gv, r, &lim) }).collect();
     if metered { rayon::broadcast(|_| cs_rep::meter::deposit()); }
     for (r, a) in recs.iter().zip(out.iter()) {

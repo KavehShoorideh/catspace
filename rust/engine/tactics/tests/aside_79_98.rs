@@ -27,6 +27,7 @@ fn setup() -> (KernelGame, cs_tactics::sheet::base_graph::Static, Worth, u8, Giv
 struct Only<'d, 'p, G: Game + Placed, J: Judge>(Box<dyn Proposer<'p, G, J> + 'd>, fn(&Proposal<'p, G::State>) -> bool);
 impl<'d, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for Only<'d, 'p, G, J> {
     fn name(&self) -> &'static str { "only" }
+    fn card(&self) -> cs_tactics::subgoal::shell::KindCard { cs_tactics::subgoal::shell::KindCard::stand_in("proposer", "only") }
     fn debt(&self) -> Option<&'static str> { None }
     fn top(&self, at: &At<G, J>, mem: &mut WorkingMemory) -> Vec<Proposal<'p, G::State>> { self.0.top(at, mem).into_iter().filter(|p| (self.1)(p)).collect() }
     fn make(&self, at: &At<G, J>, mem: &mut WorkingMemory, p: Proposal<'p, G::State>) -> Proposal<'p, G::State> { self.0.make(at, mem, p) }

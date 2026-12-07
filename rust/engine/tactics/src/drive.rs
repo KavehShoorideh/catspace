@@ -15,7 +15,7 @@ use crate::ledger::Judge;
 use crate::region::{region, region_with, step_distance};
 use crate::limits::PICTURE_ASSIGN_FUSE;
 use crate::roots::Cx;
-use crate::subgoal::shell::{At, Making, Near, Proposal, Proposer, TooFar, END_INSTANCES_DEBT, SAME_BUT_NEARER_DEBT};
+use crate::subgoal::shell::{KindCard, KindStanding, At, Making, Near, Proposal, Proposer, TooFar, END_INSTANCES_DEBT, SAME_BUT_NEARER_DEBT};
 use crate::subgoal::{assign_stops, index_of, parse, stops_lazy, Goal, How, NodeReader, Numbers, PictureAsk, Read, Shape};
 use cs_base::logic::{Domain, Formula};
 use cs_game::graph::Static;
@@ -451,7 +451,11 @@ impl<'a, G: Game + Placed, J: Judge> EndInstances<'a, G, J> {
     pub fn made(make: &'a dyn Fn(&mut WorkingMemory, &G::State, u32) -> Result<(Goal, String), String>) -> Self { EndInstances { source: EndSource::Made(make) } }
 }
 
+/// PLAN 79.104: the card of `EndInstances` (door `proposer`): USED, its debt in `why`.
+pub const END_INSTANCES_CARD: KindCard = KindCard { door: "proposer", name: "end_instances", why: "the end of their leader imagined at the places it can stand, nearest first; DEBT: one hand-written statement about the leader, to be replaced by the generator of instances for any statement (ledger row 94)", standing: KindStanding::Used, reason: "", evidence: "" };
+
 impl<'a, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for EndInstances<'a, G, J> {
+    fn card(&self) -> KindCard { END_INSTANCES_CARD }
     fn name(&self) -> &'static str { "end_instances" }
     fn debt(&self) -> Option<&'static str> { Some(END_INSTANCES_DEBT) }
     fn top(&self, at: &At<G, J>, mem: &mut WorkingMemory) -> Vec<Proposal<'p, G::State>> {
@@ -480,7 +484,11 @@ impl<'p, S> SameButNearer<'p, S> {
     pub fn new(pictures: Option<&'p dyn Fn(&mut WorkingMemory, &S) -> Vec<PictureAsk<'p, S>>>) -> Self { SameButNearer { pictures } }
 }
 
+/// PLAN 79.104: the card of `SameButNearer` (door `proposer`): USED, its debt in `why`.
+pub const SAME_BUT_NEARER_CARD: KindCard = KindCard { door: "proposer", name: "same_but_nearer", why: "for a goal found too far, the pictures of the position as the stretch's items, each a proposal serving the goal; DEBT: stands where mined sub-goals will be proposed (ledger row 94)", standing: KindStanding::Used, reason: "", evidence: "" };
+
 impl<'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for SameButNearer<'p, G::State> {
+    fn card(&self) -> KindCard { SAME_BUT_NEARER_CARD }
     fn name(&self) -> &'static str { "same_but_nearer" }
     fn debt(&self) -> Option<&'static str> { Some(SAME_BUT_NEARER_DEBT) }
     fn top(&self, _at: &At<G, J>, _mem: &mut WorkingMemory) -> Vec<Proposal<'p, G::State>> { vec![] }

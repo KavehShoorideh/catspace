@@ -318,12 +318,42 @@ fp_src = (TAC / "subgoal/searchers/first_proof.rs").read_text()
 bb_src = (TAC / "subgoal/searchers/by_bounds.rs").read_text()
 check("PLAN 79.103: each kind of searcher has a head comment that says why it is or is not the one used (searchers/first_proof.rs: WHY IT IS NOT THE ONE USED; searchers/by_bounds.rs: WHY IT IS THE ONE USED) and says `why()` in one sentence", "WHY IT IS NOT THE ONE USED" in fp_src and "WHY IT IS THE ONE USED" in bb_src and "fn why(&self)" in fp_src and "fn why(&self)" in bb_src, "present")
 choosers = sorted({(f, n) for f, n, l in alltac if re.search(r"Box::new\((BoundsSearcher::new|FirstProofSearcher)", l)})
-check("PLAN 79.103: which kind of searcher answers is chosen in ONE place (`roots::decide_through_kind`; `STANDARD_SEARCHER` names the kind used) and the walk's searcher (plantree.rs) is the first-proof kind: only roots.rs and plantree.rs make one", sorted({f for f, n in choosers}) == ["plantree.rs", "roots.rs"] and "pub const STANDARD_SEARCHER" in roots_src and "SearcherKind::ByBounds" in roots_src.split("pub const STANDARD_SEARCHER")[1][:80], str(choosers))
+check("PLAN 79.103 (as folded by PLAN 79.104): the searchers are made in the assembly's `build` (assembly.rs) and the walk's searcher (plantree.rs) is the first-proof kind: only assembly.rs and plantree.rs make one; the searcher of the assembly `main` is by_bounds", sorted({f for f, n in choosers}) == ["assembly.rs", "plantree.rs"] and 'searcher: "by_bounds"' in (TAC / "assembly.rs").read_text(), str(choosers))
 check("PLAN 79.103: `Limits::settled_kept` is a named limit with its doc line (limits.rs) and a default, and the searcher by bounds is the only caller that sets it (through `Seat::gain_read`)", "pub settled_kept: bool" in lim_text and "settled_kept: false" in lim_text and len([1 for f, n, l in alltac if re.search(r"settled_kept,\s*\.\.limits|settled_kept: settled_kept", l)]) == 1, "present")
 cut_defs = sorted({(f, n) for f, n, l in alltac if re.search(r"\bfn after_opening\b|\bfn net_ub_move\b|\bfn forced_done\b", l)})
 check("PLAN 79.103: the cut and the end of the reading of a stretch for a gain are in the stretch alone (`after_opening`, `net_ub_move`, `forced_done`, stretch.rs): one reading, one owner", sorted({f for f, n in cut_defs}) == ["stretch.rs"] and len(cut_defs) == 3, str(cut_defs))
 gn_users = sorted({f for f, n, l in alltac if re.search(r"\bgains_(recall|keep)\(", l) and "pub fn gains_" not in l})
 check("PLAN 79.103: the settled first steps of a gain are kept in the working memory through kept.rs (`gains_keep`, `gains_recall`), called from the roots' reading (and kept.rs itself) only", gn_users == ["kept.rs", "roots.rs"], str(gn_users))
+
+
+# PLAN 79.104 (SYSTEM_SPEC 11 block "The pieces of a decision are building blocks: kinds behind doors, an assembly ..."; ledger row 108): the card of each kind, the assembly, the one place that builds, the drivers, the table
+import subprocess
+ENGINE = ROOT / "rust/engine"
+door_traits = {"Worth": "shell.rs", "Certainty": "order.rs", "Proposer": "shell.rs", "Chance": "mod.rs", "Priority": "mod.rs", "Searcher": "shell.rs", "Decider": "shell.rs"}
+missing_card = []
+for t, fname in door_traits.items():
+    src = next(p for p in TAC.rglob(fname) if re.search(r"\bpub trait " + t + r"\b", p.read_text())).read_text()
+    body = src.split("pub trait " + t, 1)[1].split("\n}\n", 1)[0]
+    if "fn card(&self)" not in body:
+        missing_card.append(t)
+check("PLAN 79.104: every door's trait (Worth, Certainty, Proposer, Chance, Priority, Searcher, Decider) has `fn card(&self) -> KindCard`", not missing_card, f"missing: {missing_card}")
+shell_text = (TAC / "subgoal/shell.rs").read_text()
+check("PLAN 79.104: the standing of a kind is one of four (`KindStanding`: Used, Reference, Rejected, Candidate) and the card has door, name, why, standing, reason, evidence", "pub enum KindStanding { Used, Reference, Rejected, Candidate }" in shell_text and "pub struct KindCard { pub door: &'static str, pub name: &'static str, pub why: &'static str, pub standing: KindStanding, pub reason: &'static str, pub evidence: &'static str }" in shell_text, "present")
+makers = sorted({f for f, n, l in alltac if re.search(r"Box::new\((TargetsByGain|ByOutcomes|BoundsSearcher::new)\b", l)})
+check("PLAN 79.104: the kinds an assembly names are made in ONE place, `Assembly::build` (assembly.rs): TargetsByGain, ByOutcomes and BoundsSearcher are made nowhere else", makers == ["assembly.rs"], str(makers))
+gone = [str(p.relative_to(ROOT)) for p in ENGINE.rglob("*.rs") if "/target/" not in str(p) and re.search(r"\b(decide_through_kind|STANDARD_SEARCHER|SearcherKind)\b", "\n".join(l for _, l in code_lines(p)))]
+check("PLAN 79.104: the seed of plan 79.103 is folded into the assembly (`decide_through_kind`, `STANDARD_SEARCHER`, `SearcherKind` are in no code)", not gone, str(gone))
+kind_types = r"\b(ByUnits|NotCounted|ByMeanShift|TargetsByGain|EndInstances|SameButNearer|Hopeful|GainChanceOverMoves|FirstProofSearcher|BoundsSearcher|ByOutcomes)\b"
+named_by_drivers = sorted({(f.name, n) for f in (ENGINE / "decision/examples").glob("*.rs") for n, l in code_lines(f) if re.search(kind_types, l)})
+check("PLAN 79.104 (iv): no driver names a kind's type outside assembly.rs; the one exception is `game_label_print.rs`, which makes `EndInstances` over a maker of its own for the in-game labeller (not a decision: an assembly has no door for it)", all(f == "game_label_print.rs" for f, n in named_by_drivers), str(named_by_drivers))
+drivers_without_flag = [f for f in ("puzzle_print", "explain_print", "answers_print", "bench_print", "kept_print") if "assembly_from_args" not in (ENGINE / f"decision/examples/{f}.rs").read_text()]
+check("PLAN 79.104: the drivers that read a decision take `--assembly <name>` and `--with <door>=<kind>` (puzzle_print defines the parse; explain_print, answers_print, bench_print and kept_print call it); `subgoal_drive_print` drives the walk, which an assembly does not name", not drivers_without_flag and "pub fn assembly_from_args" in (ENGINE / "decision/examples/puzzle_print.rs").read_text(), f"without: {drivers_without_flag}")
+kinds_doc = (ROOT / "docs/KINDS.md").read_text()
+try:
+    printed = subprocess.run(["cargo", "run", "--offline", "--release", "-q", "-p", "cs_decision", "--example", "compare_print", "--", "cards"], cwd=ENGINE, capture_output=True, text=True, timeout=1500).stdout
+except Exception as e:  # cargo missing or a timeout: the doc cannot be compared, and that fails
+    printed = f"<the print could not be made: {e}>"
+check("PLAN 79.104: `docs/KINDS.md` equals the print of `compare_print cards` (the table is made from the cards by the command, never by hand)", kinds_doc == printed, f"{len(kinds_doc)} bytes in the doc, {len(printed)} in the print")
 
 print("RESULT:", "ALL CHECKS PASS" if not failed else f"FAILED: {failed}")
 sys.exit(1 if failed else 0)

@@ -133,7 +133,7 @@ pub fn diagnose(g: &R, st: &cs_tactics::sheet::base_graph::Static, j: &cs_tactic
     let end_at = end_maker(g, st, asker, leader, &p, j);
     let setup = Stretching { key: "puzzle".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
     let t_an = std::time::Instant::now();
-    let staged = decide(g, st, &s, asker, gv, &p, j, &puzzle::worth(), *lim, &mut WorkingMemory::new(), Some(&setup));
+    let staged = decide(g, st, &s, asker, gv, &p, j, &*puzzle::worth(), *lim, &mut WorkingMemory::new(), Some(&setup));
     d.phases[2] = t_an.elapsed().as_secs_f64();
     // the seconds are the reasoning's own (the staged analysis); the makers timed apart above are a measure beside, not part of them
     d.seconds = d.phases[2];

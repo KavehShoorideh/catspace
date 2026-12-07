@@ -14,11 +14,12 @@ use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::{Limits, PUZZLE_END_NODES, PUZZLE_TREE_NODES};
 use cs_tactics::ledger::{Judge, Worth as JudgeWorth};
-use cs_tactics::roots::{decide_through_kind, end_maker, Doors, Given, Params};
+use cs_tactics::assembly::Assembly;
+use cs_tactics::roots::{decide_through_assembly, end_maker, Doors, Given, Params};
 use cs_tactics::subgoal::drop::{SettledFirst, Strat};
 use cs_tactics::subgoal::record::{DecisionTrace, Fate};
 use cs_tactics::subgoal::replies::gain_taken;
-use cs_tactics::subgoal::shell::{At, Bounds, Found, Gathering, Proposal, Rows, Searched, Searcher, SearcherKind};
+use cs_tactics::subgoal::shell::{At, Bounds, Found, Gathering, Proposal, Rows, Searched, Searcher};
 use cs_tactics::subgoal::{Drop, Key, Stretching};
 use puzzle::driver::{given, judge, leader_kind, world};
 use puzzle::{records_of, ruled, worth, Record, GAME};
@@ -47,6 +48,7 @@ impl<'d, 'p, G: Game + Placed, J: Judge> Rec<'d, 'p, G, J> {
 }
 impl<'d, 'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for Rec<'d, 'p, G, J> {
     fn name(&self) -> &'static str { self.0.name() }
+    fn card(&self) -> cs_tactics::subgoal::shell::KindCard { cs_tactics::subgoal::shell::KindCard::stand_in("searcher", "rec") }
     fn answers_in_bounds(&self) -> bool { self.0.answers_in_bounds() }
     fn why(&self) -> &'static str { self.0.why() }
     fn take_record(&mut self) -> Option<cs_tactics::subgoal::record::SearchRecord> { self.0.take_record() }
@@ -65,7 +67,7 @@ impl<'d, 'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for Rec<'d, 'p, G, J
 /// What a decision gave and what its searcher answered, one kind of searcher.
 struct Asked { step: Option<String>, seen: Vec<Seen>, trace: Option<DecisionTrace>, seconds: f64 }
 
-fn ask(rec: &Record, kind: SearcherKind, lim: Limits, gather: bool) -> Asked {
+fn ask(rec: &Record, kind: Assembly, lim: Limits, gather: bool) -> Asked {
     let bare = KernelGame::new(GAME, 518).unwrap();
     let leader = leader_kind(&bare, GAME);
     let kinds = bare.kind_names();
@@ -87,7 +89,7 @@ fn ask(rec: &Record, kind: SearcherKind, lim: Limits, gather: bool) -> Asked {
     let places = g.place_names();
     SEEN.with(|v| v.borrow_mut().clear());
     let t0 = std::time::Instant::now();
-    let an = decide_through_kind(kind, &g, &st, &s, asker, &gv, &p, &j, &w, lim, &mut mem, Some(&setup), if gather { Gathering::On(&mut rows) } else { Gathering::Off }, &|d: Doors<puzzle::R, JudgeWorth>| Doors { searcher: Box::new(Rec(d.searcher)), ..d });
+    let an = decide_through_assembly(&kind, &g, &st, &s, asker, &gv, &p, &j, &*w, lim, &mut mem, Some(&setup), if gather { Gathering::On(&mut rows) } else { Gathering::Off }, &|d: Doors<puzzle::R, JudgeWorth>| Doors { searcher: Box::new(Rec(d.searcher)), ..d });
     let seconds = t0.elapsed().as_secs_f64();
     let step = an.decision.answer.as_ref().map(|c| format!("{}{}", places[c.step.0 as usize], places[c.step.1 as usize]));
     Asked { step, seen: SEEN.with(|v| v.borrow().clone()), trace: an.decision.trace, seconds }
@@ -102,8 +104,8 @@ fn both_kinds_answer_the_same_goals_through_the_door_and_agree_on_the_end() {
     let (mut goals, mut ends_compared, mut gains_compared) = (0, 0, 0);
     for (name, text) in [("ends_in_one_79_82", ENDS_IN_ONE), ("ends_in_two_79_83", ENDS_IN_TWO), ("gain_in_two_79_86", GAIN_IN_TWO)] {
         for rec in first_records(text, 3) {
-            let a = ask(&rec, SearcherKind::FirstProof, Limits::default(), false);
-            let b = ask(&rec, SearcherKind::ByBounds, Limits::default(), false);
+            let a = ask(&rec, Assembly::named("before_79_103").unwrap(), Limits::default(), false);
+            let b = ask(&rec, Assembly::main(), Limits::default(), false);
             // the same goals are asked of both through the door (the kinds of goal the decision proposed, in the order it took them)
             goals += a.seen.len().min(b.seen.len());
             // the end of the game: the first asking of the end gives the same first steps (its bounds meet at the win; the stretch for the end may stop at the first)
@@ -152,7 +154,7 @@ struct Sound { records: usize, ways: usize, with_net: usize, replayed: usize, vi
 fn sound_on(name: &str, recs: &[Record]) -> Sound {
     let bare = KernelGame::new(GAME, 518).unwrap();
     let parts: Vec<Sound> = recs.par_iter().map(|rec| {
-        let a = ask(rec, SearcherKind::ByBounds, Limits::default(), false);
+        let a = ask(rec, Assembly::main(), Limits::default(), false);
         let g = ruled();
         let j: JudgeWorth = judge(GAME);
         let game = KernelGame::from_fen(GAME, &rec.fen).unwrap();
@@ -208,7 +210,7 @@ fn rec_8jprq() -> Record { records_of(REC).unwrap().into_iter().find(|r| r.id ==
 #[test]
 fn record_8jprq_gives_both_first_steps_with_bounds_and_chooses_the_records_step() {
     let rec = rec_8jprq();
-    let a = ask(&rec, SearcherKind::ByBounds, Limits::default(), true);
+    let a = ask(&rec, Assembly::main(), Limits::default(), true);
     let t = a.trace.expect("gathering on makes a trace");
     let gain9 = t.searches.iter().find(|s| s.goal.starts_with("Gain(9)")).expect("the search of the gain of worth 9");
     for x in &gain9.tried { println!("OBS 79.103 tried {}", x.words()); }
@@ -229,7 +231,7 @@ fn record_8jprq_gives_both_first_steps_with_bounds_and_chooses_the_records_step(
 #[test]
 fn the_first_proof_kind_keeps_the_answer_of_main_on_8jprq() {
     let rec = rec_8jprq();
-    let a = ask(&rec, SearcherKind::FirstProof, Limits::default(), true);
+    let a = ask(&rec, Assembly::named("before_79_103").unwrap(), Limits::default(), true);
     let t = a.trace.expect("a trace");
     let gain9 = t.searches.iter().find(|s| s.goal.starts_with("Gain(9)")).expect("the gain of worth 9");
     assert_eq!(gain9.returned.as_deref(), Some("c2c4"), "the first proof returns the first step that settles");
@@ -240,7 +242,7 @@ fn the_first_proof_kind_keeps_the_answer_of_main_on_8jprq() {
 #[test]
 fn the_settled_steps_are_kept_and_answer_the_gains_of_lesser_worth_without_a_stretch() {
     let rec = rec_8jprq();
-    let a = ask(&rec, SearcherKind::ByBounds, Limits::default(), true);
+    let a = ask(&rec, Assembly::main(), Limits::default(), true);
     let t = a.trace.expect("a trace");
     let gains: Vec<_> = t.searches.iter().filter(|s| s.goal.starts_with("Gain(")).collect();
     assert!(gains.len() >= 2);
@@ -252,7 +254,7 @@ fn the_settled_steps_are_kept_and_answer_the_gains_of_lesser_worth_without_a_str
 #[test]
 fn a_step_is_closed_by_the_cut_and_the_reading_of_a_gain_goes_on_past_the_first_settled() {
     let rec = rec_8jprq();
-    let a = ask(&rec, SearcherKind::ByBounds, Limits { whole_reading: false, ..Limits::default() }, true);
+    let a = ask(&rec, Assembly::main(), Limits { whole_reading: false, ..Limits::default() }, true);
     let t = a.trace.expect("a trace");
     let gain9 = t.searches.iter().find(|s| s.goal.starts_with("Gain(9)")).expect("the gain of worth 9");
     // with the first settled step the reading is not ended: more than one step settled, and none is left saying that it stopped at the first

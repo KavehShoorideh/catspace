@@ -14,9 +14,8 @@ use crate::ledger::Judge;
 use crate::subgoal::reading::{ends_without_our_win, parse, start_of};
 use crate::subgoal::replies::{end_had, exchange_loss, gain_kept, state_left};
 use crate::subgoal::entries::keep_held as keep_entry;
-use crate::drive::{EndInstances, SameButNearer};
-use crate::subgoal::shell::{step_outcomes, At, Bounds, Decider, Found, Gathering, Making, Near, Outcomes, Proposal, Proposer, Proposers, Searched, Searcher, SearcherKind, Spent, Standing, Stop, TooFar, Unread, Way, Worth};
-use crate::subgoal::searchers::{by_bounds::BoundsSearcher, first_proof::FirstProofSearcher};
+use crate::assembly::Assembly;
+use crate::subgoal::shell::{step_outcomes, At, Bounds, Decider, Found, Gathering, Making, Near, Outcomes, Proposal, Proposer, Searched, Searcher, KindCard, KindStanding, Spent, Standing, Stop, TooFar, Unread, Way, Worth};
 use crate::subgoal::{analyse as analyse_goals, analyse_until, Keep, Long, index_of, single_moves, Analysis as Read, Chance, Drop, Goal, Key, Limits, Numbers, Outlook, PictureAsk, Plan, Read as Reading, Shown, Step, Stretching, Strat, Verdict, HOPEFUL_PRIORITY};
 use cs_base::logic::Formula;
 use cs_game::graph::Static;
@@ -593,7 +592,11 @@ impl<'a, G: Game + Placed, J: Judge> Cx<'a, G, J> {
 /// THE PROPOSER OF TARGETS BY GAIN (DEBT, on Kaveh's word of 2026-12-05 that the gain of material is a hand-given stand-in: `shell::TARGETS_BY_GAIN_DEBT`): both sides' targets, each a root not yet made (`Making`: the roots that meet a danger to our leader, the units of theirs of a worth, the stretch for a gain forced in two own moves, the units of ours of a worth), each waiting with the key its gain and nearness give (`Cx::proposal`: the chance by nearness times what it would add to the score, over its single moves); made by the one maker, the `Seat`, when its turn comes. The kinds proposed are the end (`drive::EndInstances`'s) and the gain of a unit after the exchanges, given by hand; the groups of units are those of the given worths (the roots' maker reads them). Body: `Seat` above.
 pub struct TargetsByGain<'a, G: Game + Placed, J: Judge> { pub cx: &'a Cx<'a, G, J> }
 
+/// PLAN 79.104: the card of `TargetsByGain` (door `proposer`): USED, its debt in `why`.
+pub const TARGETS_BY_GAIN_CARD: KindCard = KindCard { door: "proposer", name: "targets_by_gain", why: "the goals of both sides at the top of a position by what each would add to the score: the end, the units of either side of a given worth, the gain of a unit after the exchanges; DEBT: the kinds proposed are given by hand, to be replaced by learned sub-goals (ledger rows 99, 94)", standing: KindStanding::Used, reason: "", evidence: "" };
+
 impl<'a, 'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for TargetsByGain<'a, G, J> {
+    fn card(&self) -> KindCard { TARGETS_BY_GAIN_CARD }
     fn name(&self) -> &'static str { "targets_by_gain" }
     fn debt(&self) -> Option<&'static str> { Some(crate::subgoal::shell::TARGETS_BY_GAIN_DEBT) }
     fn top(&self, _at: &At<G, J>, _mem: &mut WorkingMemory) -> Vec<Proposal<'p, G::State>> {
@@ -646,6 +649,8 @@ pub struct RootsReading<'a, G: Game + Placed, J: Judge> {
 }
 
 impl<'a, G: Game + Placed, J: Judge> RootsReading<'a, G, J> {
+    /// PLAN 79.104: a reading of the roots over the decision's context, `bounds` true for the searcher by bounds (called by `Assembly::build` only).
+    pub fn new(cx: &'a Cx<'a, G, J>, bounds: bool) -> Self { RootsReading { cx, kept: Default::default(), tried: Default::default(), bounds, replay: Default::default(), from_kept: Default::default() } }
     /// PLAN 79.93 (4b), THE STABILITY GATHERED (SYSTEM_SPEC 11 "How it is known whether the worth read from facts is good", (d); ledger row 101): for a proposal the searcher answered, the outcomes `Worth` gave for the state now and the outcomes of the best way's mixture after the reading (the p the reading set, no reading of theirs, the state it leaves). Called only where gathering is on; it changes no decision.
     pub fn moved<'p>(&self, found: &Found) -> Option<(Outcomes, Outcomes)> {
         let cx = self.cx;
@@ -857,7 +862,11 @@ impl<'a, G: Game + Placed, J: Judge> ByOutcomes<'a, G, J> {
     }
 }
 
+/// PLAN 79.104: the card of `ByOutcomes` (door `decider`): USED.
+pub const BY_OUTCOMES_CARD: KindCard = KindCard { door: "decider", name: "by_outcomes", why: "chooses the step of greatest score of its mixture of outcomes (the chance of our end, of theirs, and the state the step leaves); stops when no proposal left could lift a step above the choice, or the seconds of the move are used", standing: KindStanding::Used, reason: "", evidence: "" };
+
 impl<'a, G: Game + Placed, J: Judge> Decider<G, J> for ByOutcomes<'a, G, J> {
+    fn card(&self) -> KindCard { BY_OUTCOMES_CARD }
     fn name(&self) -> &'static str { "by_outcomes" }
     fn standing(&self, cands: &[Candidate], theirs: &[Option<Vec<Held>>]) -> Standing {
         let rd: Vec<StepReading> = cands.iter().enumerate().map(|(i, c)| self.reading(c, theirs.get(i).unwrap_or(&None))).collect();
@@ -932,18 +941,15 @@ pub fn decide<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::Stat
     decide_through(g, board, state, asker, given, p, judge, worth, limits, mem, stretch, Gathering::Off, &|d| d)
 }
 
-/// PLAN 79.103: WHICH KIND OF SEARCHER ANSWERS, chosen in this ONE place: the searcher by bounds. `Limits` has no switch for it; a caller that wants the other kind (the measure, the reference) says so to `decide_through_kind`.
-pub const STANDARD_SEARCHER: SearcherKind = SearcherKind::ByBounds;
-
 /// `decide` through doors a caller may change (PLAN 79.91, the door tests): `change` is given the standard proposer, searcher and decider and gives back the three to use; `worth` is the fourth door. `gather`: the switch of the gatherer (`Gathering::Off` writes nothing).
 #[allow(clippy::too_many_arguments)]
 pub fn decide_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, worth: &dyn Worth<G>, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<'p, G::State>>, gather: Gathering<'_>, change: &dyn for<'d> Fn(Doors<'d, 'p, G, J>) -> Doors<'d, 'p, G, J>) -> Analysis {
-    decide_through_kind(STANDARD_SEARCHER, g, board, state, asker, given, p, judge, worth, limits, mem, stretch, gather, change)
+    decide_through_assembly(&Assembly::main(), g, board, state, asker, given, p, judge, worth, limits, mem, stretch, gather, change)
 }
 
-/// PLAN 79.103: `decide_through` with the kind of searcher said (`SearcherKind`): the ONE place where the kinds are made and handed to the loop.
+/// PLAN 79.104: `decide_through` with the assembly said (`assembly::Assembly`, which names one kind for each door): the kinds are made by `Assembly::build`, the ONE place that makes them, and handed to the loop. The worth object is the caller's (a driver makes it with `Assembly::worth_of`; a test may give a stand-in).
 #[allow(clippy::too_many_arguments)]
-pub fn decide_through_kind<'p, G: Game + Placed, J: Judge>(kind: SearcherKind, g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, worth: &dyn Worth<G>, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<'p, G::State>>, gather: Gathering<'_>, change: &dyn for<'d> Fn(Doors<'d, 'p, G, J>) -> Doors<'d, 'p, G, J>) -> Analysis {
+pub fn decide_through_assembly<'p, G: Game + Placed, J: Judge>(assembly: &Assembly, g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, worth: &dyn Worth<G>, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<'p, G::State>>, gather: Gathering<'_>, change: &dyn for<'d> Fn(Doors<'d, 'p, G, J>) -> Doors<'d, 'p, G, J>) -> Analysis {
     let _m = cs_base::meter::span(&crate::meter_points::DECIDE);
     mem.set_us(asker);
     let Some(seat) = Seat::new(g, board, state, asker, given, p, judge) else { return read_roots(g, board, state, asker, vec![], judge, limits, mem, None) };
@@ -954,15 +960,7 @@ pub fn decide_through_kind<'p, G: Game + Placed, J: Judge>(kind: SearcherKind, g
     let record = gather.is_on();
     let limits = Limits { record, read_until: if limits.move_seconds.is_finite() { Some(started + std::time::Duration::from_secs_f64(limits.move_seconds.max(0.0))) } else { None }, ..limits };
     let cx = Cx { g, board, state, asker, given, p, judge, limits, seat: &seat, asked: stretch.is_some(), gain_asked: limits.gain_first > 0, worth, now, lefts: Default::default() };
-    let pictures = stretch.map(|s| s.pictures);
-    let standard = Doors::<G, J> {
-        proposer: Box::new(Proposers::new(vec![Box::new(TargetsByGain { cx: &cx }), Box::new(EndInstances::roots(&cx)), Box::new(SameButNearer::new(pictures))])),
-        searcher: match kind {
-            SearcherKind::ByBounds => Box::new(BoundsSearcher::new(stretch, RootsReading { cx: &cx, kept: Default::default(), tried: Default::default(), bounds: true, replay: Default::default(), from_kept: Default::default() }, gather)),
-            SearcherKind::FirstProof => Box::new(FirstProofSearcher { record: None, stretch, roots: Some(RootsReading { cx: &cx, kept: Default::default(), tried: Default::default(), bounds: false, replay: Default::default(), from_kept: Default::default() }), gather }),
-        },
-        decider: Box::new(ByOutcomes { cx: &cx, their_readings: Default::default() }),
-    };
+    let standard = assembly.build(&cx, stretch, gather);
     let Doors { proposer, mut searcher, decider } = change(standard);
     let at = At { g, board, judge, state, side: asker, left: limits.k };
     let mut readings: Vec<Analysis> = vec![];

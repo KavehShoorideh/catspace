@@ -6,6 +6,9 @@
 use super::super::*;
 use super::super::shell;
 use super::super::record;
+
+/// PLAN 79.104: the card of the first-proof kind (door `searcher`): REFERENCE; the assembly `before_79_103` keeps it.
+pub const FIRST_PROOF_CARD: shell::KindCard = shell::KindCard { door: "searcher", name: "first_proof", why: "returns the first step that proves a goal: a yes or no, no amount", standing: shell::KindStanding::Reference, reason: "for a gain the proofs differ in size and the first that settles is not the best (a forced gain of 1 was returned before a forced gain of 7), so the decider was given one step and no amount; it stays right for the end of the game and is what the searcher by bounds is tested against", evidence: "docs/ANALYST_PLAN.md: 79.102 BUILT; 79.103 BUILT" };
 use cs_rep::working::WorkingMemory;
 
 
@@ -83,6 +86,7 @@ impl<'g, 'r, 'p, G: Game + Placed, J: Judge> FirstProofSearcher<'g, 'r, 'p, G, J
 
 impl<'g, 'r, 'p, G: Game + Placed, J: Judge> shell::Searcher<'p, G, J> for FirstProofSearcher<'g, 'r, 'p, G, J> {
     fn name(&self) -> &'static str { "first_proof" }
+    fn card(&self) -> shell::KindCard { FIRST_PROOF_CARD }
     fn answers_in_bounds(&self) -> bool { false }
     fn why(&self) -> &'static str { "the reference, not the one used for a decision: it answers a yes or no and returns the first step that proves the goal, and for a gain the proofs differ in size (record 8jpRQ: a forced gain of 1 was returned before a forced gain of 7); it stays right for the end of the game, where a proof is a proof, and is the reference the searcher by bounds is tested against" }
     fn take_record(&mut self) -> Option<record::SearchRecord> { self.record.take() }
