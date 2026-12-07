@@ -492,7 +492,7 @@ impl<'p, G: Game + Placed, J: Judge> Proposer<'p, G, J> for SameButNearer<'p, G:
         pictures(mem, at.state).into_iter().map(|a| {
             let goal = a.goal.clone();
             let near = Near { moves: a.numbers.own_needed.unwrap_or(a.numbers.unmet), read: true };
-            Proposal { id: 0, aim: Making::Whole, within: 0, gain: None, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by: "same_but_nearer", note: format!("the picture at {}", a.name), refused: None, ask: Some(a) }
+            Proposal { id: 0, aim: Making::Whole, within: 0, gain: None, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by: "same_but_nearer", note: format!("the picture at {}", a.name), refused: None, ask: Some(a), record: None }
         }).collect()
     }
 }

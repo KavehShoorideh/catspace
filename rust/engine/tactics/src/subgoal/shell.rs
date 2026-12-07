@@ -91,22 +91,24 @@ pub struct Proposal<'p, S> {
     pub note: String,
     pub refused: Option<String>,
     pub ask: Option<PictureAsk<'p, S>>,
+    /// PLAN 79.102: the proposer's standard record of this proposal (SYSTEM_SPEC 11 "Every functional piece of a decision gives a standard output ..."), made only where `Limits::record` is on; read by no decision.
+    pub record: Option<crate::subgoal::record::ProposalRecord>,
 }
 
 impl<'p, S> Proposal<'p, S> {
     /// A proposal of a goal already made.
     pub fn whole(by: &'static str, goal: Goal, near: Near, note: String) -> Self {
-        Proposal { id: 0, aim: Making::Whole, within: 0, gain: None, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by, note, refused: None, ask: None }
+        Proposal { id: 0, aim: Making::Whole, within: 0, gain: None, goal: Some(goal), roots: vec![], ours: true, key: None, serves: None, near, by, note, refused: None, ask: None, record: None }
     }
     /// A target not yet made (a root of plan 79.89): waits with its key.
     pub fn target(by: &'static str, aim: Making, gain: Option<f64>, ours: bool, key: Option<Key>, near: Near) -> Self {
-        Proposal { id: 0, aim, within: 0, goal: None, roots: vec![], gain, ours, key, serves: None, near, by, note: String::new(), refused: None, ask: None }
+        Proposal { id: 0, aim, within: 0, goal: None, roots: vec![], gain, ours, key, serves: None, near, by, note: String::new(), refused: None, ask: None, record: None }
     }
     /// The same proposal, to be read to `within` own moves.
     pub fn within(mut self, within: u32) -> Self { self.within = within; self }
     /// A proposer that made nothing, and why.
     pub fn refused(by: &'static str, why: String) -> Self {
-        Proposal { id: 0, aim: Making::Whole, within: 0, goal: None, roots: vec![], gain: None, ours: true, key: None, serves: None, near: Near { moves: 0, read: false }, by, note: String::new(), refused: Some(why), ask: None }
+        Proposal { id: 0, aim: Making::Whole, within: 0, goal: None, roots: vec![], gain: None, ours: true, key: None, serves: None, near: Near { moves: 0, read: false }, by, note: String::new(), refused: Some(why), ask: None, record: None }
     }
     /// The goals the proposal says, made or not: the goal, else the ends of the roots.
     pub fn goals(&self) -> Vec<&Goal> {
@@ -187,6 +189,13 @@ pub trait Worth<G: Game> {
     fn name(&self) -> &'static str;
     fn debt(&self) -> Option<&'static str>;
     fn of(&self, g: &G, state: &G::State, side: Role) -> Result<Outcomes, Unanswered>;
+    /// PLAN 79.102: THE WORTH'S STANDARD RECORD (SYSTEM_SPEC 11 "Every functional piece of a decision gives a standard output ..."; ledger row 106): what it was asked of (`asked_of`, in words), what it read of the state (`counts`: a worth says it; the default says nothing), and what it answered. A measure: the same answer `of` gives, no decision reads it.
+    fn record(&self, g: &G, state: &G::State, side: Role, asked_of: &str) -> crate::subgoal::record::WorthRecord where G: Placed {
+        let got = self.of(g, state, side);
+        crate::subgoal::record::WorthRecord { name: self.name().into(), asked_of: asked_of.into(), counts: self.counts(g, state, side), score: got.as_ref().ok().map(|o| o.score()), gap: got.as_ref().err().map(|u| u.0.clone()), outcomes: got.ok() }
+    }
+    /// What this worth reads of a state, in words, for the record (the default says nothing).
+    fn counts(&self, g: &G, state: &G::State, side: Role) -> String where G: Placed { let _ = (g, state, side); String::new() }
 }
 
 /// THE ONE IMPLEMENTATION ON MAIN (DEBT: `BY_UNITS_DEBT`): layer 3's `Value` asked through `Assess`: the count of each kind of unit, ours less theirs, fitted on the RESULTS of games (`KindModel`, never assumed); a position the game has ended is not a value but the result of the game, said by the rules. Its table is made by `from_record` from a record that holds the fitted `KindModel`; none is written here.
@@ -222,6 +231,16 @@ impl<G: Game> Worth<G> for ByUnits {
             return Ok(if mine > theirs { Outcomes { win: 1.0, draw: 0.0, loss: 0.0 } } else if mine < theirs { Outcomes { win: 0.0, draw: 0.0, loss: 1.0 } } else { Outcomes { win: 0.0, draw: 1.0, loss: 0.0 } });
         }
         Assess::<G>::assess(&self.value, &Question { game: g, state, side })?.chance.ok_or_else(|| Unanswered("the table gave no chances".into()))
+    }
+    /// What the table reads: the count of each kind of unit, ours and theirs (the leader included where the game has one).
+    fn counts(&self, g: &G, state: &G::State, side: Role) -> String where G: Placed {
+        let kinds = g.kind_names();
+        let cells = g.cells(state);
+        kinds.iter().enumerate().filter_map(|(k, name)| {
+            let ours = cells.iter().filter(|c| c.0 == side && c.1 as usize == k).count();
+            let theirs = cells.iter().filter(|c| c.0 != side && c.1 as usize == k).count();
+            if ours + theirs == 0 { None } else { Some(format!("{name} {ours} v {theirs}")) }
+        }).collect::<Vec<_>>().join(", ")
     }
 }
 
@@ -274,6 +293,8 @@ pub trait Searcher<'p, G: Game + Placed, J: crate::ledger::Judge> {
     /// PLAN 79.98: `search` that may SET THE READING ASIDE: where `until` is given and the best item's key falls below it, the reading is left (`Searched::aside`) and kept under the proposal's id, and the next `search_until` of the same proposal takes it up again. A searcher that cannot leave a reading ignores `until` (the default). Called only by `roots::decide_through`; the walk (`plantree.rs`) calls `search`, which is this with no `until` (the walk's file is not touched by this plan).
     #[allow(clippy::too_many_arguments)]
     fn search_until(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<Proposal<'p, G::State>>, limits: &Limits, until: Option<Key>) -> Searched { let _ = until; self.search(at, mem, p, below, limits) }
+    /// PLAN 79.102: THE SEARCHER'S STANDARD RECORD of the last proposal it answered (SYSTEM_SPEC 11 "Every functional piece of a decision gives a standard output ..."; ledger row 106): the goal, what it was asked to, its verdict, the first step returned and EVERY first step it tried with what became of it and why. Made only where `Limits::record` is on; taken (and so emptied) by `roots::decide_through`, which gives it to the trace. A searcher that makes none gives None (the default).
+    fn take_record(&mut self) -> Option<crate::subgoal::record::SearchRecord> { None }
 }
 
 /// THE DECIDER (see the head): the key over both sides' goals; the stop belongs to it (SYSTEM_SPEC 11 "No depth number", (e)).

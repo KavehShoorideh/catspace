@@ -279,7 +279,7 @@ pub fn plan_tree_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, 
     let pictures = stretch.map(|s| s.pictures);
     let standard = WalkDoors::<G, J> {
         proposer: Box::new(Proposers::new(vec![Box::new(EndInstances::made(make)), Box::new(SameButNearer::new(pictures))])),
-        searcher: Box::new(ArenaSearcher::<G, J> { stretch, roots: None, gather }),
+        searcher: Box::new(ArenaSearcher::<G, J> { record: None, stretch, roots: None, gather }),
     };
     let WalkDoors { proposer, mut searcher } = change(standard);
     let mut w = Walker { g, board, judge, side, target, p, show, totals: Totals::default(), mem, proposer: &*proposer, searcher: &mut *searcher, limits, outcomes: vec![], proposed: vec![] };
