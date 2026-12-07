@@ -93,7 +93,23 @@ impl Sink for FileSink {
 
 /// What a played line leaves for the in-game label: the positions in the order reached (the position before each own move, the position after our step, and so on), and the proposals of each own move with the index of its position.
 #[derive(Default)]
-pub struct Trail { pub positions: Vec<<R as Game>::State>, pub proposed: Vec<(usize, Vec<Proposed>)> }
+pub struct Trail {
+    pub positions: Vec<<R as Game>::State>, pub proposed: Vec<(usize, Vec<Proposed>)>,
+    /// PLAN 79.100 (a), REPLAY: where this is not empty the line is not chosen by the engine: our step and the other side's reply at own move `i` are `script[i]` (the names the file of a held line holds), whatever the walk says; the walk is still asked at every own move (and the position after the last step too). Empty: the line is played as always.
+    pub script: Vec<(String, Option<String>)>,
+    /// PLAN 79.100 (a): ask every own move's walk a second time on a copy of the memory with `Limits::weight_orders` the other way round, and keep, per own move, whether the two chose the same stretch (`Compared`)
+    pub compare_weight: bool,
+    pub compared: Vec<Compared>,
+}
+
+/// One own move asked with the weight of a line as the limit has it and the other way round (PLAN 79.100 (a)): `first` is the stretch (or the leaf) the walk chose with `weight_orders` = `on_first`, `second` the other; `same` where they are one (the step, the own moves, the picture, the worst value).
+#[derive(Debug, Clone)]
+pub struct Compared { pub own_move: usize, pub on_first: bool, pub first: String, pub second: String, pub same: bool }
+
+/// The choice a walk made at its root, in words for a comparison: the first step, the own moves, and the stretch settled (picture, first step, own moves, worst value) or the leaf that ended the line.
+pub fn choice_words(n: &OurNode) -> String {
+    format!("step {} | own {:?} | {} | {}", n.step_name.clone().unwrap_or_else(|| "-".into()), n.own_needed, match &n.settled { Some(sd) => format!("stretch picture {} first {} own {} worst {}", sd.picture, sd.first, sd.own_moves, sd.worst), None => "no stretch".to_string() }, n.leaf.clone().unwrap_or_else(|| "-".into()))
+}
 
 /// One start played down: the asker's step is the first step of the stretch (or the plan) of the goal of the root of the plan tree; the other side answers by the plain search. PLAN 79.78: every picture of the position is a goal of the one heap; the picture held is the picture of the step last played; `lim` is the caller's numbers (limits.rs, or a flag that defaults to it). PLAN 79.91: `rows`: where the gatherer is on, the rows (one SIMULATION row for each proposal the searcher answered, and when the line has been played the IN-GAME rows, `shell::label_in_game`) are written as JSON lines to the file; with none, gathering is off and nothing is written.
 pub fn play(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: u32, leader: u8, j: &cs_tactics::ledger::Worth, max_moves: usize, opp: Opp, verbose: bool, lim: &Limits, tech: &Option<Technique>, rows: Option<&std::path::Path>) -> Played {
@@ -146,7 +162,18 @@ fn play_line(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: 
         let make = |m: &mut cs_rep::working::WorkingMemory, x: &<R as Game>::State, left: u32| held_goal(m, g, st, j, 0, leader, x, left, END_NODES, &held);
         let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: tech.clone(), measure: None, pictures: &pictures, show: Some(&show), end_at: None, gain_at: None };
         let gathering = match sink.as_deref_mut() { Some(sk) => { sk.own_move = i + 1; Gathering::On(sk) } None => Gathering::Off };
+        let mem_before = if trail.compare_weight { Some(mem.clone()) } else { None };
         let t = plan_tree_through(g, st, &s, 0, Some(leader), Params { k, read_nodes: lim.nodes, nodes: WALK_NODES }, j, &show, &mut mem, &make, Some(&setup), *lim, gathering, &|d| d);
+        if let Some(mut mem2) = mem_before {
+            // the same own move asked again with the weight the other way round, on the memory as it was before the first walk (the line is not touched)
+            let cell2 = std::cell::RefCell::new(Some(picture_asks(&mut cs_rep::working::WorkingMemory::new(), g, st, j, 0, leader, &sm0).1));
+            let pictures2 = |m: &mut cs_rep::working::WorkingMemory, x: &<R as Game>::State| cell2.borrow_mut().take().unwrap_or_else(|| picture_asks(m, g, st, j, 0, leader, x).1);
+            let setup2 = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: tech.clone(), measure: None, pictures: &pictures2, show: Some(&show), end_at: None, gain_at: None };
+            let lim2 = Limits { weight_orders: !lim.weight_orders, ..*lim };
+            let t2 = plan_tree_through(g, st, &s, 0, Some(leader), Params { k, read_nodes: lim.nodes, nodes: WALK_NODES }, j, &show, &mut mem2, &make, Some(&setup2), lim2, Gathering::Off, &|d| d);
+            let (a, b) = (choice_words(&t.root), choice_words(&t2.root));
+            trail.compared.push(Compared { own_move: i + 1, on_first: lim.weight_orders, same: a == b, first: a, second: b });
+        }
         if sink.is_some() { trail.proposed.push((trail.positions.len() - 1, t.proposed.clone())); }
         let secs = t0.elapsed().as_secs_f64();
         // what the heap opened, by picture
@@ -170,13 +197,15 @@ fn play_line(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: 
         if verbose { print!("{}", render_plan(&t)); }
         let n: &OurNode = &t.root;
         if n.end_note.starts_with("DRIVING") { drives += 1; } else if !n.end_note.is_empty() { ends += 1; }
-        if let Some(l) = &n.leaf {
+        let replaying = i < trail.script.len();
+        if !trail.script.is_empty() && !replaying { return Played { stop: Stop::Limit, moves: i, log, drives, ends, drops, silent, reads }; }
+        if let Some(l) = n.leaf.as_ref().filter(|_| !replaying) {
             let why = l.clone();
             say(&mut log, format!("STOP at own move {}: {why}", i + 1));
             let stop = if why.starts_with("NO PLAN") { Stop::NoPlan(why) } else if why.starts_with("DEAD") { Stop::Dead } else if why.starts_with("BUDGET") { Stop::Budget } else if why.starts_with("SPIRAL") { Stop::Spiral } else { Stop::NotBuilt(why) };
             return Played { stop, moves: i, log, drives, ends, drops, silent, reads };
         }
-        let Some(name) = n.step_name.clone() else { say(&mut log, "STOP: no step".into()); return Played { stop: Stop::NotBuilt("no step".into()), moves: i, log, drives, ends, drops, silent, reads } };
+        let Some(name) = (if replaying { Some(trail.script[i].0.clone()) } else { n.step_name.clone() }) else { say(&mut log, "STOP: no step".into()); return Played { stop: Stop::NotBuilt("no step".into()), moves: i, log, drives, ends, drops, silent, reads } };
         let sm = if g.mover(&s) == Some(0) { s.clone() } else { g.pass(&s).unwrap() };
         let Some(m) = g.find_move(&sm, &name) else { say(&mut log, format!("STOP: the step {name} is not a legal move")); return Played { stop: Stop::NotBuilt("illegal step".into()), moves: i, log, drives, ends, drops, silent, reads } };
         let s1 = g.apply(&sm, &m);
@@ -187,12 +216,17 @@ fn play_line(g: &R, st: &cs_tactics::sheet::base_graph::Static, text_: &str, k: 
             say(&mut log, format!("END: the rules declare the end: goal values {:?}", o));
             return Played { stop: if won { Stop::Ended } else { Stop::OtherEnd(format!("{o:?}")) }, moves: i + 1, log, drives, ends, drops, silent, reads };
         }
-        let Some((c, reply_secs)) = opp.reply(g, &s1, j) else { return Played { stop: Stop::NoReply, moves: i + 1, log, drives, ends, drops, silent, reads } };
-        let rname = g.move_name(&s1, &c.mv);
+        let replied = if replaying {
+            let Some(r) = trail.script[i].1.clone() else { return Played { stop: Stop::Ended, moves: i + 1, log, drives, ends, drops, silent, reads } };
+            let Some(mv) = g.find_move(&s1, &r) else { say(&mut log, format!("STOP: the scripted reply {r} is not a legal move")); return Played { stop: Stop::NotBuilt("illegal reply".into()), moves: i + 1, log, drives, ends, drops, silent, reads } };
+            Some((mv, 0usize, 0.0f64))
+        } else { opp.reply(g, &s1, j).map(|(c, secs)| (c.mv, c.nodes as usize, secs)) };
+        let Some((cmv, cnodes, reply_secs)) = replied else { return Played { stop: Stop::NoReply, moves: i + 1, log, drives, ends, drops, silent, reads } };
+        let rname = g.move_name(&s1, &cmv);
         let desc = n.replies.iter().find(|r| r.rep.name == rname).map(|r| { let lab: Vec<String> = r.rep.labels.iter().map(|(l, w)| format!("kind {}: {} [{}]", l.kind(), l.word(), w)).collect(); format!("{}{}", r.rep.class.word(), if lab.is_empty() { String::new() } else { format!("; {}", lab.join("; ")) }) }).unwrap_or_else(|| "not among the replies classified".into());
         say(&mut log, format!("THE OTHER SIDE PLAYED {rname} (the wake's plain search, {}): {desc}", opp.words()));
-        say(&mut log, format!("OBS 79.87 own move {}: the other side read {} positions in {:.3} s", i + 1, c.nodes, reply_secs));
-        let s2 = g.apply(&s1, &c.mv);
+        say(&mut log, format!("OBS 79.87 own move {}: the other side read {} positions in {:.3} s", i + 1, cnodes, reply_secs));
+        let s2 = g.apply(&s1, &cmv);
         // the line played is a path of the memory: our move, the other side's move
         mem.step(change_of(g, st, &sm, &s1));
         if let Some(v) = n.step_visit.clone() { mem.visit(v); }
@@ -223,8 +257,8 @@ pub const LINES: [(&str, &str, &str); 12] = [
 pub fn line_of(unit: &str, start: &str, why: &str) -> (String, f64, f64) { line_of_clock(unit, start, why, false) }
 
 /// PLAN 79.95 (D): the same with the clock of the move OFF (`Limits::move_seconds` unbounded: the held file does not depend on the machine) where `clock_off` is true.
-/// 2026-12-06: `lines check --weight on` reads the held lines with `Limits::weight_orders` set (the diagnosis of the 79.99 READ); off unless the flag sets it.
-pub static LINES_WEIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// PLAN 79.100 (3): the carrier of the flag `--weight on|off` of `lines` to `line_of_clock` (which takes no flags): 0 = not given (the default of `Limits::weight_orders` is read, as the walk of the game asks), 1 = on, 2 = off. The split of 2026-12-06 (the walk asked with the weight off) is gone.
+pub static LINES_WEIGHT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 pub fn line_of_clock(unit: &str, start: &str, why: &str, clock_off: bool) -> (String, f64, f64) {
     let g = ruled();
     let (_, st) = world(GAME);
@@ -232,7 +266,7 @@ pub fn line_of_clock(unit: &str, start: &str, why: &str, clock_off: bool) -> (St
     let leader = leader_kind(&bare, GAME);
     let k = 3u32;
     let (mut lim, tech) = limit_args(&|_| None, k);
-    if LINES_WEIGHT.load(std::sync::atomic::Ordering::Relaxed) { lim.weight_orders = true; }
+    match LINES_WEIGHT.load(std::sync::atomic::Ordering::Relaxed) { 1 => lim.weight_orders = true, 2 => lim.weight_orders = false, _ => {} }
     if clock_off { lim.move_seconds = f64::INFINITY; }
     let t0 = std::time::Instant::now();
     let p = play(&g, &st, start, k, leader, &judge(GAME), 2 * LINE_MOVES, Opp::Nodes(OPPONENT_NODES), false, &lim, &tech, None);
@@ -252,7 +286,7 @@ pub fn line_of_clock(unit: &str, start: &str, why: &str, clock_off: bool) -> (St
 fn limit_args(flag: &dyn Fn(&str) -> Option<String>, k: u32) -> (Limits, Option<Technique>) {
     let d = Limits::default();
     let num = |f: &str| flag(f).and_then(|x| x.parse::<u64>().ok());
-    let lim = Limits { k, nodes: num("--read-nodes").unwrap_or(d.nodes), stretch_depth: num("--drop").map(|x| x as u32).unwrap_or(d.stretch_depth), stretch_nodes: num("--drop-nodes").unwrap_or(d.stretch_nodes), weight_orders: flag("--weight").is_some_and(|x| x == "on"), ..d };   // DEBT (79.99 READ): the walk asks with the weight OFF unless the flag sets it, because the walk takes the first stretch that settles and so chooses by the order of the reading; to go when the walk's choice is the decider's   // `--weight on|off`: `Limits::weight_orders` (79.99), for reading the walk's lines with the weight
+    let lim = Limits { k, nodes: num("--read-nodes").unwrap_or(d.nodes), stretch_depth: num("--drop").map(|x| x as u32).unwrap_or(d.stretch_depth), stretch_nodes: num("--drop-nodes").unwrap_or(d.stretch_nodes), weight_orders: flag("--weight").map_or(d.weight_orders, |x| x == "on"), ..d };   // `--weight on|off` sets `Limits::weight_orders` (79.99); not given: the default of the limit is read (PLAN 79.100 (3): the walk compares the stretches it settles, so the order of the reading no longer chooses and nothing here forces it off)
     let tech = flag("--technique").map(|p| Technique::read(std::path::Path::new(&p)).expect("a technique file"));
     (lim, tech)
 }
@@ -322,11 +356,32 @@ fn main() {
             // PLAN 79.88: `lines write|check <file> [times file] [--only i,j]`: the twelve starts of `LINES` played one after another on one core; `write` writes the records, `check` compares each to the file's record and prints the differences; the seconds of each and the sum are OBS lines
             let (Some(mode), Some(path)) = (args.get(1), args.get(2)) else { eprintln!("usage: lines write|check <file> [--only i,j]"); return };
             let only: Option<Vec<usize>> = flag("--only").map(|x| x.split(',').filter_map(|y| y.parse().ok()).collect());
-            let was: Vec<String> = if mode == "check" { std::fs::read_to_string(path).expect("the lines file").lines().map(|l| l.to_string()).collect() } else { vec![] };
+            let was: Vec<String> = if mode == "check" || mode == "compare" { std::fs::read_to_string(path).expect("the lines file").lines().map(|l| l.to_string()).collect() } else { vec![] };
             let (mut out, mut sum, mut own_sum, mut differ) = (vec![], 0.0f64, 0.0f64, 0usize);
+            // PLAN 79.100 (a): `lines compare <file> [--only i,j]`: the lines of the file are REPLAYED (its own steps and replies, as played on the branch that wrote it) and at every own move the walk is asked twice, with the weight of a line on and off, on the memory the line has made; prints whether the two chose the same stretch (first step, own moves, picture, worst value) and, where not, both
+            if mode == "compare" {
+                let (mut asked, mut unlike) = (0usize, 0usize);
+                for (i, (_, start, _)) in LINES.iter().enumerate() {
+                    if only.as_ref().is_some_and(|o| !o.contains(&i)) { continue; }
+                    let Some(rec) = was.get(i) else { continue };
+                    let steps = rec.split("\"steps\": \"").nth(1).and_then(|r| r.strip_suffix("\"}")).unwrap_or("");
+                    let script: Vec<(String, Option<String>)> = steps.split(", ").filter(|x| !x.is_empty()).map(|x| { let mut it = x.split(' '); (it.next().unwrap_or("").to_string(), it.next().map(|y| y.to_string())) }).collect();
+                    let (lim, tech) = limit_args(&flag, 3);
+                    let mut trail = Trail { script: script.clone(), compare_weight: true, ..Trail::default() };
+                    let t0 = std::time::Instant::now();
+                    let _ = play_line(&g, &st, start, 3, leader, &j, 2 * LINE_MOVES, Opp::Nodes(OPPONENT_NODES), false, &lim, &tech, None, &mut trail);
+                    let secs = t0.elapsed().as_secs_f64();
+                    let bad: Vec<&Compared> = trail.compared.iter().filter(|c| !c.same).collect();
+                    println!("OBS 79.100 compare line {i} {start}: {} own-move positions asked with the weight on and off, {} differ, {secs:.2} s", trail.compared.len(), bad.len());
+                    for c in &bad { println!("DIFFERS line {i} own move {}:\n  weight {} chose {}\n  weight {} chose {}", c.own_move, if c.on_first { "on" } else { "off" }, c.first, if c.on_first { "off" } else { "on" }, c.second); }
+                    asked += trail.compared.len(); unlike += bad.len();
+                }
+                println!("OBS 79.100 compare: {asked} own-move positions of the held lines asked with the weight on and off, {unlike} differ");
+                return;
+            }
             for (i, (unit, start, why)) in LINES.iter().enumerate() {
                 if only.as_ref().is_some_and(|o| !o.contains(&i)) { continue; }
-                if flag("--weight").is_some_and(|w| w == "on") { LINES_WEIGHT.store(true, std::sync::atomic::Ordering::Relaxed); }
+                match flag("--weight").as_deref() { Some("on") => LINES_WEIGHT.store(1, std::sync::atomic::Ordering::Relaxed), Some("off") => LINES_WEIGHT.store(2, std::sync::atomic::Ordering::Relaxed), _ => {} }
                 let (rec, secs, own) = line_of_clock(unit, start, why, flag("--clock").is_some_and(|c| c == "off"));
                 sum += secs; own_sum += own;
                 let own_moves: u64 = rec.split("\"own_moves\": ").nth(1).and_then(|r| r.split(',').next()).and_then(|r| r.trim().parse().ok()).unwrap_or(0);

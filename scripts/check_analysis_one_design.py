@@ -246,7 +246,7 @@ check("no threshold, no royal stake and no rule for the end of the game in the c
 depth_words = sorted({(f, n) for f, n, l in alltac if re.search(r"\b(win_depth|gain_depth|WIN_DEPTH|GAIN_DEPTH)\b", l)})
 check("`win_depth` and `gain_depth` are gone from the code of the layer: the own moves a stretch reads to are the argument of an asking (`Proposal::within`), `win_first` and `gain_first` only the depth a FIRST asking starts from", not depth_words, str(depth_words[:4]))
 sd_uses = sorted({f for f, n, l in alltac if re.search(r"\bstretch_depth\b", l)})
-check("`stretch_depth` is read only where an asking is made and the stretch begins (limits.rs, mod.rs: whether a stretch is asked; stretch.rs: the asking's argument; roots.rs sets it from the proposal's `within`), nowhere as a bound on an answer in the decision's files", set(sd_uses) <= {"limits.rs", "mod.rs", "stretch.rs", "roots.rs"}, str(sd_uses))
+check("`stretch_depth` is read only where an asking is made and the stretch begins (limits.rs, mod.rs: whether a stretch is asked; stretch.rs: the asking's argument; roots.rs sets it from the proposal's `within`; plantree.rs, PLAN 79.100 (2): the walk asks the same stretch one own move wider), nowhere as a bound on an answer in the decision's files", set(sd_uses) <= {"limits.rs", "mod.rs", "stretch.rs", "roots.rs", "plantree.rs"}, str(sd_uses))
 refuted_lines = [(f, n, l.strip()[:90]) for f, n, l in alltac if f in ("roots.rs", "arena.rs", "stretch.rs", "mod.rs") and re.search(r"Outlook::Refuted\b", l) and not re.search(r"Outlook::Refuted\s*=>|matches!|==\s*Outlook::Refuted|Outlook::Refuted\s*\||fn from_word", l)]
 unmarked = [x for x in refuted_lines if "NATURAL" not in (TAC / ("subgoal/" + x[0] if x[0] in ("arena.rs", "stretch.rs", "mod.rs") else x[0])).read_text().splitlines()[x[1] - 1]]
 check("no `Refuted` is written on a path that tested a limit: every place that writes `Outlook::Refuted` says NATURAL (a refutation by a reply or by the rules) on its line", not unmarked, f"{len(refuted_lines)} places, unmarked {unmarked[:4]}")
@@ -304,5 +304,14 @@ check("PLAN 79.99 (a): no decider reads the weight: roots.rs, drive.rs, shell.rs
 wr_users = sorted({f for f, n, l in alltac if re.search(r"weight_read|weight_proven|weight_rows|WEIGHT_READ|WEIGHT_PROVEN|weight_row\b", l)})
 check("PLAN 79.99 (a): the rows of calibration of the weight are read by no decision: only drop.rs (the fields), stretch.rs (gathered), mod.rs (counted into the meter) and meter_points.rs name them", set(wr_users) <= {"drop.rs", "stretch.rs", "mod.rs", "meter_points.rs"} and bool(wr_users), str(wr_users))
 check("PLAN 79.99: `Limits::weight_orders` is a named limit with its doc line (limits.rs) and a default", "pub weight_orders: bool" in lim_text and "weight_orders:" in lim_text.split("impl Default for Limits")[1][:1400], "present")
+# PLAN 79.100 (SYSTEM_SPEC 11 "The weight of a line ...", "Progress is a rank on the goal"; ledger rows 104, 103, 98): the walk compares the stretches it settles and widens until one settles
+ok_defs = sorted({(f, n) for f, n, l in alltac if re.search(r"\bfn order_key\b", l)})
+ok_calls = sorted({f for f, n, l in alltac if re.search(r"\border_key\(", l) and "fn order_key" not in l})
+check("PLAN 79.100 (e): the order of two settled stretches is written in ONE place (`fn order_key`, stretch.rs) and read from stretch.rs only (`best_step`, `choose_stretch`)", len(ok_defs) == 1 and ok_defs[0][0] == "stretch.rs" and ok_calls == ["stretch.rs"], f"{ok_defs} called from {ok_calls}")
+ends_first = sorted({(f, n) for f, n, l in alltac if f in ("stretch.rs", "arena.rs") and re.search(r"is_some_and\(\|s\|.*found\.is_some\(\)", l) and "forced()" not in l})
+check("PLAN 79.100 (e): no reading of a stretch that is not forced ends at its first settled one: every line of stretch.rs and arena.rs that ends a reading on `found.is_some()` asks `forced()` as well", not ends_first, str(ends_first))
+widen_defs = sorted({f for f, n, l in alltac if re.search(r"\bfn deeper_could\b", l)})
+widen_users = sorted({f for f, n, l in alltac if re.search(r"\bdeeper_could\(\)", l)})
+check("PLAN 79.100 (e): the question 'could a deeper asking pass the limit' is asked in ONE place (`Analysis::deeper_could`, mod.rs) by the decision's agenda (roots.rs) and the walk's widening (plantree.rs)", widen_defs == ["mod.rs"] and widen_users == ["plantree.rs", "roots.rs"], f"{widen_defs} used by {widen_users}")
 print("RESULT:", "ALL CHECKS PASS" if not failed else f"FAILED: {failed}")
 sys.exit(1 if failed else 0)

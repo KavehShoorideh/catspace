@@ -25,8 +25,8 @@ fn ask(fen: &str) -> Analysis {
     let cell = RefCell::new(Some(asks));
     let pictures = |_m: &mut cs_rep::working::WorkingMemory, _x: &<KernelGame as Game>::State| cell.borrow_mut().take().unwrap_or_default();
     let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: None, gain_at: None };
-    // 79.99 READ, diagnosed 2026-12-06: this is the walk's kind of stretch (a measure and a target; the first stretch that settles is taken), so it is asked as the walk asks, with the weight of a line OFF; the assertions are unchanged
-    let lim = Limits { k: 3, nodes: 500, weight_orders: false, ..Limits::default() };
+    // PLAN 79.100 (3): asked as the walk asks, with the default of every limit (the weight of a line on): the walk keeps the best stretch it settles, so the order of the reading no longer chooses and nothing here forces the weight off
+    let lim = Limits { k: 3, nodes: 500, ..Limits::default() };
     analyse(&g, &st, &s, 0, &[goal], &HOPEFUL_PRIORITY, &j, lim, &mut mem, Some(&setup))
 }
 
@@ -49,5 +49,6 @@ fn the_reading_stops_when_the_root_has_its_answer() {
 #[test]
 fn a_one_move_answer_is_the_same() {
     let a = ask("7K/8/8/3k4/8/8/8/R7 w - - 0 1");
-    assert_eq!(a.shown[0].verdict, cs_tactics::subgoal::Verdict::Drop { first: (0, 3), own_moves: 1 });
+    // PLAN 79.100 (3): the walk keeps the best of the stretches it settles (`order_key`: the lower worst value, then the fewer own moves, then the earlier first step in the rules' moves). Two settled stretches stand here, both of ONE own move and both with worst value (8, 3) (the OBS print of 2026-12-06): the first step (0, 3) (a1 to a4, toward the picture f8: the first to settle on main) and (0, 16) (a1 to c1, toward the picture h6). They are equal in the first two keys; the rules list the step (0, 16) at place 1 of their moves and (0, 3) at place 9, so the third key takes (0, 16). The answer is still a drop of one own move.
+    assert_eq!(a.shown[0].verdict, cs_tactics::subgoal::Verdict::Drop { first: (0, 16), own_moves: 1 });
 }
