@@ -20317,3 +20317,26 @@ NOT IN THIS PLAN: the stop by separation of bounds (c, second half); the propose
 STOP AND SAY SO IF the worst line of a settled gain step cannot be read back from the stretch as it is; or if keeping every settled first step of a gain makes the reading more than a few times slower on the dev draw (then give the counts; do not bound it by a new number).
 DONE WHEN the five checks pass, the BUILT note is appended, and `BoundsSearcher` is the one used with nothing sound left switched off.
 
+
+## PLAN 79.104 (2026-12-07, the main agent, on Kaveh's word "Yes, please. Write the spec block, queue it behind 79103"; written whole, not amended while built; STARTS AFTER PLAN 79.103 IS MERGED): KINDS SAY THEIR STANDING, AN ASSEMBLY NAMES ONE KIND FOR EACH DOOR, ONE COMMAND COMPARES TWO ASSEMBLIES
+
+SERVES. SYSTEM_SPEC 11, block "The pieces of a decision are building blocks: kinds behind doors, an assembly ..., and one comparison of two assemblies"; ledger rows 108, 107, 96. Layer 4 and the decision crate's examples, one measure script, one doc. NO BEHAVIOUR CHANGES: the assembly of main gives every held answer and line unchanged.
+
+THE INTERFACE, before any body.
+(1) THE STANDING OF A KIND (`rust/engine/tactics/src/subgoal/shell.rs`): `enum Standing { Used, Reference, Rejected, Candidate }` (if the name `Standing` is taken in that file, the kind's is `KindStanding`; say which) and `struct KindCard { door: &'static str, name: &'static str, why: &'static str, standing, reason: &'static str (empty for Used), evidence: &'static str (where it is printed: a section name of ANALYST_PLAN or a file under artifacts; empty where none yet) }`. Every door's trait gains `fn card(&self) -> KindCard` (the doors: `Worth`, `Certainty`, `Proposer`, `Chance`, `Priority`, `Searcher`, `Decider`). The cards of the kinds on main are written from what the code and the ledger already say (the debts are the reasons); nothing is invented: where the evidence is not printed anywhere the card says "none yet".
+   The kinds that get a card (list them all in the report; these are the ones known): `ByUnits`; `NotCounted`, `ByMeanShift`; `TargetsByGain`, `EndInstances`, `SameButNearer`; `Hopeful`; `GainChanceOverMoves`; `FirstProofSearcher`, `BoundsSearcher` (plan 79.103); `ByOutcomes`.
+(2) THE ASSEMBLY (`rust/engine/tactics/src/assembly.rs`, new): `struct Assembly { name, worth, certainty, proposers: Vec<name>, chance, priority, searcher, decider }` of kinds' names; `Assembly::named(name) -> Option<Assembly>` for the kept ones: `"main"` (what main runs after 79.103) and `"before_79_103"` (the same with the searcher `first_proof`); `Assembly::with(door, kind)` gives a copy with one door changed. `fn build(...)`: THE ONE PLACE that makes the kinds an assembly names and hands them to `decide_through`; the drivers (`puzzle_print`, `explain_print`, `subgoal_drive_print`, `bench_print`, `answers_print`, `kept_print`) call it and no longer wire kinds themselves. An unknown name is an error that lists the names known. The flag `--searcher` of plan 79.103 becomes `--assembly <name>` and `--with <door>=<kind>` on every driver.
+(3) THE COMPARISON: `rust/engine/decision/examples/compare_print.rs`: `compare_print <set file> <first> <count> <assembly A> <assembly B> [--seconds N]`. Each position is asked of both, in parallel over the positions; it prints one line for each position where the first step differs (the id, both steps, which equals the set's answer, the seconds and the items opened of each) and OBS summary lines: positions; right with A, with B; right with both, only A, only B, neither; median seconds of each; median items opened of each. It refuses, with the reason, two assemblies that differ in more than one door unless `--many-doors` is given (SYSTEM_SPEC 11 (d)).
+(4) THE TABLE `docs/KINDS.md`: written BY A COMMAND from the cards (`compare_print cards` prints the table; the doc is that print under a short head that says how it is made), so the doc and the code cannot drift; `scripts/check_analysis_one_design.py` gains a check that the doc equals the print.
+(5) EVERY KEPT KIND HAS A HELD TEST: for a kind that is not the one used, a test that asks it through its door on one fixture and holds its answer (`FirstProofSearcher`: `answers_79_85` through `--assembly before_79_103`; `ByMeanShift`: its unit tests stand).
+
+THE CHECKS (the builder's piece only).
+  (i) `--assembly main` reproduces `answers_79_85` and `lines_79_100` as they stand after 79.103; `--assembly before_79_103` reproduces them as they stood before it.
+  (ii) `compare_print` on the first 20 records of `rand81_100_mateIn2` and of `rand83_100_fork_short`, `before_79_103` against `main`: the OBS lines go into the BUILT note (one run, a direction).
+  (iii) `docs/KINDS.md` equals the print; the scan passes; cargo test of the two crates passes.
+  (iv) No driver names a kind's type outside `assembly.rs` (a grep in the scan).
+
+NOT IN THIS PLAN: any new kind; the stop as a door of its own (made when the stop by separation is built); a grid over doors.
+STOP AND SAY SO IF a driver wires something that cannot be named by an assembly without changing behaviour (say what).
+DONE WHEN the four checks pass and the BUILT note is appended.
+
