@@ -43,3 +43,26 @@ fn the_order_of_the_reading_does_not_choose() {
     assert_eq!((on.0, &on.1, on.2), (off.0, &off.1, off.2), "the same stretch with the weight on and off");
     assert_eq!(on.1, Value::At(vec![4, 1]), "the worst value is the lower of (4, 1) and (4, 2)");
 }
+
+/// (f) THE EXPLANATION: where several stretches settled and met the target, the answer lists every one (`Found::compared`) with its worst value, own moves and place in the rules' order, the chosen one marked and first, the list in the order of `order_key`.
+#[test]
+fn the_stretches_compared_are_listed_with_the_chosen_one_marked() {
+    let (g, st) = world("chess");
+    let j = judge("chess");
+    let leader = leader_kind(&g, "chess");
+    let s = KernelGame::from_fen("chess", "7K/8/8/3k4/8/8/8/R7 w - - 0 1").unwrap().initial();
+    let mut mem = WorkingMemory::new();
+    let (pics, asks) = picture_asks(&mut WorkingMemory::new(), &g, &st, &j, 0, leader, &s);
+    let held = hold_picture(&pics, &asks, "drive", &mut mem).expect("a held picture");
+    let (goal, _) = held_goal(&mut WorkingMemory::new(), &g, &st, &j, 0, leader, &s, 3, END_NODES, &held).expect("a goal toward the held picture");
+    let cell = RefCell::new(Some(asks));
+    let pictures = |_m: &mut WorkingMemory, _x: &<KernelGame as Game>::State| cell.borrow_mut().take().unwrap_or_default();
+    let setup = Stretching { key: "drive".into(), goal_kind: "drive".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: None, gain_at: None };
+    let a = analyse(&g, &st, &s, 0, &[goal], &HOPEFUL_PRIORITY, &j, Limits { k: 3, ..Limits::default() }, &mut mem, Some(&setup));
+    let Some(Some(Drop::Found(f))) = a.stretches.first() else { panic!("a stretch was settled") };
+    for c in &f.compared { println!("OBS 79.100 compared {} toward {}: worst {} own {} rules {} chosen {}", c.name, c.picture, c.worst.words(), c.own_moves, c.rules, c.chosen); }
+    assert!(f.compared.len() >= 2, "two stretches settled");
+    assert_eq!(f.compared.iter().filter(|c| c.chosen).count(), 1);
+    assert!(f.compared[0].chosen && f.compared[0].first == f.first && f.compared[0].worst == f.worst);
+    assert!(f.compared.windows(2).all(|w| (&w[0].worst, w[0].own_moves, w[0].rules) <= (&w[1].worst, w[1].own_moves, w[1].rules)), "in the order of order_key");
+}

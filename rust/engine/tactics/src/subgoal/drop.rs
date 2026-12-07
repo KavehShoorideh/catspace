@@ -153,7 +153,13 @@ pub struct Found {
     pub pictures_opened: usize,
     /// PLAN 79.86: for a stretch for a root of gain, the LEAST gain over the replies (what our steps took less what the replies took from us, in the given worths); None for every other stretch
     pub gain: Option<i64>,
+    /// PLAN 79.100 (1), (f): every stretch settled at the root that the choice compared (`order_key`), best first, the chosen one marked; empty where the stretch is forced (the first settled is the proof)
+    pub compared: Vec<Compared>,
 }
+
+/// PLAN 79.100 (f): one settled stretch of the comparison: its first step and the picture it is toward, its own moves, its worst value, the place of its first step in the rules' order, and whether it is the one chosen.
+#[derive(Debug, Clone)]
+pub struct Compared { pub first: (Place, Place), pub name: String, pub picture: String, pub own_moves: u32, pub worst: Value, pub rules: usize, pub chosen: bool }
 
 #[derive(Debug, Clone)]
 pub enum Drop { Found(Box<Found>), Silent { why: String, stats: DropStats } }
@@ -172,6 +178,10 @@ pub fn render_found(f: &Found, places: &[String]) -> String {
     out.push_str(&format!("DROP FOUND: measure {}{}; value now {}; target {}{}; first step {} ({} -> {}); {} own move(s) at most; worst value after it {}\n", f.measure.term(), if f.technique { " (technique)" } else { " (plain)" }, f.now.words(), f.target.words(), if f.carried { " (CARRIED from an earlier position)" } else { " (fresh)" }, f.name, pl(places, f.first.0), pl(places, f.first.1), f.own_moves, f.worst.words()));
     out.push_str(&format!("  read: {} positions expanded of {} made, {} own candidates from the tree's means, {} keeping moves, refused {:?}\n", f.stats.expanded, f.stats.nodes, f.stats.own_candidates, f.stats.keeps, f.stats.refused));
     out.push_str(&format!("  READ SET (free of place): {} rows; at the last position of the worst line{}: {}\n", f.read.len(), if f.last_position.is_empty() { String::new() } else { format!(" ({})", f.last_position) }, match &f.last_read { Some(l) if *l == f.read => "the SAME read set (the drop ends with the same picture one place on: it can be made again)".to_string(), Some(l) => format!("a different read set ({} rows)", l.len()), None => "no last position (the line ends by the rules)".to_string() }));
+    if !f.compared.is_empty() {
+        out.push_str(&format!("  STRETCHES COMPARED ({} settled; the order is the lower worst value, then the fewer own moves, then the earlier step in the rules' moves; * marks the one chosen):\n", f.compared.len()));
+        for c in &f.compared { out.push_str(&format!("    {} {} ({} -> {}) toward {}: worst value {}, {} own move(s), place {} in the rules' moves\n", if c.chosen { "*" } else { " " }, c.name, pl(places, c.first.0), pl(places, c.first.1), c.picture, c.worst.words(), c.own_moves, c.rules)); }
+    }
     render_strat(&f.strat, places, 1, &mut out);
     out
 }

@@ -105,6 +105,7 @@ pub(super) struct StretchRun<S> {
     pub pics: Vec<Pic>, pos: Vec<Pos<S>>, numbers: Vec<Numbers>, names: Vec<String>,
     /** (picture, step at the root, own moves of the strategy) once a stretch is settled */ pub found: Option<(usize, usize, u32)>,
     stats: DropStats, opened: usize,
+    /** PLAN 79.100 (f): the settled stretches the choice compared (`choose_stretch`) */ compared: Vec<super::drop::Compared>,
 }
 
 /// PLAN 79.99, THE WEIGHT OF A LINE (SYSTEM_SPEC 11 "The weight of a line ..."; ledger row 104): the weight of a position made after a reply is its parent's weight over the count of legal replies the defending side had there (the replies that end the game at once counted); a single reply keeps it whole. The ONE place the weight is made; the defending side is whoever replies to the stretch's asker, and nothing here says whose it is.
@@ -128,7 +129,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         let measure = st.measure.clone().or_else(|| tech.map(|t| t.measure.clone())).unwrap_or_else(|| if asks.iter().any(|a| a.numbers.get("total").is_some()) { Measure::distance() } else { Measure::plain() });
         let now = asks.iter().map(|a| measure.value(&a.numbers)).filter(|v| matches!(v, Value::At(_))).min().unwrap_or(Value::Unknown);
         let (target, carried) = match self.mem.target_of(&st.key).map(Value::At) { Some(t) if now >= t => (t, true), _ => (now.clone(), false) };
-        let mut run = StretchRun { root, gain, win: st.end_at.is_some(), key: st.key.clone(), target_kind: st.target, measure, tech: tech.is_some(), depth, budget: self.lim.stretch_nodes, used: 0, target, carried, now, root_key: whole_key(self.g, &self.s), pics: vec![], pos: vec![], numbers: vec![], names: vec![], found: None, stats: DropStats::default(), opened: 0 };
+        let mut run = StretchRun { root, gain, win: st.end_at.is_some(), key: st.key.clone(), target_kind: st.target, measure, tech: tech.is_some(), depth, budget: self.lim.stretch_nodes, used: 0, target, carried, now, root_key: whole_key(self.g, &self.s), pics: vec![], pos: vec![], numbers: vec![], names: vec![], found: None, stats: DropStats::default(), opened: 0, compared: vec![] };
         for (i, a) in asks.iter().enumerate() {
             let gi = self.make_picture_goal(Goal { side: a.goal.side, says: a.goal.says.clone() });
             run.pics.push(Pic { ask: i, gn: gi, state: PicState::Waiting, root_pos: None, limit: false });
@@ -671,7 +672,19 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             let key = self.order_key(rp, mi);
             if best.as_ref().is_none_or(|b| key < b.0) { best = Some((key, pic, mi)); }
         }
-        if let Some((key, pic, mi)) = best { if let Some(st) = self.st.as_mut() { st.found = Some((pic, mi, key.1)); } }
+        let Some((key, pic, mi)) = best else { return };
+        let mut compared: Vec<(super::drop::Compared, usize)> = vec![];
+        for (pc, p) in st.pics.iter().enumerate() {
+            let Some(rp) = p.root_pos else { continue };
+            for (m, mv) in st.pos[rp].moves.iter().enumerate() {
+                if mv.status != PS::Nearer { continue; }
+                let k = self.order_key(rp, m);
+                compared.push((super::drop::Compared { first: (mv.from, mv.to), name: mv.name.clone(), picture: st.names[p.ask].clone(), own_moves: k.1, worst: k.0, rules: k.2, chosen: (pc, m) == (pic, mi) }, pc));
+            }
+        }
+        compared.sort_by(|a, b| (&a.0.worst, a.0.own_moves, a.0.rules, a.1).cmp(&(&b.0.worst, b.0.own_moves, b.0.rules, b.1)));
+        let compared: Vec<super::drop::Compared> = compared.into_iter().map(|c| c.0).collect();
+        if let Some(st) = self.st.as_mut() { st.found = Some((pic, mi, key.1)); st.compared = compared; }
     }
 
     // ------------------------------------------------------------------------------------------------------------------------------ what came of it
@@ -877,13 +890,13 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         let root_pos = st.pics[pic].root_pos.expect("a settled picture was opened");
         let strat = self.strat_of(root_pos, mi, show);
         let worst = self.worst_and_own(root_pos, mi).0;
-        let (opened, name) = (st.opened, st.names[pic].clone());
+        let (opened, name, compared) = (st.opened, st.names[pic].clone(), st.compared.clone());
         let gain = if st.gain { Some(self.gain_of(root_pos, mi)) } else { None };
         let (first, mname) = { let mv = &st.pos[root_pos].moves[mi]; ((mv.from, mv.to), mv.name.clone()) };
         let read = self.shapes_of();
         if let Some(now_t) = now_t.filter(|_| !win) { self.mem.set_target(&key, target.tuple().unwrap_or(now_t)); }
         let _ = asks;
-        Some(Drop::Found(Box::new(Found { first, name: mname, own_moves: own, target, carried, now, worst, strat, measure, technique: tech, stats, read, last_read: None, last_position: String::new(), picture: name, pictures_opened: opened, gain })))
+        Some(Drop::Found(Box::new(Found { first, name: mname, own_moves: own, target, carried, now, worst, strat, measure, technique: tech, stats, read, last_read: None, last_position: String::new(), picture: name, pictures_opened: opened, gain, compared })))
     }
 }
 
