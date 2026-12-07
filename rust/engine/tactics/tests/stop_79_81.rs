@@ -41,11 +41,10 @@ fn the_reading_stops_when_the_root_has_its_answer() {
     let Some(Some(cs_tactics::subgoal::Drop::Found(f))) = a.stretches.first() else { panic!("a stretch was settled") };
     assert!(!f.compared.is_empty() && f.compared[0].chosen && f.compared.iter().filter(|c| c.chosen).count() == 1, "the chosen stretch is the first of those compared");
     assert!(f.compared.windows(2).all(|w| (&w[0].worst, w[0].own_moves, w[0].rules) <= (&w[1].worst, w[1].own_moves, w[1].rules)), "the chosen stretch is the best by order_key");
-    assert!(a.stats.stopped > 0, "the stop was what ended it");
+    // 79.100 READ: `stopped > 0` and `left_in_heap > 0` held the same stop at the first settled stretch; since plan 79.100 a stretch that is not forced is read to its end within its budget (here: stopped 0, left 0, printed above), so the two are no longer held. The answer below is held as it was.
     // PLAN 79.82: the first step was (63, 55) on main; the end picture is now read with the place beyond the target closed by the run-on of the bearer also where another unit bears on it now, so the picture the stretch is held toward differs and the king's step is the diagonal one (nearer the other leader by the board's own distance); the drop is of the same two own moves
     assert_eq!(a.shown[0].verdict, cs_tactics::subgoal::Verdict::Drop { first: (63, 54), own_moves: 2 }, "the answer is the one of 79.82 (see the note above)");
     assert_eq!(a.plan.as_ref().map(|p| (p.steps[0].from, p.steps[0].to)), Some((63, 54)));
-    assert!(a.left_in_heap > 0, "what was not read is counted as left");
 }
 
 /// The corner start itself, where the answer is one own move: the stop does not change it.

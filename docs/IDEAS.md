@@ -13,7 +13,7 @@ ledger row), BUILT (with the plan), DROPPED (with the reason).
 |---|---|---|---|
 | Cohesion: the chance no unread defence breaks the line, product along it | Kaveh 2026-12-05 | DECIDED, not built: needs the count of defences, which costs more than it saves today | row 102; 79.96 READ |
 | Progress as a rank on the goal (count of what the picture lacks) | Kaveh 2026-12-06 | TESTED weak: on proven lines the count fell on 5 of 118 steps (ends in two) and 1 of 351 (units won) | row 103; 79.98 READ |
-| Weight of a line: one over the replies of the defending side, forced reply free | Kaveh 2026-12-06 | BUILT and ON (79.99): ends in three 82 of 100 against 38; off for the walk only, cause traced | row 104; 79.99 DIAGNOSIS |
+| Weight of a line: one over the replies of the defending side, forced reply free | Kaveh 2026-12-06 | BUILT and ON (79.99), on for the walk too since 79.100: ends in three 82 of 100 against 38 | row 104; 79.99 DIAGNOSIS; 79.100 READ |
 | Our own uncertainty: how far the estimate moves when read further | Kaveh 2026-12-06 | DECIDED; shell and a dumb version on main, not wired, no rows yet | row 105; tactics/src/order.rs |
 | Progress as the opponent's replies shrinking (checks and forcing moves) | main agent 2026-12-06 | folded into the weight | row 104 |
 | A learned progress model from the engine's own proven lines | Kaveh 2026-12-06 | PARKED until the counted ones are scored | row 103 (f) |
@@ -35,7 +35,9 @@ ledger row), BUILT (with the plan), DROPPED (with the reason).
 | Stop: never by itself; proven, nothing could change the choice, or the clock; answer available at any moment; think on the other side's time | Kaveh and main agent 2026-12-06 | the three stops are on main; carrying readings to the next position does not work yet (79.92) | row 98 |
 | Measure a time curve (right at 1 s, 4 s, 15 s) and how often each kind of stop is right | main agent, Kaveh's go 2026-12-06 | DONE: proven stops right on 295 of 296 records; "nothing left could change the choice" right on 2 of 13 on ends in three | 79.99 READ |
 | Stay close to the literature: proof-number search inside a forced goal, a backed-up value across goals, B* bounds for the stop, a table keyed by position; goals stay as the proposer | Kaveh 2026-12-06 ("our algorithm should not be very different from what's out there") | PARKED until he says; the mapping was from memory, to be looked up | none |
-| The walk's choice by the one decider, ties by progress through the prior | Kaveh 2026-12-06 ("return to it then") | TO PLAN: first compare the stretches that settle (the traced cause) | 79.99 DIAGNOSIS |
+| A bound for the walk's reading: an optimistic value for what is unread (B* style), or a table by position so a stretch is not read again at the next own move | main agent 2026-12-06, from the 79.100 cost | TO TEST on the bench | 79.100 READ (a) |
+| The spiral of the long-moving unit: 8 of 60 starts before and after the stretches were compared | 79.100 READ | PARKED: not caused by which settled stretch is taken | 79.100 READ (c) |
+| The walk's choice by the one decider, ties by progress through the prior | Kaveh 2026-12-06 ("return to it then") | BUILT in part (79.100): the walk compares the stretches it settles; lines shorter (median own moves 11 to 8 and 16 to 13), the game test 42 min 13 s against 4 min 46 s; the one decider not yet | 79.100 READ |
 
 ## Group C: how we work
 

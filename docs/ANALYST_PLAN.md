@@ -20119,3 +20119,68 @@ CHOICES THE SPEC DID NOT SAY: the third key is the place of the first step in `G
 (2) `stop_79_81 the_reading_stops_when_the_root_has_its_answer`: the count assertion (fewer openings than the 322 on main) is replaced by what holds now: the stretch chosen is the first of `Found::compared` and the best by `order_key`; the openings are printed in the OBS line already there (477, 314 defects). Of the other assertions: the verdict `Drop { first: (63, 54), own_moves: 2 }` and the plan's first step (63, 54) hold as written (not changed); `stopped > 0` and `left_in_heap > 0` do NOT hold (stopped 0, left 0: with the weight on the heap opens the defects before the stretch's positions and reads everything inside the budgets); not changed, the test stays red on `stopped > 0` (line 44).
 (3) READ, not mended: with the weight on a position of a stretch is keyed by its weight as its chance (`Chance::of_line`, `GainChanceOverMoves::key`: the product of one over the replies, so below one and falling at every move), while a defect is keyed by the placeholder `unread` chance of its kind; two scales, and the defects rank above the positions, so the whole-plan reading goes first (477 openings, 314 of them defects, against 163 with the weight off).
 cargo test -p cs_tactics -p cs_decision: 557 passed, 1 failed (the stop test above), 12 ignored; the scan passes.
+
+
+## 79.100 READ (2026-12-06, the main agent; one run, a direction and no more; files under artifacts/experiments/assembled_79_100/, untracked)
+
+MERGED (790da2bd). Checked: no trailer, no protected file touched, the dated docs only appended; check_analysis_one_design.py passes; the whole workspace builds; cargo test -p cs_tactics -p cs_decision passes after the two void assertions of `stop_79_81` (`stopped > 0`, `left_in_heap > 0`) were taken out by the main agent with the reason written in the test: they held the stop at the first settled stretch, which this plan removes on purpose. The answer that test holds (the first step and the count of own moves) is unchanged.
+
+THE GAME TEST (`subgoal_drive_print run 60 72 3`, the other side by nodes, 8 cores, one run), against the 79.88 run of the same starts:
+
+| what | 79.88 | 79.100 | unit |
+| the strongest unit: starts ended by the rules | 60 | 60 | of 60 starts |
+| the strongest unit: own moves to the end, median | 11 | 8 | own moves |
+| the strongest unit: own moves to the end, longest | 30 | 23 | own moves |
+| the long-moving unit: starts ended by the rules | 49 | 47 | of 60 starts |
+| the long-moving unit: own moves to the end, median | 16 | 13 | own moves |
+| the long-moving unit: spiral | 8 | 8 | of 60 starts |
+| the long-moving unit: over without a win | 1 | 2 | of 60 starts |
+| the long-moving unit: not built | 0 | 1 | of 60 starts |
+| the whole test | 4 min 46 s | 42 min 13 s | wall time |
+
+READ. (1) The lines are shorter, as the builder's 12 held lines said. (2) The count of starts ended does not move beyond what one run can show (60 and 60; 49 and 47). The 8 spirals of the long-moving unit are still there: comparing the stretches did not remove them, so the spiral is not a matter of which settled stretch is taken. (3) The test is about nine times slower. The builder's count on the 12 held lines was 2.4 times (332 s to 789 s); the game test is worse because the long lines of the long-moving unit read to the budget at every own move. This is an engineering cost of a sound piece and it is ON; it is not switched off. It makes the game test too slow to be the quick check Kaveh asked for.
+
+OPEN, in order of what they cost:
+  (a) THE WALK HAS NO BOUND. It reads every stretch to the budget of 1,500 positions because the measure says nothing about what a stretch not yet read could still reach. The rules' end bound of the follow-up applies only where a forced end by the rules is found. The standard answers are a bound from the measure (B* style: an optimistic value for what is unread) or a table by position so that a stretch read at one own move is not read again at the next. Parked in docs/IDEAS.md; the bench is built first.
+  (b) TWO SCALES IN ONE HEAP (the builder's reading (3)): with the weight on, an item of a stretch carries its weight and an item of the other kind keeps a chance of one, so that kind is opened first (477 openings, 314 of them of that kind, against 163). The wiring of `order.rs` (ledger row 105) puts both on one scale.
+  (c) THE SPIRAL of the long-moving unit, 8 of 60 starts, unchanged.
+
+NEXT (Kaveh: "Driver plan written and built and then bench"): PLAN 79.101, the offline bench.
+
+
+## PLAN 79.101 (2026-12-06, the main agent, on Kaveh's word "Driver plan written and built and then bench"; written whole, not amended while built): THE BENCH. POSITIONS READ WHOLE ONCE, EVERY ITEM SAVED; ANY ORDER OF THE READING SCORED AGAINST THE SAVED TREES IN SECONDS
+
+SERVES. SYSTEM_SPEC 11, block "How ideas are handled, and the bench"; ledger rows 105 (the order), 104 (the weight), 103 (progress), 98 (one frontier). Layer 4 (the recorder, in the tactical reasoner), a driver in the decision crate's examples, and a measure script on the sleep side. Nothing on the decision path changes.
+
+WHY. Each idea about the order of the reading has cost one plan, one build and one measure of six sets of a hundred, and a difference of one or two of a hundred says nothing. The order of a best-first reading can be judged without running the engine again: read a position whole once, save the tree of items, then replay any order over the saved tree and count how many items it opens before the answer is settled. That count is the measure (Kaveh 2026-12-06: compare orders by positions opened).
+
+WHAT IT MATCHES IN THE LITERATURE. This is the standard measure of an ordering in best-first search: nodes expanded to the solution on a fixed set of problems (the measure of the proof-number search papers and of heuristic search in general), taken offline on a recorded tree. Where we deviate: the items are the engine's own (goals, their pictures, positions of lines), not plain positions.
+
+THE INTERFACES, before any body.
+
+(1) THE RECORDER (new file `rust/engine/tactics/src/subgoal/bench.rs`, layer 4). Takes: the reading as it is made. Gives: one `Item` for every item MADE (opened or not), after the reading ends:
+  `Item { id, parent (None for a root), what (the `Opening` word), goal (the id of the root goal it belongs to), goal_side (whose goal), to_move (whose move at the item), made (own moves made), distance, alts (the count `Open::alts`), replies (the count of replies of the defending side at the last move of that side on the line, None where there is none), weight (`Open::weight`), lacks (the count of what the picture lacks, None where no picture was read), key (gain, chance, moves: the key main gave it), estimate (the outcomes of the `Worth` where one was asked, None else), stake (the gain of its goal where a proposal carried one, None else), opened (bool), order (the place in the order of opening, None if never opened), outlook (proven, refuted, unread at the end), same_as (the id of an item whose reading answered this one through the working memory, None else), on_answer (bool: see (3)) }`.
+  Called by: the whole reading of (2) and by nothing else. If the gatherer of the shell (`subgoal/shell.rs`, plan 79.91) can carry this, the recorder is a gatherer; if it cannot, say why in the report and record beside `ReadLog` (`subgoal/mod.rs`), which already notes every opening. One owner: do not make a second log of openings; widen or reuse the one that exists.
+(2) THE WHOLE READING. `analyse_until` (or the one door the puzzle driver calls) asked with a `Limits` whose clock is off and in which nothing ends the reading early: not the stop on a proven answer, not "nothing left could change it", no prune of an item by the key of a plan found. The reading goes on until the heap is empty or until `BENCH_NODES` items were opened (a new named limit in `tactics/src/limits.rs`, with its doc line). A position that reaches `BENCH_NODES` is saved with `whole: false` and is not scored. These are fields of `Limits`, off by default; they are a measuring mode, not a part of the engine left switched off.
+(3) THE ANSWER'S ITEMS. After the whole reading, mark `on_answer` on the items that settle the answer the engine gives: from the root that was proven, at a move of the goal's side the item that was taken, at a move of the defending side every reply. If the root was not proven (the answer came from the estimate), mark the items on the line of the answer and write `settled: "estimate"` for the position; such positions are scored apart. If this cannot be read from the arena as it is, say exactly what is missing and stop on this point: do not approximate silently.
+(4) THE FILE. One file per position, JSON, written through the driver of (5) to a directory given on the command line: `{ id, whole, settled, answer_right (the first step equals the set's answer: the driver compares, the recorder does not know it), opened (count), items: [Item ...] }`. The form is written in the head of `bench.rs`.
+(5) THE DRIVER `rust/engine/decision/examples/bench_print.rs`: `bench_print record <set file> <first> <count> <out dir>` reads the positions in parallel over all cores, each with a wall limit of `BENCH_SECONDS` (limits.rs; a position over it is saved `whole: false`), and prints one OBS line per position and a summary (positions, whole, settled by proof, settled by estimate, items made, items opened, seconds). The whole run is under a `timeout`.
+(6) THE SCORER `scripts/bench_score.py <dir>` (the sleep side; a measure script, it names no object of any game). Replays a best-first reading over each saved tree: the frontier starts as the roots; the item with the greatest priority is opened; opening an item puts its children on the frontier (an item with `same_as` is answered when that item is opened); the replay ends when every `on_answer` item is opened. The count of items opened is the score of the order on that position. Prints, as OBS lines and as one table per set and over all: for each order, positions scored, the median and the mean of items opened, the share of the tree opened, and how many positions it opens fewer, the same, more than main's key.
+(7) THE ORDERS `scripts/bench_orders.py`: one small function per order, taking an item (and its line: the items from the root to it) and giving a number. The first table: (a) main's key as saved; (b) the order of opening the whole reading used; (c) the count of what the picture lacks, the fewer first; (d) the weight of the line; (e) stake times weight (`order.rs` `expected`, certainty one); (f) the fewer own moves first (breadth); (g) at random, five seeds, as the floor. The head of the file says: experiments only; an invented number may be tried here and never goes to main (SYSTEM_SPEC 11).
+
+THE CHECKS THE BUILDER MAKES (its piece only).
+  (i) THE REPLAY IS TRUE: on three positions, the scorer replaying order (b) opens the items in exactly the saved order. A test in `tests/` (Python) on three small saved files kept as fixtures.
+  (ii) THE TREE DOES NOT DEPEND ON THE ORDER: the same position read whole with the weight on and with the weight off gives the same set of items (compared by parent, kind and what they say, not by id). On five positions; printed. If the sets differ, the cause is found and reported (the working memory answering one item by another is the likely one: that is what `same_as` is for). The bench is valid only as far as this holds; say how far.
+  (iii) cargo test of the two crates and `scripts/check_analysis_one_design.py` pass; nothing on the decision path reads `bench.rs`.
+  (iv) A SMOKE RUN: `bench_print record` on the first five positions of `data/derived/ledger_puzzles_rand81_100_mateIn2.json`, then the scorer on them; the OBS lines go into the BUILT note with their units.
+
+THE SET (the main agent runs it after the merge; the builder does not): the first twenty positions of each of the five dev draws `rand81_100_mateIn2`, `rand83_100_mateIn3`, `rand83_100_fork_short`, `rand83_100_hangingPiece_short`, `rand85_100_easyDev`: a hundred positions, none of them from a kept set.
+
+LIMITS, each a named variable in `tactics/src/limits.rs`: `BENCH_NODES`, `BENCH_SECONDS`. The builder chooses first values from the smoke run so that most of the five positions are read whole, and says what share was not.
+
+WHAT IS NOT IN THIS PLAN: no change of the order on main; no wiring of `order.rs`; no new idea about the order. The bench only measures.
+
+STOP AND SAY SO IF: the answer's items cannot be marked from the arena (3); the tree depends on the order beyond what `same_as` explains (ii); a whole reading of a short position does not end within any reasonable `BENCH_NODES` (then the report gives the count of items by kind, which is itself the finding).
+
+DONE WHEN: the four checks pass, the BUILT note is appended here with the smoke run's OBS lines, and nothing sound is left switched off.
+
