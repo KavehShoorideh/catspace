@@ -50,6 +50,7 @@ ledger row), BUILT (with the plan), DROPPED (with the reason).
 | The bench: positions searched whole once with every line saved; any priority scored against it in seconds | main agent, Kaveh's yes 2026-12-06 | BUILT (79.101): 41 of 100 dev positions scored; does not reach positions that need a third own move | 79.101 READ |
 | Invented numbers allowed inside experiments on the bench, never on main | Kaveh's yes 2026-12-06 | DECIDED | SYSTEM_SPEC 11 |
 | The outcomes' worth (1, a half, 0) said by the game layer; the order's formula in one exposed file | Kaveh 2026-12-06 | DECIDED; the file is tactics/src/order.rs; the game layer's door not built | row 105 |
+| Learned kinds slotted in by a pointer: each learned door (the worth, the chance of a proposal, our own uncertainty) has a kind that loads a fitted record; a tracked manifest names for each slot the record in use (its hash, what it was fitted on, its calibration print); a training job writes a candidate record; the pointer moves only by a commit after the comparison; rows come from the standard records of our own decisions, from human games, later from our own play | Kaveh 2026-12-07 ("some pointer like that") | PARKED, design discussed; `ByUnits::from_record` is the one example on main | rows 94, 105, 108 |
 
 ## Parked from before (pointers only)
 
