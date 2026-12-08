@@ -110,7 +110,7 @@ fn show_blocks(t: &DecisionTrace, lim: &Limits, against_on: bool, ind: &str) {
     outln!(ind, "1. THE WORTH (`{}`): what it read of the state and what it gave", t.worth_now.name);
     outln!(ind, "   state asked of | what it read (units of each kind, ours v theirs; count) | win (chance 0..1) | draw (chance 0..1) | loss (chance 0..1) | score (0..1)");
     outln!(ind, "   {} | {} | {} | {}{}", t.worth_now.asked_of, if t.worth_now.counts.is_empty() { "(not said)" } else { &t.worth_now.counts }, o3(&t.worth_now.outcomes), f3(t.worth_now.score), t.worth_now.gap.as_ref().map(|u| format!(" | gap: {u}")).unwrap_or_default());
-    outln!(ind, "2. THE PROPOSALS, by key (key = gain x chance / single moves; read as = the order the loop took it in)");
+    outln!(ind, "2. THE PROPOSALS, by key (priority kind `{}`: key = {}; read as = the order the loop took it in)", puzzle::assembly().kind_of("priority").unwrap_or_default(), if puzzle::assembly().kind_of("priority").as_deref() == Some("stake_times_weight") { "gain x chance x certainty, not divided by the moves; the fewer moves first between equals" } else { "gain x chance / single moves" });
     outln!(ind, "   goal | whose | by | near (own moves) | single moves (count) | gain (score 0..1) | chance (0..1) | key (score per single move) | read as (order) | asked to (own moves)");
     let mut ps: Vec<&cs_tactics::subgoal::record::ProposalRecord> = t.proposals.iter().collect();
     ps.sort_by(|a, b| b.key.partial_cmp(&a.key).unwrap_or(std::cmp::Ordering::Equal));

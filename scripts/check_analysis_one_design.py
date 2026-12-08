@@ -99,7 +99,10 @@ check("no `Graph`, `memo`, `by_key` in drop.rs", not any(re.search(r"\bGraph\b|\
 alltac = [(p.name, n, l) for p in sorted(TAC.rglob("*.rs")) for n, l in code_lines(p)]
 check("no fuse on pictures in the driver (the pictures are items of the one heap, not tried in turn)", not any("PICTURE_TRIES" in l or "PICTURE_FUSE" in l for f in [ROOT / "rust/engine/decision/examples/subgoal_drive_print.rs", TAC / "drive.rs"] for n, l in code_lines(f)), "no PICTURE_TRIES, no PICTURE_FUSE")
 imp = [(f, n) for f, n, l in alltac if re.search(r"\bimpl\b.*\bPriority for\b", l)]
-check("one implementation of `Priority` in the layer", len(imp) == 1, str(imp))
+check("PLAN 79.108: two kinds of `Priority` in the layer, one in mod.rs (`GainChanceOverMoves`, the reference) and one in order.rs (`StakeTimesWeight`, the one used)", sorted(f for f, n in imp) == ["mod.rs", "order.rs"], str(imp))
+prod = [(f, n) for f, n, l in alltac if f != "order.rs" and re.search(r"certainty\b.*\*|\*.*\bcertainty\b", l) and not l.lstrip().startswith("//") and "pub struct" not in l]
+exp_def = [(f, n) for f, n, l in alltac if re.search(r"\bfn expected\(stake", l)]
+check("PLAN 79.108: the product of the order (stake times weight times certainty) is written in order.rs only: `fn expected(stake, weight, certainty)` is defined once there and no other line multiplies by a certainty", [f for f, n in exp_def] == ["order.rs"] and not prod, str((exp_def, prod)))
 imc = [(f, n) for f, n, l in alltac if re.search(r"\bimpl\b.*\bChance for\b", l)]
 check("one implementation of `Chance` in the layer (Hopeful, the placeholder)", len(imc) == 1 and "Hopeful" in "".join(l for f, n, l in alltac if re.search(r"\bimpl\b.*\bChance for\b", l)), str(imc))
 gone = [(f, n) for f, n, l in alltac if re.search(r"\banalyse_with\b|\bFewestOwnMoves\b|\bdrop_search\b", l)]
@@ -298,7 +301,7 @@ wb_defs = sorted({(f, n) for f, n, l in alltac if re.search(r"\bfn weight_below\
 wb_calls = sorted({f for f, n, l in alltac if re.search(r"\bweight_below\(", l) and "fn weight_below" not in l})
 check("PLAN 79.99 (a): the weight of a line is made in ONE place (`fn weight_below`, stretch.rs), called from stretch.rs only", len(wb_defs) == 1 and wb_defs[0][0] == "stretch.rs" and wb_calls == ["stretch.rs"], f"{wb_defs} called from {wb_calls}")
 line_doors = sorted({(f, n) for f, n, l in alltac if re.search(r"\bof_line\(", l)})
-check("PLAN 79.99 (a): the weight is read by the key only: `Chance::of_line` is defined and called in mod.rs (`GainChanceOverMoves::key`) and nowhere else", len(line_doors) == 2 and all(f == "mod.rs" for f, n in line_doors), str(line_doors))
+check("PLAN 79.99 (a), as of PLAN 79.108: the weight is read by the keys of the kinds of the door `priority` only: `Chance::of_line` is defined in mod.rs and called by `GainChanceOverMoves::key` (mod.rs) and `StakeTimesWeight::key` (order.rs) and nowhere else", len(line_doors) == 3 and all(f in ("mod.rs", "order.rs") for f, n in line_doors), str(line_doors))
 w_users = sorted({(f, n) for f, n, l in alltac if f in ("roots.rs", "drive.rs", "shell.rs", "plantree.rs", "kept.rs", "show.rs", "replies.rs", "entries.rs", "asked.rs", "arena.rs") and re.search(r"\bweight\b", l) and not (f == "arena.rs" and "weight: 1.0" in l)})
 check("PLAN 79.99 (a): no decider reads the weight: roots.rs, drive.rs, shell.rs, plantree.rs, kept.rs, show.rs, replies.rs, entries.rs, asked.rs and arena.rs (but for the literal `weight: 1.0` of an item with no line) do not name it; only mod.rs (the key), stretch.rs (made, put into the item) and limits.rs (the switch) do", not w_users, str(w_users))
 wr_users = sorted({f for f, n, l in alltac if re.search(r"weight_read|weight_proven|weight_rows|WEIGHT_READ|WEIGHT_PROVEN|weight_row\b", l)})

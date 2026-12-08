@@ -52,6 +52,7 @@ pub mod stretch;
 pub use arena::{assign_stops, Cand, Ran};
 pub use drop::{Drop, DropStats, Found, Measure, NodeReader, Numbers, Read, Strat, StratReply, Technique, Value};
 pub use crate::limits::Limits;
+pub use crate::order::Order;
 pub use stretch::{Answer, MoveTrace, PicTrace, PictureAsk, PosTrace, Probe, ReplyTrace, StretchTrace, Stretching};
 pub use entries::{change_of, facts_of, goal_id, index_of, outcome_of, outcomes_of, ReadStats};
 pub use reading::{defects, defects_asked, means_asked, means_lazy, stops_lazy, parse, Shape, play_plan, replay, reread, start_of, DefectKind, Defect, How, Means, Part, Replay};
@@ -136,28 +137,43 @@ impl Open {
 
 /// The key: gain times chance over moves (the greater ratio first), then, inside one means, the defect with fewer rows that could remove it (the least likely to be removed) first. PLAN 79.93: `gain` is what having the goal adds to the score of the game (`Outcomes::score`, SYSTEM_SPEC 11 "What is at stake is said in the outcomes of the game"): the key is the ORDER of reading and never the value of a move. Inside the arena (one reading, whose goals are all of one proposal) every item has gain one, so it orders by chance over moves as it always did; the proposals and the goals of the decision carry their own gain (`Key::of`). A goal of chance nought or of gain not above nought has the least key.
 #[derive(Debug, Clone, Copy)]
-pub struct Key { pub gain: f64, pub chance: f64, pub moves: u32, pub within: u32 }
+pub struct Key { pub gain: f64, pub chance: f64, pub moves: u32, pub within: u32, /** PLAN 79.108: the order the key was made under (the kind behind the door `priority`); `Key::cmp` reads it */ pub order: Order, /** PLAN 79.108: our own certainty of the end of the line (`order::Certainty`), one where nothing is counted; read by `Order::StakeTimesWeight` only */ pub certainty: f64 }
 
 impl Key {
-    /// The key of a goal of this gain and chance, over this many single moves.
-    pub fn of(gain: f64, chance: f64, moves: u32) -> Key { Key { gain, chance, moves, within: 0 } }
+    /// The key of a goal of this gain and chance, over this many single moves, under the order of today's kind (`Order::GainChanceOverMoves`).
+    pub fn of(gain: f64, chance: f64, moves: u32) -> Key { Key { gain, chance, moves, within: 0, order: Order::GainChanceOverMoves, certainty: 1.0 } }
     /// The expected gain, before it is divided by the moves.
     pub fn expected(&self) -> f64 { self.gain * self.chance }
     /// Whether the key is of a goal that can add nothing (chance nought, or a gain not above nought).
     pub fn dead(&self) -> bool { self.chance <= 0.0 || self.gain <= 0.0 }
+    /// PLAN 79.108: THE NUMBER THE ORDER IS BY, for a print: today's kind, the expected gain over the moves; the other, the expected change of the score (`order::expected`).
+    pub fn shown(&self) -> f64 { match self.order { Order::GainChanceOverMoves => self.expected() / self.moves.max(1) as f64, Order::StakeTimesWeight => crate::order::expected(self.gain, self.chance, self.certainty) } }
+    /// PLAN 79.108: the same key on the scale of a proposal: its gain (the stake), the moves counted as single moves; the order and the certainty are kept.
+    pub fn on(self, gain: f64, moves: u32) -> Key { Key { gain, moves, within: 0, ..self } }
 }
 
+/// THE ONE COMPARISON OF KEYS (PLAN 79.108: the one place two keys are compared; the order is the kind's, carried by the key).
+/// `GainChanceOverMoves` (today's, the reference): the ratio of the expected gain to the moves, a dead key least, then the fewer `within`.
+/// `StakeTimesWeight` (row 105): the expected change of the score `order::expected(stake, weight, certainty)`, NOT divided by the moves; between equals the fewer moves first, then the fewer `within`; a dead key counts as nought.
 impl Ord for Key {
     fn cmp(&self, o: &Key) -> std::cmp::Ordering {
         use std::cmp::Ordering::*;
-        let (sm, om) = (self.moves as f64, o.moves as f64);
-        let first = match (self.dead(), o.dead()) {
-            (true, true) => Equal,
-            (true, false) => Less,
-            (false, true) => Greater,
-            _ => (self.expected() * om).partial_cmp(&(o.expected() * sm)).unwrap_or(Equal),
-        };
-        first.then(o.within.cmp(&self.within))
+        match self.order {
+            Order::GainChanceOverMoves => {
+                let (sm, om) = (self.moves as f64, o.moves as f64);
+                let first = match (self.dead(), o.dead()) {
+                    (true, true) => Equal,
+                    (true, false) => Less,
+                    (false, true) => Greater,
+                    _ => (self.expected() * om).partial_cmp(&(o.expected() * sm)).unwrap_or(Equal),
+                };
+                first.then(o.within.cmp(&self.within))
+            }
+            Order::StakeTimesWeight => {
+                let at = |k: &Key| if k.dead() { 0.0 } else { crate::order::expected(k.gain, k.chance, k.certainty) };
+                at(self).partial_cmp(&at(o)).unwrap_or(Equal).then(o.moves.cmp(&self.moves)).then(o.within.cmp(&self.within))
+            }
+        }
     }
 }
 impl PartialOrd for Key { fn partial_cmp(&self, o: &Key) -> Option<std::cmp::Ordering> { Some(self.cmp(o)) } }
@@ -194,12 +210,24 @@ impl Chance for Hopeful {
 }
 
 /// THE ORDER OF READING: the one key. Never a value and never a cut.
+/// PLAN 79.108, THE DOOR `priority` MADE REAL (SYSTEM_SPEC 11 "The goals take turns", step (b); ledger rows 111, 105, 108). INTERFACE (written before the body): the kind named by the assembly is the ONE PLACE A KEY IS MADE; `Key::cmp` is the one place keys are compared and reads the `Order` the key carries.
+///   `key(open, far) -> Key`                     an ITEM of a reading: the chance of its line (the weight where it is unread), the moves, the alternatives; the stake is not here (the arena carries it).
+///   `carry(key, stake) -> Key`                  the item's key carrying the STAKE of its goal (the arena calls it with the gain of the proposal the reading is for, one where it has none). Today's kind leaves the key as it is (gain one).
+///   `goal_key(stake, weight, own_moves, single_moves) -> Key`   a goal NOT YET READ or a goal as the decision holds it: its stake, the chance of it (the nearness's, or the reading's), the own moves it needs and the single moves of the one scale. Called by `Cx::proposal` and `Cx::held` and by nothing else.
+///   `order() -> Order`                          which comparison the keys it makes are ordered by.
+/// WHO CALLS: the arena (items), `Cx` (goals); the assembly builds the kind (`Assembly::priority`).
 pub trait Priority {
     fn name(&self) -> &'static str;
     /// PLAN 79.104: what this kind says of itself (door `priority`).
     fn card(&self) -> shell::KindCard;
     /// The key of an open item (the greater is read first): `how_far` is the memory's answer for the goal it belongs to.
     fn key(&self, open: &Open, far: &HowFar) -> Key;
+    /// PLAN 79.108: the order of the keys this kind makes.
+    fn order(&self) -> Order { Order::GainChanceOverMoves }
+    /// PLAN 79.108: an item's key carrying the stake of its goal. Default: as it is.
+    fn carry(&self, key: Key, _stake: f64) -> Key { key }
+    /// PLAN 79.108: the key of a goal (see the head of the trait). Default: today's key of the goal, the stake over the single moves.
+    fn goal_key(&self, stake: f64, weight: f64, _own_moves: u32, single_moves: u32) -> Key { Key::of(stake, weight, single_moves) }
 }
 
 /// Gain times chance over moves: the own moves made plus the distance still to go, the replies a gap takes for granted and the own moves made since the best the goal reached. The ONE implementation of `Priority`.
@@ -209,7 +237,7 @@ pub struct GainChanceOverMoves<'a> { pub chance: &'a dyn Chance }
 pub const HOPEFUL_PRIORITY: GainChanceOverMoves<'static> = GainChanceOverMoves { chance: &Hopeful };
 
 /// PLAN 79.104: the card of the one order of the reading (door `priority`): USED.
-pub const GAIN_CHANCE_OVER_MOVES_CARD: shell::KindCard = shell::KindCard { door: "priority", name: "gain_chance_over_moves", why: "the order of the reading: the gain times the chance over the own moves made plus the distance still to go, the greater first; it orders and never enters a value (ledger rows 86, 104, 105)", standing: shell::KindStanding::Used, reason: "", evidence: "" };
+pub const GAIN_CHANCE_OVER_MOVES_CARD: shell::KindCard = shell::KindCard { door: "priority", name: "gain_chance_over_moves", why: "the order of the reading as it was: the gain times the chance over the own moves made plus the distance still to go, the greater first; an item has gain one, a goal not yet read its stake (two scales); it orders and never enters a value (ledger rows 86, 104, 105)", standing: shell::KindStanding::Reference, reason: "divides by the moves, so a far line that is forced stands behind a nearer, less certain one (Kaveh 2026-12-06, ledger row 105), and an item carries gain one while a goal carries its stake (two scales in one agenda, ledger row 111); the kind `stake_times_weight` is the one used", evidence: "" };
 
 impl Priority for GainChanceOverMoves<'_> {
     fn card(&self) -> shell::KindCard { GAIN_CHANCE_OVER_MOVES_CARD }
@@ -217,7 +245,7 @@ impl Priority for GainChanceOverMoves<'_> {
     fn key(&self, o: &Open, far: &HowFar) -> Key {
         let numbers = match o.what { Opening::Defect(_) => Numbers { unmet: far.unmet, parts: far.parts, own_needed: far.own_needed, maker: vec![] }, _ => o.numbers.clone() };
         let chance = if o.what == Opening::Position { self.chance.of_line(o.outlook, o.weight) } else { self.chance.of(o.outlook, &o.what.word(), &numbers) };
-        Key { gain: 1.0, chance, moves: o.moves().saturating_add(o.replies).saturating_add(far.since), within: o.alts as u32 }
+        Key { gain: 1.0, chance, moves: o.moves().saturating_add(o.replies).saturating_add(far.since), within: o.alts as u32, order: Order::GainChanceOverMoves, certainty: 1.0 }
     }
 }
 

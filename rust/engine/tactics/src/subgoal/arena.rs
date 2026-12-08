@@ -174,10 +174,15 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         if o.distance >= INF { return; }
         let g = self.mn[self.dn[d].m].g;
         let far = self.far_of(g, o.distance);
-        let k = self.prio.key(&o, &far);
+        let k = self.keyed(&o, &far);
         self.seq += 1;
         self.heap.push(Item(k, self.seq, What::Defect(d)));
         self.bench_defect(d, &o, k);
+    }
+
+    /// PLAN 79.108: THE ONE PLACE AN ITEM'S KEY IS MADE in the arena: the kind behind the door `priority` makes it (`Priority::key`) and EVERY ITEM CARRIES THE STAKE OF ITS GOAL (`Priority::carry`, with the gain of the proposal the reading is for, one where it has none).
+    pub(super) fn keyed(&self, o: &Open, far: &HowFar) -> super::Key {
+        self.prio.carry(self.prio.key(o, far), self.scale.map_or(1.0, |s| s.0))
     }
 
     /// PLAN 79.81: THE KEY OF WHAT A ROOT HAS SETTLED, as the one `Priority` gives it to an item of its stake whose moves are the own moves of the answer (a whole plan, or the stretch found) and nothing still to go; None where the root has no answer yet. An open item with no better key cannot better the answer.
@@ -185,13 +190,13 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let cost = match self.exact_g(root) { Some(c) => c, None => match &self.st { Some(st) if st.root == root => st.found.map(|f| f.2)?, _ => return None } };
         let o = Open { what: Opening::Position, alts: 0, outlook: Outlook::Proven, weight: 1.0, made: cost, distance: 0, depth: 0, replies: 0, numbers: Numbers::default() };
         let blank = HowFar { progress: 0.0, own_needed: None, slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0, unmet: 0, parts: 0 };
-        Some(self.prio.key(&o, &blank))
+        Some(self.keyed(&o, &blank))
     }
 
     /// PLAN 79.78: put an open item of a stretch (a picture, a position) into THE heap, with the key the one `Priority` gives it; the far of a stretch item is the memory's blank (no goal entry is read for it).
     pub(super) fn push_item(&mut self, o: &Open, what: What) -> super::Key {
         let blank = HowFar { progress: 0.0, own_needed: None, slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0, unmet: 0, parts: 0 };
-        let k = self.prio.key(o, &blank);
+        let k = self.keyed(o, &blank);
         self.seq += 1;
         self.heap.push(Item(k, self.seq, what));
         k
@@ -567,7 +572,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
 
     /// PLAN 79.98: an item's key on the scale of the proposal the reading is for: that proposal's gain times the item's chance over the SINGLE moves of the item's own moves (`single_moves`, the one scale of both sides; no second conversion). Where no scale is set the key stays as it is.
     pub(super) fn on_scale(&self, k: super::Key) -> super::Key {
-        match self.scale { Some((gain, ours)) => super::Key::of(gain, k.chance, super::single_moves(ours, k.moves, false)), None => k }
+        match self.scale { Some((gain, ours)) => k.on(gain, super::single_moves(ours, k.moves, false)), None => k }
     }
 
     /// PLAN 79.98: whether the item of key `k` is to be left for the next proposal: `until` is given and the item's key on the proposal's scale is below it. Returns that key. The ONE test of a yield.
@@ -607,7 +612,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             if o.distance >= INF { continue; }
             let g = self.mn[m].g;
             let far = self.far_of(g, o.distance);
-            let kf = self.prio.key(&o, &far);
+            let kf = self.keyed(&o, &far);
             // the key only ever gets worse as the chain above is read: a key worse than the one it was put with goes back
             if kf < k { self.seq += 1; self.heap.push(Item(kf, self.seq, what)); continue; }
             // a plan already found for its root that this chain cannot beat: dropped, counted
@@ -630,7 +635,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
     pub(super) fn root_key(&self, root: usize, own_moves: u32) -> super::Key {
         let o = Open { what: Opening::Position, alts: 0, outlook: Outlook::Unread, weight: 1.0, made: 0, distance: super::single_moves(true, own_moves, false), depth: 0, replies: 0, numbers: Numbers::default() };
         let blank = HowFar { progress: 0.0, own_needed: None, slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0, unmet: 0, parts: 0 };
-        self.prio.key(&o, &blank)
+        self.keyed(&o, &blank)
     }
 
     /// PLAN 79.84, THE CHEAP NECESSARY CONDITION OF A WAY (a speed, never a verdict): whether goal `i` can have a way at all as the arena stands, which is when it holds, or some means of it is alive with every defect read and a goal that can have a way among the defect's removals, or every part of it has a live means or can have a way. `cands_g` composes and replays every way and its memo is dropped at every opening, so `won_at_once`, asked after each defect of a root of the stake `Win` is read, asks this first, and the bound `lb_g` (a way of ONE own move has a bound of at most one); it returns false only where `cands_g` would return nothing.

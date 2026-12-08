@@ -3,25 +3,26 @@
 //! WHAT IT IS. An `Assembly` names ONE kind for each of the eight doors of a decision, by the kinds' names: the worth, our own uncertainty (`certainty`), the proposers (a list, in order), the chance, the priority, the searcher, the decider, and (PLAN 79.105) what stands `against` a step. The kinds are the ones that say their standing in code (`shell::KindCard`, one card each; `all_cards`). `build` is THE ONE PLACE that makes the kinds an assembly names and hands them to the loop (`roots::decide_through_assembly`); nothing else wires kinds together. An earlier state of the engine is asked again by name.
 //!
 //! INTERFACE (written before the body).
-//!   `Assembly::named(name) -> Option<Assembly>`   a kept assembly: `main` (what a decision runs: the searcher by bounds, the door `against` by `same_decision`), `before_79_105` (`main` with `against` by `end_and_exchange`) and `before_79_103` (that with the searcher `first_proof`). `Assembly::main()` is `named("main")`.
-//!   `Assembly::names() -> [&str; 3]`              the names kept.
+//!   `Assembly::named(name) -> Option<Assembly>`   a kept assembly: `main` (what a decision runs: the searcher by bounds, the door `against` by `same_decision`, the door `priority` by `stake_times_weight`), `before_79_108` (`main` with `priority` by `gain_chance_over_moves`, PLAN 79.108), `before_79_105` (`main` with `against` by `end_and_exchange`) and `before_79_103` (that with the searcher `first_proof`). `Assembly::main()` is `named("main")`.
+//!   `Assembly::names() -> [&str; 4]`              the names kept.
 //!   `Assembly::with(door, kind) -> Result<Assembly, String>`   a copy with ONE door changed (the door `proposer` takes a comma list of kinds). An unknown door, an unknown kind (the error lists the names known) or a kind that is kept but not wired into a decision (the error says so) is an error.
+//!   `Assembly::priority(worth) -> Box<dyn Priority>`   PLAN 79.108: the kind behind the door `priority`, made (called by `roots::decide_through_assembly` before the context that holds it).
 //!   `Assembly::differing_doors(&other) -> Vec<&str>`   the doors on which two assemblies name different kinds (the comparison's rule is one door at a time).
 //!   `Assembly::build(cx, stretch, gather) -> Doors`   the kinds, made. Called by `roots::decide_through_assembly` only (it owns the `Cx` the kinds borrow).
 //!   `all_cards() -> Vec<KindCard>`, `cards_doc() -> String`   the cards of every kept kind, and `docs/KINDS.md` as the command `compare_print cards` prints it. The doc is made by that command from the cards, so the doc and the code cannot drift.
 //! WHO CALLS. `roots::decide_through_assembly` (and `decide`, `decide_through` for the assembly `main`); the drivers take `--assembly <name>` and `--with <door>=<kind>` and hand the assembly down; `compare_print` asks two assemblies of the same positions.
 //!
-//! WHAT AN ASSEMBLY CANNOT NAME (said, not hidden). (1) The doors `certainty`, `chance` and `priority` are named and validated, but no decision reads the first and the arena reads the other two from fixed kinds (`Hopeful`, `GainChanceOverMoves`): each has one kind that runs, so naming it changes nothing; the kind `by_mean_shift` is kept and refused by `with` with that reason. (2) The worth's table is data a driver supplies (`decide_through_assembly` takes the worth object): the assembly names its kind; `worth_of` makes it, and a test may hand `decide_through_assembly` a stand-in worth of its own. (3) The walk down a line (`plantree.rs`) wires its own proposers (the end's instances over a maker the caller gives, and the nearer pictures) and the first-proof searcher with no roots; an assembly has no door for the walk, so it is not named here (naming it would change what the walk does).
+//! WHAT AN ASSEMBLY CANNOT NAME (said, not hidden). (1) The doors `certainty` and `chance` are named and validated, but one kind runs for each (`not_counted` is read by the kind of the priority, `Hopeful` by the arena), so naming another changes nothing; PLAN 79.108 made the door `priority` real (`Assembly::priority` makes the kind named, for the items of every arena and the goals of the decision alike); the walk (`plantree.rs`, `first_proof`'s own walk and the stretch's nested reading) keep the reference order; the kind `by_mean_shift` is kept and refused by `with` with that reason. (2) The worth's table is data a driver supplies (`decide_through_assembly` takes the worth object): the assembly names its kind; `worth_of` makes it, and a test may hand `decide_through_assembly` a stand-in worth of its own. (3) The walk down a line (`plantree.rs`) wires its own proposers (the end's instances over a maker the caller gives, and the nearer pictures) and the first-proof searcher with no roots; an assembly has no door for the walk, so it is not named here (naming it would change what the walk does).
 
 use crate::drive::{EndInstances, SameButNearer, END_INSTANCES_CARD, SAME_BUT_NEARER_CARD};
-use crate::order::{BY_MEAN_SHIFT_CARD, NOT_COUNTED_CARD};
+use crate::order::{NotCounted, StakeTimesWeight, BY_MEAN_SHIFT_CARD, NOT_COUNTED_CARD, STAKE_TIMES_WEIGHT_CARD};
 use crate::roots::{ByOutcomes, Cx, Doors, RootsReading, TargetsByGain, BY_OUTCOMES_CARD, TARGETS_BY_GAIN_CARD};
 use crate::subgoal::againsts::end_and_exchange::{EndAndExchange, END_AND_EXCHANGE_CARD};
 use crate::subgoal::againsts::same_decision::{SameDecision, SAME_DECISION_CARD};
 use crate::subgoal::searchers::by_bounds::{BoundsSearcher, BY_BOUNDS_CARD};
 use crate::subgoal::searchers::first_proof::{FirstProofSearcher, FIRST_PROOF_CARD};
 use crate::subgoal::shell::{ByUnits, Gathering, KindCard, Proposers, Worth, BY_UNITS_CARD};
-use crate::subgoal::{Stretching, GAIN_CHANCE_OVER_MOVES_CARD, HOPEFUL_CARD};
+use crate::subgoal::{GainChanceOverMoves, Hopeful, Priority, Stretching, GAIN_CHANCE_OVER_MOVES_CARD, HOPEFUL_CARD};
 use crate::ledger::Judge;
 use cs_game::placed::Placed;
 use cs_game::Game;
@@ -30,11 +31,11 @@ use cs_game::Game;
 pub const DOORS: [&str; 8] = ["worth", "certainty", "proposer", "chance", "priority", "searcher", "decider", "against"];
 
 /// The names of the kept assemblies.
-pub const KEPT: [&str; 3] = ["main", "before_79_105", "before_79_103"];
+pub const KEPT: [&str; 4] = ["main", "before_79_108", "before_79_105", "before_79_103"];
 
 /// The card of every kept kind, door by door (the one list the table and `Assembly::with` read).
 pub fn all_cards() -> Vec<KindCard> {
-    let list = vec![BY_UNITS_CARD, NOT_COUNTED_CARD, BY_MEAN_SHIFT_CARD, TARGETS_BY_GAIN_CARD, END_INSTANCES_CARD, SAME_BUT_NEARER_CARD, HOPEFUL_CARD, GAIN_CHANCE_OVER_MOVES_CARD, BY_BOUNDS_CARD, FIRST_PROOF_CARD, BY_OUTCOMES_CARD, END_AND_EXCHANGE_CARD, SAME_DECISION_CARD];
+    let list = vec![BY_UNITS_CARD, NOT_COUNTED_CARD, BY_MEAN_SHIFT_CARD, TARGETS_BY_GAIN_CARD, END_INSTANCES_CARD, SAME_BUT_NEARER_CARD, HOPEFUL_CARD, GAIN_CHANCE_OVER_MOVES_CARD, STAKE_TIMES_WEIGHT_CARD, BY_BOUNDS_CARD, FIRST_PROOF_CARD, BY_OUTCOMES_CARD, END_AND_EXCHANGE_CARD, SAME_DECISION_CARD];
     let mut out: Vec<KindCard> = vec![];
     for door in DOORS { out.extend(list.iter().filter(|c| c.door == door).copied()); }
     out
@@ -64,16 +65,18 @@ pub struct Assembly { name: String, worth: &'static str, certainty: &'static str
 impl Assembly {
     /// A kept assembly by name: `main` or `before_79_103`.
     pub fn named(name: &str) -> Option<Assembly> {
-        let main = Assembly { name: "main".into(), worth: "by_units", certainty: "not_counted", proposers: vec!["targets_by_gain", "end_instances", "same_but_nearer"], chance: "hopeful", priority: "gain_chance_over_moves", searcher: "by_bounds", decider: "by_outcomes", against: "same_decision" };
+        let main = Assembly { name: "main".into(), worth: "by_units", certainty: "not_counted", proposers: vec!["targets_by_gain", "end_instances", "same_but_nearer"], chance: "hopeful", priority: "stake_times_weight", searcher: "by_bounds", decider: "by_outcomes", against: "same_decision" };
         match name {
             "main" => Some(main),
+            // PLAN 79.108: `main` as it stood before the order of the reading was wired (the kind of the door `priority` of 79.106)
+            "before_79_108" => Some(Assembly { name: "before_79_108".into(), priority: "gain_chance_over_moves", ..main }),
             "before_79_105" => Some(Assembly { name: "before_79_105".into(), against: "end_and_exchange", ..main }),
             "before_79_103" => Some(Assembly { name: "before_79_103".into(), searcher: "first_proof", against: "end_and_exchange", ..main }),
             _ => None,
         }
     }
     /// The names kept.
-    pub fn names() -> [&'static str; 3] { KEPT }
+    pub fn names() -> [&'static str; 4] { KEPT }
     /// What a decision runs.
     pub fn main() -> Assembly { Assembly::named("main").expect("main is kept") }
     /// The kept assembly of a name, or the error that lists the names kept.
@@ -114,6 +117,17 @@ impl Assembly {
         match self.worth {
             "by_units" => Ok(Box::new(ByUnits::from_record(table).map_err(|e| e.0)?)),
             other => unreachable!("the worth `{other}` was validated by `with`"),
+        }
+    }
+    /// PLAN 79.108: THE KIND BEHIND THE DOOR `priority`, made (the one place it is made; `roots::decide_through_assembly` calls it before the context that holds it). `worth`: the name of the worth the decision runs with (a certainty is counted for one worth). The certainty it reads is the one the door `certainty` names.
+    pub fn priority(&self, worth: &'static str) -> Box<dyn Priority> {
+        match self.priority {
+            "gain_chance_over_moves" => Box::new(GainChanceOverMoves { chance: &Hopeful }),
+            "stake_times_weight" => match self.certainty {
+                "not_counted" => Box::new(StakeTimesWeight { chance: &Hopeful, certainty: &NotCounted, worth }),
+                other => unreachable!("the certainty `{other}` was validated by `with`"),
+            },
+            other => unreachable!("the priority `{other}` was validated by `with`"),
         }
     }
     /// The name of the worth this assembly names (the worth object a driver supplies must carry it).
