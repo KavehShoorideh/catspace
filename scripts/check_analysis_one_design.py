@@ -99,7 +99,7 @@ check("no `Graph`, `memo`, `by_key` in drop.rs", not any(re.search(r"\bGraph\b|\
 alltac = [(p.name, n, l) for p in sorted(TAC.rglob("*.rs")) for n, l in code_lines(p)]
 check("no fuse on pictures in the driver (the pictures are items of the one heap, not tried in turn)", not any("PICTURE_TRIES" in l or "PICTURE_FUSE" in l for f in [ROOT / "rust/engine/decision/examples/subgoal_drive_print.rs", TAC / "drive.rs"] for n, l in code_lines(f)), "no PICTURE_TRIES, no PICTURE_FUSE")
 imp = [(f, n) for f, n, l in alltac if re.search(r"\bimpl\b.*\bPriority for\b", l)]
-check("PLAN 79.108: two kinds of `Priority` in the layer, one in mod.rs (`GainChanceOverMoves`, the reference) and one in order.rs (`StakeTimesWeight`, the one used)", sorted(f for f, n in imp) == ["mod.rs", "order.rs"], str(imp))
+check("PLAN 79.108: two kinds of `Priority` in the layer, one in mod.rs (`GainChanceOverMoves`, the reference) and one in order.rs (`StakeTimesWeight`, the candidate)", sorted(f for f, n in imp) == ["mod.rs", "order.rs"], str(imp))
 prod = [(f, n) for f, n, l in alltac if f != "order.rs" and re.search(r"certainty\b.*\*|\*.*\bcertainty\b", l) and not l.lstrip().startswith("//") and "pub struct" not in l]
 exp_def = [(f, n) for f, n, l in alltac if re.search(r"\bfn expected\(stake", l)]
 check("PLAN 79.108: the product of the order (stake times weight times certainty) is written in order.rs only: `fn expected(stake, weight, certainty)` is defined once there and no other line multiplies by a certainty", [f for f, n in exp_def] == ["order.rs"] and not prod, str((exp_def, prod)))
