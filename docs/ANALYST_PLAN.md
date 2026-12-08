@@ -20484,3 +20484,25 @@ FINDINGS. (i) The inner reading is not stopped by the asker's clock where the as
 CHOICES NOT IN THE SPEC. `Limits::to_beat` and `Limits::against_all` are carried in `Limits` (a parameter and a switch, not limits of work) to avoid changing the signature of `decide_through_assembly`. The door lives inside the decider (`ByOutcomes::new(cx, against)`), `Doors` is unchanged. `before_79_103` names `end_and_exchange`. The bound is given only where the next best exists and the threshold is inside (0,1); the chance of their end after the step is taken at nought in it. A candidate's `left` is the lesser of the left the decider used (the proven line where there is one) and the turned outcomes. The turned outcomes are of the inner decision's answer (the step it chose by its own mixture). The `Held` end of the other side is the best end the inner decision held (proven, then unread, then refuted); `keep_held` is not called for it (the inner decision keeps its own entries). Stop `Beaten` takes precedence over the decider's own stop. The scan `check_analysis_one_design.py` was edited for the moved call (`against.against(cx, &after`).
 
 SPEC CHECK. Section served: 11, the last block. Interface added: the door `against` (`Against`, `StandsAgainst`, `turned_round`), `Limits::against_depth`/`to_beat`/`against_all`, `Stop::Beaten`, `Decider::beaten`, `AgainstRecord`. Departures: none beyond the choices above. Section 12 should now read: eight doors; the decider asks `against` and not `theirs_after`.
+
+
+## 79.105 READ (2026-12-07, the main agent; no measure of the kept sets and no game test, the large measures wait; one run each, directions)
+
+MERGED (0167f707). Checked: no trailer; no protected file touched; the dated docs only appended; `check_analysis_one_design.py` ALL CHECKS PASS; `tests/test_plan78.py` 19 passed; `cargo test -p cs_tactics -p cs_decision` 580 passed, 0 failed, 12 ignored (run on the branch with the fix below).
+
+ONE FIX BY THE MAIN AGENT AT THE MERGE (e8949895). The builder's kind read the other side's decision after the seconds of the move were used: record UGEsi took 15.05 s of a move of 8 s, and two held tests failed because its answer changed. `same_decision` now asks the reference kind where the move's instant has passed, and the answer says which kind read it. With it the two held tests pass and no held answer changes. The builder's note that the answer on UGEsi became the file's own is true and was bought with seven seconds the move did not have; it is not kept.
+
+WHAT IS BUILT OF ROW 110: the door `against` (the eighth), the reference kind `end_and_exchange`, the kind used `same_decision`, the turning round in one function (`shell::turned_round`, the two-sided debt said there), the depth as one named limit (`AGAINST_DEPTH`, one), the bound to beat with its own stop, the record of what stood against each candidate, the assembly `before_79_105`.
+
+ON RECORD 8jpRQ (`explain_print ... --against-all on`, on main):
+
+| assembly | what stands against e2f1 | score for us after it (0..1) | chosen | read time |
+| main | their step c4c3, a gain of theirs proven against every reply | 0.232 | e2c4 | 8.64 s |
+| before_79_105 | nothing read | not had | e2c4 | 5.58 s |
+
+READ. (1) The other side's refuting step is FOUND: c4c3 is the first step of the line the outside engine gave. (2) THE NUMBER DOES NOT MOVE: 0.232 is not below the 0.224 the state left already gave, so the lesser is the old one. The worth by units reads the unit won for two of the lowest as about the same as one of the lowest won. The reading is now right and the worth is the weak piece; this is row 109's case. (3) Without the print's switch the door is asked of nothing on this record (the leader is proven). (4) On the builder's made position the two kinds choose differently and the new one is right.
+
+OPEN. (a) The inner decision's work at its root is not clocked, so it can still run over where it starts just before the instant (8.64 s of 8 s above, with every candidate asked). (b) The other side is asked only of the step that leads; a step that would lead after the leader is refuted is asked in its turn, at the cost of a decision each. (c) Each inner decision starts a reading of its own: plan 79.106 (a turn pays only for what is new) applies inside it too. (d) `g.other(asker)` stays in both kinds: the two-sided debt.
+
+NEXT: PLAN 79.106.
+
