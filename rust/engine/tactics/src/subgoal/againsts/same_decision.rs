@@ -39,6 +39,14 @@ impl<G: Game + Placed, J: Judge> Against<G, J> for SameDecision {
         let mut out = StandsAgainst::of_held("same_decision", vec![]);
         out.bound = to_beat;
         if g.outcome(after).is_some() { return out; }
+        // THE CLOCK (added by the main agent at the merge, SYSTEM_SPEC 11 the same block, (f)): where the seconds of the asker's move are used up nothing is left for a decision of the other side; the reference kind answers, as before this plan, and the answer says which kind read it. Without this the question read 15 s of a move of 8 s (the 79.105 BUILT note).
+        if let Some(t) = cx.limits.read_until {
+            if std::time::Instant::now() >= t {
+                let mut r = <super::end_and_exchange::EndAndExchange as Against<G, J>>::against(&super::end_and_exchange::EndAndExchange, cx, after, step, to_beat, mem);
+                r.kind = "end_and_exchange (the seconds of the move were used)";
+                return r;
+            }
+        }
         if exchange_loss(g, judge, after, asker) > 0 { out.held.push(cx.held(foe, false, "their gain of a unit of ours by the exchange".into(), false, Outlook::Proven, 1, Some(step), false, None)); }
         // the other side's stretch for ITS end of our leader, as the reference kind makes it
         let leader = given.leader;
