@@ -237,7 +237,7 @@ pub struct GainChanceOverMoves<'a> { pub chance: &'a dyn Chance }
 pub const HOPEFUL_PRIORITY: GainChanceOverMoves<'static> = GainChanceOverMoves { chance: &Hopeful };
 
 /// PLAN 79.104: the card of the one order of the reading (door `priority`): USED.
-pub const GAIN_CHANCE_OVER_MOVES_CARD: shell::KindCard = shell::KindCard { door: "priority", name: "gain_chance_over_moves", why: "the order of the reading as it was: the gain times the chance over the own moves made plus the distance still to go, the greater first; an item has gain one, a goal not yet read its stake (two scales); it orders and never enters a value (ledger rows 86, 104, 105)", standing: shell::KindStanding::Reference, reason: "divides by the moves, so a far line that is forced stands behind a nearer, less certain one (Kaveh 2026-12-06, ledger row 105), and an item carries gain one while a goal carries its stake (two scales in one agenda, ledger row 111); the kind `stake_times_weight` is the one used", evidence: "" };
+pub const GAIN_CHANCE_OVER_MOVES_CARD: shell::KindCard = shell::KindCard { door: "priority", name: "gain_chance_over_moves", why: "the order of the reading: the gain times the chance over the own moves made plus the distance still to go, the greater first; it orders and never enters a value (ledger rows 86, 104, 105); DEBT: it divides by the moves, which ledger row 105 decided against, and an item has gain one while a goal not yet read carries its stake (two scales); the kind stake_times_weight is the candidate to replace it", standing: shell::KindStanding::Used, reason: "", evidence: "" };
 
 impl Priority for GainChanceOverMoves<'_> {
     fn card(&self) -> shell::KindCard { GAIN_CHANCE_OVER_MOVES_CARD }

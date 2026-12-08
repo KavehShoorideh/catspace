@@ -3,7 +3,7 @@
 //! WHAT IT IS. An `Assembly` names ONE kind for each of the eight doors of a decision, by the kinds' names: the worth, our own uncertainty (`certainty`), the proposers (a list, in order), the chance, the priority, the searcher, the decider, and (PLAN 79.105) what stands `against` a step. The kinds are the ones that say their standing in code (`shell::KindCard`, one card each; `all_cards`). `build` is THE ONE PLACE that makes the kinds an assembly names and hands them to the loop (`roots::decide_through_assembly`); nothing else wires kinds together. An earlier state of the engine is asked again by name.
 //!
 //! INTERFACE (written before the body).
-//!   `Assembly::named(name) -> Option<Assembly>`   a kept assembly: `main` (what a decision runs: the searcher by bounds, the door `against` by `same_decision`, the door `priority` by `stake_times_weight`), `before_79_108` (`main` with `priority` by `gain_chance_over_moves`, PLAN 79.108), `before_79_105` (`before_79_108` with `against` by `end_and_exchange`) and `before_79_103` (that with the searcher `first_proof`); each older state keeps the order of the reading it had. `Assembly::main()` is `named("main")`.
+//!   `Assembly::named(name) -> Option<Assembly>`   a kept assembly: `main` (what a decision runs: the searcher by bounds, the door `against` by `same_decision`, the door `priority` by `gain_chance_over_moves`), `with_stake_times_weight` (`main` with `priority` by `stake_times_weight`, PLAN 79.108, a candidate), `before_79_105` (`main` with `against` by `end_and_exchange`) and `before_79_103` (that with the searcher `first_proof`). `Assembly::main()` is `named("main")`.
 //!   `Assembly::names() -> [&str; 4]`              the names kept.
 //!   `Assembly::with(door, kind) -> Result<Assembly, String>`   a copy with ONE door changed (the door `proposer` takes a comma list of kinds). An unknown door, an unknown kind (the error lists the names known) or a kind that is kept but not wired into a decision (the error says so) is an error.
 //!   `Assembly::priority(worth) -> Box<dyn Priority>`   PLAN 79.108: the kind behind the door `priority`, made (called by `roots::decide_through_assembly` before the context that holds it).
@@ -31,7 +31,7 @@ use cs_game::Game;
 pub const DOORS: [&str; 8] = ["worth", "certainty", "proposer", "chance", "priority", "searcher", "decider", "against"];
 
 /// The names of the kept assemblies.
-pub const KEPT: [&str; 4] = ["main", "before_79_108", "before_79_105", "before_79_103"];
+pub const KEPT: [&str; 4] = ["main", "with_stake_times_weight", "before_79_105", "before_79_103"];
 
 /// The card of every kept kind, door by door (the one list the table and `Assembly::with` read).
 pub fn all_cards() -> Vec<KindCard> {
@@ -65,15 +65,13 @@ pub struct Assembly { name: String, worth: &'static str, certainty: &'static str
 impl Assembly {
     /// A kept assembly by name: `main` or `before_79_103`.
     pub fn named(name: &str) -> Option<Assembly> {
-        let main = Assembly { name: "main".into(), worth: "by_units", certainty: "not_counted", proposers: vec!["targets_by_gain", "end_instances", "same_but_nearer"], chance: "hopeful", priority: "stake_times_weight", searcher: "by_bounds", decider: "by_outcomes", against: "same_decision" };
-        let before_79_108 = Assembly { priority: "gain_chance_over_moves", ..main.clone() };
+        let main = Assembly { name: "main".into(), worth: "by_units", certainty: "not_counted", proposers: vec!["targets_by_gain", "end_instances", "same_but_nearer"], chance: "hopeful", priority: "gain_chance_over_moves", searcher: "by_bounds", decider: "by_outcomes", against: "same_decision" };
         match name {
             "main" => Some(main),
-            // PLAN 79.108: `main` as it stood before the order of the reading was wired (the kind of the door `priority` of 79.106)
-            "before_79_108" => Some(Assembly { name: "before_79_108".into(), ..before_79_108 }),
-            // the older states keep the order of the reading they had (the reference kind), so that each is what it was
-            "before_79_105" => Some(Assembly { name: "before_79_105".into(), against: "end_and_exchange", ..before_79_108 }),
-            "before_79_103" => Some(Assembly { name: "before_79_103".into(), searcher: "first_proof", against: "end_and_exchange", ..before_79_108 }),
+            // PLAN 79.108 (amended at the merge): the order of row 105 as an assembly of its own, a CANDIDATE
+            "with_stake_times_weight" => Some(Assembly { name: "with_stake_times_weight".into(), priority: "stake_times_weight", ..main }),
+            "before_79_105" => Some(Assembly { name: "before_79_105".into(), against: "end_and_exchange", ..main }),
+            "before_79_103" => Some(Assembly { name: "before_79_103".into(), searcher: "first_proof", against: "end_and_exchange", ..main }),
             _ => None,
         }
     }

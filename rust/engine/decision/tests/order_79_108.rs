@@ -1,5 +1,5 @@
 //! PLAN 79.108, THE DOOR `priority` MADE REAL: THE ORDER OF THE TURNS ON ONE SCALE (SYSTEM_SPEC 11 blocks "The goals take turns", step (b), and "The order of the reading is the expected change of the game's score"; ledger rows 111, 105, 108).
-//! CHECKS (the piece only, no measure of play): (a) the order of two keys under each kind (the reference divides by the moves and an item has gain one; the kind used is the product, the fewer moves first between equals), the stake an item carries, the certainty door read; (b) the assemblies: `main` names `stake_times_weight`, `before_79_108` differs from it in the door `priority` only; (c) a position with goals of different kinds whose turns come in a different order under the two kinds, the turns printed; (d) record 8jpRQ under both, the turns with their keys, the positions opened, the step chosen, printed.
+//! CHECKS (the piece only, no measure of play): (a) the order of two keys under each kind (the reference divides by the moves and an item has gain one; the kind used is the product, the fewer moves first between equals), the stake an item carries, the certainty door read; (b) the assemblies: `main` keeps `gain_chance_over_moves`, `with_stake_times_weight` differs from it in the door `priority` only; (c) a position with goals of different kinds whose turns come in a different order under the two kinds, the turns printed; (d) record 8jpRQ under both, the turns with their keys, the positions opened, the step chosen, printed.
 //! Run: `timeout 1800 cargo test --offline --release -p cs_decision --test order_79_108 -- --nocapture`.
 #[path = "../examples/puzzle_print.rs"]
 mod puzzle;
@@ -117,28 +117,28 @@ fn an_item_carries_the_stake_of_its_goal_and_the_certainty_door_is_read() {
 }
 
 #[test]
-fn main_names_the_kind_used_and_before_79_108_differs_in_the_door_priority_only() {
-    let (main, before) = (Assembly::main(), Assembly::named("before_79_108").expect("kept"));
-    assert_eq!(main.kind_of("priority").unwrap(), "stake_times_weight");
-    assert_eq!(before.kind_of("priority").unwrap(), "gain_chance_over_moves");
-    assert_eq!(main.differing_doors(&before), vec!["priority"]);
-    assert_eq!(main.with("priority", "gain_chance_over_moves").unwrap().differing_doors(&before), Vec::<&str>::new());
+fn main_keeps_the_reference_and_with_stake_times_weight_differs_in_the_door_priority_only() {
+    let (main, with) = (Assembly::main(), Assembly::named("with_stake_times_weight").expect("kept"));
+    assert_eq!(main.kind_of("priority").unwrap(), "gain_chance_over_moves");
+    assert_eq!(with.kind_of("priority").unwrap(), "stake_times_weight");
+    assert_eq!(main.differing_doors(&with), vec!["priority"]);
+    assert_eq!(main.with("priority", "stake_times_weight").unwrap().differing_doors(&with), Vec::<&str>::new());
     let cards = cs_tactics::assembly::all_cards();
     let standing = |n: &str| cards.iter().find(|c| c.door == "priority" && c.name == n).map(|c| c.standing);
-    assert_eq!(standing("stake_times_weight"), Some(KindStanding::Used));
-    assert_eq!(standing("gain_chance_over_moves"), Some(KindStanding::Reference));
-    assert_eq!(main.priority("w").order(), Order::StakeTimesWeight);
-    assert_eq!(before.priority("w").order(), Order::GainChanceOverMoves);
+    assert_eq!(standing("stake_times_weight"), Some(KindStanding::Candidate));
+    assert_eq!(standing("gain_chance_over_moves"), Some(KindStanding::Used));
+    assert_eq!(with.priority("w").order(), Order::StakeTimesWeight);
+    assert_eq!(main.priority("w").order(), Order::GainChanceOverMoves);
 }
 
 #[test]
 fn a_position_with_goals_of_different_kinds_takes_its_turns_in_another_order_under_the_other_kind() {
     for (name, fen) in [("the fork position", FORK), ("record 8jpRQ", RECORD)] {
-        let (a, b) = (ask(fen, &Assembly::named("before_79_108").unwrap(), lim()), ask(fen, &Assembly::main(), lim()));
-        show(&format!("(c) {name} before_79_108"), &a);
+        let (a, b) = (ask(fen, &Assembly::named("with_stake_times_weight").unwrap(), lim()), ask(fen, &Assembly::main(), lim()));
+        show(&format!("(c) {name} with_stake_times_weight"), &a);
         show(&format!("(c) {name} main"), &b);
     }
-    let (a, b) = (ask(RECORD, &Assembly::named("before_79_108").unwrap(), lim()), ask(RECORD, &Assembly::main(), lim()));
+    let (a, b) = (ask(RECORD, &Assembly::named("with_stake_times_weight").unwrap(), lim()), ask(RECORD, &Assembly::main(), lim()));
     let kinds = |r: &Asked| -> std::collections::BTreeSet<String> { turns(r).iter().map(|t| t.split(" of ").next().unwrap_or("").to_string()).collect() };
     assert!(kinds(&a).len() > 1 && kinds(&b).len() > 1, "goals of different kinds are read");
     assert_ne!(turns(&a), turns(&b), "the order of the turns differs between the two kinds");
@@ -148,8 +148,8 @@ fn a_position_with_goals_of_different_kinds_takes_its_turns_in_another_order_und
 
 #[test]
 fn record_8jpRQ_under_both_assemblies_the_turns_the_positions_and_the_step() {
-    let (a, b) = (ask(RECORD, &Assembly::named("before_79_108").unwrap(), lim()), ask(RECORD, &Assembly::main(), lim()));
-    show("(d) before_79_108", &a);
+    let (a, b) = (ask(RECORD, &Assembly::named("with_stake_times_weight").unwrap(), lim()), ask(RECORD, &Assembly::main(), lim()));
+    show("(d) with_stake_times_weight", &a);
     show("(d) main", &b);
     assert_eq!(a.answer().as_deref(), Some("e2c4"));
     assert_eq!(b.answer().as_deref(), Some("e2c4"));
