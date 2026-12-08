@@ -344,7 +344,7 @@ fn read_roots_until<'k, G: Game + Placed, J: Judge>(g: &'k G, board: &'k Static,
 
 impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
     /// PLAN 79.86, THE STRETCH FOR A ROOT OF GAIN, asked of a worth `w` (SYSTEM_SPEC 11 "The roots are made and read stage by stage from the stake down", "The end of the game for us, forced within the limit", "THE ANALYSIS CORE, ONE DESIGN"; ledger rows 91, 90, 85, 68). The roots of THEIR units of the worth (`their_roots`) are the roots of ONE analysis; each one's end is the picture of the stretch (the root's own goal, no end is imagined), so the candidates of our first step are the first steps of the ways of those roots, from the memory, and no other; every legal reply is read by the stretch (`subgoal::stretch`, the one stretch search, the one heap, the mirror); the floor of a position after a reply is a taking by us that keeps its gain (`replies::gain_taken`) where the units stand THEN: the gains on offer there are the roots' own maker at that position (`gains_on_offer`), so a step that bears on two is found because whichever the other side saves the other is taken, and nothing here says two. Takes: the worth, the limits (`gain_nodes`), the own moves of this asking (`within`), the memory. Returns the analysis of those roots where the stretch is settled and its first step is not one after which the game ends without our win, else Err: whether a limit of own moves left a line unread (a deeper asking could pass it). PLAN 79.89: whether the other side then has a goal of its own is not asked here (a line settled against every reply has read them all); the decision reads it for a step that is not such a line. The tree of replies is in `Analysis::read.stretches[0]`, the least gain over the replies in `Found::gain`.
-    fn gain_read(&self, rs: Vec<Root>, w: i64, limits: Limits, within: u32, mem: &mut WorkingMemory, tried: &mut Vec<(crate::subgoal::record::Tried, Option<Strat>)>, settled_kept: bool) -> Result<Analysis, bool> {
+    fn gain_read(&'a self, rs: Vec<Root>, w: i64, limits: Limits, within: u32, mem: &mut WorkingMemory, tried: &mut Vec<(crate::subgoal::record::Tried, Option<Strat>)>, settled_kept: bool, keep: &mut Keep<'a, G, J>, turn: &mut Option<(u64, Vec<u64>)>) -> Result<Analysis, bool> {
         let (g, board, judge) = (self.g, self.board, self.judge);
         let places = g.place_names();
         let mut pics: Vec<(String, Place, Goal)> = vec![];
@@ -360,10 +360,16 @@ impl<'a, G: Game + Placed, J: Judge> Seat<'a, G, J> {
                 PictureAsk { name: name.clone(), place: *place, goal: goal.clone(), numbers: Numbers { unmet, parts, own_needed: None, maker: vec![] }, reader: Box::new(move |_m: &mut WorkingMemory, _x: &G::State| Reading::Goal { goal: own.clone(), maker: vec![], steps: vec![] }) }
             }).collect()
         };
-        let gains = |x: &G::State| -> Vec<Goal> { match Seat::new(g, board, x, self.asker, self.given, self.p, judge) { Some(seat) => seat.gains_on_offer(w), None => vec![] } };
-        let st = Stretching { key: "gain".into(), goal_kind: "gain".into(), target: None, technique: None, measure: None, pictures: &pictures, show: None, end_at: None, gain_at: Some(&gains) };
+        // PLAN 79.107: the gains on offer are OWNED by the arena (shared), made once of the seat and the worth, so that the arena of a gain outlives this call: it holds the seat (`&'a`) and the worth, nothing of the call
+        let seat: &'a Seat<'a, G, J> = self;
+        let gains: std::rc::Rc<dyn Fn(&G::State) -> Vec<Goal> + 'a> = std::rc::Rc::new(move |x: &G::State| -> Vec<Goal> { match Seat::new(seat.g, seat.board, x, seat.asker, seat.given, seat.p, seat.judge) { Some(s) => s.gains_on_offer(w), None => vec![] } });
+        let gains_ref: &dyn Fn(&G::State) -> Vec<Goal> = &*gains;
+        let st = Stretching { key: "gain".into(), goal_kind: "gain".into(), target: None, technique: None, measure: None, pictures: &pictures, show: None, end_at: None, gain_at: Some(gains_ref) };
         let lim = Limits { stretch_depth: within, stretch_nodes: limits.gain_nodes, gain_least: w, settled_kept, ..limits };
-        let an = read_roots(g, board, &self.mine, self.asker, rs, judge, lim, mem, Some(&st));
+        let long: Long<'a, G::State> = Long { end_at: None, gain_at: Some(gains.clone()) };
+        let an = read_roots_until(g, board, &self.mine, self.asker, rs, judge, lim, mem, Some(&st), long, None, keep).0;
+        // PLAN 79.107: the positions this turn opened, kept for the record whether or not the reading goes on (a measure: nothing below reads it)
+        if limits.record { if let Some(s) = an.read.stretch_stats.as_ref() { *turn = Some((s.expanded, s.opened_keys.clone())); } }
         // PLAN 79.102: the first steps the stretch met, kept for the record whether or not the reading goes on (a measure: nothing below reads it)
         if limits.record { match an.read.stretches.first() { Some(Some(Drop::Found(f))) => tried.extend(f.stats.tried.iter().cloned()), Some(Some(Drop::Silent { stats, .. })) => tried.extend(stats.tried.iter().cloned()), _ => {} } }
         let Some(Some(Drop::Found(f))) = an.read.stretches.first() else { return Err(an.read.deeper_could()) };
@@ -601,6 +607,8 @@ pub struct RootsReading<'a, G: Game + Placed, J: Judge> {
     pub kept: std::cell::RefCell<std::collections::BTreeMap<usize, Keep<'a, G, J>>>,
     /// PLAN 79.102: the first steps the last stretch for a gain met (with the strategy of each that settled), for the searcher's record; made only where `Limits::record` is on, emptied by the searcher
     pub tried: std::cell::RefCell<Vec<(crate::subgoal::record::Tried, Option<Strat>)>>,
+    /** PLAN 79.107: the positions the last reading of a gain opened (and their keys), for the searcher's record: a reading that settled nothing gives no `read`, so its count is kept here; made only where `Limits::record` is on */
+    pub gain_turn: std::cell::RefCell<Option<(u64, Vec<u64>)>>,
     /// PLAN 79.103: the reading is made BY BOUNDS (`BoundsSearcher`): the stretch for a gain keeps every first step that settles with its net (`Limits::settled_kept`), the ways carry bounds, and a later gain at the same position is answered from the settled first steps kept in the working memory where they suffice. false: today's reading (`FirstProofSearcher`).
     pub bounds: bool,
     /// PLAN 79.103: the last reading of a gain the stretch made, kept to give the decision a reading when a later gain is answered from the memory (the memory holds the settled steps; the reading is what the decision's candidates point to)
@@ -617,7 +625,7 @@ impl<'a, G: Game + Placed, J: Judge> RootsReading<'a, G, J> {
     /// PLAN 79.106: THE GOAL A READING IS KEPT UNDER: its aim, whose it is, and the ends of its roots (the position is the decision's).
     pub fn goal_key<S>(p: &Proposal<'_, S>) -> String { format!("{:?}|{}|{:?}", p.aim, p.ours, p.roots.iter().flat_map(|r| r.ends.iter()).collect::<Vec<_>>()) }
     /// PLAN 79.104: a reading of the roots over the decision's context, `bounds` true for the searcher by bounds (called by `Assembly::build` only).
-    pub fn new(cx: &'a Cx<'a, G, J>, bounds: bool) -> Self { RootsReading { cx, kept: Default::default(), tried: Default::default(), bounds, replay: Default::default(), from_kept: Default::default(), continued: Default::default(), continued_last: Default::default() } }
+    pub fn new(cx: &'a Cx<'a, G, J>, bounds: bool) -> Self { RootsReading { cx, kept: Default::default(), tried: Default::default(), gain_turn: Default::default(), bounds, replay: Default::default(), from_kept: Default::default(), continued: Default::default(), continued_last: Default::default() } }
     /// PLAN 79.93 (4b), THE STABILITY GATHERED (SYSTEM_SPEC 11 "How it is known whether the worth read from facts is good", (d); ledger row 101): for a proposal the searcher answered, the outcomes `Worth` gave for the state now and the outcomes of the best way's mixture after the reading (the p the reading set, no reading of theirs, the state it leaves). Called only where gathering is on; it changes no decision.
     pub fn moved<'p>(&self, found: &Found) -> Option<(Outcomes, Outcomes)> {
         let cx = self.cx;
@@ -693,8 +701,9 @@ impl<'a, G: Game + Placed, J: Judge> RootsReading<'a, G, J> {
                 self.from_kept.set(false);
                 if self.bounds { if let Some(s) = self.recalled(mem, w, within) { self.from_kept.set(true); return s; } }
                 let mut met = vec![];
-                let read = cx.seat.gain_read(p.roots.clone(), w, limits, within, mem, &mut met, self.bounds);
-                if limits.record { *self.tried.borrow_mut() = met; }
+                let mut turn = None;
+                let read = cx.seat.gain_read(p.roots.clone(), w, limits, within, mem, &mut met, self.bounds, keep, &mut turn);
+                if limits.record { *self.tried.borrow_mut() = met; *self.gain_turn.borrow_mut() = turn; }
                 let an = match read { Ok(an) => an, Err(limit) => return far(&format!("no gain is forced within {within} own moves of the gain stretch"), limit) };
                 let Some(Some(Drop::Found(f))) = an.read.stretches.first() else { return far("the stretch for a gain settled nothing", false) };
                 let gain = f.gain.unwrap_or(0);
