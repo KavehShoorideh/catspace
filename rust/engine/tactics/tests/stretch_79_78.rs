@@ -61,7 +61,8 @@ fn hopeful_is_the_only_chance_and_there_is_one_priority_and_one_heap() {
     let count = |pat: &str| text.iter().map(|(_, t)| t.lines().filter(|l| !l.trim_start().starts_with("//") && l.contains(pat)).count()).sum::<usize>();
     assert_eq!(count("impl Chance for"), 1);
     assert!(text.iter().any(|(_, t)| t.contains("impl Chance for Hopeful")));
-    assert_eq!(count("impl Priority for"), 1);
+    // PLAN 79.108: two kinds stand behind the door `priority` (the reference in mod.rs, the candidate in order.rs)
+    assert_eq!(count("impl Priority for"), 2);
     assert_eq!(count("BinaryHeap::new("), 1);
     for gone in ["FewestOwnMoves", "analyse_with", "fn drop_search", "PICTURE_TRIES"] { assert_eq!(count(gone), 0, "{gone} is gone"); }
     let in_subgoal = |pat: &str| text.iter().filter(|(n, _)| ["arena.rs", "drop.rs", "stretch.rs", "mod.rs", "entries.rs", "reading.rs", "replies.rs", "show.rs"].contains(&n.as_str())).map(|(_, t)| t.lines().filter(|l| !l.trim_start().starts_with("//") && l.contains(pat)).count()).sum::<usize>();

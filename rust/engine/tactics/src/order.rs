@@ -24,8 +24,16 @@
 //!   (5) THE OPTIMIZED ONE, later: certainty by more than the count of own moves (the facts at the end of the line, the kind of the goal), learned from the same rows. It is another implementation of the same door; nothing else changes.
 //!
 //! WHAT THIS IS NOT: not the value (AGENTS.md rule 7: it orders the reading and never enters the value); not the weight (the weight is the branching of the other side, the certainty is our own error); not a depth limit (nothing is refused by it, a light item waits).
+//!
+//! PLAN 79.108, THE DOOR `priority` MADE REAL, AND THE ORDER WIRED (SYSTEM_SPEC 11 "The goals take turns", step (b), and "The order of the reading is the expected change of the game's score"; ledger rows 111, 105, 108). Steps (2) to (4) of "WHAT IS TO COME" above are done here for the kind below, with the stand-in certainty; (1) the rows, (3) the calibration and (5) the optimized certainty are not.
+//! INTERFACE OF THE DOOR (written before the body; the trait is `subgoal::Priority`, its doc says the whole of it):
+//!   `enum Order { GainChanceOverMoves, StakeTimesWeight }`   WHICH COMPARISON a `Key` is ordered by. A key carries it; `Key::cmp` (subgoal/mod.rs, the one place two keys are compared) reads it. Today's kind is the first (the reference); the second is the product of this file.
+//!   `StakeTimesWeight`  the kind behind the door `priority` that makes keys of the second order. TAKES: for an item, its open item (the weight of its line, its moves) and, through `carry`, the stake of its goal; for a goal not yet read or held, `goal_key(stake, weight, own_moves, single_moves)`. RETURNS: a `Key` whose order is `expected(stake, weight, certainty)`, the fewer moves first between equals. The certainty is asked of the door `Certainty` (`holds(EndOfLine)`), the stand-in `NotCounted` until a counted one is given. CALLED BY: the arena for items, `Cx::proposal` and `Cx::held` for goals, and nobody else; the kind is made by `Assembly::priority` only.
+//!   The product is written ONCE, in `expected` below; `Key::cmp` and `Key::shown` call it.
 
 use crate::subgoal::shell::{KindCard, KindStanding, Outcomes};
+use crate::subgoal::{Chance, Key, Numbers, Open, Opening, Outlook, Priority};
+use cs_rep::working::HowFar;
 
 /// DEBT of the stake's one number: the worth of an outcome is read from layer 3's `Outcomes::score` (win plus half the draw) until the game layer says it (row 105 (b)).
 pub const SCORE_DEBT: &str = "the worth of an outcome is layer 3's score (win plus half the draw); to be said by the game layer and exposed there, ledger row 105";
@@ -100,6 +108,36 @@ impl Certainty for ByMeanShift {
         if end.by_rules || end.worth != self.worth { return 1.0; }
         match self.cells.get(end.own_moves as usize) { Some(c) if c.rows > 0 => (1.0 - c.shift / c.rows as f64).clamp(0.0, 1.0), _ => 1.0 }
     }
+}
+
+/// PLAN 79.108: WHICH COMPARISON A KEY IS ORDERED BY (see the head: the interface of the door `priority`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Order { GainChanceOverMoves, StakeTimesWeight }
+
+/// PLAN 79.108: the card of the kind used (door `priority`).
+pub const STAKE_TIMES_WEIGHT_CARD: KindCard = KindCard { door: "priority", name: "stake_times_weight", why: "the order of the reading is the expected change of the game's score: the stake of the goal times the weight of the line times our certainty of its end, not divided by the moves; every item carries the stake of its goal; between equals the fewer moves first (ledger rows 105, 111)", standing: KindStanding::Candidate, reason: "under it held answers changed (the tests answers_79_85 and meter_79_90 name them) and two held floors fell (easy_79_87 and gain_in_two_79_86); each change is to be traced position by position before main names it; the assembly with_stake_times_weight asks it", evidence: "" };
+
+/// PLAN 79.108: THE KIND USED behind the door `priority`: the keys it makes are ordered by `expected(stake, weight, certainty)` (see the head). `chance` says what an item's chance is (as the reference kind's: proven 1, refuted 0, unread the weight of its line); `certainty` is the door of our own uncertainty; `worth` is the name of the worth the estimates come from (a certainty counted for one worth is not read for another).
+pub struct StakeTimesWeight<'a> { pub chance: &'a dyn Chance, pub certainty: &'a dyn Certainty, pub worth: &'static str }
+
+impl StakeTimesWeight<'_> {
+    /// The certainty of an end `own_moves` own moves from the position the decision is made at; `by_rules`: nothing is estimated there (it is proven).
+    fn holds(&self, own_moves: u32, by_rules: bool) -> f64 { self.certainty.holds(&EndOfLine { own_moves, by_rules, worth: self.worth }) }
+}
+
+impl Priority for StakeTimesWeight<'_> {
+    fn card(&self) -> KindCard { STAKE_TIMES_WEIGHT_CARD }
+    fn name(&self) -> &'static str { "stake_times_weight" }
+    fn order(&self) -> Order { Order::StakeTimesWeight }
+    /// An item: the chance of its line as the reference kind reads it; the own moves for the certainty are those made and still to go; the moves are the reference kind's (for the tie-break).
+    fn key(&self, o: &Open, far: &HowFar) -> Key {
+        let numbers = match o.what { Opening::Defect(_) => Numbers { unmet: far.unmet, parts: far.parts, own_needed: far.own_needed, maker: vec![] }, _ => o.numbers.clone() };
+        let chance = if o.what == Opening::Position { self.chance.of_line(o.outlook, o.weight) } else { self.chance.of(o.outlook, &o.what.word(), &numbers) };
+        Key { gain: 1.0, chance, moves: o.moves().saturating_add(o.replies).saturating_add(far.since), within: o.alts as u32, order: Order::StakeTimesWeight, certainty: self.holds(o.moves(), o.outlook == Outlook::Proven) }
+    }
+    /// EVERY ITEM CARRIES THE STAKE OF ITS GOAL.
+    fn carry(&self, key: Key, stake: f64) -> Key { Key { gain: stake, ..key } }
+    fn goal_key(&self, stake: f64, weight: f64, own_moves: u32, single_moves: u32) -> Key { Key { gain: stake, chance: weight, moves: single_moves, within: 0, order: Order::StakeTimesWeight, certainty: self.holds(own_moves, false) } }
 }
 
 /// THE ORDER OF AN ITEM: the stake times the weight of its line times our certainty of its end. The one place the product is written. Not divided by the moves (row 105 (d)).
