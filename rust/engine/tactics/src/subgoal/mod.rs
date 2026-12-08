@@ -369,14 +369,18 @@ impl<'k, S> Long<'k, S> {
 }
 
 /// PLAN 79.98: THE KEPT ARENA OF ONE PROPOSAL'S READING (SYSTEM_SPEC 11 "Progress is a rank on the goal ..."; ledger row 103). `Keep::of(gain, ours)` is the keep of a proposal that is to be read for `gain` (None: the reading yields to nothing); `analyse_until` puts the arena into it when a run is set aside, and takes it out when the proposal is taken up again. The searcher holds one per proposal set aside, by the proposal's id, and drops it at the end of the decision. The arena's working memory is lent at each use (`Arena::lend`).
-pub struct Keep<'k, G: Game + Placed, J: Judge> { held: Option<Box<Arena<'k, G, J>>>, scale: Option<(f64, bool)> }
+pub struct Keep<'k, G: Game + Placed, J: Judge> { held: Option<Box<Arena<'k, G, J>>>, scale: Option<(f64, bool)>, /** PLAN 79.106: the arena is kept after a reading that ended too (not only after one set aside), so that a deeper asking of the goal can continue it */ pub retain: bool, /** PLAN 79.106: the arena held is a finished reading to be continued to the count of own moves of the limits (`Arena::deepen`) */ deepen: bool, /** PLAN 79.106: the last reading made with this keep CONTINUED a reading kept (set by `analyse_until`; read by the searcher's record) */ pub continued: bool }
 impl<'k, G: Game + Placed, J: Judge> Keep<'k, G, J> {
     /// A keep that holds nothing, for a reading made in one run (the key is not compared to any).
-    pub fn empty() -> Self { Keep { held: None, scale: None } }
+    pub fn empty() -> Self { Keep { held: None, scale: None, retain: false, deepen: false, continued: false } }
     /// A keep for a reading of a proposal of this gain and side: the item keys are compared on the proposal's scale.
-    pub fn of(gain: Option<f64>, ours: bool) -> Self { Keep { held: None, scale: gain.map(|g| (g, ours)) } }
+    pub fn of(gain: Option<f64>, ours: bool) -> Self { Keep { held: None, scale: gain.map(|g| (g, ours)), retain: false, deepen: false, continued: false } }
     /// Whether a reading is kept in it (set aside, to be taken up again).
     pub fn is_set(&self) -> bool { self.held.is_some() }
+    /// PLAN 79.106: whether the reading held can be continued to `depth` own moves (`Arena::can_deepen`): `pictures` is the count of pictures asked now.
+    pub fn can_deepen(&self, depth: u32, pictures: usize) -> bool { self.held.as_ref().is_some_and(|a| a.can_deepen(depth, pictures)) }
+    /// PLAN 79.106: the reading held is to be CONTINUED, not taken up where it stopped, by the next reading it is given to.
+    pub fn to_continue(&mut self) { self.deepen = true; self.retain = true; }
 }
 
 /// READ A POSITION (see the head): `roots` are goals of `side`, each read in ONE arena from ONE heap; `state` is the position (the side to move, or the other side's turn passed). PLAN 79.78: `stretch` is the ask of the search for a stretch that ends nearer: for the first root, where it cannot be had whole within the limit (`no_joint_plan`, or cut by the limit), every picture of the root is a goal of the same arena and every position on a stretch an open item of the same heap (stretch.rs); found: the verdict is `Drop` with the first step and the plan is that step; silent: the verdict says why and is not a no. PLAN 79.98: `analyse` is `analyse_until` with no `until` and nothing kept: the arena is run to its end.
@@ -393,13 +397,19 @@ pub fn analyse_until<'k, G: Game + Placed, J: Judge>(game: &'k G, board: &'k Sta
         return (Analysis { root_ids: vec![], plan: None, left_in_heap: 0, stats: Stats::default(), read: ReadStats::default(), shown, steps: vec![], plans: vec![], stretches: vec![], goals: vec![], log: vec![], hold: None, won: None, trace: None, stretch_stats: None, bench_reading: None }, None);
     };
     let asking = stretch.filter(|_| limits.stretch_depth > 0 && !roots.is_empty());
-    let taken = keep.held.take();
+    let mut taken = keep.held.take();
     // the pictures are asked of the memory at the position the reading began at (a reading taken up again asks them anew, the same)
     let asks: Vec<PictureAsk<G::State>> = match asking { Some(st) => (st.pictures)(&mut *memory, &taken.as_ref().map(|a| a.s.clone()).unwrap_or_else(|| s0.clone())), None => vec![] };
+    // PLAN 79.106: a reading to be continued that cannot be (the pictures differ, or it was not read to fewer own moves) is made anew
+    let deepen = std::mem::take(&mut keep.deepen);
+    if deepen && !taken.as_ref().is_some_and(|a| a.can_deepen(limits.stretch_depth, asks.len())) { taken = None; }
+    let continued = deepen && taken.is_some();
+    keep.continued = continued;
     let (root_ids, mut plan, mut shown, steps, mut plans, left_in_heap, stats, read, log, goals, mut stretched, held, mut won_at, trace, ran, bench_reading) = {
         let resumed = taken.is_some();
         let mut a: Arena<'k, G, J> = match taken { Some(b) => *b, None => Arena::new(game, judge, priority, board, s0.clone(), side, roots, limits) };
         a.lend(&mut *memory);
+        if continued { a.lim = limits; a.deepen(limits.stretch_depth); }
         if !resumed {
             a.scale = keep.scale;
             for r in roots { let i = a.make_goal(r.clone(), limits.k, Up::Root, None, 0); a.roots.push(i); }
@@ -443,7 +453,7 @@ pub fn analyse_until<'k, G: Game + Placed, J: Judge>(game: &'k G, board: &'k Sta
         let log = if aside { a.log.clone() } else { std::mem::take(&mut a.log) };
         let out = (root_ids, plan, shown, steps, plans, a.stats.heap_left, a.stats, a.rd, log, goals, stretched, held, won_at, trace, ran, bench_reading);
         a.lend(&mut *memory);
-        if aside { keep.held = Some(Box::new(a)); }
+        if aside || keep.retain { keep.held = Some(Box::new(a)); }
         out
     };
     let stretch_stats: Option<DropStats> = match &stretched { Some(Drop::Found(f)) => Some(f.stats.clone()), Some(Drop::Silent { stats, .. }) => Some(stats.clone()), None => None };

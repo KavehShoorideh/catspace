@@ -78,10 +78,10 @@ impl Tried {
 
 /// What a searcher gave for one proposal.
 #[derive(Debug, Clone, Default)]
-pub struct SearchRecord { pub goal: String, pub asked_to: u32, pub verdict: SearchVerdict, /** the first step given to the decider (None: none) */ pub returned: Option<String>, pub tried: Vec<Tried>, /** PLAN 79.103: the kind of searcher that answered (`first_proof`, `by_bounds`) */ pub kind: String, /** the positions of the stretch this reading expanded (count; 0 where it answered from what was kept), and their keys (for the print of the positions several readings of one decision open) */ pub opened: u64, pub opened_keys: Vec<u64>, /** the reading was answered from the settled first steps kept in the working memory (no stretch was read) */ pub from_kept: bool }
+pub struct SearchRecord { pub goal: String, pub asked_to: u32, pub verdict: SearchVerdict, /** the first step given to the decider (None: none) */ pub returned: Option<String>, pub tried: Vec<Tried>, /** PLAN 79.103: the kind of searcher that answered (`first_proof`, `by_bounds`) */ pub kind: String, /** the positions of the stretch this reading expanded (count; 0 where it answered from what was kept), and their keys (for the print of the positions several readings of one decision open) */ pub opened: u64, pub opened_keys: Vec<u64>, /** the reading was answered from the settled first steps kept in the working memory (no stretch was read) */ pub from_kept: bool, /** PLAN 79.106: the reading CONTINUED a reading kept of the same goal (`opened` is then the positions this turn opened) */ pub continued: bool }
 
 impl SearchRecord {
-    pub fn to_json(&self) -> Value { json!({"goal": self.goal, "asked_to_own_moves": self.asked_to, "verdict": self.verdict.word(), "returned": self.returned, "kind": self.kind, "opened": self.opened, "from_kept": self.from_kept, "tried": self.tried.iter().map(Tried::to_json).collect::<Vec<_>>()}) }
+    pub fn to_json(&self) -> Value { json!({"goal": self.goal, "asked_to_own_moves": self.asked_to, "verdict": self.verdict.word(), "returned": self.returned, "kind": self.kind, "opened": self.opened, "from_kept": self.from_kept, "continued": self.continued, "tried": self.tried.iter().map(Tried::to_json).collect::<Vec<_>>()}) }
     pub fn words(&self) -> String { format!("{} | by {} | asked to {} own moves | {} | returned {} | {} first step(s) tried", self.goal, self.kind, self.asked_to, self.verdict.word(), self.returned.clone().unwrap_or_else(|| "none".into()), self.tried.len()) }
 }
 

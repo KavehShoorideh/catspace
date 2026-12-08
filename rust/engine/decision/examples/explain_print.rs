@@ -52,6 +52,8 @@ fn main() {
     // `--seconds x` the seconds of the move (`Limits::move_seconds`); `--first n` the own moves the first asking of the end and of a gain reads to (the proposer then offers it deeper)
     let lim = Limits { move_seconds: num("--seconds").unwrap_or(Limits::default().move_seconds), win_first: num("--first").map(|x| x as u32).unwrap_or(Limits::default().win_first), gain_first: num("--first-gain").or(num("--first")).map(|x| x as u32).unwrap_or(Limits::default().gain_first), lines_first: args.iter().position(|a| a == "--lines").and_then(|i| args.get(i + 1)).is_some_and(|x| x == "on"), aside_between: args.iter().position(|a| a == "--aside").and_then(|i| args.get(i + 1)).is_some_and(|x| x == "on"), whole_reading: args.iter().position(|a| a == "--whole").and_then(|i| args.get(i + 1)).is_some_and(|x| x == "on"), weight_orders: args.iter().position(|a| a == "--weight").and_then(|i| args.get(i + 1)).map_or(Limits::default().weight_orders, |x| x == "on"), ..Limits::default() };
     let lim = Limits { against_all: args.iter().position(|a| a == "--against-all").and_then(|i| args.get(i + 1)).is_some_and(|x| x == "on"), ..lim };
+    // PLAN 79.106: `--continue off` makes every asking a reading from the start (for the comparison)
+    let lim = Limits { continue_reading: !args.iter().position(|a| a == "--continue").and_then(|i| args.get(i + 1)).is_some_and(|x| x == "off"), ..lim };
     let against_on = args.iter().position(|a| a == "--against").and_then(|i| args.get(i + 1)).is_some_and(|x| x == "on");
     let g = ruled();
     let (_, st) = world(GAME);
@@ -61,7 +63,7 @@ fn main() {
     let p = Params { k: lim.k, end_nodes: PUZZLE_END_NODES, tree_nodes: PUZZLE_TREE_NODES };
     let (count, source) = w.fitted_on().unwrap_or((0, String::new()));
     println!("OBS 79.93 the table `Worth` reads ({}): fitted on {count} positions; {source}", w.name());
-    let valued: Vec<usize> = args.iter().enumerate().filter(|(_, a)| matches!(a.as_str(), "--assembly" | "--with" | "--against" | "--against-all")).map(|(i, _)| i + 1).collect();
+    let valued: Vec<usize> = args.iter().enumerate().filter(|(_, a)| matches!(a.as_str(), "--assembly" | "--with" | "--against" | "--against-all" | "--continue")).map(|(i, _)| i + 1).collect();
     for id in args.iter().enumerate().skip(1).filter(|(i, a)| !valued.contains(i) && !a.starts_with("--") && a.parse::<f64>().is_err()).map(|(_, a)| a) {
         let Some(rec) = recs.iter().find(|r| &r.id == id) else { println!("no record {id}"); continue };
         let Ok(game) = KernelGame::from_fen(GAME, &rec.fen) else { continue };
@@ -115,7 +117,7 @@ fn show_blocks(t: &DecisionTrace, lim: &Limits, against_on: bool, ind: &str) {
     for p in ps { outln!(ind, "   {} | {} | {} | {} | {} | {} | {} | {} | {} | {}", p.goal, if p.ours { "ours" } else { "theirs" }, p.by, p.near_own_moves, p.single_moves, f3(p.gain), f3(p.chance), p.key.map(|k| format!("{k:.4}")).unwrap_or_else(|| "-".into()), p.read_as.map(|n| n.to_string()).unwrap_or_else(|| "not read".into()), p.asked_to); }
     outln!(ind, "3. THE SEARCHES: {} answers, in the order given", t.searches.len());
     for (i, s) in t.searches.iter().enumerate() {
-        outln!(ind, "   search {}: {} | by {} | asked to {} own moves | verdict: {} | returned to the decider: {} | stretch positions opened (count): {}{}", i + 1, s.goal, s.kind, s.asked_to, s.verdict.word(), s.returned.clone().unwrap_or_else(|| "none".into()), s.opened, if s.from_kept { " | ANSWERED FROM THE SETTLED FIRST STEPS KEPT IN THE WORKING MEMORY (no stretch was read)" } else { "" });
+        outln!(ind, "   search {}: {} | by {} | asked to {} own moves | verdict: {} | returned to the decider: {} | stretch positions opened (count): {}{}{}", i + 1, s.goal, s.kind, s.asked_to, s.verdict.word(), s.returned.clone().unwrap_or_else(|| "none".into()), s.opened, if s.continued { " | CONTINUED a reading kept (the count is this turn's own)" } else { "" }, if s.from_kept { " | ANSWERED FROM THE SETTLED FIRST STEPS KEPT IN THE WORKING MEMORY (no stretch was read)" } else { "" });
         if s.tried.is_empty() { outln!(ind, "      no first step was listed"); continue; }
         outln!(ind, "      first step | toward (place) | became | worst line | net gain (given worth units) | left: win | draw | loss (chance 0..1) | BOUNDS: least net (given worth units) | least: win | draw | loss (chance 0..1) | most: win | draw | loss (chance 0..1) | met | own moves (count) | positions opened (count) | returned | why");
         for x in &s.tried {
@@ -136,10 +138,10 @@ fn show_counts(t: &DecisionTrace, lim: &Limits, brief: bool) {
     if brief { println!("   CHOSEN {} | STOP: {} | {:.2} s of the move's {} s", t.decision.chosen.clone().unwrap_or_else(|| "none".into()), t.decision.stop, t.decision.seconds, lim.move_seconds); }
     // PLAN 79.103 (4) and (6): the positions the readings of one decision open, from the searches' own records (nothing is read again here)
     println!("5. THE POSITIONS THE READINGS OPEN (stretch positions expanded, counts; from the records of the searches)");
-    let mut by_goal: Vec<(String, Vec<(u32, u64, bool)>)> = vec![];
-    for sr in &t.searches { match by_goal.iter_mut().find(|g| g.0 == sr.goal) { Some(g) => g.1.push((sr.asked_to, sr.opened, sr.from_kept)), None => by_goal.push((sr.goal.clone(), vec![(sr.asked_to, sr.opened, sr.from_kept)])) } }
+    let mut by_goal: Vec<(String, Vec<(u32, u64, bool, bool)>)> = vec![];
+    for sr in &t.searches { match by_goal.iter_mut().find(|g| g.0 == sr.goal) { Some(g) => g.1.push((sr.asked_to, sr.opened, sr.from_kept, sr.continued)), None => by_goal.push((sr.goal.clone(), vec![(sr.asked_to, sr.opened, sr.from_kept, sr.continued)])) } }
     println!("   goal | askings, each: asked to (own moves) -> positions opened (count)");
-    for (goal, a) in &by_goal { println!("   {goal} | {}", a.iter().map(|(w, n, k)| format!("to {w} -> {n}{}", if *k { " (from the memory)" } else { "" })).collect::<Vec<_>>().join(" ; ")); }
+    for (goal, a) in &by_goal { println!("   {goal} | {}", a.iter().map(|(w, n, k, c)| format!("to {w} -> {n}{}{}", if *k { " (from the memory)" } else { "" }, if *c { " (continued)" } else { "" })).collect::<Vec<_>>().join(" ; ")); }
     let gain: Vec<&cs_tactics::subgoal::record::SearchRecord> = t.searches.iter().filter(|x| x.goal.starts_with("Gain(")).collect();
     let total: u64 = gain.iter().map(|x| x.opened_keys.len() as u64).sum();
     let mut seen: std::collections::BTreeMap<u64, u32> = Default::default();

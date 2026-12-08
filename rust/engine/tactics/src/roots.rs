@@ -607,11 +607,17 @@ pub struct RootsReading<'a, G: Game + Placed, J: Judge> {
     pub replay: std::cell::RefCell<Option<Read>>,
     /// PLAN 79.103: the last answer was given from the settled first steps kept in the working memory (read by the searcher's record)
     pub from_kept: std::cell::Cell<bool>,
+    /// PLAN 79.106 (SYSTEM_SPEC 11 "The goals take turns ...", step (a)): THE READINGS KEPT FOR THE LENGTH OF THE DECISION, under the goal (its aim, its side, its ends: `goal_key`); a deeper asking of the same goal takes the reading and CONTINUES it (`Arena::deepen`). Only the end of the game is kept this way (a gain's functions are local to its call).
+    pub continued: std::cell::RefCell<std::collections::BTreeMap<String, Keep<'a, G, J>>>,
+    /// PLAN 79.106: the last reading continued a reading kept (read by the searcher's record)
+    pub continued_last: std::cell::Cell<bool>,
 }
 
 impl<'a, G: Game + Placed, J: Judge> RootsReading<'a, G, J> {
+    /// PLAN 79.106: THE GOAL A READING IS KEPT UNDER: its aim, whose it is, and the ends of its roots (the position is the decision's).
+    pub fn goal_key<S>(p: &Proposal<'_, S>) -> String { format!("{:?}|{}|{:?}", p.aim, p.ours, p.roots.iter().flat_map(|r| r.ends.iter()).collect::<Vec<_>>()) }
     /// PLAN 79.104: a reading of the roots over the decision's context, `bounds` true for the searcher by bounds (called by `Assembly::build` only).
-    pub fn new(cx: &'a Cx<'a, G, J>, bounds: bool) -> Self { RootsReading { cx, kept: Default::default(), tried: Default::default(), bounds, replay: Default::default(), from_kept: Default::default() } }
+    pub fn new(cx: &'a Cx<'a, G, J>, bounds: bool) -> Self { RootsReading { cx, kept: Default::default(), tried: Default::default(), bounds, replay: Default::default(), from_kept: Default::default(), continued: Default::default(), continued_last: Default::default() } }
     /// PLAN 79.93 (4b), THE STABILITY GATHERED (SYSTEM_SPEC 11 "How it is known whether the worth read from facts is good", (d); ledger row 101): for a proposal the searcher answered, the outcomes `Worth` gave for the state now and the outcomes of the best way's mixture after the reading (the p the reading set, no reading of theirs, the state it leaves). Called only where gathering is on; it changes no decision.
     pub fn moved<'p>(&self, found: &Found) -> Option<(Outcomes, Outcomes)> {
         let cx = self.cx;
