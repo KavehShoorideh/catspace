@@ -20677,3 +20677,17 @@ Checked by the main agent on merged main: held tests 591 passed, 0 failed, 16 ig
 
 Not built: the walk, the first-proof searcher's own walk and the stretch's nested reading keep the reference order (no door reaches them). THE WORK LIST is in "79.108 BUILT, AMENDED AT THE MERGE".
 
+## ONE CHANGED RECORD TRACED: 5dLs3 UNDER THE NEW ORDER (2026-12-08, the main agent; `explain_print decision/tests/fixtures/unit_won_79_84.json 5dLs3 --assembly main` and `--assembly with_stake_times_weight`; one run each, clock 8 s)
+
+The file's answer is f2d4. `main` chooses f2d4 (STOP: clock, 8.62 s); `with_stake_times_weight` chooses f3d4 (STOP: clock, 8.27 s).
+
+What each read, in order, from the searches' records. `main`, 9 searches: TheirUnits(3) to 0 own moves (proven, 0 positions), End to 2 (78 positions), TheirUnits(9) to 0 (0), Gain(9) to 2 (11), Safety of theirs to 0 (0 positions; it returns f2d4), TheirUnits(5) to 0 (0), Gain(5) to 2 (11), TheirUnits(1) to 0 (0), End to 3 (154 positions, continued), then the clock. `with_stake_times_weight`, 4 searches: End to 2 (78), TheirUnits(9) to 0 (0), Gain(9) to 2 (11), End to 3 (169 positions, continued), then the clock. NOT READ under the new order: TheirUnits(3), TheirUnits(5), Gain(5), Safety of theirs, and the rest.
+
+The keys of the new order (the print's table): End near 2: 0.2176; TheirUnits(9) and Gain(9): 0.1637; End near 3: 0.1088; TheirUnits(3): 0.0965; TheirUnits(5): 0.0825; Safety of theirs: 0.0648.
+
+THE CAUSE, on this record. The new order has no term for what a turn costs. The end of the game at three own moves (key 0.1088) stands above five goals that are asked to nought own moves and open no position at all, and it used the rest of the move's seconds; the goal that returns the file's answer (Safety of theirs) was never read. Under the former order the division by the single moves put the goals of one move first; it stood in, roughly, for the cost. Row 105 took the division out and put nothing in for the cost.
+
+A second thing seen, not traced: the end's turn at three own moves opens 154 to 169 positions and takes most of the 8 seconds, in both assemblies. That is tens of milliseconds a position; where the time goes is not known.
+
+Not claimed: that the other ten changed records have this cause. One record.
+
