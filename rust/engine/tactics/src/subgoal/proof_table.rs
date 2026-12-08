@@ -6,7 +6,7 @@
 //!
 //! INTERFACE (written before the body).
 //!   `Table<K>::new() -> Table<K>`                                   an empty table.
-//!   `Table::lookup(&mut self, key: &K, reach: u32) -> Option<Numbers>`   the numbers held for the node as they may be used at `reach` own moves (the rule above), None where nothing is held or what is held may not be used (the caller then takes 1 and 1).
+//!   `Table::lookup(&mut self, key: &K, reach: u32) -> Option<Held>`   the numbers held for the node as they may be used at `reach` own moves (the rule above), with whether a disproof held is by the limit (a disproof built on it is by the limit too); None where nothing is held or what is held may not be used (the caller then takes 1 and 1).
 //!   `Table::store(&mut self, key: K, numbers: Numbers, reach: u32, by_limit: bool)`   put or replace the entry of a node. Called by `proof_number::solve` only.
 //!   `Table::stats(&self) -> TableStats`                             the entries, the stores and the lookups answered, counted and printed (the debt below).
 //! WHO CALLS. `proof_number::solve` (part A) reads and writes it; the kind `searchers::proof_number` (part C) makes it, keeps it for the length of the decision (one for each goal asked) and prints its `stats`. Nothing else touches it.
@@ -26,11 +26,15 @@ pub type TableKey = (u64, u64);
 /// The key of a node: `position` is the layer's `whole_key` of the state, `asked` the hash of the goal and side asked (`asked_hash`).
 pub fn table_key(position: u64, asked: u64) -> TableKey { (position, asked) }
 /// The hash of what is asked (the goal's key text), stable across runs.
-pub fn asked_hash(goal_key: &str) -> u64 { let _ = goal_key; todo!() }
+pub fn asked_hash(goal_key: &str) -> u64 { use std::hash::Hasher; let mut h = rustc_hash::FxHasher::default(); goal_key.hash(&mut h); h.finish() }
 
 /// What the table holds of one node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Entry { pub numbers: Numbers, /** the own moves the node was read with */ pub reach: u32, /** a disproof that came from the count of own moves, not from the rules */ pub by_limit: bool }
+
+/// What `lookup` gives: the numbers and whether a disproof among them is by the limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Held { pub numbers: Numbers, pub by_limit: bool }
 
 /// What the table counts, for the print.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -39,9 +43,24 @@ pub struct TableStats { pub entries: u64, pub stored: u64, pub looked_up: u64, p
 /// THE TABLE (see the head).
 pub struct Table<K: Copy + Eq + Hash> { map: HashMap<K, Entry>, stats: TableStats }
 
+impl<K: Copy + Eq + Hash> Default for Table<K> { fn default() -> Self { Self::new() } }
+
 impl<K: Copy + Eq + Hash> Table<K> {
-    pub fn new() -> Self { todo!() }
-    pub fn lookup(&mut self, key: &K, reach: u32) -> Option<Numbers> { let _ = (key, reach); todo!() }
-    pub fn store(&mut self, key: K, numbers: Numbers, reach: u32, by_limit: bool) { let _ = (key, numbers, reach, by_limit); todo!() }
-    pub fn stats(&self) -> TableStats { todo!() }
+    pub fn new() -> Self { Table { map: HashMap::new(), stats: TableStats::default() } }
+    /// The numbers held for a node as they may be used at `reach` own moves (THE RULE OF USE, see the head).
+    pub fn lookup(&mut self, key: &K, reach: u32) -> Option<Held> {
+        self.stats.looked_up += 1;
+        let e = self.map.get(key)?;
+        let usable = if e.numbers.pn == 0 { true } else if e.numbers.dn == 0 { !e.by_limit || reach <= e.reach } else { true };
+        if !usable { return None; }
+        self.stats.answered += 1;
+        Some(Held { numbers: e.numbers, by_limit: e.by_limit && e.numbers.dn == 0 })
+    }
+    /// Put or replace the entry of a node. A final entry that holds at every reach (a proof, a disproof by the rules) is never replaced by another; everything else is.
+    pub fn store(&mut self, key: K, numbers: Numbers, reach: u32, by_limit: bool) {
+        if let Some(old) = self.map.get(&key) { if (old.numbers.pn == 0 || old.numbers.dn == 0) && !old.by_limit { return; } }
+        self.stats.stored += 1;
+        if self.map.insert(key, Entry { numbers, reach, by_limit }).is_none() { self.stats.entries += 1; }
+    }
+    pub fn stats(&self) -> TableStats { self.stats }
 }
