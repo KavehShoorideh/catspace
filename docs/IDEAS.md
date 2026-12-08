@@ -53,6 +53,12 @@ ledger row), BUILT (with the plan), DROPPED (with the reason).
 | The outcomes' worth (1, a half, 0) said by the game layer; the order's formula in one exposed file | Kaveh 2026-12-06 | DECIDED; the file is tactics/src/order.rs; the game layer's door not built | row 105 |
 | Learned kinds slotted in by a pointer: each learned door (the worth, the chance of a proposal, our own uncertainty) has a kind that loads a fitted record; a tracked manifest names for each slot the record in use (its hash, what it was fitted on, its calibration print); a training job writes a candidate record; the pointer moves only by a commit after the comparison; rows come from the standard records of our own decisions, from human games, later from our own play | Kaveh 2026-12-07 ("some pointer like that") | PARKED, design discussed; `ByUnits::from_record` is the one example on main | rows 94, 105, 108 |
 
+## Group D: where the frames come from
+
+| Idea | From | State | Where |
+|---|---|---|---|
+| Construction from first principles: start from the two leaders alone, give one side a unit, then more; keep the two sides in balance (more defenders where the attacker wins, more attackers where the defender does); the outcomes of small positions are exact; learn frames from them that say the outcome without reading to the end. Hypothesis (his): fact based analysis with frame based deconstruction will work | Kaveh 2026-12-08 | PARKED, discussed. Literature from memory, to be looked up: retrograde analysis (Thompson; the Nalimov and Syzygy tables); readable rules learned from such tables (Quinlan; Shapiro and Niblett; Bratko's advice language; Muggleton), each for one ending with features chosen by hand and no carry to the next. The main agent's reading: the open part is whether frames learned small still predict when composed inside a larger position; first cheap test proposed: one small ending, frames from our facts, then one unit added to each side and the old frames scored. Open questions put to him: what a frame is here (a conjunction of facts that implies an outcome, or a pattern with a goal the search proves); labels from an outside table or from our own search | none |
+
 ## Parked from before (pointers only)
 
 The counterfactual explainer (row 97); mined sub-goals; the walk through the one decider (79.95 READ: waits for a worth or a calibrated chance that sees progress).
