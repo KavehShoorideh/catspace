@@ -25,7 +25,7 @@ ledger row), BUILT (with the plan), DROPPED (with the reason).
 
 | Idea | From | State | Where |
 |---|---|---|---|
-| One heap for all goals of both sides | Kaveh (row 98), asked again 2026-12-06 and 2026-12-07 ("carry all the goals to the same depth ... like a beam search") | DECIDED again as row 111 in three steps, PLAN 79.106 the first (a turn pays only for what is new); on main two structures made to behave as one (the yield), off by default; fold into one literal heap later | rows 98, 103; 79.98 READ |
+| One heap for all goals of both sides | Kaveh (row 98), asked again 2026-12-06 and 2026-12-07 ("carry all the goals to the same depth ... like a beam search") | DECIDED again as row 111 in three steps; the first BUILT IN PART (79.106: the end's reading is continued, a gain's is not); on main two structures made to behave as one (the yield), off by default; fold into one literal heap later | rows 98, 103; 79.98 READ |
 | Cheap pass over every goal first, deep where it seems likely | Kaveh 2026-12-06 | BUILT as the yield; saves nothing without a reason to leave a goal for good | 79.98 READ |
 | Drop a goal that makes no progress and go to the next | Kaveh 2026-12-06 | DECIDED in principle; needs a calibrated estimate; TO TEST on the bench as "unread priority below the gap between the best step and the next" | row 103 (e) |
 | Reply tested against the threats standing before it is opened (only defences read) | Kaveh 2026-12-05 | BUILT, sound, off: the test costs about 2 ms, the opening it saves about 0.09 ms | 79.96 READ |

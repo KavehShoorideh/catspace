@@ -20532,3 +20532,20 @@ FINDINGS. (i) The saving is smaller than "only what is new" suggests, and it is 
 CHOICES NOT IN THE SPEC. The keeping is for the end only; a gain is read as before (reason in (1)). The reading is kept under the goal key inside `RootsReading`, so each decision (and each inner decision of `against`) has its own. The turn's budget is `Limits::win_nodes` again at each turn. `StretchRun::turn` and `Pos::opened_in` were added so that the turn's own keys can be printed. A kept arena is held for the length of the decision (memory: one arena for each end that was asked deeper).
 
 SPEC CHECK. Section served: 11, the last block, step (a). Interface added: `Limits::continue_reading`, `SearchRecord::continued`, `Keep::{retain, to_continue, can_deepen, continued}`, `Arena::{can_deepen, deepen}`, `RootsReading::{continued, continued_last, goal_key}`. Departures: none from step (a) except that a gain is not continued. Section 12 should now read: a deeper asking of the end continues the reading kept (the tree), a gain is read again at its count (its settled first steps are served from the working memory at the same count).
+
+## 79.106 READ (2026-12-07, the main agent; no measure of the kept sets and no game test, the large measures wait; one run each, directions)
+
+Merged to main. SYSTEM_SPEC 11 block "The goals take turns ...", step (a); ledger row 111; piece: tactical reasoner, layer 4.
+
+What is on main. A deeper asking of the END of the game continues the reading kept for the decision (`Arena::deepen`, `RootsReading::continued`, the contract in the head of `subgoal/searchers/first_proof.rs`); `Limits::continue_reading` is on by default. A GAIN is not continued: its pictures are closures local to `Seat::gain_read`, so its reading cannot be kept; it is read from the start at each count. Step (a) is therefore built for one of the two kinds of goal.
+
+Checked by the main agent on merged main: the held tests of cs_tactics and cs_decision 584 passed, 0 failed, 13 ignored; `scripts/check_analysis_one_design.py` ALL CHECKS PASS; `tests/test_plan78.py` 19 passed. Record 8jpRQ, assembly main, the clock at 8 s, one run each (`explain_print ... --continue on|off`):
+
+    on:  End of ours | to 2 -> 61 ; to 3 -> 58 (continued) ; to 4 -> 21 (continued) | CHOSEN e2c4 | 1.37 s
+    off: End of ours | to 2 -> 61 ; to 3 -> 96 ; to 4 -> 113                        | CHOSEN e2c4 | 2.44 s
+
+The counts are positions opened in the turn. The chosen step is the same.
+
+What this does not show. (1) The sameness test compared 15 decisions and only 3 of them continued a reading (the builder's print, BUILT note above); 2 more were left out because a turn spent its budget. That is thin: no claim that continuing never changes an answer. (2) A turn still pays for the old last level read again (58 at three own moves is not "only what is new"): the positions of the last own-move level are read in a different form when they are no longer the last, so they are opened again. On the builder's unit_won sample the saving was small (472 and 599 positions against 513 and 634). (3) A turn that spends its budget reads other ground than a reading from the start; the answers then need not agree. (4) The positions that hung below a reopened position stay in the arena unreferenced; `pos_live` would index a cleared step list if one of them were ever pending. In a forced stretch they are made dead or proven, so it does not happen today; marked as a fragility, not fixed.
+
+Open from this plan: a gain's reading kept (its pictures made to outlive the call); the old last level not read again (one form of a position for the last and the not-last own move). Then row 111 (b) one scale for the turns and (c) the drop by bounds.
