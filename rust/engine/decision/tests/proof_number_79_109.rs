@@ -54,8 +54,9 @@ fn ask(fen: &str, assembly: &Assembly, lim: Limits) -> Asked {
     Asked { answer, trace: an.decision.trace.expect("gathering on makes a trace"), seconds }
 }
 
-/// The clock off: no reading is ended by the move's seconds.
-fn lim() -> Limits { Limits { move_seconds: f64::INFINITY, ..Limits::default() } }
+/// The clock off: no reading is ended by the move's seconds. The budget of positions of one turn of the end is the named limit `win_nodes` at 600 for this comparison (the default is 1500): a turn that spends it is not compared, and a smaller budget keeps the test within the time the held tests are given.
+fn lim() -> Limits { Limits { move_seconds: f64::INFINITY, win_nodes: COMPARED_WIN_NODES, ..Limits::default() } }
+const COMPARED_WIN_NODES: u64 = 600;
 fn pn() -> Assembly { Assembly::named("with_proof_number").expect("kept") }
 
 /// The searches of the end of the game, the first at each count of own moves: (asked to, verdict category, returned, the steps it settled, positions opened, kind).
@@ -84,7 +85,7 @@ fn agreement_with_the_kind_by_bounds_on_the_held_fixtures_that_ask_the_end() {
         // the sample of 79.106 (a): every nineteenth of the first fifty-seven, and two records of the unit-won file whose end is asked deeper twice
         for r in records_of(text).unwrap().into_iter().enumerate().filter(|(i, r)| (i % 19 == 0 && *i < 57) || (name == "unit_won" && (r.id == "lujk8" || r.id == "exAuz"))).map(|x| x.1) { cases.push((format!("{name}/{}", r.id), r.fen)); }
     }
-    let budget = Limits::default().win_nodes;
+    let budget = COMPARED_WIN_NODES;
     let (mut compared_turns, mut agree, mut proven_both, mut skipped) = (0usize, 0usize, 0usize, 0usize);
     let mut disagreements: Vec<String> = vec![];
     for (id, fen) in &cases {
