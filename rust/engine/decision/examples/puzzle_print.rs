@@ -115,7 +115,7 @@ pub fn ask_full_with(assembly: &Assembly, g: &R, st: &cs_tactics::sheet::base_gr
     let (kind, text) = if late { ("none", None) } else { (kind, text) };
     // the answer is compared here, after the reading: from-place and to-place (a promotion letter is not compared)
     let right = text.as_ref().is_some_and(|x| rec.answer.len() >= 4 && rec.answer[..4] == x[..]);
-    let a = Answered { id: rec.id.clone(), step: text, raw_step, raw_kind, won: an.won.is_some(), phases: [d_roots, d_pics, d_an], opened: opened.into_iter().collect(), kind, verdict, right, seconds, late, note: format!("{} roots, {} ends, {} openings, stopped {}", rs.len(), ends.len(), an.log.len(), an.stats.stopped), stop: match decision.stop { cs_tactics::subgoal::shell::Stop::Certain => "proven", cs_tactics::subgoal::shell::Stop::NothingCouldChange => "nothing_left", cs_tactics::subgoal::shell::Stop::Clock => "clock" } };
+    let a = Answered { id: rec.id.clone(), step: text, raw_step, raw_kind, won: an.won.is_some(), phases: [d_roots, d_pics, d_an], opened: opened.into_iter().collect(), kind, verdict, right, seconds, late, note: format!("{} roots, {} ends, {} openings, stopped {}", rs.len(), ends.len(), an.log.len(), an.stats.stopped), stop: match decision.stop { cs_tactics::subgoal::shell::Stop::Certain => "proven", cs_tactics::subgoal::shell::Stop::NothingCouldChange => "nothing_left", cs_tactics::subgoal::shell::Stop::Clock => "clock", cs_tactics::subgoal::shell::Stop::Beaten => "beaten_by_bound" } };
     let won = an.won.is_some();
     (a, Some(Full { decision, roots: rs, ends, analysis: an, won }))
 }

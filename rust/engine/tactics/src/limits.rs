@@ -50,11 +50,17 @@ pub struct Limits {
     pub settled_kept: bool,
     /// PLAN 79.102 (SYSTEM_SPEC 11 block "Every functional piece of a decision gives a standard output that can be printed"; ledger row 106): THE RECORD SWITCH given down to the pieces: on, each piece of a decision makes its standard record (`subgoal::record`); off (the default, on purpose: a measure), nothing is made. `roots::decide_through` sets it from the gathering switch (`Gathering::On`); no decision reads it.
     pub record: bool,
+    /// PLAN 79.105 (SYSTEM_SPEC 11 block "The other side is read by the same decision, the asker turned round ...", (f)): THE DEPTH OF THE QUESTION AGAINST A STEP: how many times the other side's reading may itself ask what stands against its own steps by the kind `same_decision`; a decision of this depth 0 asks by the reference kind `end_and_exchange`. The other side's reading (the question against our step) is given one less. One to begin with; deeper is the same call.
+    pub against_depth: u32,
+    /// PLAN 79.105 (f), "the bound to beat": a PARAMETER of one inner decision, not a limit of work: the score, for the side that decides, at which the step the decision is asked about is already below the asker's next best candidate. The loop stops (`Stop::Beaten`) when a step of its own is proven to reach it. None: no bound (every decision but the one asked through `against`).
+    pub to_beat: Option<f64>,
+    /// PLAN 79.105 (8): a SWITCH FOR THE PRINT AND THE TESTS, never on in a decision: the door `against` is asked of EVERY candidate, so that a step that does not lead can be looked at. It changes no default.
+    pub against_all: bool,
 }
 
 impl Default for Limits {
     fn default() -> Limits {
-        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_first: WIN_FIRST, win_nodes: WIN_NODES, gain_first: GAIN_FIRST, gain_nodes: GAIN_NODES, gain_least: 0, unread_per_move: UNREAD_PER_MOVE, move_seconds: MOVE_SECONDS, lines_first: false, aside_between: false, weight_orders: true, read_until: None, whole_reading: false, settled_kept: false, record: false }
+        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_first: WIN_FIRST, win_nodes: WIN_NODES, gain_first: GAIN_FIRST, gain_nodes: GAIN_NODES, gain_least: 0, unread_per_move: UNREAD_PER_MOVE, move_seconds: MOVE_SECONDS, lines_first: false, aside_between: false, weight_orders: true, read_until: None, whole_reading: false, settled_kept: false, record: false, against_depth: AGAINST_DEPTH, to_beat: None, against_all: false }
     }
 }
 
@@ -63,6 +69,8 @@ impl Limits {
     pub fn new(k: u32, nodes: u64) -> Limits { Limits { k, nodes, ..Limits::default() } }
 }
 
+/// PLAN 79.105: the depth of the question against a step (`Limits::against_depth`): the other side's reading of a step of ours is itself a decision that asks, of its own steps, what stands against them by the reference kind. One; deeper is the same call.
+pub const AGAINST_DEPTH: u32 = 1;
 /// The own moves a goal may take, where the caller names none.
 pub const DEFAULT_K: u32 = 3;
 /// The goals the arena may open in one analysis, where the caller names none.

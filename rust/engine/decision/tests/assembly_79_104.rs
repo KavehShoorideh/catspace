@@ -36,12 +36,14 @@ fn the_kept_assemblies_name_kinds_that_have_cards_and_differ_in_one_door() {
         }
     }
     let (main, before) = (Assembly::main(), Assembly::named("before_79_103").unwrap());
-    assert_eq!(main.differing_doors(&before), vec!["searcher"]);
+    // PLAN 79.105: `before_79_103` is the state before the door `against` too (the reference kind), so it differs from main in the searcher and in `against`
+    assert_eq!(main.differing_doors(&before), vec!["searcher", "against"]);
     assert_eq!(main.kind_of("searcher").unwrap(), "by_bounds");
     assert_eq!(before.kind_of("searcher").unwrap(), "first_proof");
     // the same assembly through `with` is the one named: one door changed, the rest as it was
     let again = main.with("searcher", "first_proof").unwrap();
-    assert_eq!(again.differing_doors(&before), Vec::<&str>::new());
+    assert_eq!(again.differing_doors(&before), vec!["against"]);
+    assert_eq!(again.with("against", "end_and_exchange").unwrap().differing_doors(&before), Vec::<&str>::new());
     assert_eq!(main.differing_doors(&main), Vec::<&str>::new());
 }
 

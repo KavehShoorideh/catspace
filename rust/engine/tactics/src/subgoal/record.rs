@@ -85,12 +85,21 @@ impl SearchRecord {
     pub fn words(&self) -> String { format!("{} | by {} | asked to {} own moves | {} | returned {} | {} first step(s) tried", self.goal, self.kind, self.asked_to, self.verdict.word(), self.returned.clone().unwrap_or_else(|| "none".into()), self.tried.len()) }
 }
 
+/// PLAN 79.105: WHAT STOOD AGAINST A CANDIDATE STEP, as the door `against` answered (SYSTEM_SPEC 11 block "The other side is read by the same decision ...", (g)): the kind that read it, the other side's best step, the outcomes for the other side and for us (turned), the bound given down and whether it stopped the reading, and the inner decision's own trace.
+#[derive(Debug, Clone, Default)]
+pub struct AgainstRecord { pub kind: String, pub their_step: Option<String>, /** the outcomes for the other side its step leaves */ pub theirs: Option<Outcomes>, /** the same turned to our seat */ pub ours: Option<Outcomes>, /** the bound to beat given down (a score for the other side) */ pub to_beat: Option<f64>, pub stopped_by_bound: bool, pub trace: Option<Box<DecisionTrace>> }
+
+impl AgainstRecord {
+    pub fn to_json(&self) -> Value { json!({"kind": self.kind, "their_step": self.their_step, "their_outcomes": o3(&self.theirs), "our_outcomes": o3(&self.ours), "to_beat": self.to_beat, "stopped_by_bound": self.stopped_by_bound, "trace": self.trace.as_ref().map(|t| t.to_json())}) }
+    pub fn words(&self) -> String { format!("stands against it (by {}): their step {} | for them {} | for us, turned {} | bound to beat {}{}", self.kind, self.their_step.clone().unwrap_or_else(|| "none".into()), o_words(&self.theirs), o_words(&self.ours), f_or(self.to_beat, 3), if self.stopped_by_bound { " | STOPPED BY THE BOUND" } else { "" }) }
+}
+
 /// One candidate step as the decider read it.
 #[derive(Debug, Clone, Default)]
-pub struct CandidateRecord { pub step: String, /** the goals of ours it serves (label, outlook) */ pub from_goals: Vec<String>, /** what the outcomes of the state it leaves were asked of: the end of the proven line, or after the step with the exchange played out */ pub left_asked_of: String, pub left: Option<Outcomes>, /** p: the chance our end is had through it; q: the chance their end is had after it, and whether their reading after it was made */ pub p: f64, pub q: f64, pub q_read: bool, /** the goals of theirs read after it */ pub their_goals: Vec<String>, pub outcomes: Option<Outcomes>, pub score: Option<f64> }
+pub struct CandidateRecord { pub step: String, /** the goals of ours it serves (label, outlook) */ pub from_goals: Vec<String>, /** what the outcomes of the state it leaves were asked of: the end of the proven line, or after the step with the exchange played out */ pub left_asked_of: String, pub left: Option<Outcomes>, /** p: the chance our end is had through it; q: the chance their end is had after it, and whether their reading after it was made */ pub p: f64, pub q: f64, pub q_read: bool, /** the goals of theirs read after it */ pub their_goals: Vec<String>, pub outcomes: Option<Outcomes>, pub score: Option<f64>, /** PLAN 79.105: what stood against it (None: the door was not asked of it) */ pub against: Option<AgainstRecord> }
 
 impl CandidateRecord {
-    pub fn to_json(&self) -> Value { json!({"step": self.step, "from_goals": self.from_goals, "left_asked_of": self.left_asked_of, "left": o3(&self.left), "p": self.p, "q": self.q, "q_read": self.q_read, "their_goals": self.their_goals, "outcomes": o3(&self.outcomes), "score": self.score}) }
+    pub fn to_json(&self) -> Value { json!({"step": self.step, "from_goals": self.from_goals, "left_asked_of": self.left_asked_of, "left": o3(&self.left), "p": self.p, "q": self.q, "q_read": self.q_read, "their_goals": self.their_goals, "outcomes": o3(&self.outcomes), "score": self.score, "against": self.against.as_ref().map(|a| a.to_json())}) }
     pub fn words(&self) -> String { format!("{} | from {} | left ({}) {} | p {:.3} | q {:.3}{} | their goals {} | mixture {}", self.step, if self.from_goals.is_empty() { "-".to_string() } else { self.from_goals.join("; ") }, self.left_asked_of, o_words(&self.left), self.p, self.q, if self.q_read { "" } else { " (their end after it not read)" }, if self.their_goals.is_empty() { "-".to_string() } else { self.their_goals.join("; ") }, o_words(&self.outcomes)) }
 }
 
