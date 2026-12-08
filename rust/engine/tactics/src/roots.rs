@@ -12,10 +12,10 @@ use crate::endpicture::{end_goal, Ask, EndAsk, ImaginedEnd, Limits as EndLimits,
 use crate::subgoal::kept::{imagined, Imagining};
 use crate::ledger::Judge;
 use crate::subgoal::reading::{ends_without_our_win, parse, start_of};
-use crate::subgoal::replies::{end_had, exchange_loss, gain_kept, state_left};
+use crate::subgoal::replies::{end_had, gain_kept, state_left};
 use crate::subgoal::entries::keep_held as keep_entry;
 use crate::assembly::Assembly;
-use crate::subgoal::shell::{step_outcomes, At, Bounds, Decider, Found, Gathering, Making, Near, Outcomes, Proposal, Proposer, Searched, Searcher, KindCard, KindStanding, Spent, Standing, Stop, TooFar, Unread, Way, Worth};
+use crate::subgoal::shell::{mixture, step_outcomes, Against, StandsAgainst, At, Bounds, Decider, Found, Gathering, Making, Near, Outcomes, Proposal, Proposer, Searched, Searcher, KindCard, KindStanding, Spent, Standing, Stop, TooFar, Unread, Way, Worth};
 use crate::subgoal::{analyse as analyse_goals, analyse_until, Keep, Long, index_of, single_moves, Analysis as Read, Chance, Drop, Goal, Key, Limits, Numbers, Outlook, PictureAsk, Plan, Read as Reading, Shown, Step, Stretching, Strat, Verdict, HOPEFUL_PRIORITY};
 use cs_base::logic::Formula;
 use cs_game::graph::Static;
@@ -317,7 +317,7 @@ fn roots_analysis(rs: Vec<Root>, read: Read) -> Analysis {
 }
 
 /// PLAN 79.94, WHAT A READING OF AN END THAT DID NOT PROVE IT SAYS (SYSTEM_SPEC 11 "No depth number", (b); ledger row 98): `Unread` where a whole plan stands that no reply was read against (its own moves), or where a limit of own moves or of positions ended some line of the stretch (the end needs more than `within` own moves: `within + 1` at least); `Refuted` only where every line ended naturally. Returns the outlook and the own moves to say.
-fn unproven(read: &Read, within: u32) -> (Outlook, u32) {
+pub(crate) fn unproven(read: &Read, within: u32) -> (Outlook, u32) {
     let cost = read.shown.iter().filter_map(|s| s.verdict.cost()).filter(|c| *c > 0).min();
     let limit = read.stretch_stats.as_ref().is_some_and(|s| s.limit);
     match (cost, limit) {
@@ -329,7 +329,7 @@ fn unproven(read: &Read, within: u32) -> (Outlook, u32) {
 
 /// The analysis of the ends of some roots (all their ends the roots of ONE analysis; the memory `mem` is carried).
 #[allow(clippy::too_many_arguments)]
-fn read_roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, rs: Vec<Root>, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
+pub(crate) fn read_roots<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, rs: Vec<Root>, judge: &J, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>) -> Analysis {
     read_roots_until(g, board, state, asker, rs, judge, limits, mem, stretch, Long::of(stretch), None, &mut Keep::empty()).0
 }
 
@@ -411,7 +411,7 @@ pub struct Chosen { pub order: Vec<usize>, pub answer: Option<usize>, pub decisi
 fn blank_far() -> HowFar { HowFar { progress: 0.0, own_needed: None, slack: None, at_start: 0.0, best: 0.0, best_at: 0, since: 0, unmet: 0, parts: 0 } }
 
 /// The goal of the other side is kept in the memory's part for it (`entries::keep_held`), depending on the entries of the reading that set its chance, so that a move marking what that reading read marks it.
-fn keep_held(mem: &mut WorkingMemory, h: &Held, depends: &[EntryId]) {
+pub(crate) fn keep_held(mem: &mut WorkingMemory, h: &Held, depends: &[EntryId]) {
     let _ = keep_entry(mem, h.side, &h.label, h.gain, h.outlook, h.own_moves, h.moves, h.step, depends);
 }
 
@@ -432,45 +432,6 @@ fn add_cand(cands: &mut Vec<Candidate>, step: (Place, Place), plan: Vec<(Place, 
         Some(c) => { if let Some(b) = bounds { if c.bounds.is_none_or(|x| b.least.score() > x.least.score()) { c.bounds = Some(b); } } if let Some(h) = held { if c.held.iter().any(|x| x.label == h.label && x.outlook == h.outlook) { return; } if c.held.iter().all(|x| x.key() < h.key()) { c.plan = plan; c.reading = reading; c.serves = serves; } c.held.push(h); } }
         None => cands.push(Candidate { step, plan, reading, serves, held: held.into_iter().collect(), bounds }),
     }
-}
-
-/// THE GOALS OF THE OTHER SIDE STANDING AFTER OUR STEP, read at that position (SYSTEM_SPEC 11 "The answer comes out of the key", (e)): its end of our leader (the stretch for the end asked FROM ITS SIDE at `after`: proven where forced within `win_depth` of its own moves against every reply of ours, refuted where the reading found none) and, said for the print, its gain of a unit of ours by the exchange (the exchange it wins at once, `replies::exchange_loss`; the choice reads it in the state the step leaves, `Cx::left`, not here). Each is kept in the memory's part for the other side (`entries::keep_held`). The functions it uses are the ones the roots use. `cx.asked`: whether stretches are asked at all (else its end is read by the tree only, unread beyond one own move).
-pub fn theirs_after<G: Game + Placed, J: Judge>(cx: &Cx<G, J>, after: &G::State, step: (Place, Place), mem: &mut WorkingMemory) -> Vec<Held> {
-    let _m = cs_base::meter::span(&crate::meter_points::THEIRS_AFTER);
-    let (g, board, asker, given, p, judge, limits) = (cx.g, cx.board, cx.asker, cx.given, cx.p, cx.judge, cx.limits);
-    let foe = g.other(asker);
-    let mut out: Vec<Held> = vec![];
-    if g.outcome(after).is_some() { return out; }
-    let loss = exchange_loss(g, judge, after, asker);
-    if loss > 0 { out.push(cx.held(foe, false, "their gain of a unit of ours by the exchange".into(), false, Outlook::Proven, 1, Some(step), false, None)); }
-    if cx.asked {
-        let leader = given.leader;
-        let pictures = |m: &mut WorkingMemory, x: &G::State| crate::drive::picture_asks(m, g, board, judge, foe, leader, x).1;
-        let end_at = end_maker(g, board, foe, leader, p, judge);
-        let st = Stretching { key: "theirs".into(), goal_kind: "puzzle".into(), target: Some(leader), technique: None, measure: None, pictures: &pictures, show: None, end_at: Some(&end_at), gain_at: None };
-        let (rs, first) = read_end(g, board, after, foe, given, p, judge, limits, mem, Some(&st));
-        if rs.iter().any(|r| r.ticked.is_none()) {
-            let (outlook, own, ids) = match &first { Some(read) if read.won.is_some() => (Outlook::Proven, match read.shown.first().map(|s| &s.verdict) { Some(Verdict::Drop { own_moves, .. }) => *own_moves, _ => 1 }, read.root_ids.clone()), Some(read) => { let (o, c) = unproven(read, limits.win_first); (o, c, read.root_ids.clone()) } None => (Outlook::Refuted /* NATURAL: no end of theirs is imagined to read */, 1, vec![]) };
-            let h = cx.held(foe, false, "their end of our leader, read from their side".into(), true, outlook, own, Some(step), false, None);
-            let h = if outlook == Outlook::Unread { h.read_to(limits.win_first) } else { h };
-            keep_held(mem, &h, &ids);
-            out.push(h);
-        }
-    } else {
-        let rs = win_roots(&mut *mem, g, board, after, foe, given, p, judge);
-        if rs.iter().any(|r| r.ticked.is_none()) {
-            let an = read_roots(g, board, after, foe, rs, judge, limits, mem, None);
-            let c = an.read.shown.iter().filter_map(|s| s.verdict.cost()).filter(|c| *c > 0).min();
-            if let Some(c) = c {
-                // no stretch was asked: the only reply read is none at all, so the moves allowed are their next own move: an end of theirs in one own move is proven (they play it), a longer one is beyond the moves read and UNREAD (PLAN 79.94: never refuted by a limit)
-                let h = cx.held(foe, false, "their end of our leader, the tree only".into(), true, if c == 1 { Outlook::Proven } else { Outlook::Unread }, c, Some(step), false, None);
-                let h = if c == 1 { h } else { h.read_to(1) };
-                keep_held(mem, &h, &an.read.root_ids);
-                out.push(h);
-            }
-        }
-    }
-    out
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.91: THE DOORS OF A DECISION (SYSTEM_SPEC 11 "THE SHELL, ONE DESIGN"; ledger rows 96, 98, 92); PLAN 79.93: WORTH
@@ -823,7 +784,15 @@ impl<'a, G: Game + Placed, J: Judge> RootsReading<'a, G, J> {
 }
 
 /// THE DECIDER BY THE OUTCOMES OF THE GAME (SYSTEM_SPEC 11 "What is at stake is said in the outcomes of the game", (e) and (g); ledger row 100; PLAN 79.93): a step's outcomes are the MIXTURE of the chance our end is had through it (p), the chance their end is had after it (q) and the state it leaves (`shell::mixture`); the choice is the step of the greatest `score()`, among equals the lesser loss, then the fewer single moves, then the one made first. The criterion is this one function (`better`) so that another (not losing first) can be set later; none other is built. Their end after a step (q) is read only for the step that leads, in the order of the scores the steps would have if it were nought (every step's outcomes are best at q nought): a step is read until the step that leads has had its q read. `enough`: no proposal still unread could, at its chance and gain, lift any step's score above the choice's.
-pub struct ByOutcomes<'a, G: Game + Placed, J: Judge> { pub cx: &'a Cx<'a, G, J>, /** PLAN 79.103: the readings of the other side's goals after a candidate this decider has made (a count, read by the record) */ pub their_readings: std::cell::Cell<usize> }
+pub struct ByOutcomes<'a, G: Game + Placed, J: Judge> {
+    pub cx: &'a Cx<'a, G, J>,
+    /** PLAN 79.103: the readings of the other side's goals after a candidate this decider has made (a count, read by the record) */
+    pub their_readings: std::cell::Cell<usize>,
+    /** PLAN 79.105: THE DOOR `against`: what stands against a step of ours (the kind the assembly names) */
+    pub against: Box<dyn Against<G, J> + 'a>,
+    /** PLAN 79.105: what the door answered for each step asked (by the step), read by `reading` (the outcomes the other side's best step leaves) and by the record */
+    stands: std::cell::RefCell<std::collections::HashMap<(Place, Place), StandsAgainst>>,
+}
 
 /// One candidate as the choice reads it.
 struct StepReading { row: StepRow, forced: bool }
@@ -838,6 +807,36 @@ fn better(a: &StepReading, ia: usize, b: &StepReading, ib: usize) -> std::cmp::O
 }
 
 impl<'a, G: Game + Placed, J: Judge> ByOutcomes<'a, G, J> {
+    /// The decider with the kind of the door `against` the assembly named (made by `Assembly::build`).
+    pub fn new(cx: &'a Cx<'a, G, J>, against: Box<dyn Against<G, J> + 'a>) -> Self { ByOutcomes { cx, their_readings: Default::default(), against, stands: Default::default() } }
+
+    /// PLAN 79.105 (f): THE BOUND TO BEAT for the step `l`: the score, for the other side, at which the step is already below the asker's next best candidate (a score of its own is not asked for: None where there is no next best or the step's score does not depend on what the other side leaves). The outcomes of a step are linear in the state it leaves (`shell::mixture`), so the score of the state left at which the step's score equals the next best's is solved from two probes; the chance of their end after the step is taken at nought (unread), which only makes the bound reach less far than it could, never further.
+    fn bound_for(&self, rd: &[StepReading], cands: &[Candidate], l: usize) -> Option<f64> {
+        let next = (0..rd.len()).filter(|&i| i != l).filter_map(|i| rd[i].row.outcomes.map(|o| o.score())).fold(None, |a: Option<f64>, b| Some(a.map_or(b, |x| x.max(b))))?;
+        let (p, _) = cands[l].end_chance();
+        let of = rd[l].row.ours_first;
+        let base = mixture(p, 0.0, of, Outcomes { win: 0.0, draw: 0.0, loss: 0.0 }).score();
+        let slope = mixture(p, 0.0, of, Outcomes { win: 1.0, draw: 0.0, loss: 0.0 }).score() - base;
+        if slope <= 0.0 { return None; }
+        let t = (next - base) / slope;
+        if t > 0.0 && t < 1.0 { Some(1.0 - t) } else { None }
+    }
+
+    /// PLAN 79.105 (6): asks the door what stands against candidate `l`, keeps the whole answer, gives the goals of the other side.
+    fn ask(&self, mem: &mut WorkingMemory, cands: &[Candidate], l: usize, to_beat: Option<f64>) -> Vec<Held> {
+        let cx = self.cx;
+        match cx.step_ok(cands[l].step.0, cands[l].step.1) {
+            Some(after) => {
+                self.their_readings.set(self.their_readings.get() + 1);
+                let s = self.against.against(cx, &after, cands[l].step, to_beat, mem);
+                let held = s.held.clone();
+                self.stands.borrow_mut().insert(cands[l].step, s);
+                held
+            }
+            None => vec![],
+        }
+    }
+
     /// One candidate's row: p from the ends it serves, q from their end after it where that was read (else nought), the state it leaves, the mixture.
     fn reading(&self, c: &Candidate, th: &Option<Vec<Held>>) -> StepReading {
         let cx = self.cx;
@@ -854,6 +853,9 @@ impl<'a, G: Game + Placed, J: Judge> ByOutcomes<'a, G, J> {
         // PLAN 79.103: where a searcher by bounds gave the step a net proven (a gain), the outcomes it scores by are its `least` (the state its worst line leaves; where several ways serve the step, the greatest `least`); else the outcomes of the state the proven line leaves, as before
         let line = c.bounds.filter(|b| b.least_net.is_some()).map(|b| b.least).or_else(|| c.held.iter().filter(|h| h.outlook == Outlook::Proven).find_map(|h| h.line));
         let left = line.or_else(|| cx.left(c.step));
+        // PLAN 79.105 (3) (ii): where the door gave the outcomes the other side's best step leaves, the state the step leaves is the LESSER, for us, of that state and those outcomes (turned to our seat)
+        let reached = if th.is_some() { self.stands.borrow().get(&c.step).and_then(|s| s.reached) } else { None };
+        let left = match (left, reached) { (Some(l), Some(r)) => Some(if r.score() < l.score() { r } else { l }), (l, _) => l };
         let outcomes = step_outcomes(p, q, ours_first, left);
         let best_case = if q > 0.0 { step_outcomes(p, 0.0, ours_first, left) } else { outcomes };
         let moves = c.held.iter().map(|h| h.moves).min().unwrap_or(1);
@@ -880,13 +882,16 @@ impl<'a, G: Game + Placed, J: Judge> Decider<G, J> for ByOutcomes<'a, G, J> {
     fn choose(&self, _at: &At<G, J>, mem: &mut WorkingMemory, cands: &[Candidate], theirs: &mut Vec<Option<Vec<Held>>>) -> Chosen {
         let cx = self.cx;
         while theirs.len() < cands.len() { theirs.push(None); }
+        // PLAN 79.105 (8): the switch for the print and the tests asks the door of EVERY candidate
+        if cx.limits.against_all { for l in 0..cands.len() { if theirs[l].is_none() { let th = self.ask(mem, cands, l, None); theirs[l] = Some(th); } } }
         // the step that leads is asked what stands against it (their end after it) until the step that leads has been asked
         let rd = loop {
             let rd: Vec<StepReading> = cands.iter().enumerate().map(|(i, c)| self.reading(c, &theirs[i])).collect();
             let lead = (0..rd.len()).filter(|&i| rd[i].row.outcomes.is_some()).max_by(|&a, &b| better(&rd[a], a, &rd[b], b));
             match lead {
                 Some(l) if !rd[l].row.q_read && !rd[l].forced => {
-                    let th = match cx.step_ok(cands[l].step.0, cands[l].step.1) { Some(after) => { self.their_readings.set(self.their_readings.get() + 1); theirs_after(cx, &after, cands[l].step, mem) }, None => vec![] };
+                    let bound = self.bound_for(&rd, cands, l);
+                    let th = self.ask(mem, cands, l, bound);
                     theirs[l] = Some(th);
                 }
                 _ => break rd,
@@ -903,7 +908,7 @@ impl<'a, G: Game + Placed, J: Judge> Decider<G, J> for ByOutcomes<'a, G, J> {
             let candidates = order.iter().map(|&ci| {
                 let (c, r) = (&cands[ci], &rd[ci].row);
                 let proven_line = c.held.iter().any(|h| h.outlook == Outlook::Proven && h.line.is_some());
-                CandidateRecord { step: r.name.clone(), from_goals: c.held.iter().map(|h| format!("{} ({})", h.label, h.outlook.word())).collect(), left_asked_of: if proven_line { "the end of the line the stretch proved, against the reply that leaves us least".into() } else { "the position after the step, the exchange on its landing played out".into() }, left: r.left, p: r.p, q: r.q, q_read: r.q_read, their_goals: theirs.get(ci).cloned().flatten().unwrap_or_default().iter().map(|h| format!("{} ({}, chance {:.3})", h.label, h.outlook.word(), h.chance)).collect(), outcomes: r.outcomes, score: r.outcomes.map(|o| o.score()) }
+                CandidateRecord { step: r.name.clone(), from_goals: c.held.iter().map(|h| format!("{} ({})", h.label, h.outlook.word())).collect(), left_asked_of: if proven_line { "the end of the line the stretch proved, against the reply that leaves us least".into() } else { "the position after the step, the exchange on its landing played out".into() }, left: r.left, p: r.p, q: r.q, q_read: r.q_read, their_goals: theirs.get(ci).cloned().flatten().unwrap_or_default().iter().map(|h| format!("{} ({}, chance {:.3})", h.label, h.outlook.word(), h.chance)).collect(), outcomes: r.outcomes, score: r.outcomes.map(|o| o.score()), against: if theirs.get(ci).is_some_and(|t| t.is_some()) { self.stands.borrow().get(&c.step).map(|s| crate::subgoal::record::AgainstRecord { kind: s.kind.into(), their_step: s.their_step.clone(), theirs: s.theirs, ours: s.reached, to_beat: s.bound, stopped_by_bound: s.stopped_by_bound, trace: s.trace.clone() }) } else { None } }
             }).collect();
             // PLAN 79.103 (5): the candidates, the readings of the other side made, and the candidates whose reading was not needed (the other side's goals after them were never asked: a step proven against every reply gives the other side no move, or a step that never led)
             let skipped = (0..rd.len()).filter(|&i| !rd[i].row.q_read && !rd[i].forced).count();
@@ -924,6 +929,10 @@ impl<'a, G: Game + Placed, J: Judge> Decider<G, J> for ByOutcomes<'a, G, J> {
         if none_could { Some(Stop::NothingCouldChange) } else if spent.seconds >= self.cx.limits.move_seconds { Some(Stop::Clock) } else { None }
     }
     fn enough(&self, st: &Standing, unread: Unread, spent: &Spent) -> bool { self.stop(st, unread, spent).is_some() }
+    /// PLAN 79.105 (5): a step PROVEN to reach the bound: a proven end (it is the end of the game, which is the most there is), or a net proven by the searcher by bounds whose `least` reaches it.
+    fn beaten(&self, cands: &[Candidate], bound: f64) -> bool {
+        cands.iter().any(|c| c.end_chance().0 >= 1.0 || c.bounds.is_some_and(|b| b.least_net.is_some() && b.least.score() >= bound))
+    }
 }
 
 /// THE THREE DOORS OF A DECISION, standing in for what `decide` is made of: the proposer, the searcher, the decider. `decide` gives the standard three; a test or a replacement changes one and leaves the rest (`decide_through`). The fourth door, `Worth`, is given to `decide_through` beside them (the standard proposer, searcher and decider all read it through the one `Cx`).
@@ -992,11 +1001,13 @@ pub fn decide_through_assembly<'p, G: Game + Placed, J: Judge>(assembly: &Assemb
         // no proposal left to read could change the choice (or the clock is out): the steps are asked what stands against them
         // PLAN 79.101: the whole reading (`Limits::whole_reading`) is not ended by the decider's stop: every proposal is read, until the agenda is empty or the seconds of the move end it (the items one reading may open are its arena's budgets, `Limits::nodes` and the stretch's)
         let whole = limits.whole_reading;
-        let enough = if whole { None } else { let _m = cs_base::meter::span(&crate::meter_points::DECIDER_ENOUGH); decider.stop(&decider.standing(&cands, &theirs), unread_of(&agenda), &spent) };
+        // PLAN 79.105 (5): the bound to beat, where one was given down: the reading stops when a step of its own is proven to reach it
+        let beaten = |cands: &[Candidate]| -> Option<Stop> { limits.to_beat.filter(|b| decider.beaten(cands, *b)).map(|_| Stop::Beaten) };
+        let enough = if whole { None } else { let _m = cs_base::meter::span(&crate::meter_points::DECIDER_ENOUGH); beaten(&cands).or_else(|| decider.stop(&decider.standing(&cands, &theirs), unread_of(&agenda), &spent)) };
         if let Some(first_stop) = enough {
             let c = { let _m = cs_base::meter::span(&crate::meter_points::DECIDER_CHOOSE); decider.choose(&at, mem, &cands, &mut theirs) };
             spent.seconds = started.elapsed().as_secs_f64();
-            let again = decider.stop(&decider.standing(&cands, &theirs), unread_of(&agenda), &spent);
+            let again = beaten(&cands).or_else(|| decider.stop(&decider.standing(&cands, &theirs), unread_of(&agenda), &spent));
             if agenda.is_empty() || (c.answer.is_some() && again.is_some()) { stop = again.unwrap_or(first_stop); break c; }
         }
         let bound = whole && spent.seconds >= limits.move_seconds;
@@ -1061,7 +1072,7 @@ pub fn decide_through_assembly<'p, G: Game + Placed, J: Judge>(assembly: &Assemb
     if record {
         // PLAN 79.102: the one value a decision gives when asked for it: the worth's record of the state now, the proposers', the searchers', the decider's with the stop and the clock this loop owns
         let mut d = decision.record.take().unwrap_or_default();
-        d.stop = match stop { Stop::Certain => "proven", Stop::NothingCouldChange => "nothing_left", Stop::Clock => "clock" }.into();
+        d.stop = match stop { Stop::Certain => "proven", Stop::NothingCouldChange => "nothing_left", Stop::Clock => "clock", Stop::Beaten => "beaten_by_bound" }.into();
         d.seconds = started.elapsed().as_secs_f64();
         decision.trace = Some(crate::subgoal::record::DecisionTrace { worth_now: worth.record(g, state, asker, "the position now"), proposals: proposal_records.into_iter().flatten().collect(), searches: search_records, decision: d });
     }

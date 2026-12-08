@@ -45,7 +45,7 @@
 //!   `trait Decider { choose, enough, name }`   `choose(at, mem, candidates, theirs) -> Chosen`: the key over the goals of both sides; `enough(best, unread, spent) -> bool`: whether the reading may stop. On main one: `ByKey`.
 //!   `Gathering { Off, On(&mut dyn Sink) }`, `Sink::write(Row)`, `Row`, `Label`, `label_in_game`: the rows, behind the switch.
 use crate::limits::Limits;
-use crate::roots::{holds_now, Candidate, Chosen, Held, Root};
+use crate::roots::{holds_now, Candidate, Chosen, Cx, Held, Root};
 use crate::subgoal::{Analysis as Read, Goal, Key, Outlook, PictureAsk, Verdict};
 use cs_base::logic::{Arg, Formula};
 use cs_game::graph::Static;
@@ -191,10 +191,10 @@ pub struct Spent { pub searched: usize, pub seconds: f64, /** PLAN 79.98: the re
 
 /// PLAN 79.94: WHY THE DECIDER STOPPED (SYSTEM_SPEC 11 "No depth number ... the decider says when it is enough", (e)): `Certain` the choice is proven at the best score and nothing can pass it; `NothingCouldChange` no proposal left, at its best case, could lift a step above the choice and no goal of theirs unread could pull it below the next step (or none is left); `Clock` the seconds of the move (`Limits::move_seconds`) are used and what was left is listed unread.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Stop { Certain, #[default] NothingCouldChange, Clock }
+pub enum Stop { Certain, #[default] NothingCouldChange, Clock, /** PLAN 79.105: a step of the decision's own is PROVEN to reach the bound to beat (`Limits::to_beat`): the asker's step it was asked about is already below the asker's next best candidate */ Beaten }
 
 impl Stop {
-    pub fn word(self) -> &'static str { match self { Stop::Certain => "the choice is proven and cannot be passed", Stop::NothingCouldChange => "nothing left could change the choice", Stop::Clock => "stopped by the clock" } }
+    pub fn word(self) -> &'static str { match self { Stop::Certain => "the choice is proven and cannot be passed", Stop::NothingCouldChange => "nothing left could change the choice", Stop::Clock => "stopped by the clock", Stop::Beaten => "a step of its own is proven to reach the bound to beat" } }
 }
 
 /// The position a door is asked at.
@@ -385,6 +385,36 @@ pub trait Decider<G: Game + Placed, J: crate::ledger::Judge> {
     fn enough(&self, standing: &Standing, unread: Unread, spent: &Spent) -> bool;
     /// PLAN 79.94: why the reading may stop, None where it may not (`enough` is `stop(..).is_some()`; a decider that says only `enough` stops as `NothingCouldChange`). The loop reads the clock once and gives it in `spent.seconds`.
     fn stop(&self, standing: &Standing, unread: Unread, spent: &Spent) -> Option<Stop> { if self.enough(standing, unread, spent) { Some(Stop::NothingCouldChange) } else { None } }
+    /// PLAN 79.105 (f): whether a candidate step is PROVEN to reach `bound` (a score for the side that decides): a proven end, or a net proven by the searcher by bounds whose `least` reaches it. The loop stops with `Stop::Beaten` where one is. The default says none is.
+    fn beaten(&self, cands: &[Candidate], bound: f64) -> bool { let _ = (cands, bound); false }
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------ PLAN 79.105: THE DOOR `against`
+//
+// INTERFACE (written before the body; SYSTEM_SPEC 11 block "The other side is read by the same decision, the asker turned round; what stands against a step is a door"; ledger row 110).
+//   THE QUESTION. `Against::against(cx, after, step, to_beat, mem) -> StandsAgainst`: given the position AFTER a step of the asker (`after`, the other side to move; `step` the step, for the record), the asker's side and the limits (both held by `cx`, the decision's one context: `cx.asker`, `cx.limits`, and the worth, the judge and the given the asker's decision was made with) and an optional bound to beat (`to_beat`: the score, for the side to move at `after`, at which the step asked about is already below the asker's next best candidate), what stands against the step.
+//   THE ANSWER. `StandsAgainst`: the goals of the other side standing (`held`: the list the decider reads, in the meaning it has had since plan 79.89: the other side's end of our leader, proven or not, and the exchange it wins at once, for the print); and, where the kind gives it, the outcomes for the OTHER side that its best step leaves (`theirs`) and the same turned to the ASKER's seat (`reached`, by `turned_round`), the step (`their_step`), the kind's name, the bound and whether it stopped the reading (`stopped_by_bound`), and the inner decision's own trace (`trace`, only where the record is on).
+//   WHO CALLS. `roots::ByOutcomes::choose` (the decider), of a step that leads and is not proven against every reply, and nobody else. WHO MAKES THE KIND. `assembly::Assembly::build`, the one place. KINDS. `againsts::end_and_exchange` (REFERENCE), `againsts::same_decision` (USED).
+
+/// What stands against a step of the asker, as a kind of the door `against` answers (see the interface above).
+#[derive(Debug, Clone)]
+pub struct StandsAgainst { pub held: Vec<Held>, /** the outcomes, for the OTHER side, its best step leaves (None where the kind gives none or the other side has no step) */ pub theirs: Option<Outcomes>, /** the same turned to the asker's seat (`turned_round`) */ pub reached: Option<Outcomes>, /** the other side's best step, in words */ pub their_step: Option<String>, pub kind: &'static str, /** the bound that was given down */ pub bound: Option<f64>, /** whether a step of the other side was proven to reach the bound and the reading stopped there */ pub stopped_by_bound: bool, /** the inner decision's own trace (None where the record is off or the kind reads no decision) */ pub trace: Option<Box<crate::subgoal::record::DecisionTrace>> }
+
+impl StandsAgainst {
+    /// An answer that holds only the goals of the other side (the reference kind).
+    pub fn of_held(kind: &'static str, held: Vec<Held>) -> StandsAgainst { StandsAgainst { held, theirs: None, reached: None, their_step: None, kind, bound: None, stopped_by_bound: false, trace: None } }
+}
+
+/// THE TURNING ROUND, the ONE place the outcomes of one side are read from the seat of the other (SYSTEM_SPEC 11, the block of this door, (d) and (e)). DEBT: this is the fact of a game of TWO sides, that a win of one is the loss of the other and a draw is a draw; nothing else in the reasoner turns outcomes. With more sides the outcomes are one per side and each side takes the most of its own (max-n); this function is then replaced, not patched. Turned twice is the same outcomes.
+pub fn turned_round(o: Outcomes) -> Outcomes { Outcomes { win: o.loss, draw: o.draw, loss: o.win } }
+
+/// THE DOOR `against` (PLAN 79.105): what stands against a step of the asker (see the interface above).
+pub trait Against<G: Game + Placed, J: crate::ledger::Judge> {
+    fn name(&self) -> &'static str;
+    /// What this kind says of itself (door `against`).
+    fn card(&self) -> KindCard;
+    /// What stands against the step `step`, which left the position `after` (the other side to move). `to_beat`: see the interface; `mem`: the decision's working memory.
+    fn against(&self, cx: &Cx<G, J>, after: &G::State, step: (Place, Place), to_beat: Option<f64>, mem: &mut WorkingMemory) -> StandsAgainst;
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ the composition of proposers
@@ -451,6 +481,8 @@ pub enum Gathering<'a> { Off, On(&'a mut dyn Sink) }
 
 impl<'a> Gathering<'a> {
     pub fn is_on(&self) -> bool { matches!(self, Gathering::On(_)) }
+    /// PLAN 79.105: the gathering of an inner decision (the door `against`): on, into a sink of its own, where the record is on; else off. The inner decision's rows are not the caller's rows (they are rows about the other side's position), so the caller's sink is not shared.
+    pub fn inner(record: bool, sink: &'a mut dyn Sink) -> Gathering<'a> { if record { Gathering::On(sink) } else { Gathering::Off } }
     /// The one place a row is written.
     pub fn write(&mut self, row: impl FnOnce() -> Row) {
         if let Gathering::On(sink) = self {

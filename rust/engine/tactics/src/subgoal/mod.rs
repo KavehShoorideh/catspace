@@ -46,6 +46,7 @@ pub mod replies;
 pub mod shell;
 pub mod show;
 pub mod searchers;
+pub mod againsts;
 pub mod stretch;
 
 pub use arena::{assign_stops, Cand, Ran};
