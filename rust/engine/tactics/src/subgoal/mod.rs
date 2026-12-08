@@ -40,6 +40,8 @@ pub mod bench;
 pub mod drop;
 pub mod entries;
 pub mod kept;
+pub mod proof_number;
+pub mod proof_table;
 pub mod record;
 pub mod reading;
 pub mod replies;

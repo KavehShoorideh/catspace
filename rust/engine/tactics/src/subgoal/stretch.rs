@@ -1190,6 +1190,15 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     }
 }
 
+impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
+    /// PLAN 79.109 PART (C), THE STRETCH FOR THE END AS THE PROBLEM OF `proof_number::solve` (interface written before the body; docs/ANALYST_PLAN.md `## 79.109 BUILT`, (2) and (3)).
+    ///   TAKES `asks` (the pictures, as `run` takes them), `table` (the decision's table of the goal asked), `asked` (`proof_table::asked_hash` of the goal's key).
+    ///   GIVES `Ran::Done`: the stretch is read as `run` leaves it (the positions opened through `open_position`, statuses settled by `settle_up`, `st.found` set where the root is proven), so that `choose_stretch`, `settle` and `finish_stretch` make the answer as for any reading.
+    ///   CALLED BY `analyse_until` where the `Keep` carries a table (the kind `searchers::proof_number`); `run` is called otherwise.
+    #[allow(dead_code)]
+    pub(super) fn run_proof_number(&mut self, asks: &[PictureAsk<'_, G::State>], table: &mut super::proof_table::Table<super::proof_table::TableKey>, asked: u64) -> super::arena::Ran { let _ = (asks, table, asked); todo!() }
+}
+
 impl<S> StretchRun<S> {
     /// PLAN 79.86: a stretch that is asked of a root to be FORCED against every reply (the end of the game, or a gain): a whole plan of the root does not let it go, a reply's position is read when it comes out, the moves that keep are not candidates, a unit lost by the exchange does not refuse a step (the replies are read).
     pub fn forced(&self) -> bool { self.win || self.gain }

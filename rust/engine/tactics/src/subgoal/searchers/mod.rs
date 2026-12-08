@@ -4,3 +4,4 @@
 //! The kind is chosen in ONE place, `roots::decide_through_kind` (`roots::STANDARD_SEARCHER`).
 pub mod by_bounds;
 pub mod first_proof;
+pub mod proof_number;
