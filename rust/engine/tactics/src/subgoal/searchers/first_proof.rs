@@ -81,7 +81,7 @@ impl<'g, 'r, 'p, G: Game + Placed, J: Judge> FirstProofSearcher<'g, 'r, 'p, G, J
         } else { for t in tried.iter_mut() { t.returned = false; } }
         // PLAN 79.103: the bounds of each way given, put on the first step it names (the steps the stretch listed carry them too); the kind that answered; the positions the stretch opened
         for w in ways { let name = step_name(&places, w.first); if let Some(t) = tried.iter_mut().find(|t| t.first_step == name) { if t.bounds.is_none() { t.bounds = w.bounds; } } }
-        let kind = if self.roots.as_ref().is_some_and(|r| r.bounds) { "by_bounds" } else { "first_proof" }.to_string();
+        let kind = if self.roots.as_ref().is_some_and(|r| r.proof.is_some()) && matches!(p.aim, shell::Making::End) { "proof_number" } else if self.roots.as_ref().is_some_and(|r| r.bounds) { "by_bounds" } else { "first_proof" }.to_string();
         let gain_turn = if matches!(p.aim, shell::Making::Gain(_)) && !from_kept { self.roots.as_ref().and_then(|r| r.gain_turn.borrow_mut().take()) } else { None };
         let (opened, opened_keys) = if from_kept { (0, vec![]) } else { match (s.read.as_ref().and_then(|r| r.stretch_stats.as_ref()), gain_turn) { (Some(st), _) => (st.expanded, st.opened_keys.clone()), (None, Some(t)) => t, _ => (0, vec![]) } };
         SearchRecord { goal, asked_to: p.within, verdict, returned, tried, kind, opened, opened_keys, from_kept, continued: self.roots.as_ref().is_some_and(|r| r.continued_last.get()) && matches!(p.aim, shell::Making::End | shell::Making::Gain(_)) }

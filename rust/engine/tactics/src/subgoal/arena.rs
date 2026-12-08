@@ -105,6 +105,7 @@ pub(super) struct Arena<'a, G: Game + cs_game::placed::Placed, J: Judge> {
     /** PLAN 79.83: the end of the game for us at a position, as one goal, where the caller gives it (`Stretching::end_at`): the floor of a stretch for the roots of the end is read against it at the last own move */ pub(super) end_at: Option<&'a dyn Fn(&mut WorkingMemory, &G::State) -> Option<Goal>>,
     /** PLAN 79.86: the gains on offer at a position (our move), as goals, where the caller gives them (`Stretching::gain_at`): the stretch for a root of GAIN reads its last own move against them */ pub(super) gain_at: Option<std::rc::Rc<dyn Fn(&G::State) -> Vec<Goal> + 'a>>, /** PLAN 79.107: the arena OWNS the function, so that the arena of a gain can outlive the call that made it */
     /** PLAN 79.101: the bench's recorder, where `Limits::whole_reading` is on (bench.rs): written to, never read by a decision */ pub bench: Option<Recorder>,
+    /** PLAN 79.109: the stretch's positions are opened by proof-number search (stretch.rs `run_proof_number`), which chooses them; the heap then runs the arena's goals and means only and lets the stretch's items go */ pub(super) proof_driven: bool,
 }
 
 impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
@@ -116,7 +117,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         all.push(Formula::Lit(Lit::pos(cs_game::graph_facts::BEAR, &["?o", "?k", "?p", "?q"])));
         let wide = Rc::new(Formula::And(all));
         let idx = index_of(g, board, &s, &wide);
-        Arena { g, judge, prio, board, mem: WorkingMemory::new(), scale: None, rd: ReadStats::default(), terms: Terms::of(g), s, idx, wide, side, gn: vec![], mn: vec![], dn: vec![], roots: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), log: vec![], cache: RefCell::new(HashMap::new()), fuse: RefCell::new(0), lim: limits, st: None, end_at: None, gain_at: None, bench: if limits.whole_reading { Some(Recorder::new()) } else { None } }
+        Arena { g, judge, prio, board, mem: WorkingMemory::new(), scale: None, rd: ReadStats::default(), terms: Terms::of(g), s, idx, wide, side, gn: vec![], mn: vec![], dn: vec![], roots: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), log: vec![], cache: RefCell::new(HashMap::new()), fuse: RefCell::new(0), lim: limits, st: None, end_at: None, gain_at: None, bench: if limits.whole_reading { Some(Recorder::new()) } else { None }, proof_driven: false }
     }
 
     /// Layer 1's rows of any board, as far as this analysis reads them.
@@ -596,6 +597,8 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             let d = match what {
                 What::Defect(d) => d,
                 What::Picture(_) | What::Position(_) => {
+                    // PLAN 79.109: the stretch is read by proof-number search: its items are not opened from the heap
+                    if self.proof_driven { continue; }
                     // PLAN 79.98: a stretch item whose key is below `until` goes back and the run is set aside (`stretch_item` tests it where the item would be opened)
                     if let Some(best) = self.stretch_item(Item(k, sq, what), asks, &mut parked, until) { ran = Ran::Aside { best }; break; }
                     continue;

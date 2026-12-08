@@ -1,7 +1,7 @@
 //! PLAN 79.109, TEST (a): THE ALGORITHM ALONE (parts A and B) on small made trees with answers worked BY HAND from the published rules (docs/ANALYST_PLAN.md `## 79.109 BUILT`, (1), the numbered steps). No game, no goal.
 //! The hand work is in the comments next to each check; it was done from the rules before the code was run. A "budget" of N is: the problem says `spent` once N open nodes have been expanded (a node decided by itself, a proven or disproven leaf, is read when it is entered and is not an expansion: delayed evaluation, steps 5 to 7).
 //! Run: `timeout 600 cargo test --offline --release -p cs_tactics --test proof_number_79_109`.
-use cs_tactics::subgoal::proof_number::{solve, Disproof, Mover, Problem, Status};
+use cs_tactics::subgoal::proof_number::{solve, Disproof, Expansion, Mover, Problem, Status};
 use cs_tactics::subgoal::proof_table::{Numbers, Table, INF};
 use std::collections::HashSet;
 
@@ -32,7 +32,7 @@ impl Problem for Tree {
             _ => Status::Open,
         }
     }
-    fn children(&mut self, n: &mut (usize, u32)) -> Vec<(usize, u32)> { self.expanded.insert(n.0); self.specs[n.0].kids.iter().map(|&k| (k, n.1.saturating_sub(1))).collect() }
+    fn children(&mut self, n: &mut (usize, u32)) -> Expansion<(usize, u32)> { self.expanded.insert(n.0); Expansion::Children(self.specs[n.0].kids.iter().map(|&k| (k, n.1.saturating_sub(1))).collect()) }
     fn spent(&mut self) -> bool { self.budget.is_some_and(|b| self.expanded.len() >= b) }
 }
 

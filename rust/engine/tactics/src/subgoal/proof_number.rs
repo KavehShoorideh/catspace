@@ -5,7 +5,8 @@
 //!
 //! INTERFACE (written before the body).
 //!   `trait Problem`   what a problem gives: `key(&Node) -> Key` (the node's identity: equal keys are the same node, for the table and for a repetition on the path), `mover(&Node) -> Mover` (`Asker`: the asker moves there, an OR node; `Defender`: an AND node), `reach(&Node) -> u32` (the own moves the node may still be read with: the count the table's rule of use compares), `status(&mut Node) -> Status` (what the node is BY ITSELF with no search: `Proven`, `Disproven(Disproof)` or `Open`), `children(&mut Node) -> Vec<Node>` (the nodes after the moves of the mover there; asked only of an `Open` node, and may be asked again of the same node: the problem is free to remember), `spent(&mut self) -> bool` (the resource is gone: the problem's budget of positions or the asker's clock; asked before every expansion).
-//!   `solve(problem, table, root) -> Answer`   the search from `root` (step 12): `Answer { numbers, proving, opened, spent }`: the root's numbers (proven: pn 0; disproven: dn 0; else undecided), the first child of the root with pn 0 where the root is proven and the root is an asker's node (step 13), the count of nodes expanded (`children` asked), and whether the resource ended the search.
+//!   `solve(problem, table, root) -> Answer`   the search from `root` (step 12): `Answer { numbers, proving, opened, spent, by_limit }`: the root's numbers (proven: pn 0; disproven: dn 0; else undecided), the first child of the root with pn 0 where the root is proven and the root is an asker's node (step 13), the count of nodes expanded (`children` asked for the first time), whether the resource ended the search, and whether a disproof of the root rests on the limit.
+//!   `Expansion::{Children(nodes), Decided(status)}`   what `children` gives: the nodes after the moves, or, where making them showed the node to be decided after all (the rules end it, nothing can be read of it), that status. A node open by itself with no children is, for the asker, disproven (no move) and, for the defender, proven (no answer).
 //!   `Disproof::{Rules, Limit, Path}`   why a node is disproven: by the rules (holds always), by the count of own moves (holds at that count or less), by a position met again on the path (holds only on this path: never stored; method step 14).
 //! WHO CALLS. The kind `searchers::proof_number` (part C) through its problem. The tests of part (a) call it with small made problems.
 use super::proof_table::{Numbers, Table, INF};
@@ -24,6 +25,9 @@ pub enum Disproof { Rules, Limit, Path }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status { Proven, Disproven(Disproof), Open }
 
+/// What `children` gives (see the head).
+pub enum Expansion<N> { Children(Vec<N>), Decided(Status) }
+
 /// The problem the algorithm is given (see the head).
 pub trait Problem {
     type Node: Clone;
@@ -32,12 +36,12 @@ pub trait Problem {
     fn mover(&self, n: &Self::Node) -> Mover;
     fn reach(&self, n: &Self::Node) -> u32;
     fn status(&mut self, n: &mut Self::Node) -> Status;
-    fn children(&mut self, n: &mut Self::Node) -> Vec<Self::Node>;
+    fn children(&mut self, n: &mut Self::Node) -> Expansion<Self::Node>;
     fn spent(&mut self) -> bool;
 }
 
 /// What `solve` gives (see the head).
-pub struct Answer<N> { pub numbers: Numbers, pub proving: Option<N>, pub opened: u64, pub spent: bool }
+pub struct Answer<N> { pub numbers: Numbers, pub proving: Option<N>, pub opened: u64, pub spent: bool, pub by_limit: bool }
 
 /// What a call of MID gives back: the numbers, and for a disproof whether it rests on the path (never stored) or on the limit (stored as such).
 struct Out { numbers: Numbers, dep: bool, lim: bool }
@@ -76,7 +80,14 @@ impl<'a, P: Problem> Search<'a, P> {
             if self.problem.spent() { self.spent = true; return Out { numbers: here, dep: false, lim: false }; }
             self.expanded.insert(key);
         }
-        let nodes = self.problem.children(n);
+        let nodes = match self.problem.children(n) {
+            Expansion::Children(v) => v,
+            // making the children showed the node decided: as a node decided by itself (STEP 7)
+            Expansion::Decided(Status::Proven) => { let o = Numbers { pn: 0, dn: INF }; self.table.store(key, o, reach, false); return Out { numbers: o, dep: false, lim: false }; }
+            Expansion::Decided(Status::Disproven(Disproof::Path)) => return Out { numbers: Numbers { pn: INF, dn: 0 }, dep: true, lim: false },
+            Expansion::Decided(Status::Disproven(w)) => { let o = Numbers { pn: INF, dn: 0 }; let lim = w == Disproof::Limit; self.table.store(key, o, reach, lim); return Out { numbers: o, dep: false, lim }; }
+            Expansion::Decided(Status::Open) => vec![],
+        };
         // a node open by itself that has no children: the asker has no move (disproven), the defender has no answer (proven)
         if nodes.is_empty() {
             let o = match mover { Mover::Asker => Numbers { pn: INF, dn: 0 }, Mover::Defender => Numbers { pn: 0, dn: INF } };
@@ -146,12 +157,12 @@ pub fn solve<P: Problem>(problem: &mut P, table: &mut Table<P::Key>, root: P::No
     let mut proving = run.proving.take();
     // a root the table already held as proven had no frame to name its proving child: it is looked for among its children
     if out.numbers.pn == 0 && proving.is_none() && run.problem.mover(&root) == Mover::Asker {
-        let kids = run.problem.children(&mut root);
+        let kids = match run.problem.children(&mut root) { Expansion::Children(v) => v, Expansion::Decided(_) => vec![] };
         for mut k in kids {
             let (key, reach) = (run.problem.key(&k), run.problem.reach(&k));
             let proven = run.table.lookup(&key, reach).is_some_and(|h| h.numbers.pn == 0) || run.problem.status(&mut k) == Status::Proven;
             if proven { proving = Some(k); break; }
         }
     }
-    Answer { numbers: out.numbers, proving, opened: run.expanded.len() as u64, spent: run.spent }
+    Answer { numbers: out.numbers, proving, opened: run.expanded.len() as u64, spent: run.spent, by_limit: out.lim }
 }

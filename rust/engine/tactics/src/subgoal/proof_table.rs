@@ -21,10 +21,10 @@ pub struct Numbers { pub pn: u64, pub dn: u64 }
 /// Infinity of the proof numbers (a sentinel, not a limit: limits.rs says so of every sentinel of this kind).
 pub const INF: u64 = u64::MAX;
 
-/// THE KEY of a node in the layer's table: the position (`progress::whole_key`, the key the layer already makes: the units and whose move it is) and what is asked there (a hash of the goal's key, which carries the goal and whose it is). ONE function makes it.
-pub type TableKey = (u64, u64);
-/// The key of a node: `position` is the layer's `whole_key` of the state, `asked` the hash of the goal and side asked (`asked_hash`).
-pub fn table_key(position: u64, asked: u64) -> TableKey { (position, asked) }
+/// THE KEY of a node in the layer's table: the position (`progress::whole_key`, the key the layer already makes: the units and whose move it is), what is asked there (a hash of the goal's key, which carries the goal and whose it is) and the part (0 for a position, 1 for the root of all the pictures, 2 and up for a picture of the root: nodes that stand at the one root position and are not it). ONE function makes it.
+pub type TableKey = (u64, u64, u32);
+/// The key of a node: `position` is the layer's `whole_key` of the state, `asked` the hash of the goal and side asked (`asked_hash`), `part` as said above.
+pub fn table_key(position: u64, asked: u64, part: u32) -> TableKey { (position, asked, part) }
 /// The hash of what is asked (the goal's key text), stable across runs.
 pub fn asked_hash(goal_key: &str) -> u64 { use std::hash::Hasher; let mut h = rustc_hash::FxHasher::default(); goal_key.hash(&mut h); h.finish() }
 

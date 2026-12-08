@@ -11,6 +11,7 @@ use crate::ledger::Judge;
 use crate::limits::Limits;
 use crate::roots::RootsReading;
 use crate::subgoal::shell::{self, At, Gathering, Searched, Searcher};
+use crate::subgoal::proof_table::Table;
 use crate::subgoal::{record, Key, Stretching};
 use cs_game::placed::Placed;
 use cs_game::Game;
@@ -23,7 +24,11 @@ pub const PROOF_NUMBER_CARD: shell::KindCard = shell::KindCard { door: "searcher
 pub struct ProofNumberSearcher<'g, 'r, 'p, G: Game + Placed, J: Judge> { inner: BoundsSearcher<'g, 'r, 'p, G, J> }
 
 impl<'g, 'r, 'p, G: Game + Placed, J: Judge> ProofNumberSearcher<'g, 'r, 'p, G, J> {
-    pub fn new(stretch: Option<&'r Stretching<'p, G::State>>, roots: RootsReading<'r, G, J>, gather: Gathering<'g>) -> Self { let _ = (stretch, roots, gather); todo!() }
+    /// The kind reading `roots` (given the decision's table here: `RootsReading::proof`, which makes the reading of the end go through `proof_number::solve`) with the caller's stretch and gatherer. The other proposals are read by the kind by bounds that this one wraps (one owner of the reading; nothing is written twice).
+    pub fn new(stretch: Option<&'r Stretching<'p, G::State>>, mut roots: RootsReading<'r, G, J>, gather: Gathering<'g>) -> Self {
+        roots.proof = Some(std::rc::Rc::new(std::cell::RefCell::new(Table::new())));
+        ProofNumberSearcher { inner: BoundsSearcher::new(stretch, roots, gather) }
+    }
 }
 
 impl<'g, 'r, 'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for ProofNumberSearcher<'g, 'r, 'p, G, J> {
@@ -32,6 +37,10 @@ impl<'g, 'r, 'p, G: Game + Placed, J: Judge> Searcher<'p, G, J> for ProofNumberS
     fn answers_in_bounds(&self) -> bool { true }
     fn why(&self) -> &'static str { "the candidate for the end of the game: proof-number search with thresholds (df-pn) over a table of positions, from the published method; the other goals are read by the kind by bounds" }
     fn take_record(&mut self) -> Option<record::SearchRecord> { self.inner.take_record() }
-    fn search(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &shell::Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<shell::Proposal<'p, G::State>>, limits: &Limits) -> Searched { let _ = (at, mem, p, below, limits); todo!() }
-    fn search_until(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &shell::Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<shell::Proposal<'p, G::State>>, limits: &Limits, until: Option<Key>) -> Searched { let _ = (at, mem, p, below, limits, until); todo!() }
+    fn search(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &shell::Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<shell::Proposal<'p, G::State>>, limits: &Limits) -> Searched { self.search_until(at, mem, p, below, limits, None) }
+    /// The end of the game is read with the table in the place of the arena kept (`Arena::deepen` is not used by this kind: `Limits::continue_reading` is off for this proposal only); every other proposal is read by the kind by bounds as it stands.
+    fn search_until(&mut self, at: &At<G, J>, mem: &mut WorkingMemory, p: &shell::Proposal<'p, G::State>, below: &dyn Fn(&mut WorkingMemory, &G::State) -> Vec<shell::Proposal<'p, G::State>>, limits: &Limits, until: Option<Key>) -> Searched {
+        if matches!(p.aim, shell::Making::End) { let l = Limits { continue_reading: false, ..*limits }; return self.inner.search_until(at, mem, p, below, &l, until); }
+        self.inner.search_until(at, mem, p, below, limits, until)
+    }
 }
