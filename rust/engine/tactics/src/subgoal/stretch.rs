@@ -98,6 +98,7 @@ pub(super) struct Pos<S> {
     /** PLAN 79.94: dead because a limit of own moves ran out below it (a natural end of every line below it is not a limit) */ limit: bool,
     /** PLAN 79.99: the weight of the line this position stands on (`weight_below`): the root 1, else its parent's over the legal replies the defending side had; `was_read`: the maker read it (what the calibration rows count) */ weight: f64, was_read: bool,
     /** PLAN 79.106: the turn (the asking of the goal, 0 the first) this position was last expanded in; what a turn's record counts as its own */ opened_in: u32,
+    /** PLAN 79.107: LET GO: the position hung below a position that `Arena::deepen` opened again, whose steps were cleared; nothing refers to it any more, it is never put in the heap, never opened and no scan of the positions counts it (`pos_live` says no) */ gone: bool,
 }
 
 /// The stretch search of a root: its pictures and the positions opened so far (the nodes of the strategies; every one is also a node of the memory's tree of changes through `step`, `back`), the target, the budget, the verdict.
@@ -204,7 +205,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     /// Whether a position still matters: it is undecided, and no step or position above it is closed. Where the stretch is forced a position or step already SETTLED is closed too (a settled one is a proof: what hangs below it is let go); where it is not forced only a DEAD one is (PLAN 79.100 (1): the reading goes on below what has settled, for a stretch that is better by `order_key`).
     fn pos_live(&self, n: usize) -> bool {
         let st = self.st.as_ref().expect("a stretch");
-        if st.pos[n].status != PS::Pending { return false; }
+        if st.pos[n].gone || st.pos[n].status != PS::Pending { return false; }
         let forced = st.forced();
         // PLAN 79.101: in the whole reading nothing is closed by what hangs above it (the tree must not depend on the order the items were opened in)
         if self.lim.whole_reading { return true; }
@@ -267,7 +268,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         if parent.is_some() && self.st.as_ref().is_some_and(|s| s.forced() && own >= s.depth) {
             let st = self.st.as_mut().expect("a stretch");
             let i = st.pos.len();
-            st.pos.push(Pos { pic, state, own, trail, parent, goal: None, value: Value::Unknown, by_value: false, status: PS::Dead, expanded: false, moves: vec![], toward: vec![], numbers_cache: None, read: true, hint: 0, net: 0, floors: vec![], limit: true, weight, was_read: false, opened_in: 0 });
+            st.pos.push(Pos { pic, state, own, trail, parent, goal: None, value: Value::Unknown, by_value: false, status: PS::Dead, expanded: false, moves: vec![], toward: vec![], numbers_cache: None, read: true, hint: 0, net: 0, floors: vec![], limit: true, weight, was_read: false, opened_in: 0, gone: false });
             st.stats.nodes += 1;
             return i;
         }
@@ -277,7 +278,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                 let st = self.st.as_mut().expect("a stretch");
                 let hint = st.pos[pp].hint_dist();
                 let i = st.pos.len();
-                st.pos.push(Pos { pic, state, own, trail, parent, goal: None, value: Value::Unknown, by_value: false, status: PS::Pending, expanded: false, moves: vec![], toward: vec![], numbers_cache: None, read: false, hint, net: 0, floors: vec![], limit: false, weight, was_read: false, opened_in: 0 });
+                st.pos.push(Pos { pic, state, own, trail, parent, goal: None, value: Value::Unknown, by_value: false, status: PS::Pending, expanded: false, moves: vec![], toward: vec![], numbers_cache: None, read: false, hint, net: 0, floors: vec![], limit: false, weight, was_read: false, opened_in: 0, gone: false });
                 let o = Open { what: Opening::Position, alts: 0, outlook: Outlook::Unread, weight: self.open_weight(weight), made: own, distance: hint, depth: own, replies: 0, numbers: Numbers::default() };
                 let k = self.push_item(&o, What::Position(i));
                 self.bench_item(What::Position(i), parent.map(|(pp, _)| What::Position(pp)), &o, k, None);
@@ -308,7 +309,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         let limit = status == PS::Dead && parent.is_some() && own >= depth && value != Value::Unknown;
         let st = self.st.as_mut().expect("a stretch");
         let i = st.pos.len();
-        st.pos.push(Pos { pic, state, own, trail, parent, goal, value, by_value, status, expanded: false, moves: vec![], toward, numbers_cache: numbers.clone(), read: true, hint: 0, net: 0, floors: vec![], limit, weight, was_read: true, opened_in: 0 });
+        st.pos.push(Pos { pic, state, own, trail, parent, goal, value, by_value, status, expanded: false, moves: vec![], toward, numbers_cache: numbers.clone(), read: true, hint: 0, net: 0, floors: vec![], limit, weight, was_read: true, opened_in: 0, gone: false });
         st.stats.nodes += 1;
         if status == PS::Pending && parent.is_some() {
             let lacks = numbers.as_ref().map(|n| n.unmet);
@@ -342,7 +343,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         }
         // PLAN 79.86: a position of the last own move of a stretch for a root of gain is read against the gains on offer AT THAT position (the roots' own maker): whatever a reply made of their units, the gain is where it stands; none on offer: the position is dead
         if self.st.as_ref().is_some_and(|s| s.gain && own + 1 >= s.depth) {
-            if let Some(gain_at) = self.gain_at {
+            if let Some(gain_at) = self.gain_at.clone() {
                 let goals = gain_at(&state);
                 let mut dead = goals.is_empty();
                 if !dead { if let Some(left) = self.g.moves_before_draw(&state) { if (left + 1) / 2 < 1 { dead = true; self.refuse("slack is spent"); } } }
@@ -568,7 +569,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
 
     /// PLAN 79.106: whether the reading this arena holds can be continued to `depth` own moves, the pictures asked now being `pictures` in number: it is a stretch for the end (not a gain: a gain's functions are local to its call), nothing was settled by it (a settled one is a proof and is not asked deeper), it was read to fewer own moves than asked, and the same pictures stand.
     pub(super) fn can_deepen(&self, depth: u32, pictures: usize) -> bool {
-        self.st.as_ref().is_some_and(|s| s.win && !s.gain && s.found.is_none() && s.depth < depth && s.pics.len() == pictures)
+        self.st.as_ref().is_some_and(|s| s.forced() && s.found.is_none() && s.depth < depth && s.pics.len() == pictures)
     }
 
     /// PLAN 79.106, THE CONTINUING (SYSTEM_SPEC 11 "The goals take turns ...", step (a); ledger row 111): the reading kept (a finished one, not spent) is carried to `depth` own moves. WHAT STAYS: every position and step settled by the rules or by a proof (Nearer), every position dead below the last own move level (its steps were refused by the rules, or every reply was read), every position expanded below that level. WHAT IS OPENED AGAIN: the positions of the LAST own move level of the old count (`own + 1 == old depth`) that are not proven: they were read in the form of the last own move (against the end at that position; a step tested at the floor) and a deeper count reads them in the form of a move that is not the last. What hangs above them is settled again from its children (a step is dead where a reply's position is, nearer where every reply's is, else pending; a position is nearer where a step is, dead where every step is), and a position that was let go under a step that was dead and lives again gets its item back. The turn's own count starts at nought (`DropStats`, `Pos::opened_in`); the budget of positions is the turn's.
@@ -578,10 +579,19 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             let st = self.st.as_mut().expect("a stretch");
             let old = st.depth;
             st.depth = depth; st.budget = budget; st.used = 0; st.stats = DropStats::default(); st.turn += 1;
-            (0..st.pos.len()).filter(|&i| { let p = &st.pos[i]; p.expanded && p.own + 1 >= old && p.status != PS::Nearer }).collect()
+            (0..st.pos.len()).filter(|&i| { let p = &st.pos[i]; !p.gone && p.expanded && p.own + 1 >= old && p.status != PS::Nearer }).collect()
         };
         {
             let st = self.st.as_mut().expect("a stretch");
+            // PLAN 79.107: what hangs below a position opened again is LET GO (every position below it, by its steps' replies), before its steps are cleared
+            for &q in &frontier {
+                let mut below: Vec<usize> = st.pos[q].moves.iter().flat_map(|m| m.replies.iter().filter_map(|r| r.child)).collect();
+                while let Some(c) = below.pop() {
+                    if st.pos[c].gone { continue; }
+                    st.pos[c].gone = true;
+                    below.extend(st.pos[c].moves.iter().flat_map(|m| m.replies.iter().filter_map(|r| r.child)));
+                }
+            }
             for &q in &frontier {
                 let p = &mut st.pos[q];
                 p.expanded = false; p.moves.clear(); p.status = PS::Pending; p.limit = false;
@@ -642,7 +652,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         if let Some(left) = self.g.moves_before_draw(sm) { if (left + 1) / 2 < 1 { return false; } }
         let (win, gain) = { let s = self.st.as_ref().expect("a stretch"); (s.win, s.gain) };
         if win && self.end_at.is_some() { return end_goal.is_some(); }
-        if gain { if let Some(ga) = self.gain_at { return !ga(sm).is_empty(); } }
+        if gain { if let Some(ga) = &self.gain_at { return !ga(sm).is_empty(); } }
         true
     }
 
@@ -874,7 +884,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             if p.root_pos.is_some() { rec.mark((0, i), BenchAnswer::Hold); }
         }
         for (i, p) in st.pos.iter().enumerate() {
-            if p.parent.is_some() { rec.end_outlook((1, i), match p.status { PS::Nearer => "proven", PS::Dead if !p.limit => "refuted", _ => "unread" }); }
+            if p.parent.is_some() && !p.gone { rec.end_outlook((1, i), match p.status { PS::Nearer => "proven", PS::Dead if !p.limit => "refuted", _ => "unread" }); }
         }
         for (i, on) in self.under_proven().iter().enumerate() { if *on { rec.mark((1, i), BenchAnswer::Proof); } }
     }
@@ -993,7 +1003,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         let Some(st) = self.st.as_ref() else { return (read, proven) };
         let under = self.under_proven();
         for (i, p) in st.pos.iter().enumerate() {
-            if !p.was_read { continue; }
+            if p.gone || !p.was_read { continue; }
             let r = weight_row(p.weight);
             read[r] += 1;
             if under[i] { proven[r] += 1; }
@@ -1017,6 +1027,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         let mut out = [0u64; 4];
         for (i, p) in st.pos.iter().enumerate() {
             let Some((pp, _)) = p.parent else { continue };
+            if p.gone { continue; }
             let (Some(a), Some(b)) = (lacks(pp), lacks(i)) else { continue };
             let k = if b < a { 0 } else { 2 };
             out[k] += 1;
@@ -1157,7 +1168,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         stats.read_to = st.depth;
         [stats.progress_fell, stats.progress_fell_proven, stats.progress_not_fell, stats.progress_not_fell_proven] = self.progress_rows();
         (stats.weight_read, stats.weight_proven) = self.weight_rows();
-        if self.lim.record { stats.tried = self.tried_of(); stats.opened_keys = st.pos.iter().filter(|p| p.expanded && p.opened_in == st.turn).map(|p| whole_key(self.g, &p.state)).collect(); }
+        if self.lim.record { stats.tried = self.tried_of(); stats.opened_keys = st.pos.iter().filter(|p| !p.gone && p.expanded && p.opened_in == st.turn).map(|p| whole_key(self.g, &p.state)).collect(); }
         let silent = |why: String| Some(Drop::Silent { why, stats: stats.clone() });
         let win = st.forced();
         let now_t = match (&now, win) { (Value::At(v), _) => Some(v.clone()), (_, true) => None, _ => return silent(format!("the measure {} cannot be read at the position ({})", measure.term(), now.words())) };

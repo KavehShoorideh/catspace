@@ -360,12 +360,11 @@ fn progress_counted(s: &DropStats) {
 }
 
 /// PLAN 79.98: THE FUNCTIONS OF A STRETCH THAT OUTLIVE ONE CALL: `end_at` and `gain_at` of a `Stretching`, given with the lifetime of the arena that is kept (a reading set aside is taken up again by a later call, when the call's own `Stretching` is gone, whose `pictures` are asked again then).
-pub struct Long<'k, S> { pub end_at: Option<&'k dyn Fn(&mut WorkingMemory, &S) -> Option<Goal>>, pub gain_at: Option<&'k dyn Fn(&S) -> Vec<Goal>> }
-impl<'k, S> Clone for Long<'k, S> { fn clone(&self) -> Self { *self } }
-impl<'k, S> Copy for Long<'k, S> {}
+pub struct Long<'k, S> { pub end_at: Option<&'k dyn Fn(&mut WorkingMemory, &S) -> Option<Goal>>, /** PLAN 79.107: owned (shared), so that the arena kept holds it: the gains on offer at a position */ pub gain_at: Option<std::rc::Rc<dyn Fn(&S) -> Vec<Goal> + 'k>> }
+impl<'k, S> Clone for Long<'k, S> { fn clone(&self) -> Self { Long { end_at: self.end_at, gain_at: self.gain_at.clone() } } }
 impl<'k, S> Long<'k, S> {
     /// The functions of the caller's stretch (none where none is asked).
-    pub fn of(stretch: Option<&Stretching<'k, S>>) -> Long<'k, S> { Long { end_at: stretch.and_then(|s| s.end_at), gain_at: stretch.and_then(|s| s.gain_at) } }
+    pub fn of(stretch: Option<&Stretching<'k, S>>) -> Long<'k, S> { Long { end_at: stretch.and_then(|s| s.end_at), gain_at: stretch.and_then(|s| s.gain_at).map(|f| -> std::rc::Rc<dyn Fn(&S) -> Vec<Goal> + 'k> { std::rc::Rc::new(move |x: &S| f(x)) }) } }
 }
 
 /// PLAN 79.98: THE KEPT ARENA OF ONE PROPOSAL'S READING (SYSTEM_SPEC 11 "Progress is a rank on the goal ..."; ledger row 103). `Keep::of(gain, ours)` is the keep of a proposal that is to be read for `gain` (None: the reading yields to nothing); `analyse_until` puts the arena into it when a run is set aside, and takes it out when the proposal is taken up again. The searcher holds one per proposal set aside, by the proposal's id, and drops it at the end of the decision. The arena's working memory is lent at each use (`Arena::lend`).
@@ -414,7 +413,7 @@ pub fn analyse_until<'k, G: Game + Placed, J: Judge>(game: &'k G, board: &'k Sta
             a.scale = keep.scale;
             for r in roots { let i = a.make_goal(r.clone(), limits.k, Up::Root, None, 0); a.roots.push(i); }
             a.end_at = long.end_at.filter(|_| asking.is_some());
-            a.gain_at = long.gain_at.filter(|_| asking.is_some());
+            a.gain_at = long.gain_at.clone().filter(|_| asking.is_some());
             if let Some(st) = asking { if !asks.is_empty() { let root = a.roots[0]; a.begin_stretch(st, &asks, root); } }
         }
         let ran = a.run(&asks, until);
