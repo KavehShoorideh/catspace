@@ -56,11 +56,13 @@ pub struct Limits {
     pub to_beat: Option<f64>,
     /// PLAN 79.105 (8): a SWITCH FOR THE PRINT AND THE TESTS, never on in a decision: the door `against` is asked of EVERY candidate, so that a step that does not lead can be looked at. It changes no default.
     pub against_all: bool,
+    /// PLAN 79.106 (SYSTEM_SPEC 11 block "The goals take turns ...", step (a); ledger row 111): A DEEPER ASKING OF A GOAL CONTINUES THE READING THAT WAS KEPT (the searcher keeps the reading of the end of the game for the length of the decision; what the count of own moves closed is opened again, nothing else is read again). ON by default. Off: every asking is a reading from the start. It exists for the test of sameness and for the comparison (the print), and is not a default anyone turns off.
+    pub continue_reading: bool,
 }
 
 impl Default for Limits {
     fn default() -> Limits {
-        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_first: WIN_FIRST, win_nodes: WIN_NODES, gain_first: GAIN_FIRST, gain_nodes: GAIN_NODES, gain_least: 0, unread_per_move: UNREAD_PER_MOVE, move_seconds: MOVE_SECONDS, lines_first: false, aside_between: false, weight_orders: true, read_until: None, whole_reading: false, settled_kept: false, record: false, against_depth: AGAINST_DEPTH, to_beat: None, against_all: false }
+        Limits { k: DEFAULT_K, nodes: DEFAULT_NODES, assign_fuse: ASSIGN_FUSE, cand_keep: CAND_KEEP, and_keep: AND_KEEP, stretch_depth: STRETCH_DEPTH, stretch_nodes: STRETCH_NODES, win_first: WIN_FIRST, win_nodes: WIN_NODES, gain_first: GAIN_FIRST, gain_nodes: GAIN_NODES, gain_least: 0, unread_per_move: UNREAD_PER_MOVE, move_seconds: MOVE_SECONDS, lines_first: false, aside_between: false, weight_orders: true, read_until: None, whole_reading: false, settled_kept: false, record: false, against_depth: AGAINST_DEPTH, to_beat: None, against_all: false, continue_reading: true }
     }
 }
 
