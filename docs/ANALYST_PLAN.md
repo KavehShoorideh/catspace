@@ -20401,3 +20401,21 @@ THE FIRST COMPARISON (the builder's, `compare_print`, the first 20 records of tw
 OPEN, written into the spec and the ledger as not built: (a) three doors (our own uncertainty, the chance, the order) are named by an assembly and read from one fixed kind each; they become doors in fact when their second kind is wired (the plan that wires `order.rs`). (b) The walk is outside the assembly.
 GENERIC OR OF THE GAME (Kaveh 2026-12-07: say which): everything in this plan is generic. The kinds of the game that the cards name as debts: the worth by the count of units, the three proposers given by hand, the nearness numbers.
 
+
+## THE 0.224 OF RECORD 8jpRQ TRACED (2026-12-07, the main agent; one position; no code changed)
+
+The open point of the 79.103 and 79.104 READs said the decider scored the step e2f1 at 0.224 "without subtracting the proven recapture". THAT WAS WRONG, and it was mine: no unit of theirs bears on the landing place after the step, so there is no recapture. Traced to the line: `roots.rs` `left` asks `replies::state_left`, which plays out the exchange the other side wins at the unit of ours where it wins most, whichever unit that is, and `Worth::of` is asked of the result. After e2f1 our unit on d4 is attacked from c5 and defended by nothing, so the state valued is the one after they take it, with us to move.
+
+Recomputed by hand from the fitted table (`value/tests/fixtures/value.fixture`), printed as OBS lines:
+
+| state | counts of the mover less the other | ours: win | draw | loss (chance 0..1) | score (0..1) |
+| now, we move | lowest unit -2, long-moving unit -1 | 0.052 | 0.043 | 0.904 | 0.074 |
+| after e2f1, they move, nothing more taken | lowest unit +2 for them | 0.247 | 0.086 | 0.666 | 0.290 |
+| after e2f1 and their taking on d4, we move | lowest unit -3 | 0.185 | 0.079 | 0.736 | 0.224 |
+| the end of the proven line of e2c4, they move | for them: +1, +1, -1 strongest, +1 | 0.413 | 0.092 | 0.495 | 0.459 |
+
+The third row is the record's 0.224 and the fourth its 0.459: the decider did what its words say. NOT A DEFECT.
+
+A MEASURE (the outside engine, depth 20, one run, never read by a decision): e2f1 scores -509 hundredths of the lowest unit for us and e2c4 +553. The step e2f1 loses for a reason the worth cannot see: a line of forcing steps of theirs that wins our unit on the landing place two own moves later. Our 0.224 is low for another reason (one more of the lowest unit lost). The order of the two steps is right; the size of the gap is not.
+
+NOTED, not acted on: the head of `left` says "the exchange on its landing"; the code reads every unit of ours. The words are narrower than the code.
