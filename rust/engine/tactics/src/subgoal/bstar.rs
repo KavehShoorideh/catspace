@@ -169,7 +169,8 @@ pub fn search<P: Problem>(p: &mut P, root: &P::Node) -> Answer {
         Answer { arc: pos(arc), ended, ids: arcs.clone(), expanded, pairs, arc_history }
     };
     if arcs.is_empty() { return finish(&t, arcs, None, Ended::PairsMet, expanded, arc_history); }
-    if arcs.len() == 1 { arc_history.push(snapshot(&t, &arcs)); let a = arcs[0]; return finish(&t, arcs, Some(a), Ended::OnlyArc, expanded, arc_history); }
+    // the only arc: nothing is read, and the root's pair is its arc's (STEP 3), so that every pair given is the back-up of what stands below it
+    if arcs.len() == 1 { t.back_up(r); arc_history.push(snapshot(&t, &arcs)); let a = arcs[0]; return finish(&t, arcs, Some(a), Ended::OnlyArc, expanded, arc_history); }
     t.back_up(r);
     arc_history.push(snapshot(&t, &arcs));
     loop {
