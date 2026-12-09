@@ -21093,3 +21093,10 @@ QUESTIONS FOR KAVEH before stage 1 starts.
 (Q1) "There first" is counted in OWN MOVES WITH THE OTHER SIDE PASSING (the published order). Effort and clock time of each side, which he also named, are left out of the count for now and parked. Agreed?
 (Q2) Stage 2 changes which replies the search opens (from every legal reply to the replies that matter, with the pass as the test). It is the published method and what gives depth; it is also the largest change to the searcher since plan 79.109. Go for it after stage 1, or stop after stage 1 and look at the record first?
 (Q3) Stage 1 may run now with one builder and one reference writer, on the positions in hand only?
+
+
+## PLAN 79.115, KAVEH'S ANSWERS AND WHAT STAGE 1 COUNTS (2026-12-09)
+
+(Q1) Agreed: "there first" is counted in own moves with the other side passing; effort and clock time are parked. (Q2) Agreed: stop after stage 1 and look at the record before stage 2. (Q3) Go for stage 1, one builder and one independent reference writer, the positions in hand only.
+
+WHAT STAGE 1 COUNTS, said exactly so that nothing more is claimed. THE FREE DISTANCE of a goal for a side at a position: the least number of that side's own moves after which the goal holds, the other side passing between them (Thomsen's starting quantity: what lands if the defender only passes). It is a LEAST, not a proof: the other side's real replies can only make it longer. THE RACE COUNT after a step of ours (the other side to move): ours is the free distance `a` of our goal, theirs is the least free distance `b` over their goals; they move first, so they are first where `b <= a` and we are first where `a < b`; where a distance is not found inside the limit it is said as not found, and first is unknown. It is NOT the lambda value (whether the goal is forced with threats of an order): that is stage 2.
