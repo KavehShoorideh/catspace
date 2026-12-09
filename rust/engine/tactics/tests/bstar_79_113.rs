@@ -1,7 +1,7 @@
-//! PLAN 79.113 (a): the B* search on small made trees, the answers worked by hand before the run (the hand work is in the comments of each test). Ids are in the order the nodes are made: the root 0, its arcs 1.., then the children of each node expanded, in the order of expansion.
-use cs_tactics::subgoal::bstar::{search, Answer, Ended, Problem};
+//! PLAN 79.113 (a), SECOND PART: the B* search as the paper's sixteen steps (B1 to B16), on small made trees, the answers worked by hand from the paper's steps before the run (the hand work is in the comments). The paper's own figures 1 to 3 are rebuilt with the numbers it prints (its pairs are [optimistic, pessimistic]; here (pessimistic, optimistic)). Ids are in the order the nodes are made: the root 0, its arcs 1.., then the children of each node expanded, in the order of expansion.
+use cs_tactics::subgoal::bstar::{search, Alternatives, Answer, Ended, Problem, StrategyRule};
 
-/// A made tree: node `i` is `(ours moves there, (pess, opt), is_end, children)`. `budget`: the calls of `children` allowed (the root's is the first); then `spent`.
+/// A made tree: node `i` is `(the side of the root moves there, (pess, opt), is_end, children)`. `budget`: the calls of `children` allowed (the root's is the first); then `spent`.
 struct Tree { nodes: Vec<(bool, (i64, i64), bool, Vec<usize>)>, calls: usize, budget: usize }
 
 impl Problem for Tree {
@@ -13,27 +13,44 @@ impl Problem for Tree {
     fn spent(&mut self) -> bool { self.calls >= self.budget }
 }
 
-/// Build from a list `(ours, pair, children)` (no ends).
 fn tree(v: Vec<(bool, (i64, i64), Vec<usize>)>, budget: usize) -> Tree { Tree { nodes: v.into_iter().map(|(o, p, c)| (o, p, false, c)).collect(), calls: 0, budget } }
-
 fn pair_of(a: &Answer, id: usize) -> (i64, i64) { let p = a.pairs.iter().find(|p| p.id == id).unwrap(); (p.pess, p.opt) }
+const PB: StrategyRule = StrategyRule::AlwaysProveBest;
+const DW: StrategyRule = StrategyRule::DisproveRestWhenAllowed;
+
+/// The paper's figures 1 to 3 in one made tree (test-local node numbers). Figure 1: a root of three arcs L [30,15], M [22,8], R [19,10] (1, 2, 3). L's successors (figure 2): s1 [15,26], s2 [19,25], s3 [22,30] (4, 5, 6; the paper writes them from the other side's point of view); s1 has one successor [26,22] (7), s2 one [25,23] (8). M has one successor [8,15] (9), R one [10,14] (10) (figure 3). The side of the root moves at the root, at s1, s2, s3 and at the successors of M and R; the other side at L, M, R and at the successors of s1, s2.
+fn figures(budget: usize) -> Tree {
+    tree(vec![
+        (true, (0, 0), vec![1, 2, 3]),
+        (false, (15, 30), vec![4, 5, 6]),
+        (false, (8, 22), vec![9]),
+        (false, (10, 19), vec![10]),
+        (true, (15, 26), vec![7]),
+        (true, (19, 25), vec![8]),
+        (true, (22, 30), vec![]),
+        (false, (22, 26), vec![]),
+        (false, (23, 25), vec![]),
+        (true, (8, 15), vec![]),
+        (true, (10, 14), vec![]),
+    ], budget)
+}
 
 #[test]
 fn an_only_arc_reads_nothing() {
-    // root has one arc: it is the answer, nothing is expanded.
+    // one arc: the answer at once (the paper's section IV.3); nothing is expanded; the root's pair is the arc's.
     let mut t = tree(vec![(true, (0, 0), vec![1]), (false, (3, 4), vec![])], usize::MAX);
-    let a = search(&mut t, &0);
-    assert_eq!(a.arc, Some(0));
-    assert_eq!(a.ended, Ended::OnlyArc);
+    let a = search(&mut t, &0, PB);
+    assert_eq!((a.arc, a.ended), (Some(0), Ended::OnlyArc));
     assert!(a.expanded.is_empty());
     assert_eq!(t.calls, 1);
+    assert_eq!(pair_of(&a, 0), (3, 4));
 }
 
 #[test]
 fn separation_at_once() {
-    // arcs a (5,6), b (1,3), c (0,4): a.pess 5 >= 3 and 4. Separated before anything is read.
+    // arcs a (5,6), b (1,3), c (0,4). B4: BESTNODE a (opt 6), ALTERN c (opt 4), MAXPESS 5. B6: 6 /= 5. B8 at the root: the terminal condition: 5 >= 4: exit with BESTNODE a. Nothing read.
     let mut t = tree(vec![(true, (0, 0), vec![1, 2, 3]), (false, (5, 6), vec![]), (false, (1, 3), vec![]), (false, (0, 4), vec![])], usize::MAX);
-    let a = search(&mut t, &0);
+    let a = search(&mut t, &0, PB);
     assert_eq!((a.arc, a.ended), (Some(0), Ended::Separation));
     assert!(a.expanded.is_empty());
     assert_eq!(a.arc_history, vec![vec![(5, 6), (1, 3), (0, 4)]]);
@@ -41,138 +58,115 @@ fn separation_at_once() {
 }
 
 #[test]
-fn separation_after_proving_the_best() {
-    // arcs a (2,8), b (1,3). a.pess 2 < b.opt 3: not yet. BEST is a (opt 8) and has the top pess: trees of equal size (1 and 1), so PROVEBEST: a is expanded (id 1).
-    // a's kids (the other side moves at a): 3 (6,7) and 4 (5,9); a = min/min = (5,7). 5 >= 3: separation. Expanded [1].
-    let mut t = tree(vec![
-        (true, (0, 0), vec![1, 2]),
-        (false, (2, 8), vec![3, 4]),
-        (false, (1, 3), vec![]),
-        (true, (6, 7), vec![]),
-        (true, (5, 9), vec![]),
-    ], usize::MAX);
-    let a = search(&mut t, &0);
+fn figure_two_prove_best() {
+    // The paper's figure 2, PROVEBEST. Root: BESTNODE L (opt 30), ALTERN M (22), MAXPESS 15; 15 < 22; PROVEBEST: ASPIR 22. B14: L, B3 expands it (number 1 of the figure): L = min/min of (15,26) (19,25) (22,30) = (15,25), a change at a successor of the root: back to the root (B5). PROVEBEST again; at L, BESTNODE is the successor with the best OPTIM for the side that moves there, the least pess 15: s1, expanded (number 2): its one successor (22,26) makes s1 (22,26), L = (19,25): back to the root. At L the best is now s2 (pess 19): expanded (number 3): (23,25): s2 = (23,25), L = (22,25). Root: 22 >= ALTERN's 22: the terminal condition, answer L.
+    // the figure prints the left arc as "25,22": (22,25).
+    let mut t = figures(usize::MAX);
+    let a = search(&mut t, &0, PB);
     assert_eq!((a.arc, a.ended), (Some(0), Ended::Separation));
-    assert_eq!(a.expanded, vec![1]);
-    assert_eq!(a.arc_history, vec![vec![(2, 8), (1, 3)], vec![(5, 7), (1, 3)]]);
-    assert_eq!(pair_of(&a, 1), (5, 7));
-    println!("OBS 79.113 separation after proving the best: expanded {:?} arcs after {:?}", a.expanded, a.arc_history.last().unwrap());
+    assert_eq!(a.expanded, vec![1, 4, 5]);
+    assert_eq!(a.arc_history, vec![vec![(15, 30), (8, 22), (10, 19)], vec![(15, 25), (8, 22), (10, 19)], vec![(19, 25), (8, 22), (10, 19)], vec![(22, 25), (8, 22), (10, 19)]]);
+    assert_eq!((pair_of(&a, 4), pair_of(&a, 5)), ((22, 26), (23, 25)));
+    println!("OBS 79.113 figure 2 (PROVEBEST): expanded {:?}, the left arc {:?}", a.expanded, a.arc_history.iter().map(|h| h[0]).collect::<Vec<_>>());
 }
 
 #[test]
-fn separation_after_disproving_the_rest() {
-    // arcs a (4,9), b (1,8). BEST a: top opt and top pess; trees 1 and 1: PROVEBEST, a expanded (id 1): kids 3 (4,9), 4 (5,10): a = (min 4, min 9) = (4,9), unchanged.
-    // Now a's tree is 3 nodes, b's 1: DISPROVEREST on b (id 2): kids 5 (0,3), 6 (2,3): b = (0,3). a.pess 4 >= 3: separation on a. Expanded [1, 2].
-    let mut t = tree(vec![
-        (true, (0, 0), vec![1, 2]),
-        (false, (4, 9), vec![3, 4]),
-        (false, (1, 8), vec![5, 6]),
-        (true, (4, 9), vec![]),
-        (true, (5, 10), vec![]),
-        (true, (0, 3), vec![]),
-        (true, (2, 3), vec![]),
-    ], usize::MAX);
-    let a = search(&mut t, &0);
+fn figure_three_disprove_rest() {
+    // The paper's figure 3, DISPROVEREST. Root: BESTNODE L (pess 15 = MAXPESS 15: DISPROVEREST is allowed), ALTERN M (22). B14 at the root with DISPROVEREST: CURNODE <- ALTERN: M is expanded (number 1): its one successor (8,15): M = (8,15). Root: ALTERN is now R (19): R is expanded (number 2): (10,14). Root: ALTERN M (15): 15 >= 15, the terminal condition, in two expansions.
+    let mut t = figures(usize::MAX);
+    let a = search(&mut t, &0, DW);
     assert_eq!((a.arc, a.ended), (Some(0), Ended::Separation));
-    assert_eq!(a.expanded, vec![1, 2]);
-    assert_eq!(a.arc_history, vec![vec![(4, 9), (1, 8)], vec![(4, 9), (1, 8)], vec![(4, 9), (0, 3)]]);
-    println!("OBS 79.113 separation after disproving the rest: expanded {:?}, arcs {:?}", a.expanded, a.arc_history);
+    assert_eq!(a.expanded, vec![2, 3]);
+    assert_eq!(a.arc_history, vec![vec![(15, 30), (8, 22), (10, 19)], vec![(15, 30), (8, 15), (10, 19)], vec![(15, 30), (8, 15), (10, 14)]]);
+    println!("OBS 79.113 figure 3 (DISPROVEREST): expanded {:?}, the arcs {:?}", a.expanded, a.arc_history.last().unwrap());
 }
 
-fn six_node_tree(budget: usize) -> Tree {
-    // arcs a (1,9) and b (2,5). a (other side to move) has kids x (0,9) and y (2,9), both ours to move; x has kids x1 (3,4), x2 (6,7); b has kids b1 (0,1), b2 (1,2).
-    // ids: root 0, a 1, b 2, x 3, y 4, x1 5, x2 6, b1 7, b2 8.
+#[test]
+fn the_depth_squares_rule() {
+    // Criterion D with the best plus one alternative ("2"). At the start every arc's optimistic value came from depth 1: the sum of the alternatives' squares 1 is not less than the best's square 1: PROVEBEST: L is expanded: L = (15,25), whose 25 came from s2 (the first successor with opt 25), not expanded, depth 2: the square 4. Allowed (L's pess 15 = MAXPESS 15). ALTERN M, depth 1: 1 < 4: DISPROVEREST: M expanded: (8,15). Now ALTERN is R (19), 1 < 4: R expanded: (10,14). Root: ALTERN M 15: 15 >= 15: separation. Expanded L, M, R.
+    let mut t = figures(usize::MAX);
+    let a = search(&mut t, &0, StrategyRule::DepthSquares(Alternatives::Two));
+    assert_eq!((a.arc, a.ended), (Some(0), Ended::Separation));
+    assert_eq!(a.expanded, vec![1, 2, 3]);
+    assert_eq!(a.arc_history, vec![vec![(15, 30), (8, 22), (10, 19)], vec![(15, 25), (8, 22), (10, 19)], vec![(15, 25), (8, 15), (10, 19)], vec![(15, 25), (8, 15), (10, 14)]]);
+    println!("OBS 79.113 depth squares, best plus one: expanded {:?}", a.expanded);
+    // With the best plus two alternatives ("3") (all alternatives are two here, so "A" is the same): at the start 1 + 1 = 2 is not less than 1: L expanded; then 1 + 1 = 2 < 4: M expanded; then the alternatives are R (depth 1) and M (15 came from its successor, depth 2): 1 + 4 = 5, not less than L's 4: PROVEBEST with ASPIR 19: at L the successor of the least pess is s1: expanded: (22,26): L = (19,25): the root: 19 >= R's 19: separation. Expanded L, M, s1 (4).
+    for k in [Alternatives::Three, Alternatives::All] {
+        let mut t = figures(usize::MAX);
+        let a = search(&mut t, &0, StrategyRule::DepthSquares(k));
+        assert_eq!((a.arc, a.ended), (Some(0), Ended::Separation));
+        assert_eq!(a.expanded, vec![1, 2, 4]);
+        assert_eq!(a.arc_history, vec![vec![(15, 30), (8, 22), (10, 19)], vec![(15, 25), (8, 22), (10, 19)], vec![(15, 25), (8, 15), (10, 19)], vec![(19, 25), (8, 15), (10, 19)]]);
+        println!("OBS 79.113 depth squares, {:?}: expanded {:?}", k, a.expanded);
+    }
+}
+
+/// Root (our side) with arcs a (2,9), b (3,6); a's successors x (2,9), y (2,7), x's m (0,5), n (1,4), y's p (4,7), q (1,3), b's u (3,6), v (2,4), m's (0,2) (0,1), v's (2,3) (1,2). The side of the root moves at the root, x, y, u, v and the successors of m; the other at a, b, m, n, p, q and the successors of v.
+fn long_tree(budget: usize) -> Tree {
     tree(vec![
-        (true, (0, 0), vec![1, 2]),
-        (false, (1, 9), vec![3, 4]),
-        (false, (2, 5), vec![7, 8]),
-        (true, (0, 9), vec![5, 6]),
-        (true, (2, 9), vec![]),
-        (false, (3, 4), vec![]),
-        (false, (6, 7), vec![]),
-        (true, (0, 1), vec![]),
-        (true, (1, 2), vec![]),
+        (true, (0, 0), vec![1, 2]),   // 0 root
+        (false, (2, 9), vec![3, 4]),  // 1 a
+        (false, (3, 6), vec![9, 10]), // 2 b
+        (true, (2, 9), vec![7, 8]),   // 3 x
+        (true, (2, 7), vec![5, 6]),   // 4 y
+        (false, (4, 7), vec![]),      // 5 p
+        (false, (1, 3), vec![]),      // 6 q
+        (false, (0, 5), vec![11, 12]), // 7 m
+        (false, (1, 4), vec![]),      // 8 n
+        (true, (3, 6), vec![]),       // 9 u
+        (true, (2, 4), vec![13, 14]), // 10 v
+        (true, (0, 2), vec![]),       // 11
+        (true, (0, 1), vec![]),       // 12
+        (false, (2, 3), vec![]),      // 13
+        (false, (1, 2), vec![]),      // 14
     ], budget)
 }
 
 #[test]
-fn pairs_backed_up_at_a_node_of_each_side() {
-    // by hand: 1) a.pess 1 < b.pess 2, so BEST (a, opt 9) does not have the top pess: PROVEBEST; a is a leaf: expanded; a = min(x, y) = (min(0,2), min(9,9)) = (0,9).
-    // 2) the same: a open, descend: the other side moves at a, so the kid with the LOWEST pess: x (0). x is a leaf: expanded; ours at x: max/max of (3,4) and (6,7) = (6,7). a = min((6,7), (2,9)) = (2,7).
-    // 3) arcs a (2,7), b (2,5): top pess tie, then the higher opt: a; 2 >= 5 no. BEST a has the top pess (tie): the trees: a has a, x, y, x1, x2 = 5; b 1: DISPROVEREST on b: expanded; b = min/min of (0,1), (1,2) = (0,1).
-    // 4) a.pess 2 >= b.opt 1: separation, arc a. Expanded [1, 3, 2]; arcs after each: [(1,9),(2,5)] [(0,9),(2,5)] [(2,7),(2,5)] [(2,7),(0,1)].
-    let mut t = six_node_tree(usize::MAX);
-    let a = search(&mut t, &0);
-    assert_eq!((a.arc, a.ended), (Some(0), Ended::Separation));
-    assert_eq!(a.expanded, vec![1, 3, 2]);
-    assert_eq!(a.arc_history, vec![vec![(1, 9), (2, 5)], vec![(0, 9), (2, 5)], vec![(2, 7), (2, 5)], vec![(2, 7), (0, 1)]]);
-    assert_eq!(pair_of(&a, 3), (6, 7));
-    assert_eq!(pair_of(&a, 1), (2, 7));
-    assert_eq!(pair_of(&a, 2), (0, 1));
-    println!("OBS 79.113 back-up: expanded {:?}, arcs {:?}", a.expanded, a.arc_history);
-}
-
-#[test]
-fn the_resource_ends_it() {
-    // the tree above with 3 calls of `children` (the root's and two expansions): a and x are expanded, then spent. The arcs stand at (2,7) and (2,5): no separation; the arc given is the highest pess, the tie by the higher opt: a (0).
-    let mut t = six_node_tree(3);
-    let a = search(&mut t, &0);
-    assert_eq!((a.arc, a.ended), (Some(0), Ended::Resource));
-    assert_eq!(a.expanded, vec![1, 3]);
-    // a budget of the root's call only: spent at the first test after the first pair: nothing expanded; the arcs (1,9) and (2,5): the highest pess is b (1)
-    let mut t = six_node_tree(1);
-    let a = search(&mut t, &0);
+fn the_steps_go_down_and_climb_by_the_rules() {
+    // by hand, PROVEBEST always, the root's calls counted: 7 calls (the root and six expansions), then the resource.
+    // 1) root: BESTNODE a (opt 9), ALTERN b (6), MAXPESS 3: 3 < 6. ASPIR 6, BESTALT[-1] = -3, BESTALT[0] = 6. a expanded: a = (min pess 2, min opt min(9,7) = 7) = (2,7): changed at an arc: back to the root.
+    // 2) a (7) still ahead of b (6): at a (the other side moves) BESTNODE is the successor of the least pess, the tie 2 to the smaller range: y (range 5, x's is 7). B13 sets BESTALT[1] = -2 (x's OPTIM). y expanded (depth 2): y = max over (4,7) (1,3) = (4,7): a = min((2,9),(4,7)) = (2,7), unchanged.
+    // 3) at y, B9: MAXPESS 4 + BESTALT[1] (-2) = 2 > 0 (rule 2: the other side can do better): up to a. At a now the best is x (pess 2 against y's 4): x expanded: (1,5); a = (1,5): changed at an arc: the root.
+    // 4) b (6) is now ahead of a (5): b expanded: kids (3,6) (2,4): b = (2,4): the root. 5) a (5) and b (4): down a to x (the best of its successors), to m (opt 5 against n's 4): m expanded: (0,1): m = (0,1), x = (1,4), a = (1,4): the root.
+    // 6) a (4) and b (4) tie: b has the smaller range (2 against 3): BESTNODE b, ALTERN a; down b to v (the least pess 2): v expanded: (2,3): v = (2,3), b = (2,3): the root. 7) a (1,4), b (2,3): down a, x, to n (opt 4): the 7th call: spent. The answer by the resource: the arc of the greatest pess: b.
+    let mut t = long_tree(7);
+    let a = search(&mut t, &0, PB);
     assert_eq!((a.arc, a.ended), (Some(1), Ended::Resource));
+    // ids: root 0, a 1, b 2, a's x 3 y 4, y's 5 6, x's m 7 n 8, b's u 9 v 10, m's 11 12, v's 13 14
+    assert_eq!(a.expanded, vec![1, 4, 3, 2, 7, 10]);
+    assert_eq!(a.arc_history, vec![vec![(2, 9), (3, 6)], vec![(2, 7), (3, 6)], vec![(2, 7), (3, 6)], vec![(1, 5), (3, 6)], vec![(1, 5), (2, 4)], vec![(1, 4), (2, 4)], vec![(1, 4), (2, 3)]]);
+    println!("OBS 79.113 long tree: expanded {:?}, the arcs {:?}", a.expanded, a.arc_history.last().unwrap());
+}
+
+#[test]
+fn the_resource_ends_it_before_anything_is_read() {
+    // the figures with the root's call only: spent at the first expansion; the arc of the greatest pess: L.
+    let mut t = figures(1);
+    let a = search(&mut t, &0, PB);
+    assert_eq!((a.arc, a.ended), (Some(0), Ended::Resource));
     assert!(a.expanded.is_empty());
-    println!("OBS 79.113 resource: ended {:?} arc {:?}", a.ended, a.arc);
 }
 
 #[test]
-fn proving_goes_down_both_sides_and_disproving_ends_it() {
-    // arcs a (0,9) and b (1,2); a (the other side to move) has one kid x (0,9) (ours to move), x has kids p (0,3) and q (0,8) (the other side), q has kids q1 (0,2), q2 (0,2) (ours), p has kids p1 (0,0), p2 (0,0), q1 has a kid r (0,0).
-    // ids: root 0, a 1, b 2, x 3, p 4, q 5, q1 6, q2 7, p1 8, p2 9, r 10.
-    // 1) a.pess 0 < b.pess 1: PROVEBEST a: expanded; a = (0,9).
-    // 2) PROVEBEST a again: descend to x (the only kid): expanded; ours at x: max/max of p (0,3) and q (0,8) = (0,8); a = (0,8).
-    // 3) PROVEBEST a: down a to x; ours at x: the highest opt: q (8): expanded; q = min/min of (0,2), (0,2) = (0,2); x = max of p (0,3), q (0,2) = (0,3); a = (0,3).
-    // 4) PROVEBEST a: x: the highest opt: p (3): expanded; p = (0,0); x = max of (0,0) and (0,2) = (0,2); a = (0,2).
-    // 5) arcs a (0,2), b (1,2): the highest opt is a tie, the higher pess: b: BEST b (1 >= 0: top pess); b's tree is 1 node and a's 7: the smaller tree's strategy: PROVEBEST on b: b is expanded, has no move: it is closed, the pairs stand.
-    // 6) b is closed: no arc but a is open: DISPROVEREST on a: down a to x; ours: the open kids are p? p (0,0) is settled: q (0,2): expanded?? q is expanded: down q: the other side moves at q: the lowest pess of q1, q2 (tie, the first): q1: a leaf: expanded: kid r (0,0): q1 = (0,0); q = min((0,0), (0,2)) = (0,0); x = max(p (0,0), q (0,0)) = (0,0); a = (0,0).
-    // 7) b.pess 1 >= a.opt 0: separation on b (arc 1). Expanded [1, 3, 5, 4, 2, 6].
-    let mut t = tree(vec![
-        (true, (0, 0), vec![1, 2]),
-        (false, (0, 9), vec![3]),
-        (false, (1, 2), vec![]),
-        (true, (0, 9), vec![4, 5]),
-        (false, (0, 3), vec![8, 9]),
-        (false, (0, 8), vec![6, 7]),
-        (true, (0, 2), vec![10]),
-        (true, (0, 2), vec![]),
-        (true, (0, 0), vec![]),
-        (true, (0, 0), vec![]),
-        (false, (0, 0), vec![]),
-    ], usize::MAX);
-    let a = search(&mut t, &0);
-    assert_eq!((a.arc, a.ended), (Some(1), Ended::Separation));
-    assert_eq!(a.expanded, vec![1, 3, 5, 4, 2, 6]);
-    assert_eq!(a.arc_history, vec![vec![(0, 9), (1, 2)], vec![(0, 9), (1, 2)], vec![(0, 8), (1, 2)], vec![(0, 3), (1, 2)], vec![(0, 2), (1, 2)], vec![(0, 2), (1, 2)], vec![(0, 0), (1, 2)]]);
-    println!("OBS 79.113 proving then disproving: expanded {:?}, arcs {:?}", a.expanded, a.arc_history);
-}
-
-#[test]
-fn nothing_left_to_expand_without_separation() {
-    // arcs a (0,5), b (0,5), neither with a move and neither an end: each is expanded once and closed; then nothing can be expanded and there is no separation (0 >= 5 is false): PairsMet; the arc given: the first (all equal).
+fn a_node_that_cannot_be_read_ends_it() {
+    // arcs a (0,5), b (0,5), neither with a move nor an end: BESTNODE a (the tie to the smaller range, then the earliest). a is expanded, has no successor: up; the steps come to a again: nothing more can be read: PairsMet, the arc of the greatest pess (the first).
     let mut t = tree(vec![(true, (0, 0), vec![1, 2]), (false, (0, 5), vec![]), (false, (0, 5), vec![])], usize::MAX);
-    let a = search(&mut t, &0);
+    let a = search(&mut t, &0, PB);
     assert_eq!((a.arc, a.ended), (Some(0), Ended::PairsMet));
-    assert_eq!(a.expanded, vec![1, 2]);
+    assert_eq!(a.expanded, vec![1]);
 }
 
 #[test]
 fn an_end_is_not_expanded() {
-    // arcs a (3,3) an end, b (0,5): not separated (3 < 5); a is settled, so there is no other arc to disprove and b is worked on (PROVEBEST): expanded; kids (0,1), (1,2): b = (0,1); 3 >= 1: separation on a. The end a is never expanded.
+    // arcs a (3,3) an end, b (0,5). BESTNODE b (opt 5), MAXPESS 3; 0 < 5 (terminal condition no); DISPROVEREST is not allowed (b's pess 0 is not MAXPESS 3): b expanded: (0,1), (1,2): b = (0,1): the root: BESTNODE a (opt 3): 3 >= 1: separation. The end is never expanded.
     let mut t = tree(vec![(true, (0, 0), vec![1, 2]), (false, (3, 3), vec![]), (false, (0, 5), vec![3, 4]), (true, (0, 1), vec![]), (true, (1, 2), vec![])], usize::MAX);
     t.nodes[1].2 = true;
-    let a = search(&mut t, &0);
-    assert_eq!((a.arc, a.ended), (Some(0), Ended::Separation));
-    assert_eq!(a.expanded, vec![2]);
+    for rule in [PB, DW, StrategyRule::DepthSquares(Alternatives::Two)] {
+        let mut t2 = Tree { nodes: t.nodes.clone(), calls: 0, budget: usize::MAX };
+        let a = search(&mut t2, &0, rule);
+        assert_eq!((a.arc, a.ended), (Some(0), Ended::Separation));
+        assert_eq!(a.expanded, vec![2]);
+    }
+    let _ = &mut t;
 }
