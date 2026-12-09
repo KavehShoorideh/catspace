@@ -82,6 +82,7 @@ fn holds_in(idx: &FactIndex, l: &Lit) -> bool { cs_base::logic::holds(&Formula::
 #[allow(clippy::too_many_arguments)]
 pub fn replies<G: Game + Placed, J: Judge>(g: &G, board: &Static, s1: &G::State, goal: &Goal, rest: &[(Place, Place)], target: Option<Kind>, judge: &J) -> (Vec<Reply>, usize) {
     let _m = cs_base::meter::span(&crate::meter_points::MIRROR_REPLIES);
+    let _t = cs_base::meter::told(&crate::meter_points::MIRROR_REPLIES, || "the replies to a step read".into());
     let side = goal.side;
     let foe = g.other(side);
     let (roles, kinds, places) = (g.roles(), g.kind_names(), g.place_names());

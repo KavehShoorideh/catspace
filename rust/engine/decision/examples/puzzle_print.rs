@@ -166,7 +166,24 @@ fn main() {
     let worths: Vec<(u8, i64)> = given(GAME, "worth.json")["heads"]["odds_effect"]["kind_values"].as_object().unwrap().iter().filter_map(|(n, v)| kinds.iter().position(|x| x == n).map(|i| (i as u8, v.as_i64().unwrap()))).filter(|(i, _)| *i != leader).collect();
     let gv = Given { leader, worths };
     println!("OBS given: leader kind {}; the answer is compared after the reading; assembly {}; limits {:?}", kinds[leader as usize], assembly().describe(), lim);
-    let out: Vec<Answered> = recs.par_iter().map(|r| { let g = ruled(); let (_, st) = world(GAME); ask_record(&g, &st, &judge(GAME), leader, &gv, r, &lim) }).collect();
+    // 2026-12-09: `--timeline [seconds]` prints the questions of each record in the order they began, each with the second it began and the seconds it took; a question shorter than the grain (0.1 s unless given) is counted, not listed
+    let grain: Option<f64> = args.iter().position(|a| a == "--timeline").map(|i| args.get(i + 1).and_then(|x| x.parse().ok()).unwrap_or(0.1));
+    if grain.is_some() { cs_rep::meter::timeline_on(true); }
+    let both: Vec<(Answered, Vec<cs_rep::meter::Event>)> = recs.par_iter().map(|r| { let g = ruled(); let (_, st) = world(GAME); let _ = cs_rep::meter::timeline_take(); let a = ask_record(&g, &st, &judge(GAME), leader, &gv, r, &lim); (a, cs_rep::meter::timeline_take()) }).collect();
+    if let Some(grain) = grain {
+        for (a, events) in &both {
+            println!("OBS timeline {}: {} questions in all; listed: those of at least {grain} s, in the order they began", a.id, events.len());
+            let mut short: (usize, f64) = (0, 0.0);
+            let flush = |short: &mut (usize, f64)| { if short.0 > 0 { println!("OBS timeline {}:            ... {} shorter questions", a.id, short.0); *short = (0, 0.0); } };
+            for e in events {
+                if e.seconds < grain { short.0 += 1; continue; }
+                flush(&mut short);
+                println!("OBS timeline {}: at {:7.3} s, took {:6.3} s, layer {}: {}{} [{}]", a.id, e.began_s, e.seconds, e.layer, "    ".repeat(e.depth as usize), e.words, e.point);
+            }
+            flush(&mut short);
+        }
+    }
+    let out: Vec<Answered> = both.into_iter().map(|x| x.0).collect();
     if metered { rayon::broadcast(|_| cs_rep::meter::deposit()); }
     for (r, a) in recs.iter().zip(out.iter()) {
         println!("{} | step {} | answer {} | {} | kind {} (verdict {}) | {:.2} s | {} | stop {} | themes {:?}", a.id, a.step.clone().unwrap_or_else(|| "-".into()), r.answer, if a.right { "EQUAL" } else { "differs" }, a.kind, a.verdict, a.seconds, a.note, a.stop, r.themes);

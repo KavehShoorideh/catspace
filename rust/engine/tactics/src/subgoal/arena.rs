@@ -588,6 +588,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
     /// THE ONE HEAP, READ: the best item of any kind, whichever root and whichever picture, is opened; after every opening the heap gives the next best (a defect of a means, a picture of a root, a position on a stretch), so a search is left for a better item and taken up again. An item whose kind has spent its budget is parked and goes back into the heap at the end (it is counted as left).
     pub fn run(&mut self, asks: &[PictureAsk<'_, G::State>], until: Option<super::Key>) -> Ran {
         let _m = cs_base::meter::span(&crate::meter_points::ARENA_RUN);
+        let _t = cs_base::meter::told(&crate::meter_points::ARENA_RUN, || "the tree of goals and means run".into());
         let mut parked: Vec<Item> = vec![];
         let mut ran = Ran::Done;
         // PLAN 79.101: the whole reading (`Limits::whole_reading`): nothing below ends the reading early or drops an item for the key of what is settled

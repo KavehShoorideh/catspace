@@ -29,6 +29,7 @@ impl<G: Game + Placed, J: Judge> Against<G, J> for EndAndExchange {
 /// THE GOALS OF THE OTHER SIDE STANDING AFTER OUR STEP, read at that position (SYSTEM_SPEC 11 "The answer comes out of the key", (e)): its end of our leader (the stretch for the end asked FROM ITS SIDE at `after`: proven where forced within `win_depth` of its own moves against every reply of ours, refuted where the reading found none) and, said for the print, its gain of a unit of ours by the exchange (the exchange it wins at once, `replies::exchange_loss`; the choice reads it in the state the step leaves, `Cx::left`, not here). Each is kept in the memory's part for the other side (`entries::keep_held`). The functions it uses are the ones the roots use. `cx.asked`: whether stretches are asked at all (else its end is read by the tree only, unread beyond one own move).
 pub fn theirs_after<G: Game + Placed, J: Judge>(cx: &Cx<G, J>, after: &G::State, step: (Place, Place), mem: &mut WorkingMemory) -> Vec<Held> {
     let _m = cs_base::meter::span(&crate::meter_points::THEIRS_AFTER);
+    let _t = cs_base::meter::told(&crate::meter_points::THEIRS_AFTER, || "after a step: the other side's end and exchange read".into());
     let (g, board, asker, given, p, judge, limits) = (cx.g, cx.board, cx.asker, cx.given, cx.p, cx.judge, cx.limits);
     let foe = g.other(asker);
     let mut out: Vec<Held> = vec![];

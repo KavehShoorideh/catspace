@@ -21135,3 +21135,75 @@ WHERE A MOVE'S SECONDS GO (`puzzle_print --meter`, quiet machine, one run each, 
 The position of `against_79_105.rs`: the decision 7.17 s. `decider_choose` (the question after a step, two candidates, each a whole decision of the other side) 6.31 s. `proposer_top` 0.72 s (3 calls, the inner decisions' among them). `proposer_make` 3.09 s for 20 goals. `searcher_search` 0.05 s for 20 goals. `end_read` 3.15 s (1 call). By layer, own seconds: layer 2 44.7 %, layer 0 24.2 %, layer 4 30.9 %. Calls into the game's rules 50125893. The graph keeper made or made new 900781 times against 20797 askings of a position's key.
 Record 8jpRQ: the decision 1.60 s. `searcher_search` 1.50 s for 11 goals; inside it `end_read` 1.44 s (3 calls). `proposer_make` 0.02 s. `decider_choose` not asked (0.000006 s). By layer: layer 4 58.9 %, layer 2 28.1 %, layer 1 10.3 %, layer 0 2.7 %. Calls into the game's rules 9735926.
 The rows overlap (the inner decisions' steps are inside `decider_choose`); the meter does not split them. NOT TRACED TO A LINE: why the graph is made 900781 times; my reading, unproven, is that the walks that imagine ends and count distances replay moves with nothing kept between goals. The two positions spend their seconds in different places (the question after a step in one, the reading of the end in the other), so no one fix is named from two positions.
+
+
+## 79.115 THE GRAPH BUILDS TRACED, AND THE TIMELINE OF QUESTIONS (2026-12-09, the main agent; Kaveh's word "do 1 and 2", and "the order of the questions is important and the rough time taken"; SYSTEM_SPEC 11, the meter of plan 79.90; ledger rows 96 and 114; layers 0 and 4)
+
+THE TRACE (a counter by calling line put into `GraphKeeper::new`, `GraphKeeper::make` and `Arena::rows_of` for one run and taken out again; nothing of it is committed; the position of `against_79_105.rs`, assembly `main`, one run). What it printed:
+OBS trace graph made at arrival.rs:167: 427304 times
+OBS trace graph made at arena.rs:360: 240218 times
+OBS trace graph made at arena.rs:393: 162979 times
+OBS trace graph made at arena.rs:504: 59404 times
+OBS trace graph made at arena.rs:275: 7163 times
+OBS trace graph made at arrival.rs:200: 2817 times
+OBS trace rows_of: 450000 calls, 268 distinct positions
+WHAT IT SAYS. Two causes, each at a line. (1) `Arena::rows_of` (`subgoal/arena.rs`, the line `pub fn rows_of`) calls `entries::index_of`, which makes the whole graph of the board it is given FROM NOTHING and reads its rows, at every call; it is called by `persists` (line 360), `cand_m` (line 393) and the readiness of a last step (line 504), and nothing keeps the rows of a board between calls: 462601 graphs made from nothing for 268 distinct positions (the last line the counter printed before the run ended, at 450000 calls). (2) The walk of `arrival.rs` changes its kept graph once a move (line 167, 427304 times over 2817 walks): that is the keeper used as meant; whether the 2817 walks repeat one another is NOT traced. My earlier reading ("the walks that imagine ends replay moves") named the second and missed the first. NOT MEASURED: how many seconds cause (1) costs; the meter gives the keeper's and the reader's seconds over both causes together.
+
+THE TIMELINE, a tool added to the one meter (`cs_base::meter`: `told(&Point, || words) -> Told`, `timeline_on`, `timeline_take() -> Vec<Event>`; an event is the point, the words of the question, its depth inside other questions, the second it began, the seconds it took; off unless asked; it adds nothing to the tables and decides nothing). Told at the decision's questions (`roots.rs`: the decision, the proposers' list, a goal made, a goal searched, the question after the steps, the roots made, a goal's tree read, the end read), the imagined end and its picture (`endpicture.rs`), the replies to a step (`subgoal/replies.rs`), the run of the tree of goals and means (`subgoal/arena.rs`), and the two kinds of the question after a step that `main` reaches (`againsts/same_decision.rs`, `againsts/end_and_exchange.rs`). `puzzle_print <file> 1 --timeline [seconds]` prints the questions of a record in the order they began; a question shorter than the grain (0.1 s unless given) is counted, not listed. One run each, a machine also running the held tests of the crates (the seconds are rough):
+OBS timeline FORK: 301 questions in all; listed: those of at least 0.1 s, in the order they began
+OBS timeline FORK: at   0.000 s, took  5.923 s, layer 4: a decision for side 0 [tactics.decide]
+OBS timeline FORK: at   0.000 s, took  0.547 s, layer 4:     which goals are there [tactics.proposer_top]
+OBS timeline FORK: at   0.001 s, took  0.547 s, layer 4:         an end of the game imagined [tactics.end_imagined]
+OBS timeline FORK: at   0.548 s, took  0.123 s, layer 4:     Safety of theirs by targets_by_gain [tactics.proposer_make]
+OBS timeline FORK: at   0.548 s, took  0.122 s, layer 4:         an end of the game imagined [tactics.end_imagined]
+OBS timeline FORK:            ... 30 shorter questions
+OBS timeline FORK: at   0.689 s, took  5.234 s, layer 4:     what stands against each of 5 steps [tactics.decider_choose]
+OBS timeline FORK:            ... 13 shorter questions
+OBS timeline FORK: at   0.704 s, took  5.219 s, layer 4:         after a step of ours: the other side decides [tactics.theirs_after]
+OBS timeline FORK: at   0.704 s, took  5.219 s, layer 4:             a decision for side 1 [tactics.decide]
+OBS timeline FORK:            ... 14 shorter questions
+OBS timeline FORK: at   0.736 s, took  2.448 s, layer 4:                 Safety of theirs by targets_by_gain [tactics.proposer_make]
+OBS timeline FORK: at   0.736 s, took  0.135 s, layer 4:                     an end of the game imagined [tactics.end_imagined]
+OBS timeline FORK: at   0.886 s, took  2.174 s, layer 4:                     the tree of goals and means run [tactics.arena_run]
+OBS timeline FORK:            ... 14 shorter questions
+OBS timeline FORK: at   3.189 s, took  2.734 s, layer 4:                 what stands against each of 2 steps [tactics.decider_choose]
+OBS timeline FORK: at   3.189 s, took  2.734 s, layer 4:                     after a step: the other side's end and exchange read [tactics.theirs_after]
+OBS timeline FORK: at   3.189 s, took  0.128 s, layer 4:                         an end of the game imagined [tactics.end_imagined]
+OBS timeline FORK: at   3.317 s, took  2.605 s, layer 4:                         the end of the game read [tactics.end_read]
+OBS timeline FORK:            ... 118 shorter questions
+OBS timeline FORK: at   3.369 s, took  2.418 s, layer 4:                             the tree of goals and means run [tactics.arena_run]
+OBS timeline FORK:            ... 96 shorter questions
+FORK | step e1e5 | answer e1e5 | EQUAL | kind plan (verdict one_move) | 5.92 s | 2 roots, 2 ends, 0 openings, stopped 0 | stop nothing_left | themes []
+OBS timeline 8jpRQ: 481 questions in all; listed: those of at least 0.1 s, in the order they began
+OBS timeline 8jpRQ: at   0.000 s, took  1.318 s, layer 4: a decision for side 0 [tactics.decide]
+OBS timeline 8jpRQ:            ... 21 shorter questions
+OBS timeline 8jpRQ: at   0.070 s, took  0.285 s, layer 4:     End of ours by end_instances [tactics.searcher_search]
+OBS timeline 8jpRQ: at   0.070 s, took  0.285 s, layer 4:         the end of the game read [tactics.end_read]
+OBS timeline 8jpRQ:            ... 104 shorter questions
+OBS timeline 8jpRQ: at   0.129 s, took  0.213 s, layer 4:             the tree of goals and means run [tactics.arena_run]
+OBS timeline 8jpRQ:            ... 62 shorter questions
+OBS timeline 8jpRQ: at   0.355 s, took  0.663 s, layer 4:     End of ours by end_instances [tactics.searcher_search]
+OBS timeline 8jpRQ: at   0.355 s, took  0.663 s, layer 4:         the end of the game read [tactics.end_read]
+OBS timeline 8jpRQ:            ... 104 shorter questions
+OBS timeline 8jpRQ: at   0.407 s, took  0.596 s, layer 4:             the tree of goals and means run [tactics.arena_run]
+OBS timeline 8jpRQ:            ... 56 shorter questions
+OBS timeline 8jpRQ: at   1.061 s, took  0.255 s, layer 4:     End of ours by end_instances [tactics.searcher_search]
+OBS timeline 8jpRQ: at   1.061 s, took  0.239 s, layer 4:         the end of the game read [tactics.end_read]
+OBS timeline 8jpRQ:            ... 104 shorter questions
+OBS timeline 8jpRQ: at   1.113 s, took  0.172 s, layer 4:             the tree of goals and means run [tactics.arena_run]
+OBS timeline 8jpRQ:            ... 20 shorter questions
+8jpRQ | step e2c4 | answer e2c4 | EQUAL | kind stretch (verdict drop) | 1.32 s | 1 roots, 1 ends, 13 openings, stopped 8 | stop nothing_left | themes []
+WHAT IT SAYS (directional, one run each). On the first position the order is: the goals listed (0.55 s, nearly all of it one imagined end); then the question after the steps, which is ONE decision of the other side (5.22 s), not two as the 79.115 STAGE 1 READ said from the meter's totals (corrected here); inside it one goal made (2.45 s, of which one run of the tree of goals and means 2.17 s) and its own question after its steps, answered by the kind `end_and_exchange` (2.73 s, of which one run of the tree of goals and means 2.42 s). On record 8jpRQ three searches of an end of ours take most of the decision, and in each the run of the tree of goals and means is most of the search. So on both positions the seconds are in `Arena::run`, the place cause (1) of the trace is in. That the rows made from nothing are what makes those runs slow is NOT shown; it is the first thing to measure once the rows of a board are kept.
+NOT DONE: no fix. Keeping the rows of a board by its key inside an arena is the candidate fix, for Kaveh's word.
+
+## PLAN 79.116 (2026-12-09, the main agent; Kaveh's go "do 1 and 2": the second is stage 3 of plan 79.115; SYSTEM_SPEC 11 block "Each side has its own goals, kept and rolled forward ..."; ledger row 114; tactical reasoner, layer 4; one builder)
+
+WHAT. An instance for each side that keeps that side's goals between positions and rolls them forward by a move, and the door `aim`. A candidate beside `main`: no decision reads it until a traced comparison.
+INTERFACE (written before the body).
+  `subgoal::aim`: `enum AimKind { ToWin }`; `trait Aim { fn of(&self, side: Role) -> AimKind; fn name(&self) -> &'static str; }`; ONE kind, `always_to_win`, named in the assembly beside the other doors; the proposers of a side read it where they make that side's goals. No other aim, no faked one; the planner that would set it is not built.
+  `subgoal::instance`: `Instance::new(side, aim) -> Instance` (it owns a working memory kept for that side and knows no position yet); `Instance::roll(&mut self, g, board, before: Option<&State>, after: &State) -> Rolled { marked, kept }` (the change between the two positions, by `entries::change_of`, marks the entries whose read sets it touches; with no position before, nothing is kept); `Instance::goals(&mut self, assembly, at...) -> Goals { proposals, found_again, made_anew }` (the proposers' list at the position the instance stands at, each proposal found again where its entry stands unmarked and made anew otherwise, by the ONE proposer path that exists: no second proposer); `Instance::set_aim(&mut self, kind)` (marks every goal of the side to be made again). `Instances::of(sides...)`: one for each side, rolled together by a move.
+  WHO CALLS: a print (`instance_print`: a position and a line of moves; at each position, for each side, the goals found again and made anew, the seconds with the instance and the seconds made fresh, and whether the two lists are EQUAL) and its tests. No decision.
+MEASURED FIRST (the plan's own order): before the instance is built, the print says for each position of a line how many proposals are the same as at the position before (same aim, same side, same proposer, same target). Written down whatever it says.
+THE PROPERTY (the gate, the main agent's, after the merge): at every position of every line read, the goals of the instance equal the goals made fresh. A difference is a defect of a read set, traced to a line before any fix.
+STOP RULES: a proposal that cannot be kept as an entry with a read set by the proposer path that exists, without a second proposer: stop and say so. A read set that cannot be had from what the proposer reads: stop and say so; never an entry with a guessed read set.
+NOT IN IT: the race inside the search; any change to `main`'s decision; the fix of the trace above.

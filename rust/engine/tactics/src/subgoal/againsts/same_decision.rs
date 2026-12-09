@@ -34,6 +34,7 @@ impl<G: Game + Placed, J: Judge> Against<G, J> for SameDecision {
     fn card(&self) -> KindCard { SAME_DECISION_CARD }
     fn against(&self, cx: &Cx<G, J>, after: &G::State, step: (Place, Place), to_beat: Option<f64>, mem: &mut WorkingMemory) -> StandsAgainst {
         let _m = cs_base::meter::span(&crate::meter_points::THEIRS_AFTER);
+        let _t = cs_base::meter::told(&crate::meter_points::THEIRS_AFTER, || "after a step of ours: the other side decides".into());
         let (g, board, asker, given, p, judge) = (cx.g, cx.board, cx.asker, cx.given, cx.p, cx.judge);
         let foe = g.other(asker);
         let mut out = StandsAgainst::of_held("same_decision", vec![]);

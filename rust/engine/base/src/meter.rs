@@ -13,6 +13,7 @@
 //!   `args_on(&args) -> bool`, `print_total(analysed, played)`   what every driver calls: `--meter` among the arguments switches on; at the end the sum of the tables is printed.
 //!   `Table::by_layer`, `Table::by_point`, `Table::rule_calls`, `Table::report(analysed, played) -> Vec<String>`   the one print every driver uses: a table by layer (own seconds, share of the own seconds of all points), then by point (layer, calls, whole seconds, own seconds, own microseconds a call), then one line with the calls into the game's rules in all, the positions analysed and the moves played where there are some. Every number with its unit; each line starts `OBS meter`.
 //!   Who calls: the layers' functions (`span`, `count`) and every driver (`on`, `take`, `report`).
+//!   THE TIMELINE (Kaveh 2026-12-09: "the order of the questions is important and the rough time taken"). `told(&'static Point, || words) -> Told`   where the timeline is on, one EVENT when the guard is dropped: the point, the words of the question (made only where the timeline is on), how deep it lay inside other told guards of this thread, when it began (seconds since the thread's first event) and how long it lived. `timeline_on(bool)` the switch (off unless asked: a point then costs one relaxed read); `timeline_take() -> Vec<Event>` the events of THIS thread in the order they BEGAN, emptied. It adds nothing to the tables and decides nothing. Who calls: the layers' functions beside their `span`, and a driver given `--timeline`.
 use std::cell::RefCell;
 use std::ops::{Add, AddAssign};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
@@ -276,5 +277,81 @@ mod tests {
         let per = t0.elapsed().as_nanos() as f64 / N as f64;
         on(false); take();
         println!("OBS meter on: {per:.1} ns a span");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------- the timeline
+
+static TIMELINE_ON: AtomicBool = AtomicBool::new(false);
+
+/// One question of the timeline: the point, the words, the depth inside other questions, the second it began (since the thread's first), the seconds it lived.
+#[derive(Debug, Clone)]
+pub struct Event { pub point: &'static str, pub layer: u8, pub words: String, pub depth: u32, pub began_s: f64, pub seconds: f64 }
+
+#[derive(Default)]
+struct Line { first: Option<Instant>, depth: u32, order: u64, events: Vec<(u64, Event)> }
+
+thread_local! { static LINE: RefCell<Line> = RefCell::new(Line::default()); }
+
+/// The guard of one question of the timeline (see the head).
+pub struct Told { live: Option<(&'static Point, String, u32, u64, Instant)> }
+
+pub fn timeline_on(yes: bool) { TIMELINE_ON.store(yes, Relaxed); }
+pub fn timeline_is_on() -> bool { TIMELINE_ON.load(Relaxed) }
+
+pub fn told(p: &'static Point, words: impl FnOnce() -> String) -> Told {
+    if !TIMELINE_ON.load(Relaxed) { return Told { live: None }; }
+    let now = Instant::now();
+    LINE.with(|l| {
+        let mut l = l.borrow_mut();
+        if l.first.is_none() { l.first = Some(now); }
+        let (depth, order) = (l.depth, l.order);
+        l.depth += 1;
+        l.order += 1;
+        Told { live: Some((p, words(), depth, order, now)) }
+    })
+}
+
+impl Drop for Told {
+    fn drop(&mut self) {
+        let Some((p, words, depth, order, began)) = self.live.take() else { return };
+        let seconds = began.elapsed().as_secs_f64();
+        LINE.with(|l| {
+            let mut l = l.borrow_mut();
+            l.depth = l.depth.saturating_sub(1);
+            let began_s = l.first.map(|f| began.duration_since(f).as_secs_f64()).unwrap_or(0.0);
+            l.events.push((order, Event { point: p.name, layer: p.layer, words, depth, began_s, seconds }));
+        });
+    }
+}
+
+/// The events of this thread in the order they began, emptied.
+pub fn timeline_take() -> Vec<Event> {
+    LINE.with(|l| {
+        let mut l = l.borrow_mut();
+        let mut v = std::mem::take(&mut l.events);
+        *l = Line::default();
+        v.sort_by_key(|x| x.0);
+        v.into_iter().map(|x| x.1).collect()
+    })
+}
+
+#[cfg(test)]
+mod timeline_tests {
+    use super::*;
+    static OUTER: Point = Point::new("test.timeline_outer", 0);
+    static INNER: Point = Point::new("test.timeline_inner", 0);
+    #[test]
+    fn events_come_in_the_order_they_began_with_their_depth() {
+        timeline_on(true);
+        { let _a = told(&OUTER, || "first".into()); { let _b = told(&INNER, || "inside".into()); } }
+        { let _c = told(&OUTER, || "second".into()); }
+        let v = timeline_take();
+        timeline_on(false);
+        let got: Vec<(&str, u32)> = v.iter().map(|e| (e.words.as_str(), e.depth)).collect();
+        assert_eq!(got, vec![("first", 0), ("inside", 1), ("second", 0)]);
+        assert!(v[0].seconds >= v[1].seconds && v[2].began_s >= v[0].began_s);
+        assert!(timeline_take().is_empty());
+        { let _d = told(&OUTER, || panic!("the words are not made where the timeline is off")); }
     }
 }

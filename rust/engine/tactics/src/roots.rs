@@ -251,6 +251,7 @@ pub fn worths_down(given: &Given) -> Vec<i64> {
 /// THE ROOTS (see the head): every stake in order, made by the one `Seat`.
 pub fn roots<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J) -> Vec<Root> {
     let _m = cs_base::meter::span(&crate::meter_points::ROOTS_MADE);
+    let _t = cs_base::meter::told(&crate::meter_points::ROOTS_MADE, || "the roots of a goal made".into());
     let Some(seat) = Seat::new(g, board, state, asker, given, p, judge) else { return vec![] };
     let mut out = seat.own_leader(&mut *mem);
     out.extend(win_roots(&mut *mem, g, board, state, asker, given, p, judge));
@@ -281,6 +282,7 @@ impl Analysis {
 #[allow(clippy::too_many_arguments)]
 pub fn analyse<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, limits: Limits, mem: &mut WorkingMemory) -> Analysis {
     let _m = cs_base::meter::span(&crate::meter_points::ANALYSE);
+    let _t = cs_base::meter::told(&crate::meter_points::ANALYSE, || "a goal's tree read".into());
     let rs = roots(&mut *mem, g, board, state, asker, given, p, judge);
     let mut all: Vec<Goal> = vec![];
     let mut first_end = vec![];
@@ -303,6 +305,7 @@ pub fn read_end<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::St
 #[allow(clippy::too_many_arguments)]
 fn read_end_made<'k, G: Game + Placed, J: Judge>(g: &'k G, board: &'k Static, state: &G::State, asker: Role, ends: &[Goal], prio: &'k dyn Priority, judge: &'k J, limits: Limits, within: u32, mem: &mut WorkingMemory, stretch: Option<&Stretching<G::State>>, long: Long<'k, G::State>, until: Option<Key>, keep: &mut Keep<'k, G, J>) -> (Read, Option<Key>) {
     let _m = cs_base::meter::span(&crate::meter_points::END_READ);
+    let _t = cs_base::meter::told(&crate::meter_points::END_READ, || "the end of the game read".into());
     // PLAN 79.94: the own moves the stretch reads to are the asking's (`within`), not a limit of the layer
     let first = Limits { stretch_depth: within, stretch_nodes: limits.win_nodes, ..limits };
     analyse_until(g, board, state, asker, ends, prio, judge, first, mem, stretch, long, until, keep)
@@ -986,6 +989,7 @@ pub fn decide_through<'p, G: Game + Placed, J: Judge>(g: &G, board: &Static, sta
 #[allow(clippy::too_many_arguments)]
 pub fn decide_through_assembly<'p, G: Game + Placed, J: Judge>(assembly: &Assembly, g: &G, board: &Static, state: &G::State, asker: Role, given: &Given, p: &Params, judge: &J, worth: &dyn Worth<G>, limits: Limits, mem: &mut WorkingMemory, stretch: Option<&Stretching<'p, G::State>>, gather: Gathering<'_>, change: &dyn for<'d> Fn(Doors<'d, 'p, G, J>) -> Doors<'d, 'p, G, J>) -> Analysis {
     let _m = cs_base::meter::span(&crate::meter_points::DECIDE);
+    let _t = cs_base::meter::told(&crate::meter_points::DECIDE, || format!("a decision for side {:?}", asker));
     mem.set_us(asker);
     let Some(seat) = Seat::new(g, board, state, asker, given, p, judge) else { return read_roots(g, board, state, asker, vec![], judge, limits, mem, None) };
     let now = worth.of(g, state, asker).ok();
@@ -1008,7 +1012,7 @@ pub fn decide_through_assembly<'p, G: Game + Placed, J: Judge>(assembly: &Assemb
 
     let row_of = |x: &Proposal<'p, G::State>| ProposalRow { aim: format!("{:?}", x.aim), by: x.by, ours: x.ours, near: x.near.moves, within: x.within, gain: x.gain, chance: x.key.map(|k| k.chance), moves: x.key.map(|k| k.moves), key: x.key.map(|k| k.shown()), read: None, note: x.note.clone(), asides: 0, aside_log: vec![], resumed: 0 };
     // THE ONE AGENDA: the proposals not yet made, each with the key of its chance and gain (a proposal's id is its row in `proposals`); opened in the order of that key (equal keys in the order listed); a goal that came back unread at a limit comes back into it one own move deeper (`Proposer::below`)
-    let mut agenda: std::collections::VecDeque<(usize, Proposal<'p, G::State>)> = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); proposer.top(&at, &mut *mem).into_iter().enumerate().collect() };
+    let mut agenda: std::collections::VecDeque<(usize, Proposal<'p, G::State>)> = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); let _t = cs_base::meter::told(&crate::meter_points::PROPOSER_TOP, || "which goals are there".into()); proposer.top(&at, &mut *mem).into_iter().enumerate().collect() };
     let mut proposals: Vec<ProposalRow> = agenda.iter().map(|(_, x)| row_of(x)).collect();
     // PLAN 79.102: the proposers' notes, parallel to `proposals`, and the searcher's notes, one for each answer
     let mut proposal_records: Vec<Option<crate::subgoal::record::ProposalRecord>> = agenda.iter().map(|(_, x)| x.record.clone()).collect();
@@ -1033,25 +1037,25 @@ pub fn decide_through_assembly<'p, G: Game + Placed, J: Judge>(assembly: &Assemb
         let beaten = |cands: &[Candidate]| -> Option<Stop> { limits.to_beat.filter(|b| decider.beaten(cands, *b)).map(|_| Stop::Beaten) };
         let enough = if whole { None } else { let _m = cs_base::meter::span(&crate::meter_points::DECIDER_ENOUGH); beaten(&cands).or_else(|| decider.stop(&decider.standing(&cands, &theirs), unread_of(&agenda), &spent)) };
         if let Some(first_stop) = enough {
-            let c = { let _m = cs_base::meter::span(&crate::meter_points::DECIDER_CHOOSE); decider.choose(&at, mem, &cands, &mut theirs) };
+            let c = { let _m = cs_base::meter::span(&crate::meter_points::DECIDER_CHOOSE); let _t = cs_base::meter::told(&crate::meter_points::DECIDER_CHOOSE, || format!("what stands against each of {} steps", cands.len())); decider.choose(&at, mem, &cands, &mut theirs) };
             spent.seconds = started.elapsed().as_secs_f64();
             let again = beaten(&cands).or_else(|| decider.stop(&decider.standing(&cands, &theirs), unread_of(&agenda), &spent));
             if agenda.is_empty() || (c.answer.is_some() && again.is_some()) { stop = again.unwrap_or(first_stop); break c; }
         }
         let bound = whole && spent.seconds >= limits.move_seconds;
-        let Some((id, mut proposal)) = (if bound { None } else { agenda.pop_front() }) else { break { let _m = cs_base::meter::span(&crate::meter_points::DECIDER_CHOOSE); decider.choose(&at, mem, &cands, &mut theirs) } };
+        let Some((id, mut proposal)) = (if bound { None } else { agenda.pop_front() }) else { break { let _m = cs_base::meter::span(&crate::meter_points::DECIDER_CHOOSE); let _t = cs_base::meter::told(&crate::meter_points::DECIDER_CHOOSE, || format!("what stands against each of {} steps", cands.len())); decider.choose(&at, mem, &cands, &mut theirs) } };
         // PLAN 79.98: a proposal set aside is MADE already (its roots, its arena kept by the searcher): it is not made again
         let resumed = set_aside.contains_key(&id);
         if let Some(row) = proposals.get_mut(id) { if resumed { row.resumed += 1; } else { row.read = Some(taken + 1); } }
         if !resumed { if let Some(Some(r)) = proposal_records.get_mut(id) { r.read_as = Some(taken + 1); } }
         if resumed { spent.resumed += 1; let _t = cs_base::meter::span(&crate::meter_points::ASIDE_TAKEN_UP); } else { taken += 1; }
-        let mut proposal = if resumed { proposal } else { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_MAKE); proposer.make(&at, &mut *mem, proposal) };
+        let mut proposal = if resumed { proposal } else { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_MAKE); let _t = cs_base::meter::told(&crate::meter_points::PROPOSER_MAKE, || format!("{:?} of {} by {}", proposal.aim, if proposal.ours { "ours" } else { "theirs" }, proposal.by)); proposer.make(&at, &mut *mem, proposal) };
         proposal.id = id;
         // PLAN 79.98: the key of the next proposal in the agenda: the reading is left, unread, where its best item falls below it (a single proposal has none to give way to, and is read as before)
         let until: Option<Key> = if limits.aside_between { agenda.front().and_then(|(_, x)| x.key) } else { None };
         // the nearer sub-goals are asked by the searcher where its reading needs them (what did not fit (a), shell.rs): the proposer's `below` at a position
         let below = |m: &mut WorkingMemory, x: &G::State| -> Vec<Proposal<'p, G::State>> { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_BELOW); proposer.below(&at.at(x), m, &proposal, &TooFar { near: Near { moves: limits.k, read: false }, read_to: None, why: "asked with the goal: the arena reads the stretch in the same heap".into() }) };
-        let searched = { let _m = cs_base::meter::span(&crate::meter_points::SEARCHER_SEARCH); searcher.search_until(&at, mem, &proposal, &below, &limits, until) };
+        let searched = { let _m = cs_base::meter::span(&crate::meter_points::SEARCHER_SEARCH); let _t = cs_base::meter::told(&crate::meter_points::SEARCHER_SEARCH, || format!("{:?} of {} by {}", proposal.aim, if proposal.ours { "ours" } else { "theirs" }, proposal.by)); searcher.search_until(&at, mem, &proposal, &below, &limits, until) };
         spent.searched += 1;
         if record { if let Some(r) = searcher.take_record() { search_records.push(r); } }
         // PLAN 79.94, "too far goes back to the proposer": a goal that came back unread at a limit of own moves is offered again one own move deeper, with the lower key of its nearness, and waits in the agenda among the proposals of both sides
