@@ -106,6 +106,7 @@ pub(super) struct Arena<'a, G: Game + cs_game::placed::Placed, J: Judge> {
     /** PLAN 79.86: the gains on offer at a position (our move), as goals, where the caller gives them (`Stretching::gain_at`): the stretch for a root of GAIN reads its last own move against them */ pub(super) gain_at: Option<std::rc::Rc<dyn Fn(&G::State) -> Vec<Goal> + 'a>>, /** PLAN 79.107: the arena OWNS the function, so that the arena of a gain can outlive the call that made it */
     /** PLAN 79.101: the bench's recorder, where `Limits::whole_reading` is on (bench.rs): written to, never read by a decision */ pub bench: Option<Recorder>,
     /** PLAN 79.109: the stretch's positions are opened by proof-number search (stretch.rs `run_proof_number`), which chooses them; the heap then runs the arena's goals and means only and lets the stretch's items go */ pub(super) proof_driven: bool,
+    /** PLAN 79.112 (read-only, for the sleep side's mining; no decision reads it): where the stretch was read by proof-number search, what the search says of each node of the tree after the turn (`StretchProblem::verdicts`): `proven`, `disproven_rules`, `disproven_count`, `disproven_path` or `undecided`; the trace (`Arena::trace`) carries it */ pub(super) proof_verdicts: Option<std::collections::HashMap<super::stretch::PNode, &'static str>>,
 }
 
 impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
@@ -117,7 +118,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         all.push(Formula::Lit(Lit::pos(cs_game::graph_facts::BEAR, &["?o", "?k", "?p", "?q"])));
         let wide = Rc::new(Formula::And(all));
         let idx = index_of(g, board, &s, &wide);
-        Arena { g, judge, prio, board, mem: WorkingMemory::new(), scale: None, rd: ReadStats::default(), terms: Terms::of(g), s, idx, wide, side, gn: vec![], mn: vec![], dn: vec![], roots: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), log: vec![], cache: RefCell::new(HashMap::new()), fuse: RefCell::new(0), lim: limits, st: None, end_at: None, gain_at: None, bench: if limits.whole_reading { Some(Recorder::new()) } else { None }, proof_driven: false }
+        Arena { g, judge, prio, board, mem: WorkingMemory::new(), scale: None, rd: ReadStats::default(), terms: Terms::of(g), s, idx, wide, side, gn: vec![], mn: vec![], dn: vec![], roots: vec![], used: 0, budget: limits.nodes, stats: Stats::default(), seq: 0, reads: 0, heap: BinaryHeap::new(), log: vec![], cache: RefCell::new(HashMap::new()), fuse: RefCell::new(0), lim: limits, st: None, end_at: None, gain_at: None, bench: if limits.whole_reading { Some(Recorder::new()) } else { None }, proof_driven: false, proof_verdicts: None }
     }
 
     /// Layer 1's rows of any board, as far as this analysis reads them.

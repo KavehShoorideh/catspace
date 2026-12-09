@@ -43,9 +43,9 @@ pub struct StretchTrace { pub used: u64, pub budget: u64, pub depth: u32, pub wi
 #[derive(Debug, Clone)]
 pub struct PicTrace { pub name: String, pub state: &'static str, pub root: Option<PosTrace> }
 #[derive(Debug, Clone)]
-pub struct PosTrace { /** PLAN 79.99 (the print): the weight of the position's line and the counts it was divided by from the root */ pub weight: f64, pub divided: Vec<usize>, pub own: u32, pub value: String, pub status: String, pub expanded: bool, pub moves: Vec<MoveTrace> }
+pub struct PosTrace { /** PLAN 79.112 (read-only): what proof-number search says of the node after the turn (`proven`, `disproven_rules`, `disproven_count`, `disproven_path`, `undecided`; empty where the stretch was not read by it) */ pub proof: &'static str, /** PLAN 79.112 (read-only, for the sleep side's mining): the goal the position is read against, as the layers' formula in words (`formula_terms`), and whether the position is dead by the count of own moves (the mark `limit`) and not by the rules */ pub says: String, pub limit: bool, /** PLAN 79.99 (the print): the weight of the position's line and the counts it was divided by from the root */ pub weight: f64, pub divided: Vec<usize>, pub own: u32, pub value: String, pub status: String, pub expanded: bool, pub moves: Vec<MoveTrace> }
 #[derive(Debug, Clone)]
-pub struct MoveTrace { pub from: Place, pub to: Place, pub name: String, pub keep: bool, pub refused: Option<&'static str>, pub win: bool, pub status: String, pub replies: Vec<ReplyTrace> }
+pub struct MoveTrace { /** PLAN 79.112 (read-only): the same for a step */ pub proof: &'static str, /** PLAN 79.112 (read-only): the step is dead by the count of own moves, not by the rules; and the maker named it toward the picture (`Pos::toward`) */ pub limit: bool, pub toward: bool, pub from: Place, pub to: Place, pub name: String, pub keep: bool, pub refused: Option<&'static str>, pub win: bool, pub status: String, pub replies: Vec<ReplyTrace> }
 #[derive(Debug, Clone)]
 pub struct ReplyTrace { pub name: String, pub ended: Option<bool>, pub child: Option<Box<PosTrace>>, /** PLAN 79.96: the line standing that answered the reply (its step's name) */ pub answered: Option<String> }
 
@@ -912,7 +912,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     fn pos_trace(&self, pi: usize) -> PosTrace {
         let st = self.st.as_ref().expect("a stretch");
         let p = &st.pos[pi];
-        PosTrace { weight: p.weight, divided: self.divided_by(pi), own: p.own, value: p.value.words(), status: format!("{:?}", p.status), expanded: p.expanded, moves: p.moves.iter().map(|m| MoveTrace { from: m.from, to: m.to, name: m.name.clone(), keep: m.keep, refused: m.refused, win: m.win, status: format!("{:?}", m.status), replies: m.replies.iter().map(|r| ReplyTrace { name: r.name.clone(), ended: r.ended, child: r.child.map(|c| Box::new(self.pos_trace(c))), answered: r.answered_by.as_ref().map(|l| l.name.clone()) }).collect() }).collect() }
+        PosTrace { proof: self.proof_verdicts.as_ref().and_then(|v| v.get(&PNode::Pos(pi)).copied()).unwrap_or(""), says: p.goal.as_ref().map(|g| formula_terms(&g.says)).unwrap_or_default(), limit: p.limit, weight: p.weight, divided: self.divided_by(pi), own: p.own, value: p.value.words(), status: format!("{:?}", p.status), expanded: p.expanded, moves: p.moves.iter().enumerate().map(|(mi, m)| MoveTrace { proof: self.proof_verdicts.as_ref().and_then(|v| v.get(&PNode::Step(pi, mi)).copied()).unwrap_or(""), limit: m.limit, toward: p.toward.contains(&(m.from, m.to)), from: m.from, to: m.to, name: m.name.clone(), keep: m.keep, refused: m.refused, win: m.win, status: format!("{:?}", m.status), replies: m.replies.iter().map(|r| ReplyTrace { name: r.name.clone(), ended: r.ended, child: r.child.map(|c| Box::new(self.pos_trace(c))), answered: r.answered_by.as_ref().map(|l| l.name.clone()) }).collect() }).collect() }
     }
 
     /// What became of the picture's goal, or of the root whose pictures were asked (None: not a goal of the stretch).
@@ -1203,7 +1203,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
 }
 
 /// PLAN 79.109 PART (C): A NODE OF THE PROOF-NUMBER PROBLEM over the stretch's tree: `Pics` the root of all the pictures (the asker chooses a picture), `Pic(p)` a picture's root (the asker chooses a first step), `Pos(i)` a position of ours (`Pos` of the stretch: the asker chooses a step), `Step(i, m)` the step `m` of position `i` (the defender chooses a reply). The arena owns the tree; a node is an index into it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum PNode { Pics, Pic(usize), Pos(usize), Step(usize, usize) }
 
 /// PLAN 79.109 PART (C): THE STRETCH FOR THE END AS THE PROBLEM OF `proof_number::solve`. It owns nothing: it reads and drives the arena. The steps, the replies and the test of the goal at a position are made by `expand_pos` (and `read_pos`) as they always are; opening a position is `Arena::open_item`; the resource is `Arena::stretch_spent`. WHAT IT ADDS is the reading of the tree as an AND/OR problem: which node is whose, what a node is by itself (a step the rules refuse, a floor reached, a position the maker cannot read), and the children of a node.
@@ -1282,6 +1282,34 @@ impl<'x, 'a, 'b, G: Game + Placed, J: Judge> super::proof_number::Problem for St
 }
 
 impl<'x, 'a, 'b, G: Game + Placed, J: Judge> StretchProblem<'x, 'a, 'b, G, J> {
+    /// PLAN 79.112 (a READ-ONLY door; no decision reads it): what the search says of every position and step of the tree after the turn. A node the table holds is as the table says (numbers: a proof, a disproof by the rules or by the count, else undecided); a node the table does not hold is what it is by itself (`status`), else undecided. Nothing is changed.
+    fn verdicts(&mut self, table: &mut super::proof_table::Table<super::proof_table::TableKey>) -> HashMap<PNode, &'static str> {
+        use super::proof_number::{Disproof, Problem, Status};
+        let mut out = HashMap::new();
+        let shape: Vec<(usize, usize, bool)> = { let st = self.arena.st.as_ref().expect("a stretch"); st.pos.iter().enumerate().map(|(i, p)| (i, p.moves.len(), p.gone)).collect() };
+        for (i, n_moves, gone) in shape {
+            if gone { continue; }
+            let nodes: Vec<PNode> = std::iter::once(PNode::Pos(i)).chain((0..n_moves).map(|m| PNode::Step(i, m))).collect();
+            for mut n in nodes {
+                let (key, reach) = (self.key(&n), self.reach(&n));
+                let word = match table.peek(&key, reach) {
+                    Some(h) if h.numbers.pn == 0 => "proven",
+                    Some(h) if h.numbers.dn == 0 => if h.by_limit { "disproven_count" } else { "disproven_rules" },
+                    Some(_) => "undecided",
+                    None => match self.status(&mut n) { Status::Proven => "proven", Status::Disproven(Disproof::Rules) => "disproven_rules", Status::Disproven(Disproof::Limit) => "disproven_count", Status::Disproven(Disproof::Path) => "disproven_path", Status::Open => "undecided" },
+                };
+                out.insert(n, word);
+            }
+        }
+        // a picture's root position is the node `Pic(p)` of the problem (the problem skips the position itself): it says what the picture's node says
+        let roots: Vec<(usize, usize)> = self.arena.st.as_ref().expect("a stretch").pics.iter().enumerate().filter_map(|(p, pic)| pic.root_pos.map(|rp| (p, rp))).collect();
+        for (p, rp) in roots {
+            let n = PNode::Pic(p);
+            let word = match table.peek(&self.key(&n), self.reach(&n)) { Some(h) if h.numbers.pn == 0 => "proven", Some(h) if h.numbers.dn == 0 => if h.by_limit { "disproven_count" } else { "disproven_rules" }, _ => "undecided" };
+            out.insert(PNode::Pos(rp), word);
+        }
+        out
+    }
     /// THE PROOF IS READ AGAIN where the table held it from an earlier turn (the debt said in the BUILT note): the arena of this turn has no tree below a position the table proved, and the answer is made from the tree. Along the proving line only: at a node of ours the first step the table (or the rules) hold proven, at a step every reply. The positions opened here are counted as opened; the budget and the clock are not asked (the proof is paid for).
     fn replay(&mut self, n: PNode, table: &mut super::proof_table::Table<super::proof_table::TableKey>) {
         use super::proof_number::{Expansion, Problem, Status};
@@ -1322,6 +1350,9 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             let mut problem = StretchProblem { arena: &mut *self, asks, asked, root_key };
             if let Some(PNode::Pic(p)) = answer.proving { problem.replay(PNode::Pic(p), table); }
         }
+        // PLAN 79.112: what the search says of each node, for the print of the trees (read-only)
+        let verdicts = { let mut problem = StretchProblem { arena: &mut *self, asks, asked, root_key }; problem.verdicts(table) };
+        self.proof_verdicts = Some(verdicts);
         let st = self.st.as_mut().expect("a stretch");
         // a root disproven (by the rules, or by the count of own moves) closes every picture left: the verdict of the stretch is then dead, with the mark `limit` where the count did it
         if answer.numbers.dn == 0 { for p in st.pics.iter_mut() { if !matches!(p.state, PicState::Found | PicState::Dead) { p.state = PicState::Dead; p.limit = answer.by_limit; } } }
@@ -1330,6 +1361,20 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         self.stats.stretch_left = if answer.spent { waiting.max(1) as u64 } else { 0 };
         self.stats.heap_left = 0;
         super::arena::Ran::Done
+    }
+}
+
+/// PLAN 79.112 (a read-only door for the sleep side): a goal's formula in words, game-free: `(row a b)`, `(not ...)`, `(and ...)`, `(or ...)`, `(some v ...)`, `(every v ...)`, `(atleast n v ...)`. Read by no decision; the print and the mining of proofs read it.
+pub fn formula_terms(f: &Formula) -> String {
+    let lit = |l: &cs_base::logic::Lit| { let body = std::iter::once(l.relation.to_string()).chain(l.args.iter().map(|a| a.text())).collect::<Vec<_>>().join(" "); if l.neg { format!("(not ({body}))") } else { format!("({body})") } };
+    match f {
+        Formula::Lit(l) => lit(l),
+        Formula::And(v) => format!("(and {})", v.iter().map(formula_terms).collect::<Vec<_>>().join(" ")),
+        Formula::Or(v) => format!("(or {})", v.iter().map(formula_terms).collect::<Vec<_>>().join(" ")),
+        Formula::Not(b) => format!("(not {})", formula_terms(b)),
+        Formula::Some { var, body, .. } => format!("(some {var} {})", formula_terms(body)),
+        Formula::Every { var, body, .. } => format!("(every {var} {})", formula_terms(body)),
+        Formula::AtLeast { count, var, body, .. } => format!("(atleast {count} {var} {})", formula_terms(body)),
     }
 }
 
