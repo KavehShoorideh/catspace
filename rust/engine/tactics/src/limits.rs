@@ -138,3 +138,5 @@ pub const BENCH_SECONDS: f64 = 60.0;
 
 /// PLAN 79.111: the resolution of the integer values of the negamax reading of the other side (`subgoal::negamax`, kind `againsts::negamax`): a score of the game (0 to 1) is turned to the integer `round((score - 0.5) * VALUE_RESOLUTION)`, which is nought where the sides stand level and changes sign with the side. A unit of representation (a million parts to the score), not a limit of work and not a worth; it only has to be finer than any difference the worth makes.
 pub const VALUE_RESOLUTION: f64 = 1_000_000.0;
+/// PLAN 79.114: the own moves a goal may take in the reading that gives THE FIRST STEPS THE GOALS PROPOSE at a position (`subgoal::first_steps`, `FirstStepsBudget::own_moves`, which sets `Limits::k` there). NOT TUNED: the smallest value there is, a goal had at its first own move; chosen so that the question costs no more than the proposals answered at once (the first askings of `win_first` and `gain_first` are the proposers' and are not set by it). A value that lets the first steps equal a whole decision's is a question for the main agent's measure, not set here.
+pub const FIRST_STEPS_OWN_MOVES: u32 = 1;

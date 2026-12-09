@@ -40,6 +40,7 @@ pub mod bench;
 pub mod bstar;
 pub mod drop;
 pub mod entries;
+pub mod first_steps;
 pub mod kept;
 pub mod negamax;
 pub mod proof_number;

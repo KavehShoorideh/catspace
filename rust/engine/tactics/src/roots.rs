@@ -458,6 +458,11 @@ pub struct Cx<'a, G: Game + Placed, J: Judge> {
 }
 
 impl<'a, G: Game + Placed, J: Judge> Cx<'a, G, J> {
+    /// PLAN 79.114: THE ONE MAKER of the decision's context (lifted out of `decide_through_assembly` so that `subgoal::first_steps` makes it the same way and not by a copy): `asked` is whether a stretch was given; `gain_asked` follows from the limits.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(g: &'a G, board: &'a Static, state: &'a G::State, asker: Role, given: &'a Given, p: &'a Params, judge: &'a J, limits: Limits, seat: &'a Seat<'a, G, J>, asked: bool, worth: &'a dyn Worth<G>, now: Option<Outcomes>, priority: &'a dyn crate::subgoal::Priority) -> Self {
+        Cx { g, board, state, asker, given, p, judge, limits, seat, asked, gain_asked: limits.gain_first > 0, worth, now, priority, lefts: Default::default() }
+    }
     /// The position after our step, where the step is legal and the game does not end without our win.
     pub fn step_ok(&self, f: Place, t: Place) -> Option<G::State> {
         let m = self.g.find_step(&self.seat.mine, f, t)?;
@@ -991,7 +996,7 @@ pub fn decide_through_assembly<'p, G: Game + Placed, J: Judge>(assembly: &Assemb
     let limits = Limits { record, read_until: if limits.move_seconds.is_finite() { Some(started + std::time::Duration::from_secs_f64(limits.move_seconds.max(0.0))) } else { None }, ..limits };
     // PLAN 79.108: the kind behind the door `priority`, made by the assembly (outlives the context that holds it)
     let priority = assembly.priority(worth.name());
-    let cx = Cx { g, board, state, asker, given, p, judge, limits, seat: &seat, asked: stretch.is_some(), gain_asked: limits.gain_first > 0, worth, now, priority: &*priority, lefts: Default::default() };
+    let cx = Cx::new(g, board, state, asker, given, p, judge, limits, &seat, stretch.is_some(), worth, now, &*priority);
     let standard = assembly.build(&cx, stretch, gather);
     let Doors { proposer, mut searcher, decider } = change(standard);
     let at = At { g, board, judge, state, side: asker, left: limits.k };
