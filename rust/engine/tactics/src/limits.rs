@@ -135,3 +135,6 @@ pub const WEIGHT_ROWS: usize = 10;
 pub const BENCH_NODES: u64 = 20_000;
 /// PLAN 79.101: the wall seconds the whole reading of ONE position may take in `bench_print record`; a position over it is saved `whole: false`. A first value chosen from the same smoke run (the longest position took 30.2 s on one core while five ran together); a bound of the measuring mode.
 pub const BENCH_SECONDS: f64 = 60.0;
+
+/// PLAN 79.111: the resolution of the integer values of the negamax reading of the other side (`subgoal::negamax`, kind `againsts::negamax`): a score of the game (0 to 1) is turned to the integer `round((score - 0.5) * VALUE_RESOLUTION)`, which is nought where the sides stand level and changes sign with the side. A unit of representation (a million parts to the score), not a limit of work and not a worth; it only has to be finer than any difference the worth makes.
+pub const VALUE_RESOLUTION: f64 = 1_000_000.0;

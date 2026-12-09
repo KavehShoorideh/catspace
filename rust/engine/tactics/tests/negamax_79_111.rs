@@ -198,3 +198,19 @@ fn the_resource_ending_stops_the_deepening_and_the_last_depth_finished_is_the_an
     assert_eq!(d.spent_at, Some(2));
     assert!(s.spent());
 }
+
+#[test]
+fn the_integer_value_of_outcomes_is_level_at_nought_and_changes_sign_with_the_side() {
+    // BY HAND: a level game (a draw) is nought; a sure win is half the resolution; a sure loss minus half; the outcomes of the other side (win and loss swapped) have the minus value; the score comes back from the value.
+    use cs_tactics::subgoal::againsts::negamax::{score_of, value_of};
+    use cs_tactics::subgoal::shell::{turned_round, Outcomes};
+    let draw = Outcomes { win: 0.0, draw: 1.0, loss: 0.0 };
+    let win = Outcomes { win: 1.0, draw: 0.0, loss: 0.0 };
+    let mixed = Outcomes { win: 0.5, draw: 0.2, loss: 0.3 };
+    assert_eq!(value_of(draw), 0);
+    assert_eq!(value_of(win), 500_000);
+    assert_eq!(value_of(turned_round(win)), -500_000);
+    assert_eq!(value_of(turned_round(mixed)), -value_of(mixed));
+    assert!((score_of(value_of(mixed)) - mixed.score()).abs() < 1e-6);
+    println!("OBS 79.111 values: draw {} win {} mixed {} turned {}", value_of(draw), value_of(win), value_of(mixed), value_of(turned_round(mixed)));
+}

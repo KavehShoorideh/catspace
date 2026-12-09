@@ -59,5 +59,8 @@ impl<K: Copy + Eq + Hash> Table<K> {
 
     pub fn store(&mut self, key: K, entry: Entry<K>) { self.stores += 1; self.map.insert(key, entry); }
 
+    /// The entry held for a node (for a print of the line; the rule of use is `probe`'s, this gives what is held).
+    pub fn entry(&self, key: &K) -> Option<&Entry<K>> { self.map.get(key) }
+
     pub fn stats(&self) -> TableStats { TableStats { entries: self.map.len(), stores: self.stores, probes: self.probes, answered: self.answered, best_given: self.best_given } }
 }

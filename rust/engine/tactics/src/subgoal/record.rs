@@ -87,11 +87,11 @@ impl SearchRecord {
 
 /// PLAN 79.105: WHAT STOOD AGAINST A CANDIDATE STEP, as the door `against` answered (SYSTEM_SPEC 11 block "The other side is read by the same decision ...", (g)): the kind that read it, the other side's best step, the outcomes for the other side and for us (turned), the bound given down and whether it stopped the reading, and the inner decision's own trace.
 #[derive(Debug, Clone, Default)]
-pub struct AgainstRecord { pub kind: String, pub their_step: Option<String>, /** the outcomes for the other side its step leaves */ pub theirs: Option<Outcomes>, /** the same turned to our seat */ pub ours: Option<Outcomes>, /** the bound to beat given down (a score for the other side) */ pub to_beat: Option<f64>, pub stopped_by_bound: bool, pub trace: Option<Box<DecisionTrace>> }
+pub struct AgainstRecord { pub kind: String, pub their_step: Option<String>, /** the outcomes for the other side its step leaves */ pub theirs: Option<Outcomes>, /** the same turned to our seat */ pub ours: Option<Outcomes>, /** the bound to beat given down (a score for the other side) */ pub to_beat: Option<f64>, pub stopped_by_bound: bool, pub trace: Option<Box<DecisionTrace>>, /** PLAN 79.111: the kind's own line about its reading (value, kind of bound, depth, table counts) */ pub reading: Option<String> }
 
 impl AgainstRecord {
-    pub fn to_json(&self) -> Value { json!({"kind": self.kind, "their_step": self.their_step, "their_outcomes": o3(&self.theirs), "our_outcomes": o3(&self.ours), "to_beat": self.to_beat, "stopped_by_bound": self.stopped_by_bound, "trace": self.trace.as_ref().map(|t| t.to_json())}) }
-    pub fn words(&self) -> String { format!("stands against it (by {}): their step {} | for them {} | for us, turned {} | bound to beat {}{}", self.kind, self.their_step.clone().unwrap_or_else(|| "none".into()), o_words(&self.theirs), o_words(&self.ours), f_or(self.to_beat, 3), if self.stopped_by_bound { " | STOPPED BY THE BOUND" } else { "" }) }
+    pub fn to_json(&self) -> Value { json!({"kind": self.kind, "their_step": self.their_step, "their_outcomes": o3(&self.theirs), "our_outcomes": o3(&self.ours), "to_beat": self.to_beat, "stopped_by_bound": self.stopped_by_bound, "reading": self.reading, "trace": self.trace.as_ref().map(|t| t.to_json())}) }
+    pub fn words(&self) -> String { format!("stands against it (by {}): their step {} | for them {} | for us, turned {} | bound to beat {}{}", self.kind, self.their_step.clone().unwrap_or_else(|| "none".into()), o_words(&self.theirs), o_words(&self.ours), f_or(self.to_beat, 3), if self.stopped_by_bound { " | STOPPED BY THE BOUND" } else { "" }) + &self.reading.as_ref().map(|r| format!(" | reading: {r}")).unwrap_or_default() }
 }
 
 /// One candidate step as the decider read it.
