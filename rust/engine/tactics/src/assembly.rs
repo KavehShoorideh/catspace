@@ -3,8 +3,8 @@
 //! WHAT IT IS. An `Assembly` names ONE kind for each of the eight doors of a decision, by the kinds' names: the worth, our own uncertainty (`certainty`), the proposers (a list, in order), the chance, the priority, the searcher, the decider, and (PLAN 79.105) what stands `against` a step. The kinds are the ones that say their standing in code (`shell::KindCard`, one card each; `all_cards`). `build` is THE ONE PLACE that makes the kinds an assembly names and hands them to the loop (`roots::decide_through_assembly`); nothing else wires kinds together. An earlier state of the engine is asked again by name.
 //!
 //! INTERFACE (written before the body).
-//!   `Assembly::named(name) -> Option<Assembly>`   a kept assembly: `main` (what a decision runs: the searcher by bounds, the door `against` by `same_decision`, the door `priority` by `gain_chance_over_moves`), `with_stake_times_weight` (`main` with `priority` by `stake_times_weight`, PLAN 79.108, a candidate), `before_79_105` (`main` with `against` by `end_and_exchange`) and `before_79_103` (that with the searcher `first_proof`). `Assembly::main()` is `named("main")`.
-//!   `Assembly::names() -> [&str; 4]`              the names kept.
+//!   `Assembly::named(name) -> Option<Assembly>`   a kept assembly: `main` (what a decision runs: the searcher by bounds, the door `against` by `same_decision`, the door `priority` by `gain_chance_over_moves`), `with_stake_times_weight` (`main` with `priority` by `stake_times_weight`, PLAN 79.108, a candidate), `with_proof_number` (`main` with the searcher `proof_number`, PLAN 79.109, a candidate), `before_79_105` (`main` with `against` by `end_and_exchange`) and `before_79_103` (that with the searcher `first_proof`). `Assembly::main()` is `named("main")`.
+//!   `Assembly::names() -> [&str; 5]`              the names kept.
 //!   `Assembly::with(door, kind) -> Result<Assembly, String>`   a copy with ONE door changed (the door `proposer` takes a comma list of kinds). An unknown door, an unknown kind (the error lists the names known) or a kind that is kept but not wired into a decision (the error says so) is an error.
 //!   `Assembly::priority(worth) -> Box<dyn Priority>`   PLAN 79.108: the kind behind the door `priority`, made (called by `roots::decide_through_assembly` before the context that holds it).
 //!   `Assembly::differing_doors(&other) -> Vec<&str>`   the doors on which two assemblies name different kinds (the comparison's rule is one door at a time).
@@ -21,6 +21,7 @@ use crate::subgoal::againsts::end_and_exchange::{EndAndExchange, END_AND_EXCHANG
 use crate::subgoal::againsts::same_decision::{SameDecision, SAME_DECISION_CARD};
 use crate::subgoal::searchers::by_bounds::{BoundsSearcher, BY_BOUNDS_CARD};
 use crate::subgoal::searchers::first_proof::{FirstProofSearcher, FIRST_PROOF_CARD};
+use crate::subgoal::searchers::proof_number::{ProofNumberSearcher, PROOF_NUMBER_CARD};
 use crate::subgoal::shell::{ByUnits, Gathering, KindCard, Proposers, Worth, BY_UNITS_CARD};
 use crate::subgoal::{GainChanceOverMoves, Hopeful, Priority, Stretching, GAIN_CHANCE_OVER_MOVES_CARD, HOPEFUL_CARD};
 use crate::ledger::Judge;
@@ -31,11 +32,11 @@ use cs_game::Game;
 pub const DOORS: [&str; 8] = ["worth", "certainty", "proposer", "chance", "priority", "searcher", "decider", "against"];
 
 /// The names of the kept assemblies.
-pub const KEPT: [&str; 4] = ["main", "with_stake_times_weight", "before_79_105", "before_79_103"];
+pub const KEPT: [&str; 5] = ["main", "with_stake_times_weight", "with_proof_number", "before_79_105", "before_79_103"];
 
 /// The card of every kept kind, door by door (the one list the table and `Assembly::with` read).
 pub fn all_cards() -> Vec<KindCard> {
-    let list = vec![BY_UNITS_CARD, NOT_COUNTED_CARD, BY_MEAN_SHIFT_CARD, TARGETS_BY_GAIN_CARD, END_INSTANCES_CARD, SAME_BUT_NEARER_CARD, HOPEFUL_CARD, GAIN_CHANCE_OVER_MOVES_CARD, STAKE_TIMES_WEIGHT_CARD, BY_BOUNDS_CARD, FIRST_PROOF_CARD, BY_OUTCOMES_CARD, END_AND_EXCHANGE_CARD, SAME_DECISION_CARD];
+    let list = vec![BY_UNITS_CARD, NOT_COUNTED_CARD, BY_MEAN_SHIFT_CARD, TARGETS_BY_GAIN_CARD, END_INSTANCES_CARD, SAME_BUT_NEARER_CARD, HOPEFUL_CARD, GAIN_CHANCE_OVER_MOVES_CARD, STAKE_TIMES_WEIGHT_CARD, BY_BOUNDS_CARD, FIRST_PROOF_CARD, PROOF_NUMBER_CARD, BY_OUTCOMES_CARD, END_AND_EXCHANGE_CARD, SAME_DECISION_CARD];
     let mut out: Vec<KindCard> = vec![];
     for door in DOORS { out.extend(list.iter().filter(|c| c.door == door).copied()); }
     out
@@ -70,13 +71,15 @@ impl Assembly {
             "main" => Some(main),
             // PLAN 79.108 (amended at the merge): the order of row 105 as an assembly of its own, a CANDIDATE
             "with_stake_times_weight" => Some(Assembly { name: "with_stake_times_weight".into(), priority: "stake_times_weight", ..main }),
+            // PLAN 79.109: the end of the game read by proof-number search over a table of positions, as an assembly of its own, a CANDIDATE
+            "with_proof_number" => Some(Assembly { name: "with_proof_number".into(), searcher: "proof_number", ..main }),
             "before_79_105" => Some(Assembly { name: "before_79_105".into(), against: "end_and_exchange", ..main }),
             "before_79_103" => Some(Assembly { name: "before_79_103".into(), searcher: "first_proof", against: "end_and_exchange", ..main }),
             _ => None,
         }
     }
     /// The names kept.
-    pub fn names() -> [&'static str; 4] { KEPT }
+    pub fn names() -> [&'static str; 5] { KEPT }
     /// What a decision runs.
     pub fn main() -> Assembly { Assembly::named("main").expect("main is kept") }
     /// The kept assembly of a name, or the error that lists the names kept.
@@ -147,6 +150,7 @@ impl Assembly {
         let searcher: Box<dyn crate::subgoal::shell::Searcher<'p, G, J> + 'd> = match self.searcher {
             "by_bounds" => Box::new(BoundsSearcher::new(stretch, RootsReading::new(cx, true), gather)),
             "first_proof" => Box::new(FirstProofSearcher { record: None, stretch, roots: Some(RootsReading::new(cx, false)), gather }),
+            "proof_number" => Box::new(ProofNumberSearcher::new(stretch, RootsReading::new(cx, true), gather)),
             other => unreachable!("the searcher `{other}` was validated by `with`"),
         };
         let decider: Box<dyn crate::subgoal::shell::Decider<G, J> + 'd> = match self.decider {

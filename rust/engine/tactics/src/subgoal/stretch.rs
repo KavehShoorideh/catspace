@@ -33,6 +33,10 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 
+/// PLAN 79.109 (lifted from two literals of `expand_pos`): the two refusals that rest on the LINE coming round (path-dependent: a position met again on the line, not a fact of the position). `proof_number`'s problem reads them to tell a disproof that rests on the path from one that rests on the rules (method step 14).
+pub(super) const LOOP_AFTER_STEP: &str = "the memory says a loop: the position after our step was met before on the line";
+pub(super) const LOOP_ON_REPLY: &str = "the memory says a loop: the same facts met again on the line";
+
 /// PLAN 79.83 STEP 1, THE STRETCH READ OUT (a print's and a test's door; nothing reads it back): what the search opened, picture by picture, position by position, in the tree's own words.
 #[derive(Debug, Clone)]
 pub struct StretchTrace { pub used: u64, pub budget: u64, pub depth: u32, pub win: bool, pub pictures: Vec<PicTrace> }
@@ -179,17 +183,26 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             let made = match what { What::Position(p) => self.st.as_ref().map(|s| s.pos[p].own).unwrap_or(0), _ => 0 };
             if made >= n { self.stats.stopped += 1; parked.push(Item(k, sq, what)); return None; }
         }
-        if self.st.as_ref().is_some_and(|s| s.used >= s.budget) || self.lim.read_until.is_some_and(|t| std::time::Instant::now() >= t) { parked.push(Item(k, sq, what)); return None; }
+        if self.stretch_spent() { parked.push(Item(k, sq, what)); return None; }
         // PLAN 79.98: the item is to be opened and its key is below `until`: it goes back, unread, and the run is set aside
         if let Some(best) = self.yields(k, until) { self.heap.push(Item(k, sq, what)); return Some(best); }
+        self.open_item(what, k.chance, asks);
+        None
+    }
+
+    /// PLAN 79.109 (lifted from `stretch_item`: ONE owner of what opening a position costs): whether the stretch's budget of positions is used or the asker's clock (`Limits::read_until`) has run out. Asked before an item is opened, by the heap's reading and by the proof-number driver alike.
+    pub(super) fn stretch_spent(&self) -> bool { self.st.as_ref().is_some_and(|s| s.used >= s.budget) || self.lim.read_until.is_some_and(|t| std::time::Instant::now() >= t) }
+
+    /// PLAN 79.109 (lifted from `stretch_item`): OPEN one item of the stretch: the log row, the counts, the picture or the position opened, the cut of a stretch for a gain. `chance` is the key's chance as the heap gave it (the log row says it; the proof-number driver, which has no key, says 1). The tests (budget, clock, yielding) are the caller's.
+    pub(super) fn open_item(&mut self, what: What, chance: f64, asks: &[PictureAsk<G::State>]) {
         let (pic, made, distance) = match what {
             What::Picture(p) => (p, 0, self.st.as_ref().map(|s| dist_of(&s.numbers[p])).unwrap_or(0)),
             What::Position(n) => { let st = self.st.as_ref().expect("a stretch"); let p = &st.pos[n]; (p.pic, p.own, p.numbers_dist()) }
-            What::Defect(_) => return None,
+            What::Defect(_) => return,
         };
         let name = self.st.as_ref().map(|s| s.names[pic].clone()).unwrap_or_default();
         let order = self.log.len() + 1;
-        self.log.push(super::ReadLog { order, end: 0, what: if matches!(what, What::Picture(_)) { Opening::Picture } else { Opening::Position }, picture: name, goal: String::new(), made, distance, chance: k.chance });
+        self.log.push(super::ReadLog { order, end: 0, what: if matches!(what, What::Picture(_)) { Opening::Picture } else { Opening::Position }, picture: name, goal: String::new(), made, distance, chance });
         self.stats.stretch_opened += 1;
         self.bench_opened(what);
         if let Some(s) = self.st.as_mut() { s.used += 1; }
@@ -199,7 +212,6 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
             What::Defect(_) => {}
         }
         self.after_opening();
-        None
     }
 
     /// Whether a position still matters: it is undecided, and no step or position above it is closed. Where the stretch is forced a position or step already SETTLED is closed too (a settled one is a proof: what hangs below it is let go); where it is not forced only a DEAD one is (PLAN 79.100 (1): the reading goes on below what has settled, for a stretch that is better by `order_key`).
@@ -476,7 +488,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                 // the position after our step met before on the line (a position with the other side to move): the line comes round
                 let k1 = whole_key(self.g, &s1);
                 let key = self.st.as_ref().expect("a stretch").key.clone();
-                if self.mem.round_of(&Visit { goal: key, facts: k1, proj: k1, mover: self.g.mover(&s1).map_or(u64::MAX, |r| r as u64), count: self.g.moves_before_draw(&s1), own_moves: (self.mem.depth() / 2) as u32 + 1 }).looped.is_some() { Some("the memory says a loop: the position after our step was met before on the line") } else { None }
+                if self.mem.round_of(&Visit { goal: key, facts: k1, proj: k1, mover: self.g.mover(&s1).map_or(u64::MAX, |r| r as u64), count: self.g.moves_before_draw(&s1), own_moves: (self.mem.depth() / 2) as u32 + 1 }).looped.is_some() { Some(LOOP_AFTER_STEP) } else { None }
             };
             if let Some(w) = refused { mv.refused = Some(w); mv.status = PS::Dead; self.refuse(w); mv.s1 = Some(s1); moves.push(mv); continue; }
             // every reply: the rules end it, or the position after it (our move) is read
@@ -499,7 +511,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
                 let key2 = whole_key(self.g, &sm2);
                 let key = self.st.as_ref().expect("a stretch").key.clone();
                 let looped = key2 == root_key || self.mem.round_of(&Visit { goal: key, facts: key2, proj: key2, mover: self.g.mover(&sm2).map_or(u64::MAX, |x| x as u64), count: self.g.moves_before_draw(&sm2), own_moves: (self.mem.depth() / 2) as u32 + 1 }).looped.is_some();
-                if looped { why = Some("the memory says a loop: the same facts met again on the line"); break; }
+                if looped { why = Some(LOOP_ON_REPLY); break; }
                 let lost = if gain_mode { worth_of(self.g.move_info(&s1, &r).1) } else { 0 };
                 ends.push((rname, s2, None, lost));
             }
@@ -1187,6 +1199,137 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
         if let Some(now_t) = now_t.filter(|_| !win) { self.mem.set_target(&key, target.tuple().unwrap_or(now_t)); }
         let _ = asks;
         Some(Drop::Found(Box::new(Found { first, name: mname, own_moves: own, target, carried, now, worst, strat, measure, technique: tech, stats, read, last_read: None, last_position: String::new(), picture: name, pictures_opened: opened, gain, compared, settled })))
+    }
+}
+
+/// PLAN 79.109 PART (C): A NODE OF THE PROOF-NUMBER PROBLEM over the stretch's tree: `Pics` the root of all the pictures (the asker chooses a picture), `Pic(p)` a picture's root (the asker chooses a first step), `Pos(i)` a position of ours (`Pos` of the stretch: the asker chooses a step), `Step(i, m)` the step `m` of position `i` (the defender chooses a reply). The arena owns the tree; a node is an index into it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PNode { Pics, Pic(usize), Pos(usize), Step(usize, usize) }
+
+/// PLAN 79.109 PART (C): THE STRETCH FOR THE END AS THE PROBLEM OF `proof_number::solve`. It owns nothing: it reads and drives the arena. The steps, the replies and the test of the goal at a position are made by `expand_pos` (and `read_pos`) as they always are; opening a position is `Arena::open_item`; the resource is `Arena::stretch_spent`. WHAT IT ADDS is the reading of the tree as an AND/OR problem: which node is whose, what a node is by itself (a step the rules refuse, a floor reached, a position the maker cannot read), and the children of a node.
+struct StretchProblem<'x, 'a, 'b, G: Game + Placed, J: Judge> { arena: &'x mut Arena<'a, G, J>, asks: &'x [PictureAsk<'b, G::State>], asked: u64, root_key: u64 }
+
+impl<'x, 'a, 'b, G: Game + Placed, J: Judge> StretchProblem<'x, 'a, 'b, G, J> {
+    /// Why a position of ours that nothing can come of is disproven: BY THE COUNT where the arena says so (`limit`) or where it stands at the last own move (a position there is read in the floor form, which a deeper count does not read it in: 79.107 (ii), `Arena::deepen`'s frontier), else by the rules.
+    fn pos_disproof(&self, pi: usize) -> super::proof_number::Disproof { let st = self.arena.st.as_ref().expect("a stretch"); if st.pos[pi].limit || st.pos[pi].own + 1 >= st.depth { super::proof_number::Disproof::Limit } else { super::proof_number::Disproof::Rules } }
+    /// The steps of position `pi` as nodes.
+    fn steps_of(&self, pi: usize) -> super::proof_number::Expansion<PNode> {
+        use super::proof_number::{Expansion, Status};
+        let n = self.arena.st.as_ref().expect("a stretch").pos[pi].moves.len();
+        if n == 0 { Expansion::Decided(Status::Disproven(self.pos_disproof(pi))) } else { Expansion::Children((0..n).map(|m| PNode::Step(pi, m)).collect()) }
+    }
+}
+
+impl<'x, 'a, 'b, G: Game + Placed, J: Judge> super::proof_number::Problem for StretchProblem<'x, 'a, 'b, G, J> {
+    type Node = PNode;
+    type Key = super::proof_table::TableKey;
+    fn key(&self, n: &PNode) -> Self::Key {
+        use super::proof_table::table_key;
+        let st = self.arena.st.as_ref().expect("a stretch");
+        match *n {
+            PNode::Pics => table_key(self.root_key, self.asked, 1),
+            PNode::Pic(p) => table_key(self.root_key, self.asked, 2 + p as u32),
+            PNode::Pos(i) => table_key(whole_key(self.arena.g, &st.pos[i].state), self.asked, 0),
+            PNode::Step(i, m) => table_key(whole_key(self.arena.g, st.pos[i].moves[m].s1.as_ref().expect("a step has its position after it")), self.asked, 0),
+        }
+    }
+    fn mover(&self, n: &PNode) -> super::proof_number::Mover { if matches!(n, PNode::Step(..)) { super::proof_number::Mover::Defender } else { super::proof_number::Mover::Asker } }
+    /// The own moves left to read this node with: the stretch's count less the own moves made on the way to it.
+    fn reach(&self, n: &PNode) -> u32 {
+        let st = self.arena.st.as_ref().expect("a stretch");
+        match *n { PNode::Pics | PNode::Pic(_) => st.depth, PNode::Pos(i) | PNode::Step(i, _) => st.depth.saturating_sub(st.pos[i].own) }
+    }
+    fn status(&mut self, n: &mut PNode) -> super::proof_number::Status {
+        use super::proof_number::{Disproof, Status};
+        let st = self.arena.st.as_ref().expect("a stretch");
+        match *n {
+            PNode::Pics | PNode::Pic(_) => Status::Open,
+            // a position is decided by itself where it was MADE dead (the own moves allowed are spent) and has not been opened, or where opening it found no step; whatever the arena settled above it is not read here (the numbers say it)
+            PNode::Pos(i) => { let p = &st.pos[i]; if !p.expanded { match p.status { PS::Dead => Status::Disproven(self.pos_disproof(i)), PS::Nearer => Status::Proven, PS::Pending => Status::Open } } else if p.moves.is_empty() { Status::Disproven(self.pos_disproof(i)) } else { Status::Open } }
+            // a step is decided by itself where the rules refuse it, or it ends the game with our win or reaches the floor
+            PNode::Step(i, m) => {
+                let mv = &st.pos[i].moves[m];
+                match mv.refused {
+                    Some(w) if w == LOOP_AFTER_STEP || w == LOOP_ON_REPLY => Status::Disproven(Disproof::Path),
+                    Some(_) => Status::Disproven(if mv.limit { Disproof::Limit } else { Disproof::Rules }),
+                    None if mv.win => Status::Proven,
+                    None => Status::Open,
+                }
+            }
+        }
+    }
+    fn children(&mut self, n: &mut PNode) -> super::proof_number::Expansion<PNode> {
+        use super::proof_number::{Disproof, Expansion, Status};
+        match *n {
+            PNode::Pics => Expansion::Children((0..self.arena.st.as_ref().expect("a stretch").pics.len()).map(PNode::Pic).collect()),
+            PNode::Pic(p) => {
+                if self.arena.st.as_ref().expect("a stretch").pics[p].state == PicState::Waiting { self.arena.open_item(What::Picture(p), 1.0, self.asks); }
+                match self.arena.st.as_ref().expect("a stretch").pics[p].root_pos { Some(rp) => self.steps_of(rp), None => Expansion::Decided(Status::Disproven(Disproof::Rules)) }
+            }
+            PNode::Pos(i) => {
+                let open = { let p = &self.arena.st.as_ref().expect("a stretch").pos[i]; !p.expanded && p.status == PS::Pending };
+                if open { self.arena.open_item(What::Position(i), 1.0, self.asks); }
+                self.steps_of(i)
+            }
+            PNode::Step(i, m) => {
+                let st = self.arena.st.as_ref().expect("a stretch");
+                // a reply the rules end with our win, or that a line standing answers, is proven and is not a child; the others are positions of ours
+                Expansion::Children(st.pos[i].moves[m].replies.iter().filter(|r| r.answered_by.is_none()).filter_map(|r| r.child).filter(|&c| !st.pos[c].gone).map(PNode::Pos).collect())
+            }
+        }
+    }
+    fn spent(&mut self) -> bool { self.arena.stretch_spent() }
+}
+
+impl<'x, 'a, 'b, G: Game + Placed, J: Judge> StretchProblem<'x, 'a, 'b, G, J> {
+    /// THE PROOF IS READ AGAIN where the table held it from an earlier turn (the debt said in the BUILT note): the arena of this turn has no tree below a position the table proved, and the answer is made from the tree. Along the proving line only: at a node of ours the first step the table (or the rules) hold proven, at a step every reply. The positions opened here are counted as opened; the budget and the clock are not asked (the proof is paid for).
+    fn replay(&mut self, n: PNode, table: &mut super::proof_table::Table<super::proof_table::TableKey>) {
+        use super::proof_number::{Expansion, Problem, Status};
+        match n {
+            PNode::Pics => {}
+            PNode::Pic(_) | PNode::Pos(_) => {
+                if let PNode::Pos(i) = n { let p = &self.arena.st.as_ref().expect("a stretch").pos[i]; if p.status == PS::Nearer && p.expanded { return; } }
+                let mut me = n;
+                let Expansion::Children(steps) = self.children(&mut me) else { return };
+                for mut s in steps {
+                    let (key, reach) = (self.key(&s), self.reach(&s));
+                    let proven = table.lookup(&key, reach).is_some_and(|h| h.numbers.pn == 0) || self.status(&mut s) == Status::Proven;
+                    if proven { self.replay(s, table); return; }
+                }
+            }
+            PNode::Step(..) => {
+                let mut me = n;
+                if let Expansion::Children(kids) = self.children(&mut me) { for k in kids { self.replay(k, table); } }
+            }
+        }
+    }
+}
+
+impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
+    /// PLAN 79.109 PART (C), THE STRETCH FOR THE END READ BY PROOF-NUMBER SEARCH (interface written before the body; docs/ANALYST_PLAN.md `## 79.109 BUILT`, (2) and (3)).
+    ///   TAKES `asks` (the pictures, as `run` takes them), `table` (the decision's table), `asked` (`proof_table::asked_hash` of the goal's key).
+    ///   GIVES `Ran::Done`: the stretch is left as `run` leaves it (the positions opened through `open_item`, statuses settled by `settle_up`, `st.found` set where the root is proven), so that `choose_stretch`, `settle` and `finish_stretch` make the answer as for any reading. The heap is not read: `proof_number::solve` chooses what is opened.
+    ///   CALLED BY `analyse_until` where the `Keep` carries a table (the kind `searchers::proof_number`) and the stretch is for the end; `run` is called otherwise.
+    pub(super) fn run_proof_number(&mut self, asks: &[PictureAsk<'_, G::State>], table: &mut super::proof_table::Table<super::proof_table::TableKey>, asked: u64) -> super::arena::Ran {
+        use super::proof_number::solve;
+        let root_key = whole_key(self.g, &self.s);
+        // the arena's goals and means (the whole plans of the roots) are read by the heap as ever; the items of the stretch are let go, `solve` opens its positions
+        self.proof_driven = true;
+        let _ = self.run(asks, None);
+        self.proof_driven = false;
+        let answer = { let mut problem = StretchProblem { arena: &mut *self, asks, asked, root_key }; solve(&mut problem, table, PNode::Pics) };
+        if answer.numbers.pn == 0 && self.st.as_ref().is_some_and(|s| s.found.is_none()) {
+            let mut problem = StretchProblem { arena: &mut *self, asks, asked, root_key };
+            if let Some(PNode::Pic(p)) = answer.proving { problem.replay(PNode::Pic(p), table); }
+        }
+        let st = self.st.as_mut().expect("a stretch");
+        // a root disproven (by the rules, or by the count of own moves) closes every picture left: the verdict of the stretch is then dead, with the mark `limit` where the count did it
+        if answer.numbers.dn == 0 { for p in st.pics.iter_mut() { if !matches!(p.state, PicState::Found | PicState::Dead) { p.state = PicState::Dead; p.limit = answer.by_limit; } } }
+        // what the reading left unopened: the positions waiting and the pictures not opened (the print and `finish_stretch` read it)
+        let waiting = st.pos.iter().filter(|p| !p.gone && !p.expanded && p.status == PS::Pending).count() + st.pics.iter().filter(|p| p.state == PicState::Waiting).count();
+        self.stats.stretch_left = if answer.spent { waiting.max(1) as u64 } else { 0 };
+        self.stats.heap_left = 0;
+        super::arena::Ran::Done
     }
 }
 

@@ -40,6 +40,8 @@ pub mod bench;
 pub mod drop;
 pub mod entries;
 pub mod kept;
+pub mod proof_number;
+pub mod proof_table;
 pub mod record;
 pub mod reading;
 pub mod replies;
@@ -396,12 +398,12 @@ impl<'k, S> Long<'k, S> {
 }
 
 /// PLAN 79.98: THE KEPT ARENA OF ONE PROPOSAL'S READING (SYSTEM_SPEC 11 "Progress is a rank on the goal ..."; ledger row 103). `Keep::of(gain, ours)` is the keep of a proposal that is to be read for `gain` (None: the reading yields to nothing); `analyse_until` puts the arena into it when a run is set aside, and takes it out when the proposal is taken up again. The searcher holds one per proposal set aside, by the proposal's id, and drops it at the end of the decision. The arena's working memory is lent at each use (`Arena::lend`).
-pub struct Keep<'k, G: Game + Placed, J: Judge> { held: Option<Box<Arena<'k, G, J>>>, scale: Option<(f64, bool)>, /** PLAN 79.106: the arena is kept after a reading that ended too (not only after one set aside), so that a deeper asking of the goal can continue it */ pub retain: bool, /** PLAN 79.106: the arena held is a finished reading to be continued to the count of own moves of the limits (`Arena::deepen`) */ deepen: bool, /** PLAN 79.106: the last reading made with this keep CONTINUED a reading kept (set by `analyse_until`; read by the searcher's record) */ pub continued: bool }
+pub struct Keep<'k, G: Game + Placed, J: Judge> { held: Option<Box<Arena<'k, G, J>>>, scale: Option<(f64, bool)>, /** PLAN 79.106: the arena is kept after a reading that ended too (not only after one set aside), so that a deeper asking of the goal can continue it */ pub retain: bool, /** PLAN 79.106: the arena held is a finished reading to be continued to the count of own moves of the limits (`Arena::deepen`) */ deepen: bool, /** PLAN 79.106: the last reading made with this keep CONTINUED a reading kept (set by `analyse_until`; read by the searcher's record) */ pub continued: bool, /** PLAN 79.109: the decision's table of positions and the hash of what is asked, where the stretch for the end is to be read by proof-number search (set by the kind `searchers::proof_number` through `RootsReading`); None: the heap reads it */ pub proof: Option<(std::rc::Rc<std::cell::RefCell<proof_table::Table<proof_table::TableKey>>>, u64)> }
 impl<'k, G: Game + Placed, J: Judge> Keep<'k, G, J> {
     /// A keep that holds nothing, for a reading made in one run (the key is not compared to any).
-    pub fn empty() -> Self { Keep { held: None, scale: None, retain: false, deepen: false, continued: false } }
+    pub fn empty() -> Self { Keep { held: None, scale: None, retain: false, deepen: false, continued: false, proof: None } }
     /// A keep for a reading of a proposal of this gain and side: the item keys are compared on the proposal's scale.
-    pub fn of(gain: Option<f64>, ours: bool) -> Self { Keep { held: None, scale: gain.map(|g| (g, ours)), retain: false, deepen: false, continued: false } }
+    pub fn of(gain: Option<f64>, ours: bool) -> Self { Keep { held: None, scale: gain.map(|g| (g, ours)), retain: false, deepen: false, continued: false, proof: None } }
     /// Whether a reading is kept in it (set aside, to be taken up again).
     pub fn is_set(&self) -> bool { self.held.is_some() }
     /// PLAN 79.106: whether the reading held can be continued to `depth` own moves (`Arena::can_deepen`): `pictures` is the count of pictures asked now.
@@ -444,7 +446,8 @@ pub fn analyse_until<'k, G: Game + Placed, J: Judge>(game: &'k G, board: &'k Sta
             a.gain_at = long.gain_at.clone().filter(|_| asking.is_some());
             if let Some(st) = asking { if !asks.is_empty() { let root = a.roots[0]; a.begin_stretch(st, &asks, root); } }
         }
-        let ran = a.run(&asks, until);
+        // PLAN 79.109: where the keep carries the decision's table and the stretch is for the end, the choice of the next position is proof-number search's (stretch.rs `run_proof_number`), not the heap's
+        let ran = match (&keep.proof, a.st.as_ref().is_some_and(|s| s.win)) { (Some((table, asked)), true) => a.run_proof_number(&asks, &mut table.borrow_mut(), *asked), _ => a.run(&asks, until) };
         a.choose_stretch();
         a.settle();
         let shown: Vec<Shown> = a.roots.iter().map(|&i| a.shown_g(i)).collect();
