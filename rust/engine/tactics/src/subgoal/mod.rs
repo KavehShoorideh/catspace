@@ -34,6 +34,7 @@
 //!   (PLAN 79.76: what takes the place of the greedy part of an 'and' that cannot be had whole is the DROP, the memory's `parts_count`, `would_mark` and `target_of` under it.)
 //!
 //! INSIDE. A node is a GOAL (a literal has MEANS; an 'and' has parts HAD TOGETHER), a MEANS with its DEFECTS (each an answer of the game or of the exchange, each with the goals that remove it), all in ONE arena; everything open waits in ONE `BinaryHeap` with the one key; every defect becomes a goal and nothing is refused for a defect.
+pub mod aim;
 pub mod arena;
 pub mod asked;
 pub mod bench;
@@ -41,6 +42,7 @@ pub mod bstar;
 pub mod drop;
 pub mod entries;
 pub mod first_steps;
+pub mod instance;
 pub mod kept;
 pub mod negamax;
 pub mod proof_number;

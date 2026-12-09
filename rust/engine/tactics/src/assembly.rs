@@ -6,6 +6,7 @@
 //!   `Assembly::named(name) -> Option<Assembly>`   a kept assembly: `main` (what a decision runs: the searcher by bounds, the door `against` by `same_decision`, the door `priority` by `gain_chance_over_moves`), `with_stake_times_weight` (`main` with `priority` by `stake_times_weight`, PLAN 79.108, a candidate), `with_proof_number` (`main` with the searcher `proof_number`, PLAN 79.109, a candidate), `with_negamax` (`main` with the door `against` by `negamax`, PLAN 79.111, a candidate), `before_79_105` (`main` with `against` by `end_and_exchange`) and `before_79_103` (that with the searcher `first_proof`). `Assembly::main()` is `named("main")`.
 //!   `Assembly::names() -> [&str; 6]`              the names kept.
 //!   `Assembly::with(door, kind) -> Result<Assembly, String>`   a copy with ONE door changed (the door `proposer` takes a comma list of kinds). An unknown door, an unknown kind (the error lists the names known) or a kind that is kept but not wired into a decision (the error says so) is an error.
+//!   `Assembly::aim() -> Box<dyn Aim>`   PLAN 79.116: the kind behind the ninth door, `aim` (one kind, `always_to_win`: every side is after the win), made; the callers that make the decision's context give it to `Cx::new` and the proposers read it there.
 //!   `Assembly::priority(worth) -> Box<dyn Priority>`   PLAN 79.108: the kind behind the door `priority`, made (called by `roots::decide_through_assembly` before the context that holds it).
 //!   `Assembly::differing_doors(&other) -> Vec<&str>`   the doors on which two assemblies name different kinds (the comparison's rule is one door at a time).
 //!   `Assembly::build(cx, stretch, gather) -> Doors`   the kinds, made. Called by `roots::decide_through_assembly` only (it owns the `Cx` the kinds borrow).
@@ -17,6 +18,7 @@
 use crate::drive::{EndInstances, SameButNearer, END_INSTANCES_CARD, SAME_BUT_NEARER_CARD};
 use crate::order::{NotCounted, StakeTimesWeight, BY_MEAN_SHIFT_CARD, NOT_COUNTED_CARD, STAKE_TIMES_WEIGHT_CARD};
 use crate::roots::{ByOutcomes, Cx, Doors, RootsReading, TargetsByGain, BY_OUTCOMES_CARD, TARGETS_BY_GAIN_CARD};
+use crate::subgoal::aim::{Aim, AlwaysToWin, ALWAYS_TO_WIN_CARD};
 use crate::subgoal::againsts::end_and_exchange::{EndAndExchange, END_AND_EXCHANGE_CARD};
 use crate::subgoal::againsts::negamax::{NegamaxAgainst, NEGAMAX_CARD};
 use crate::subgoal::againsts::same_decision::{SameDecision, SAME_DECISION_CARD};
@@ -29,15 +31,15 @@ use crate::ledger::Judge;
 use cs_game::placed::Placed;
 use cs_game::Game;
 
-/// The eight doors of a decision, in the order the table lists them (PLAN 79.105: `against` is the eighth).
-pub const DOORS: [&str; 8] = ["worth", "certainty", "proposer", "chance", "priority", "searcher", "decider", "against"];
+/// The nine doors of a decision, in the order the table lists them (PLAN 79.105: `against` is the eighth; PLAN 79.116: `aim` is the ninth, read by the proposers).
+pub const DOORS: [&str; 9] = ["worth", "certainty", "proposer", "chance", "priority", "searcher", "decider", "against", "aim"];
 
 /// The names of the kept assemblies.
 pub const KEPT: [&str; 6] = ["main", "with_stake_times_weight", "with_proof_number", "with_negamax", "before_79_105", "before_79_103"];
 
 /// The card of every kept kind, door by door (the one list the table and `Assembly::with` read).
 pub fn all_cards() -> Vec<KindCard> {
-    let list = vec![BY_UNITS_CARD, NOT_COUNTED_CARD, BY_MEAN_SHIFT_CARD, TARGETS_BY_GAIN_CARD, END_INSTANCES_CARD, SAME_BUT_NEARER_CARD, HOPEFUL_CARD, GAIN_CHANCE_OVER_MOVES_CARD, STAKE_TIMES_WEIGHT_CARD, BY_BOUNDS_CARD, FIRST_PROOF_CARD, PROOF_NUMBER_CARD, BY_OUTCOMES_CARD, END_AND_EXCHANGE_CARD, SAME_DECISION_CARD, NEGAMAX_CARD];
+    let list = vec![BY_UNITS_CARD, NOT_COUNTED_CARD, BY_MEAN_SHIFT_CARD, TARGETS_BY_GAIN_CARD, END_INSTANCES_CARD, SAME_BUT_NEARER_CARD, HOPEFUL_CARD, GAIN_CHANCE_OVER_MOVES_CARD, STAKE_TIMES_WEIGHT_CARD, BY_BOUNDS_CARD, FIRST_PROOF_CARD, PROOF_NUMBER_CARD, BY_OUTCOMES_CARD, END_AND_EXCHANGE_CARD, SAME_DECISION_CARD, NEGAMAX_CARD, ALWAYS_TO_WIN_CARD];
     let mut out: Vec<KindCard> = vec![];
     for door in DOORS { out.extend(list.iter().filter(|c| c.door == door).copied()); }
     out
@@ -62,12 +64,12 @@ pub fn cards_doc() -> String { format!("{HEAD}{}", cards_table()) }
 
 /// ONE KIND FOR EACH DOOR, by name (see the head).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Assembly { name: String, worth: &'static str, certainty: &'static str, proposers: Vec<&'static str>, chance: &'static str, priority: &'static str, searcher: &'static str, decider: &'static str, against: &'static str }
+pub struct Assembly { name: String, worth: &'static str, certainty: &'static str, proposers: Vec<&'static str>, chance: &'static str, priority: &'static str, searcher: &'static str, decider: &'static str, against: &'static str, aim: &'static str }
 
 impl Assembly {
     /// A kept assembly by name: `main` or `before_79_103`.
     pub fn named(name: &str) -> Option<Assembly> {
-        let main = Assembly { name: "main".into(), worth: "by_units", certainty: "not_counted", proposers: vec!["targets_by_gain", "end_instances", "same_but_nearer"], chance: "hopeful", priority: "gain_chance_over_moves", searcher: "by_bounds", decider: "by_outcomes", against: "same_decision" };
+        let main = Assembly { name: "main".into(), worth: "by_units", certainty: "not_counted", proposers: vec!["targets_by_gain", "end_instances", "same_but_nearer"], chance: "hopeful", priority: "gain_chance_over_moves", searcher: "by_bounds", decider: "by_outcomes", against: "same_decision", aim: "always_to_win" };
         match name {
             "main" => Some(main),
             // PLAN 79.108 (amended at the merge): the order of row 105 as an assembly of its own, a CANDIDATE
@@ -90,7 +92,7 @@ impl Assembly {
     pub fn name(&self) -> &str { &self.name }
     /// The kind named for a door (the proposers as a comma list), None for a door that does not exist.
     pub fn kind_of(&self, door: &str) -> Option<String> {
-        Some(match door { "worth" => self.worth.into(), "certainty" => self.certainty.into(), "proposer" => self.proposers.join(","), "chance" => self.chance.into(), "priority" => self.priority.into(), "searcher" => self.searcher.into(), "decider" => self.decider.into(), "against" => self.against.into(), _ => return None })
+        Some(match door { "worth" => self.worth.into(), "certainty" => self.certainty.into(), "proposer" => self.proposers.join(","), "chance" => self.chance.into(), "priority" => self.priority.into(), "searcher" => self.searcher.into(), "decider" => self.decider.into(), "against" => self.against.into(), "aim" => self.aim.into(), _ => return None })
     }
     /// The assembly in one line: the kind of each door.
     pub fn describe(&self) -> String { format!("{} [{}]", self.name, DOORS.iter().map(|d| format!("{d}={}", self.kind_of(d).unwrap_or_default())).collect::<Vec<_>>().join(" ")) }
@@ -112,7 +114,7 @@ impl Assembly {
                 let name = find(kind)?;
                 // a kind that is kept but that no decision reads is refused, with the reason
                 if name == BY_MEAN_SHIFT_CARD.name { return Err(format!("the kind `{name}` is kept for the door `{door}` but not wired: no decision reads the door of our own uncertainty yet (its card says why)")); }
-                match door { "worth" => a.worth = name, "certainty" => a.certainty = name, "chance" => a.chance = name, "priority" => a.priority = name, "searcher" => a.searcher = name, "decider" => a.decider = name, "against" => a.against = name, _ => unreachable!("the door was validated") }
+                match door { "worth" => a.worth = name, "certainty" => a.certainty = name, "chance" => a.chance = name, "priority" => a.priority = name, "searcher" => a.searcher = name, "decider" => a.decider = name, "against" => a.against = name, "aim" => a.aim = name, _ => unreachable!("the door was validated") }
             }
         }
         a.name = format!("{}+{door}={kind}", self.name);
@@ -134,6 +136,13 @@ impl Assembly {
                 other => unreachable!("the certainty `{other}` was validated by `with`"),
             },
             other => unreachable!("the priority `{other}` was validated by `with`"),
+        }
+    }
+    /// PLAN 79.116: THE KIND BEHIND THE DOOR `aim`, made (the one place it is made; the callers that make the decision's context give it to `Cx::new`, and the proposers read it through `Cx::aim`). One kind, to win.
+    pub fn aim(&self) -> Box<dyn Aim> {
+        match self.aim {
+            "always_to_win" => Box::new(AlwaysToWin),
+            other => unreachable!("the aim `{other}` was validated by `with`"),
         }
     }
     /// The name of the worth this assembly names (the worth object a driver supplies must carry it).
