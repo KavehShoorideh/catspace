@@ -66,3 +66,7 @@ ledger row), BUILT (with the plan), DROPPED (with the reason).
 ## Parked from before (pointers only)
 
 The counterfactual explainer (row 97); mined sub-goals; the walk through the one decider (79.95 READ: waits for a worth or a calibrated chance that sees progress).
+
+## The aim of a side other than winning (Kaveh 2026-12-09, parked)
+
+A side ahead in a match that only wants the draw trades down, and answers a threat by advancing its own aim. The mechanism is decided (SYSTEM_SPEC 11, the block on an instance for each side; ledger row 114): the aim is a door, set by a planner of the overall strategy, and may change during a game. Only the kind "to win" is to be built. Other aims, and the planner that picks them, wait here.
