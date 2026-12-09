@@ -45,6 +45,7 @@ pub mod kept;
 pub mod negamax;
 pub mod proof_number;
 pub mod proof_table;
+pub mod race;
 pub mod record;
 pub mod reading;
 pub mod replies;

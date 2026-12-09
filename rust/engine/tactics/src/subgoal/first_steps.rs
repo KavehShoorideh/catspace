@@ -28,7 +28,7 @@ impl Default for FirstStepsBudget { fn default() -> Self { FirstStepsBudget::giv
 
 /// One first step and the goal that proposed it.
 #[derive(Debug, Clone, PartialEq)]
-pub struct FirstStep { pub step: (Place, Place), pub goal: String }
+pub struct FirstStep { pub step: (Place, Place), pub goal: String, /** PLAN 79.115: the goals the proposal said once made (a copy; read by `subgoal::race`, nothing else) */ pub goals: Vec<crate::subgoal::Goal> }
 
 /// The answer (see the head).
 #[derive(Debug, Clone, Default)]
@@ -62,10 +62,11 @@ pub fn first_steps_through_assembly<'p, G: Game + Placed, J: Judge>(assembly: &A
         let goal = goal_text(&proposal);
         let mut proposal = proposer.make(&at, &mut *mem, proposal);
         proposal.id = i;
+        let goals: Vec<crate::subgoal::Goal> = proposal.goals().into_iter().cloned().collect();
         let below = |m: &mut WorkingMemory, x: &G::State| -> Vec<Proposal<'p, G::State>> { proposer.below(&at.at(x), m, &proposal, &TooFar { near: Near { moves: limits.k, read: false }, read_to: None, why: "asked with the goal: the arena reads the stretch in the same heap".into() }) };
         let searched = searcher.search(&at, mem, &proposal, &below, &limits);
         out.read += 1;
-        if let Found::Options(ways) = &searched.found { for w in ways { out.steps.push(FirstStep { step: w.first, goal: goal.clone() }); } }
+        if let Found::Options(ways) = &searched.found { for w in ways { out.steps.push(FirstStep { step: w.first, goal: goal.clone(), goals: goals.clone() }); } }
     }
     out.seconds = started.elapsed().as_secs_f64();
     if let Some(w) = was { mem.set_us(w); }
