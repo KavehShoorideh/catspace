@@ -3,8 +3,8 @@
 //! WHAT IT IS. An `Assembly` names ONE kind for each of the eight doors of a decision, by the kinds' names: the worth, our own uncertainty (`certainty`), the proposers (a list, in order), the chance, the priority, the searcher, the decider, and (PLAN 79.105) what stands `against` a step. The kinds are the ones that say their standing in code (`shell::KindCard`, one card each; `all_cards`). `build` is THE ONE PLACE that makes the kinds an assembly names and hands them to the loop (`roots::decide_through_assembly`); nothing else wires kinds together. An earlier state of the engine is asked again by name.
 //!
 //! INTERFACE (written before the body).
-//!   `Assembly::named(name) -> Option<Assembly>`   a kept assembly: `main` (what a decision runs: the searcher by bounds, the door `against` by `same_decision`, the door `priority` by `gain_chance_over_moves`), `with_stake_times_weight` (`main` with `priority` by `stake_times_weight`, PLAN 79.108, a candidate), `with_proof_number` (`main` with the searcher `proof_number`, PLAN 79.109, a candidate), `before_79_105` (`main` with `against` by `end_and_exchange`) and `before_79_103` (that with the searcher `first_proof`). `Assembly::main()` is `named("main")`.
-//!   `Assembly::names() -> [&str; 5]`              the names kept.
+//!   `Assembly::named(name) -> Option<Assembly>`   a kept assembly: `main` (what a decision runs: the searcher by bounds, the door `against` by `same_decision`, the door `priority` by `gain_chance_over_moves`), `with_stake_times_weight` (`main` with `priority` by `stake_times_weight`, PLAN 79.108, a candidate), `with_proof_number` (`main` with the searcher `proof_number`, PLAN 79.109, a candidate), `with_negamax` (`main` with the door `against` by `negamax`, PLAN 79.111, a candidate), `before_79_105` (`main` with `against` by `end_and_exchange`) and `before_79_103` (that with the searcher `first_proof`). `Assembly::main()` is `named("main")`.
+//!   `Assembly::names() -> [&str; 6]`              the names kept.
 //!   `Assembly::with(door, kind) -> Result<Assembly, String>`   a copy with ONE door changed (the door `proposer` takes a comma list of kinds). An unknown door, an unknown kind (the error lists the names known) or a kind that is kept but not wired into a decision (the error says so) is an error.
 //!   `Assembly::priority(worth) -> Box<dyn Priority>`   PLAN 79.108: the kind behind the door `priority`, made (called by `roots::decide_through_assembly` before the context that holds it).
 //!   `Assembly::differing_doors(&other) -> Vec<&str>`   the doors on which two assemblies name different kinds (the comparison's rule is one door at a time).
@@ -18,6 +18,7 @@ use crate::drive::{EndInstances, SameButNearer, END_INSTANCES_CARD, SAME_BUT_NEA
 use crate::order::{NotCounted, StakeTimesWeight, BY_MEAN_SHIFT_CARD, NOT_COUNTED_CARD, STAKE_TIMES_WEIGHT_CARD};
 use crate::roots::{ByOutcomes, Cx, Doors, RootsReading, TargetsByGain, BY_OUTCOMES_CARD, TARGETS_BY_GAIN_CARD};
 use crate::subgoal::againsts::end_and_exchange::{EndAndExchange, END_AND_EXCHANGE_CARD};
+use crate::subgoal::againsts::negamax::{NegamaxAgainst, NEGAMAX_CARD};
 use crate::subgoal::againsts::same_decision::{SameDecision, SAME_DECISION_CARD};
 use crate::subgoal::searchers::by_bounds::{BoundsSearcher, BY_BOUNDS_CARD};
 use crate::subgoal::searchers::first_proof::{FirstProofSearcher, FIRST_PROOF_CARD};
@@ -32,11 +33,11 @@ use cs_game::Game;
 pub const DOORS: [&str; 8] = ["worth", "certainty", "proposer", "chance", "priority", "searcher", "decider", "against"];
 
 /// The names of the kept assemblies.
-pub const KEPT: [&str; 5] = ["main", "with_stake_times_weight", "with_proof_number", "before_79_105", "before_79_103"];
+pub const KEPT: [&str; 6] = ["main", "with_stake_times_weight", "with_proof_number", "with_negamax", "before_79_105", "before_79_103"];
 
 /// The card of every kept kind, door by door (the one list the table and `Assembly::with` read).
 pub fn all_cards() -> Vec<KindCard> {
-    let list = vec![BY_UNITS_CARD, NOT_COUNTED_CARD, BY_MEAN_SHIFT_CARD, TARGETS_BY_GAIN_CARD, END_INSTANCES_CARD, SAME_BUT_NEARER_CARD, HOPEFUL_CARD, GAIN_CHANCE_OVER_MOVES_CARD, STAKE_TIMES_WEIGHT_CARD, BY_BOUNDS_CARD, FIRST_PROOF_CARD, PROOF_NUMBER_CARD, BY_OUTCOMES_CARD, END_AND_EXCHANGE_CARD, SAME_DECISION_CARD];
+    let list = vec![BY_UNITS_CARD, NOT_COUNTED_CARD, BY_MEAN_SHIFT_CARD, TARGETS_BY_GAIN_CARD, END_INSTANCES_CARD, SAME_BUT_NEARER_CARD, HOPEFUL_CARD, GAIN_CHANCE_OVER_MOVES_CARD, STAKE_TIMES_WEIGHT_CARD, BY_BOUNDS_CARD, FIRST_PROOF_CARD, PROOF_NUMBER_CARD, BY_OUTCOMES_CARD, END_AND_EXCHANGE_CARD, SAME_DECISION_CARD, NEGAMAX_CARD];
     let mut out: Vec<KindCard> = vec![];
     for door in DOORS { out.extend(list.iter().filter(|c| c.door == door).copied()); }
     out
@@ -73,13 +74,15 @@ impl Assembly {
             "with_stake_times_weight" => Some(Assembly { name: "with_stake_times_weight".into(), priority: "stake_times_weight", ..main }),
             // PLAN 79.109: the end of the game read by proof-number search over a table of positions, as an assembly of its own, a CANDIDATE
             "with_proof_number" => Some(Assembly { name: "with_proof_number".into(), searcher: "proof_number", ..main }),
+            // PLAN 79.111: the other side read as alpha-beta in the negamax form with a table, deepening and quiescence, as an assembly of its own, a CANDIDATE
+            "with_negamax" => Some(Assembly { name: "with_negamax".into(), against: "negamax", ..main }),
             "before_79_105" => Some(Assembly { name: "before_79_105".into(), against: "end_and_exchange", ..main }),
             "before_79_103" => Some(Assembly { name: "before_79_103".into(), searcher: "first_proof", against: "end_and_exchange", ..main }),
             _ => None,
         }
     }
     /// The names kept.
-    pub fn names() -> [&'static str; 5] { KEPT }
+    pub fn names() -> [&'static str; 6] { KEPT }
     /// What a decision runs.
     pub fn main() -> Assembly { Assembly::named("main").expect("main is kept") }
     /// The kept assembly of a name, or the error that lists the names kept.
@@ -159,6 +162,7 @@ impl Assembly {
                 let against: Box<dyn crate::subgoal::shell::Against<G, J> + 'd> = match (self.against, cx.limits.against_depth) {
                     (_, 0) | ("end_and_exchange", _) => Box::new(EndAndExchange),
                     ("same_decision", _) => Box::new(SameDecision { assembly: self.clone() }),
+                    ("negamax", _) => Box::new(NegamaxAgainst { assembly: self.clone() }),
                     (other, _) => unreachable!("the kind `{other}` of the door `against` was validated by `with`"),
                 };
                 Box::new(ByOutcomes::new(cx, against))
