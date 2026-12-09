@@ -3,7 +3,7 @@
 //! INTERFACE (written before the body).
 //!   TAKES  `first_steps_through_assembly(assembly, g, board, state, side, given, p, judge, worth, limits, budget, mem, stretch) -> FirstSteps`: the same arguments the decision takes, the assembly (the SAME proposer and searcher kinds, made by `Assembly::build`, the one maker: no second proposer), the `limits` of the caller, and the `FirstStepsBudget` (`own_moves`, set into `Limits::k`; `seconds`, the clock of this question).
 //!   GIVES  `FirstSteps { steps, proposals, read, unread, seconds }`: `steps` is one `FirstStep { step, goal }` for each first step each proposal's way gave, IN THE PROPOSER'S ORDER (the order of `Proposer::top`, as the decision's agenda starts) and within a proposal in the order the searcher gave its ways; `goal` says the proposal (its maker, its aim, whose goal it is). `distinct()` is the first steps with the repeats removed. `proposals` the proposals there were, `read` how many were read, `unread` those the clock left, `seconds` what was spent.
-//!   WHAT IT RUNS. `Proposer::top`, then for each proposal `Proposer::make` and `Searcher::search_until(.., None)` once, the `below` door handed to the searcher as the decision hands it. It runs NO decider (no `choose`, `stop`, `beaten`), asks NO `against` (the door is never called), follows NO `Searched::deeper` (no deepening: a goal that came back unread at its limit gives no step), sets nothing aside. A proposal whose searcher answer is `TooFar` or `Uncertain` gives no step.
+//!   WHAT IT RUNS. `Proposer::top`, then for each proposal `Proposer::make` and `Searcher::search` once (never `search_until`: that is the decision's, plan 79.98), the `below` door handed to the searcher as the decision hands it. It runs NO decider (no `choose`, `stop`, `beaten`), asks NO `against` (the door is never called), follows NO `Searched::deeper` (no deepening: a goal that came back unread at its limit gives no step), sets nothing aside. A proposal whose searcher answer is `TooFar` or `Uncertain` gives no step.
 //!   WHO CALLS. `againsts::negamax` (the forcing moves of a position). WHAT IT DOES NOT TOUCH. The decision's loop is not copied: what both need (the context) is `roots::Cx::new`, lifted out of the loop and used by both.
 //!   THE MEMORY. It sets the side the working memory is kept for (`WorkingMemory::set_us`, as a decision does) and restores the side it had.
 use crate::assembly::Assembly;
@@ -55,15 +55,15 @@ pub fn first_steps_through_assembly<'p, G: Game + Placed, J: Judge>(assembly: &A
     let cx = Cx::new(g, board, state, side, given, p, judge, limits, &seat, stretch.is_some(), worth, now, &*priority);
     let Doors { proposer, mut searcher, decider: _ } = assembly.build(&cx, stretch, crate::subgoal::shell::Gathering::Off);
     let at = At { g, board, judge, state, side, left: limits.k };
-    let agenda: Vec<Proposal<'p, G::State>> = proposer.top(&at, &mut *mem);
-    out.proposals = agenda.len();
-    for (i, proposal) in agenda.into_iter().enumerate() {
+    let listed: Vec<Proposal<'p, G::State>> = proposer.top(&at, &mut *mem);
+    out.proposals = listed.len();
+    for (i, proposal) in listed.into_iter().enumerate() {
         if until.is_some_and(|t| std::time::Instant::now() >= t) { out.unread = out.proposals - i; break; }
         let goal = goal_text(&proposal);
         let mut proposal = proposer.make(&at, &mut *mem, proposal);
         proposal.id = i;
         let below = |m: &mut WorkingMemory, x: &G::State| -> Vec<Proposal<'p, G::State>> { proposer.below(&at.at(x), m, &proposal, &TooFar { near: Near { moves: limits.k, read: false }, read_to: None, why: "asked with the goal: the arena reads the stretch in the same heap".into() }) };
-        let searched = searcher.search_until(&at, mem, &proposal, &below, &limits, None);
+        let searched = searcher.search(&at, mem, &proposal, &below, &limits);
         out.read += 1;
         if let Found::Options(ways) = &searched.found { for w in ways { out.steps.push(FirstStep { step: w.first, goal: goal.clone() }); } }
     }
