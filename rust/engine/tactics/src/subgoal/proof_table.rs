@@ -50,10 +50,15 @@ impl<K: Copy + Eq + Hash> Table<K> {
     /// The numbers held for a node as they may be used at `reach` own moves (THE RULE OF USE, see the head).
     pub fn lookup(&mut self, key: &K, reach: u32) -> Option<Held> {
         self.stats.looked_up += 1;
+        let h = self.peek(key, reach)?;
+        self.stats.answered += 1;
+        Some(h)
+    }
+    /// PLAN 79.112 (a read-only door, interface: `peek(&self, &key, reach) -> Option<Held>`): what `lookup` gives, with the counts left as they are (the print of the proof trees reads the table after the turn and must not change what the table says of itself). The rule of use is the one above, written once, here.
+    pub fn peek(&self, key: &K, reach: u32) -> Option<Held> {
         let e = self.map.get(key)?;
         let usable = if e.numbers.pn == 0 { true } else if e.numbers.dn == 0 { !e.by_limit || reach <= e.reach } else { true };
         if !usable { return None; }
-        self.stats.answered += 1;
         Some(Held { numbers: e.numbers, by_limit: e.by_limit && e.numbers.dn == 0 })
     }
     /// Put or replace the entry of a node. A final entry that holds at every reach (a proof, a disproof by the rules) is never replaced by another; everything else is.

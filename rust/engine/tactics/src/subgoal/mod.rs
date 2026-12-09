@@ -55,7 +55,7 @@ pub use arena::{assign_stops, Cand, Ran};
 pub use drop::{Drop, DropStats, Found, Measure, NodeReader, Numbers, Read, Strat, StratReply, Technique, Value};
 pub use crate::limits::Limits;
 pub use crate::order::Order;
-pub use stretch::{Answer, MoveTrace, PicTrace, PictureAsk, PosTrace, Probe, ReplyTrace, StretchTrace, Stretching};
+pub use stretch::{formula_terms, Answer, MoveTrace, PicTrace, PictureAsk, PosTrace, Probe, ReplyTrace, StretchTrace, Stretching};
 pub use entries::{change_of, facts_of, goal_id, index_of, outcome_of, outcomes_of, ReadStats};
 pub use reading::{defects, defects_asked, means_asked, means_lazy, stops_lazy, parse, Shape, play_plan, replay, reread, start_of, DefectKind, Defect, How, Means, Part, Replay};
 pub use show::{render, Shown, ShownDefect, ShownMeans, Status};

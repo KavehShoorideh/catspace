@@ -9,6 +9,7 @@
 //!                 integer worths that predict as well (one paired standard error, games as clusters) -- signed: a game whose goal is to shed units values them below 0.
 pub mod advice;
 pub mod outside;
+pub mod proof_frames;
 pub mod valuation;
 pub mod watch;
 
