@@ -37,6 +37,7 @@
 pub mod arena;
 pub mod asked;
 pub mod bench;
+pub mod bstar;
 pub mod drop;
 pub mod entries;
 pub mod kept;
