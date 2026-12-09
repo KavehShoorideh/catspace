@@ -31,6 +31,7 @@ fn main() {
     for (n, r) in ranked.iter().take(top).enumerate() {
         println!("{}. PREMISE {}", n + 1, r.cand.premise);
         println!("   BODY {}", r.cand.body);
+        println!("   met in records: {}", r.cand.met.iter().map(|m| m.0.as_str()).collect::<BTreeSet<_>>().into_iter().take(4).collect::<Vec<_>>().join(", "));
         println!("   mined: {} sub-proofs in {} records, body {} nodes | held out: {} matches: {} | the same body {} | nodes read below the proven matches {} | NODES SAVED {} | reading: {}", r.cand.met.len(), r.cand.records(), r.cand.size, r.matches, OUTCOME_WORDS.iter().zip(r.outcomes.iter()).filter(|(_, n)| **n > 0).map(|(w, n)| format!("{n} {w}")).collect::<Vec<_>>().join(", "), r.same_body, r.below_proven, r.saved, r.reading.word());
     }
 }
