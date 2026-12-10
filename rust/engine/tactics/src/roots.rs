@@ -70,11 +70,17 @@ fn end_of<G: Game + Placed>(g: &G, side: Role, leader: Kind, e: &ImaginedEnd) ->
 
 /// PLAN 79.83: THE END OF THE GAME FOR US AT A POSITION, as ONE goal, said once: the other side's leader's nearest imagined end read from `mine` (a position with `asker` to move), the goal staked `Win`, and the words that say it. Called by `win_roots` (the root's end) and by `win_stage` (the end at any position of the stretch for the roots of the end: `Stretching::end_at`).
 pub fn nearest_end<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, board: &Static, mine: &G::State, asker: Role, leader: Kind, end_limits: EndLimits, judge: &J) -> Option<(Goal, String, u32)> {
+    nearest_end_ways(mem, g, board, mine, asker, leader, end_limits, judge).map(|(goal, note, price, _)| (goal, note, price))
+}
+
+/// PLAN 79.119 (A), THE END AND ITS WAYS, the one body of `nearest_end` (which calls it): what `nearest_end` gives and, with it, the ways of that end (`endpicture::ImaginedEnd::ways`: arrival's ways, each one list of our own moves after which every part of the end holds, the other side passing). Takes what `nearest_end` takes; gives `(goal, words, price in own moves, ways)` of the first imagined end, None where none is. Called by `nearest_end` and by the setter kind `end_first_hand_made`.
+#[allow(clippy::too_many_arguments)]
+pub fn nearest_end_ways<G: Game + Placed, J: Judge>(mem: &mut WorkingMemory, g: &G, board: &Static, mine: &G::State, asker: Role, leader: Kind, end_limits: EndLimits, judge: &J) -> Option<(Goal, String, u32, Vec<crate::arrival::Way>)> {
     let foe = g.other(asker);
     let kinds = g.kind_names();
     let list = imagined(mem, &EndAsk { game: g, board, state: mine, asker, target: Target { side: foe, kind: leader, ask: Ask::Ended }, limits: end_limits, judge, prior: None, xray: true }, Imagining::Nearest);
     let e = list.ends.first()?;
-    Some((end_of(g, asker, leader, e), format!("nearest imagined end: {} at {}, price {} own moves, {} lacks", kinds[leader as usize], e.at_name, e.price, e.lack_count), e.price))
+    Some((end_of(g, asker, leader, e), format!("nearest imagined end: {} at {}, price {} own moves, {} lacks", kinds[leader as usize], e.at_name, e.price, e.lack_count), e.price, e.ways.clone()))
 }
 
 /// PLAN 79.83: THE END AT A POSITION, for the driver's `Stretching::end_at` (the floor of the stretch for the roots of the end): a function from a position of the stretch (our move) to the end of the game for us there, as ONE goal (`nearest_end` read there with the limits of `p`), None where no end is imagined. The driver gives it beside its pictures; the first stage uses it at the last own move of the stretch.
@@ -1042,7 +1048,7 @@ pub fn decide_through_assembly<'p, G: Game + Placed, J: Judge>(assembly: &Assemb
             let theirs = match &read_theirs {
                 Some((s0, t)) if *s0 == step => t.clone(),
                 _ => {
-                    let t = match cx.step_ok(step.0, step.1) { Some(after) => their_soonest::<G, J>(assembly, g, board, &after, g.other(asker), given, p, judge, worth, limits), None => TheirSoonest { open: vec![], uncounted: 1 } };
+                    let t = match cx.step_ok(step.0, step.1) { Some(after) => their_soonest::<G, J>(assembly, g, board, &after, g.other(asker), given, p, judge, worth, limits), None => TheirSoonest { open: vec![], uncounted: 1, no_gain: 0 } };
                     read_theirs = Some((step, t.clone()));
                     t
                 }

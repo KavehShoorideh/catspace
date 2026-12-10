@@ -5,13 +5,14 @@
 //!     `Segment { words, goal, supposes, state, first, own_moves, seconds }`: one sub-goal; `supposes` are the places whose units are SUPPOSED TAKEN AWAY (the position it was read on is the real position with those units off, `Game::without`, the earlier segments' units); `state: SegmentState = Done | Proven | Planned | Broken(why) | Unread(why)`. `Proven` is said ONLY of a segment read on the REAL position (`supposes` empty) by the searcher of the assembly and proven against every reply; a segment read on an imagined position is at most `Planned` (`Segment::read_on_imagined` is the one place that says so, and a test holds it). `Unread` (not in the plan's list: the plan's four did not say what a reading that came back too far or uncertain is; it is neither `Planned` nor `Broken`).
 //!     `Shown = Proven | ByFrame { frame, hand_made } | Planned | NotShown`: how the WHOLE sequence is shown to work. `ByFrame` is for stage 2 (the door `frame`); nothing makes it yet.
 //!   THE RULE OF COMMITTING, ONE FUNCTION. `works(&Sequence, &TheirSoonest) -> bool` (and `works_why`, which says which clause fails): the first segment is `Proven`; every later segment is `Planned` or better; the whole is `Proven` or `ByFrame` (STAGE 1: `Planned` is accepted too, `limits::ACCEPT_PLANNED_SEQUENCE`, and `Sequence::says` then says "planned, not shown"); and no goal of the other side lands before the WHOLE sequence is had (PLAN 79.118 (B): the own moves of all its segments less the first step already made, not the first segment's; their soonest, read ONCE by the decision through `their_soonest`, which is `race::goals_of_side` and `race::free_distance_of_goal`, compared with them by `race::race`). `shape_works` is the clauses that need no reading of theirs (the loop reads theirs only where they hold).
-//!   PLAN 79.118 (SYSTEM_SPEC 11 "ONE WAY, THEN A BETTER ONE ONLY IF NEEDED"): a kind finds ONE way to the top goal and tries another only where the shape of the first fails (`end_first_hand_made::in_the_way`, `limits::SETTER_WAYS_MOST`); `Sequence` says how many ways were tried, the means read and the own moves the end was found at.
+//!   PLAN 79.118 (SYSTEM_SPEC 11 "ONE WAY, THEN A BETTER ONE ONLY IF NEEDED"): a kind finds ONE way to the top goal and tries another only where the shape of the first fails (`end_first_hand_made::in_the_way_of`, `limits::SETTER_WAYS_MOST`); PLAN 79.119: a way is arrival's way to the whole goal to the end (`roots::nearest_end_ways`), not a means for each part; `Sequence` says how many ways were tried, the moves of the way played, the way and the own moves the end was found at.
 //!   WHO CALLS. `roots::decide_through_assembly`, where it asked the proposers for the agenda: it asks the setter; where a sequence works it plays that sequence's first step and asks NOTHING ELSE (no other goal made, searched or ranked; the door `against` not asked), else it takes the agenda (the sets' proposals where `proposers_follow` is false, else the proposers' own `top`) and runs as before.
 //!   KINDS. `setters::proposers_as_before` (USED: the proposers that exist, each proposal a sequence of one segment; the decision's answers do not change) and `setters::end_first_hand_made` (CANDIDATE, HAND-MADE: the end against the other side's leader, the units of theirs that stand in its way taken away first). `Assembly::setter()` is NOT a maker: the kinds are made in `Assembly::build`, the one place, because a kind reads the decision's context.
 use crate::ledger::Judge;
 use crate::roots::Root;
 use crate::subgoal::aim::AimKind;
-use crate::subgoal::race::{free_distance_of_goal, goals_of_side, race, First, FreeDistance};
+use crate::subgoal::race::{free_distance_of_goal, free_way_of_goal, goals_of_side, race, First, FreeDistance};
+use crate::subgoal::replies::exchange_loss;
 use crate::subgoal::shell::{At, KindCard, KindStanding, Proposal, Proposer, Worth};
 use crate::subgoal::Goal;
 use crate::assembly::Assembly;
@@ -98,8 +99,10 @@ pub struct Sequence {
     pub shown: Shown,
     /// PLAN 79.118 (A): how many ways to the top goal were tried (way number 0 is the first; a way is the choice of ONE means for each part of the goal that does not hold); 0 where the kind does not try ways
     pub ways_tried: u32,
-    /// PLAN 79.118 (A): the means whose defects were read for the way this sequence is built on (at most the count of parts of the top goal that do not hold)
-    pub means_read: usize,
+    /// PLAN 79.119 (B): the moves of the way played to find the units in its way (arrival's way to the top goal)
+    pub moves_read: usize,
+    /// PLAN 79.119 (A): the moves of the way the sequence is built on, by the game's names (empty where the end has no way listed)
+    pub way: Vec<String>,
     /// PLAN 79.118 (C): the own moves the nearest end was asked with when it was found for the top goal (None where the kind does not ask it)
     pub end_at: Option<u32>,
 }
@@ -139,15 +142,16 @@ pub const END_FIRST_HAND_MADE_CARD: KindCard = KindCard { door: "setter", name: 
 
 // ------------------------------------------------------------------------------------------------------------------------------ the rule of committing
 
-/// What the other side's goals say after the first step, read once: the distances of their goals that do not hold already (a goal that holds is not a race), and how many goals could not be counted.
+/// What the other side's goals say after the first step, read once: the distances of their goals that do not hold already (a goal that holds is not a race, except a goal for a unit of ours, PLAN 79.119 (D)), how many goals could not be counted, and how many goals for a unit of ours were found and win nothing by the exchange (left out).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct TheirSoonest { pub open: Vec<FreeDistance>, pub uncounted: usize }
+pub struct TheirSoonest { pub open: Vec<FreeDistance>, pub uncounted: usize, /** PLAN 79.119 (D): goals for a unit of ours found within the limit where the other side wins nothing by the exchange after its way: not counted */ pub no_gain: usize }
 
 impl TheirSoonest {
     /// In words, with the unit.
     pub fn words(&self) -> String {
         let least = self.open.iter().filter_map(|d| d.upper()).min();
-        format!("their goals not holding: {}; the least found distance {}; {} goals could not be counted", self.open.len(), least.map(|n| format!("{n} own moves")).unwrap_or_else(|| "none found".into()), self.uncounted)
+        let not_found = self.open.iter().filter(|d| d.upper().is_none()).count();
+        format!("their goals counted: {} (of them {} not found within the limit); the least found distance {}; {} goals found that win nothing by the exchange, left out; {} goals could not be counted", self.open.len(), not_found, least.map(|n| format!("{n} own moves")).unwrap_or_else(|| "none found".into()), self.no_gain, self.uncounted)
     }
 }
 
@@ -183,10 +187,20 @@ pub fn works_why(seq: &Sequence, theirs: &TheirSoonest) -> Result<(), String> {
 pub fn works(seq: &Sequence, theirs: &TheirSoonest) -> bool { works_why(seq, theirs).is_ok() }
 
 /// THEIR SOONEST, READ ONCE: the goals the proposers of the assembly make for `foe` at `after` (the position after our first step, them to move), each counted by `race::free_distance_of_goal`; a goal that holds already (distance 0) is not a race.
+/// PLAN 79.119 (D), A GOAL OF THEIRS COUNTS WHERE IT WINS BY THE EXCHANGE. Interface: takes what it took; gives `TheirSoonest`; called by `roots::decide_through_assembly` once for a first step. For a goal made for a unit of ours (`OfSide::for_unit`): d is its free distance and the position after their way to it (`race::free_way_of_goal`, us passing, them to move again; where it holds already, `after` itself); it counts only where there the other side wins by the exchange (`replies::exchange_loss` above nought), at distance d + 1 (the move the unit is taken with; d nought counts at 1); a goal found that wins nothing is left out and counted in `no_gain`; a goal not found within the limit stays `NotFound`. Every other goal of theirs is counted as before.
 #[allow(clippy::too_many_arguments)]
 pub fn their_soonest<'p, G: Game + Placed, J: Judge>(assembly: &Assembly, g: &G, board: &Static, after: &G::State, foe: Role, given: &Given, p: &Params, judge: &J, worth: &dyn Worth<G>, limits: Limits) -> TheirSoonest where G::State: 'p {
     let mut out = TheirSoonest::default();
+    let us = g.other(foe);
     for sg in goals_of_side::<G, J>(assembly, g, board, after, foe, given, p, judge, worth, limits) {
+        if sg.for_unit {
+            match free_way_of_goal(g, board, after, foe, &sg.goal, limits.k, judge) {
+                Ok(Some((d, there))) => { if exchange_loss(g, judge, &there, us) > 0 { out.open.push(FreeDistance::Found(d + 1)); } else { out.no_gain += 1; } }
+                Ok(None) => out.open.push(FreeDistance::NotFound(limits.k)),
+                Err(_) => out.uncounted += 1,
+            }
+            continue;
+        }
         match free_distance_of_goal(g, board, after, foe, &sg.goal, limits.k, judge) {
             Ok(FreeDistance::Found(0)) => {}
             Ok(d) => out.open.push(d),

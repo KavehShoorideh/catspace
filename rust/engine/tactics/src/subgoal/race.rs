@@ -12,13 +12,13 @@
 //!       `goals_of_side(assembly, g, board, state, side, given, p, judge, worth, limits) -> Vec<OfSide>`: the goals the proposers of the assembly make for `side` at `state`: `Proposer::top` of the seat of `side` there, the proposals that are `ours` there (the side's own targets), `Proposer::make`, their goals. The other side is the same call with the side changed. No stretch is given, so no stretch is asked.
 //!       `races_of_steps(assembly, g, board, state, side, given, p, judge, worth, limits, steps, stretch) -> Vec<StepRace>`: for each step given (the steps the decision of `main` considers, taken by the caller from its record): OUR goals are those of the proposals whose first steps include the step (`first_steps::first_steps_through_assembly`, which gives the goals with the steps), kept where the step BRINGS THE GOAL ONE OWN MOVE NEARER (its free distance at the position now, our move, is `n >= 1` and after the step it is `n - 1`: the goal the step serves, found by the same count and not by a rule); THEIRS are `goals_of_side` for the other side at the position after the step, their free distances with them to move. `limits.k` is the limit of own moves of every count here (the caller's: no number of this file's own).
 //!   CALLED BY the example `decision/examples/race_print.rs` and the test `decision/tests/race_79_115.rs`; by nothing that decides.
-use crate::arrival::{arrive_rows, Roll, Said};
+use crate::arrival::{arrive_rows, play_way, Roll, Said};
 use crate::assembly::Assembly;
 use crate::ledger::Judge;
 use crate::limits::Limits;
 use crate::roots::{Cx, Doors, Given, Params, Seat};
 use crate::subgoal::first_steps::{first_steps_through_assembly, FirstStepsBudget};
-use crate::subgoal::shell::{At, Gathering, Proposal, Worth};
+use crate::subgoal::shell::{At, Gathering, Making, Proposal, Worth};
 use crate::subgoal::{formula_words, Goal, Stretching};
 use cs_base::logic::Formula;
 use cs_game::graph::Static;
@@ -92,13 +92,14 @@ pub fn race(a: FreeDistance, bs: &[FreeDistance]) -> Race {
 
 // ------------------------------------------------------------------------------------------------------------------------------ the adapter: a goal of a side at a real position, through arrival
 
-/// ARRIVAL for a conjunction of rows, as `Reach`.
-struct RowsReach<'a, G: Game + Placed, J: Judge> { g: &'a G, board: &'a Static, state: &'a G::State, side: Role, rows: Vec<Lit>, judge: &'a J }
+/// ARRIVAL for a conjunction of rows, as `Reach`. `way`: the moves (the game's names) of the first way arrival gave at the last successful `within` (None after a failed one).
+struct RowsReach<'a, G: Game + Placed, J: Judge> { g: &'a G, board: &'a Static, state: &'a G::State, side: Role, rows: Vec<Lit>, judge: &'a J, way: Option<Vec<String>> }
 
 impl<'a, G: Game + Placed, J: Judge> Reach for RowsReach<'a, G, J> {
     fn within(&mut self, k: u32) -> Result<bool, String> {
+        self.way = None;
         match arrive_rows(self.g, self.board, self.state, self.side, &self.rows, k, self.judge, Roll::any()).said {
-            Said::Ways(w) => Ok(!w.is_empty()),
+            Said::Ways(w) => { self.way = w.first().map(|x| x.moves.clone()); Ok(!w.is_empty()) }
             Said::NoWay => Ok(false),
             Said::NotSaid(why) => Err(why),
         }
@@ -116,17 +117,35 @@ fn choices(f: &Formula) -> Result<Vec<Vec<Lit>>, String> {
     }
 }
 
+/// THE ONE BODY of the free distance of a goal and of its way (PLAN 79.119 (D)): the least over the goal's choices, each counted by arrival; with the distance, the moves (the game's names) of the first way of the choice that holds first (empty where the goal holds already). Called by `free_distance_of_goal` and `free_way_of_goal`.
+fn walk_goal<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, goal: &Goal, limit: u32, judge: &J) -> Result<(FreeDistance, Option<Vec<String>>), String> {
+    let alts = choices(&goal.says)?;
+    let mut any = AnyOf(alts.into_iter().map(|rows| RowsReach { g, board, state, side, rows, judge, way: None }).collect());
+    let d = free_distance(&mut any, limit)?;
+    let way = if matches!(d, FreeDistance::Found(_)) { any.0.iter_mut().find_map(|r| r.way.take()) } else { None };
+    Ok((d, way))
+}
+
 /// THE FREE DISTANCE OF A GOAL for `side` at `state` (see the head): the least over the goal's choices, each counted by arrival.
 #[allow(clippy::too_many_arguments)]
-pub fn free_distance_of_goal<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, goal: &Goal, limit: u32, judge: &J) -> Result<FreeDistance, String> {
-    let alts = choices(&goal.says)?;
-    let mut any = AnyOf(alts.into_iter().map(|rows| RowsReach { g, board, state, side, rows, judge }).collect());
-    free_distance(&mut any, limit)
+pub fn free_distance_of_goal<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, goal: &Goal, limit: u32, judge: &J) -> Result<FreeDistance, String> { walk_goal(g, board, state, side, goal, limit, judge).map(|x| x.0) }
+
+/// PLAN 79.119 (D): THE WAY OF A GOAL, beside its distance (one body: `walk_goal`). Takes what `free_distance_of_goal` takes. Gives `Ok(Some((d, after)))`: the free distance `d` and the position after the first way of that many own moves, the other side passing, with `side` to move again (where the goal holds already: `state` itself, `d` nought); `Ok(None)` where no way is found within the limit; `Err` as `free_distance_of_goal`, or where the way cannot be played. Called by `setter::their_soonest`.
+#[allow(clippy::too_many_arguments)]
+pub fn free_way_of_goal<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, goal: &Goal, limit: u32, judge: &J) -> Result<Option<(u32, G::State)>, String> {
+    let (d, way) = walk_goal(g, board, state, side, goal, limit, judge)?;
+    let FreeDistance::Found(n) = d else { return Ok(None) };
+    let Some(names) = way else { return Err("a way was counted and not kept".into()) };
+    if names.is_empty() { return Ok(Some((n, state.clone()))); }
+    let played = play_way(g, state, side, &names).ok_or_else(|| "the way cannot be played".to_string())?;
+    let last = played.last().ok_or_else(|| "the way cannot be played".to_string())?;
+    let back = g.pass(&last.after).ok_or_else(|| "the game has no pass".to_string())?;
+    Ok(Some((n, back)))
 }
 
 /// A goal of a side with who proposed it.
 #[derive(Debug, Clone)]
-pub struct OfSide { pub by: &'static str, pub label: String, pub goal: Goal }
+pub struct OfSide { pub by: &'static str, pub label: String, pub goal: Goal, /** PLAN 79.119 (D): the proposal's aim is a unit of the other side or a gain (from `Proposal::aim`): the goal is about winning a unit */ pub for_unit: bool }
 
 /// THE GOALS OF A SIDE AT A POSITION (see the head): the proposers of the assembly asked from the seat of `side`, the proposals that are its own, made, their goals.
 #[allow(clippy::too_many_arguments)]
@@ -145,9 +164,10 @@ pub fn goals_of_side<'p, G: Game + Placed, J: Judge>(assembly: &Assembly, g: &G,
     let mut out = vec![];
     for proposal in listed.into_iter().filter(|x| x.ours && x.refused.is_none()) {
         let by = proposal.by;
+        let for_unit = matches!(proposal.aim, Making::TheirUnits(_) | Making::Gain(_));
         let label = format!("{} {:?}", proposal.by, proposal.aim);
         let made = proposer.make(&at, &mut mem, proposal);
-        for goal in made.goals() { out.push(OfSide { by, label: label.clone(), goal: goal.clone() }); }
+        for goal in made.goals() { out.push(OfSide { by, label: label.clone(), goal: goal.clone(), for_unit }); }
     }
     out
 }

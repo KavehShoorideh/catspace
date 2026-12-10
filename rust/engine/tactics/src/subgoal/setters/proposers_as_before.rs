@@ -23,7 +23,7 @@ impl<'p, G: Game + Placed, J: Judge> GoalSetter<'p, G, J> for ProposersAsBefore 
         proposers.top(at, mem).into_iter().map(|p| {
             let w = words(&p);
             let segment = Segment { words: w.clone(), goal: p.goal.clone(), supposes: vec![], state: SegmentState::Unread("not read: the proposer's goal waits in the agenda".into()), first: None, own_moves: p.near.moves, seconds: 0.0 };
-            Set { sequence: Sequence { by: "proposers_as_before", top: p.goal.clone(), top_words: w, segments: vec![segment], shown: Shown::NotShown, ways_tried: 0, means_read: 0, end_at: None }, proposal: Some(p), reading: None }
+            Set { sequence: Sequence { by: "proposers_as_before", top: p.goal.clone(), top_words: w, segments: vec![segment], shown: Shown::NotShown, ways_tried: 0, moves_read: 0, way: vec![], end_at: None }, proposal: Some(p), reading: None }
         }).collect()
     }
     fn proposers_follow(&self) -> bool { false }

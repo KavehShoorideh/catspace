@@ -114,6 +114,23 @@ pub fn exchange_played<G: Game + Placed, J: Judge>(g: &G, s: &G::State, dest: Pl
     }
 }
 
+/// One move of a way played: the position before it (the mover to move), the move, the position after it (the other side to move).
+pub struct Played<G: Game> { pub before: G::State, pub mv: G::Move, pub after: G::State }
+
+/// PLAN 79.119: A WAY OF ARRIVAL PLAYED. Takes the game, a position, the side whose way it is, and the moves of the way by the game's names (`arrival::Way::moves`). Gives, for each move, the position before it, the move and the position after it, the other side passing between the moves (`Game::pass`, as arrival's walk does); the position the side is to move at is `start_of`; None where a name is no move of the position it was made on, or the game has no pass. Lives beside `Way` (the names are arrival's own). Called by `race::free_way_of_goal` and by the setter kind `end_first_hand_made`.
+pub fn play_way<G: Game + Placed>(g: &G, state: &G::State, side: Role, names: &[String]) -> Option<Vec<Played<G>>> {
+    let mut s = if g.mover(state) == Some(side) { state.clone() } else { g.pass(state)? };
+    let mut out = vec![];
+    for (i, name) in names.iter().enumerate() {
+        let m = g.moves(&s).into_iter().find(|m| g.move_name(&s, m) == *name)?;
+        let after = g.apply(&s, &m);
+        let next = if i + 1 < names.len() { Some(g.pass(&after)?) } else { None };
+        out.push(Played { before: s, mv: m, after: after.clone() });
+        match next { Some(n) => s = n, None => break }
+    }
+    Some(out)
+}
+
 struct Raw { first: (String, String), moves: Vec<(String, Place, Place)>, price: i64, binding: Vec<(String, String)> }
 
 fn named(b: &Binding) -> Vec<(String, String)> { b.iter().filter(|(k, _)| !k.text().starts_with('_')).map(|(k, v)| (k.to_string(), v.to_string())).collect() }

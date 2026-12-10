@@ -65,14 +65,16 @@ pub fn run(tag: &str, fen: &str, seconds: Option<f64>) -> Printed {
         lines.push(format!("OBS 79.117 {tag} setter {}: {} sequence(s) in {:.3} s (the readings of the segments and of theirs included)", note.setter, note.sequences.len(), note.seconds));
         for (i, q) in note.sequences.iter().enumerate() {
             lines.push(format!("OBS 79.117 {tag} sequence {}: by {}; top goal: {}; shown: {}", i + 1, q.by, q.top_words, q.shown.word()));
-            lines.push(format!("OBS 79.117 {tag} sequence {} (79.118): ways tried {} ways; means read {} means; the top goal was found asking the nearest end with {} own moves; own moves of the whole sequence {} own moves (less the first step {} own moves)", i + 1, q.ways_tried, q.means_read, q.end_at.map(|n| n.to_string()).unwrap_or_else(|| "none".into()), q.own_moves_whole(), q.own_moves_whole().max(1) - 1));
+            lines.push(format!("OBS 79.117 {tag} sequence {} (79.118): ways tried {} ways; moves of the way played {} moves; the top goal was found asking the nearest end with {} own moves; own moves of the whole sequence {} own moves (less the first step {} own moves)", i + 1, q.ways_tried, q.moves_read, q.end_at.map(|n| n.to_string()).unwrap_or_else(|| "none".into()), q.own_moves_whole(), q.own_moves_whole().max(1) - 1));
+            // PLAN 79.119: the way taken (arrival's joint way, its moves) and the units in its way (the segments before the end)
+            lines.push(format!("OBS 79.117 {tag} sequence {} (79.119): the way taken [{}] ({} moves); the units in its way [{}]", i + 1, q.way.join(", "), q.way.len(), q.segments.iter().take(q.segments.len().saturating_sub(1)).map(|s| s.words.clone()).collect::<Vec<_>>().join("; ")));
             for (n, seg) in q.segments.iter().enumerate() {
                 let away: Vec<String> = seg.supposes.iter().map(|&p| format!("{} on {}", g.kind_at(&s, p).map(|k| kinds[k as usize].clone()).unwrap_or_else(|| "unit".into()), places[p as usize])).collect();
                 let first = seg.first.map(|(f, t)| format!("{}{}", places[f as usize], places[t as usize])).unwrap_or_else(|| "none".into());
                 lines.push(format!("OBS 79.117 {tag} sequence {} segment {}: {}; units supposed taken away [{}]; state {}; first step {}; own moves {}; {:.3} s", i + 1, n + 1, seg.words, away.join(", "), seg.state.word(), first, seg.own_moves, seg.seconds));
             }
         }
-        match &note.theirs { Some(t) => lines.push(format!("OBS 79.117 {tag} their soonest, read once after the first step: {}", t.words())), None => lines.push(format!("OBS 79.117 {tag} their soonest: not read (no sequence had the clauses that come before it)")) }
+        match &note.theirs { Some(t) => { lines.push(format!("OBS 79.117 {tag} their soonest, read once after the first step: {}", t.words())); lines.push(format!("OBS 79.117 {tag} (79.119) their goals counted at {:?}; left out for no gain {}; not found {}; could not be counted {}", t.open, t.no_gain, t.open.iter().filter(|d| d.upper().is_none()).count(), t.uncounted)); } None => lines.push(format!("OBS 79.117 {tag} their soonest: not read (no sequence had the clauses that come before it)")) }
         match note.worked {
             Some(i) => lines.push(format!("OBS 79.117 {tag} WORKS: sequence {} ({}): the decision plays its first step and asks nothing else", i + 1, note.sequences[i].says())),
             None => { lines.push(format!("OBS 79.117 {tag} does NOT work: {}", if note.why_not.is_empty() { "no sequence was set".to_string() } else { note.why_not.join("; ") })); lines.push(format!("OBS 79.117 {tag} where none works the candidate does what main does (the agenda is the proposers')")); }
