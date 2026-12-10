@@ -21567,3 +21567,149 @@ THE PRINT: `sequence_print` also prints the ways tried, the means read, the own 
 TESTS (the piece only): the count of means read is at most the count of parts not holding, on A2 and B; on A a top goal is found and a sequence is set; on the second made position the sequence does not work while a goal of theirs is found no farther than the whole sequence; `main`'s step on A, A2 and B is what it was (e1e5, g2h3, e2c4); the tests of 79.117 pass or are changed with the reason said. NOT ASSERTED, only printed: whether A2 still commits and on what, what B's segments are. If A2 no longer gives the bishop then the pawn then the end, print it and say so in the BUILT note; do not tune toward it.
 
 STOP: after the BUILT note. The main agent reads the print on the five positions and reports to Kaveh.
+
+
+## 79.118 BUILT (2026-12-09, builder, branch `worktree-agent-ab18a3853903bbcf7`; SYSTEM_SPEC 11 part "ONE WORKING GOAL, HELD AS A SEQUENCE OF SEGMENTS" and "ONE WAY, THEN A BETTER ONE ONLY IF NEEDED"; sections 1, 11, 12, 14, 15 read; ledger row 115; piece: tactical reasoner, layer 4; the candidate `sequence` only, `main` unchanged)
+
+WHAT WAS BUILT. (A) `end_first_hand_made::in_the_way(.., attempt) -> InTheWay { units, means_read, more }`: for each part not holding the means of `reading::means_lazy` are stable-sorted by their own moves (a unit that stays 0, a step 1, a far means 2: `own_moves_of`), ONE is taken (number `attempt`, the last where the part has fewer), only its defects are read; the units of theirs in the way are in the order of the parts and of the defects (no count of namings). The setter builds on way 0 and tries the next only where `setter::shape_works` fails and `more`, at most `limits::SETTER_WAYS_MOST` (4 ways), never after `Limits::read_until`; the first sequence whose shape passes is kept, else the last. `Sequence` has three new fields: `ways_tried`, `means_read`, `end_at` (printed). (B) `works_why`: our side is `Sequence::own_moves_whole()` (the sum of the segments' own moves) less the first step. (C) `end_asked`: `Cx::end_proposal` asked with the decision's own `k`, then with one own move more each time on a `Cx` and `Seat` of the setter's own with `Params.k` raised (the searcher's `Limits` unchanged), up to `limits::SETTER_END_OWN_MOVES_MOST` (5 own moves), stopping at the first end or when the clock is spent; used for the top goal and for the last segment on the imagined position. `roots.rs` is not changed. Files: `tactics/src/subgoal/setter.rs`, `setters/end_first_hand_made.rs`, `setters/proposers_as_before.rs` (the three fields, zero), `tactics/src/limits.rs`, `decision/examples/sequence_print.rs` (adds M1, M2 and the line "sequence N (79.118)"), the two test files. `docs/KINDS.md` needed no remake (no card text changed; the scan says the doc equals the print).
+
+DEPARTURES FROM THE PLAN. (1) The values of the two new limits (4 ways, 5 own moves) are mine, not in the plan; both are marked NOT TUNED. (2) The plan's print lines "own moves of the whole sequence against their soonest" are two lines: the sequence line (own moves of the whole, less the first step) and the existing "their soonest" line (least found distance). (3) The order of means by own moves (stay 0, step 1, far 2) is my reading of "a step before a far means"; the plan did not say where a unit that stays goes. (4) `means_read` of a sequence is that of the way it is built on, not summed over the ways tried. (5) Tests of 79.117 changed with reason: `setter_79_117_core` `a_sequence_with_every_clause_true_works` and the race test now use the whole sequence's own moves (the 79.117 numbers were the first segment's); `setter_79_117` main-answers test also asks A2 (g2h3); the old test "where a sequence works ..." asserted that A2 commits, which it no longer does: it is now conditional (asserts the clauses where it commits, and that the candidate is main where it does not); the lines of the print keep the prefix `OBS 79.117`. New tests: means read at most the parts not holding (A2, B); on A a top goal is found with more own moves than the decision's and a sequence is set; on M2 the sequence does not work while a goal of theirs is found no farther than the whole sequence less the first step.
+
+WHAT THE PRINT SHOWS (printed, not asserted, no tuning). A2 no longer commits: with one means for each part, the segments are the pawn on b5 and the end; the bishop on h3 is no longer named (the one means taken has no defect that holds it) and the bishop-then-pawn-then-end sequence of 79.117 is not given. The race now stops A2, M1 and M2 (their least found distance 1 own move against 3 own moves of the whole less the first step, 2). On A the top goal is found at 4 own moves (as the trace said), 4 ways were tried (the limit), and the sequence has two segments, the second unread (too far); `main` and the candidate play e1e5. On B the first way names the pawn on e4, whose taking is broken; 4 ways tried, none passing. Seconds: the setter on A took 3.9 s (4 ways, the end asked at 4 own moves), the candidate 9.8 s against `main`'s 6.1 s; directional, one run.
+
+THE PRINT (`timeout 580 cargo run --offline --release -p cs_decision --example sequence_print`, verbatim):
+```
+OBS 79.117 A position: 6k1/8/1p6/4n3/8/7b/5PP1/1R2Q1K1 w - - 0 1; the move's seconds 8.0 s; limits k 3 own moves
+OBS 79.117 A setter end_first_hand_made: 1 sequence(s) in 3.926 s (the readings of the segments and of theirs included)
+OBS 79.117 A sequence 1: by end_first_hand_made; top goal: bear(white ?k0 ?p0 h8) & bear(white ?k1 ?p1 g7) & bear(white ?k2 ?p2 h7) & bear(white ?k3 ?p3 f7) & bear(white ?k4 ?p4 f8) & bear(white ?k5 ?p5 g8) & unit(black king g8); shown: not shown
+OBS 79.117 A sequence 1 (79.118): ways tried 4 ways; means read 6 means; the top goal was found asking the nearest end with 4 own moves; own moves of the whole sequence 1 own moves (less the first step 0 own moves)
+OBS 79.117 A sequence 1 segment 1: their knight on e5 taken away; units supposed taken away []; state proven; first step e1e5; own moves 1; 0.000 s
+OBS 79.117 A sequence 1 segment 2: the end against their leader; units supposed taken away [knight on e5]; state unread (too far: no way within the own moves allowed); first step none; own moves 0; 0.010 s
+OBS 79.117 A their soonest: not read (no sequence had the clauses that come before it)
+OBS 79.117 A does NOT work: segment 2 is unread (too far: no way within the own moves allowed), not planned or better (sequence 1)
+OBS 79.117 A where none works the candidate does what main does (the agenda is the proposers')
+OBS 79.117 A candidate `sequence` plays e1e5 in 9.784 s
+OBS 79.117 A `main` plays e1e5 in 6.137 s
+OBS 79.117 A2 position: 6k1/8/8/1p2Q3/8/7b/5PP1/1R4K1 w - - 0 2; the move's seconds 8.0 s; limits k 3 own moves
+OBS 79.117 A2 setter end_first_hand_made: 1 sequence(s) in 0.155 s (the readings of the segments and of theirs included)
+OBS 79.117 A2 sequence 1: by end_first_hand_made; top goal: bear(white ?k0 ?p0 h7) & bear(white ?k1 ?p1 f7) & bear(white ?k2 ?p2 f8) & bear(white ?k3 ?p3 g8) & bear(white ?k4 ?p4 h8) & bear(white ?k5 ?p5 g7) & unit(black king g8); shown: planned, not shown
+OBS 79.117 A2 sequence 1 (79.118): ways tried 1 ways; means read 4 means; the top goal was found asking the nearest end with 3 own moves; own moves of the whole sequence 3 own moves (less the first step 2 own moves)
+OBS 79.117 A2 sequence 1 segment 1: their pawn on b5 taken away; units supposed taken away []; state proven; first step b1b5; own moves 1; 0.000 s
+OBS 79.117 A2 sequence 1 segment 2: the end against their leader; units supposed taken away [pawn on b5]; state planned; first step b1b7; own moves 2; 0.015 s
+OBS 79.117 A2 their soonest, read once after the first step: their goals not holding: 6; the least found distance 1 own moves; 0 goals could not be counted
+OBS 79.117 A2 does NOT work: a goal of theirs lands no later than the whole sequence (3 own moves less the first step; their goals not holding: 6; the least found distance 1 own moves; 0 goals could not be counted) (sequence 1)
+OBS 79.117 A2 where none works the candidate does what main does (the agenda is the proposers')
+OBS 79.117 A2 candidate `sequence` plays g2h3 in 4.987 s
+OBS 79.117 A2 `main` plays g2h3 in 4.928 s
+OBS 79.117 B position: 6k1/pp4pp/8/1qp5/2pPpP1b/7P/PPQKB3/5r2 w - - 0 26; the move's seconds 8.0 s; limits k 3 own moves
+OBS 79.117 B setter end_first_hand_made: 1 sequence(s) in 0.929 s (the readings of the segments and of theirs included)
+OBS 79.117 B sequence 1: by end_first_hand_made; top goal: bear(white ?k0 ?p0 f7) & bear(white ?k1 ?p1 f8) & bear(white ?xk ?xp g8) & on_line(?xp line:east@place:a8) & unit(black king g8); shown: not shown
+OBS 79.117 B sequence 1 (79.118): ways tried 4 ways; means read 3 means; the top goal was found asking the nearest end with 3 own moves; own moves of the whole sequence 0 own moves (less the first step 0 own moves)
+OBS 79.117 B sequence 1 segment 1: their pawn on e4 taken away; units supposed taken away []; state broken (every way read was refuted); first step none; own moves 0; 0.000 s
+OBS 79.117 B sequence 1 segment 2: the end against their leader; units supposed taken away [pawn on e4]; state unread (too far: no way within the own moves allowed); first step none; own moves 0; 0.276 s
+OBS 79.117 B their soonest: not read (no sequence had the clauses that come before it)
+OBS 79.117 B does NOT work: the first segment is broken (every way read was refuted), not proven on the real position (sequence 1)
+OBS 79.117 B where none works the candidate does what main does (the agenda is the proposers')
+OBS 79.117 B candidate `sequence` plays e2c4 in 2.425 s
+OBS 79.117 B `main` plays e2c4 in 1.360 s
+OBS 79.117 M1 position: 6k1/8/8/1p6/6p1/4Q2b/5P2/1R4K1 w - - 0 1; the move's seconds 8.0 s; limits k 3 own moves
+OBS 79.117 M1 setter end_first_hand_made: 1 sequence(s) in 0.217 s (the readings of the segments and of theirs included)
+OBS 79.117 M1 sequence 1: by end_first_hand_made; top goal: bear(white ?k0 ?p0 g7) & bear(white ?k1 ?p1 h7) & bear(white ?k2 ?p2 f7) & bear(white ?k3 ?p3 f8) & bear(white ?xk ?xp g8) & on_line(?xp line:east@place:a8) & unit(black king g8); shown: planned, not shown
+OBS 79.117 M1 sequence 1 (79.118): ways tried 1 ways; means read 5 means; the top goal was found asking the nearest end with 3 own moves; own moves of the whole sequence 3 own moves (less the first step 2 own moves)
+OBS 79.117 M1 sequence 1 segment 1: their pawn on b5 taken away; units supposed taken away []; state proven; first step b1b5; own moves 1; 0.000 s
+OBS 79.117 M1 sequence 1 segment 2: the end against their leader; units supposed taken away [pawn on b5]; state planned; first step b1b7; own moves 2; 0.044 s
+OBS 79.117 M1 their soonest, read once after the first step: their goals not holding: 6; the least found distance 1 own moves; 0 goals could not be counted
+OBS 79.117 M1 does NOT work: a goal of theirs lands no later than the whole sequence (3 own moves less the first step; their goals not holding: 6; the least found distance 1 own moves; 0 goals could not be counted) (sequence 1)
+OBS 79.117 M1 where none works the candidate does what main does (the agenda is the proposers')
+OBS 79.117 M1 candidate `sequence` plays b1b5 in 0.630 s
+OBS 79.117 M1 `main` plays b1b5 in 0.566 s
+OBS 79.117 M2 position: 6k1/8/8/1p2Q3/6p1/7b/5PP1/1R4K1 w - - 0 2; the move's seconds 8.0 s; limits k 3 own moves
+OBS 79.117 M2 setter end_first_hand_made: 1 sequence(s) in 0.160 s (the readings of the segments and of theirs included)
+OBS 79.117 M2 sequence 1: by end_first_hand_made; top goal: bear(white ?k0 ?p0 h7) & bear(white ?k1 ?p1 f7) & bear(white ?k2 ?p2 f8) & bear(white ?k3 ?p3 g8) & bear(white ?k4 ?p4 h8) & bear(white ?k5 ?p5 g7) & unit(black king g8); shown: planned, not shown
+OBS 79.117 M2 sequence 1 (79.118): ways tried 1 ways; means read 4 means; the top goal was found asking the nearest end with 3 own moves; own moves of the whole sequence 3 own moves (less the first step 2 own moves)
+OBS 79.117 M2 sequence 1 segment 1: their pawn on b5 taken away; units supposed taken away []; state proven; first step b1b5; own moves 1; 0.000 s
+OBS 79.117 M2 sequence 1 segment 2: the end against their leader; units supposed taken away [pawn on b5]; state planned; first step b1b7; own moves 2; 0.015 s
+OBS 79.117 M2 their soonest, read once after the first step: their goals not holding: 6; the least found distance 1 own moves; 0 goals could not be counted
+OBS 79.117 M2 does NOT work: a goal of theirs lands no later than the whole sequence (3 own moves less the first step; their goals not holding: 6; the least found distance 1 own moves; 0 goals could not be counted) (sequence 1)
+OBS 79.117 M2 where none works the candidate does what main does (the agenda is the proposers')
+OBS 79.117 M2 candidate `sequence` plays g2h3 in 7.280 s
+OBS 79.117 M2 `main` plays g2h3 in 7.252 s
+```
+
+TESTS AS PRINTED. `cargo test --offline --release -p cs_tactics --test setter_79_117_core`: 8 passed, 0 failed. `cargo test --offline --release -p cs_decision --test setter_79_117`: 7 passed, 0 failed (34.24 s). `python3 scripts/check_analysis_one_design.py`: RESULT: ALL CHECKS PASS. `tests/test_plan78.py`: 19 passed in 24.91 s.
+
+SPEC CHECK. Section served: SYSTEM_SPEC 11 (the setter, one working goal, one way then better only if needed). Interface added: `in_the_way(.., attempt) -> InTheWay`, `Sequence::{ways_tried, means_read, end_at, own_moves_whole}`, `limits::{SETTER_WAYS_MOST, SETTER_END_OWN_MOVES_MOST}`. Departures from the spec: none known; choices not in the spec are the departures (1), (3) above. Section 12 should say the setter tries ways one at a time and asks the end with more own moves than the decision's.
+
+## 79.118 READ (2026-12-09, the main agent; SYSTEM_SPEC 11 part "ONE WORKING GOAL, HELD AS A SEQUENCE OF SEGMENTS"; ledger row 115; tactical reasoner, layer 4)
+
+CHECKED AFTER THE MERGE, by me on the merged tree: the build of both crates with all targets, both scans (ALL CHECKS PASS; 19 passed), `sequence_print` on the five positions, the held tests of the crates. No set and no game. One run each: guides, not verdicts.
+
+HELD TESTS, totalled from the test result lines: cs_base and cs_tactics passed=685 failed=0 ignored=11; cs_decision passed=306 failed=0 ignored=5. The two tests that failed in the held run of the 79.117 READ passed in this run; nothing of theirs was changed, which fits their being decided by the seconds of a move.
+
+THE PRINT, mine, whole:
+
+```
+OBS 79.117 A position: 6k1/8/1p6/4n3/8/7b/5PP1/1R2Q1K1 w - - 0 1; the move's seconds 8.0 s; limits k 3 own moves
+OBS 79.117 A setter end_first_hand_made: 1 sequence(s) in 3.999 s (the readings of the segments and of theirs included)
+OBS 79.117 A sequence 1: by end_first_hand_made; top goal: bear(white ?k0 ?p0 h8) & bear(white ?k1 ?p1 g7) & bear(white ?k2 ?p2 h7) & bear(white ?k3 ?p3 f7) & bear(white ?k4 ?p4 f8) & bear(white ?k5 ?p5 g8) & unit(black king g8); shown: not shown
+OBS 79.117 A sequence 1 (79.118): ways tried 4 ways; means read 6 means; the top goal was found asking the nearest end with 4 own moves; own moves of the whole sequence 1 own moves (less the first step 0 own moves)
+OBS 79.117 A sequence 1 segment 1: their knight on e5 taken away; units supposed taken away []; state proven; first step e1e5; own moves 1; 0.000 s
+OBS 79.117 A sequence 1 segment 2: the end against their leader; units supposed taken away [knight on e5]; state unread (too far: no way within the own moves allowed); first step none; own moves 0; 0.010 s
+OBS 79.117 A their soonest: not read (no sequence had the clauses that come before it)
+OBS 79.117 A does NOT work: segment 2 is unread (too far: no way within the own moves allowed), not planned or better (sequence 1)
+OBS 79.117 A where none works the candidate does what main does (the agenda is the proposers')
+OBS 79.117 A candidate `sequence` plays e1e5 in 9.896 s
+OBS 79.117 A `main` plays e1e5 in 6.146 s
+OBS 79.117 A2 position: 6k1/8/8/1p2Q3/8/7b/5PP1/1R4K1 w - - 0 2; the move's seconds 8.0 s; limits k 3 own moves
+OBS 79.117 A2 setter end_first_hand_made: 1 sequence(s) in 0.155 s (the readings of the segments and of theirs included)
+OBS 79.117 A2 sequence 1: by end_first_hand_made; top goal: bear(white ?k0 ?p0 h7) & bear(white ?k1 ?p1 f7) & bear(white ?k2 ?p2 f8) & bear(white ?k3 ?p3 g8) & bear(white ?k4 ?p4 h8) & bear(white ?k5 ?p5 g7) & unit(black king g8); shown: planned, not shown
+OBS 79.117 A2 sequence 1 (79.118): ways tried 1 ways; means read 4 means; the top goal was found asking the nearest end with 3 own moves; own moves of the whole sequence 3 own moves (less the first step 2 own moves)
+OBS 79.117 A2 sequence 1 segment 1: their pawn on b5 taken away; units supposed taken away []; state proven; first step b1b5; own moves 1; 0.000 s
+OBS 79.117 A2 sequence 1 segment 2: the end against their leader; units supposed taken away [pawn on b5]; state planned; first step b1b7; own moves 2; 0.015 s
+OBS 79.117 A2 their soonest, read once after the first step: their goals not holding: 6; the least found distance 1 own moves; 0 goals could not be counted
+OBS 79.117 A2 does NOT work: a goal of theirs lands no later than the whole sequence (3 own moves less the first step; their goals not holding: 6; the least found distance 1 own moves; 0 goals could not be counted) (sequence 1)
+OBS 79.117 A2 where none works the candidate does what main does (the agenda is the proposers')
+OBS 79.117 A2 candidate `sequence` plays g2h3 in 5.014 s
+OBS 79.117 A2 `main` plays g2h3 in 4.965 s
+OBS 79.117 B position: 6k1/pp4pp/8/1qp5/2pPpP1b/7P/PPQKB3/5r2 w - - 0 26; the move's seconds 8.0 s; limits k 3 own moves
+OBS 79.117 B setter end_first_hand_made: 1 sequence(s) in 0.937 s (the readings of the segments and of theirs included)
+OBS 79.117 B sequence 1: by end_first_hand_made; top goal: bear(white ?k0 ?p0 f7) & bear(white ?k1 ?p1 f8) & bear(white ?xk ?xp g8) & on_line(?xp line:east@place:a8) & unit(black king g8); shown: not shown
+OBS 79.117 B sequence 1 (79.118): ways tried 4 ways; means read 3 means; the top goal was found asking the nearest end with 3 own moves; own moves of the whole sequence 0 own moves (less the first step 0 own moves)
+OBS 79.117 B sequence 1 segment 1: their pawn on e4 taken away; units supposed taken away []; state broken (every way read was refuted); first step none; own moves 0; 0.000 s
+OBS 79.117 B sequence 1 segment 2: the end against their leader; units supposed taken away [pawn on e4]; state unread (too far: no way within the own moves allowed); first step none; own moves 0; 0.279 s
+OBS 79.117 B their soonest: not read (no sequence had the clauses that come before it)
+OBS 79.117 B does NOT work: the first segment is broken (every way read was refuted), not proven on the real position (sequence 1)
+OBS 79.117 B where none works the candidate does what main does (the agenda is the proposers')
+OBS 79.117 B candidate `sequence` plays e2c4 in 2.423 s
+OBS 79.117 B `main` plays e2c4 in 1.364 s
+OBS 79.117 M1 position: 6k1/8/8/1p6/6p1/4Q2b/5P2/1R4K1 w - - 0 1; the move's seconds 8.0 s; limits k 3 own moves
+OBS 79.117 M1 setter end_first_hand_made: 1 sequence(s) in 0.218 s (the readings of the segments and of theirs included)
+OBS 79.117 M1 sequence 1: by end_first_hand_made; top goal: bear(white ?k0 ?p0 g7) & bear(white ?k1 ?p1 h7) & bear(white ?k2 ?p2 f7) & bear(white ?k3 ?p3 f8) & bear(white ?xk ?xp g8) & on_line(?xp line:east@place:a8) & unit(black king g8); shown: planned, not shown
+OBS 79.117 M1 sequence 1 (79.118): ways tried 1 ways; means read 5 means; the top goal was found asking the nearest end with 3 own moves; own moves of the whole sequence 3 own moves (less the first step 2 own moves)
+OBS 79.117 M1 sequence 1 segment 1: their pawn on b5 taken away; units supposed taken away []; state proven; first step b1b5; own moves 1; 0.000 s
+OBS 79.117 M1 sequence 1 segment 2: the end against their leader; units supposed taken away [pawn on b5]; state planned; first step b1b7; own moves 2; 0.044 s
+OBS 79.117 M1 their soonest, read once after the first step: their goals not holding: 6; the least found distance 1 own moves; 0 goals could not be counted
+OBS 79.117 M1 does NOT work: a goal of theirs lands no later than the whole sequence (3 own moves less the first step; their goals not holding: 6; the least found distance 1 own moves; 0 goals could not be counted) (sequence 1)
+OBS 79.117 M1 where none works the candidate does what main does (the agenda is the proposers')
+OBS 79.117 M1 candidate `sequence` plays b1b5 in 0.630 s
+OBS 79.117 M1 `main` plays b1b5 in 0.566 s
+OBS 79.117 M2 position: 6k1/8/8/1p2Q3/6p1/7b/5PP1/1R4K1 w - - 0 2; the move's seconds 8.0 s; limits k 3 own moves
+OBS 79.117 M2 setter end_first_hand_made: 1 sequence(s) in 0.160 s (the readings of the segments and of theirs included)
+OBS 79.117 M2 sequence 1: by end_first_hand_made; top goal: bear(white ?k0 ?p0 h7) & bear(white ?k1 ?p1 f7) & bear(white ?k2 ?p2 f8) & bear(white ?k3 ?p3 g8) & bear(white ?k4 ?p4 h8) & bear(white ?k5 ?p5 g7) & unit(black king g8); shown: planned, not shown
+OBS 79.117 M2 sequence 1 (79.118): ways tried 1 ways; means read 4 means; the top goal was found asking the nearest end with 3 own moves; own moves of the whole sequence 3 own moves (less the first step 2 own moves)
+OBS 79.117 M2 sequence 1 segment 1: their pawn on b5 taken away; units supposed taken away []; state proven; first step b1b5; own moves 1; 0.000 s
+OBS 79.117 M2 sequence 1 segment 2: the end against their leader; units supposed taken away [pawn on b5]; state planned; first step b1b7; own moves 2; 0.015 s
+OBS 79.117 M2 their soonest, read once after the first step: their goals not holding: 6; the least found distance 1 own moves; 0 goals could not be counted
+OBS 79.117 M2 does NOT work: a goal of theirs lands no later than the whole sequence (3 own moves less the first step; their goals not holding: 6; the least found distance 1 own moves; 0 goals could not be counted) (sequence 1)
+OBS 79.117 M2 where none works the candidate does what main does (the agenda is the proposers')
+OBS 79.117 M2 candidate `sequence` plays g2h3 in 7.301 s
+OBS 79.117 M2 `main` plays g2h3 in 7.222 s
+```
+
+WHAT IT SHOWS. The three parts are built as planned and `main` plays what it played (e1e5, g2h3, e2c4). THE CANDIDATE COMMITS ON NONE OF THE FIVE POSITIONS.
+(1) A: the top goal is now found (asked with 4 own moves) and the first segment is the taking `main` plays; the last segment is unread, since the searcher that reads it keeps the decision's 3 own moves. The setter tried 4 ways and took the seconds its line says before the candidate fell back to the proposers.
+(2) A2: with one means a part the bishop is not named; the sequence is the pawn and then the end. The sequence of 79.117 (bishop, pawn, end) is not given. The way is taken by the fewest own moves in the reading's order, which does not know which way is worth clearing.
+(3) A2, M1, M2: the race of the whole sequence stops all three on a goal of theirs found 1 own move away. WHICH goal that is was not looked at. On M2 this is the refusal that was wanted; on A2 it is not known whether the goal of theirs matters.
+(4) B: two segments in place of nine; the first is refuted, so nothing commits.
+
+STATE: merged as the candidate; `main` unchanged. Open, not decided: how the one way is chosen so that it is a way worth clearing; whether every goal of theirs within the length of the sequence should stop a commit; the searcher's limit on the last segment where the top goal lies beyond it.

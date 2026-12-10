@@ -4,7 +4,8 @@
 //!   WHAT IT GIVES. A list of `Set`: each a `Sequence` (the top goal of the side and the SEGMENTS that lead to it, in the order they are to be had), and where the sequence is one proposal of a proposer, that `Proposal` (the agenda of the decision's loop is made of them), and where a segment was read, the reading of its FIRST segment (`roots`, `Read`, the way's `serves`) so that the decision can play its first step.
 //!     `Segment { words, goal, supposes, state, first, own_moves, seconds }`: one sub-goal; `supposes` are the places whose units are SUPPOSED TAKEN AWAY (the position it was read on is the real position with those units off, `Game::without`, the earlier segments' units); `state: SegmentState = Done | Proven | Planned | Broken(why) | Unread(why)`. `Proven` is said ONLY of a segment read on the REAL position (`supposes` empty) by the searcher of the assembly and proven against every reply; a segment read on an imagined position is at most `Planned` (`Segment::read_on_imagined` is the one place that says so, and a test holds it). `Unread` (not in the plan's list: the plan's four did not say what a reading that came back too far or uncertain is; it is neither `Planned` nor `Broken`).
 //!     `Shown = Proven | ByFrame { frame, hand_made } | Planned | NotShown`: how the WHOLE sequence is shown to work. `ByFrame` is for stage 2 (the door `frame`); nothing makes it yet.
-//!   THE RULE OF COMMITTING, ONE FUNCTION. `works(&Sequence, &TheirSoonest) -> bool` (and `works_why`, which says which clause fails): the first segment is `Proven`; every later segment is `Planned` or better; the whole is `Proven` or `ByFrame` (STAGE 1: `Planned` is accepted too, `limits::ACCEPT_PLANNED_SEQUENCE`, and `Sequence::says` then says "planned, not shown"); and no goal of the other side lands sooner than the first segment (their soonest, read ONCE by the decision through `their_soonest`, which is `race::goals_of_side` and `race::free_distance_of_goal`, compared with the first segment's own moves by `race::race`). `shape_works` is the clauses that need no reading of theirs (the loop reads theirs only where they hold).
+//!   THE RULE OF COMMITTING, ONE FUNCTION. `works(&Sequence, &TheirSoonest) -> bool` (and `works_why`, which says which clause fails): the first segment is `Proven`; every later segment is `Planned` or better; the whole is `Proven` or `ByFrame` (STAGE 1: `Planned` is accepted too, `limits::ACCEPT_PLANNED_SEQUENCE`, and `Sequence::says` then says "planned, not shown"); and no goal of the other side lands before the WHOLE sequence is had (PLAN 79.118 (B): the own moves of all its segments less the first step already made, not the first segment's; their soonest, read ONCE by the decision through `their_soonest`, which is `race::goals_of_side` and `race::free_distance_of_goal`, compared with them by `race::race`). `shape_works` is the clauses that need no reading of theirs (the loop reads theirs only where they hold).
+//!   PLAN 79.118 (SYSTEM_SPEC 11 "ONE WAY, THEN A BETTER ONE ONLY IF NEEDED"): a kind finds ONE way to the top goal and tries another only where the shape of the first fails (`end_first_hand_made::in_the_way`, `limits::SETTER_WAYS_MOST`); `Sequence` says how many ways were tried, the means read and the own moves the end was found at.
 //!   WHO CALLS. `roots::decide_through_assembly`, where it asked the proposers for the agenda: it asks the setter; where a sequence works it plays that sequence's first step and asks NOTHING ELSE (no other goal made, searched or ranked; the door `against` not asked), else it takes the agenda (the sets' proposals where `proposers_follow` is false, else the proposers' own `top`) and runs as before.
 //!   KINDS. `setters::proposers_as_before` (USED: the proposers that exist, each proposal a sequence of one segment; the decision's answers do not change) and `setters::end_first_hand_made` (CANDIDATE, HAND-MADE: the end against the other side's leader, the units of theirs that stand in its way taken away first). `Assembly::setter()` is NOT a maker: the kinds are made in `Assembly::build`, the one place, because a kind reads the decision's context.
 use crate::ledger::Judge;
@@ -95,9 +96,17 @@ pub struct Sequence {
     pub top_words: String,
     pub segments: Vec<Segment>,
     pub shown: Shown,
+    /// PLAN 79.118 (A): how many ways to the top goal were tried (way number 0 is the first; a way is the choice of ONE means for each part of the goal that does not hold); 0 where the kind does not try ways
+    pub ways_tried: u32,
+    /// PLAN 79.118 (A): the means whose defects were read for the way this sequence is built on (at most the count of parts of the top goal that do not hold)
+    pub means_read: usize,
+    /// PLAN 79.118 (C): the own moves the nearest end was asked with when it was found for the top goal (None where the kind does not ask it)
+    pub end_at: Option<u32>,
 }
 
 impl Sequence {
+    /// PLAN 79.118 (B): the own moves of the WHOLE sequence: the sum of its segments' own moves (the first step is one of them).
+    pub fn own_moves_whole(&self) -> u32 { self.segments.iter().map(|s| s.own_moves).sum() }
     /// What an answer that rests on the sequence says of how it is shown ("planned, not shown" at stage 1).
     pub fn says(&self) -> String { format!("{} -> {} ({})", self.by, self.top_words, self.shown.word()) }
     /// The first step to play: the first segment's, where it has one.
@@ -156,16 +165,17 @@ pub fn shape_works(seq: &Sequence) -> Result<(), String> {
     }
 }
 
-/// THE RULE OF COMMITTING (see the head): `Ok` where the sequence works, else `Err` with the clause that fails. `theirs` is read once by the caller. Their goals are counted after the first step (them to move), our first segment's way is `own_moves - 1` own moves from there (`race::race`); theirs first, or not known to be after (a goal of theirs that could not be counted), is a no.
+/// THE RULE OF COMMITTING (see the head): `Ok` where the sequence works, else `Err` with the clause that fails. `theirs` is read once by the caller. Their goals are counted after the first step (them to move); PLAN 79.118 (B): our side is the own moves of the WHOLE sequence (`Sequence::own_moves_whole`) less the first step already made (`race::race`): a goal of theirs found at that distance or nearer is first, and where ours is not below every lower bound of theirs it is not known, so the sequence does not work; theirs first, or not known to be after (a goal of theirs that could not be counted), is a no.
 pub fn works_why(seq: &Sequence, theirs: &TheirSoonest) -> Result<(), String> {
     shape_works(seq)?;
-    let own = seq.segments[0].own_moves.max(1);
+    // PLAN 79.118 (B): our side of the race is the own moves of the WHOLE sequence less the first step already made, not the first segment's
+    let own = seq.own_moves_whole().max(1);
     let r = race(FreeDistance::Found(own - 1), &theirs.open);
     let first = if theirs.uncounted > 0 && r.first != First::Theirs { First::Unknown } else { r.first };
     match first {
         First::Ours => Ok(()),
-        First::Theirs => Err(format!("a goal of theirs lands no later than the first segment ({})", theirs.words())),
-        First::Unknown => Err(format!("it is not known that no goal of theirs lands first ({})", theirs.words())),
+        First::Theirs => Err(format!("a goal of theirs lands no later than the whole sequence ({} own moves less the first step; {})", own, theirs.words())),
+        First::Unknown => Err(format!("it is not known that no goal of theirs lands before the whole sequence ({} own moves less the first step; {})", own, theirs.words())),
     }
 }
 

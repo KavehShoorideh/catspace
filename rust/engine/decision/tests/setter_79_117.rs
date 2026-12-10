@@ -4,12 +4,12 @@
 mod sequence_print;
 use cs_tactics::assembly::{all_cards, Assembly, DOORS};
 use cs_tactics::subgoal::setter::SegmentState;
-use sequence_print::{run, A, A2, B};
+use sequence_print::{run, A, A2, B, M2};
 
 #[test]
 fn main_answers_what_it_answered_before_the_door_existed() {
     assert_eq!(Assembly::main().kind_of("setter").as_deref(), Some("proposers_as_before"));
-    for (tag, fen, want) in [("A", A, "e1e5"), ("B", B, "e2c4")] {
+    for (tag, fen, want) in [("A", A, "e1e5"), ("A2", A2, "g2h3"), ("B", B, "e2c4")] {
         let out = run(tag, fen, None);
         assert_eq!(out.main_step.as_deref(), Some(want), "{tag}: main's answer is unchanged");
         // the setter of `main` gives no note of sequences: no sequence of its own
@@ -27,34 +27,72 @@ fn where_no_sequence_works_the_candidate_does_what_main_does() {
     }
 }
 
+/// The note of the candidate's setter on a position (the sequences, which worked, their soonest), and the game, for the tests of 79.118.
+fn note_of(tag: &str, fen: &str) -> (cs_tactics::subgoal::setter::SequenceNote, sequence_print::puzzle::R, cs_game::graph::Static, cs_game::kernel::KernelGame) {
+    let (g, st, gv, _p) = sequence_print_setup();
+    let j = sequence_print::puzzle::driver::judge(sequence_print::puzzle::GAME);
+    let bare = cs_game::kernel::KernelGame::new(sequence_print::puzzle::GAME, 518).unwrap();
+    let leader = sequence_print::puzzle::driver::leader_kind(&bare, sequence_print::puzzle::GAME);
+    let rec = sequence_print::puzzle::Record { id: tag.into(), fen: fen.into(), answer: String::new(), themes: vec![] };
+    let (_, full) = sequence_print::puzzle::ask_full_with(&Assembly::named("sequence").unwrap(), &g, &st, &j, leader, &gv, &rec, &cs_tactics::limits::Limits::default());
+    let note = full.expect("a reading").decision.sequence.expect("the note");
+    (note, g, st, cs_game::kernel::KernelGame::from_fen(sequence_print::puzzle::GAME, fen).unwrap())
+}
+
+#[test]
+fn the_means_read_are_at_most_the_parts_that_do_not_hold() {
+    // PLAN 79.118 (A): defects are read for ONE means of each part that does not hold, never over the list of means
+    use cs_game::Game;
+    use cs_tactics::subgoal::{index_of, parse, start_of};
+    for (tag, fen) in [("A2", A2), ("B", B)] {
+        let (note, g, st, bare) = note_of(tag, fen);
+        let s = bare.initial();
+        let base = start_of(&g, &s, g.mover(&s).unwrap()).unwrap();
+        let seq = &note.sequences[0];
+        let top = seq.top.as_ref().expect("a top goal");
+        let idx = index_of(&g, &st, &base, &top.says);
+        let open = parse(&g, &top.says).parts.iter().filter(|p| !p.holds_in(&g, &idx)).count();
+        assert!(seq.means_read <= open, "{tag}: {} means read, {} parts not holding", seq.means_read, open);
+        assert!(seq.ways_tried >= 1 && seq.ways_tried <= cs_tactics::limits::SETTER_WAYS_MOST, "{tag}: ways tried {}", seq.ways_tried);
+    }
+}
+
+#[test]
+fn on_a_the_top_goal_is_found_beyond_the_decisions_own_moves_and_a_sequence_is_set() {
+    // PLAN 79.118 (C): the end of A is one own move beyond the decision's limit of 3 own moves
+    let (note, _, _, _) = note_of("A", A);
+    assert_eq!(note.sequences.len(), 1, "a sequence is set");
+    let seq = &note.sequences[0];
+    assert!(seq.top.is_some(), "a top goal is found");
+    assert!(seq.end_at.unwrap() > cs_tactics::limits::Limits::default().k, "found asking with more own moves than the decision's {:?}", seq.end_at);
+    assert!(seq.end_at.unwrap() <= cs_tactics::limits::SETTER_END_OWN_MOVES_MOST);
+}
+
+#[test]
+fn on_the_second_made_position_the_sequence_does_not_work_while_a_goal_of_theirs_is_no_farther_than_the_whole_sequence() {
+    // PLAN 79.118 (B)
+    let (note, _, _, _) = note_of("M2", M2);
+    assert!(note.worked.is_none(), "the sequence does not work");
+    let seq = &note.sequences[0];
+    let theirs = note.theirs.as_ref().expect("their soonest was read (the shape passed)");
+    let least = theirs.open.iter().filter_map(|d| d.upper()).min().expect("a goal of theirs is found");
+    assert!(least <= seq.own_moves_whole().max(1) - 1, "their {least} own moves against the whole sequence's {} less the first step", seq.own_moves_whole());
+}
+
 #[test]
 fn where_a_sequence_works_its_first_step_is_played_and_nothing_else_is_asked() {
+    // NOT ASSERTED (79.118): whether A2 still commits. Where it does, the clauses of 79.117 hold; where it does not, the candidate is main.
     let out = run("A2", A2, None);
-    assert!(out.worked, "the sequence works on A2");
-    assert_eq!(out.candidate_step.as_deref(), Some("g2h3"));
-    assert_eq!(out.candidate_step, out.main_step, "the step the candidate plays is main's answer here");
-    for must in ["OBS 79.117 A2 sequence 1:", "OBS 79.117 A2 sequence 1 segment 1:", "OBS 79.117 A2 WORKS", "planned, not shown", "OBS 79.117 A2 candidate `sequence` plays g2h3", "OBS 79.117 A2 `main` plays g2h3"] {
+    assert!(out.lines.iter().all(|l| l.starts_with("OBS 79.117 ")), "every line starts with the tag");
+    for must in ["OBS 79.117 A2 sequence 1:", "OBS 79.117 A2 sequence 1 segment 1:", "OBS 79.117 A2 sequence 1 (79.118): ways tried", "OBS 79.117 A2 candidate `sequence` plays"] {
         assert!(out.lines.iter().any(|l| l.contains(must)), "a line has `{must}`");
     }
-    assert!(out.lines.iter().all(|l| l.starts_with("OBS 79.117 ")), "every line starts with the tag");
-    // the decision: asked nothing else
-    use cs_tactics::assembly::Assembly as A_;
-    let (_, full) = {
-        let (g, st, gv, _p) = sequence_print_setup();
-        let j = sequence_print::puzzle::driver::judge(sequence_print::puzzle::GAME);
-        let bare = cs_game::kernel::KernelGame::new(sequence_print::puzzle::GAME, 518).unwrap();
-        let leader = sequence_print::puzzle::driver::leader_kind(&bare, sequence_print::puzzle::GAME);
-        let rec = sequence_print::puzzle::Record { id: "A2".into(), fen: A2.into(), answer: String::new(), themes: vec![] };
-        sequence_print::puzzle::ask_full_with(&A_::named("sequence").unwrap(), &g, &st, &j, leader, &gv, &rec, &cs_tactics::limits::Limits::default())
-    };
-    let full = full.expect("a reading");
-    assert!(full.decision.proposals.is_empty() && full.decision.unread.is_empty(), "no other goal was made, searched or ranked");
-    assert!(full.decision.theirs.is_empty(), "the door `against` was not asked (nothing stands against any step read)");
-    let note = full.decision.sequence.as_ref().expect("the note");
+    let (note, _, _, _) = note_of("A2", A2);
+    if note.worked.is_none() { assert_eq!(out.candidate_step, out.main_step, "where none works the candidate is main"); return; }
+    assert!(out.worked);
     let seq = &note.sequences[note.worked.unwrap()];
     assert_eq!(seq.segments[0].state, SegmentState::Proven, "the first segment is read on the real position");
     for s in seq.segments.iter().skip(1) { assert_ne!(s.state, SegmentState::Proven, "a segment read on an imagined position is never proven"); assert!(!s.supposes.is_empty()); }
-    for s in &seq.segments { if !s.supposes.is_empty() { assert_ne!(s.state, SegmentState::Proven); } }
 }
 
 fn sequence_print_setup() -> (sequence_print::puzzle::R, cs_game::graph::Static, cs_tactics::roots::Given, cs_tactics::roots::Params) {

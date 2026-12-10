@@ -1,14 +1,16 @@
 //! PLAN 79.117 STAGE 1, THE KIND `end_first_hand_made` OF THE DOOR `setter` (a CANDIDATE, HAND-MADE, NOT PROVEN; SYSTEM_SPEC 11 part "ONE WORKING GOAL, HELD AS A SEQUENCE OF SEGMENTS"; ledger row 115; Kaveh's answer 2026-12-09: "this handwritten goal is one implementation"). INTERFACE: see `setter.rs`. Game-free: it names no object of a game; a unit is a kind and a place the game gave.
-//! WHAT IT DOES. (1) THE TOP GOAL is the end against the other side's leader: `Cx::end_proposal` (the roots of the proposer `end_instances`: `win_roots`, `nearest_end`, `kept::imagined`, `endpicture`), its first end as one goal. None imagined: no sequence. (2) THE UNITS IN ITS WAY, from the reading that exists and no second reader: the goal is split into its parts (`reading::parse`); of each part that does not hold, the means the reading has (`reading::means_lazy`) are asked their defects (`reading::defects`); a defect that shuts a line, takes a place, shuts the unit's own stay, or makes the stop lost by the exchange (`LineShut`, `PlaceTaken`, `ShutBy`, `StopLost`, `LetsFall`) holds units; of those, the units of the OTHER side that are not its leader stand in the way, the unit named by the most defects first (a count, no number put in). A means that no unit stands in the way of does NOT clear the part: the end is the whole of its parts held together within the own moves allowed, which no one part shows, so every unit that stands in the way of some means of an unmet part is a candidate (hand-made). (3) THE SEGMENTS. One segment "that unit taken away" for each unit in the way, read by the searcher of the assembly on a root of that unit of theirs (`Seat::their_roots`); the FIRST segment is the first unit whose reading on the REAL position is `Proven` (the units are asked in the order the defects gave them; where none is proven the first unit stands first and the sequence does not work); each later segment is read on the position with the earlier segments' units taken away (`Game::without`), where it is at most `Planned`; the LAST segment is the end itself, read on the position with all of them away (`Planned` at most), or on the real position where no unit stands in its way (then it may be `Proven`). (4) `shown`: `Proven` where every segment is, `Planned` where every segment is planned or better, else `NotShown`.
+//! WHAT IT DOES. (1) THE TOP GOAL is the end against the other side's leader: `Cx::end_proposal` (the roots of the proposer `end_instances`: `win_roots`, `nearest_end`, `kept::imagined`, `endpicture`), its first end as one goal. None imagined: no sequence. (2) THE UNITS IN ITS WAY, from the reading that exists and no second reader: the goal is split into its parts (`reading::parse`); of each part that does not hold, ONE of the means the reading has (`reading::means_lazy`) is asked its defects (`reading::defects`; PLAN 79.118 (A), see below); a defect that shuts a line, takes a place, shuts the unit's own stay, or makes the stop lost by the exchange (`LineShut`, `PlaceTaken`, `ShutBy`, `StopLost`, `LetsFall`) holds units; of those, the units of the OTHER side that are not its leader stand in the way, the units in the order of the parts and of the defects (PLAN 79.118: no count of namings). (3) THE SEGMENTS. One segment "that unit taken away" for each unit in the way, read by the searcher of the assembly on a root of that unit of theirs (`Seat::their_roots`); the FIRST segment is the first unit whose reading on the REAL position is `Proven` (the units are asked in the order the defects gave them; where none is proven the first unit stands first and the sequence does not work); each later segment is read on the position with the earlier segments' units taken away (`Game::without`), where it is at most `Planned`; the LAST segment is the end itself, read on the position with all of them away (`Planned` at most), or on the real position where no unit stands in its way (then it may be `Proven`). (4) `shown`: `Proven` where every segment is, `Planned` where every segment is planned or better, else `NotShown`.
 //! HOW A SEGMENT IS READ ON ANOTHER POSITION. The searcher of the assembly reads the decision's own position (its context `Cx`), so a position of the setter's own is read through a context of its own made the way `race::goals_of_side` makes one (`Seat::new`, `Cx::new`) and the doors of the assembly made on it (`Assembly::build`, the one maker); nothing is copied from the searcher. The same limits, the same clock instant and the same working memory are given. A reading that came back too far or uncertain is `Unread`.
+//! PLAN 79.118 (SYSTEM_SPEC 11 "ONE WAY, THEN A BETTER ONE ONLY IF NEEDED"; Kaveh 2026-12-09: "we don't want to iterate through all the ways. we want to find one, then see if we can find better if we need to"). (A) ONE WAY: `in_the_way(.., attempt) -> InTheWay`: for each part of the goal that does not hold the means the reading gives are put in the order of their own moves (none for a unit that stays, one for a step, two for a far means; a stable sort, equal ones in the reading's order) and ONE is taken, number `attempt` (the last where the part has fewer); only the defects of that one means are read; the units of theirs those defects hold stand in the way, in the order of the parts and of the defects (no counting of namings). The setter builds the sequence on way 0; where its SHAPE fails (`setter::shape_works`) and `more` says another means exists, the next way is tried, at most `limits::SETTER_WAYS_MOST`, never after the clock of the move is spent; the first sequence whose shape passes is given (never traded), else the last one tried. (C) THE TOP GOAL BEYOND THE DECISION'S LIMIT: where `Cx::end_proposal` gives no end within the decision's own moves, `end_asked` asks it again with one own move more each time (`roots::nearest_end` through `win_roots`, the one maker), up to `limits::SETTER_END_OWN_MOVES_MOST`, stopping at the first end listed or when the clock is spent; the last segment on the imagined position is asked the same way. The searcher's limits are not changed: where it answers too far the segment is unread and says so.
 //! WHAT IT IS NOT. Not a proof of anything: a segment read on an imagined position is a plan, and the whole is `Planned`; the units chosen as in the way are the reading's, and the choice of the end as the top goal is the hand-made part (the card says so). Only the asker's own sequence is set (a side that is not the asker gets none: stage 1).
 use crate::assembly::Assembly;
 use crate::ledger::Judge;
-use crate::roots::{Cx, Doors, Seat, Why};
+use crate::roots::{Cx, Doors, Params, Seat, Why};
+use crate::limits::{SETTER_END_OWN_MOVES_MOST, SETTER_WAYS_MOST};
 use crate::subgoal::aim::AimKind;
 use crate::subgoal::entries::index_of;
-use crate::subgoal::reading::{defects, means_lazy, parse, start_of, DefectKind};
-use crate::subgoal::setter::{FirstReading, GoalSetter, Segment, SegmentState, Sequence, Set, Shown, END_FIRST_HAND_MADE_CARD};
+use crate::subgoal::reading::{defects, means_lazy, parse, start_of, DefectKind, How};
+use crate::subgoal::setter::{shape_works, FirstReading, GoalSetter, Segment, SegmentState, Sequence, Set, Shown, END_FIRST_HAND_MADE_CARD};
 use crate::subgoal::shell::{At, Found, Gathering, KindCard, Making, Near, Proposal, Proposer, Way};
 use crate::subgoal::{Goal, Outlook, Stretching};
 use cs_game::placed::{Kind, Place, Placed};
@@ -28,29 +30,61 @@ enum Pick { Unit(Place, Kind), End }
 /// The defects that put a unit of the other side in the way of a means: it shuts a line, takes a place, shuts the unit's stay, or bears on the stop so that the stop is lost by the exchange, or on a unit the step leaves behind.
 fn in_the_way_of_a_means(k: DefectKind) -> bool { matches!(k, DefectKind::LineShut | DefectKind::PlaceTaken | DefectKind::ShutBy | DefectKind::StopLost | DefectKind::LetsFall) }
 
-/// THE UNITS OF THE OTHER SIDE THAT STAND IN THE WAY OF A GOAL of `side` at `s` (see the head, (2)): kind and place, each once, the leader never, the unit named by the most defects of the means of the unmet parts first (equal counts in the order the reading gave them). A count, no number put in.
+/// PLAN 79.118 (A): WHAT `in_the_way` GIVES. `units`: the units of the other side that stand in the way of the way number `attempt`, kind and place, each once, the leader never, in the order of the parts and of the defects. `means_read`: the count of means whose defects were read (at most the count of parts that do not hold). `more`: some part has a means after number `attempt` (another way exists).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct InTheWay { pub units: Vec<(Place, Kind)>, pub means_read: usize, pub more: bool }
+
+/// The own moves a means is itself (the order the means are put in): a unit that stays makes none, a step one, a far means two (it first stands on the way-point, then steps).
+fn own_moves_of(how: How) -> u32 { match how { How::Stay { .. } => 0, How::Step => 1, How::Far { .. } => 2 } }
+
+/// THE UNITS OF THE OTHER SIDE THAT STAND IN THE WAY OF ONE WAY TO A GOAL of `side` at `s` (see the head, PLAN 79.118 (A)). Called by the setter only. Interface: takes the game, the board, the position with `side` to move, the side, its opponent's leader kind, the goal, the own moves allowed, the judge and the way number; gives `InTheWay`.
 #[allow(clippy::too_many_arguments)]
-pub fn in_the_way<G: Game + Placed, J: Judge>(g: &G, board: &cs_game::graph::Static, s: &G::State, side: Role, leader: Kind, goal: &Goal, k: u32, judge: &J) -> Vec<(Place, Kind)> {
+pub fn in_the_way<G: Game + Placed, J: Judge>(g: &G, board: &cs_game::graph::Static, s: &G::State, side: Role, leader: Kind, goal: &Goal, k: u32, judge: &J, attempt: usize) -> InTheWay {
     let foe = g.other(side);
     let idx = index_of(g, board, s, &goal.says);
     let after = |x: &G::State| index_of(g, board, x, &goal.says);
-    let mut named: Vec<((Place, Kind), usize)> = vec![];
+    let mut out = InTheWay::default();
     for part in &parse(g, &goal.says).parts {
         if part.holds_in(g, &idx) { continue; }
-        for m in means_lazy(g, s, side, part, k, true) {
-            for d in defects(g, s, &idx, side, part, &[], &m, judge, &after).into_iter().filter(|d| in_the_way_of_a_means(d.kind)) {
-                for (role, kind, at) in d.held {
-                    if role != foe || kind == leader { continue; }
-                    match named.iter_mut().find(|x| x.0 == (at, kind)) { Some(x) => x.1 += 1, None => named.push(((at, kind), 1)) }
-                }
+        let mut ms = means_lazy(g, s, side, part, k, true);
+        if ms.is_empty() { continue; }
+        ms.sort_by_key(|m| own_moves_of(m.how));
+        if ms.len() > attempt + 1 { out.more = true; }
+        let m = ms[attempt.min(ms.len() - 1)];
+        out.means_read += 1;
+        for d in defects(g, s, &idx, side, part, &[], &m, judge, &after).into_iter().filter(|d| in_the_way_of_a_means(d.kind)) {
+            for (role, kind, at) in d.held {
+                if role != foe || kind == leader { continue; }
+                if !out.units.contains(&(at, kind)) { out.units.push((at, kind)); }
             }
         }
     }
-    named.sort_by(|a, b| b.1.cmp(&a.1));
-    named.into_iter().map(|x| x.0).collect()
+    out
 }
 
 impl<'d, 'p, G: Game + Placed, J: Judge> EndFirstHandMade<'d, 'p, G, J> {
+    /// Whether the clock of the move is spent (the instant `Limits::read_until` gives; none: never).
+    fn clock_spent(&self) -> bool { self.cx.limits.read_until.is_some_and(|t| std::time::Instant::now() >= t) }
+
+    /// PLAN 79.118 (C): THE PROPOSAL OF OUR END at `state`, asked with the decision's own `k` first (what `Cx::end_proposal` gives) and, where no end is listed, again with one own move more each time, up to `limits::SETTER_END_OWN_MOVES_MOST`, stopping when the clock is spent. Gives the proposal and the own moves it was found with. The searcher's limits are the decision's (not changed).
+    fn end_asked(&self, state: &G::State, mem: &mut WorkingMemory, by: &'static str) -> Option<(Proposal<'p, G::State>, u32)> {
+        let cx = self.cx;
+        let most = SETTER_END_OWN_MOVES_MOST.max(cx.p.k);
+        let priority = self.assembly.priority(cx.worth.name());
+        let aim = self.assembly.aim();
+        let mut k = cx.p.k;
+        loop {
+            if k > cx.p.k && self.clock_spent() { return None; }
+            let p2 = Params { k, ..*cx.p };
+            let seat = Seat::new(cx.g, cx.board, state, cx.asker, cx.given, &p2, cx.judge)?;
+            let now = cx.worth.of(cx.g, state, cx.asker).ok();
+            let cx2 = Cx::new(cx.g, cx.board, state, cx.asker, cx.given, &p2, cx.judge, cx.limits, &seat, self.stretch.is_some(), cx.worth, now, &*priority, &*aim);
+            if let Some(p) = cx2.end_proposal(mem, by) { return Some((p, k)); }
+            if k >= most { return None; }
+            k += 1;
+        }
+    }
+
     /// ONE READING of a segment on `state` (the real position or one with units taken away, `supposes`): a context of the setter's own, the doors of the assembly on it, the proposal of the pick, the searcher's one asking (no deepening, no proposer below).
     fn read_in(&self, state: &G::State, supposes: &[Place], mem: &mut WorkingMemory, pick: Pick) -> ReadIn {
         let cx = self.cx;
@@ -78,7 +112,7 @@ impl<'d, 'p, G: Game + Placed, J: Judge> EndFirstHandMade<'d, 'p, G, J> {
                 p.roots = roots;
                 p
             }
-            Pick::End => match cx2.end_proposal(mem, by) { Some(p) => p, None => return blank("no end of their leader is imagined there".into()) },
+            Pick::End => match self.end_asked(state, mem, by) { Some((p, _)) => p, None => return blank("no end of their leader is imagined there".into()) },
         };
         let at2 = At { g, board: cx.board, judge: cx.judge, state, side: asker, left: cx.limits.k };
         let none = |_: &mut WorkingMemory, _: &G::State| -> Vec<Proposal<'p, G::State>> { vec![] };
@@ -104,20 +138,12 @@ impl<'d, 'p, G: Game + Placed, J: Judge> EndFirstHandMade<'d, 'p, G, J> {
     }
 }
 
-impl<'d, 'p, G: Game + Placed, J: Judge> GoalSetter<'p, G, J> for EndFirstHandMade<'d, 'p, G, J> {
-    fn name(&self) -> &'static str { "end_first_hand_made" }
-    fn card(&self) -> KindCard { END_FIRST_HAND_MADE_CARD }
-    fn set(&self, _at: &At<G, J>, side: Role, aim: AimKind, mem: &mut WorkingMemory, _proposers: &dyn Proposer<'p, G, J>) -> Vec<Set<'p, G::State>> {
-        match aim { AimKind::ToWin => {} }
+impl<'d, 'p, G: Game + Placed, J: Judge> EndFirstHandMade<'d, 'p, G, J> {
+    /// THE SEQUENCE BUILT ON ONE WAY (see the head, (3)): the segments for the units `way` names, the first the first unit whose taking is proven on the real position, the later ones and the end on the position with the earlier units away.
+    fn build(&self, base: &G::State, top: &Goal, way: &InTheWay, mem: &mut WorkingMemory) -> (Sequence, Option<FirstReading>) {
         let cx = self.cx;
-        if side != cx.asker { return vec![]; }
-        let _m = cs_base::meter::span(&crate::meter_points::SETTER_SET);
-        let _t = cs_base::meter::told(&crate::meter_points::SETTER_SET, || "which sequence of goals is there".into());
         let g = cx.g;
-        let Some(end) = cx.end_proposal::<G::State>(mem, "end_first_hand_made") else { return vec![] };
-        let Some(top) = end.roots.iter().filter(|r| r.ticked.is_none()).find_map(|r| r.ends.first().cloned()) else { return vec![] };
-        let Some(base) = start_of(g, cx.state, cx.asker) else { return vec![] };
-        let units = in_the_way(g, cx.board, &base, cx.asker, cx.given.leader, &top, cx.limits.k, cx.judge);
+        let units = way.units.clone();
         let (places, kinds) = (g.place_names(), g.kind_names());
         let unit_words = |p: Place, k: Kind| format!("their {} on {} taken away", kinds[k as usize], places[p as usize]);
         let mut segments: Vec<Segment> = vec![];
@@ -127,7 +153,7 @@ impl<'d, 'p, G: Game + Placed, J: Judge> GoalSetter<'p, G, J> for EndFirstHandMa
         let mut real: Vec<(usize, ReadIn)> = vec![];
         let mut chosen: Option<usize> = None;
         for (i, &(p, k)) in units.iter().enumerate() {
-            let r = self.read_in(&base, &[], mem, Pick::Unit(p, k));
+            let r = self.read_in(base, &[], mem, Pick::Unit(p, k));
             let proven = r.state == SegmentState::Proven;
             real.push((i, r));
             if proven { chosen = Some(i); break; }
@@ -140,7 +166,7 @@ impl<'d, 'p, G: Game + Placed, J: Judge> GoalSetter<'p, G, J> for EndFirstHandMa
         }
         // the later segments, each on the position with the earlier segments' units away
         let mut away: Vec<Place> = order.first().map(|u| vec![u.0]).unwrap_or_default();
-        let mut cur: Option<G::State> = order.first().and_then(|u| g.without(&base, u.0));
+        let mut cur: Option<G::State> = order.first().and_then(|u| g.without(base, u.0));
         for &(p, k) in order.iter().skip(1) {
             let r = match &cur {
                 Some(s) => self.read_in(s, &away, mem, Pick::Unit(p, k)),
@@ -152,7 +178,7 @@ impl<'d, 'p, G: Game + Placed, J: Judge> GoalSetter<'p, G, J> for EndFirstHandMa
         }
         // the last segment: the end itself, on the position with all of them away (the real one where none stands in the way)
         let r = match (&cur, order.is_empty()) {
-            (_, true) => self.read_in(&base, &[], mem, Pick::End),
+            (_, true) => self.read_in(base, &[], mem, Pick::End),
             (Some(s), false) => self.read_in(s, &away, mem, Pick::End),
             (None, false) => ReadIn { state: SegmentState::Broken("the position without the units cannot be made".into()), first: None, own_moves: 0, goal: None, reading: None, seconds: 0.0 },
         };
@@ -160,7 +186,34 @@ impl<'d, 'p, G: Game + Placed, J: Judge> GoalSetter<'p, G, J> for EndFirstHandMa
         segments.push(Segment { words: "the end against their leader".into(), goal: r.goal.or_else(|| Some(top.clone())), supposes: if order.is_empty() { vec![] } else { away.clone() }, state: r.state, first: r.first, own_moves: r.own_moves, seconds: r.seconds });
         let shown = if segments.iter().all(|s| s.state == SegmentState::Proven) { Shown::Proven } else if segments.iter().all(|s| s.state.planned_or_better()) { Shown::Planned } else { Shown::NotShown };
         let top_words = top.says_words();
-        vec![Set { sequence: Sequence { by: "end_first_hand_made", top: Some(top), top_words, segments, shown }, proposal: None, reading }]
+        (Sequence { by: "end_first_hand_made", top: Some(top.clone()), top_words, segments, shown, ways_tried: 0, means_read: 0, end_at: None }, reading)
+    }
+}
+
+impl<'d, 'p, G: Game + Placed, J: Judge> GoalSetter<'p, G, J> for EndFirstHandMade<'d, 'p, G, J> {
+    fn name(&self) -> &'static str { "end_first_hand_made" }
+    fn card(&self) -> KindCard { END_FIRST_HAND_MADE_CARD }
+    fn set(&self, _at: &At<G, J>, side: Role, aim: AimKind, mem: &mut WorkingMemory, _proposers: &dyn Proposer<'p, G, J>) -> Vec<Set<'p, G::State>> {
+        match aim { AimKind::ToWin => {} }
+        let cx = self.cx;
+        if side != cx.asker { return vec![]; }
+        let _m = cs_base::meter::span(&crate::meter_points::SETTER_SET);
+        let _t = cs_base::meter::told(&crate::meter_points::SETTER_SET, || "which sequence of goals is there".into());
+        let g = cx.g;
+        let Some((end, end_at)) = self.end_asked(cx.state, mem, "end_first_hand_made") else { return vec![] };
+        let Some(top) = end.roots.iter().filter(|r| r.ticked.is_none()).find_map(|r| r.ends.first().cloned()) else { return vec![] };
+        let Some(base) = start_of(g, cx.state, cx.asker) else { return vec![] };
+        // PLAN 79.118 (A): ONE WAY first; another only where the shape of the sequence built on it fails, never after the clock is spent, at most SETTER_WAYS_MOST
+        let mut last: Option<Set<'p, G::State>> = None;
+        for attempt in 0..SETTER_WAYS_MOST {
+            let way = in_the_way(g, cx.board, &base, cx.asker, cx.given.leader, &top, cx.limits.k, cx.judge, attempt as usize);
+            let (seq, reading) = self.build(&base, &top, &way, mem);
+            let seq = Sequence { ways_tried: attempt + 1, means_read: way.means_read, end_at: Some(end_at), ..seq };
+            let passes = shape_works(&seq).is_ok();
+            last = Some(Set { sequence: seq, proposal: None, reading });
+            if passes || !way.more || self.clock_spent() { break; }
+        }
+        last.into_iter().collect()
     }
     fn proposers_follow(&self) -> bool { true }
 }
