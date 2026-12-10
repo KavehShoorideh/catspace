@@ -457,15 +457,19 @@ pub struct Cx<'a, G: Game + Placed, J: Judge> {
     pub now: Option<Outcomes>,
     /// PLAN 79.108: THE KIND BEHIND THE DOOR `priority` (the assembly names it; `Assembly::priority`): it makes every key of the decision, the goals' here and the items' in the arenas it is lent to (`Priority` head)
     pub priority: &'a dyn crate::subgoal::Priority,
+    /// PLAN 79.116: THE KIND BEHIND THE DOOR `aim` (the assembly names it; `Assembly::aim`): what each side is after, read by the proposers where they make that side's goals (`Cx::aim_of`)
+    pub aim: &'a dyn crate::subgoal::aim::Aim,
     lefts: std::cell::RefCell<std::collections::HashMap<(Place, Place), Option<Outcomes>>>,
 }
 
 impl<'a, G: Game + Placed, J: Judge> Cx<'a, G, J> {
     /// PLAN 79.114: THE ONE MAKER of the decision's context (lifted out of `decide_through_assembly` so that `subgoal::first_steps` makes it the same way and not by a copy): `asked` is whether a stretch was given; `gain_asked` follows from the limits.
     #[allow(clippy::too_many_arguments)]
-    pub fn new(g: &'a G, board: &'a Static, state: &'a G::State, asker: Role, given: &'a Given, p: &'a Params, judge: &'a J, limits: Limits, seat: &'a Seat<'a, G, J>, asked: bool, worth: &'a dyn Worth<G>, now: Option<Outcomes>, priority: &'a dyn crate::subgoal::Priority) -> Self {
-        Cx { g, board, state, asker, given, p, judge, limits, seat, asked, gain_asked: limits.gain_first > 0, worth, now, priority, lefts: Default::default() }
+    pub fn new(g: &'a G, board: &'a Static, state: &'a G::State, asker: Role, given: &'a Given, p: &'a Params, judge: &'a J, limits: Limits, seat: &'a Seat<'a, G, J>, asked: bool, worth: &'a dyn Worth<G>, now: Option<Outcomes>, priority: &'a dyn crate::subgoal::Priority, aim: &'a dyn crate::subgoal::aim::Aim) -> Self {
+        Cx { g, board, state, asker, given, p, judge, limits, seat, asked, gain_asked: limits.gain_first > 0, worth, now, priority, aim, lefts: Default::default() }
     }
+    /// PLAN 79.116: what the side whose goal a proposal is (`ours`: the asker's; else the other side's) is after, from the door `aim`.
+    pub fn aim_of(&self, ours: bool) -> crate::subgoal::aim::AimKind { self.aim.of(if ours { self.asker } else { self.g.other(self.asker) }) }
     /// The position after our step, where the step is legal and the game does not end without our win.
     pub fn step_ok(&self, f: Place, t: Place) -> Option<G::State> {
         let m = self.g.find_step(&self.seat.mine, f, t)?;
@@ -518,6 +522,12 @@ impl<'a, G: Game + Placed, J: Judge> Cx<'a, G, J> {
 
     /// THE PROPOSAL OF A KIND NOT YET MADE: its gain, its nearness in own moves (the chance it is had: `Chance::unread_by_near`), its key (that chance times the gain over its single moves on the one scale; None where the gain is not had).
     fn proposal<'p, S>(&self, by: &'static str, aim: Making, gain: Option<f64>, ours: bool, near: u32) -> Proposal<'p, S> {
+        // PLAN 79.116: the proposer reads the aim of the side whose goal this is, where it makes the goal; one kind, to win (a match with one arm: the kinds a planner may set later are arms to write, none is faked)
+        match self.aim_of(ours) { crate::subgoal::aim::AimKind::ToWin => self.proposal_to_win(by, aim, gain, ours, near) }
+    }
+
+    /// The proposal of a goal of a side that is after the win (the one aim built): see `proposal`.
+    fn proposal_to_win<'p, S>(&self, by: &'static str, aim: Making, gain: Option<f64>, ours: bool, near: u32) -> Proposal<'p, S> {
         let chance = crate::subgoal::Hopeful.unread_by_near(near, self.limits.unread_per_move);
         // PLAN 79.94: the own moves the FIRST asking of a kind reads to (the proposer's word; a later asking is `deeper`)
         let within = match aim { Making::End => self.limits.win_first, Making::Gain(_) => self.limits.gain_first, _ => 0 };
@@ -1000,7 +1010,9 @@ pub fn decide_through_assembly<'p, G: Game + Placed, J: Judge>(assembly: &Assemb
     let limits = Limits { record, read_until: if limits.move_seconds.is_finite() { Some(started + std::time::Duration::from_secs_f64(limits.move_seconds.max(0.0))) } else { None }, ..limits };
     // PLAN 79.108: the kind behind the door `priority`, made by the assembly (outlives the context that holds it)
     let priority = assembly.priority(worth.name());
-    let cx = Cx::new(g, board, state, asker, given, p, judge, limits, &seat, stretch.is_some(), worth, now, &*priority);
+    // PLAN 79.116: the kind behind the door `aim`, made by the assembly (the proposers read it in the context)
+    let aim = assembly.aim();
+    let cx = Cx::new(g, board, state, asker, given, p, judge, limits, &seat, stretch.is_some(), worth, now, &*priority, &*aim);
     let standard = assembly.build(&cx, stretch, gather);
     let Doors { proposer, mut searcher, decider } = change(standard);
     let at = At { g, board, judge, state, side: asker, left: limits.k };

@@ -52,7 +52,8 @@ pub fn first_steps_through_assembly<'p, G: Game + Placed, J: Judge>(assembly: &A
     let until = if budget.seconds.is_finite() { Some(started + std::time::Duration::from_secs_f64(budget.seconds.max(0.0))) } else { None };
     let limits = Limits { k: budget.own_moves, move_seconds: budget.seconds, read_until: until, record: false, to_beat: None, against_all: false, ..limits };
     let priority = assembly.priority(worth.name());
-    let cx = Cx::new(g, board, state, side, given, p, judge, limits, &seat, stretch.is_some(), worth, now, &*priority);
+    let aim = assembly.aim();
+    let cx = Cx::new(g, board, state, side, given, p, judge, limits, &seat, stretch.is_some(), worth, now, &*priority, &*aim);
     let Doors { proposer, mut searcher, decider: _ } = assembly.build(&cx, stretch, crate::subgoal::shell::Gathering::Off);
     let at = At { g, board, judge, state, side, left: limits.k };
     let listed: Vec<Proposal<'p, G::State>> = proposer.top(&at, &mut *mem);

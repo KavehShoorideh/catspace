@@ -38,10 +38,13 @@ pub enum Imagining { All, Nearest, At(Place, u64) }
 const READS: [(&str, usize); 4] = [(UNIT, 3), (BEAR, 4), (ON_EDGE, 2), (ON_LINE, 2)];
 
 /// What the reading read, said once: the whole position (the wide read: any change marks the entry), with its cause.
-fn wide_read() -> Read {
+fn wide_read() -> Read { wide_read_of(&READS, "the imagined end reads the whole position (the picture round the leader, the units arrival moves and the lines between)") }
+
+/// PLAN 79.116: THE ONE PLACE A WIDE READ IS MADE: every relation of `rows` (with its number of arguments) with no argument fixed, the cause said (`Reader::wide_note`). `wide_read` is this over the imagined end's relations; the instance of a side (`subgoal::instance`) calls it over the relations of all the layer's rows.
+pub(super) fn wide_read_of(rows: &[(&str, usize)], cause: &str) -> Read {
     let idx = FactIndex::from_facts(vec![]);
     let rd = cs_rep::working::Reader::new(&idx);
-    for (rel, arity) in READS { rd.wide_note("the imagined end reads the whole position (the picture round the leader, the units arrival moves and the lines between): not narrowed yet", Sym::of(rel), &vec![None; arity]); }
+    for (rel, arity) in rows { rd.wide_note(&format!("{cause}: not narrowed yet"), Sym::of(rel), &vec![None; *arity]); }
     rd.finish()
 }
 
@@ -107,7 +110,7 @@ fn term_of(mem: &WorkingMemory, id: EntryId) -> Option<Value> {
 pub fn made_of(mem: &WorkingMemory, id: EntryId) -> u64 { term_of(mem, id).and_then(|v| v.get("made").and_then(|x| x.as_u64())).unwrap_or(0) }
 
 /// The entry for `name`: its id and, where it stands unmarked and holds its answer, the answer's form. (The entry is put by its name if it is not held; a meeting counts.)
-fn standing(mem: &mut WorkingMemory, owner: &str, name: &str, kind: &str) -> (Option<EntryId>, Option<Value>) {
+pub(super) fn standing(mem: &mut WorkingMemory, owner: &str, name: &str, kind: &str) -> (Option<EntryId>, Option<Value>) {
     let stub = named_entry(owner, name.to_string(), kind, &json!({"made": 0}), None, &[]);
     match mem.put_named(stub) {
         Ok((id, false)) if !mem.marked(id) => (Some(id), term_of(mem, id).and_then(|mut v| v.get_mut("answer").map(|a| a.take())).filter(|a| !a.is_null())),
@@ -117,13 +120,18 @@ fn standing(mem: &mut WorkingMemory, owner: &str, name: &str, kind: &str) -> (Op
 }
 
 /// Keep what was made: the entry says what it holds and the answer in the form the memory keeps, and reads the whole position.
-fn keep(mem: &mut WorkingMemory, owner: &str, name: &str, kind: &str, id: Option<EntryId>, mut summary: Value, answer: Value) {
+fn keep(mem: &mut WorkingMemory, owner: &str, name: &str, kind: &str, id: Option<EntryId>, summary: Value, answer: Value) {
+    keep_with(mem, owner, name, kind, id, summary, answer, &wide_read(), &[]);
+}
+
+/// PLAN 79.116: `keep` with the read set and the entries it depends on GIVEN by the caller (the instance of a side, `subgoal::instance`, keeps a proposal with the read set of what the proposers read and depends it on the entry of the aim); `keep` is this with the wide read and no dependence. The one mechanism, not a second.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn keep_with(mem: &mut WorkingMemory, owner: &str, name: &str, kind: &str, id: Option<EntryId>, mut summary: Value, answer: Value, read: &Read, depends: &[EntryId]) {
     let Some(id) = id else { return };
     summary["made"] = json!(made_of(mem, id) + 1);
     summary["answer"] = answer;
-    let read = wide_read();
-    let e = named_entry(owner, name.to_string(), kind, &summary, Some(&read), &[]);
-    if mem.replace(id, e).is_ok() { mem.finish_read(id, &read); }
+    let e = named_entry(owner, name.to_string(), kind, &summary, Some(read), depends);
+    if mem.replace(id, e).is_ok() { mem.finish_read(id, read); }
 }
 
 /// THE IMAGINED ENDS OF A LEADER AT A POSITION, asked of the memory (see the head): found again where the entry stands unmarked, made anew otherwise.

@@ -135,7 +135,8 @@ pub fn goals_of_side<'p, G: Game + Placed, J: Judge>(assembly: &Assembly, g: &G,
     let now = worth.of(g, state, side).ok();
     let limits = Limits { read_until: None, record: false, to_beat: None, against_all: false, ..limits };
     let priority = assembly.priority(worth.name());
-    let cx = Cx::new(g, board, state, side, given, p, judge, limits, &seat, false, worth, now, &*priority);
+    let aim = assembly.aim();
+    let cx = Cx::new(g, board, state, side, given, p, judge, limits, &seat, false, worth, now, &*priority, &*aim);
     let Doors { proposer, .. } = assembly.build(&cx, None::<&Stretching<'p, G::State>>, Gathering::Off);
     let at = At { g, board, judge, state, side, left: limits.k };
     let mut mem = WorkingMemory::new();
