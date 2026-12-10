@@ -21409,3 +21409,145 @@ WHAT THE PRINT SHOWS, each from the setter's own lines.
 (4) A DEFECT OF THE RULE OF COMMITTING, seen on B and not yet met on a committing position: segment 1 is "their rook taken away, proven, first step e2f1" while main and the record play e2c4. "Proven" on a taking segment says the unit is taken; it does not say what the taking costs. `works` (`setter.rs`, `works_why`) asks only whether a goal of theirs lands sooner than our first segment, counted from the position after our first step; where the first segment is one own move, a goal of theirs one move away, a taking back among them, does not land sooner by that count. Whether this is the whole cause is read from the code, not traced on a run. On a position where the rest of the sequence were planned, the candidate would commit to a taking that loses more than it wins. Nothing was changed; this is the first thing to settle before the candidate is relied on.
 
 STATE: stage 1 is merged as a candidate assembly `sequence` beside `main`; `main` reads the kind `proposers_as_before` and its answers on the three positions are the ones it gave before. Stages 2 (the door `frame`) and 3 (the sequence kept in the instance) wait for Kaveh.
+
+## 79.117 STAGE 1, THE THREE PROBLEMS TRACED (2026-12-09, the main agent; SYSTEM_SPEC 11 part "ONE WORKING GOAL, HELD AS A SEQUENCE OF SEGMENTS"; ledger row 115; tactical reasoner, layer 4)
+
+Asked by Kaveh: trace the problems of the READ above. Nothing was changed in the code. The traces are a scratch example run by me and not kept (it repeats the calls of `win_roots`, `kept::imagined` and the loop of `in_the_way` and prints what each gave), and `sequence_print` on two made positions. One run each: guides, not verdicts.
+
+A CORRECTION of point (4) of the READ. It said a proven taking segment "does not say what the taking costs". The run below on a made position with the unit guarded (first block, segment 2) gives `broken (every way was read and none had)` for the taking that loses by the exchange: a proven taking does read the exchange at its place. What is true is narrower and is (1) below.
+
+(1) THE RULE OF COMMITTING. Two lines. (a) `subgoal/race.rs:87`: a goal of theirs is first only where its found distance is no more than ours less one; `setter.rs` `works_why` gives ours as the first segment's own moves less one, so with a first segment of one own move a goal of theirs one own move away is not first. Seen in the second block: `their soonest ... the least found distance 1 own moves` and the next line `WORKS`. (b) `setters/end_first_hand_made.rs:133`: the first segment is the first unit, in the order of the count of defects, whose taking is proven; nothing compares what the takings add. Seen in the same block: the candidate commits to the pawn (b1b5) while a bishop can be taken, and `main` plays g2h3.
+
+```
+OBS 79.117 POS position: 6k1/8/8/1p6/6p1/4Q2b/5P2/1R4K1 w - - 0 1; the move's seconds 8.0 s; limits k 3 own moves
+OBS 79.117 POS setter end_first_hand_made: 1 sequence(s) in 0.275 s (the readings of the segments and of theirs included)
+OBS 79.117 POS sequence 1: by end_first_hand_made; top goal: bear(white ?k0 ?p0 g7) & bear(white ?k1 ?p1 h7) & bear(white ?k2 ?p2 f7) & bear(white ?k3 ?p3 f8) & bear(white ?xk ?xp g8) & on_line(?xp line:east@place:a8) & unit(black king g8); shown: not shown
+OBS 79.117 POS sequence 1 segment 1: their pawn on b5 taken away; units supposed taken away []; state proven; first step b1b5; own moves 1; 0.000 s
+OBS 79.117 POS sequence 1 segment 2: their bishop on h3 taken away; units supposed taken away [pawn on b5]; state broken (every way was read and none had); first step none; own moves 0; 0.000 s
+OBS 79.117 POS sequence 1 segment 3: their pawn on g4 taken away; units supposed taken away [pawn on b5, bishop on h3]; state planned; first step b1b4; own moves 1; 0.001 s
+OBS 79.117 POS sequence 1 segment 4: the end against their leader; units supposed taken away [pawn on b5, bishop on h3, pawn on g4]; state planned; first step b1b7; own moves 2; 0.054 s
+OBS 79.117 POS their soonest: not read (no sequence had the clauses that come before it)
+OBS 79.117 POS does NOT work: segment 2 is broken (every way was read and none had), not planned or better (sequence 1)
+OBS 79.117 POS where none works the candidate does what main does (the agenda is the proposers')
+OBS 79.117 POS candidate `sequence` plays b1b5 in 0.685 s
+OBS 79.117 POS `main` plays b1b5 in 0.597 s
+OBS 79.117 POS position: 6k1/8/8/1p2Q3/6p1/7b/5PP1/1R4K1 w - - 0 2; the move's seconds 8.0 s; limits k 3 own moves
+OBS 79.117 POS setter end_first_hand_made: 1 sequence(s) in 0.169 s (the readings of the segments and of theirs included)
+OBS 79.117 POS sequence 1: by end_first_hand_made; top goal: bear(white ?k0 ?p0 h7) & bear(white ?k1 ?p1 f7) & bear(white ?k2 ?p2 f8) & bear(white ?k3 ?p3 g8) & bear(white ?k4 ?p4 h8) & bear(white ?k5 ?p5 g7) & unit(black king g8); shown: planned, not shown
+OBS 79.117 POS sequence 1 segment 1: their pawn on b5 taken away; units supposed taken away []; state proven; first step b1b5; own moves 1; 0.000 s
+OBS 79.117 POS sequence 1 segment 2: their pawn on g4 taken away; units supposed taken away [pawn on b5]; state planned; first step b1b4; own moves 1; 0.000 s
+OBS 79.117 POS sequence 1 segment 3: their bishop on h3 taken away; units supposed taken away [pawn on b5, pawn on g4]; state planned; first step g2h3; own moves 1; 0.000 s
+OBS 79.117 POS sequence 1 segment 4: the end against their leader; units supposed taken away [pawn on b5, pawn on g4, bishop on h3]; state planned; first step b1b7; own moves 2; 0.016 s
+OBS 79.117 POS their soonest, read once after the first step: their goals not holding: 6; the least found distance 1 own moves; 0 goals could not be counted
+OBS 79.117 POS WORKS: sequence 1 (end_first_hand_made -> bear(white ?k0 ?p0 h7) & bear(white ?k1 ?p1 f7) & bear(white ?k2 ?p2 f8) & bear(white ?k3 ?p3 g8) & bear(white ?k4 ?p4 h8) & bear(white ?k5 ?p5 g7) & unit(black king g8) (planned, not shown)): the decision plays its first step and asks nothing else
+OBS 79.117 POS candidate `sequence` plays b1b5 in 0.173 s
+OBS 79.117 POS `main` plays g2h3 in 7.319 s
+```
+
+(2) WHAT STANDS IN THE WAY IS NAMED TOO WIDELY. Line: `setters/end_first_hand_made.rs:40`, the loop over EVERY means of every part that does not hold, with `stop_lost` among the defects that name a unit (`in_the_way_of_a_means`). On B a part has 174 to 197 means; a unit of theirs that bears on the place where any one of them stops is named. Seven of the eight units are named mostly or only by `stop_lost`; the rook, taken first, is named 9 times, all `stop_lost`. Parts 1 and 3 have means with no defect at all (3 and 2), which the loop does not read as the part being free. On A2 the same loop names the bishop 122 times and the pawn 34 times: the right two units there, by the same wide rule.
+
+(3) NO SEQUENCE ON THE FORK POSITION. Lines: `roots.rs:95` asks the nearest end with the limit of own moves of the decision (`limits::DEFAULT_K`, 3 own moves); none is listed, the root is ticked (`roots.rs:98`), `end_proposal` gives none (`roots.rs:551`) and the setter returns no sequence (`end_first_hand_made.rs:117`). Asked with 4 own moves the same call lists an end at a price of 4 own moves. So the end is one own move beyond the limit there; this is also why the goal list of 79.116 had no end for this side. Beside it: at 3 own moves four of the six places were left as cut by the budget of 200000 positions, so the budget ended before the limit did on those.
+
+```
+OBS trace A position 6k1/8/1p6/4n3/8/7b/5PP1/1R2Q1K1 w - - 0 1
+OBS trace A nearest end asked with k 3 own moves (budget 200000 positions): candidates made 6; ends listed 0; left 6; unread false; positions 200390; 0.592 s
+OBS trace A   k 3 left: leader at g8; why OutOfReach
+OBS trace A   k 3 left: leader at h8; why OutOfReach
+OBS trace A   k 3 left: leader at g7; why CutByBudget
+OBS trace A   k 3 left: leader at h7; why CutByBudget
+OBS trace A   k 3 left: leader at f7; why CutByBudget
+OBS trace A   k 3 left: leader at f8; why CutByBudget
+OBS trace A nearest end asked with k 4 own moves (budget 200000 positions): candidates made 6; ends listed 1; left 5; unread false; positions 207307; 0.498 s
+OBS trace A   k 4 end: leader at g8; price 4 own moves; lacks 6; safe true; first moves ["b1a1", "b1c1", "b1b6"]
+OBS trace A   k 4 left: leader at h8; why CutByBudget
+OBS trace A   k 4 left: leader at g7; why CutByBudget
+OBS trace A   k 4 left: leader at h7; why CutByBudget
+OBS trace A   k 4 left: leader at f7; why CutByBudget
+OBS trace A   k 4 left: leader at f8; why CutByBudget
+OBS trace A nearest end asked with k 5 own moves (budget 200000 positions): candidates made 6; ends listed 1; left 5; unread false; positions 207307; 0.493 s
+OBS trace A   k 5 end: leader at g8; price 4 own moves; lacks 6; safe true; first moves ["b1a1", "b1c1", "b1b6"]
+OBS trace A   k 5 left: leader at h8; why CutByBudget
+OBS trace A   k 5 left: leader at g7; why CutByBudget
+OBS trace A   k 5 left: leader at h7; why CutByBudget
+OBS trace A   k 5 left: leader at f7; why CutByBudget
+OBS trace A   k 5 left: leader at f8; why CutByBudget
+OBS trace A nearest end asked with k 6 own moves (budget 200000 positions): candidates made 6; ends listed 1; left 5; unread false; positions 207307; 0.489 s
+OBS trace A   k 6 end: leader at g8; price 4 own moves; lacks 6; safe true; first moves ["b1a1", "b1c1", "b1b6"]
+OBS trace A   k 6 left: leader at h8; why CutByBudget
+OBS trace A   k 6 left: leader at g7; why CutByBudget
+OBS trace A   k 6 left: leader at h7; why CutByBudget
+OBS trace A   k 6 left: leader at f7; why CutByBudget
+OBS trace A   k 6 left: leader at f8; why CutByBudget
+OBS trace A end root: their king on g8: our end; ticked Some("no end of it is imagined within k own moves"); near None; ends 0
+OBS trace A no top goal: the setter returns no sequence here
+OBS trace A2 position 6k1/8/8/1p2Q3/8/7b/5PP1/1R4K1 w - - 0 2
+OBS trace A2 nearest end asked with k 3 own moves (budget 200000 positions): candidates made 4; ends listed 1; left 3; unread false; positions 56559; 0.149 s
+OBS trace A2   k 3 end: leader at g8; price 3 own moves; lacks 4; safe true; first moves ["b1a1", "b1c1", "b1b5"]
+OBS trace A2   k 3 left: leader at h7; why OutOfReach
+OBS trace A2   k 3 left: leader at f7; why OutOfReach
+OBS trace A2   k 3 left: leader at f8; why OutOfReach
+OBS trace A2 nearest end asked with k 4 own moves (budget 200000 positions): candidates made 4; ends listed 1; left 3; unread false; positions 56559; 0.143 s
+OBS trace A2   k 4 end: leader at g8; price 3 own moves; lacks 4; safe true; first moves ["b1a1", "b1c1", "b1b5"]
+OBS trace A2   k 4 left: leader at h7; why OutOfReach
+OBS trace A2   k 4 left: leader at f7; why OutOfReach
+OBS trace A2   k 4 left: leader at f8; why OutOfReach
+OBS trace A2 nearest end asked with k 5 own moves (budget 200000 positions): candidates made 4; ends listed 1; left 3; unread false; positions 56559; 0.143 s
+OBS trace A2   k 5 end: leader at g8; price 3 own moves; lacks 4; safe true; first moves ["b1a1", "b1c1", "b1b5"]
+OBS trace A2   k 5 left: leader at h7; why OutOfReach
+OBS trace A2   k 5 left: leader at f7; why OutOfReach
+OBS trace A2   k 5 left: leader at f8; why OutOfReach
+OBS trace A2 nearest end asked with k 6 own moves (budget 200000 positions): candidates made 4; ends listed 1; left 3; unread false; positions 56559; 0.142 s
+OBS trace A2   k 6 end: leader at g8; price 3 own moves; lacks 4; safe true; first moves ["b1a1", "b1c1", "b1b5"]
+OBS trace A2   k 6 left: leader at h7; why OutOfReach
+OBS trace A2   k 6 left: leader at f7; why OutOfReach
+OBS trace A2   k 6 left: leader at f8; why OutOfReach
+OBS trace A2 end root: their king on g8: our end; ticked None; near Some(3); ends 1
+OBS trace A2 top goal: bear(white ?k0 ?p0 h7) & bear(white ?k1 ?p1 f7) & bear(white ?k2 ?p2 f8) & bear(white ?k3 ?p3 g8) & bear(white ?k4 ?p4 h8) & bear(white ?k5 ?p5 g7) & unit(black king g8)
+OBS trace A2 part 1: does not hold; means 347; means with no defect at all 4
+OBS trace A2 part 2: does not hold; means 360; means with no defect at all 7
+OBS trace A2 part 3: does not hold; means 289; means with no defect at all 7
+OBS trace A2 part 4: does not hold; means 368; means with no defect at all 5
+OBS trace A2 part 5: holds now
+OBS trace A2 part 6: holds now
+OBS trace A2 part 7: holds now
+OBS trace A2 in the way: their bishop on h3; named 122 times; in parts {"1", "2", "3", "4"}; by defect {"stop_lost": 122}
+OBS trace A2 in the way: their pawn on b5; named 34 times; in parts {"1", "2", "3", "4"}; by defect {"line_shut": 4, "stop_lost": 30}
+OBS trace B position 6k1/pp4pp/8/1qp5/2pPpP1b/7P/PPQKB3/5r2 w - - 0 26
+OBS trace B nearest end asked with k 3 own moves (budget 200000 positions): candidates made 4; ends listed 2; left 2; unread false; positions 12727; 0.057 s
+OBS trace B   k 3 end: leader at g8; price 3 own moves; lacks 4; safe true; first moves ["e2h5", "c2e4"]
+OBS trace B   k 3 end: leader at h8; price 2 own moves; lacks 2; safe false; first moves ["c2e4"]
+OBS trace B   k 3 left: leader at f7; why OutOfReach
+OBS trace B   k 3 left: leader at f8; why OutOfReach
+OBS trace B nearest end asked with k 4 own moves (budget 200000 positions): candidates made 4; ends listed 2; left 2; unread false; positions 34718; 0.139 s
+OBS trace B   k 4 end: leader at g8; price 3 own moves; lacks 4; safe true; first moves ["e2h5", "c2e4"]
+OBS trace B   k 4 end: leader at h8; price 2 own moves; lacks 2; safe false; first moves ["c2e4"]
+OBS trace B   k 4 left: leader at f7; why OutOfReach
+OBS trace B   k 4 left: leader at f8; why OutOfReach
+OBS trace B nearest end asked with k 5 own moves (budget 200000 positions): candidates made 4; ends listed 2; left 2; unread false; positions 164899; 0.610 s
+OBS trace B   k 5 end: leader at g8; price 3 own moves; lacks 4; safe true; first moves ["e2h5", "c2e4"]
+OBS trace B   k 5 end: leader at h8; price 2 own moves; lacks 2; safe false; first moves ["c2e4"]
+OBS trace B   k 5 left: leader at f7; why OutOfReach
+OBS trace B   k 5 left: leader at f8; why OutOfReach
+OBS trace B nearest end asked with k 6 own moves (budget 200000 positions): candidates made 4; ends listed 1; left 3; unread false; positions 792493; 2.876 s
+OBS trace B   k 6 end: leader at g8; price 3 own moves; lacks 4; safe false; first moves ["d4d5", "c2e4"]
+OBS trace B   k 6 left: leader at h8; why CutByBudget
+OBS trace B   k 6 left: leader at f7; why CutByBudget
+OBS trace B   k 6 left: leader at f8; why CutByBudget
+OBS trace B end root: their king on g8: our end; ticked None; near Some(3); ends 1
+OBS trace B top goal: bear(white ?k0 ?p0 f7) & bear(white ?k1 ?p1 f8) & bear(white ?xk ?xp g8) & on_line(?xp line:east@place:a8) & unit(black king g8)
+OBS trace B part 1: does not hold; means 197; means with no defect at all 3
+OBS trace B part 2: does not hold; means 181; means with no defect at all 0
+OBS trace B part 3: does not hold; means 174; means with no defect at all 2
+OBS trace B part 4: holds now
+OBS trace B part 5: holds now
+OBS trace B in the way: their bishop on h4; named 66 times; in parts {"1", "2", "3"}; by defect {"stop_lost": 66}
+OBS trace B in the way: their pawn on c4; named 4 times; in parts {"1", "2", "3"}; by defect {"line_shut": 4}
+OBS trace B in the way: their pawn on c5; named 3 times; in parts {"1", "2", "3"}; by defect {"line_shut": 3}
+OBS trace B in the way: their pawn on e4; named 8 times; in parts {"1", "2", "3"}; by defect {"line_shut": 8}
+OBS trace B in the way: their pawn on g7; named 26 times; in parts {"1", "2"}; by defect {"stop_lost": 26}
+OBS trace B in the way: their pawn on h7; named 11 times; in parts {"1", "3"}; by defect {"place_taken": 1, "stop_lost": 10}
+OBS trace B in the way: their queen on b5; named 44 times; in parts {"1", "2", "3"}; by defect {"stop_lost": 44}
+OBS trace B in the way: their rook on f1; named 9 times; in parts {"1", "2", "3"}; by defect {"stop_lost": 9}
+```
+
+WHAT THESE SAY TOGETHER (my reading, not a decision): (1) and (2) are the hand-made choices of stage 1 (which unit first, what counts as in the way, when their goal counts as sooner); (3) is the limit of own moves, not the setter. No fix is proposed here.
