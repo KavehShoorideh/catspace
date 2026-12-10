@@ -140,3 +140,5 @@ pub const BENCH_SECONDS: f64 = 60.0;
 pub const VALUE_RESOLUTION: f64 = 1_000_000.0;
 /// PLAN 79.114: the own moves a goal may take in the reading that gives THE FIRST STEPS THE GOALS PROPOSE at a position (`subgoal::first_steps`, `FirstStepsBudget::own_moves`, which sets `Limits::k` there). NOT TUNED: the smallest value there is, a goal had at its first own move; chosen so that the question costs no more than the proposals answered at once (the first askings of `win_first` and `gain_first` are the proposers' and are not set by it). A value that lets the first steps equal a whole decision's is a question for the main agent's measure, not set here.
 pub const FIRST_STEPS_OWN_MOVES: u32 = 1;
+/// PLAN 79.117 STAGE 1: whether the rule of committing (`subgoal::setter::works`) accepts a sequence that is only PLANNED (shown by no proof and by no frame: the frames are stage 2). Said in the plan: stage 1 accepts it and the answer says "planned, not shown"; stage 2 turns it off when the frames exist. A choice of the plan, not tuned.
+pub const ACCEPT_PLANNED_SEQUENCE: bool = true;

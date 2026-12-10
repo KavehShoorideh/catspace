@@ -84,3 +84,7 @@ pub static WEIGHT_PROVEN_8: Point = Point::new("tactics.weight_proven_8", 4);
 pub static WEIGHT_PROVEN_9: Point = Point::new("tactics.weight_proven_9", 4);
 pub static WEIGHT_READ: [&Point; 10] = [&WEIGHT_READ_0, &WEIGHT_READ_1, &WEIGHT_READ_2, &WEIGHT_READ_3, &WEIGHT_READ_4, &WEIGHT_READ_5, &WEIGHT_READ_6, &WEIGHT_READ_7, &WEIGHT_READ_8, &WEIGHT_READ_9];
 pub static WEIGHT_PROVEN: [&Point; 10] = [&WEIGHT_PROVEN_0, &WEIGHT_PROVEN_1, &WEIGHT_PROVEN_2, &WEIGHT_PROVEN_3, &WEIGHT_PROVEN_4, &WEIGHT_PROVEN_5, &WEIGHT_PROVEN_6, &WEIGHT_PROVEN_7, &WEIGHT_PROVEN_8, &WEIGHT_PROVEN_9];
+
+// PLAN 79.117: the door `setter` (subgoal/setter.rs): the setter's one asking of the sequences of a position, and one segment of a sequence read on a position of the setter's own.
+pub static SETTER_SET: Point = Point::new("tactics.setter_set", 4);
+pub static SETTER_SEGMENT: Point = Point::new("tactics.setter_segment", 4);

@@ -55,6 +55,8 @@ pub mod shell;
 pub mod show;
 pub mod value_table;
 pub mod searchers;
+pub mod setter;
+pub mod setters;
 pub mod againsts;
 pub mod stretch;
 

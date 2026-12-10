@@ -131,7 +131,7 @@ fn the_bound_stops_an_inner_reading_and_without_it_the_same_step_is_still_found(
 
 #[test]
 fn the_door_is_the_eighth_main_names_same_decision_and_the_working_memory_is_as_it_was() {
-    assert_eq!(DOORS.len(), 9, "PLAN 79.116 added the ninth door, `aim`, after `against`");
+    assert_eq!(DOORS.len(), 10, "PLAN 79.116 added the ninth door, `aim`, after `against`; PLAN 79.117 the tenth, `setter`");
     assert_eq!(DOORS[7], "against");
     let (main, before) = (Assembly::main(), reference());
     assert_eq!(main.kind_of("against").unwrap(), "same_decision");
