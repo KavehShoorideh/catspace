@@ -54,7 +54,7 @@ pub fn first_steps_through_assembly<'p, G: Game + Placed, J: Judge>(assembly: &A
     let priority = assembly.priority(worth.name());
     let aim = assembly.aim();
     let cx = Cx::new(g, board, state, side, given, p, judge, limits, &seat, stretch.is_some(), worth, now, &*priority, &*aim);
-    let Doors { proposer, mut searcher, decider: _ } = assembly.build(&cx, stretch, crate::subgoal::shell::Gathering::Off);
+    let Doors { proposer, mut searcher, decider: _, setter: _ } = assembly.build(&cx, stretch, crate::subgoal::shell::Gathering::Off);
     let at = At { g, board, judge, state, side, left: limits.k };
     let listed: Vec<Proposal<'p, G::State>> = proposer.top(&at, &mut *mem);
     out.proposals = listed.len();

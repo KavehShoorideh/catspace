@@ -71,7 +71,7 @@ fn the_assembly_with_negamax_differs_from_main_in_the_door_against_only() {
     assert_eq!(nm.kind_of("against").unwrap(), "negamax");
     assert_eq!(main.differing_doors(&nm), vec!["against"]);
     assert!(main.with("against", "negamax").unwrap().differing_doors(&nm).is_empty());
-    assert_eq!(Assembly::names().len(), 6);
+    assert_eq!(Assembly::names().len(), 7);
 }
 
 #[test]

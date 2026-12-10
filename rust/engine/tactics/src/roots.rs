@@ -411,7 +411,7 @@ pub struct ProposalRow { pub aim: String, pub by: &'static str, pub ours: bool, 
 
 /// WHAT THE DECISION GIVES TO WHOEVER DECIDES: every goal of ours read, the goals of theirs read after the steps looked at, every candidate step with its mixture (`steps`, in the order they were made), the outcomes of the state now, the answer and the next best step.
 #[derive(Debug, Clone, Default)]
-pub struct Decision { pub proposals: Vec<ProposalRow>, /** PLAN 79.94: the proposals left unread when the decider stopped, with their keys (the clock's cut is reported here) */ pub unread: Vec<ProposalRow>, /** PLAN 79.94: why the decider stopped */ pub stop: Stop, pub ours: Vec<Held>, pub theirs: Vec<Held>, pub steps: Vec<StepRow>, pub now: Option<Outcomes>, pub answer: Option<Choice>, pub next: Option<Choice>, /** PLAN 79.102: the decider's standard record (its stop and seconds are put by the loop), and the one value the decision gives when asked for it (`record::DecisionTrace`); None unless gathering is on. Read by no decision */ pub record: Option<crate::subgoal::record::DecisionRecord>, pub trace: Option<crate::subgoal::record::DecisionTrace> }
+pub struct Decision { pub proposals: Vec<ProposalRow>, /** PLAN 79.94: the proposals left unread when the decider stopped, with their keys (the clock's cut is reported here) */ pub unread: Vec<ProposalRow>, /** PLAN 79.94: why the decider stopped */ pub stop: Stop, pub ours: Vec<Held>, pub theirs: Vec<Held>, pub steps: Vec<StepRow>, pub now: Option<Outcomes>, pub answer: Option<Choice>, pub next: Option<Choice>, /** PLAN 79.102: the decider's standard record (its stop and seconds are put by the loop), and the one value the decision gives when asked for it (`record::DecisionTrace`); None unless gathering is on. Read by no decision */ pub record: Option<crate::subgoal::record::DecisionRecord>, pub trace: Option<crate::subgoal::record::DecisionTrace>, /** PLAN 79.117: the sequences the door `setter` gave, which worked and why the others did not (None where the setter is `proposers_as_before`: no sequence of its own); read by no decision */ pub sequence: Option<crate::subgoal::setter::SequenceNote> }
 
 /// What the decider's `choose` returns (plan 79.91, `shell::Decider`): the candidates best first (those whose outcomes are not had last), the index of the answer among them, and the whole `Decision` made of them.
 #[derive(Debug, Clone)]
@@ -953,7 +953,7 @@ impl<'a, G: Game + Placed, J: Judge> Decider<G, J> for ByOutcomes<'a, G, J> {
             let skipped = (0..rd.len()).filter(|&i| !rd[i].row.q_read && !rd[i].forced).count();
             Some(DecisionRecord { candidates, their_readings: self.their_readings.get(), their_skipped: skipped, chosen: answer.map(|i| rd[i].row.name.clone()), next_best: next.map(|i| rd[i].row.name.clone()), stop: String::new(), seconds: 0.0 })
         } else { None };
-        let decision = Decision { proposals: vec![], unread: vec![], stop: Stop::NothingCouldChange, ours: cands.iter().flat_map(|c| c.held.iter().cloned()).collect(), theirs: theirs.iter().flatten().flatten().cloned().collect(), steps: rd.iter().map(|r| r.row.clone()).collect(), now: cx.now, answer: answer.map(choice), next: next.map(choice), record, trace: None };
+        let decision = Decision { proposals: vec![], unread: vec![], stop: Stop::NothingCouldChange, ours: cands.iter().flat_map(|c| c.held.iter().cloned()).collect(), theirs: theirs.iter().flatten().flatten().cloned().collect(), steps: rd.iter().map(|r| r.row.clone()).collect(), now: cx.now, answer: answer.map(choice), next: next.map(choice), record, trace: None, sequence: None };
         Chosen { order, answer, decision }
     }
     /// WHEN IT IS ENOUGH (PLAN 79.94; SYSTEM_SPEC 11 "No depth number ...", (e); ledger row 98): `Certain` where the choice is proven at the best score; `NothingCouldChange` where no proposal left, AT ITS BEST CASE (its goal had for certain, chance one: never the expected lift, which the placeholder chance would turn into a threshold), could lift any step above the choice, and no goal of theirs left unread could, at its worst case for us, pull the choice below the next step; `Clock` where the seconds of the move are used (the last safety: read from `Spent`, given once by the loop), and what was left is listed unread by the loop. The closest rival is the one asked, and the state now is always one (a step a proposal has yet to give starts from it).
@@ -979,6 +979,8 @@ pub struct Doors<'d, 'p: 'd, G: Game + Placed, J: Judge> {
     pub proposer: Box<dyn Proposer<'p, G, J> + 'd>,
     pub searcher: Box<dyn Searcher<'p, G, J> + 'd>,
     pub decider: Box<dyn Decider<G, J> + 'd>,
+    /// PLAN 79.117: the door `setter` (the tenth): asked where the loop asked the proposers for the agenda
+    pub setter: Box<dyn crate::subgoal::setter::GoalSetter<'p, G, J> + 'd>,
 }
 
 /// THE DECISION (SYSTEM_SPEC 11 "The answer comes out of the key"; "What is at stake is said in the outcomes of the game"; ledger rows 92, 93, 100, 99; PLAN 79.93: through the doors of the shell and the worth door). Nothing here says that the end of the game comes first, that a gain kept comes before a threat, or that a danger is met: each is a comparison of outcomes, the mixture of the chance of our end, the chance of theirs and the state the step leaves.
@@ -1014,7 +1016,7 @@ pub fn decide_through_assembly<'p, G: Game + Placed, J: Judge>(assembly: &Assemb
     let aim = assembly.aim();
     let cx = Cx::new(g, board, state, asker, given, p, judge, limits, &seat, stretch.is_some(), worth, now, &*priority, &*aim);
     let standard = assembly.build(&cx, stretch, gather);
-    let Doors { proposer, mut searcher, decider } = change(standard);
+    let Doors { proposer, mut searcher, decider, setter } = change(standard);
     let at = At { g, board, judge, state, side: asker, left: limits.k };
     let mut readings: Vec<Analysis> = vec![];
     let mut cands: Vec<Candidate> = vec![];
@@ -1024,7 +1026,39 @@ pub fn decide_through_assembly<'p, G: Game + Placed, J: Judge>(assembly: &Assemb
 
     let row_of = |x: &Proposal<'p, G::State>| ProposalRow { aim: format!("{:?}", x.aim), by: x.by, ours: x.ours, near: x.near.moves, within: x.within, gain: x.gain, chance: x.key.map(|k| k.chance), moves: x.key.map(|k| k.moves), key: x.key.map(|k| k.shown()), read: None, note: x.note.clone(), asides: 0, aside_log: vec![], resumed: 0 };
     // THE ONE AGENDA: the proposals not yet made, each with the key of its chance and gain (a proposal's id is its row in `proposals`); opened in the order of that key (equal keys in the order listed); a goal that came back unread at a limit comes back into it one own move deeper (`Proposer::below`)
-    let mut agenda: std::collections::VecDeque<(usize, Proposal<'p, G::State>)> = { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); let _t = cs_base::meter::told(&crate::meter_points::PROPOSER_TOP, || "which goals are there".into()); proposer.top(&at, &mut *mem).into_iter().enumerate().collect() };
+    // PLAN 79.117: THE DOOR `setter` is asked where the proposers were asked. `proposers_as_before` asks them (inside the same meter point as before) and gives each proposal as a sequence of one segment: no such sequence works, and the agenda is its proposals. A setter that sets sequences of its own (`end_first_hand_made`) gives them first: where one WORKS (`setter::works`: its first segment proven on the real position, the rest planned or better, the whole shown or, at stage 1, planned, and no goal of theirs sooner) the decision plays its first step and asks NOTHING ELSE (no other goal made, searched or ranked, the door `against` not asked); where none works the agenda is the proposers' and the decision is what `main` does.
+    let before_set = started.elapsed();
+    let sets = setter.set(&at, asker, aim.of(asker), &mut *mem, &*proposer);
+    let set_seconds = (started.elapsed() - before_set).as_secs_f64();
+    let mut sequence_note: Option<crate::subgoal::setter::SequenceNote> = None;
+    if setter.proposers_follow() {
+        use crate::subgoal::setter::{shape_works, their_soonest, works_why, SequenceNote, TheirSoonest};
+        let mut nt = SequenceNote { setter: setter.name(), sequences: sets.iter().map(|x| x.sequence.clone()).collect(), ..Default::default() };
+        let mut read_theirs: Option<((Place, Place), TheirSoonest)> = None;
+        for (i, set) in sets.iter().enumerate() {
+            if let Err(why) = shape_works(&set.sequence) { nt.why_not.push(format!("{} (sequence {})", why, i + 1)); continue; }
+            let Some(step) = set.sequence.first_step() else { continue };
+            // their soonest, read ONCE for a first step, after that step, them to move
+            let theirs = match &read_theirs {
+                Some((s0, t)) if *s0 == step => t.clone(),
+                _ => {
+                    let t = match cx.step_ok(step.0, step.1) { Some(after) => their_soonest::<G, J>(assembly, g, board, &after, g.other(asker), given, p, judge, worth, limits), None => TheirSoonest { open: vec![], uncounted: 1 } };
+                    read_theirs = Some((step, t.clone()));
+                    t
+                }
+            };
+            nt.theirs = Some(theirs.clone());
+            match works_why(&set.sequence, &theirs) { Ok(()) => { nt.worked = Some(i); break; } Err(why) => nt.why_not.push(format!("{} (sequence {})", why, i + 1)) }
+        }
+        nt.seconds = set_seconds;
+        if let Some(i) = nt.worked {
+            let set = sets.into_iter().nth(i).expect("the sequence that worked");
+            return committed(&cx, set, nt);
+        }
+        sequence_note = Some(nt);
+    }
+    let tops: Vec<Proposal<'p, G::State>> = if setter.proposers_follow() { let _m = cs_base::meter::span(&crate::meter_points::PROPOSER_TOP); let _t = cs_base::meter::told(&crate::meter_points::PROPOSER_TOP, || "which goals are there".into()); proposer.top(&at, &mut *mem) } else { sets.into_iter().filter_map(|x| x.proposal).collect() };
+    let mut agenda: std::collections::VecDeque<(usize, Proposal<'p, G::State>)> = tops.into_iter().enumerate().collect();
     let mut proposals: Vec<ProposalRow> = agenda.iter().map(|(_, x)| row_of(x)).collect();
     // PLAN 79.102: the proposers' notes, parallel to `proposals`, and the searcher's notes, one for each answer
     let mut proposal_records: Vec<Option<crate::subgoal::record::ProposalRecord>> = agenda.iter().map(|(_, x)| x.record.clone()).collect();
@@ -1113,6 +1147,7 @@ pub fn decide_through_assembly<'p, G: Game + Placed, J: Judge>(assembly: &Assemb
     decision.unread = agenda.iter().filter_map(|(id, _)| proposals.get(*id).cloned()).collect();
     decision.stop = stop;
     decision.proposals = proposals;
+    decision.sequence = sequence_note;
     if record {
         // PLAN 79.102: the one value a decision gives when asked for it: the worth's record of the state now, the proposers', the searchers', the decider's with the stop and the clock this loop owns
         let mut d = decision.record.take().unwrap_or_default();
@@ -1139,6 +1174,23 @@ struct AsideRow { ri: usize, put: Vec<AsidePut> }
 struct AsidePut { step: (Place, Place), held: Option<(String, Outlook)>, created: bool }
 
 /// PLAN 79.98: TAKE BACK what a reading set aside put into the candidates: its goals are removed from the candidates it gave a goal to, and a candidate it made and that holds nothing else is removed (with its row of `theirs`, which is parallel to the candidates).
+/// PLAN 79.117: THE DECISION THAT A SEQUENCE WORKED GIVES (see `setter.rs`): the first step of its first segment, the reading that segment was made of, and nothing else (no other goal was made, searched or ranked, `against` was not asked). The row of the step holds no chance and no outcomes (none was read: `outcomes` is None, `p` and `q` are the nought of an unread chance, `q_read` false); the answer says what it rests on in `Decision::sequence` (shown how: "planned, not shown" at stage 1).
+fn committed<'a, 'p, G: Game + Placed, J: Judge>(cx: &Cx<'a, G, J>, set: crate::subgoal::setter::Set<'p, G::State>, note: crate::subgoal::setter::SequenceNote) -> Analysis {
+    let places = cx.g.place_names();
+    let step = set.sequence.first_step().expect("a sequence that worked has a first step");
+    let first = &set.sequence.segments[0];
+    let reading = set.reading.expect("a sequence that worked has the reading of its first segment");
+    let mut an = roots_analysis(reading.roots, reading.read);
+    an.read.plan = Some(Plan { steps: vec![Step { from: step.0, to: step.1, serves: reading.serves }] });
+    an.read.plans = vec![vec![step]];
+    let name = format!("{}{}", places[step.0 as usize], places[step.1 as usize]);
+    let held = cx.held(cx.asker, true, format!("{}: {}", first.words, set.sequence.says()), false, Outlook::Proven, first.own_moves.max(1), Some(step), false, None);
+    let row = StepRow { step, name: name.clone(), p: 0.0, q: 0.0, q_read: false, ours_first: true, left: None, outcomes: None, best_case: None, moves: held.moves, unread: vec![] };
+    let choice = Choice { step, name, row: row.clone(), serving: vec![held.clone()], against: vec![] };
+    an.decision = Decision { steps: vec![row], ours: vec![held], now: cx.now, answer: Some(choice), stop: Stop::NothingCouldChange, sequence: Some(note), ..Default::default() };
+    an
+}
+
 fn take_back(cands: &mut Vec<Candidate>, theirs: &mut Vec<Option<Vec<Held>>>, put: &[AsidePut]) {
     for x in put {
         let Some(i) = cands.iter().position(|c| c.step == x.step) else { continue };

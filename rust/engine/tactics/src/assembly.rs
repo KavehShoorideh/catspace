@@ -1,5 +1,6 @@
 //! PLAN 79.104, THE ASSEMBLY (SYSTEM_SPEC 11 block "The pieces of a decision are building blocks: kinds behind doors, an assembly that names one kind for each door, and one comparison of two assemblies", (a) to (e); ledger rows 108, 107, 96; piece: tactical reasoner, layer 4). Folds in the seed plan 79.103 left (`SearcherKind`, `STANDARD_SEARCHER`, `decide_through_kind`, the drivers' `--searcher`).
 //!
+//! PLAN 79.117: a TENTH door, `setter`, is named too (`proposers_as_before` on `main`; the assembly `sequence` is `main` with `end_first_hand_made`); `Assembly::build` makes it with the others.
 //! WHAT IT IS. An `Assembly` names ONE kind for each of the eight doors of a decision, by the kinds' names: the worth, our own uncertainty (`certainty`), the proposers (a list, in order), the chance, the priority, the searcher, the decider, and (PLAN 79.105) what stands `against` a step. The kinds are the ones that say their standing in code (`shell::KindCard`, one card each; `all_cards`). `build` is THE ONE PLACE that makes the kinds an assembly names and hands them to the loop (`roots::decide_through_assembly`); nothing else wires kinds together. An earlier state of the engine is asked again by name.
 //!
 //! INTERFACE (written before the body).
@@ -19,6 +20,9 @@ use crate::drive::{EndInstances, SameButNearer, END_INSTANCES_CARD, SAME_BUT_NEA
 use crate::order::{NotCounted, StakeTimesWeight, BY_MEAN_SHIFT_CARD, NOT_COUNTED_CARD, STAKE_TIMES_WEIGHT_CARD};
 use crate::roots::{ByOutcomes, Cx, Doors, RootsReading, TargetsByGain, BY_OUTCOMES_CARD, TARGETS_BY_GAIN_CARD};
 use crate::subgoal::aim::{Aim, AlwaysToWin, ALWAYS_TO_WIN_CARD};
+use crate::subgoal::setter::{GoalSetter, END_FIRST_HAND_MADE_CARD, PROPOSERS_AS_BEFORE_CARD};
+use crate::subgoal::setters::end_first_hand_made::EndFirstHandMade;
+use crate::subgoal::setters::proposers_as_before::ProposersAsBefore;
 use crate::subgoal::againsts::end_and_exchange::{EndAndExchange, END_AND_EXCHANGE_CARD};
 use crate::subgoal::againsts::negamax::{NegamaxAgainst, NEGAMAX_CARD};
 use crate::subgoal::againsts::same_decision::{SameDecision, SAME_DECISION_CARD};
@@ -31,15 +35,15 @@ use crate::ledger::Judge;
 use cs_game::placed::Placed;
 use cs_game::Game;
 
-/// The nine doors of a decision, in the order the table lists them (PLAN 79.105: `against` is the eighth; PLAN 79.116: `aim` is the ninth, read by the proposers).
-pub const DOORS: [&str; 9] = ["worth", "certainty", "proposer", "chance", "priority", "searcher", "decider", "against", "aim"];
+/// The ten doors of a decision, in the order the table lists them (PLAN 79.105: `against` is the eighth; PLAN 79.116: `aim` is the ninth, read by the proposers; PLAN 79.117: `setter` is the tenth, asked where the loop asked the proposers).
+pub const DOORS: [&str; 10] = ["worth", "certainty", "proposer", "chance", "priority", "searcher", "decider", "against", "aim", "setter"];
 
 /// The names of the kept assemblies.
-pub const KEPT: [&str; 6] = ["main", "with_stake_times_weight", "with_proof_number", "with_negamax", "before_79_105", "before_79_103"];
+pub const KEPT: [&str; 7] = ["main", "with_stake_times_weight", "with_proof_number", "with_negamax", "before_79_105", "before_79_103", "sequence"];
 
 /// The card of every kept kind, door by door (the one list the table and `Assembly::with` read).
 pub fn all_cards() -> Vec<KindCard> {
-    let list = vec![BY_UNITS_CARD, NOT_COUNTED_CARD, BY_MEAN_SHIFT_CARD, TARGETS_BY_GAIN_CARD, END_INSTANCES_CARD, SAME_BUT_NEARER_CARD, HOPEFUL_CARD, GAIN_CHANCE_OVER_MOVES_CARD, STAKE_TIMES_WEIGHT_CARD, BY_BOUNDS_CARD, FIRST_PROOF_CARD, PROOF_NUMBER_CARD, BY_OUTCOMES_CARD, END_AND_EXCHANGE_CARD, SAME_DECISION_CARD, NEGAMAX_CARD, ALWAYS_TO_WIN_CARD];
+    let list = vec![BY_UNITS_CARD, NOT_COUNTED_CARD, BY_MEAN_SHIFT_CARD, TARGETS_BY_GAIN_CARD, END_INSTANCES_CARD, SAME_BUT_NEARER_CARD, HOPEFUL_CARD, GAIN_CHANCE_OVER_MOVES_CARD, STAKE_TIMES_WEIGHT_CARD, BY_BOUNDS_CARD, FIRST_PROOF_CARD, PROOF_NUMBER_CARD, BY_OUTCOMES_CARD, END_AND_EXCHANGE_CARD, SAME_DECISION_CARD, NEGAMAX_CARD, ALWAYS_TO_WIN_CARD, PROPOSERS_AS_BEFORE_CARD, END_FIRST_HAND_MADE_CARD];
     let mut out: Vec<KindCard> = vec![];
     for door in DOORS { out.extend(list.iter().filter(|c| c.door == door).copied()); }
     out
@@ -64,12 +68,12 @@ pub fn cards_doc() -> String { format!("{HEAD}{}", cards_table()) }
 
 /// ONE KIND FOR EACH DOOR, by name (see the head).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Assembly { name: String, worth: &'static str, certainty: &'static str, proposers: Vec<&'static str>, chance: &'static str, priority: &'static str, searcher: &'static str, decider: &'static str, against: &'static str, aim: &'static str }
+pub struct Assembly { name: String, worth: &'static str, certainty: &'static str, proposers: Vec<&'static str>, chance: &'static str, priority: &'static str, searcher: &'static str, decider: &'static str, against: &'static str, aim: &'static str, setter: &'static str }
 
 impl Assembly {
     /// A kept assembly by name: `main` or `before_79_103`.
     pub fn named(name: &str) -> Option<Assembly> {
-        let main = Assembly { name: "main".into(), worth: "by_units", certainty: "not_counted", proposers: vec!["targets_by_gain", "end_instances", "same_but_nearer"], chance: "hopeful", priority: "gain_chance_over_moves", searcher: "by_bounds", decider: "by_outcomes", against: "same_decision", aim: "always_to_win" };
+        let main = Assembly { name: "main".into(), worth: "by_units", certainty: "not_counted", proposers: vec!["targets_by_gain", "end_instances", "same_but_nearer"], chance: "hopeful", priority: "gain_chance_over_moves", searcher: "by_bounds", decider: "by_outcomes", against: "same_decision", aim: "always_to_win", setter: "proposers_as_before" };
         match name {
             "main" => Some(main),
             // PLAN 79.108 (amended at the merge): the order of row 105 as an assembly of its own, a CANDIDATE
@@ -80,11 +84,13 @@ impl Assembly {
             "with_negamax" => Some(Assembly { name: "with_negamax".into(), against: "negamax", ..main }),
             "before_79_105" => Some(Assembly { name: "before_79_105".into(), against: "end_and_exchange", ..main }),
             "before_79_103" => Some(Assembly { name: "before_79_103".into(), searcher: "first_proof", against: "end_and_exchange", ..main }),
+            // PLAN 79.117: `main` with the door `setter` by the hand-made kind that sets the end first; the rule of committing is the loop's and runs where a setter gives a sequence that works; a CANDIDATE
+            "sequence" => Some(Assembly { name: "sequence".into(), setter: "end_first_hand_made", ..main }),
             _ => None,
         }
     }
     /// The names kept.
-    pub fn names() -> [&'static str; 6] { KEPT }
+    pub fn names() -> [&'static str; 7] { KEPT }
     /// What a decision runs.
     pub fn main() -> Assembly { Assembly::named("main").expect("main is kept") }
     /// The kept assembly of a name, or the error that lists the names kept.
@@ -92,7 +98,7 @@ impl Assembly {
     pub fn name(&self) -> &str { &self.name }
     /// The kind named for a door (the proposers as a comma list), None for a door that does not exist.
     pub fn kind_of(&self, door: &str) -> Option<String> {
-        Some(match door { "worth" => self.worth.into(), "certainty" => self.certainty.into(), "proposer" => self.proposers.join(","), "chance" => self.chance.into(), "priority" => self.priority.into(), "searcher" => self.searcher.into(), "decider" => self.decider.into(), "against" => self.against.into(), "aim" => self.aim.into(), _ => return None })
+        Some(match door { "worth" => self.worth.into(), "certainty" => self.certainty.into(), "proposer" => self.proposers.join(","), "chance" => self.chance.into(), "priority" => self.priority.into(), "searcher" => self.searcher.into(), "decider" => self.decider.into(), "against" => self.against.into(), "aim" => self.aim.into(), "setter" => self.setter.into(), _ => return None })
     }
     /// The assembly in one line: the kind of each door.
     pub fn describe(&self) -> String { format!("{} [{}]", self.name, DOORS.iter().map(|d| format!("{d}={}", self.kind_of(d).unwrap_or_default())).collect::<Vec<_>>().join(" ")) }
@@ -114,7 +120,7 @@ impl Assembly {
                 let name = find(kind)?;
                 // a kind that is kept but that no decision reads is refused, with the reason
                 if name == BY_MEAN_SHIFT_CARD.name { return Err(format!("the kind `{name}` is kept for the door `{door}` but not wired: no decision reads the door of our own uncertainty yet (its card says why)")); }
-                match door { "worth" => a.worth = name, "certainty" => a.certainty = name, "chance" => a.chance = name, "priority" => a.priority = name, "searcher" => a.searcher = name, "decider" => a.decider = name, "against" => a.against = name, "aim" => a.aim = name, _ => unreachable!("the door was validated") }
+                match door { "worth" => a.worth = name, "certainty" => a.certainty = name, "chance" => a.chance = name, "priority" => a.priority = name, "searcher" => a.searcher = name, "decider" => a.decider = name, "against" => a.against = name, "aim" => a.aim = name, "setter" => a.setter = name, _ => unreachable!("the door was validated") }
             }
         }
         a.name = format!("{}+{door}={kind}", self.name);
@@ -178,6 +184,12 @@ impl Assembly {
             }
             other => unreachable!("the decider `{other}` was validated by `with`"),
         };
-        Doors { proposer: Box::new(Proposers::new(list)), searcher, decider }
+        // PLAN 79.117: the kind behind the door `setter`, made here, the one place (the hand-made kind reads the decision's context and makes contexts of its own from the assembly)
+        let setter: Box<dyn GoalSetter<'p, G, J> + 'd> = match self.setter {
+            "proposers_as_before" => Box::new(ProposersAsBefore),
+            "end_first_hand_made" => Box::new(EndFirstHandMade { cx, assembly: self.clone(), stretch }),
+            other => unreachable!("the setter `{other}` was validated by `with`"),
+        };
+        Doors { proposer: Box::new(Proposers::new(list)), searcher, decider, setter }
     }
 }
