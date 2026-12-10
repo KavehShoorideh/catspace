@@ -126,7 +126,7 @@ impl<'d, 'p, G: Game + Placed, J: Judge> EndFirstHandMade<'d, 'p, G, J> {
         let (state_read, way) = match &searched.found {
             Found::Options(ways) if ways.is_empty() => (SegmentState::Broken("every way was read and none had".into()), None),
             Found::Options(ways) => pick_way(ways),
-            Found::TooFar(t) => (SegmentState::Unread(format!("too far: {}", t.why)), None),
+            Found::TooFar(t) => (SegmentState::Unread(format!("too far: {}; the reading's verdicts: {}", t.why, searched.read.as_ref().map(|r| r.shown.iter().map(|x| format!("{:?}", x.verdict)).collect::<Vec<_>>().join(" | ")).unwrap_or_else(|| "no reading kept".into()))), None),
             Found::Uncertain { .. } => (SegmentState::Unread("uncertain: the budget of the reading ended".into()), None),
         };
         // the one place that says a reading on an imagined position is never proven

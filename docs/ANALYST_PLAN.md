@@ -21713,3 +21713,104 @@ WHAT IT SHOWS. The three parts are built as planned and `main` plays what it pla
 (4) B: two segments in place of nine; the first is refuted, so nothing commits.
 
 STATE: merged as the candidate; `main` unchanged. Open, not decided: how the one way is chosen so that it is a way worth clearing; whether every goal of theirs within the length of the sequence should stop a commit; the searcher's limit on the last segment where the top goal lies beyond it.
+
+## 79.118, WHY THE CANDIDATE COMMITS NOWHERE, TRACED (2026-12-09, the main agent; Kaveh: "proceed with debugging"; SYSTEM_SPEC 11 part "ONE WORKING GOAL, HELD AS A SEQUENCE OF SEGMENTS"; ledger row 115; tactical reasoner, layer 4)
+
+Scratch prints run by me and not kept, on the positions in hand. One change in the code: the reason of an unread segment now carries the verdicts of the reading (`setters/end_first_hand_made.rs`, the arm of `Found::TooFar`), since "too far" is the word of five different verdicts (`subgoal/shell.rs:179`). One run each: guides, not verdicts.
+
+(1) THE GOAL OF THEIRS THAT STOPS THE COMMIT IS A BEARING, NOT A GAIN. `setter.rs` `their_soonest` counts, for each goal the proposers make for the other side, the own moves until the goal's rows hold (`race::free_distance_of_goal`). For a unit of ours the rows are "some unit of theirs bears on its place". On A2 after b1b5 the goal found 1 own move away is `bear(black ?k ?p b5)`: they can bear on the unit that just moved. Nothing says they win it. Beside it: a goal of theirs that holds already (distance 0) is left out of the race as "not a race", so a bearing they already have is never counted, whether it wins something or not.
+
+```
+OBS theirs A2 position 6k1/8/8/1p2Q3/8/7b/5PP1/1R4K1 w - - 0 2; after our step b1b5; their goals, each counted with the limit 3 own moves
+OBS theirs A2 by targets_by_gain; targets_by_gain TheirUnits(9); distance Ok(NotFound(3)); goal: bear(black ?k ?p e5)
+OBS theirs A2 by targets_by_gain; targets_by_gain Gain(9); distance Ok(NotFound(3)); goal: bear(black ?k ?p e5)
+OBS theirs A2 by targets_by_gain; targets_by_gain TheirUnits(5); distance Ok(Found(1)); goal: bear(black ?k ?p b5)
+OBS theirs A2 by targets_by_gain; targets_by_gain Gain(5); distance Ok(Found(1)); goal: bear(black ?k ?p b5)
+OBS theirs A2 by targets_by_gain; targets_by_gain TheirUnits(1); distance Ok(NotFound(3)); goal: bear(black ?k ?p f2)
+OBS theirs A2 by targets_by_gain; targets_by_gain TheirUnits(1); distance Ok(Found(0)); goal: bear(black ?k ?p g2)
+OBS theirs A2 by targets_by_gain; targets_by_gain Gain(1); distance Ok(NotFound(3)); goal: bear(black ?k ?p f2)
+OBS theirs A2 by targets_by_gain; targets_by_gain Gain(1); distance Ok(Found(0)); goal: bear(black ?k ?p g2)
+OBS theirs A2 position 6k1/8/8/1p2Q3/8/7b/5PP1/1R4K1 w - - 0 2; after our step g2h3; their goals, each counted with the limit 3 own moves
+OBS theirs A2 by targets_by_gain; targets_by_gain TheirUnits(9); distance Ok(NotFound(3)); goal: bear(black ?k ?p e5)
+OBS theirs A2 by targets_by_gain; targets_by_gain Gain(9); distance Ok(NotFound(3)); goal: bear(black ?k ?p e5)
+OBS theirs A2 by targets_by_gain; targets_by_gain TheirUnits(5); distance Ok(NotFound(3)); goal: bear(black ?k ?p b1)
+OBS theirs A2 by targets_by_gain; targets_by_gain Gain(5); distance Ok(NotFound(3)); goal: bear(black ?k ?p b1)
+OBS theirs A2 by targets_by_gain; targets_by_gain TheirUnits(1); distance Ok(NotFound(3)); goal: bear(black ?k ?p f2)
+OBS theirs A2 by targets_by_gain; targets_by_gain TheirUnits(1); distance Ok(NotFound(3)); goal: bear(black ?k ?p h3)
+OBS theirs A2 by targets_by_gain; targets_by_gain Gain(1); distance Ok(NotFound(3)); goal: bear(black ?k ?p f2)
+OBS theirs A2 by targets_by_gain; targets_by_gain Gain(1); distance Ok(NotFound(3)); goal: bear(black ?k ?p h3)
+OBS theirs M2 position 6k1/8/8/1p2Q3/6p1/7b/5PP1/1R4K1 w - - 0 2; after our step b1b5; their goals, each counted with the limit 3 own moves
+OBS theirs M2 by targets_by_gain; targets_by_gain TheirUnits(9); distance Ok(NotFound(3)); goal: bear(black ?k ?p e5)
+OBS theirs M2 by targets_by_gain; targets_by_gain Gain(9); distance Ok(NotFound(3)); goal: bear(black ?k ?p e5)
+OBS theirs M2 by targets_by_gain; targets_by_gain TheirUnits(5); distance Ok(NotFound(3)); goal: bear(black ?k ?p b5)
+OBS theirs M2 by targets_by_gain; targets_by_gain Gain(5); distance Ok(NotFound(3)); goal: bear(black ?k ?p b5)
+OBS theirs M2 by targets_by_gain; targets_by_gain TheirUnits(1); distance Ok(Found(1)); goal: bear(black ?k ?p f2)
+OBS theirs M2 by targets_by_gain; targets_by_gain TheirUnits(1); distance Ok(Found(0)); goal: bear(black ?k ?p g2)
+OBS theirs M2 by targets_by_gain; targets_by_gain Gain(1); distance Ok(Found(1)); goal: bear(black ?k ?p f2)
+OBS theirs M2 by targets_by_gain; targets_by_gain Gain(1); distance Ok(Found(0)); goal: bear(black ?k ?p g2)
+```
+
+(2) THE ONE WAY IS NOT A WAY TO THE GOAL. `in_the_way` takes one means for EACH part by itself. On A2 the four parts that do not hold all take the same unit's step (means 1 of each part below), which is one unit asked to be in four places; the only defect is the line shut by the pawn, so the pawn alone is named. A way to the whole goal exists already and is not read by the setter: the imagined end carries arrival's ways, each one list of our own moves after which every part holds (`endpicture::ImaginedEnd::ways`).
+
+```
+OBS trace A2 top goal: bear(white ?k0 ?p0 h7) & bear(white ?k1 ?p1 f7) & bear(white ?k2 ?p2 f8) & bear(white ?k3 ?p3 g8) & bear(white ?k4 ?p4 h8) & bear(white ?k5 ?p5 g7) & unit(black king g8)
+OBS way A2 part 1: does not hold; means 347
+OBS way A2 part 1 means 1: our rook from b1 to stop on b7 (Step); defects: line_shut holding [their pawn on b5]
+OBS way A2 part 1 means 2: our queen from e5 to stop on b1 (Step); defects: place_taken holding [our rook on b1]
+OBS way A2 part 1 means 3: our queen from e5 to stop on c7 (Step); defects: none
+OBS way A2 part 1 means 4: our queen from e5 to stop on e4 (Step); defects: none
+OBS way A2 part 2: does not hold; means 360
+OBS way A2 part 2 means 1: our rook from b1 to stop on b7 (Step); defects: line_shut holding [their pawn on b5]
+OBS way A2 part 2 means 2: our rook from b1 to stop on f2 (Step); defects: place_taken holding [our pawn on f2]
+OBS way A2 part 2 means 3: our queen from e5 to stop on c7 (Step); defects: none
+OBS way A2 part 2 means 4: our queen from e5 to stop on d5 (Step); defects: none
+OBS way A2 part 3: does not hold; means 289
+OBS way A2 part 3 means 1: our rook from b1 to stop on b8 (Step); defects: line_shut holding [their pawn on b5]
+OBS way A2 part 3 means 2: our rook from b1 to stop on f2 (Step); defects: place_taken holding [our pawn on f2]
+OBS way A2 part 3 means 3: our queen from e5 to stop on b8 (Step); defects: none
+OBS way A2 part 3 means 4: our queen from e5 to stop on c5 (Step); defects: none
+OBS way A2 part 4: does not hold; means 368
+OBS way A2 part 4 means 1: our rook from b1 to stop on b8 (Step); defects: line_shut holding [their pawn on b5]
+OBS way A2 part 4 means 2: our rook from b1 to stop on g2 (Step); defects: place_taken holding [our pawn on g2]
+OBS way A2 part 4 means 3: our queen from e5 to stop on b8 (Step); defects: none
+OBS way A2 part 4 means 4: our queen from e5 to stop on d5 (Step); defects: none
+OBS way A2 part 5: holds now
+OBS way A2 part 6: holds now
+OBS way A2 part 7: holds now
+OBS ways A2 k 3 leader at g8: way ["b1a1", "a1a7", "e5g7"]; lands g7; the exchange at the last landing loses 0
+OBS ways A2 k 3 leader at g8: way ["b1c1", "c1c7", "e5g7"]; lands g7; the exchange at the last landing loses 0
+OBS ways A2 k 3 leader at g8: way ["b1b5", "b5b7", "e5g7"]; lands g7; the exchange at the last landing loses 0
+OBS ways A2 k 4 leader at g8: way ["b1a1", "a1a7", "e5g7"]; lands g7; the exchange at the last landing loses 0
+OBS ways A2 k 4 leader at g8: way ["b1c1", "c1c7", "e5g7"]; lands g7; the exchange at the last landing loses 0
+OBS ways A2 k 4 leader at g8: way ["b1b5", "b5b7", "e5g7"]; lands g7; the exchange at the last landing loses 0
+OBS ways A k 4 leader at g8: way ["b1a1", "a1a7", "e1e5", "e5g7"]; lands g7; the exchange at the last landing loses 0
+OBS ways A k 4 leader at g8: way ["b1c1", "c1c7", "e1e5", "e5g7"]; lands g7; the exchange at the last landing loses 0
+OBS ways A k 4 leader at g8: way ["b1b6", "b6b7", "e1e5", "e5g7"]; lands g7; the exchange at the last landing loses 0
+OBS ways B k 3 leader at g8: way ["e2h5", "c2e4", "e4e8"]; lands e8; the exchange at the last landing loses 0
+OBS ways B k 3 leader at g8: way ["c2e4", "e4e8"]; lands e8; the exchange at the last landing loses 9
+OBS ways B k 3 leader at h8: way ["c2e4", "e4h7"]; lands h7; the exchange at the last landing loses 9
+OBS ways B k 4 leader at g8: way ["e2h5", "c2e4", "e4e8"]; lands e8; the exchange at the last landing loses 0
+OBS ways B k 4 leader at g8: way ["c2e4", "e4e8"]; lands e8; the exchange at the last landing loses 9
+OBS ways B k 4 leader at h8: way ["c2e4", "e4h7"]; lands h7; the exchange at the last landing loses 9
+```
+
+(3) THE LAST SEGMENT ON A: TWO READERS DISAGREE. With the unit of segment 1 supposed away, the nearest end is imagined at a price of 3 own moves, within the limit (first block). The searcher's reading of that same end answers `No ... NoJoint` (second block): every part has a means by itself and no joint plan of them is found within the limit (`subgoal/show.rs:63`), and the shell words that as too far. Why the goal reading finds no joint plan where arrival prices one at 3 own moves is NOT traced.
+
+```
+OBS trace Agone nearest end asked with k 3 own moves (budget 200000 positions): candidates made 6; ends listed 1; left 5; unread false; positions 65840; 0.167 s
+OBS trace Agone   k 3 end: leader at g8; price 3 own moves; lacks 6; safe true; first moves ["b1a1", "b1c1", "b1d1", "b1b6"]
+OBS trace Agone nearest end asked with k 4 own moves (budget 200000 positions): candidates made 6; ends listed 1; left 5; unread false; positions 191269; 0.402 s
+OBS trace Agone   k 4 end: leader at g8; price 3 own moves; lacks 6; safe true; first moves ["b1a1", "b1c1", "b1d1", "b1b6"]
+OBS trace Ataken nearest end asked with k 3 own moves (budget 200000 positions): candidates made 4; ends listed 1; left 3; unread false; positions 58176; 0.139 s
+OBS trace Ataken   k 3 end: leader at g8; price 3 own moves; lacks 4; safe true; first moves ["b1a1", "b1c1", "b1b6"]
+OBS trace Ataken nearest end asked with k 4 own moves (budget 200000 positions): candidates made 4; ends listed 1; left 3; unread false; positions 58176; 0.136 s
+OBS trace Ataken   k 4 end: leader at g8; price 3 own moves; lacks 4; safe true; first moves ["b1a1", "b1c1", "b1b6"]
+OBS 79.117 POS setter end_first_hand_made: 1 sequence(s) in 4.191 s (the readings of the segments and of theirs included)
+OBS 79.117 POS sequence 1 segment 1: their knight on e5 taken away; units supposed taken away []; state proven; first step e1e5; own moves 1; 0.000 s
+OBS 79.117 POS sequence 1 segment 2: the end against their leader; units supposed taken away [knight on e5]; state unread (too far: no way within the own moves allowed; the reading's verdicts: No(Cause { chain: [], leaf: NoJoint })); first step none; own moves 0; 0.011 s
+OBS 79.117 POS does NOT work: segment 2 is unread (too far: no way within the own moves allowed; the reading's verdicts: No(Cause { chain: [], leaf: NoJoint })), not planned or better (sequence 1)
+```
+
+BESIDE: `decision/tests/setter_79_117.rs` run with its tests in parallel failed two tests on A (`main` gave no step) and passed all seven one at a time (`--test-threads=1`, printed `7 passed; 0 failed`): the seconds of the move again, under load.
+
+WHAT THESE SAY TOGETHER (my reading, not a decision): the setter asks the wrong reader twice. For what stands in the way it reads means part by part where a joint way exists; for the other side's soonest it counts a bearing where a gain was meant. No fix is made here.
