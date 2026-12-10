@@ -57,6 +57,9 @@ pub fn legal(fen: &str, played: &[&str]) -> Vec<String> {
 fn same_value(a: &Item, b: &Item) -> bool { a == b }
 
 /// The line of moves from `fen`, the measure and the instance at each position, printed.
+/// Mode `list`: the print says every proposal of each list.
+static LIST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn run(tag: &str, fen: &str, line: &[&str]) -> Printed {
     let (g, st, gv, p, lim) = setup();
     let j = judge(GAME);
@@ -66,6 +69,7 @@ pub fn run(tag: &str, fen: &str, line: &[&str]) -> Printed {
     let mut s = KernelGame::from_fen(GAME, fen).unwrap().initial();
     let places = g.place_names().to_vec();
     let sides: Vec<usize> = (0..g.roles().len()).collect();
+    if LIST.load(std::sync::atomic::Ordering::Relaxed) { println!("OBS 79.116 {tag} kinds by number: {}", g.kind_names().iter().enumerate().map(|(i, n)| format!("{i}={n}")).collect::<Vec<_>>().join(" ")); }
     let mut inst = Instances::of(&sides, &aim);
     let mut out = Printed { lines: vec![], rows: vec![] };
     let mut before: Option<<puzzle::R as Game>::State> = None;
@@ -94,6 +98,8 @@ pub fn run(tag: &str, fen: &str, line: &[&str]) -> Printed {
             };
             println!("OBS 79.116 {tag} ply {ply} side {side} measure: {measure}");
             out.lines.push(format!("measure {tag} {ply} {side} {measure}"));
+            // mode `list`: every proposal of the list made fresh, in the list's order
+            if LIST.load(std::sync::atomic::Ordering::Relaxed) { for (i, r) in fresh_list.iter().enumerate() { println!("OBS 79.116 {tag} ply {ply} side {side} goal {}: {}", i + 1, r.words()); } }
             // the first proposal that is the same goal and not the same value, said in full (what moved: gain or key)
             if let Some(pl) = &prev[side] {
                 if let Some((r, q)) = fresh_list.iter().find_map(|r| pl.iter().find(|q| q.same_goal(r) && *q != r).map(|q| (r, q))) {
@@ -130,6 +136,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(|x| x.as_str()) {
         Some("legal") => { let played: Vec<&str> = args[2..].iter().map(|x| x.as_str()).collect(); println!("{}", legal(&args[1], &played).join(" ")); }
+        Some("list") => { LIST.store(true, std::sync::atomic::Ordering::Relaxed); let line: Vec<&str> = args[2..].iter().map(|x| x.as_str()).collect(); run("LIST", &args[1], &line); }
         Some("line") => { let line: Vec<&str> = args[2..].iter().map(|x| x.as_str()).collect(); run("LINE", &args[1], &line); }
         _ => {
             run("A", A, &LINE_A);
