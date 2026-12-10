@@ -20,7 +20,7 @@ fn seg(state: SegmentState, supposes: &[u16], first: Option<(u16, u16)>, own: u3
     Segment { words: "a segment".into(), goal: None, supposes: supposes.to_vec(), state, first, own_moves: own, seconds: 0.0 }
 }
 
-fn seq(segments: Vec<Segment>, shown: Shown) -> Sequence { Sequence { by: "stand_in", top: None, top_words: "the top".into(), segments, shown, ways_tried: 0, means_read: 0, end_at: None } }
+fn seq(segments: Vec<Segment>, shown: Shown) -> Sequence { Sequence { by: "stand_in", top: None, top_words: "the top".into(), segments, shown, ways_tried: 0, moves_read: 0, way: vec![], end_at: None } }
 
 /// A sequence that works: the first segment proven with a step, a later one planned, the whole planned.
 fn good() -> Sequence { seq(vec![seg(SegmentState::Proven, &[], Some((1, 2)), 1), seg(SegmentState::Planned, &[2], Some((3, 4)), 2)], Shown::Planned) }
@@ -38,8 +38,8 @@ fn a_sequence_with_every_clause_true_works() {
     s.shown = Shown::ByFrame { frame: "a_frame", hand_made: true };
     assert!(works(&s, &nobody()));
     // their goals far away (not found within the limit, or found later than the WHOLE sequence less the first step: 79.118 (B), 3 own moves less 1 is 2)
-    assert!(works(&good(), &TheirSoonest { open: vec![FreeDistance::NotFound(3)], uncounted: 0 }));
-    assert!(works(&good(), &TheirSoonest { open: vec![FreeDistance::Found(3)], uncounted: 0 }));
+    assert!(works(&good(), &TheirSoonest { open: vec![FreeDistance::NotFound(3)], uncounted: 0, no_gain: 0 }));
+    assert!(works(&good(), &TheirSoonest { open: vec![FreeDistance::Found(3)], uncounted: 0, no_gain: 0 }));
 }
 
 #[test]
@@ -87,24 +87,24 @@ fn the_whole_must_be_shown_and_stage_one_accepts_planned() {
 fn no_goal_of_theirs_may_land_no_later_than_the_whole_sequence() {
     // PLAN 79.118 (B), changed from 79.117 where the first segment's own moves were the race: now the WHOLE sequence's own moves less the first step.
     // good(): 1 + 2 = 3 own moves, 2 after the first step; a goal of theirs that holds in nought own moves (found 0) lands first
-    let theirs_now = TheirSoonest { open: vec![FreeDistance::Found(0)], uncounted: 0 };
+    let theirs_now = TheirSoonest { open: vec![FreeDistance::Found(0)], uncounted: 0, no_gain: 0 };
     assert!(!works(&good(), &theirs_now));
     assert!(works_why(&good(), &theirs_now).unwrap_err().contains("lands no later"));
     // the first segment is of one own move: a goal of theirs found in ONE own move was not first by the first segment's count (79.117) and is first now (the whole needs two more)
-    let one = TheirSoonest { open: vec![FreeDistance::Found(1)], uncounted: 0 };
+    let one = TheirSoonest { open: vec![FreeDistance::Found(1)], uncounted: 0, no_gain: 0 };
     assert!(!works(&good(), &one), "a goal of theirs one own move away is first of a sequence with two own moves left");
     // theirs in two is first (the same distance as ours), in three is not
-    assert!(!works(&good(), &TheirSoonest { open: vec![FreeDistance::Found(2)], uncounted: 0 }));
-    assert!(works(&good(), &TheirSoonest { open: vec![FreeDistance::Found(3)], uncounted: 0 }));
+    assert!(!works(&good(), &TheirSoonest { open: vec![FreeDistance::Found(2)], uncounted: 0, no_gain: 0 }));
+    assert!(works(&good(), &TheirSoonest { open: vec![FreeDistance::Found(3)], uncounted: 0, no_gain: 0 }));
     // a first segment of three own moves and a second of two: five in all, four after the first step
     let mut slow = good();
     slow.segments[0].own_moves = 3;
     assert_eq!(slow.own_moves_whole(), 5);
-    assert!(!works(&slow, &TheirSoonest { open: vec![FreeDistance::Found(4)], uncounted: 0 }));
-    assert!(works(&slow, &TheirSoonest { open: vec![FreeDistance::Found(5)], uncounted: 0 }));
+    assert!(!works(&slow, &TheirSoonest { open: vec![FreeDistance::Found(4)], uncounted: 0, no_gain: 0 }));
+    assert!(works(&slow, &TheirSoonest { open: vec![FreeDistance::Found(5)], uncounted: 0, no_gain: 0 }));
     // a goal of theirs that could not be counted may be nearer than any counted: not known, so not committed
-    assert!(!works(&good(), &TheirSoonest { open: vec![], uncounted: 1 }));
-    assert!(works_why(&good(), &TheirSoonest { open: vec![], uncounted: 1 }).unwrap_err().contains("not known"));
+    assert!(!works(&good(), &TheirSoonest { open: vec![], uncounted: 1, no_gain: 0 }));
+    assert!(works_why(&good(), &TheirSoonest { open: vec![], uncounted: 1, no_gain: 0 }).unwrap_err().contains("not known"));
 }
 
 #[test]

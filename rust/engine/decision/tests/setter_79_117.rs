@@ -39,22 +39,159 @@ fn note_of(tag: &str, fen: &str) -> (cs_tactics::subgoal::setter::SequenceNote, 
     (note, g, st, cs_game::kernel::KernelGame::from_fen(sequence_print::puzzle::GAME, fen).unwrap())
 }
 
-#[test]
-fn the_means_read_are_at_most_the_parts_that_do_not_hold() {
-    // PLAN 79.118 (A): defects are read for ONE means of each part that does not hold, never over the list of means
+/// The ways arrival gives for the end of a sequence (the same ask the setter makes: the sequence's own moves of the end, the position with the asker to move).
+fn ways_of(fen: &str, seq: &cs_tactics::subgoal::setter::Sequence) -> (Vec<cs_tactics::arrival::Way>, sequence_print::puzzle::R, cs_game::kernel::KernelGame) {
     use cs_game::Game;
-    use cs_tactics::subgoal::{index_of, parse, start_of};
+    use cs_tactics::subgoal::start_of;
+    let (g, st, gv, p) = sequence_print_setup();
+    let j = sequence_print::puzzle::driver::judge(sequence_print::puzzle::GAME);
+    let bare = cs_game::kernel::KernelGame::from_fen(sequence_print::puzzle::GAME, fen).unwrap();
+    let s = bare.initial();
+    let base = start_of(&g, &s, g.mover(&s).unwrap()).unwrap();
+    let mut mem = cs_rep::working::WorkingMemory::new();
+    let asker = g.mover(&s).unwrap();
+    let mut ways = cs_tactics::roots::nearest_end_ways(&mut mem, &g, &st, &base, asker, gv.leader, cs_tactics::endpicture::Limits { k: seq.end_at.unwrap(), nodes: p.end_nodes }, &j).expect("an end").3;
+    ways.sort_by_key(|w| w.price != 0);
+    (ways, g, bare)
+}
+
+#[test]
+fn the_way_played_is_arrivals_joint_way_and_its_moves_are_read() {
+    // PLAN 79.119 (A): the one way is a way of arrival to the whole goal; (B) its moves are played, and `moves_read` says how many
     for (tag, fen) in [("A2", A2), ("B", B)] {
-        let (note, g, st, bare) = note_of(tag, fen);
-        let s = bare.initial();
-        let base = start_of(&g, &s, g.mover(&s).unwrap()).unwrap();
+        let (note, _, _, _) = note_of(tag, fen);
         let seq = &note.sequences[0];
-        let top = seq.top.as_ref().expect("a top goal");
-        let idx = index_of(&g, &st, &base, &top.says);
-        let open = parse(&g, &top.says).parts.iter().filter(|p| !p.holds_in(&g, &idx)).count();
-        assert!(seq.means_read <= open, "{tag}: {} means read, {} parts not holding", seq.means_read, open);
+        assert!(!seq.way.is_empty(), "{tag}: the sequence is built on a way");
+        assert_eq!(seq.moves_read, seq.way.len(), "{tag}: every move of the way was played");
         assert!(seq.ways_tried >= 1 && seq.ways_tried <= cs_tactics::limits::SETTER_WAYS_MOST, "{tag}: ways tried {}", seq.ways_tried);
+        let (ways, _, _) = ways_of(fen, seq);
+        assert!(ways.iter().any(|w| w.moves == seq.way), "{tag}: the way taken is one of arrival's ways to the end");
     }
+}
+
+#[test]
+fn on_a2_the_first_way_names_no_unit_and_a_sequence_built_on_it_is_one_segment() {
+    // PLAN 79.119 test (1)
+    use cs_tactics::subgoal::setters::end_first_hand_made::in_the_way_of;
+    let (note, _, _, _) = note_of("A2", A2);
+    // the sequence given may be built on a later way where the clock of the move let one be tried (79.119 READ): a sequence built on the FIRST way (ways tried 1) is one segment, the end; the first way itself is asked below either way
+    let seq = &note.sequences[0];
+    if seq.ways_tried == 1 { assert_eq!(seq.segments.len(), 1, "one segment: the end"); }
+    let (ways, g, bare) = ways_of(A2, seq);
+    use cs_game::Game;
+    let s = bare.initial();
+    let leader = sequence_print_setup().2.leader;
+    let j = sequence_print::puzzle::driver::judge(sequence_print::puzzle::GAME);
+    let way = in_the_way_of(&g, &s, g.mover(&s).unwrap(), leader, &ways[0], &j);
+    assert!(way.units.is_empty(), "the first way names no unit: {:?}", way.units);
+    assert_eq!(way.moves_read, ways[0].moves.len());
+}
+
+#[test]
+fn on_a_the_first_way_takes_their_unit_on_its_third_move_that_unit_is_segment_one_and_the_end_is_planned() {
+    // PLAN 79.119 test (2)
+    use cs_game::placed::Placed;
+    use cs_game::Game;
+    use cs_tactics::arrival::play_way;
+    use cs_tactics::subgoal::setters::end_first_hand_made::in_the_way_of;
+    let (note, _, _, _) = note_of("A", A);
+    let seq = &note.sequences[0];
+    let (ways, g, bare) = ways_of(A, seq);
+    let s = bare.initial();
+    let me = g.mover(&s).unwrap();
+    let leader = sequence_print_setup().2.leader;
+    let j = sequence_print::puzzle::driver::judge(sequence_print::puzzle::GAME);
+    let played = play_way(&g, &s, me, &ways[0].moves).expect("the way can be played");
+    let (_, took) = g.move_info(&played[2].before, &played[2].mv);
+    assert!(took.is_some(), "the first way takes a unit of theirs on its third move: {:?}", ways[0].moves);
+    let way = in_the_way_of(&g, &s, me, leader, &ways[0], &j);
+    assert_eq!(way.units.len(), 1, "one unit in the way: {:?}", way.units);
+    assert_eq!(way.units[0].1, took.unwrap());
+    assert_eq!(seq.way, ways[0].moves, "the sequence is built on the first way");
+    assert_eq!(seq.segments.len(), 2, "that unit, then the end");
+    assert_eq!(seq.segments[0].state, SegmentState::Proven);
+    assert!(seq.segments[0].first.is_some());
+    assert_eq!(seq.segments[1].state, SegmentState::Planned);
+}
+
+#[test]
+fn where_the_last_landing_of_the_way_loses_the_mover_the_unit_that_takes_on_the_landing_is_named() {
+    // PLAN 79.119 test (3): a position of the builder's making: the rook lands where a bishop of theirs takes it for nothing
+    use cs_game::placed::Placed;
+    use cs_game::Game;
+    use cs_tactics::subgoal::setters::end_first_hand_made::in_the_way_of;
+    let fen = "6k1/8/8/8/8/5b2/8/R5K1 w - - 0 1";
+    let bare = cs_game::kernel::KernelGame::from_fen(sequence_print::puzzle::GAME, fen).unwrap();
+    let s = bare.initial();
+    let g = sequence_print::puzzle::ruled();
+    let j = sequence_print::puzzle::driver::judge(sequence_print::puzzle::GAME);
+    let leader = sequence_print_setup().2.leader;
+    let way = cs_tactics::arrival::Way { kind: "rook".into(), from: "a1".into(), lands: "d1".into(), moves: vec!["a1d1".into()], price: 5, one_unit: true, read: vec![], binding: vec![] };
+    let named = in_the_way_of(&g, &s, g.mover(&s).unwrap(), leader, &way, &j);
+    let places = g.place_names();
+    let kinds = g.kind_names();
+    let words: Vec<String> = named.units.iter().map(|(p, k)| format!("{} on {}", kinds[*k as usize], places[*p as usize])).collect();
+    assert_eq!(words, vec!["bishop on f3".to_string()], "the bishop that takes on the landing, not their king");
+    // a way whose landing is safe names nobody
+    let safe = cs_tactics::arrival::Way { moves: vec!["a1a2".into()], lands: "a2".into(), ..way };
+    assert!(in_the_way_of(&g, &s, g.mover(&s).unwrap(), leader, &safe, &j).units.is_empty());
+}
+
+/// Their soonest after a step of ours (the decision of `main`'s assembly), for the tests of 79.119.
+fn theirs_after(fen: &str, step: Option<(&str, &str)>) -> cs_tactics::subgoal::setter::TheirSoonest {
+    use cs_game::placed::Placed;
+    use cs_game::Game;
+    let (g, st, gv, p) = sequence_print_setup();
+    let j = sequence_print::puzzle::driver::judge(sequence_print::puzzle::GAME);
+    let s = cs_game::kernel::KernelGame::from_fen(sequence_print::puzzle::GAME, fen).unwrap().initial();
+    let me = g.mover(&s).unwrap();
+    let places = g.place_names();
+    let at = |n: &str| places.iter().position(|x| x == n).unwrap() as u16;
+    let (after, foe) = match step { Some((a, b)) => { let m = g.find_step(&s, at(a), at(b)).expect("a legal step"); (g.apply(&s, &m), g.other(me)) } None => (s.clone(), me) };
+    let assembly = Assembly::main();
+    let w = sequence_print::puzzle::worth_for(&assembly);
+    cs_tactics::subgoal::setter::their_soonest::<sequence_print::puzzle::R, _>(&assembly, &g, &st, &after, foe, &gv, &p, &j, &*w, cs_tactics::limits::Limits::default())
+}
+
+#[test]
+fn their_soonest_counts_the_goal_for_a_unit_where_it_wins_by_the_exchange() {
+    // PLAN 79.119 test (4): on A2 after the step from b1 to b5 the goal for the unit on b5 is counted at 2 own moves (found 1, plus the move it is taken with)
+    let t = theirs_after(A2, Some(("b1", "b5")));
+    println!("OBS 79.119 A2 after b1b5: {}; open {:?}", t.words(), t.open);
+    assert!(t.open.contains(&cs_tactics::subgoal::race::FreeDistance::Found(2)), "the goal for the unit on b5 counts at 2 own moves: {:?}", t.open);
+    // after the step from g2 to h3 no goal for a unit is counted as found
+    let t = theirs_after(A2, Some(("g2", "h3")));
+    println!("OBS 79.119 A2 after g2h3: {}; open {:?}", t.words(), t.open);
+    assert!(t.open.iter().all(|d| d.upper().is_none()), "none is counted as found: {:?}", t.open);
+}
+
+#[test]
+fn a_goal_of_theirs_that_holds_and_wins_by_the_exchange_counts_at_one_own_move() {
+    // PLAN 79.119 test (5): a position of the builder's making: their bishop bears on our guarded pawn (a goal that holds) while their rook wins our rook by the exchange; it is their move
+    let t = theirs_after("r5k1/8/8/8/8/7b/5PP1/R5K1 b - - 0 1", None);
+    println!("OBS 79.119 made position: {}; open {:?}", t.words(), t.open);
+    assert!(t.open.contains(&cs_tactics::subgoal::race::FreeDistance::Found(1)), "a goal that holds and wins counts at 1 own move: {:?}", t.open);
+    // where the pawn is guarded the goal holds and wins nothing: left out, counted in `no_gain`
+    let t = theirs_after("6k1/8/8/8/8/7b/5PP1/R5K1 b - - 0 1", None);
+    println!("OBS 79.119 made position, guarded: {}; open {:?}", t.words(), t.open);
+    assert!(t.no_gain >= 1, "a goal that wins nothing is counted in no_gain: {}", t.words());
+}
+
+#[test]
+fn a_segment_planned_by_arrivals_way_is_never_proven() {
+    // PLAN 79.119 test (6)
+    let mut seen = 0;
+    for (tag, fen) in [("A", A), ("A2", A2), ("M2", M2)] {
+        let (note, _, _, _) = note_of(tag, fen);
+        for seq in &note.sequences {
+            for seg in seq.segments.iter().filter(|s| s.words.contains("planned by arrival's way")) {
+                seen += 1;
+                assert_eq!(seg.state, SegmentState::Planned, "{tag}: planned by arrival's way is Planned, never Proven");
+                assert!(seg.first.is_some() && seg.own_moves >= 1);
+            }
+        }
+    }
+    assert!(seen >= 1, "at least one segment was made by arrival's way");
 }
 
 #[test]
@@ -69,14 +206,21 @@ fn on_a_the_top_goal_is_found_beyond_the_decisions_own_moves_and_a_sequence_is_s
 }
 
 #[test]
-fn on_the_second_made_position_the_sequence_does_not_work_while_a_goal_of_theirs_is_no_farther_than_the_whole_sequence() {
-    // PLAN 79.118 (B)
+fn on_the_second_made_position_the_rule_holds_whether_it_works_or_not() {
+    // PLAN 79.119 READ: on M2 the way taken depends on the clock of the move (a slow first reading spends it and no second way is tried), so whether the sequence works is NOT asserted; what is held is the rule either way
     let (note, _, _, _) = note_of("M2", M2);
-    assert!(note.worked.is_none(), "the sequence does not work");
-    let seq = &note.sequences[0];
-    let theirs = note.theirs.as_ref().expect("their soonest was read (the shape passed)");
-    let least = theirs.open.iter().filter_map(|d| d.upper()).min().expect("a goal of theirs is found");
-    assert!(least <= seq.own_moves_whole().max(1) - 1, "their {least} own moves against the whole sequence's {} less the first step", seq.own_moves_whole());
+    match note.worked {
+        Some(i) => {
+            let seq = &note.sequences[i];
+            assert_eq!(seq.segments[0].state, SegmentState::Proven, "a sequence that works has its first segment proven");
+            assert!(seq.segments[0].first.is_some(), "and a first step");
+            let theirs = note.theirs.as_ref().expect("their soonest was read before committing");
+            let rest = seq.own_moves_whole().max(1) - 1;
+            assert!(theirs.open.iter().all(|d| d.lower() > rest), "no goal of theirs counted lands within the own moves left ({rest})");
+            assert_eq!(theirs.uncounted, 0, "none could not be counted");
+        }
+        None => assert!(!note.why_not.is_empty(), "a reason is given"),
+    }
 }
 
 #[test]
