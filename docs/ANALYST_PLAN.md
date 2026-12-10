@@ -22030,3 +22030,194 @@ WHAT THE PRINTS SAY.
 (4) On A the sequence is the one Kaveh described (their unit taken, then the end) and it does not commit: a goal of theirs for a unit of ours is found at 2 own moves and wins by the exchange, against 3 own moves left of ours. The race is a least count with the other side passing; it does not see that the unit can step away. The candidate then does what `main` does and took 28.1 s in that run.
 (5) KNOWN GAPS the builder said and I confirm from the code: where the searcher is too far the end segment takes arrival's first way at its own position, not the way number of the attempt (on M1 the way taken and the segment's first step are of different ways); a goal of theirs whose rows are "the unit is taken" ends with the unit off, the exchange after it sees nothing, and it is left out as no gain; a way of theirs that ends the game has no pass after it and is counted as not countable.
 (6) NOT FIXED, as before: the core reader's two-move means (`subgoal/arena.rs:283`).
+
+
+## 79.120 (2026-12-10, the main agent; Kaveh: "yes to your recommendations, but remember to fix in a way that stays generic and doesn't have a lot of tiny logic in code that makes it ungeneralizable"; SYSTEM_SPEC 11 part "ONE WORKING GOAL, HELD AS A SEQUENCE OF SEGMENTS", "THREE DECISIONS"; ledger row 115; tactical reasoner, layer 4)
+
+BUILT AND MERGED, two of three, in the candidate only.
+(1) THE ALLOWANCE IS DROPPED. `limits::ACCEPT_PLANNED_SEQUENCE` is removed with its branch: `setter::shape_works` passes only a whole shown by a proof or by a frame. The clauses on the segments are their own function, `setter::segments_serve`, and the kind `end_first_hand_made` asks THAT before it looks for another way (a way whose segments serve is not traded; before, it asked the whole rule).
+(3) A SEGMENT IS READ ONCE in one asking of the setter (`EndFirstHandMade::read_once`, a list made by `set`): the reading is a function of what is asked and of the units supposed away. Seen in the timeline of one position: the same reading of the end on the real position was made for the first way and again for the second, 1.87 s each.
+
+THE SECONDS THAT VARIED, TRACED. The same position run three times in one process and after another position gave the same sequence and the same seconds each time (setter 3.7 s); the run of five that took 7.6 s and 8.7 s for one reading was made while the machine was loaded by something else. The reading is steady; what varies is the clock of the move against the machine, and the setter stops trying ways when the clock is spent.
+
+THE FIVE POSITIONS AFTER (1) AND (3), one run:
+
+```
+OBS 79.117 A sequence 1 segment 1: their knight on e5 taken away; units supposed taken away []; state proven; first step e1e5; own moves 1; 0.000 s
+OBS 79.117 A sequence 1 segment 2: the end against their leader (planned by arrival's way, the replies unread); units supposed taken away [knight on e5]; state planned; first step b1a1; own moves 3; 0.178 s
+OBS 79.117 A does NOT work: the whole is only planned: shown by no proof and by no frame (sequence 1)
+OBS 79.117 A candidate `sequence` plays e1e5 in 7.208 s
+OBS 79.117 A `main` plays e1e5 in 6.158 s
+OBS 79.117 A2 sequence 1 segment 1: their pawn on b5 taken away; units supposed taken away []; state proven; first step b1b5; own moves 1; 0.000 s
+OBS 79.117 A2 sequence 1 segment 2: the end against their leader; units supposed taken away [pawn on b5]; state planned; first step b1b7; own moves 2; 0.012 s
+OBS 79.117 A2 does NOT work: the whole is only planned: shown by no proof and by no frame (sequence 1)
+OBS 79.117 A2 candidate `sequence` plays g2h3 in 6.846 s
+OBS 79.117 A2 `main` plays g2h3 in 4.909 s
+OBS 79.117 B sequence 1 segment 1: their pawn on e4 taken away; units supposed taken away []; state broken (every way read was refuted); first step none; own moves 0; 0.000 s
+OBS 79.117 B sequence 1 segment 2: their queen on b5 taken away; units supposed taken away [pawn on e4]; state planned; first step a2a4; own moves 1; 0.000 s
+OBS 79.117 B sequence 1 segment 3: the end against their leader (planned by arrival's way, the replies unread); units supposed taken away [pawn on e4, queen on b5]; state planned; first step c2a4; own moves 2; 0.484 s
+OBS 79.117 B does NOT work: the first segment is broken (every way read was refuted), not proven on the real position (sequence 1)
+OBS 79.117 B candidate `sequence` plays e2c4 in 2.436 s
+OBS 79.117 B `main` plays e2c4 in 1.364 s
+OBS 79.117 M1 sequence 1 segment 1: the end against their leader (planned by arrival's way, the replies unread); units supposed taken away []; state planned; first step b1a1; own moves 3; 0.027 s
+OBS 79.117 M1 does NOT work: the first segment is planned, not proven on the real position (sequence 1)
+OBS 79.117 M1 candidate `sequence` plays b1b5 in 0.608 s
+OBS 79.117 M1 `main` plays b1b5 in 0.568 s
+OBS 79.117 M2 sequence 1 segment 1: their pawn on b5 taken away; units supposed taken away []; state proven; first step b1b5; own moves 1; 0.000 s
+OBS 79.117 M2 sequence 1 segment 2: the end against their leader; units supposed taken away [pawn on b5]; state planned; first step b1b7; own moves 2; 0.012 s
+OBS 79.117 M2 does NOT work: the whole is only planned: shown by no proof and by no frame (sequence 1)
+OBS 79.117 M2 candidate `sequence` plays g2h3 in 8.839 s
+OBS 79.117 M2 `main` plays g2h3 in 7.236 s
+```
+
+Run by me: `setter_79_117_core` printed `8 passed; 0 failed`; `setter_79_117` with one thread printed `13 passed; 0 failed`; `assembly_79_104` printed `4 passed; 0 failed` after `docs/KINDS.md` was made again by its command (the card's reason changed); `check_analysis_one_design.py` printed `RESULT: ALL CHECKS PASS`; `tests/test_plan78.py` printed `19 passed`. `main` gives the step it gave on the five positions. The candidate commits on none: a sequence of more than one segment can now commit only by a frame, and no frame exists (stage 2).
+
+(2) THE CORE READER'S JOINT WAY: WRITTEN, MEASURED, NOT MERGED. Three designs, each measured on the five positions; one run each, guides.
+(a) The two-move means of every part of an 'and' that has no way together: the way on the position of the trace is found, and `main` took 12.6 s, 10.6 s and 15.5 s where it took 5.9 s, 4.7 to 5.8 s and 7.3 to 7.7 s: ten askings put 3078 means in the heap and where no way exists their defects are read to the budget.
+(b) The same, only where arrival finds a way to the rows: the same seconds; the assignment of one means to each part does not find the way among hundreds of means.
+(c) ONE OWNER: where the means compose no way for an 'and' whose parts each have a way alone, arrival is asked once for a way to its rows within its own moves, the way is played, every row read, and it stands as a way of the goal like any other. The way is found and the seconds of `main` on the five positions are what they were:
+
+```
+before: OBS joint Agone the fuse 48 assignments: verdict No(Cause { chain: [], leaf: NoJoint }); plan []; readings of an 'and' that hit the fuse 0; goals 28; means 107; defects read 19; left in heap 0; 0.048 s
+with (c): OBS joint Agone the fuse 48 assignments: verdict Needs { own_moves: 3 }; plan ["b1a1", "a1a7", "e1e8"]; readings of an 'and' that hit the fuse 0; goals 28; means 107; defects read 19; left in heap 0; 0.056 s
+```
+
+THE HELD TESTS WITH (c), both crates (`cs_tactics`: 527 tests passed, 2 failed; `cs_decision` with 4 threads: 307 passed, 5 failed). What failed and why:
+- `and_79_75::the_end_with_a_spare_unit...` and `walk_79_75::c_replies...` assert that no plan exists on a position where one of three own moves does (the unit takes the unit that shuts its line and goes on). They held a limit of the reader, not a truth; printed: `OBS 79.75 2 spare unit: verdict needs plan Some(3) goals 86 read 82`.
+- `assembly_79_104` (the card text; made again above) and `setter_79_117::a_segment_planned_by_arrivals_way_is_never_proven` (the searcher now reads that end itself): mine to update.
+- `answers_79_85` and `meter_79_90`: of 303 records of `main` the STEP is the same on all; on two the kind of the answer changed.
+- `lines_79_88`: ONE LINE GOT WORSE. A held ending that was won in 8 own moves is now won in 26.
+
+```
+OBS 79.85 answers ends_in_one_79_82 (main): records 100, differ 0
+OBS 79.85 answers ends_in_two_79_83 (main): records 100, differ 1
+OBS 79.85 answers unit_won_79_84 (main): records 100, differ 1
+OBS 79.85 answers puzzle_79_81 (main): records 3, differ 0
+DIFFERS (main) ends_in_two_79_83 bvDVh: before Row { id: "bvDVh", step: "f5f1", kind: "stretch", verdict: "drop", won: false }, now Row { id: "bvDVh", step: "f5f1", kind: "plan", verdict: "needs", won: false }
+DIFFERS (main) unit_won_79_84 v7JGC: before Row { id: "v7JGC", step: "c1c5", kind: "plan", verdict: "one_move", won: false }, now Row { id: "v7JGC", step: "c1c5", kind: "plan", verdict: "needs", won: false }
+OBS 79.88 line 9: DIFFERS
+  was {"unit": "rook", "start": "8/8/8/4K3/4R3/8/8/1k6 w - - 0 1", "why": "the second shortest over two own moves, 8", "stop": "Ended", "own_moves": 8, "steps": "e4e2 b1c1, e5d4 c1d1, d4d3 d1c1, d3c3 c1b1, e2c2 b1a1, c3b3 a1b1, c2c3 b1a1, c3c1"}
+  now {"unit": "rook", "start": "8/8/8/4K3/4R3/8/8/1k6 w - - 0 1", "why": "the second shortest over two own moves, 8", "stop": "Ended", "own_moves": 26, "steps": "e4e2 b1c1, e5d4 c1d1, d4d3 d1c1, d3c3 c1b1, c3b3 b1c1, e2e1 c1d2, e1e4 d2d3, e4a4 d3d2, a4f4 d2d1, b3c3 d1e2, c3c2 e2e3, f4f5 e3e2, c2c3 e2e3, c3b3 e3d2, f5e5 d2d3, e5a5 d3d2, b3c4 d2e1, c4d3 e1f1, d3e3 f1g2, a5f5 g2g3, f5f4 g3g2, f4f3 g2g1, f3f2 g1h1, e3f3 h1g1, f3g3 g1h1, f2f1"}
+```
+
+MY READING, NOT TRACED: where the reader had no plan the walk fell to the reading of the stretch, which is read against replies; with (c) the root has a plan made with the other side passing, and the walk follows it. So (c) is right as a way to see what the means miss and wrong as it is where a plan is PLAYED without being read against replies. It is not merged; the change is kept below. Next is a trace of that line, then Kaveh's word.
+
+```diff
+diff --git a/rust/engine/tactics/src/subgoal/arena.rs b/rust/engine/tactics/src/subgoal/arena.rs
+index d4f43340..d49ba81e 100644
+--- a/rust/engine/tactics/src/subgoal/arena.rs
++++ b/rust/engine/tactics/src/subgoal/arena.rs
+@@ -30,7 +30,7 @@ pub(super) enum Up { Root, Part(usize), Defect(usize) }
+ #[derive(Clone, Copy, PartialEq, Eq)]
+ pub(super) enum Gs { Holds, Unexpanded, Expanded, Parts, CutLimit, Loop, NoMeans, Unread, /** PLAN 79.78: a picture of a root, put in at once; a stretch is looked for toward it (stretch.rs) */ Picture }
+ 
+-pub(super) struct Gn { pub goal: Goal, pub left: u32, pub depth: u32, pub up: Up, pub state: Gs, pub parsed: Parsed, pub lack: Option<usize>, pub keeps: Vec<Lit>, pub parts: Vec<usize>, pub means: Vec<usize>, pub read_key: Option<super::Key>, pub read_order: usize, pub eid: Option<EntryId> }
++pub(super) struct Gn { pub goal: Goal, pub left: u32, pub depth: u32, pub up: Up, pub state: Gs, pub parsed: Parsed, pub lack: Option<usize>, pub keeps: Vec<Lit>, pub parts: Vec<usize>, pub means: Vec<usize>, pub read_key: Option<super::Key>, pub read_order: usize, pub eid: Option<EntryId>, /** an 'and': the ways together that arrival gave where the means gave none (`widen`), and whether it was asked */ pub given: Vec<Cand>, pub asked: bool }
+ pub(super) struct Mn { pub g: usize, pub means: Means, pub own: u32, pub defects: Vec<usize>, pub dead: Option<Cause>, pub over: bool, pub eid: Option<EntryId> }
+ pub(super) struct Dn { pub m: usize, pub defect: Defect, pub alts: Vec<usize>, pub read: bool, pub lb0: u32, pub eid: Option<EntryId> }
+ 
+@@ -240,7 +240,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
+         let i = self.gn.len();
+         let depth = self.depth_of(up);
+         let lack = if lacks.len() == 1 { Some(lacks[0]) } else { None };
+-        self.gn.push(Gn { goal: goal.clone(), left, depth, up, state, parsed: parsed.clone(), lack, keeps: keeps.clone(), parts: vec![], means: vec![], read_key, read_order, eid });
++        self.gn.push(Gn { goal: goal.clone(), left, depth, up, state, parsed: parsed.clone(), lack, keeps: keeps.clone(), parts: vec![], means: vec![], read_key, read_order, eid, given: vec![], asked: false });
+         match state {
+             Gs::Unexpanded => if self.used < self.budget { self.open_goal(i) } else { self.stats.cut_budget += 1; },
+             Gs::Parts => {
+@@ -317,6 +317,32 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
+         }
+     }
+ 
++    /// A WAY TOGETHER FROM THE PIECE THAT OWNS THE QUESTION, ASKED ONLY WHERE NEEDED (2026-12-10; SYSTEM_SPEC 11 "THE ONE WAY IS A JOINT WAY"). The means compose a way for an 'and' from one means for each part; a part gets its two-move means only where it has no one-move means free of defects when read ALONE, so a way that needs one unit's two moves beside another's one is never composed. Where the heap is read out, a root has no way, and an 'and' under it has a way for each part alone and none together, ARRIVAL is asked once for a way to the rows of the 'and' within its own moves, the other side passing (`race::free_moves_of_goal`, the one walk); its way, played and every row read on the board it leaves, is a way of the 'and' like any other (`Gn::given`, read by `and_cands`). Each asking is counted against the budget of goals. Gives whether a way was added. Called by `run` only.
++    fn widen(&mut self) -> bool {
++        let mut any = false;
++        for g in 0..self.gn.len() {
++            if self.gn[g].state != Gs::Parts || self.gn[g].asked || self.gn[g].parts.is_empty() { continue; }
++            if self.exact_g(self.root_of(g)).is_some() || !self.gn[g].parts.iter().all(|&p| !self.cands_g(p).is_empty()) || !self.cands_g(g).is_empty() { continue; }
++            if self.used >= self.budget { return any; }
++            self.used += 1;
++            self.gn[g].asked = true;
++            let (side, left) = (self.gn[g].goal.side, self.gn[g].left);
++            let Ok(Some(plan)) = super::race::free_moves_of_goal(self.g, self.board, &self.s, side, &self.gn[g].goal, left, self.judge) else { continue };
++            if plan.is_empty() || plan.len() as u32 > left { continue; }
++            let Some(end) = play_plan(self.g, &self.s, side, &plan) else { continue };
++            let idx = self.rows_of(&end);
++            if !holds(&self.gn[g].goal.says, &Binding::new(), &idx).unwrap_or(false) { continue; }
++            // the units of the way: each unit's start and the stop its last move ends on
++            let mut units: Vec<(Place, Place)> = vec![];
++            for &(f, t) in &plan { match units.iter_mut().find(|u| u.1 == f) { Some(u) => u.1 = t, None => units.push((f, t)) } }
++            self.gn[g].given.push(Cand { cost: plan.len() as u32, plan, units, via: None, chain: vec![] });
++            self.cache.borrow_mut().remove(&g);
++            self.forget_above(self.gn[g].up);
++            any = true;
++        }
++        any
++    }
++
+     /// Read one open defect: the goals that would remove it are made (and read while the budget lasts).
+     fn read_defect(&mut self, d: usize, key: super::Key) {
+         let m = self.dn[d].m;
+@@ -421,7 +447,8 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
+     fn and_cands(&self, i: usize) -> Vec<Cand> {
+         let n = &self.gn[i];
+         if n.parts.is_empty() { return vec![]; }
+-        let mut out: Vec<Cand> = vec![];
++        // the ways arrival gave where the means gave none (`widen`) stand beside what the means compose
++        let mut out: Vec<Cand> = n.given.clone();
+         // PLAN 79.82: each way of composing has its OWN count against the fuse (the one count was spent by (a) on assignments that cannot stand, and (b) never ran)
+         let (mut tried, mut tried_b) = (0u32, 0u32);
+         // (a)
+@@ -593,6 +620,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
+         let mut ran = Ran::Done;
+         // PLAN 79.101: the whole reading (`Limits::whole_reading`): nothing below ends the reading early or drops an item for the key of what is settled
+         let whole = self.lim.whole_reading;
++        loop {
+         while let Some(Item(k, sq, what)) = self.heap.pop() {
+             // PLAN 79.89 (SYSTEM_SPEC 11 "The reading stops when a root has its answer"): a stretch asked to be FORCED that has settled has a goal PROVEN with its first step to go: its key is stake, chance one, one move, and no item left in the heap can be above that (the items of its pictures have more moves and an unread chance); nothing is read after it
+             if !whole && self.forced_done() { parked.push(Item(k, sq, what)); break; }
+@@ -628,6 +656,9 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
+             if let Some(best) = self.yields(kf, until) { self.seq += 1; self.heap.push(Item(kf, self.seq, what)); ran = Ran::Aside { best }; break; }
+             self.read_defect(d, kf);
+         }
++        // the heap is read out: a way together asked of arrival where an 'and' has none from its means (`widen`); then the run goes on
++        if ran != Ran::Done || !self.heap.is_empty() || (!whole && self.forced_done()) || !self.widen() { break; }
++        }
+         for it in parked { self.heap.push(it); }
+         let left: Vec<What> = self.heap.iter().map(|it| it.2).collect();
+         self.stats.heap_left = left.iter().filter(|w| match w { What::Defect(d) => { let d = *d; let m = self.dn[d].m; !self.dn[d].read && self.mn[m].dead.is_none() && !self.mn[m].over && self.open(d).distance < INF } _ => false }).count() as u64;
+diff --git a/rust/engine/tactics/src/subgoal/race.rs b/rust/engine/tactics/src/subgoal/race.rs
+index 3e64e6e8..251b352a 100644
+--- a/rust/engine/tactics/src/subgoal/race.rs
++++ b/rust/engine/tactics/src/subgoal/race.rs
+@@ -143,6 +143,16 @@ pub fn free_way_of_goal<G: Game + Placed, J: Judge>(g: &G, board: &Static, state
+     Ok(Some((n, back)))
+ }
+ 
++/// THE MOVES OF A GOAL'S FIRST WAY (one body: `walk_goal`). Takes what `free_distance_of_goal` takes. Gives `Ok(Some(moves))`: the moves of the first way of the least own moves, each (the place it starts from, the place it ends on), the other side passing between them (empty where the goal holds already); `Ok(None)` where no way is found within the limit; `Err` as `free_distance_of_goal`, or where the way cannot be played. Called by the arena (`Arena::widen`).
++#[allow(clippy::too_many_arguments)]
++pub fn free_moves_of_goal<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, goal: &Goal, limit: u32, judge: &J) -> Result<Option<Vec<(Place, Place)>>, String> {
++    let (d, way) = walk_goal(g, board, state, side, goal, limit, judge)?;
++    if !matches!(d, FreeDistance::Found(_)) { return Ok(None); }
++    let Some(names) = way else { return Err("a way was counted and not kept".into()) };
++    let played = play_way(g, state, side, &names).ok_or_else(|| "the way cannot be played".to_string())?;
++    Ok(Some(played.iter().map(|p| g.move_ends(&p.before, &p.mv)).collect()))
++}
++
+ /// A goal of a side with who proposed it.
+ #[derive(Debug, Clone)]
+ pub struct OfSide { pub by: &'static str, pub label: String, pub goal: Goal, /** PLAN 79.119 (D): the proposal's aim is a unit of the other side or a gain (from `Proposal::aim`): the goal is about winning a unit */ pub for_unit: bool }
+diff --git a/rust/engine/tactics/src/subgoal/stretch.rs b/rust/engine/tactics/src/subgoal/stretch.rs
+index 22806d02..9152ce36 100644
+--- a/rust/engine/tactics/src/subgoal/stretch.rs
++++ b/rust/engine/tactics/src/subgoal/stretch.rs
+@@ -163,7 +163,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
+     fn make_picture_goal(&mut self, goal: Goal) -> usize {
+         let eid = super::entries::goal_id(&mut self.mem, &goal).ok().map(|x| x.0);
+         let i = self.gn.len();
+-        self.gn.push(Gn { goal, left: self.lim.k, depth: 0, up: Up::Root, state: Gs::Picture, parsed: Default::default(), lack: None, keeps: vec![], parts: vec![], means: vec![], read_key: None, read_order: 0, eid });
++        self.gn.push(Gn { goal, left: self.lim.k, depth: 0, up: Up::Root, state: Gs::Picture, parsed: Default::default(), lack: None, keeps: vec![], parts: vec![], means: vec![], read_key: None, read_order: 0, eid, given: vec![], asked: false });
+         i
+     }
+ 
+```

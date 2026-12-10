@@ -22,8 +22,8 @@ fn seg(state: SegmentState, supposes: &[u16], first: Option<(u16, u16)>, own: u3
 
 fn seq(segments: Vec<Segment>, shown: Shown) -> Sequence { Sequence { by: "stand_in", top: None, top_words: "the top".into(), segments, shown, ways_tried: 0, moves_read: 0, way: vec![], end_at: None } }
 
-/// A sequence that works: the first segment proven with a step, a later one planned, the whole planned.
-fn good() -> Sequence { seq(vec![seg(SegmentState::Proven, &[], Some((1, 2)), 1), seg(SegmentState::Planned, &[2], Some((3, 4)), 2)], Shown::Planned) }
+/// A sequence that works: the first segment proven with a step, a later one planned, the whole shown by a frame.
+fn good() -> Sequence { seq(vec![seg(SegmentState::Proven, &[], Some((1, 2)), 1), seg(SegmentState::Planned, &[2], Some((3, 4)), 2)], Shown::ByFrame { frame: "a_frame", hand_made: true }) }
 
 fn nobody() -> TheirSoonest { TheirSoonest::default() }
 
@@ -72,15 +72,16 @@ fn every_later_segment_must_be_planned_or_better() {
 }
 
 #[test]
-fn the_whole_must_be_shown_and_stage_one_accepts_planned() {
+fn the_whole_must_be_shown_and_a_whole_only_planned_does_not_work() {
     let mut s = good();
     s.shown = Shown::NotShown;
     assert!(!works(&s, &nobody()));
     assert!(works_why(&s, &nobody()).unwrap_err().contains("not shown"));
     s.shown = Shown::Planned;
-    assert!(works(&s, &nobody()), "stage 1 accepts planned (limits::ACCEPT_PLANNED_SEQUENCE)");
-    assert_eq!(s.shown.word(), "planned, not shown", "the answer says so");
-    assert!(good().says().contains("planned, not shown"));
+    assert!(!works(&s, &nobody()), "a whole only planned does not work (the stage 1 allowance was dropped 2026-12-10)");
+    assert!(works_why(&s, &nobody()).unwrap_err().contains("only planned"));
+    assert_eq!(s.shown.word(), "planned, not shown", "the word is kept for the print");
+    assert!(cs_tactics::subgoal::setter::segments_serve(&s).is_ok(), "its segments serve all the same: the kind does not look for another way");
 }
 
 #[test]

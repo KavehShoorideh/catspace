@@ -4,7 +4,7 @@
 //!   WHAT IT GIVES. A list of `Set`: each a `Sequence` (the top goal of the side and the SEGMENTS that lead to it, in the order they are to be had), and where the sequence is one proposal of a proposer, that `Proposal` (the agenda of the decision's loop is made of them), and where a segment was read, the reading of its FIRST segment (`roots`, `Read`, the way's `serves`) so that the decision can play its first step.
 //!     `Segment { words, goal, supposes, state, first, own_moves, seconds }`: one sub-goal; `supposes` are the places whose units are SUPPOSED TAKEN AWAY (the position it was read on is the real position with those units off, `Game::without`, the earlier segments' units); `state: SegmentState = Done | Proven | Planned | Broken(why) | Unread(why)`. `Proven` is said ONLY of a segment read on the REAL position (`supposes` empty) by the searcher of the assembly and proven against every reply; a segment read on an imagined position is at most `Planned` (`Segment::read_on_imagined` is the one place that says so, and a test holds it). `Unread` (not in the plan's list: the plan's four did not say what a reading that came back too far or uncertain is; it is neither `Planned` nor `Broken`).
 //!     `Shown = Proven | ByFrame { frame, hand_made } | Planned | NotShown`: how the WHOLE sequence is shown to work. `ByFrame` is for stage 2 (the door `frame`); nothing makes it yet.
-//!   THE RULE OF COMMITTING, ONE FUNCTION. `works(&Sequence, &TheirSoonest) -> bool` (and `works_why`, which says which clause fails): the first segment is `Proven`; every later segment is `Planned` or better; the whole is `Proven` or `ByFrame` (STAGE 1: `Planned` is accepted too, `limits::ACCEPT_PLANNED_SEQUENCE`, and `Sequence::says` then says "planned, not shown"); and no goal of the other side lands before the WHOLE sequence is had (PLAN 79.118 (B): the own moves of all its segments less the first step already made, not the first segment's; their soonest, read ONCE by the decision through `their_soonest`, which is `race::goals_of_side` and `race::free_distance_of_goal`, compared with them by `race::race`). `shape_works` is the clauses that need no reading of theirs (the loop reads theirs only where they hold).
+//!   THE RULE OF COMMITTING, ONE FUNCTION. `works(&Sequence, &TheirSoonest) -> bool` (and `works_why`, which says which clause fails): the first segment is `Proven`; every later segment is `Planned` or better; the whole is `Proven` or `ByFrame` (a whole only `Planned` does NOT work: the stage 1 allowance was dropped 2026-12-10); and no goal of the other side lands before the WHOLE sequence is had (PLAN 79.118 (B): the own moves of all its segments less the first step already made, not the first segment's; their soonest, read ONCE by the decision through `their_soonest`, which is `race::goals_of_side` and `race::free_distance_of_goal`, compared with them by `race::race`). `shape_works` is the clauses that need no reading of theirs (the loop reads theirs only where they hold).
 //!   PLAN 79.118 (SYSTEM_SPEC 11 "ONE WAY, THEN A BETTER ONE ONLY IF NEEDED"): a kind finds ONE way to the top goal and tries another only where the shape of the first fails (`end_first_hand_made::in_the_way_of`, `limits::SETTER_WAYS_MOST`); PLAN 79.119: a way is arrival's way to the whole goal to the end (`roots::nearest_end_ways`), not a means for each part; `Sequence` says how many ways were tried, the moves of the way played, the way and the own moves the end was found at.
 //!   WHO CALLS. `roots::decide_through_assembly`, where it asked the proposers for the agenda: it asks the setter; where a sequence works it plays that sequence's first step and asks NOTHING ELSE (no other goal made, searched or ranked; the door `against` not asked), else it takes the agenda (the sets' proposals where `proposers_follow` is false, else the proposers' own `top`) and runs as before.
 //!   KINDS. `setters::proposers_as_before` (USED: the proposers that exist, each proposal a sequence of one segment; the decision's answers do not change) and `setters::end_first_hand_made` (CANDIDATE, HAND-MADE: the end against the other side's leader, the units of theirs that stand in its way taken away first). `Assembly::setter()` is NOT a maker: the kinds are made in `Assembly::build`, the one place, because a kind reads the decision's context.
@@ -16,7 +16,7 @@ use crate::subgoal::replies::exchange_loss;
 use crate::subgoal::shell::{At, KindCard, KindStanding, Proposal, Proposer, Worth};
 use crate::subgoal::Goal;
 use crate::assembly::Assembly;
-use crate::limits::{Limits, ACCEPT_PLANNED_SEQUENCE};
+use crate::limits::Limits;
 use crate::roots::{Given, Params};
 use cs_game::graph::Static;
 use cs_game::placed::{Place, Placed};
@@ -138,7 +138,7 @@ pub trait GoalSetter<'p, G: Game + Placed, J: Judge> {
 pub const PROPOSERS_AS_BEFORE_CARD: KindCard = KindCard { door: "setter", name: "proposers_as_before", why: "the proposers that exist, each proposal a sequence of one segment: the decision's agenda and answers are what they were before the door existed", standing: KindStanding::Used, reason: "", evidence: "" };
 
 /// THE CARD of `end_first_hand_made` (door `setter`): a CANDIDATE, HAND-MADE.
-pub const END_FIRST_HAND_MADE_CARD: KindCard = KindCard { door: "setter", name: "end_first_hand_made", why: "HAND-MADE, not proven: the top goal is the end against the other side's leader; the units of the other side that stand in its way are taken away first, each a segment (the first read on the real position, the later ones and the end on the position with the earlier units off); where a sequence works the decision plays its first step and asks nothing else; where none works it does what `main` does (SYSTEM_SPEC 11, ledger row 115)", standing: KindStanding::Candidate, reason: "stage 1 of plan 79.117: a sequence is accepted where it is only planned, and the answer says so; the hand-made part is the choice of the end as the top goal and of the units in its way as the segments", evidence: "" };
+pub const END_FIRST_HAND_MADE_CARD: KindCard = KindCard { door: "setter", name: "end_first_hand_made", why: "HAND-MADE, not proven: the top goal is the end against the other side's leader; the units of the other side that stand in its way are taken away first, each a segment (the first read on the real position, the later ones and the end on the position with the earlier units off); where a sequence works the decision plays its first step and asks nothing else; where none works it does what `main` does (SYSTEM_SPEC 11, ledger row 115)", standing: KindStanding::Candidate, reason: "a sequence commits only where the whole is shown by a proof or by a frame, and no frame exists yet; the hand-made part is the choice of the end as the top goal and of the units in its way as the segments", evidence: "" };
 
 // ------------------------------------------------------------------------------------------------------------------------------ the rule of committing
 
@@ -155,16 +155,21 @@ impl TheirSoonest {
     }
 }
 
-/// THE CLAUSES OF THE RULE THAT NEED NO READING OF THE OTHER SIDE: the first segment `Proven` with a first step, every later segment `Planned` or better, the whole `Proven` or `ByFrame` (or `Planned` where stage 1 accepts it). `Err` says which clause fails.
-pub fn shape_works(seq: &Sequence) -> Result<(), String> {
+/// WHETHER THE SEGMENTS SERVE: the first segment `Proven` with a first step, every later segment `Planned` or better. `Err` says which clause fails. What a kind asks before it looks for another way (a way whose segments serve is not traded); the first clauses of `shape_works`.
+pub fn segments_serve(seq: &Sequence) -> Result<(), String> {
     let Some(first) = seq.segments.first() else { return Err("the sequence has no segment".into()) };
     if first.state != SegmentState::Proven { return Err(format!("the first segment is {}, not proven on the real position", first.state.word())); }
     if first.first.is_none() { return Err("the first segment has no first step".into()); }
     if let Some((i, s)) = seq.segments.iter().enumerate().skip(1).find(|(_, s)| !s.state.planned_or_better()) { return Err(format!("segment {} is {}, not planned or better", i + 1, s.state.word())); }
+    Ok(())
+}
+
+/// THE CLAUSES OF THE RULE THAT NEED NO READING OF THE OTHER SIDE: the segments serve (`segments_serve`) and the WHOLE is shown to work, by a proof or by a frame. A whole that is only planned does not work (Kaveh 2026-12-10: the stage 1 allowance is dropped; a planned end is not a goal that cannot be stopped). `Err` says which clause fails.
+pub fn shape_works(seq: &Sequence) -> Result<(), String> {
+    segments_serve(seq)?;
     match seq.shown {
         Shown::Proven | Shown::ByFrame { .. } => Ok(()),
-        Shown::Planned if ACCEPT_PLANNED_SEQUENCE => Ok(()),
-        Shown::Planned => Err("the whole is only planned and the rule does not accept that".into()),
+        Shown::Planned => Err("the whole is only planned: shown by no proof and by no frame".into()),
         Shown::NotShown => Err("the whole sequence is not shown to work".into()),
     }
 }
