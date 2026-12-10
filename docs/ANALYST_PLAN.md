@@ -22221,3 +22221,22 @@ index 22806d02..9152ce36 100644
      }
  
 ```
+
+
+## 79.121, THE ROOK ENDING UNDER THE JOINT WAY OF 79.120, TRACED (2026-12-10; SYSTEM_SPEC 11; ledger row 115; tactical reasoner, layer 4; no code changed)
+
+WHAT WAS ASKED: why the held line 9 of `lines_79_88` (start `8/8/8/4K3/4R3/8/8/1k6 w - - 0 1`) went from 8 to 26 own moves with the patch of 79.120 (`Arena::widen`, not merged).
+
+HOW: `subgoal_drive_print drive <start> 3 --moves 6` on main (933e3fe6) and on a scratch worktree of main with the patch applied (removed after). The first four own moves are the same in both. They part at own move 5, position `8/8/8/8/8/2K5/4R3/1k6 w - - 8 5`.
+
+| | main | with the patch |
+|---|---|---|
+| OBS 79.81 own move 5: verdict kind | drop | needs |
+| what the walk printed | DROP FOUND, first step e2c2, 2 own moves at most, 1 stretch settled | plan (2 own moves): c3b3, e2e1 |
+| played | e2c2 | c3b3 |
+| the reply | b1a1 | b1c1 |
+| own move 6 | c3b3 | e2e1, reply c1d2 |
+
+THE CODE LINE: `tactics/src/subgoal/mod.rs:523`. `whole_fails` is true only where the whole plan of the root is a no (no joint plan, no means) or a cut, or the root is a root of the end or of gain (`win_forced`, `gain_forced`, lines 502 and 504). Only then is the settled stretch (read against every reply) made the answer. On main the goal reader says no joint plan here, so the stretch e2c2 answers. With the patch the goal reader says NEEDS 2 (arrival's way c3b3, e2e1, the other side passing), `whole_fails` is false, the settled stretch is dropped and the walk plays the first step of a way that was read against no reply. The reply b1c1 (the unit the goal is about steps away) is the one that way never met.
+
+WHAT THIS SAYS OF THE DESIGN: the comments at lines 501 and 503 already say it for two kinds of root: "a whole plan answers no reply". The same holds for every root. So the fault is not in `widen`; it is that a whole plan goes before a settled stretch for a root that is neither the end nor gain. One rule in place of the three cases would be: a stretch settled against the replies answers before a whole plan, for any root; a whole plan answers only where no stretch settled. NOT BUILT, NOT MEASURED: this changes which answer main gives wherever main has both a whole plan and a settled stretch today, so it needs the held tests before any merge, and Kaveh's word.
