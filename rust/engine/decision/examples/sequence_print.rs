@@ -1,6 +1,6 @@
 //! PLAN 79.117 STAGE 1 PRINT (SYSTEM_SPEC 11 part "ONE WORKING GOAL, HELD AS A SEQUENCE OF SEGMENTS"; ledger row 115; piece: tactical reasoner, layer 4): THE SEQUENCE THE DOOR `setter` GIVES, a MEASURE, no verdict. This file names the game (a driver).
 //! For a position text: the sequence found by the setter of the assembly `sequence` (its top goal, each segment with its goal in words, the units supposed taken away, its state, its first step and its seconds), how the whole is shown, whether it WORKS (`setter::works`) and why not if not, the step the candidate `sequence` plays and its seconds, and the step `main` plays and its seconds. Every line starts `OBS 79.117`; every number has its unit.
-//! Run: `timeout 1800 cargo run --offline --release -p cs_decision --example sequence_print` (positions A, A2 and B), or `... sequence_print -- "<position text>" [--seconds S]`.
+//! Run: `timeout 1800 cargo run --offline --release -p cs_decision --example sequence_print` (positions A, A2, B and the two made ones M1, M2), or `... sequence_print -- "<position text>" [--seconds S]`.
 //! Beside it: `puzzle_print -- <file> 1 --assembly sequence --timeline 0.1` prints the questions of the same decision in the order they began (the setter's and each segment's reading are told there).
 #![allow(dead_code)]
 #[path = "puzzle_print.rs"]
@@ -17,6 +17,9 @@ use puzzle::{ask_full_with, ruled, GAME};
 /// Position A (main answers the step from e1 to e5), A2 (A after two plies: the user's example) and B.
 pub const A: &str = "6k1/8/1p6/4n3/8/7b/5PP1/1R2Q1K1 w - - 0 1";
 pub const A2: &str = "6k1/8/8/1p2Q3/8/7b/5PP1/1R4K1 w - - 0 2";
+/// PLAN 79.118: the two made positions of the trace of 79.117 (the unit guarded, and the fork position's neighbour with a pawn more).
+pub const M1: &str = "6k1/8/8/1p6/6p1/4Q2b/5P2/1R4K1 w - - 0 1";
+pub const M2: &str = "6k1/8/8/1p2Q3/6p1/7b/5PP1/1R4K1 w - - 0 2";
 pub const B: &str = "6k1/pp4pp/8/1qp5/2pPpP1b/7P/PPQKB3/5r2 w - - 0 26";
 
 /// What a run printed, for the tests.
@@ -62,6 +65,7 @@ pub fn run(tag: &str, fen: &str, seconds: Option<f64>) -> Printed {
         lines.push(format!("OBS 79.117 {tag} setter {}: {} sequence(s) in {:.3} s (the readings of the segments and of theirs included)", note.setter, note.sequences.len(), note.seconds));
         for (i, q) in note.sequences.iter().enumerate() {
             lines.push(format!("OBS 79.117 {tag} sequence {}: by {}; top goal: {}; shown: {}", i + 1, q.by, q.top_words, q.shown.word()));
+            lines.push(format!("OBS 79.117 {tag} sequence {} (79.118): ways tried {} ways; means read {} means; the top goal was found asking the nearest end with {} own moves; own moves of the whole sequence {} own moves (less the first step {} own moves)", i + 1, q.ways_tried, q.means_read, q.end_at.map(|n| n.to_string()).unwrap_or_else(|| "none".into()), q.own_moves_whole(), q.own_moves_whole().max(1) - 1));
             for (n, seg) in q.segments.iter().enumerate() {
                 let away: Vec<String> = seg.supposes.iter().map(|&p| format!("{} on {}", g.kind_at(&s, p).map(|k| kinds[k as usize].clone()).unwrap_or_else(|| "unit".into()), places[p as usize])).collect();
                 let first = seg.first.map(|(f, t)| format!("{}{}", places[f as usize], places[t as usize])).unwrap_or_else(|| "none".into());
@@ -93,6 +97,6 @@ fn main() {
     let seconds: Option<f64> = args.iter().position(|a| a == "--seconds").and_then(|i| args.get(i + 1)).and_then(|x| x.parse().ok());
     match args.first().filter(|a| !a.starts_with("--")) {
         Some(fen) => { run("POS", fen, seconds); }
-        None => { run("A", A, seconds); run("A2", A2, seconds); run("B", B, seconds); }
+        None => { run("A", A, seconds); run("A2", A2, seconds); run("B", B, seconds); run("M1", M1, seconds); run("M2", M2, seconds); }
     }
 }
