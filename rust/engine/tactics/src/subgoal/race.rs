@@ -143,6 +143,16 @@ pub fn free_way_of_goal<G: Game + Placed, J: Judge>(g: &G, board: &Static, state
     Ok(Some((n, back)))
 }
 
+/// THE MOVES OF A GOAL'S FIRST WAY (one body: `walk_goal`). Takes what `free_distance_of_goal` takes. Gives `Ok(Some(moves))`: the moves of the first way of the least own moves, each (the place it starts from, the place it ends on), the other side passing between them (empty where the goal holds already); `Ok(None)` where no way is found within the limit; `Err` as `free_distance_of_goal`, or where the way cannot be played. Called by the arena (`Arena::widen`).
+#[allow(clippy::too_many_arguments)]
+pub fn free_moves_of_goal<G: Game + Placed, J: Judge>(g: &G, board: &Static, state: &G::State, side: Role, goal: &Goal, limit: u32, judge: &J) -> Result<Option<Vec<(Place, Place)>>, String> {
+    let (d, way) = walk_goal(g, board, state, side, goal, limit, judge)?;
+    if !matches!(d, FreeDistance::Found(_)) { return Ok(None); }
+    let Some(names) = way else { return Err("a way was counted and not kept".into()) };
+    let played = play_way(g, state, side, &names).ok_or_else(|| "the way cannot be played".to_string())?;
+    Ok(Some(played.iter().map(|p| g.move_ends(&p.before, &p.mv)).collect()))
+}
+
 /// A goal of a side with who proposed it.
 #[derive(Debug, Clone)]
 pub struct OfSide { pub by: &'static str, pub label: String, pub goal: Goal, /** PLAN 79.119 (D): the proposal's aim is a unit of the other side or a gain (from `Proposal::aim`): the goal is about winning a unit */ pub for_unit: bool }

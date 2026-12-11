@@ -163,7 +163,7 @@ impl<'a, G: Game + Placed, J: Judge> Arena<'a, G, J> {
     fn make_picture_goal(&mut self, goal: Goal) -> usize {
         let eid = super::entries::goal_id(&mut self.mem, &goal).ok().map(|x| x.0);
         let i = self.gn.len();
-        self.gn.push(Gn { goal, left: self.lim.k, depth: 0, up: Up::Root, state: Gs::Picture, parsed: Default::default(), lack: None, keeps: vec![], parts: vec![], means: vec![], read_key: None, read_order: 0, eid });
+        self.gn.push(Gn { goal, left: self.lim.k, depth: 0, up: Up::Root, state: Gs::Picture, parsed: Default::default(), lack: None, keeps: vec![], parts: vec![], means: vec![], read_key: None, read_order: 0, eid, given: vec![], asked: false });
         i
     }
 

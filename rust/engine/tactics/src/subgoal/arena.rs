@@ -30,7 +30,7 @@ pub(super) enum Up { Root, Part(usize), Defect(usize) }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Gs { Holds, Unexpanded, Expanded, Parts, CutLimit, Loop, NoMeans, Unread, /** PLAN 79.78: a picture of a root, put in at once; a stretch is looked for toward it (stretch.rs) */ Picture }
 
-pub(super) struct Gn { pub goal: Goal, pub left: u32, pub depth: u32, pub up: Up, pub state: Gs, pub parsed: Parsed, pub lack: Option<usize>, pub keeps: Vec<Lit>, pub parts: Vec<usize>, pub means: Vec<usize>, pub read_key: Option<super::Key>, pub read_order: usize, pub eid: Option<EntryId> }
+pub(super) struct Gn { pub goal: Goal, pub left: u32, pub depth: u32, pub up: Up, pub state: Gs, pub parsed: Parsed, pub lack: Option<usize>, pub keeps: Vec<Lit>, pub parts: Vec<usize>, pub means: Vec<usize>, pub read_key: Option<super::Key>, pub read_order: usize, pub eid: Option<EntryId>, /** an 'and': the ways together that arrival gave where the means gave none (`widen`), and whether it was asked */ pub given: Vec<Cand>, pub asked: bool }
 pub(super) struct Mn { pub g: usize, pub means: Means, pub own: u32, pub defects: Vec<usize>, pub dead: Option<Cause>, pub over: bool, pub eid: Option<EntryId> }
 pub(super) struct Dn { pub m: usize, pub defect: Defect, pub alts: Vec<usize>, pub read: bool, pub lb0: u32, pub eid: Option<EntryId> }
 
@@ -240,7 +240,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let i = self.gn.len();
         let depth = self.depth_of(up);
         let lack = if lacks.len() == 1 { Some(lacks[0]) } else { None };
-        self.gn.push(Gn { goal: goal.clone(), left, depth, up, state, parsed: parsed.clone(), lack, keeps: keeps.clone(), parts: vec![], means: vec![], read_key, read_order, eid });
+        self.gn.push(Gn { goal: goal.clone(), left, depth, up, state, parsed: parsed.clone(), lack, keeps: keeps.clone(), parts: vec![], means: vec![], read_key, read_order, eid, given: vec![], asked: false });
         match state {
             Gs::Unexpanded => if self.used < self.budget { self.open_goal(i) } else { self.stats.cut_budget += 1; },
             Gs::Parts => {
@@ -315,6 +315,32 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             if self.mn[m].dead.is_some() || self.mn[m].over { continue; }
             for d in self.mn[m].defects.clone() { self.push(d); }
         }
+    }
+
+    /// A WAY TOGETHER FROM THE PIECE THAT OWNS THE QUESTION, ASKED ONLY WHERE NEEDED (2026-12-10; SYSTEM_SPEC 11 "THE ONE WAY IS A JOINT WAY"). The means compose a way for an 'and' from one means for each part; a part gets its two-move means only where it has no one-move means free of defects when read ALONE, so a way that needs one unit's two moves beside another's one is never composed. Where the heap is read out, a root has no way, and an 'and' under it has a way for each part alone and none together, ARRIVAL is asked once for a way to the rows of the 'and' within its own moves, the other side passing (`race::free_moves_of_goal`, the one walk); its way, played and every row read on the board it leaves, is a way of the 'and' like any other (`Gn::given`, read by `and_cands`). Each asking is counted against the budget of goals. Gives whether a way was added. Called by `run` only.
+    fn widen(&mut self) -> bool {
+        let mut any = false;
+        for g in 0..self.gn.len() {
+            if self.gn[g].state != Gs::Parts || self.gn[g].asked || self.gn[g].parts.is_empty() { continue; }
+            if self.exact_g(self.root_of(g)).is_some() || !self.gn[g].parts.iter().all(|&p| !self.cands_g(p).is_empty()) || !self.cands_g(g).is_empty() { continue; }
+            if self.used >= self.budget { return any; }
+            self.used += 1;
+            self.gn[g].asked = true;
+            let (side, left) = (self.gn[g].goal.side, self.gn[g].left);
+            let Ok(Some(plan)) = super::race::free_moves_of_goal(self.g, self.board, &self.s, side, &self.gn[g].goal, left, self.judge) else { continue };
+            if plan.is_empty() || plan.len() as u32 > left { continue; }
+            let Some(end) = play_plan(self.g, &self.s, side, &plan) else { continue };
+            let idx = self.rows_of(&end);
+            if !holds(&self.gn[g].goal.says, &Binding::new(), &idx).unwrap_or(false) { continue; }
+            // the units of the way: each unit's start and the stop its last move ends on
+            let mut units: Vec<(Place, Place)> = vec![];
+            for &(f, t) in &plan { match units.iter_mut().find(|u| u.1 == f) { Some(u) => u.1 = t, None => units.push((f, t)) } }
+            self.gn[g].given.push(Cand { cost: plan.len() as u32, plan, units, via: None, chain: vec![] });
+            self.cache.borrow_mut().remove(&g);
+            self.forget_above(self.gn[g].up);
+            any = true;
+        }
+        any
     }
 
     /// Read one open defect: the goals that would remove it are made (and read while the budget lasts).
@@ -421,7 +447,8 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
     fn and_cands(&self, i: usize) -> Vec<Cand> {
         let n = &self.gn[i];
         if n.parts.is_empty() { return vec![]; }
-        let mut out: Vec<Cand> = vec![];
+        // the ways arrival gave where the means gave none (`widen`) stand beside what the means compose
+        let mut out: Vec<Cand> = n.given.clone();
         // PLAN 79.82: each way of composing has its OWN count against the fuse (the one count was spent by (a) on assignments that cannot stand, and (b) never ran)
         let (mut tried, mut tried_b) = (0u32, 0u32);
         // (a)
@@ -593,6 +620,7 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
         let mut ran = Ran::Done;
         // PLAN 79.101: the whole reading (`Limits::whole_reading`): nothing below ends the reading early or drops an item for the key of what is settled
         let whole = self.lim.whole_reading;
+        loop {
         while let Some(Item(k, sq, what)) = self.heap.pop() {
             // PLAN 79.89 (SYSTEM_SPEC 11 "The reading stops when a root has its answer"): a stretch asked to be FORCED that has settled has a goal PROVEN with its first step to go: its key is stake, chance one, one move, and no item left in the heap can be above that (the items of its pictures have more moves and an unread chance); nothing is read after it
             if !whole && self.forced_done() { parked.push(Item(k, sq, what)); break; }
@@ -627,6 +655,9 @@ impl<'a, G: Game + cs_game::placed::Placed, J: Judge> Arena<'a, G, J> {
             // PLAN 79.98: the best item's key is below the key of the next proposal: the reading is SET ASIDE, unread (the item goes back into the heap; nothing is written of it)
             if let Some(best) = self.yields(kf, until) { self.seq += 1; self.heap.push(Item(kf, self.seq, what)); ran = Ran::Aside { best }; break; }
             self.read_defect(d, kf);
+        }
+        // the heap is read out: a way together asked of arrival where an 'and' has none from its means (`widen`); then the run goes on
+        if ran != Ran::Done || !self.heap.is_empty() || (!whole && self.forced_done()) || !self.widen() { break; }
         }
         for it in parked { self.heap.push(it); }
         let left: Vec<What> = self.heap.iter().map(|it| it.2).collect();
