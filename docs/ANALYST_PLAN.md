@@ -22240,3 +22240,28 @@ HOW: `subgoal_drive_print drive <start> 3 --moves 6` on main (933e3fe6) and on a
 THE CODE LINE: `tactics/src/subgoal/mod.rs:523`. `whole_fails` is true only where the whole plan of the root is a no (no joint plan, no means) or a cut, or the root is a root of the end or of gain (`win_forced`, `gain_forced`, lines 502 and 504). Only then is the settled stretch (read against every reply) made the answer. On main the goal reader says no joint plan here, so the stretch e2c2 answers. With the patch the goal reader says NEEDS 2 (arrival's way c3b3, e2e1, the other side passing), `whole_fails` is false, the settled stretch is dropped and the walk plays the first step of a way that was read against no reply. The reply b1c1 (the unit the goal is about steps away) is the one that way never met.
 
 WHAT THIS SAYS OF THE DESIGN: the comments at lines 501 and 503 already say it for two kinds of root: "a whole plan answers no reply". The same holds for every root. So the fault is not in `widen`; it is that a whole plan goes before a settled stretch for a root that is neither the end nor gain. One rule in place of the three cases would be: a stretch settled against the replies answers before a whole plan, for any root; a whole plan answers only where no stretch settled. NOT BUILT, NOT MEASURED: this changes which answer main gives wherever main has both a whole plan and a settled stretch today, so it needs the held tests before any merge, and Kaveh's word.
+
+
+## PLAN 79.122 BUILT AND READ: THE ONE RULE OF THE ANSWER, AND THE WAY TOGETHER MERGED (2026-12-10; SYSTEM_SPEC 11 "THE ONE RULE OF THE ANSWER"; ledger row 115; tactical reasoner, layer 4; Kaveh: "Go")
+
+WHAT WAS BUILT, two changes:
+1. `tactics/src/subgoal/mod.rs`, `analyse_until`: ONE RULE in place of three cases (`win_forced`, `gain_forced`, `whole_fails`). A stretch settled (read against every reply) is the answer before a whole plan, for any root; where the caller asked for the end, `won` says so. A silent stretch speaks only where the whole plan fails. 20 lines in place of 35.
+2. The patch of 79.120 (`Arena::widen`, `race::free_moves_of_goal`, `Gn::given`): where the means compose no way together for an 'and' whose parts each have a way alone, the reader asks arrival once and takes its way as a candidate.
+
+MEASURED, in this order (one run each; directional):
+
+| what | rule alone | rule and the way together |
+|---|---|---|
+| `main` on the five positions, the move | the same five | the same five |
+| `main` on the five positions, seconds (A, A2, B, M1, M2) | 5.930, 4.641, 1.280, 0.535, 6.807 | 6.199, 4.993, 1.371, 0.604, 7.390 |
+| the rook ending of 79.121, own moves to the end | 8 | 8 |
+
+With both, the rook ending's own move 5 says verdict kind drop again (the settled stretch answers); its last own move says needs.
+
+THE HELD TESTS OF BOTH CRATES, with both changes: tactics 527 passed, 2 failed, 11 ignored; decision 309 passed, 3 failed, 5 ignored. `lines_79_88` passes (it failed under 79.120). The five failures, each read:
+- `and_79_75` and `walk_79_75` (one position, `7k/8/8/8/p7/3Q4/8/R3K3 w - - 0 1`) pinned the limit that is now closed: "no whole plan in three own moves". Now: verdict needs, a plan of 3 steps, and the walk's root has a step. The two tests are rewritten to say what is now so; the old finding is kept in their comments.
+- `answers_79_85` and `meter_79_90`: the same step on all 303 records; two records change the label of the reading reported. Traced with `explain_print` on both: bvDVh, the search for the end returned nothing on main ("too far") and now returns f5f1 with the verdict unread; the decider stops proven on f5f1 in both. v7JGC, the same: the end search now returns c1c5 unread; the table of the decision is otherwise the same and the stop is the clock in both. The two rows of `fixtures/answers_79_85.json` are rewritten.
+- `setter_79_117` test (6) looked for segments by the words of part C ("planned by arrival's way"). The end segments are planned as before but their way now comes from the goal reader itself, so the test now finds them by their state.
+After these, the six targets rerun: all pass (and_79_75 4, walk_79_75 2, setter_79_117 13 on one thread, answers_79_85 1, meter_79_90 1, lines_79_88 1).
+
+WHAT IT DOES NOT DO: the candidate (`end_first_hand_made`) still commits on none of the five positions; its end segments are planned, and a whole only planned does not work (79.120). Part C of the setter (79.119) is now reached less often, since the reader gives the way itself; it is left in place, not measured apart. The known gaps of 79.119 READ stand.

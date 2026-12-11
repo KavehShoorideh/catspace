@@ -60,14 +60,16 @@ fn and_on(text: &str) {
 fn the_lacks_of_the_end_are_had_together_on_a_leader_a_queen_and_a_rook() { and_on(TWO_STRONG); }
 
 #[test]
-fn the_end_with_a_spare_unit_of_the_other_side_has_no_whole_plan_and_the_partial_plan_is_not_built() {
-    // FOUND: the rook's file is shut by a pawn the rook itself must take; no three own moves have every row of the end, and the one design has no plan for a part of an 'and' (the 79.71 and 79.72 planners chose the largest subset; the spec is silent on what takes its place): said, not decided.
+fn the_end_with_a_spare_unit_of_the_other_side_has_a_whole_plan_by_the_way_together_that_arrival_gives() {
+    // PLAN 79.122: the means compose no way together here (one unit must move twice), so the reader asks arrival once for a way to the rows of the 'and' and takes it; a whole plan of three own moves is had. BEFORE 79.122 this test said there was none:
+    // FOUND (79.75, no longer so): the rook's file is shut by a pawn the rook itself must take; no three own moves have every row of the end, and the one design has no plan for a part of an 'and' (the 79.71 and 79.72 planners chose the largest subset; the spec is silent on what takes its place): said, not decided.
     let (g, st) = world("chess");
     let j = judge("chess");
     let (goal, s) = end_goal(&g, &st, &j, "7k/8/8/8/p7/3Q4/8/R3K3 w - - 0 1");
     let a = analyse(&g, &st, &s, goal.side, &[goal.clone()], &HOPEFUL_PRIORITY, &j, Limits::new(3, 20_000), &mut WorkingMemory::new(), None);
     println!("OBS 79.75 2 spare unit: verdict {} plan {:?} goals {} read {}", a.shown[0].verdict.word(), a.plan.as_ref().map(|p| p.steps.len()), a.stats.goals, a.stats.read);
-    assert!(a.plan.is_none());
+    assert_eq!(a.plan.as_ref().map(|p| p.steps.len()), Some(3), "a whole plan of three own moves");
+    assert_eq!(a.shown[0].verdict.word(), "needs");
 }
 
 #[test]

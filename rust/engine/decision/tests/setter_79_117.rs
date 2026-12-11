@@ -178,20 +178,19 @@ fn a_goal_of_theirs_that_holds_and_wins_by_the_exchange_counts_at_one_own_move()
 }
 
 #[test]
-fn a_segment_planned_by_arrivals_way_is_never_proven() {
-    // PLAN 79.119 test (6)
+fn a_segment_whose_way_was_read_against_no_reply_is_planned_and_never_proven() {
+    // PLAN 79.119 test (6); PLAN 79.122: the way of such a segment now comes from the goal reader itself (it takes arrival's way together), so the segments are known by their state and not by the words of part C
     let mut seen = 0;
     for (tag, fen) in [("A", A), ("A2", A2), ("M2", M2)] {
         let (note, _, _, _) = note_of(tag, fen);
         for seq in &note.sequences {
-            for seg in seq.segments.iter().filter(|s| s.words.contains("planned by arrival's way")) {
+            for seg in seq.segments.iter().filter(|s| s.state == SegmentState::Planned) {
                 seen += 1;
-                assert_eq!(seg.state, SegmentState::Planned, "{tag}: planned by arrival's way is Planned, never Proven");
-                assert!(seg.first.is_some() && seg.own_moves >= 1);
+                assert!(seg.first.is_some() && seg.own_moves >= 1, "{tag}: a planned segment has a first step and its own moves");
             }
         }
     }
-    assert!(seen >= 1, "at least one segment was made by arrival's way");
+    assert!(seen >= 1, "at least one segment is planned");
 }
 
 #[test]

@@ -35,9 +35,10 @@ fn c_replies_are_labelled_from_the_row_they_make_false_and_a_reply_touching_noth
         if matches!(r.rep.class, ReplyClass::DoesNotTouch) { untouched += 1; if r.next.is_some() { continued_untouched += 1; } }
     });
     println!("OBS 79.75 3 a spare unit: replies labelled kind 3 {leader_steps}, does not touch the plan {untouched} (continued {continued_untouched})");
-    // FOUND: with the spare pawn the goal (the end, then the driving goal) has no whole plan in three own moves and the one design has no partial plan, so the line ends at the root with the cause printed: the 79.71 fixture's replies (kind 3, a reply that touches nothing) are NOT REACHED here
+    // PLAN 79.122: the reader now has a whole plan here (the way together that arrival gives), so the walk goes on from the root and the replies are reached. BEFORE 79.122:
+    // FOUND (79.75, no longer so): with the spare pawn the goal (the end, then the driving goal) has no whole plan in three own moves and the one design has no partial plan, so the line ends at the root with the cause printed: the 79.71 fixture's replies (kind 3, a reply that touches nothing) are NOT REACHED here
     println!("OBS 79.75 3 a spare unit: the root leaf: {:?}", t.root.leaf);
-    assert!(t.root.leaf.as_deref().is_some_and(|l| l.starts_with("NO PLAN")));
+    assert!(t.root.leaf.is_none() && t.root.step_name.is_some(), "the root has a step: {:?}", t.root.leaf);
     assert_eq!(untouched, continued_untouched, "a reply that does not touch the plan is carried on once, so the tree still covers it");
 }
 
