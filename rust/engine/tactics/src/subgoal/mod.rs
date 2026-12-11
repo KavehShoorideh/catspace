@@ -498,49 +498,34 @@ pub fn analyse_until<'k, G: Game + Placed, J: Judge>(game: &'k G, board: &'k Sta
     let stretch_stats: Option<DropStats> = match &stretched { Some(Drop::Found(f)) => Some(f.stats.clone()), Some(Drop::Silent { stats, .. }) => Some(stats.clone()), None => None };
     let mut asked: Vec<Option<Drop>> = vec![None; roots.len()];
     let mut hold: Option<Hold> = None;
-    // PLAN 79.83: a root of the end (the caller gave `Stretching::end_at`) whose stretch is settled (against every reply the end of the game for us is had within the own moves allowed) is the end of the game forced: the stretch's first step is the plan whatever a whole plan of the root says (a whole plan answers no reply), `won` says so, and the strategy tree is the stretch's
-    let win_forced = !roots.is_empty() && asking.is_some_and(|s| s.end_at.is_some()) && won_at.is_none() && matches!(stretched, Some(Drop::Found(_)));
-    // PLAN 79.86: the same for a stretch for a root of GAIN (a worth stage): settled, its first step is the plan whatever a whole plan of the root says (the whole plan of a root of gain only bears on the unit: it answers no reply); `won` is not said, it is the end of the game that says it
-    let gain_forced = !roots.is_empty() && asking.is_some_and(|s| s.gain_at.is_some()) && matches!(stretched, Some(Drop::Found(_)));
-    if win_forced {
-        if let Some(Drop::Found(f)) = &stretched {
-            shown[0].verdict = Verdict::Drop { first: f.first, own_moves: f.own_moves };
-            shown[0].plan = vec![f.first];
-            plan = Some(Plan { steps: vec![Step { from: f.first.0, to: f.first.1, serves: root_ids.first().copied().unwrap_or(0) }] });
-            plans = vec![vec![f.first]];
-            won_at = Some(0);
-        }
-    }
-    if gain_forced {
-        if let Some(Drop::Found(f)) = &stretched {
-            shown[0].verdict = Verdict::Drop { first: f.first, own_moves: f.own_moves };
-            shown[0].plan = vec![f.first];
-            plan = Some(Plan { steps: vec![Step { from: f.first.0, to: f.first.1, serves: root_ids.first().copied().unwrap_or(0) }] });
-            plans = vec![vec![f.first]];
-        }
-    }
+    // THE ONE RULE OF THE ANSWER (PLAN 79.122; before it plans 79.83 and 79.86 said it for a root of the end and a root of gain only): a stretch SETTLED is read against every reply; a whole plan of the root is made with the other side passing and answers no reply. So a settled stretch is the answer before a whole plan, for any root: its first step is the plan. Where the caller asked for the end of the game (`Stretching::end_at`) the settled stretch is the end forced and `won` says so. A stretch that is silent settles nothing, so it speaks only where the whole plan fails (no joint plan, no means, or a cut): then the tree holds (PLAN 79.81: silent is never a no and never nothing).
     if let Some(d) = stretched.take() {
-        let whole_fails = win_forced || gain_forced || match &shown[0].verdict { Verdict::No(c) => matches!(c.leaf, Leaf::NoJoint | Leaf::NoMeans) && c.chain.is_empty(), Verdict::Cut(CutWhy::Limit) | Verdict::Cut(CutWhy::Heap) => true, _ => false };
-        if whole_fails {
-            match &d {
-                Drop::Found(f) => {
-                    shown[0].verdict = Verdict::Drop { first: f.first, own_moves: f.own_moves };
-                    shown[0].plan = vec![f.first];
-                    if plan.is_none() { plan = Some(Plan { steps: vec![Step { from: f.first.0, to: f.first.1, serves: root_ids.first().copied().unwrap_or(0) }] }); }
-                }
-                Drop::Silent { why, .. } => match &held {
-                    // PLAN 79.81: silent is never a no and never nothing: the tree holds
+        let first_of = |first: (Place, Place)| Plan { steps: vec![Step { from: first.0, to: first.1, serves: root_ids.first().copied().unwrap_or(0) }] };
+        let whole_fails = match &shown[0].verdict { Verdict::No(c) => matches!(c.leaf, Leaf::NoJoint | Leaf::NoMeans) && c.chain.is_empty(), Verdict::Cut(CutWhy::Limit) | Verdict::Cut(CutWhy::Heap) => true, _ => false };
+        let speaks = match &d {
+            Drop::Found(f) => {
+                shown[0].verdict = Verdict::Drop { first: f.first, own_moves: f.own_moves };
+                shown[0].plan = vec![f.first];
+                plan = Some(first_of(f.first));
+                plans = vec![vec![f.first]];
+                if asking.is_some_and(|s| s.end_at.is_some()) { won_at = Some(0); }
+                true
+            }
+            Drop::Silent { why, .. } if whole_fails => {
+                match &held {
                     Some(h) => {
                         shown[0].verdict = Verdict::Hold { first: h.first, why: format!("{} (the stretch is silent: {why})", h.cause) };
                         shown[0].plan = vec![h.first];
-                        if plan.is_none() { plan = Some(Plan { steps: vec![Step { from: h.first.0, to: h.first.1, serves: root_ids.first().copied().unwrap_or(0) }] }); }
+                        if plan.is_none() { plan = Some(first_of(h.first)); }
                         hold = held.clone();
                     }
                     None => shown[0].verdict = Verdict::Silent { why: why.clone() },
-                },
+                }
+                true
             }
-            asked[0] = Some(d);
-        }
+            Drop::Silent { .. } => false,
+        };
+        if speaks { asked[0] = Some(d); }
     }
     (Analysis { root_ids, plan, left_in_heap, stats, read, shown, steps, plans, stretches: asked, goals, log, hold, won: won_at, trace, stretch_stats, bench_reading }, match ran { Ran::Aside { best } => Some(best), Ran::Done => None })
 }
