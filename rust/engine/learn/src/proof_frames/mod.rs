@@ -56,6 +56,18 @@ mod tests {
         assert_eq!(r2[0].reading, Reading::Mixed);
     }
 
+    /// PLAN 79.123: format version 2 adds the read set of a proven position (`R node whole places`, after the node's line); version 1 is still read, with no read set.
+    #[test]
+    fn version_two_reads_the_read_set_of_a_proven_position() {
+        let t = tree("a", "@a1", "@b2", "@c3", "proven");
+        let v2 = format!("PROOFTREES\t2\n{t}R\t4\t0\t@a1 @c3 @h8\n");
+        let trees = parse(&v2).unwrap();
+        let n = trees[0].nodes.iter().find(|n| n.id == 4).unwrap();
+        assert_eq!(n.read, Some((false, vec!["@a1".to_string(), "@c3".to_string(), "@h8".to_string()])));
+        assert!(parse(&file(&[t])).unwrap()[0].nodes.iter().all(|n| n.read.is_none()));
+        assert!(parse("PROOFTREES\t3\n").is_err());
+    }
+
     #[test]
     fn the_split_is_stable() {
         let a = super::held_out("8jpRQ");

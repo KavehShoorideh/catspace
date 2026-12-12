@@ -1,4 +1,4 @@
-//! PLAN 79.112 (2), THE READING OF THE TREES WRITTEN OUT (the plain line format of `decision/examples/proof_tree_print.rs`, version 1). Game-free: a token that starts with `@` is a place, `#` a kind of unit, `?` a placeholder of a formula; every other word is the layers' own word. No JSON: the crate has no reader and gets none.
+//! PLAN 79.112 (2), THE READING OF THE TREES WRITTEN OUT (the plain line format of `decision/examples/proof_tree_print.rs`, version 1; version 2 of plan 79.123 adds the read set of a proven position, `Node::read`, which the mining does not read yet). Game-free: a token that starts with `@` is a place, `#` a kind of unit, `?` a placeholder of a formula; every other word is the layers' own word. No JSON: the crate has no reader and gets none.
 //! INTERFACE. `parse(text) -> Result<Vec<Tree>, String>`: the trees of a file; `Tree::children(i)`, `Tree::below(i)`. Called by `mine` and `rank`; nothing else.
 use std::collections::HashMap;
 
@@ -20,6 +20,7 @@ pub struct Node {
     /** a position: the reply that led to it; a reply: its name */ pub via: String, /** a position: the own moves left */ pub left: u32, pub why: String,
     /** a position: the goal it is read against */ pub says: String, /** a step: `@from @to` */ pub step: String, pub toward: bool, pub keep: bool,
     /** a position: the search opened it (its steps are listed) */ pub opened: bool, pub children: Vec<usize>,
+    /** PLAN 79.123 (format version 2, an `R` line): a proven position's read set as its places (`@place`), and whether it is whole (says nothing); None where the file has none for the node */ pub read: Option<(bool, Vec<String>)>,
 }
 
 #[derive(Debug, Clone)]
@@ -37,10 +38,10 @@ impl Tree {
 fn field<'a>(f: &[&'a str], i: usize, line: usize) -> Result<&'a str, String> { f.get(i).copied().ok_or_else(|| format!("line {line}: a field {i} is missing")) }
 fn num(s: &str, line: usize) -> Result<usize, String> { s.parse().map_err(|_| format!("line {line}: `{s}` is not a number")) }
 
-/// The trees of a file in the format of `proof_tree_print` (the first line is `PROOFTREES 1`).
+/// The trees of a file in the format of `proof_tree_print` (the first line is `PROOFTREES 1`, or `PROOFTREES 2`: version 2 adds the line kind `R node whole places`, the read set of a proven position, plan 79.123).
 pub fn parse(text: &str) -> Result<Vec<Tree>, String> {
     let mut lines = text.lines().enumerate();
-    match lines.next() { Some((_, l)) if l.split('\t').collect::<Vec<_>>() == ["PROOFTREES", "1"] => {} _ => return Err("the file does not start with `PROOFTREES 1`".into()) }
+    match lines.next() { Some((_, l)) if matches!(l.split('\t').collect::<Vec<_>>()[..], ["PROOFTREES", "1"] | ["PROOFTREES", "2"]) => {} _ => return Err("the file does not start with `PROOFTREES 1` or `PROOFTREES 2`".into()) }
     let mut out: Vec<Tree> = vec![];
     let mut at: HashMap<usize, usize> = HashMap::new();
     for (ln, l) in lines {
@@ -54,8 +55,15 @@ pub fn parse(text: &str) -> Result<Vec<Tree>, String> {
         }
         let t = out.last_mut().ok_or_else(|| format!("line {ln}: a node before any TREE"))?;
         let id = num(field(&f, 1, ln)?, ln)?;
+        // PLAN 79.123: the read set of a position read before it (format version 2)
+        if f[0] == "R" {
+            let i = *at.get(&id).ok_or_else(|| format!("line {ln}: the node {id} of a read set is not read yet"))?;
+            let places: Vec<String> = f.get(3).map(|x| x.split(' ').filter(|w| !w.is_empty()).map(|w| w.to_string()).collect()).unwrap_or_default();
+            t.nodes[i].read = Some((field(&f, 2, ln)? == "1", places));
+            continue;
+        }
         let idx = t.nodes.len();
-        let mut n = Node { kind: Kind::Picture, status: Status::Undecided, id, parent: None, via: String::new(), left: 0, why: String::new(), says: String::new(), step: String::new(), toward: false, keep: false, opened: false, children: vec![] };
+        let mut n = Node { kind: Kind::Picture, status: Status::Undecided, id, parent: None, via: String::new(), left: 0, why: String::new(), says: String::new(), step: String::new(), toward: false, keep: false, opened: false, children: vec![], read: None };
         match f[0] {
             "C" => { n.why = field(&f, 3, ln)?.to_string(); n.step = field(&f, 2, ln)?.to_string(); }
             "P" => {
