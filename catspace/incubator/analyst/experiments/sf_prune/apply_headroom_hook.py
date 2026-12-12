@@ -16,6 +16,14 @@ The hook counts; it changes no decision of the search. For one thread it reports
 
 Every total is a union down the tree: a position under two such moves is counted once, for the outer one.
 
+With the environment variable HR_LOG set to a file path, every searched move of the main search whose
+subtree holds at least HR_FLOOR positions (default 200) is also written there, one line per move:
+  M <place id> <position, 6 fields> <move> <start> <end> <value> <alpha> <beta> <standing> <attacked>
+    <capture> <count ok> <depth> <ply>
+and one line per place that wrote a move, when its moves end:  E <place id> <holds>
+`start` and `end` are the search's own position counter before and after the move, so the subtrees of two
+logged moves are either nested or apart, and a union over any set of them is exact.
+
 Usage: apply_headroom_hook.py <search.cpp.orig> <search.cpp>
 """
 import sys
@@ -33,6 +41,7 @@ struct HrAcc {
 };
 
 struct HrNode {
+    u64   seq = 0;  // place id in the log, given when the place first writes a move
     HrAcc sum;
     u64   spent     = 0;
     u64   sBad[2]   = {0, 0};  // own-loss totals if the place turns out to hold
@@ -41,6 +50,10 @@ struct HrNode {
 
 HrAcc hrSlot[MAX_PLY + 16];
 u64   hrCount[4];
+
+std::ofstream hrLog;
+u64           hrFloor = 200;
+u64           hrSeq   = 0;
 
 inline void hr_add(HrAcc& d, const HrAcc& s) {
     d.a += s.a;
@@ -58,6 +71,14 @@ inline void hr_reset() {
         s = HrAcc{};
     for (auto& c : hrCount)
         c = 0;
+    hrSeq = 0;
+    if (!hrLog.is_open())
+    {
+        if (const char* f = std::getenv("HR_FLOOR"))
+            hrFloor = std::strtoull(f, nullptr, 10);
+        if (const char* path = std::getenv("HR_LOG"))
+            hrLog.open(path);
+    }
 }
 
 // One searched move of a place: `child` is what its subtree reported, `cost` the positions under it.
@@ -119,12 +140,15 @@ inline void hr_end(HrNode& node, HrAcc& slot, Value best, Value standing, bool a
     node.sum.s[0] += holds ? node.sBad[0] : node.sChild[0];
     node.sum.s[1] += holds ? node.sBad[1] : node.sChild[1];
     hr_add(slot, node.sum);
+    if (node.seq)
+        hrLog << "E " << node.seq << ' ' << int(holds) << '\n';
 }
 // ---- end of the hook's helpers ----
 '''
 
 EDITS = [
     # helpers, in the file's first unnamed namespace
+    ('#include "search.h"\n', '#include "search.h"\n\n#include <cstdlib>  // HR\n#include <fstream>  // HR\n'),
     ("constexpr u64 NODES_LIMIT_OUTPUT = 10'000'000;\n",
      "constexpr u64 NODES_LIMIT_OUTPUT = 10'000'000;\n" + HELPERS),
     # reset at the start of a search (main thread path)
@@ -171,7 +195,16 @@ EDITS = [
     ("        if (threads.stop.load(std::memory_order_relaxed))\n            return VALUE_ZERO;\n\n        if (rootNode)\n",
      "        if (threads.stop.load(std::memory_order_relaxed))\n            return VALUE_ZERO;\n\n"
      "        hr_move(hrN, hrSlot[ss->ply + 1], nodes - hrStart, value, alpha, beta,  // HR\n"
-     "                ss->staticEval, ss->inCheck, capture, hrCountOk);\n\n"
+     "                ss->staticEval, ss->inCheck, capture, hrCountOk);\n"
+     "        if (hrLog.is_open() && nodes - hrStart >= hrFloor)  // HR\n"
+     "        {\n"
+     "            if (!hrN.seq)\n"
+     "                hrN.seq = ++hrSeq;\n"
+     "            hrLog << \"M \" << hrN.seq << ' ' << pos.fen() << ' ' << UCIEngine::move(move, false) << ' '\n"
+     "                  << hrStart << ' ' << u64(nodes) << ' ' << value << ' ' << alpha << ' ' << beta << ' '\n"
+     "                  << ss->staticEval << ' ' << int(ss->inCheck) << ' ' << int(capture) << ' '\n"
+     "                  << int(hrCountOk) << ' ' << depth << ' ' << ss->ply << '\\n';\n"
+     "        }\n\n"
      "        if (rootNode)\n"),
     # main loop: end
     ("    // Step 23. Check for mate and stalemate, otherwise update bestmove/countermove stats\n",

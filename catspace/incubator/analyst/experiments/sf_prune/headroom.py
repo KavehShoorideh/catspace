@@ -40,10 +40,14 @@ def load_suite(name: str, step: int) -> list[tuple[str, str]]:
     return out
 
 
-def run_one(job: tuple[str, str, str, int]) -> dict:
-    engine, tag, fen, depth = job
+def run_one(job: tuple[str, str, str, int, str, int]) -> dict:
+    engine, tag, fen, depth, log_dir, floor = job
     t0 = time.time()
-    proc = subprocess.Popen([engine], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    env = dict(os.environ)
+    if log_dir:
+        env["HR_LOG"] = str(Path(log_dir) / (tag.replace(":", "_") + ".log"))
+        env["HR_FLOOR"] = str(floor)
+    proc = subprocess.Popen([engine], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
     killer = threading.Timer(PER_POSITION_SECONDS, proc.kill)
     killer.start()
     row: dict = {"tag": tag, "fen": fen}
@@ -116,6 +120,8 @@ def main() -> None:
     ap.add_argument("--suites", default="WAC,STS")
     ap.add_argument("--sts-step", type=int, default=5)
     ap.add_argument("--out", default="headroom.json")
+    ap.add_argument("--log-name", default="", help="write the move log under artifacts/experiments/sf_prune_headroom/<name>/")
+    ap.add_argument("--floor", type=int, default=1000, help="least positions under a move for it to be logged")
     args = ap.parse_args()
 
     t0 = time.time()
@@ -123,7 +129,12 @@ def main() -> None:
     for name in args.suites.split(","):
         items = load_suite(name, args.sts_step if name == "STS" else 1)
         by_suite[name] = items[: args.limit] if args.limit else items
-    jobs = [(args.engine, tag, fen, args.depth) for items in by_suite.values() for tag, fen in items]
+    log_dir = ""
+    if args.log_name:
+        log_dir = str(Path(paths.experiment("sf_prune_headroom", args.log_name, "x")).parent)
+        Path(log_dir).mkdir(parents=True, exist_ok=True)
+        print(f"OBS log floor {args.floor} positions under a move, directory {log_dir}")
+    jobs = [(args.engine, tag, fen, args.depth, log_dir, args.floor) for items in by_suite.values() for tag, fen in items]
     with Pool(os.cpu_count()) as pool:
         rows = pool.map(run_one, jobs, chunksize=1)
     print(f"OBS run depth {args.depth} plies, threads 1, hash 64 MB, {len(jobs)} test positions, "
