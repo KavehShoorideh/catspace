@@ -16,11 +16,17 @@ use pr::{ask_reads, moved_check};
 /// The budget of positions of a turn of the end (`Limits::win_nodes`'s default).
 fn nodes() -> u64 { cs_tactics::limits::Limits::default().win_nodes }
 
+/// The made fixture, the first `SAMPLE` records of `ends_in_two`, and the three records on which the replay found the read set short before the leader was read with its own relations (a pawn of its side put elsewhere opened a way out; 79.123 note (5)).
 fn records() -> Vec<pr::puzzle::Record> {
     let mut recs = records_of(include_str!("fixtures/quiet_mates_79_123.json")).unwrap();
-    recs.extend(records_of(include_str!("fixtures/ends_in_two_79_83.json")).unwrap().into_iter().take(SAMPLE));
+    let two = records_of(include_str!("fixtures/ends_in_two_79_83.json")).unwrap();
+    recs.extend(two.iter().take(SAMPLE).cloned());
+    recs.extend(two.into_iter().skip(SAMPLE).filter(|r| FOUND_SHORT.contains(&r.id.as_str())));
     recs
 }
+
+/// The records of `ends_in_two` where the replay found the read set short (see `records`).
+const FOUND_SHORT: [&str; 3] = ["8ADO5", "uhMGL", "ts3qz"];
 
 /// THE SIBLINGS (a): at every sibling whose difference misses the proven position's read set the proof stands (replayed) and a fresh search proves it; and some do miss and replay (the test is not empty).
 #[test]

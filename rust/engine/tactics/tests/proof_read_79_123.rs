@@ -23,7 +23,8 @@ fn ending_step(from: u16, to: u16) -> StretchTrace {
 
 /// THE END BY THE RULES (black is mated on the last row by the rook on d8): every step of black is refused, and by the given meaning of royal the rook is what refuses each (it bears on black's leader after every one of them). Worked by hand: the read set is
 /// the rook and what of it refuses the steps (its bearing along the row onto the leader, through e8 and f8, and onto f8, an end of a refused step); its file is not (nothing on it is a unit of black or an end of a refused step); the pawn on a7, whose
-/// steps the rook alone refuses, is NOT read for itself. With no royal kind given no refusal is explained and the set is whole.
+/// steps the rook alone refuses, is NOT read for itself. The leader itself IS read with its own relations: the places it may not step to only because its own pawns stand there (f7, g7, h7) are part of the question (a pawn gone from one of them
+/// is a way out; found by the replay of 79.123 on record 8ADO5). With no royal kind given no refusal is explained and the set is whole.
 #[test]
 fn the_end_by_the_rules_is_read_through_what_refuses_the_replies() {
     let (g, st) = world(GAME);
@@ -34,6 +35,7 @@ fn the_end_by_the_rules_is_read_through_what_refuses_the_replies() {
     println!("OBS 79.123 test (a): the end by the rules reads {} places {:?}; refusals explained {}, refusals not explained {}", r.places_read(), names(&r, &g), stats.explained, stats.unexplained);
     assert!(!r.whole, "every refusal is explained");
     for p in ["d8", "e8", "f8", "g8"] { assert!(reads(&r, &g, p), "{p} is read"); }
+    for p in ["f7", "g7", "h7"] { assert!(reads(&r, &g, p), "{p}, a place the leader may not step to only because its own pawn stands there, is read"); }
     assert!(!reads(&r, &g, "d7"), "the rook's file is not what refuses a step of black");
     assert!(!reads(&r, &g, "a7"), "the far pawn, kept from stepping by the rook alone, is not read");
     assert!(replies_read(&g, &st, &s, 1, None).0.whole, "with no royal kind given a refusal is not explained");

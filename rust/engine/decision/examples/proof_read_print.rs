@@ -69,26 +69,32 @@ pub fn fresh_proven(s: &State, left: u32, nodes: u64) -> Option<bool> {
 
 /// THE REPLAY of a proof at another position: the strategy the tree proved, played at `s` (the asker to move). At a position of ours the proving step (the first step the search proved, as the replay of the kind and the mining take it) must be a step there;
 /// after it the rules must end the game with the asker's win where the proof's step did, and else EVERY legal reply there must be a reply of the tree (by its name) whose position replays in turn, or one the rules end with the asker's win. Some(true): the
-/// proof stands there; Some(false): it does not; None: it reaches a part the replay does not read (a floor of the end read against a goal, `replies::end_had`; a position the table held, which the tree did not open; a reply a line standing answered).
-pub fn replay(g: &R, p: &cs_tactics::subgoal::PosTrace, s: &State) -> Option<bool> {
+/// proof stands there; Some(false): it does not; None: it reaches a part the replay does not read (a floor of the end read against a goal, `replies::end_had`, where the rules did not end the game at the proof's own position either; a position the table
+/// held, which the tree did not open; a reply a line standing answered). `orig` is the position the proof was found at, walked beside `s` so that a step the rules ended there is asked to end the game here too.
+pub fn replay(g: &R, p: &cs_tactics::subgoal::PosTrace, orig: &State, s: &State) -> Option<bool> {
     let asker = g.mover(s)?;
     let won = |x: &State| g.outcome(x).is_some_and(|o| o[asker] > o[g.other(asker)]);
     let m = p.moves.iter().find(|m| m.proof == "proven")?;
+    let o1 = g.find_step(orig, m.from, m.to).map(|mv| g.apply(orig, &mv))?;
     let Some(mv) = g.find_step(s, m.from, m.to) else { return Some(false) };
     let s1 = g.apply(s, &mv);
     if g.outcome(&s1).is_some() { return Some(won(&s1)); }
+    // the proof's step ended the game by the rules where it was found and does not here
+    if g.outcome(&o1).is_some() { return Some(false); }
     if m.win { return None; }
     let mut unknown = false;
     for r in g.moves(&s1) {
         let name = g.move_name(&s1, &r);
         let Some(rt) = m.replies.iter().find(|x| x.name == name) else { return Some(false) };
         let s2 = g.apply(&s1, &r);
-        match (&rt.child, rt.ended) {
-            (Some(c), _) => {
+        let o2 = g.moves(&o1).into_iter().find(|x| g.move_name(&o1, x) == name).map(|x| g.apply(&o1, &x));
+        match (&rt.child, rt.ended, o2) {
+            (Some(c), _, Some(o2)) => {
                 let Some(sm2) = (if g.mover(&s2) == Some(asker) { Some(s2) } else { g.pass(&s2) }) else { return Some(false) };
-                match replay(g, c, &sm2) { Some(true) => {} Some(false) => return Some(false), None => unknown = true }
+                let Some(om2) = (if g.mover(&o2) == Some(asker) { Some(o2) } else { g.pass(&o2) }) else { unknown = true; continue };
+                match replay(g, c, &om2, &sm2) { Some(true) => {} Some(false) => return Some(false), None => unknown = true }
             }
-            (None, Some(true)) => if !won(&s2) { return Some(false) },
+            (None, Some(true), _) => if !won(&s2) { return Some(false) },
             _ => unknown = true,
         }
     }
@@ -136,7 +142,7 @@ pub fn ask_reads(rec: &Record, nodes: u64, fresh: bool) -> Reads {
                 let t = Touch::between(&di, &dj);
                 let mut hit: Vec<String> = r.places.iter().copied().chain(r.cells.iter().map(|c| c.2)).filter(|p| t.places.contains(p)).map(|p| places[p as usize].clone()).collect();
                 hit.sort(); hit.dedup();
-                let replayed = if misses { replay(&g, order[i], sj) } else { None };
+                let replayed = if misses { replay(&g, order[i], si, sj) } else { None };
                 out.sibs.push(Sib { id: rec.id.clone(), proven_via: n.via.clone(), via: m.via.clone(), left, misses, tree: m.proof, fresh: fresh_v, opened: pr.opened_below(j), hit, size: r.places_read(), replayed });
             }
         }
@@ -182,7 +188,7 @@ pub fn moved_check(rec: &Record, nodes: u64, per_unit: Option<usize>) -> (usize,
                     compared += 1;
                     if !r.stands_at(&di, &digest_of(&g, &st, &sj)) { continue; }
                     asked += 1;
-                    out.push(Moved { id: rec.id.clone(), proven_via: n.via.clone(), from: places[c.2 as usize].clone(), to: places[to as usize].clone(), left, fresh: fresh_proven(&sj, left, nodes), replayed: replay(&g, traces[i], &sj) });
+                    out.push(Moved { id: rec.id.clone(), proven_via: n.via.clone(), from: places[c.2 as usize].clone(), to: places[to as usize].clone(), left, fresh: fresh_proven(&sj, left, nodes), replayed: replay(&g, traces[i], si, &sj) });
                 }
             }
         }

@@ -12,7 +12,8 @@
 //! AND node's null-move shrink of the must-play region is not used (the search here reads every reply); the DILATION is ours and asks the rules, naming no game: (a) a step read is dilated by what bears on its unit, by what bears on either of its places
 //! or runs through them, and, for the asker's step (CR-3: it must stay allowed; 79.64 READ (b), second cause), by what bears on the mover's units of the kind the rules keep from being borne on (the royal kind, GIVEN, rules/given/<game>/royal.json; where the
 //! caller gives none, by the cells of every unit of the mover's side); (b) what was read to make the replies (CR-1, CR-2, and 79.64's first cause: a unit freed to new steps): every unit of the replying side that has a reply, or no step at all, is read
-//! with its own atoms and what bears on it; a step the rules REFUSE (a step the unit may make, `Placed::reach_from`, that is not a legal reply) is read through what refuses it, by the given meaning of royal (`Reader::refusers`): the units of the other
+//! with its own atoms and what bears on it, and so is the replying side's royal unit always (its steps are refused for its own sake, where it would stand, so a place it may not step to now only because a unit of its side stands there is part of the
+//! question; found by the replay on record 8ADO5, see the plan note); a step the rules REFUSE (a step the unit may make, `Placed::reach_from`, that is not a legal reply) is read through what refuses it, by the given meaning of royal (`Reader::refusers`): the units of the other
 //! side whose bearing, as the board's relations show it before the step, reaches the replying side's royal unit after the step: each such bearing (its atom) read, with the places of its line beyond the unit stepping away; a unit all of whose steps are
 //! refused is then NOT read itself. A refusal with no such unit (or with no royal kind given) makes the read set the whole position. (Two first forms were left, each with its print in the plan note: the smallest set of units whose removal lets the step be
 //! made, for the rules refuse a board without a royal unit, so a refusal that stands on the other side's royal unit could not be explained; and the board after the step made by `Placed::relocate`, for the rules refuse to make it where the two royal
@@ -205,8 +206,10 @@ impl<'a, G: Game + Placed> Reader<'a, G> {
         for &c in cells.iter().filter(|c| c.0 == mover) {
             let reach = g.reach_from(s, c.0, c.1, c.2);
             let has_legal = legal.iter().any(|x| x.0 == c.2);
-            // a unit with a reply, or with no step at all, is read itself (its steps, what keeps them and what bears on it); a unit whose every step is refused is read through what refuses them
-            if has_legal || reach.is_empty() { r.union(&self.steps_read(&d, c)); }
+            // a unit with a reply, or with no step at all, is read itself (its steps, what keeps them and what bears on it); a unit whose every step is refused is read through what refuses them, but for the royal unit: its steps are refused for its own
+            // sake (by what bears where it would stand), so a place it may not step to now only because a unit of its side stands there is read too (the royal unit's own relations: it bears on that place); traced on record 8ADO5 of 79.123 (2)
+            let royal = self.royal == Some(c.1);
+            if has_legal || reach.is_empty() || royal { r.union(&self.steps_read(&d, c)); }
             for t in reach { if !legal.contains(&(c.2, t)) { refused.push((c.2, t)); } }
         }
         if refused.is_empty() { return r; }
