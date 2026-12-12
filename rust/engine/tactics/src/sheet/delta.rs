@@ -44,6 +44,22 @@ impl Digest {
     }
 }
 
+impl AtomSig {
+    /// PLAN 79.123 (lifted from `Digest::neighbourhood`, one owner of the test): the cells the atom is about (its actor, its target where that is a unit, the unit between) and the place it targets where that is a place.
+    pub fn objects(&self) -> (Vec<Cell>, Option<Place>) {
+        let mut objs: Vec<Cell> = vec![self.actor.0];
+        let mut pl: Option<Place> = None;
+        match &self.target { TDesc::Unit(u) => objs.push(u.0), TDesc::Place(p) => pl = Some(*p) }
+        if let Some(b) = &self.between { objs.push(b.0); }
+        (objs, pl)
+    }
+    /// PLAN 79.123 (lifted from `Digest::neighbourhood`): whether the atom is about the unit `cell` or the place `place` (one of its cells is the unit or stands on the place, or it targets the place).
+    pub fn is_about(&self, cell: Cell, place: Place) -> bool {
+        let (objs, pl) = self.objects();
+        objs.contains(&cell) || pl == Some(place) || objs.iter().any(|c| c.2 == place)
+    }
+}
+
 impl Digest {
     /// THE READ SET OF A UNIT'S ROW: the unit's cell and place and the cells and places of every atom of this position that is about the unit or its place (who bears on it, what it bears on, the lines through it, who stands between): what a reading of the unit looks at first. The cells and places, sorted.
     pub fn neighbourhood(&self, cell: Cell, place: Place) -> (Vec<Cell>, Vec<Place>) {
@@ -51,13 +67,10 @@ impl Digest {
         cells.insert(cell);
         places.insert(place);
         for a in &self.atoms {
-            let mut objs: Vec<Cell> = vec![a.actor.0];
-            let mut pl: Vec<Place> = vec![];
-            match &a.target { TDesc::Unit(u) => objs.push(u.0), TDesc::Place(p) => pl.push(*p) }
-            if let Some(b) = &a.between { objs.push(b.0); }
-            if objs.contains(&cell) || pl.contains(&place) || objs.iter().any(|c| c.2 == place) {
+            if a.is_about(cell, place) {
+                let (objs, pl) = a.objects();
                 for c in objs { cells.insert(c); places.insert(c.2); }
-                for p in pl { places.insert(p); }
+                if let Some(p) = pl { places.insert(p); }
             }
         }
         let (mut c, mut p): (Vec<Cell>, Vec<Place>) = (cells.into_iter().collect(), places.into_iter().collect());
