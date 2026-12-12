@@ -37,7 +37,8 @@
 //!                                                              unexplained, seconds).
 //!   `replies_read(game, board, state, side, royal) -> (ReadSet, ReadStats)`  what was read to make the replies of `side` at one position (the side to move, or where the rules ended the game the side that would have moved): the part an AND node and
 //!                                                              the rules' end ask, for a test or a print.
-//!   `ProofReads::siblings(i) -> Vec<usize>`                     the other positions the same step's replies made (the other side's other moves into a position of ours); `ProofReads::opened_below(i) -> u64` the positions the search opened in the tree under `i`, `i` with them.
+//!   `tree_order(trace) -> Vec<&PosTrace>`                        the positions of a trace in the order `proof_reads` gives them, for a caller that walks the trace beside the read sets (the print, the replay of the test).
+//!   `ProofReads::siblings(i) -> Vec<usize>`                    the other positions the same step's replies made (the other side's other moves into a position of ours); `ProofReads::opened_below(i) -> u64` the positions the search opened in the tree under `i`, `i` with them.
 //! WHO CALLS. The print of the trees (`decision/examples/proof_tree_print.rs`, a line kind `R`), the measure (`decision/examples/proof_read_print.rs`) and the tests (`decision/tests/proof_read_79_123.rs`, `tactics/tests/proof_read_79_123.rs`). It is
 //! called AFTER a decision, on its record (the trace is made where the record switch is on): nothing in a decision calls it, so the answers and the positions a search opens are the same with it and without it by construction.
 use crate::progress::whole_key;
@@ -258,6 +259,14 @@ pub fn replies_read<G: Game + Placed>(g: &G, board: &Static, s: &G::State, side:
     let mut rd = Reader { g, board, royal, digests: HashMap::new(), replies: HashMap::new(), stats: ReadStats::default() };
     let r = rd.replies_read(s, side);
     (r, rd.stats)
+}
+
+/// The positions of a tree in the order `proof_reads` gives them (pictures in turn, a position before its steps, a step's replies in turn), for a caller that walks the trace beside the read sets (the print, the replay).
+pub fn tree_order(trace: &StretchTrace) -> Vec<&PosTrace> {
+    fn walk<'t>(p: &'t PosTrace, out: &mut Vec<&'t PosTrace>) { out.push(p); for m in &p.moves { for r in &m.replies { if let Some(c) = &r.child { walk(c, out); } } } }
+    let mut out = vec![];
+    for pic in &trace.pictures { if let Some(r) = &pic.root { walk(r, &mut out); } }
+    out
 }
 
 /// The places a formula's text names (a word equal to a place's name; the text is `subgoal::formula_terms`).
