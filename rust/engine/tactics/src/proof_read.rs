@@ -53,22 +53,36 @@ use cs_game::Game;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
-/// What a proof's questions were about (see the head).
+/// What a proof's questions were about (see the head). PLAN 79.123, SECOND STEP: `zone` is the read set as the published method writes it, PLACES whose occupancy decides every answer the proof read (`stands_on`); `cells` and `places` are the first
+/// form, read by `Touch` (`stands_at`), kept beside it for one measurement.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ReadSet { pub cells: BTreeSet<Cell>, pub places: BTreeSet<Place>, pub whole: bool }
+pub struct ReadSet { pub cells: BTreeSet<Cell>, pub places: BTreeSet<Place>, pub whole: bool, pub zone: BTreeSet<Place> }
+
+/// THE OCCUPANCY of a position, place by place: what stands there (owner, kind), or nothing. What the zone's rule of use compares.
+pub type Occ = Vec<Option<(cs_game::Role, Kind)>>;
+
+/// The occupancy of a position (`Placed::cells`, one entry a place).
+pub fn occupancy_of<G: Game + Placed>(g: &G, s: &G::State) -> Occ {
+    let mut o: Occ = vec![None; g.place_names().len()];
+    for c in g.cells(s) { o[c.2 as usize] = Some((c.0, c.1)); }
+    o
+}
 
 impl ReadSet {
     /// The read set of a question whose read set is not known: the whole position.
     pub fn whole() -> ReadSet { ReadSet { whole: true, ..ReadSet::default() } }
-    pub fn union(&mut self, o: &ReadSet) { self.cells.extend(o.cells.iter().copied()); self.places.extend(o.places.iter().copied()); self.whole |= o.whole; }
-    /// The places the set holds: its places and the places of its cells.
+    pub fn union(&mut self, o: &ReadSet) { self.cells.extend(o.cells.iter().copied()); self.places.extend(o.places.iter().copied()); self.whole |= o.whole; self.zone.extend(o.zone.iter().copied()); }
+    /// The places the first form holds: its places and the places of its cells.
     pub fn places_read(&self) -> usize { let mut p: BTreeSet<Place> = self.places.clone(); p.extend(self.cells.iter().map(|c| c.2)); p.len() }
-    /// THE RULE OF USE (see the head): the proof found at `found_at` stands at `other` where nothing they differ in is in the set. The caller says that the side to move and the own moves left are the same.
+    /// THE FIRST RULE OF USE (kept for one measurement): the proof found at `found_at` stands at `other` where nothing they differ in is in the set, as `Touch` says it. The caller says that the side to move and the own moves left are the same.
     pub fn stands_at(&self, found_at: &Digest, other: &Digest) -> bool {
         if self.whole { return false; }
         let (cells, places): (Vec<Cell>, Vec<Place>) = (self.cells.iter().copied().collect(), self.places.iter().copied().collect());
         !Touch::between(found_at, other).hits(&cells, &places)
     }
+    /// THE RULE OF USE OF THE ZONE (RZ-1 of the published method): the proof found at `found_at` stands at `other` where every place of the zone holds the same (the same owner and kind, or nothing). The caller says that the side to move and the own moves
+    /// left are the same; what the occupancy does not hold (the rights, the counters, the line) is the table's debt.
+    pub fn stands_on(&self, found_at: &Occ, other: &Occ) -> bool { !self.whole && self.zone.iter().all(|&p| found_at[p as usize] == other[p as usize]) }
 }
 
 /// The digest the rule of use compares (see the head).
@@ -107,10 +121,139 @@ impl<S> ProofReads<S> {
 /// A position of the tree flattened, with what the composition needs: its trace and, for each step, the index of the position each reply made (None: the rules ended it, or a line standing answered it).
 struct Flat<'t> { t: &'t PosTrace, kids: Vec<Vec<Option<usize>>> }
 
-/// The questions' read sets of one tree (the work of `proof_reads`).
-struct Reader<'a, G: Game + Placed> { g: &'a G, board: &'a Static, royal: Option<Kind>, digests: HashMap<u64, Rc<Digest>>, replies: HashMap<u64, ReadSet>, stats: ReadStats }
+/// The questions' read sets of one tree (the work of `proof_reads`). `src[p]`: the places from which some unit (any owner, any kind) would bear on or step to `p`, and `tgt[(owner, kind, q)]`: the places a unit standing on `q` would bear on or step to,
+/// both as the rules answer them (`Placed::bearing_from`, `Placed::reach_from`) at the position the tree starts from, once a tree.
+struct Reader<'a, G: Game + Placed> { g: &'a G, board: &'a Static, royal: Option<Kind>, digests: HashMap<u64, Rc<Digest>>, replies: HashMap<u64, ReadSet>, stats: ReadStats, occs: HashMap<u64, Rc<Occ>>, src: Vec<Vec<Place>>, tgt: HashMap<(cs_game::Role, Kind, Place), Vec<Place>> }
 
 impl<'a, G: Game + Placed> Reader<'a, G> {
+    /// A reader of one tree whose positions start from `at` (where the rules are asked, once, from which places each place could be borne on or stepped to).
+    fn new(g: &'a G, board: &'a Static, royal: Option<Kind>, at: &G::State) -> Self {
+        let np = g.place_names().len();
+        let mut src: Vec<Vec<Place>> = vec![vec![]; np];
+        let mut tgt = HashMap::new();
+        let b = board.board();
+        for o in 0..g.roles().len() {
+            for k in 0..g.kind_names().len() as Kind {
+                for q in 0..np as Place {
+                    let mut t = g.bearing_from(at, o, k, q);
+                    t.extend(g.reach_from(at, o, k, q));
+                    // what a unit reaches along a line is read by the rays, as the lines stand where it is asked; here only what it reaches off every line through it
+                    t.retain(|&p| !b.share_line(p, q));
+                    t.sort_unstable(); t.dedup();
+                    for &p in &t { if !src[p as usize].contains(&q) { src[p as usize].push(q); } }
+                    tgt.insert((o, k, q), t);
+                }
+            }
+        }
+        Reader { g, board, royal, digests: HashMap::new(), replies: HashMap::new(), stats: ReadStats::default(), occs: HashMap::new(), src, tgt }
+    }
+
+    fn occ(&mut self, s: &G::State) -> Rc<Occ> {
+        let k = self.g.key(s);
+        if let Some(o) = self.occs.get(&k) { return o.clone(); }
+        let o = Rc::new(occupancy_of(self.g, s));
+        self.occs.insert(k, o.clone());
+        o
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------------------ the zone: places whose occupancy decides each answer (PLAN 79.123, second step)
+
+    /// Along every line through `p`, both ways, the places from `p` outward up to and including the first place where something stands (the lines as they stand in `occ`).
+    fn rays(&self, p: Place, occ: &Occ) -> Vec<Place> {
+        let b = self.board.board();
+        let mut out = vec![];
+        for &(l, i) in &b.place_lines[p as usize] {
+            let line = &b.lines[l as usize].places;
+            for q in line[i as usize + 1..].iter() { out.push(*q); if occ[*q as usize].is_some() { break; } }
+            for q in line[..i as usize].iter().rev() { out.push(*q); if occ[*q as usize].is_some() { break; } }
+        }
+        out
+    }
+
+    /// WHAT BEARS ON OR COULD STEP TO `p`: `p`, the places along its lines up to and including the first place where something stands, and every place from which the rules say some unit would bear on or step to `p` without a line (`src`). A unit put on any
+    /// other place could not reach `p` while these hold what they hold, so an ABSENCE is covered: a unit put where it would bear on `p` changes a place of this set. (A kind whose bearing off the lines is shut by a unit standing between is not covered:
+    /// none of the game at hand; said.)
+    fn sources(&self, p: Place, occ: &Occ) -> Vec<Place> { let mut v = vec![p]; v.extend(self.rays(p, occ)); v.extend(self.src[p as usize].iter().copied()); v }
+
+    /// A UNIT'S STEPS: its place, the places along its lines up to and including the first that stops it, and the places the rules say it would bear on or step to from there (`tgt`): a step it has not and gets changes a place of this set.
+    fn step_places(&self, c: Cell, occ: &Occ) -> Vec<Place> { let mut v = vec![c.2]; v.extend(self.rays(c.2, occ)); v.extend(self.tgt.get(&(c.0, c.1, c.2)).into_iter().flatten().copied()); v }
+
+    /// The places whose occupancy a move changes (its two ends, and any other place it changes: a unit taken off its line, a second unit moved).
+    fn move_places(before: &Occ, after: &Occ) -> Vec<Place> { (0..before.len()).filter(|&p| before[p] != after[p]).map(|p| p as Place).collect() }
+
+    /// The place of the side's royal unit in `occ` (the given kind).
+    fn royal_at(&self, occ: &Occ, side: cs_game::Role) -> Option<Place> { let k = self.royal?; occ.iter().position(|x| *x == Some((side, k))).map(|p| p as Place) }
+
+    /// THE ZONE OF THE ASKER'S STEP `from` -> `to` at `s`: its two ends, the places between them on a line they share, every place the move changes, and what keeps it allowed: what bears on the mover's royal unit after it (`sources` in the position after
+    /// the step). With no royal kind given, the whole position.
+    fn zone_step(&mut self, s: &G::State, from: Place, to: Place) -> ReadSet {
+        let mut r = ReadSet::default();
+        let Some(side) = self.g.mover(s) else { return ReadSet::whole() };
+        let Some(after) = self.g.find_step(s, from, to).map(|m| self.g.apply(s, &m)) else { return ReadSet::whole() };
+        let (o0, o1) = (self.occ(s), self.occ(&after));
+        r.zone.extend([from, to]);
+        for l in self.board.board().common_lines(from, to) { r.zone.extend(self.board.board().strictly_between(l, from, to)); }
+        r.zone.extend(Self::move_places(&o0, &o1));
+        match self.royal_at(&o1, side) { Some(k) => r.zone.extend(self.sources(k, &o1)), None => r.whole = true }
+        r
+    }
+
+    /// THE ZONE OF THE REPLIES of `side` at `s` (see `replies_read`): for every legal reply, the places it changes and what bears on the side's royal unit after it (the reply stays allowed); every unit of the side with a reply, or with no step at all, and the
+    /// royal unit, by its steps (`step_places`); a unit all of whose steps are refused, by what refuses each (the refusing unit's place and its line to the royal unit's place, from `refusers`) and, for a refusal by a bearing onto the royal unit
+    /// (not through the unit stepping), every place from which a unit could step onto that line or onto the refusing unit's place (`sources`): a unit put there could lift the refusal.
+    fn zone_replies(&mut self, s: &G::State, side: cs_game::Role, d: &Digest) -> ReadSet {
+        let g = self.g;
+        let mut r = ReadSet::default();
+        let o0 = self.occ(s);
+        let moves = g.moves(s);
+        let legal: HashSet<(Place, Place)> = moves.iter().map(|m| g.move_ends(s, m)).collect();
+        for m in &moves {
+            let after = g.apply(s, m);
+            let o1 = self.occ(&after);
+            r.zone.extend(Self::move_places(&o0, &o1));
+            match self.royal_at(&o1, side) { Some(k) => r.zone.extend(self.sources(k, &o1)), None => r.whole = true }
+        }
+        for c in g.cells(s).into_iter().filter(|c| c.0 == side) {
+            let reach = g.reach_from(s, c.0, c.1, c.2);
+            let has_legal = legal.iter().any(|x| x.0 == c.2);
+            // a unit read by its steps: a step of it the rules refuse could be allowed elsewhere, so what refuses it is read too (but no place from which another unit could lift it: that is a reply of another unit, read where that unit is); traced
+            // on record 41iCz of ends_in_one: the leader's step to h7 was refused by a bishop's line the zone did not hold, and a unit put on that line let the leader out
+            let read = has_legal || reach.is_empty() || self.royal == Some(c.1);
+            if read { r.zone.extend(self.step_places(c, &o0)); }
+            for t in reach.into_iter().filter(|t| !legal.contains(&(c.2, *t))) {
+                let Some(k) = self.royal else { r.whole = true; continue };
+                let Some(xs) = self.refusers(d, side, k, c.2, t) else { r.whole = true; continue };
+                let to = if c.1 == k { t } else { match self.royal_at(&o0, side) { Some(p) => p, None => { r.whole = true; continue } } };
+                r.zone.insert(to);
+                for (x, beyond) in xs {
+                    let w = x.actor.0 .2;
+                    let line: Vec<Place> = if x.line < 0 { vec![] } else { self.board.board().strictly_between(x.line as u32, w, to) };
+                    r.zone.insert(w);
+                    r.zone.extend(line.iter().copied());
+                    if beyond.is_empty() && !read { for z in line.iter().copied().chain(std::iter::once(w)) { r.zone.extend(self.sources(z, &o0)); } }
+                }
+            }
+        }
+        r
+    }
+
+    /// THE ZONE OF A GOAL'S PLACES at `s`: for every place the goal names, what bears on or could step to it (its rows say what stands there and what bears there).
+    fn zone_goal(&mut self, s: &G::State, says: &str, places: &[String]) -> ReadSet {
+        let o = self.occ(s);
+        let mut r = ReadSet::default();
+        for p in goal_places(says, places) { r.zone.extend(self.sources(p, &o)); }
+        r
+    }
+
+    /// THE ZONE OF THE END BY THE RULES at `s` beyond its replies: what bears on the royal unit of the side that would move (the end is a win, not a draw, while it is borne on).
+    fn zone_end(&mut self, s: &G::State, side: cs_game::Role) -> ReadSet {
+        let o = self.occ(s);
+        let mut r = ReadSet::default();
+        match self.royal_at(&o, side) { Some(k) => r.zone.extend(self.sources(k, &o)), None => r.whole = true }
+        r
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------------------ the first form (Touch), kept for one measurement
     fn digest(&mut self, s: &G::State) -> Rc<Digest> {
         let k = self.g.key(s);
         if let Some(d) = self.digests.get(&k) { return d.clone(); }
@@ -182,6 +325,9 @@ impl<'a, G: Game + Placed> Reader<'a, G> {
                 match self.royal { Some(k) if c.1 == k => r.union(&self.onto(&d, c)), Some(_) => {} None => { r.cells.insert(c); r.places.insert(c.2); } }
             }
         }
+        let z = self.zone_step(s, from, to);
+        r.zone = z.zone;
+        r.whole |= z.whole;
         r
     }
 
@@ -197,7 +343,7 @@ impl<'a, G: Game + Placed> Reader<'a, G> {
     fn replies_read_new(&mut self, s: &G::State, mover: cs_game::Role) -> ReadSet {
         let g = self.g;
         let d = self.digest(s);
-        let mut r = ReadSet::default();
+        let mut r = self.zone_replies(s, mover, &d);
         let legal: HashSet<(Place, Place)> = g.moves(s).iter().map(|m| g.move_ends(s, m)).collect();
         // every legal reply: its two places, read as any step's places are
         for &(f, t) in &legal { r.union(&self.place_read(&d, f, true)); r.union(&self.place_read(&d, t, true)); }
@@ -251,7 +397,7 @@ impl<'a, G: Game + Placed> Reader<'a, G> {
     /// The goal a position was read against, as its places (the places its formula names; a formula that names none adds none).
     fn goal_read(&mut self, s: &G::State, says: &str, places: &[String]) -> ReadSet {
         let d = self.digest(s);
-        let mut r = ReadSet::default();
+        let mut r = self.zone_goal(s, says, places);
         for p in goal_places(says, places) { r.union(&self.place_read(&d, p, false)); }
         r
     }
@@ -259,7 +405,7 @@ impl<'a, G: Game + Placed> Reader<'a, G> {
 
 /// WHAT WAS READ TO MAKE THE REPLIES at one position (the part of `proof_reads` an AND node and the rules' end ask), for a test or a print: the read set and the work.
 pub fn replies_read<G: Game + Placed>(g: &G, board: &Static, s: &G::State, side: cs_game::Role, royal: Option<Kind>) -> (ReadSet, ReadStats) {
-    let mut rd = Reader { g, board, royal, digests: HashMap::new(), replies: HashMap::new(), stats: ReadStats::default() };
+    let mut rd = Reader::new(g, board, royal, s);
     let r = rd.replies_read(s, side);
     (r, rd.stats)
 }
@@ -309,7 +455,7 @@ pub fn proof_reads<G: Game + Placed>(g: &G, board: &Static, root: &G::State, tra
         i
     }
     for pic in &trace.pictures { if let Some(r) = &pic.root { walk(g, asker, r, Some(root.clone()), None, "", &mut flat, &mut nodes); } }
-    let mut rd = Reader { g, board, royal, digests: HashMap::new(), replies: HashMap::new(), stats: ReadStats::default() };
+    let mut rd = Reader::new(g, board, royal, root);
     rd.stats.positions = nodes.len() as u64;
     // the opened proven positions by key, for a proven position the tree did not open (the table held it)
     let mut by_key: HashMap<u64, usize> = HashMap::new();
@@ -345,7 +491,7 @@ pub fn proof_reads<G: Game + Placed>(g: &G, board: &Static, root: &G::State, tra
         let Some(asker) = g.mover(&s) else { return ReadSet::whole() };
         let replier = g.mover(&s1).unwrap_or_else(|| g.other(asker));
         if m.win {
-            if g.outcome(&s1).is_some() { r.union(&rd.replies_read(&s1, replier)); return r; }
+            if g.outcome(&s1).is_some() { r.union(&rd.replies_read(&s1, replier)); r.union(&rd.zone_end(&s1, replier)); return r; }
             // the floor of the end (`replies::end_had`): the goal's places after the step and after every reply, and what was read to make the replies
             r.union(&rd.goal_read(&s1, &t.says, places));
             r.union(&rd.replies_read(&s1, replier));

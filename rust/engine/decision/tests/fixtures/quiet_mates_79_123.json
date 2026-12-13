@@ -1,453 +1,453 @@
 [
- {
-  "id": "q00",
-  "fen": "7k/p7/pp6/4K3/8/8/8/6Q1 w - - 0 1",
-  "answer": "e5f6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q05",
-  "fen": "7k/p7/pp6/5K2/8/8/6Q1/8 w - - 0 1",
-  "answer": "f5f6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q10",
-  "fen": "7k/p7/pp6/7K/8/8/8/2Q5 w - - 0 1",
-  "answer": "h5g6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q15",
-  "fen": "7k/p7/pp2K3/8/8/8/6Q1/8 w - - 0 1",
-  "answer": "e6f6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q20",
-  "fen": "7k/p7/pp3K2/8/8/8/8/4Q3 w - - 0 1",
-  "answer": "e1g1",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q25",
-  "fen": "7k/p7/pp3K2/8/8/8/3Q4/8 w - - 0 1",
-  "answer": "d2g2",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q30",
-  "fen": "7k/p7/pp3K2/8/8/2Q5/8/8 w - - 0 1",
-  "answer": "c3g3",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q35",
-  "fen": "7k/p7/pp3K2/8/1Q6/8/8/8 w - - 0 1",
-  "answer": "b4g4",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q40",
-  "fen": "7k/p7/pp3K2/Q7/8/8/8/8 w - - 0 1",
-  "answer": "a5g5",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q45",
-  "fen": "7k/p7/pp3K2/5Q2/8/8/8/8 w - - 0 1",
-  "answer": "f5g4",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q50",
-  "fen": "7k/p7/pp4K1/8/8/8/8/1Q6 w - - 0 1",
-  "answer": "b1c1",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q55",
-  "fen": "7k/p7/pp5K/8/8/8/Q7/8 w - - 0 1",
-  "answer": "a2e2",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q60",
-  "fen": "7k/p3K3/pp6/8/8/8/8/6Q1 w - - 0 1",
-  "answer": "e7f6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q65",
-  "fen": "4K2k/p7/pp6/8/8/8/8/3Q4 w - - 0 1",
-  "answer": "e8f7",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q70",
-  "fen": "7k/p7/pp6/6K1/8/8/8/3R4 w - - 0 1",
-  "answer": "g5g6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q75",
-  "fen": "7k/p7/pp3K2/8/8/8/8/R7 w - - 0 1",
-  "answer": "f6f7",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q80",
-  "fen": "7k/p7/pp4K1/8/8/8/8/1R6 w - - 0 1",
-  "answer": "b1c1",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q85",
-  "fen": "7k/p7/pp4K1/8/8/R7/8/8 w - - 0 1",
-  "answer": "a3c3",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q90",
-  "fen": "7k/p7/pp4K1/8/6R1/8/8/8 w - - 0 1",
-  "answer": "g4c4",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "q95",
-  "fen": "7k/p3K3/pp6/8/8/8/8/R7 w - - 0 1",
-  "answer": "e7f7",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qn00",
-  "fen": "n6k/pp6/2p5/4K3/8/8/8/6Q1 w - - 0 1",
-  "answer": "e5f6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qn01",
-  "fen": "n6k/pp6/2p5/5K2/8/8/8/6Q1 w - - 0 1",
-  "answer": "f5f6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qn02",
-  "fen": "n6k/pp6/2p5/5K2/5Q2/8/8/8 w - - 0 1",
-  "answer": "f5g6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qn03",
-  "fen": "n6k/pp6/2p5/6K1/8/8/8/6Q1 w - - 0 1",
-  "answer": "g5f6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qn04",
-  "fen": "n6k/pp6/2p5/6K1/4Q3/8/8/8 w - - 0 1",
-  "answer": "g5h6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qn05",
-  "fen": "n6k/pp6/2p5/6K1/5Q2/8/8/8 w - - 0 1",
-  "answer": "g5g6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qn06",
-  "fen": "n6k/pp6/2p5/7K/8/8/8/6Q1 w - - 0 1",
-  "answer": "h5h6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qb00",
-  "fen": "b6k/pp6/2p5/4K3/8/8/8/6Q1 w - - 0 1",
-  "answer": "e5f6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qb01",
-  "fen": "b6k/pp6/2p5/5K2/8/8/8/3Q4 w - - 0 1",
-  "answer": "f5g6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qb02",
-  "fen": "b6k/pp6/2p5/5K2/8/8/8/6Q1 w - - 0 1",
-  "answer": "f5f6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qb03",
-  "fen": "b6k/pp6/2p5/6K1/8/8/8/3Q4 w - - 0 1",
-  "answer": "g5g6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qb04",
-  "fen": "b6k/pp6/2p5/6K1/8/8/8/6Q1 w - - 0 1",
-  "answer": "g5f6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qb05",
-  "fen": "b6k/pp6/2p5/7K/8/8/8/3Q4 w - - 0 1",
-  "answer": "h5g6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qb06",
-  "fen": "b6k/pp6/2p5/7K/8/8/8/6Q1 w - - 0 1",
-  "answer": "h5h6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qr00",
-  "fen": "r6k/pp6/2p3Q1/6K1/8/8/8/8 w - - 0 1",
-  "answer": "g5h6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qr01",
-  "fen": "r6k/pp6/2p3Q1/7K/8/8/8/8 w - - 0 1",
-  "answer": "h5h6",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qr02",
-  "fen": "r6k/pp6/2p4K/8/8/8/8/3Q4 w - - 0 1",
-  "answer": "d1d7",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qr03",
-  "fen": "r6k/pp6/2p4K/8/8/8/8/4Q3 w - - 0 1",
-  "answer": "e1e7",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qr04",
-  "fen": "r6k/pp6/2p4K/8/8/8/8/5Q2 w - - 0 1",
-  "answer": "f1f7",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qr05",
-  "fen": "r6k/pp6/2p4K/8/8/8/Q7/8 w - - 0 1",
-  "answer": "a2f7",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- },
- {
-  "id": "qr06",
-  "fen": "r6k/pp6/2p4K/8/8/8/3Q4/8 w - - 0 1",
-  "answer": "d2d7",
-  "themes": [
-   "made",
-   "quietFirstMove",
-   "mateIn2"
-  ],
-  "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"
- }
+  {
+    "answer": "e5f6",
+    "fen": "7k/p7/pp6/4K3/8/8/8/6Q1 w - - 0 1",
+    "id": "q00",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "f5f6",
+    "fen": "7k/p7/pp6/5K2/8/8/6Q1/8 w - - 0 1",
+    "id": "q05",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "h5g6",
+    "fen": "7k/p7/pp6/7K/8/8/8/2Q5 w - - 0 1",
+    "id": "q10",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "e6f6",
+    "fen": "7k/p7/pp2K3/8/8/8/6Q1/8 w - - 0 1",
+    "id": "q15",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "e1g1",
+    "fen": "7k/p7/pp3K2/8/8/8/8/4Q3 w - - 0 1",
+    "id": "q20",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "d2g2",
+    "fen": "7k/p7/pp3K2/8/8/8/3Q4/8 w - - 0 1",
+    "id": "q25",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "c3g3",
+    "fen": "7k/p7/pp3K2/8/8/2Q5/8/8 w - - 0 1",
+    "id": "q30",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "b4g4",
+    "fen": "7k/p7/pp3K2/8/1Q6/8/8/8 w - - 0 1",
+    "id": "q35",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "a5g5",
+    "fen": "7k/p7/pp3K2/Q7/8/8/8/8 w - - 0 1",
+    "id": "q40",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "f5g4",
+    "fen": "7k/p7/pp3K2/5Q2/8/8/8/8 w - - 0 1",
+    "id": "q45",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "b1c1",
+    "fen": "7k/p7/pp4K1/8/8/8/8/1Q6 w - - 0 1",
+    "id": "q50",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "a2e2",
+    "fen": "7k/p7/pp5K/8/8/8/Q7/8 w - - 0 1",
+    "id": "q55",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "e7f6",
+    "fen": "7k/p3K3/pp6/8/8/8/8/6Q1 w - - 0 1",
+    "id": "q60",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "e8f7",
+    "fen": "4K2k/p7/pp6/8/8/8/8/3Q4 w - - 0 1",
+    "id": "q65",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "g5g6",
+    "fen": "7k/p7/pp6/6K1/8/8/8/3R4 w - - 0 1",
+    "id": "q70",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "f6f7",
+    "fen": "7k/p7/pp3K2/8/8/8/8/R7 w - - 0 1",
+    "id": "q75",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "b1c1",
+    "fen": "7k/p7/pp4K1/8/8/8/8/1R6 w - - 0 1",
+    "id": "q80",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "a3c3",
+    "fen": "7k/p7/pp4K1/8/8/R7/8/8 w - - 0 1",
+    "id": "q85",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "g4c4",
+    "fen": "7k/p7/pp4K1/8/6R1/8/8/8 w - - 0 1",
+    "id": "q90",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "e7f7",
+    "fen": "7k/p3K3/pp6/8/8/8/8/R7 w - - 0 1",
+    "id": "q95",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "e5f6",
+    "fen": "n6k/pp6/2p5/4K3/8/8/8/6Q1 w - - 0 1",
+    "id": "qn00",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "f5f6",
+    "fen": "n6k/pp6/2p5/5K2/8/8/8/6Q1 w - - 0 1",
+    "id": "qn01",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "f5g6",
+    "fen": "n6k/pp6/2p5/5K2/5Q2/8/8/8 w - - 0 1",
+    "id": "qn02",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "g5f6",
+    "fen": "n6k/pp6/2p5/6K1/8/8/8/6Q1 w - - 0 1",
+    "id": "qn03",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "g5h6",
+    "fen": "n6k/pp6/2p5/6K1/4Q3/8/8/8 w - - 0 1",
+    "id": "qn04",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "g5g6",
+    "fen": "n6k/pp6/2p5/6K1/5Q2/8/8/8 w - - 0 1",
+    "id": "qn05",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "h5h6",
+    "fen": "n6k/pp6/2p5/7K/8/8/8/6Q1 w - - 0 1",
+    "id": "qn06",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "e5f6",
+    "fen": "b6k/pp6/2p5/4K3/8/8/8/6Q1 w - - 0 1",
+    "id": "qb00",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "f5g6",
+    "fen": "b6k/pp6/2p5/5K2/8/8/8/3Q4 w - - 0 1",
+    "id": "qb01",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "f5f6",
+    "fen": "b6k/pp6/2p5/5K2/8/8/8/6Q1 w - - 0 1",
+    "id": "qb02",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "g5g6",
+    "fen": "b6k/pp6/2p5/6K1/8/8/8/3Q4 w - - 0 1",
+    "id": "qb03",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "g5f6",
+    "fen": "b6k/pp6/2p5/6K1/8/8/8/6Q1 w - - 0 1",
+    "id": "qb04",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "h5g6",
+    "fen": "b6k/pp6/2p5/7K/8/8/8/3Q4 w - - 0 1",
+    "id": "qb05",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "h5h6",
+    "fen": "b6k/pp6/2p5/7K/8/8/8/6Q1 w - - 0 1",
+    "id": "qb06",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "g5h6",
+    "fen": "r6k/pp6/2p3Q1/6K1/8/8/8/8 w - - 0 1",
+    "id": "qr00",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "h5h6",
+    "fen": "r6k/pp6/2p3Q1/7K/8/8/8/8 w - - 0 1",
+    "id": "qr01",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "d1d7",
+    "fen": "r6k/pp6/2p4K/8/8/8/8/3Q4 w - - 0 1",
+    "id": "qr02",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "e1e7",
+    "fen": "r6k/pp6/2p4K/8/8/8/8/4Q3 w - - 0 1",
+    "id": "qr03",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "f1f7",
+    "fen": "r6k/pp6/2p4K/8/8/8/8/5Q2 w - - 0 1",
+    "id": "qr04",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "a2f7",
+    "fen": "r6k/pp6/2p4K/8/8/8/Q7/8 w - - 0 1",
+    "id": "qr05",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  },
+  {
+    "answer": "d2d7",
+    "fen": "r6k/pp6/2p4K/8/8/8/3Q4/8 w - - 0 1",
+    "id": "qr06",
+    "made": "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)",
+    "themes": [
+      "made",
+      "quietFirstMove",
+      "mateIn2"
+    ]
+  }
 ]

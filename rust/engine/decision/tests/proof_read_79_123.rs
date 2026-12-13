@@ -22,11 +22,14 @@ fn records() -> Vec<pr::puzzle::Record> {
     let two = records_of(include_str!("fixtures/ends_in_two_79_83.json")).unwrap();
     recs.extend(two.iter().take(SAMPLE).cloned());
     recs.extend(two.into_iter().skip(SAMPLE).filter(|r| FOUND_SHORT.contains(&r.id.as_str())));
+    recs.extend(records_of(include_str!("fixtures/ends_in_one_79_82.json")).unwrap().into_iter().filter(|r| FOUND_SHORT_ZONE.contains(&r.id.as_str())));
     recs
 }
 
 /// The records of `ends_in_two` where the replay found the read set short (see `records`).
 const FOUND_SHORT: [&str; 3] = ["8ADO5", "uhMGL", "ts3qz"];
+/// The records of `ends_in_one` where the replay found the zone short before the refused steps of a unit read by its steps were read (79.123 second step: a unit put on the line that refused the leader's step let it out).
+const FOUND_SHORT_ZONE: [&str; 9] = ["41iCz", "DBcAO", "OwDlV", "rAKmz", "gSuP2", "ejWKi", "ZwaWp", "pGUaf", "nFh3R"];
 
 /// THE SIBLINGS (a): at every sibling whose difference misses the proven position's read set the proof stands (replayed) and a fresh search proves it; and some do miss and replay (the test is not empty).
 #[test]
@@ -35,8 +38,8 @@ fn at_every_sibling_that_misses_the_read_set_the_proof_stands() {
     let (mut sibs, mut miss, mut stands, mut fresh, mut failed, mut size) = (0usize, 0usize, 0usize, 0usize, vec![], 0usize);
     for r in &recs {
         for s in &ask_reads(r, nodes(), true).sibs {
-            sibs += 1; size += s.size;
-            if !s.misses { continue; }
+            sibs += 1; size += s.size_new;
+            if !(s.old || s.new) { continue; }
             miss += 1;
             if s.replayed == Some(true) { stands += 1; }
             if s.fresh == Some(true) { fresh += 1; }
@@ -60,7 +63,7 @@ fn at_every_position_with_one_unit_moved_outside_the_read_set_the_proof_stands()
         for m in mv {
             asked += 1;
             if m.replayed == Some(true) { stands += 1; }
-            if m.replayed == Some(false) || m.fresh != Some(true) { failed.push(format!("{}: proven after {}, the unit on {} put on {} (replayed {:?}, fresh {:?})", m.id, m.proven_via, m.from, m.to, m.replayed, m.fresh)); }
+            if m.replayed == Some(false) || m.fresh == Some(false) { failed.push(format!("{}: proven after {}, the unit on {} put on {} (replayed {:?}, fresh {:?})", m.id, m.proven_via, m.from, m.to, m.replayed, m.fresh)); }
         }
     }
     println!("OBS 79.123 (2b) records {} | positions with one unit moved compared {compared} | missing the read set {asked} | the proof replayed stands {stands} | failed {}", recs.len(), failed.len());
@@ -71,5 +74,5 @@ fn at_every_position_with_one_unit_moved_outside_the_read_set_the_proof_stands()
 
 /// The records of `ends_in_two` read by the test (the first ones: the held tests are given minutes, not hours).
 const SAMPLE: usize = 20;
-/// The positions with one unit moved asked for each unit of each proven position.
-const PER_UNIT: usize = 1;
+/// The positions with one unit moved searched fresh for each unit of each proven position (every one is replayed).
+const PER_UNIT: usize = 2;

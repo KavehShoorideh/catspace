@@ -12,6 +12,7 @@ use driver::{world, GAME};
 fn state(text: &str) -> <KernelGame as Game>::State { KernelGame::from_fen(GAME, text).unwrap().initial() }
 fn place(g: &KernelGame, name: &str) -> u16 { g.place_names().iter().position(|p| p == name).unwrap() as u16 }
 fn reads(r: &ReadSet, g: &KernelGame, name: &str) -> bool { let p = place(g, name); r.places.contains(&p) || r.cells.iter().any(|c| c.2 == p) }
+fn zone(r: &ReadSet, g: &KernelGame) -> Vec<String> { r.zone.iter().map(|x| g.place_names()[*x as usize].clone()).collect() }
 fn names(r: &ReadSet, g: &KernelGame) -> Vec<String> { let mut p: std::collections::BTreeSet<u16> = r.places.clone(); p.extend(r.cells.iter().map(|c| c.2)); p.into_iter().map(|x| g.place_names()[x as usize].clone()).collect() }
 
 /// A step of the asker that ends the game by the rules, as the trace of a stretch holds it (proven by the table).
@@ -32,7 +33,7 @@ fn the_end_by_the_rules_is_read_through_what_refuses_the_replies() {
     let s = state("3R2k1/p4ppp/8/8/8/8/5PPP/6K1 b - - 1 1");
     assert!(g.outcome(&s).is_some(), "the position is the end of the game");
     let (r, stats) = replies_read(&g, &st, &s, 1, royal);
-    println!("OBS 79.123 test (a): the end by the rules reads {} places {:?}; refusals explained {}, refusals not explained {}", r.places_read(), names(&r, &g), stats.explained, stats.unexplained);
+    println!("OBS 79.123 test (a): the end by the rules reads {} places {:?}; refusals explained {}, refusals not explained {}; zone {} places {:?}", r.places_read(), names(&r, &g), stats.explained, stats.unexplained, r.zone.len(), zone(&r, &g));
     assert!(!r.whole, "every refusal is explained");
     for p in ["d8", "e8", "f8", "g8"] { assert!(reads(&r, &g, p), "{p} is read"); }
     for p in ["f7", "g7", "h7"] { assert!(reads(&r, &g, p), "{p}, a place the leader may not step to only because its own pawn stands there, is read"); }
@@ -75,7 +76,7 @@ fn a_proof_stands_where_the_difference_misses_its_read_set_and_not_where_it_touc
     let at = state("6k1/p4ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1");
     let pr = proof_reads(&g, &st, &at, &ending_step(place(&g, "d1"), place(&g, "d8")), Some(driver::leader_kind(&g, GAME)));
     let r = pr.nodes[0].read.clone().expect("the root is proven");
-    println!("OBS 79.123 test (d): the proof reads {} places {:?} | {:?}", r.places_read(), names(&r, &g), pr.stats);
+    println!("OBS 79.123 test (d): the proof reads {} places {:?} | {:?}; zone {} places {:?}", r.places_read(), names(&r, &g), pr.stats, r.zone.len(), zone(&r, &g));
     assert!(!r.whole);
     assert!(!reads(&r, &g, "a7") && !reads(&r, &g, "a6"), "the far pawn is not read");
     let d0 = digest_of(&g, &st, &at);
