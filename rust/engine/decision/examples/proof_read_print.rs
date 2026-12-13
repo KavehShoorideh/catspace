@@ -3,11 +3,13 @@
 //!   cargo run --offline --release -j 6 -p cs_decision --example proof_read_print -- <fixtures.json> [more fixtures] [--count n] [--only ID] [--nodes n] [--no-fresh] [--show]
 //!   For each record of the files (the files the 79.112 measure reads: `ends_in_one_79_82.json`, `ends_in_two_79_83.json`; and any other file of records) it runs the DECISION under the assembly `with_proof_number` with the clock off (as `proof_tree_print`), takes
 //!   every turn of the end of the game from the record (`SearchRecord::stretch`) and asks `cs_tactics::proof_read::proof_reads` for the read sets of its proofs (the royal kind GIVEN, rules/given/chess/royal.json). Then, for every PROVEN position reached by a
-//!   reply of the other side, every other reply of the same step (the other side's other move into a position of ours, with the same own moves left): whether the difference between the two positions (`Touch`) misses the read set (`ReadSet::stands_at`: the
-//!   proof stands there with no reading), and for each that misses: the verdict the tree gives it and a FRESH decision at that position asked first at the same own moves left (`Limits::win_first`) whose end must be proven there (`--no-fresh`: not asked);
-//!   and the positions the search opened in the tree under it (what the read set saves). The records are read on all cores (rayon). Prints `OBS 79.123 (3)` lines and, for each sibling that misses the read set and that the fresh search does not prove, a
-//!   `FAILED` line with the record and the two moves; `--show` prints every sibling with the places of the read set the difference touches.
-//!   `ask_reads(record, nodes, fresh) -> Reads` and `fresh_proven(state, left, nodes) -> Option<bool>` are the shared door of this file; the soundness test (`decision/tests/proof_read_79_123.rs`) includes this file and calls them.
+//!   reply of the other side, every other reply of the same step (the other side's other move into a position of ours, with the same own moves left): whether the two positions hold the same on every place of the read set (`ReadSet::stands_at` over
+//!   `occupancy_of`: the proof stands there with no reading), and for each that does: the verdict the tree gives it, the REPLAY of the proof there (`replay`), a FRESH decision at that position asked first at the same own moves left (`Limits::win_first`)
+//!   whose end must be proven there (`--no-fresh`: not asked), and the positions the search opened in the tree under it (what the read set saves). `--moved [k]`: also every position made from a proven one by putting one unit on another empty place,
+//!   replayed wherever the read set says the proof stands, the first k of each unit also searched fresh. The records are read on all cores (rayon). Prints `OBS 79.123 (3)` lines and a `FAILED` line for each position the read set lets stand where the
+//!   replay or the fresh search says no; `--show` prints every sibling with the places of the read set where it differs.
+//!   `ask_reads(record, nodes, fresh) -> Reads`, `moved_check(record, nodes, per_unit) -> (usize, Vec<Moved>)`, `replay` and `fresh_proven(state, left, nodes) -> Option<bool>` are the shared door of this file; the soundness test
+//!   (`decision/tests/proof_read_79_123.rs`) includes this file and calls them. (The first rule of use, through `Touch`, was printed beside this one by commit 85a0a906 and left; docs/ANALYST_PLAN.md `## 79.123 BUILT`, second step.)
 #![allow(dead_code)]
 #[path = "puzzle_print.rs"]
 pub mod puzzle;
@@ -17,8 +19,7 @@ use cs_game::Game;
 use cs_rep::working::WorkingMemory;
 use cs_tactics::drive::picture_asks;
 use cs_tactics::limits::{Limits, PUZZLE_END_NODES, PUZZLE_SECONDS, PUZZLE_TREE_NODES};
-use cs_tactics::proof_read::{digest_of, occupancy_of, proof_reads, tree_order, ProofReads, ReadStats};
-use cs_tactics::sheet::delta::Touch;
+use cs_tactics::proof_read::{occupancy_of, proof_reads, tree_order, ProofReads, ReadStats};
 use cs_tactics::roots::{decide_through_assembly, end_maker, Given, Params};
 use cs_tactics::subgoal::shell::{Gathering, Rows};
 use cs_tactics::subgoal::Stretching;
@@ -103,16 +104,16 @@ pub fn replay(g: &R, p: &cs_tactics::subgoal::PosTrace, orig: &State, s: &State)
 }
 
 
-/// One sibling compared under both rules: the record, the proven position's reply and the sibling's reply, the own moves left, whether the first rule (`Touch`) and the zone (`stands_on`) say the proof stands there, the tree's verdict of the sibling, the
-/// fresh search's and the replay's verdicts (asked where either rule says it stands), the positions opened under it in the tree, the places of the first form the difference touches, and the two sizes in places.
+/// One sibling: the record, the proven position's reply and the sibling's reply, the own moves left, whether the read set says the proof stands there (`stands`), the tree's verdict of the sibling, the fresh search's and the replay's verdicts (asked
+/// where it stands), the positions opened under it in the tree, the places of the read set where the two differ, and the size of the read set in places.
 #[derive(Debug, Clone)]
-pub struct Sib { pub id: String, pub proven_via: String, pub via: String, pub left: u32, pub old: bool, pub new: bool, pub tree: &'static str, pub fresh: Option<bool>, pub replayed: Option<bool>, pub opened: u64, pub hit: Vec<String>, pub size_old: usize, pub size_new: usize }
+pub struct Sib { pub id: String, pub proven_via: String, pub via: String, pub left: u32, pub stands: bool, pub tree: &'static str, pub fresh: Option<bool>, pub replayed: Option<bool>, pub opened: u64, pub hit: Vec<String>, pub size: usize }
 
-/// What one record gave: the turns read, the proven positions reached by a reply (the sizes of their read sets in places under each form, None where whole), every sibling compared, the work of the read sets.
+/// What one record gave: the turns read, the proven positions reached by a reply (the sizes of their read sets in places, None where whole), every sibling compared, the work of the read sets.
 #[derive(Debug, Clone, Default)]
-pub struct Reads { pub id: String, pub turns: usize, pub proven: usize, pub proven_by_reply: Vec<Option<(usize, usize)>>, pub sibs: Vec<Sib>, pub stats: Vec<ReadStats>, pub board: usize }
+pub struct Reads { pub id: String, pub turns: usize, pub proven: usize, pub proven_by_reply: Vec<Option<usize>>, pub sibs: Vec<Sib>, pub stats: Vec<ReadStats>, pub board: usize }
 
-/// THE READ SETS OF ONE RECORD and the siblings of its proven positions, under both rules (see the head). `fresh`: ask a fresh decision at a sibling that either rule says the proof stands at.
+/// THE READ SETS OF ONE RECORD and the siblings of its proven positions (see the head). `fresh`: ask a fresh decision at a sibling the read set says the proof stands at.
 pub fn ask_reads(rec: &Record, nodes: u64, fresh: bool) -> Reads {
     let g = ruled();
     let (_, st) = world(GAME);
@@ -130,38 +131,35 @@ pub fn ask_reads(rec: &Record, nodes: u64, fresh: bool) -> Reads {
             let Some(r) = &n.read else { continue };
             out.proven += 1;
             if n.parent.is_none() { continue; }
-            out.proven_by_reply.push(if r.whole { None } else { Some((r.places_read(), r.zone.len())) });
+            out.proven_by_reply.push(if r.whole { None } else { Some(r.places.len()) });
             let Some(si) = &n.state else { continue };
-            let (di, oi) = (digest_of(&g, &st, si), occupancy_of(&g, si));
+            let oi = occupancy_of(&g, si);
             let left = tr.depth.saturating_sub(n.own);
             for j in pr.siblings(i) {
                 let m = &pr.nodes[j];
                 let Some(sj) = &m.state else { continue };
-                // the rule of use: the same side to move and the same own moves left (siblings have both), and the read set as each form reads it
-                let same = g.mover(si) == g.mover(sj) && m.own == n.own;
-                let dj = digest_of(&g, &st, sj);
-                let (old, new) = (same && r.stands_at(&di, &dj), same && r.stands_on(&oi, &occupancy_of(&g, sj)));
-                let fresh_v = if (old || new) && fresh { fresh_proven(sj, left, nodes) } else { None };
-                let replayed = if old || new { replay(&g, order[i], si, sj) } else { None };
-                // the places of the first form the difference touches (for the print: why a sibling is read)
-                let t = Touch::between(&di, &dj);
-                let mut hit: Vec<String> = r.places.iter().copied().chain(r.cells.iter().map(|c| c.2)).filter(|p| t.places.contains(p)).map(|p| places[p as usize].clone()).collect();
-                hit.sort(); hit.dedup();
-                out.sibs.push(Sib { id: rec.id.clone(), proven_via: n.via.clone(), via: m.via.clone(), left, old, new, tree: m.proof, fresh: fresh_v, replayed, opened: pr.opened_below(j), hit, size_old: r.places_read(), size_new: r.zone.len() });
+                // the rule of use: the same side to move and the same own moves left (siblings have both), and the same on every place of the read set
+                let oj = occupancy_of(&g, sj);
+                let stands = g.mover(si) == g.mover(sj) && m.own == n.own && r.stands_at(&oi, &oj);
+                let fresh_v = if stands && fresh { fresh_proven(sj, left, nodes) } else { None };
+                let replayed = if stands { replay(&g, order[i], si, sj) } else { None };
+                // the places of the read set where the two differ (for the print: why a sibling is read)
+                let hit: Vec<String> = r.places.iter().filter(|&&p| oi[p as usize] != oj[p as usize]).map(|&p| places[p as usize].clone()).collect();
+                out.sibs.push(Sib { id: rec.id.clone(), proven_via: n.via.clone(), via: m.via.clone(), left, stands, tree: m.proof, fresh: fresh_v, replayed, opened: pr.opened_below(j), hit, size: r.places.len() });
             }
         }
     }
     out
 }
 
-/// One position made from a proven one by putting one unit on another empty place (`Placed::relocate`), the same side to move: the record, the proven position's reply, the unit's two places, the own moves left, what each rule says, the replay's verdict (asked
-/// wherever either rule says the proof stands) and the fresh search's (asked of the first `per_unit` such positions of each unit).
+/// One position made from a proven one by putting one unit on another empty place (`Placed::relocate`), the same side to move, where the read set says the proof stands: the record, the proven position's reply, the unit's two places, the own moves
+/// left, the replay's verdict and the fresh search's (asked of the first `per_unit` such positions of each unit).
 #[derive(Debug, Clone)]
-pub struct Moved { pub id: String, pub proven_via: String, pub from: String, pub to: String, pub left: u32, pub old: bool, pub new: bool, pub replayed: Option<bool>, pub fresh: Option<bool> }
+pub struct Moved { pub id: String, pub proven_via: String, pub from: String, pub to: String, pub left: u32, pub replayed: Option<bool>, pub fresh: Option<bool> }
 
-/// THE WIDER SOUNDNESS CHECK of one record: for every proven position of its trees, EVERY position made by putting ONE unit (of either side) on another empty place that the rules accept, with the same side to move; each compared under both rules; where
-/// either says the proof stands, the proof is replayed there, and for each unit the first `per_unit` of them (all where None) are also searched fresh, the places that share a line with a place of the zone first (the nearest to what the proof read: the
-/// hardest), then the others, in the board's order. Returns the count compared and the positions where either rule says the proof stands. A unit put on another place keeps the counters of the position (the table's debt, said in `proof_read`).
+/// THE WIDER SOUNDNESS CHECK of one record: for every proven position of its trees, EVERY position made by putting ONE unit (of either side) on another empty place that the rules accept, with the same side to move; where the read set says the proof
+/// stands, the proof is replayed there, and for each unit the first `per_unit` of them (all where None) are also searched fresh, the places that share a line with a place of the read set first (the nearest to what the proof read: the hardest), then the
+/// others, in the board's order. Returns the count compared and the positions where the read set says the proof stands. A unit put on another place keeps the counters of the position (the table's debt, said in `proof_read`).
 pub fn moved_check(rec: &Record, nodes: u64, per_unit: Option<usize>) -> (usize, Vec<Moved>) {
     let g = ruled();
     let (_, st) = world(GAME);
@@ -176,11 +174,11 @@ pub fn moved_check(rec: &Record, nodes: u64, per_unit: Option<usize>) -> (usize,
         let traces = tree_order(&tr);
         for (i, n) in pr.nodes.iter().enumerate() {
             let (Some(r), Some(si)) = (&n.read, &n.state) else { continue };
-            let (di, oi) = (digest_of(&g, &st, si), occupancy_of(&g, si));
+            let oi = occupancy_of(&g, si);
             let left = tr.depth.saturating_sub(n.own);
             let cells = g.cells(si);
             let mut order: Vec<u16> = (0..places.len() as u16).collect();
-            order.sort_by_key(|&p| !r.zone.iter().any(|&q| st.board().share_line(p, q)));
+            order.sort_by_key(|&p| !r.places.iter().any(|&q| st.board().share_line(p, q)));
             for c in &cells {
                 let mut asked = 0usize;
                 for &to in &order {
@@ -188,10 +186,9 @@ pub fn moved_check(rec: &Record, nodes: u64, per_unit: Option<usize>) -> (usize,
                     let Some(sj) = g.relocate(si, c.2, to) else { continue };
                     if g.mover(&sj) != g.mover(si) || g.outcome(&sj).is_some() { continue; }
                     compared += 1;
-                    let (old, new) = (r.stands_at(&di, &digest_of(&g, &st, &sj)), r.stands_on(&oi, &occupancy_of(&g, &sj)));
-                    if !old && !new { continue; }
+                    if !r.stands_at(&oi, &occupancy_of(&g, &sj)) { continue; }
                     let fresh = if per_unit.is_none_or(|k| asked < k) { asked += 1; fresh_proven(&sj, left, nodes) } else { None };
-                    out.push(Moved { id: rec.id.clone(), proven_via: n.via.clone(), from: places[c.2 as usize].clone(), to: places[to as usize].clone(), left, old, new, replayed: replay(&g, traces[i], si, &sj), fresh });
+                    out.push(Moved { id: rec.id.clone(), proven_via: n.via.clone(), from: places[c.2 as usize].clone(), to: places[to as usize].clone(), left, replayed: replay(&g, traces[i], si, &sj), fresh });
                 }
             }
         }
@@ -221,28 +218,26 @@ fn main() {
         let secs = t0.elapsed().as_secs_f64();
         let turns: usize = all.iter().map(|r| r.turns).sum();
         let proven: usize = all.iter().map(|r| r.proven).sum();
-        let by_reply: Vec<Option<(usize, usize)>> = all.iter().flat_map(|r| r.proven_by_reply.iter().copied()).collect();
+        let by_reply: Vec<Option<usize>> = all.iter().flat_map(|r| r.proven_by_reply.iter().copied()).collect();
         let whole = by_reply.iter().filter(|x| x.is_none()).count();
-        let (so, sn): (Vec<usize>, Vec<usize>) = by_reply.iter().flatten().copied().unzip();
-        let ((mo, edo, xo), (mn, edn, xn)) = (sizes(&so), sizes(&sn));
+        let sz: Vec<usize> = by_reply.iter().flatten().copied().collect();
+        let (mn, edn, xn) = sizes(&sz);
         let board = all.first().map(|r| r.board).unwrap_or(0);
         let sibs: Vec<&Sib> = all.iter().flat_map(|r| r.sibs.iter()).collect();
         let st: Vec<&ReadStats> = all.iter().flat_map(|r| r.stats.iter()).collect();
-        let (dg, pb, un, rs): (u64, u64, u64, f64) = (st.iter().map(|x| x.digests).sum(), st.iter().map(|x| x.explained).sum(), st.iter().map(|x| x.unexplained).sum(), st.iter().map(|x| x.seconds).sum());
+        let (dg, pb, un, us, rs): (u64, u64, u64, u64, f64) = (st.iter().map(|x| x.digests).sum(), st.iter().map(|x| x.explained).sum(), st.iter().map(|x| x.unexplained).sum(), st.iter().map(|x| x.unsaid).sum(), st.iter().map(|x| x.seconds).sum());
         println!("OBS 79.123 (3) {name}: records {} | turns of the end {turns} | proven positions {proven} | proven positions reached by a reply {} | {secs:.1} s on all cores", recs.len(), by_reply.len());
-        println!("OBS 79.123 (3) {name}: read set size in places (proven positions reached by a reply, not whole): first rule mean {mo:.1} median {edo} most {xo} | zone mean {mn:.1} median {edn} most {xn} | of a board of {board} places | whole (a refusal not explained) {whole}");
-        for (label, pick) in [("first rule (Touch)", 0usize), ("zone (places)", 1usize)] {
-            let miss: Vec<&&Sib> = sibs.iter().filter(|s| if pick == 0 { s.old } else { s.new }).collect();
-            let by_tree = miss.iter().filter(|s| s.tree == "proven").count();
-            let (fy, fno) = (miss.iter().filter(|s| s.fresh == Some(true)).count(), miss.iter().filter(|s| s.fresh == Some(false)).count());
-            let (ry, rno, ru) = (miss.iter().filter(|s| s.replayed == Some(true)).count(), miss.iter().filter(|s| s.replayed == Some(false)).count(), miss.iter().filter(|s| s.replayed.is_none()).count());
-            let saved: u64 = miss.iter().map(|s| s.opened).sum();
-            println!("OBS 79.123 (3) {name}: {label}: siblings {} | missing the read set (proven with no reading) {} | of those proven by the tree {by_tree} | proven by a fresh search {fy} | NOT PROVEN {fno} | the proof replayed stands {ry} | DOES NOT STAND {rno} | not read by the replay {ru} | positions opened in the tree under them (the saving) {saved} of {}", sibs.len(), miss.len(), sibs.iter().map(|s| s.opened).sum::<u64>());
-            for s in miss.iter().filter(|s| s.fresh == Some(false) || s.replayed == Some(false)) { println!("FAILED {name} {label} {}: proven after {} with {} own moves left; the sibling {} misses the read set (replayed {:?}, fresh {:?})", s.id, s.proven_via, s.left, s.via, s.replayed, s.fresh); }
-        }
-        println!("OBS 79.123 (3) {name}: the work of the read sets: digests {dg} | refusals explained {pb} | refusals not explained {un} | {rs:.2} s summed over records");
-        if args.iter().any(|a| a == "--show") { for s in &sibs { println!("SIB {name} {} | proven after {} (sizes {} | {}) | sibling {} | tree {} | first rule misses {} | zone misses {} | touched in the first form {:?}", s.id, s.proven_via, s.size_old, s.size_new, s.via, s.tree, s.old, s.new, s.hit); } }
-        // the wider check: one unit put on another place, every one compared; replayed wherever either rule says the proof stands; `--moved [k]`: the first k of each unit also searched fresh (all where k is not given)
+        println!("OBS 79.123 (3) {name}: read set size in places (proven positions reached by a reply, not whole): mean {mn:.1} median {edn} most {xn} | of a board of {board} places | whole (a refusal not explained) {whole}");
+        let miss: Vec<&&Sib> = sibs.iter().filter(|s| s.stands).collect();
+        let by_tree = miss.iter().filter(|s| s.tree == "proven").count();
+        let (fy, fno) = (miss.iter().filter(|s| s.fresh == Some(true)).count(), miss.iter().filter(|s| s.fresh == Some(false)).count());
+        let (ry, rno, ru) = (miss.iter().filter(|s| s.replayed == Some(true)).count(), miss.iter().filter(|s| s.replayed == Some(false)).count(), miss.iter().filter(|s| s.replayed.is_none()).count());
+        let saved: u64 = miss.iter().map(|s| s.opened).sum();
+        println!("OBS 79.123 (3) {name}: siblings {} | the same on the read set (proven with no reading) {} | of those proven by the tree {by_tree} | proven by a fresh search {fy} | NOT PROVEN {fno} | the proof replayed stands {ry} | DOES NOT STAND {rno} | not read by the replay {ru} | positions opened in the tree under them (the saving) {saved} of {}", sibs.len(), miss.len(), sibs.iter().map(|s| s.opened).sum::<u64>());
+        for s in miss.iter().filter(|s| s.fresh == Some(false) || s.replayed == Some(false)) { println!("FAILED {name} {}: proven after {} with {} own moves left; the sibling {} is the same on the read set (replayed {:?}, fresh {:?})", s.id, s.proven_via, s.left, s.via, s.replayed, s.fresh); }
+        println!("OBS 79.123 (3) {name}: the work of the read sets: digests {dg} | refusals explained {pb} | refusals not explained {un} | positions where the rules could not say from one asking from which places a place is borne on (the conservative set taken) {us} | {rs:.2} s summed over records");
+        if args.iter().any(|a| a == "--show") { for s in &sibs { println!("SIB {name} {} | proven after {} (read set {} places) | sibling {} | tree {} | stands {} | the read set's places where they differ {:?}", s.id, s.proven_via, s.size, s.via, s.tree, s.stands, s.hit); } }
+        // the wider check: one unit put on another place, every one compared; replayed wherever the read set says the proof stands; `--moved [k]`: the first k of each unit also searched fresh (all where k is not given)
         if let Some(i) = args.iter().position(|a| a == "--moved") {
             let cap = args.get(i + 1).and_then(|x| x.parse::<usize>().ok());
             let t1 = std::time::Instant::now();
@@ -250,13 +245,10 @@ fn main() {
             let compared: usize = got.iter().map(|x| x.0).sum();
             let mv: Vec<&Moved> = got.iter().flat_map(|x| x.1.iter()).collect();
             let secs = t1.elapsed().as_secs_f64();
-            for (label, pick) in [("first rule (Touch)", 0usize), ("zone (places)", 1usize)] {
-                let miss: Vec<&&Moved> = mv.iter().filter(|m| if pick == 0 { m.old } else { m.new }).collect();
-                let (ry, rno, ru) = (miss.iter().filter(|m| m.replayed == Some(true)).count(), miss.iter().filter(|m| m.replayed == Some(false)).count(), miss.iter().filter(|m| m.replayed.is_none()).count());
-                let (fa, fy, fno) = (miss.iter().filter(|m| m.fresh.is_some()).count(), miss.iter().filter(|m| m.fresh == Some(true)).count(), miss.iter().filter(|m| m.fresh == Some(false)).count());
-                println!("OBS 79.123 (3) {name}: {label}: one unit put on another place beside a proven position (the same side to move): compared {compared} | missing the read set {} | the proof replayed stands {ry} | DOES NOT STAND {rno} | not read by the replay {ru} | searched fresh {fa} | proven {fy} | NOT PROVEN {fno} | {secs:.1} s for both", miss.len());
-                for m in miss.iter().filter(|m| m.fresh == Some(false) || m.replayed == Some(false)) { println!("FAILED {name} {label} {}: proven after {} with {} own moves left; the unit on {} put on {} misses the read set (replayed {:?}, fresh {:?})", m.id, m.proven_via, m.left, m.from, m.to, m.replayed, m.fresh); }
-            }
+            let (ry, rno, ru) = (mv.iter().filter(|m| m.replayed == Some(true)).count(), mv.iter().filter(|m| m.replayed == Some(false)).count(), mv.iter().filter(|m| m.replayed.is_none()).count());
+            let (fa, fy, fno) = (mv.iter().filter(|m| m.fresh.is_some()).count(), mv.iter().filter(|m| m.fresh == Some(true)).count(), mv.iter().filter(|m| m.fresh == Some(false)).count());
+            println!("OBS 79.123 (3) {name}: one unit put on another place beside a proven position (the same side to move): compared {compared} | the same on the read set {} | the proof replayed stands {ry} | DOES NOT STAND {rno} | not read by the replay {ru} | searched fresh {fa} | proven {fy} | NOT PROVEN {fno} | {secs:.1} s", mv.len());
+            for m in mv.iter().filter(|m| m.fresh == Some(false) || m.replayed == Some(false)) { println!("FAILED {name} {}: proven after {} with {} own moves left; the unit on {} put on {} keeps the read set the same (replayed {:?}, fresh {:?})", m.id, m.proven_via, m.left, m.from, m.to, m.replayed, m.fresh); }
         }
     }
 }

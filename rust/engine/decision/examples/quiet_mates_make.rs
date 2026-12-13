@@ -14,6 +14,13 @@ use cs_rep::serde_json::{json, Value};
 
 /// The positions a set keeps at most (the scan of the first set stops there).
 const FOUND: usize = 400;
+/// The replies the other side must have after the first step, at least.
+const REPLIES: usize = 3;
+/// The first set: a first step and a kind of white unit kept this many times, then every `EVERY`-th position picked.
+const FIRST_TIMES: usize = 2;
+const EVERY: usize = 5;
+/// Each set of the second: a first step and a kind of white unit kept once, the first `SECOND_TAKE` picked.
+const SECOND_TAKE: usize = 7;
 
 fn sq(f: usize, r: usize) -> usize { r * 8 + f }
 
@@ -51,7 +58,7 @@ fn scan(black: &[(usize, usize, char)]) -> Vec<(String, String, char)> {
                 let s1 = g.apply(&s, &m);
                 if g.outcome(&s1).is_some() { continue; }
                 let reps = g.moves(&s1);
-                if reps.len() < 3 || g.pass(&s1).is_none() { continue; }
+                if reps.len() < REPLIES || g.pass(&s1).is_none() { continue; }
                 if reps.iter().all(|r| { let s2 = g.apply(&s1, r); g.outcome(&s2).is_none() && ends_in_one(&g, &s2) }) { out.push((fen.clone(), g.move_name(&s, &m), p)); break; }
             }
             if out.len() >= FOUND { return out; }
@@ -71,13 +78,13 @@ fn record(id: String, fen: &str, answer: &str, made: &str) -> Value { json!({"id
 fn main() {
     let Some(out) = std::env::args().nth(1) else { eprintln!("usage: quiet_mates_make <out.json>"); return };
     let mut recs: Vec<Value> = vec![];
-    let first = distinct(scan(&[(0, 5, 'p'), (1, 5, 'p'), (0, 6, 'p')]), 2);
-    for (i, (fen, ans, _)) in first.iter().enumerate().filter(|(i, _)| i % 5 == 0) {
+    let first = distinct(scan(&[(0, 5, 'p'), (1, 5, 'p'), (0, 6, 'p')]), FIRST_TIMES);
+    for (i, (fen, ans, _)) in first.iter().enumerate().filter(|(i, _)| i % EVERY == 0) {
         recs.push(record(format!("q{i:02}"), fen, ans, "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K and three pawns, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"));
     }
     for unit in ['n', 'b', 'r'] {
         let set = distinct(scan(&[(0, 7, unit), (0, 6, 'p'), (1, 6, 'p'), (2, 5, 'p')]), 1);
-        for (i, (fen, ans, _)) in set.iter().enumerate().take(7) {
+        for (i, (fen, ans, _)) in set.iter().enumerate().take(SECOND_TAKE) {
             recs.push(record(format!("q{unit}{i:02}"), fen, ans, "2026-12-12 by the builder of plan 79.123: K and a long-moving unit against K, pawns and one other unit, white to move, no end in one, a first step after which the other side is not in check, has three or more replies and every reply is answered by an end in one (checked by the rules when made)"));
         }
     }

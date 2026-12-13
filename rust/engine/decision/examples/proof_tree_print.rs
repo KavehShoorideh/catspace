@@ -9,7 +9,8 @@
 //!     `S n parent status why step toward keep`             a step of ours at a position: `status` as above or `disproven_path` (refused because the line comes round: path-dependent, method step 14 of plan 79.109), `why` the stretch's own words (the refusal, or `the rules end it with our win`), `step` the move as `@from @to`, `toward` 1 where the maker named it toward the picture, `keep` 1 where it is a keeping move.
 //!     `E n parent status via`                              a reply of the other side that the rules end (`proven` where with our win, else `disproven_rules`) or that a line standing answers (`proven`, via `line`).
 //!     `R n whole places`                                   PLAN 79.123: the read set of the PROVEN position `n` (written right after its P line; `cs_tactics::proof_read::proof_reads`, the royal kind GIVEN): `whole` 1 where it says nothing, `places` the places it
-//!                                                          holds as `@place` separated by spaces (a proof found at `n` stands at a position of the same side to move and own moves left whose difference touches none of them).
+//!                                                          holds as `@place` separated by spaces (a proof found at `n` stands at a position of the same side to move and own moves left that holds the same on every one of them: the same owner
+//!                                                          and kind, or nothing; since the second step of 79.123 the set is that pattern, written the same way).
 //!   A step's children are the P and E lines whose parent is its number; a position's children are its S lines.
 #![allow(dead_code)]
 #[path = "puzzle_print.rs"]
@@ -74,9 +75,7 @@ impl<'t> Writer<'t> {
         self.out.push(format!("P\t{id}\t{parent}\t{}\t{}\t{st}\t{}\t{}\t{}\t{}", self.tag.mv(via), self.depth.saturating_sub(p.own), why, clean(&self.tag.text(&p.says)), clean(&self.tag.text(&p.value)), picture));
         // PLAN 79.123: the read set of a proven position, right after its line
         if let Some(Some(r)) = self.reads.sets.get(self.reads.seen) {
-            let mut at: std::collections::BTreeSet<u16> = r.places.clone();
-            at.extend(r.cells.iter().map(|c| c.2));
-            self.out.push(format!("R\t{id}\t{}\t{}", u8::from(r.whole), at.iter().map(|x| format!("@{}", self.places[*x as usize])).collect::<Vec<_>>().join(" ")));
+            self.out.push(format!("R\t{id}\t{}\t{}", u8::from(r.whole), r.places.iter().map(|x| format!("@{}", self.places[*x as usize])).collect::<Vec<_>>().join(" ")));
         }
         self.reads.seen += 1;
         for m in &p.moves {
