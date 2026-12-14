@@ -182,6 +182,8 @@ pub enum Row {
     /// One check asked ALONE of a candidate that already has a verdict (a check added, mended or made gating since): the candidate is not judged again whole. For a
     /// kept key, a `Passed` under the check's hash of now takes the check out of `not_asked`; a `Failed` by a gating check makes the key's standing `Refused`.
     Asked { at: String, key: String, answer: CheckAnswer },
+    /// The end of a waiver: every earlier waiver of this check for this key is no longer in force. Written when the check passes without it.
+    Lifted { at: String, key: String, check: String, reason: String },
     /// One opening of a sealed set.
     Audit { at: String, sealed: String, measure: String, kept: Vec<String>, right: u64, of: u64 },
 }
