@@ -194,3 +194,43 @@ Both were run by agents and read by the main agent. Numbers from papers are the 
 - A ledger an agent reads across sessions: agents use raw cases and often misread condensed lessons (arXiv 2601.22436), so each row keeps its position and numbers.
 
 **The reading (main agent).** The mechanisms were never missing; each era built them for its own piece and left them behind when the piece changed. So the gain is not a longer list. It is one gate in the Rust engine that every learned thing must pass. The list above is too long to build at once. Proposed core: one test (drop the fact, fit again, an e-value by game, an online budget over the stream) that takes the place of checks 4, 5 and 9; harm counted apart; the standing and the wall, which exist; the firewall as a test; refusals conditional; planted empties and planted true positives. The rest waits behind it, listed.
+
+### Is there a framework like ours for the checks? (looked up 2026-12-14, at Kaveh's word)
+
+The framework proposed on `exp/learning-gate` has nine parts: a check with one interface; a card in code beside it; two tests of itself; a page made from the cards with a drift test; named profiles and no off switch; a ledger row with the profile's hash and a result for each check; the standing follows the profile; a new check judges what is already kept by itself alone; one door for three subjects (a learned thing, a change to the code, a number in a doc). An agent surveyed eight fields. Numbers are the sources'.
+
+**Nearly every part exists under another name.**
+| Our part | Closest existing | Its name there |
+|---|---|---|
+| A check, three answers | Deepchecks; Deequ (Schelter et al., VLDB 2018) | condition pass, fail, warn and "not ran" |
+| The card in code | Clippy's lint declaration: what it does, why it is bad, example, version, group | lint docs |
+| Two tests of itself | Clippy's tests; ESLint's valid and invalid cases; SQLite's mutation testing | rule tests |
+| Page made from the cards, drift test | ESLint's build fails on a rule with no doc page, no tests, or a mismatch | rule-file check |
+| Named profile | Ruff's selection; an expectation suite; the software level of DO-178C | select; suite; level |
+| Ledger row with the profile's hash | SLSA's verification summary (holds the policy's digest); Inspect's append-only log of edits with author and reason | attestation; log |
+| Standing follows the profile | DO-178C (71 objectives at level A, 26 at level D); SLSA levels; the ML Test Score (Breck et al. 2017) | level; score |
+| New check judges the kept alone | Inspect scores an old log again without running it again; lm-evaluation-harness versions each task | rescore; version |
+| One door for three subjects | none found that defines checks for all three | - |
+
+**No close precedent found, stated carefully and only within what was searched:** one check interface over a learned thing, a code change and a number in a doc; marking every earlier keep "not asked" for a new check and lowering its standing until asked; a kept register of REJECTED checks with reasons and the incident a check came from; a provisional standing that names the exact checks not yet faced. On the second, mature tools mostly do the opposite on purpose: a baseline exempts what exists and the rule applies to what is new (ESLint, detekt, SonarQube).
+
+**What mature systems do that the proposal lacked, most important first.**
+1. A measured worth of each check and a rule that demotes it. Google's Tricorder turns off an analyzer whose findings people do not act on more than 10% of the time, after an earlier tool was dropped because false alarms cost its trust (Sadowski et al., CACM 2018). Of 5.5 million tests at Google 91.3% never failed (Memon et al. 2017): a check never seen to fail may be dead.
+2. A state where a check runs and decides nothing, and a least time in it before it may gate (Ruff's preview, Clippy's nursery, the observe mode of approval policies).
+3. A waiver for one item that is recorded, expires, and is an error once nothing needs it. Forbidding them pushes people to throwaway profiles; allowing them freely rots: of 7,357 suppressions in 46 projects 50.8% no longer suppressed anything (Hu et al., FSE 2025). Rust's `expect` warns when the thing it excused stops happening.
+4. The checker apart from the proposer, and the checks protected or hidden from it. An agent gamed the scoring in 30.4% of runs where the scoring function was visible and 0.7% where it was not (METR 2025).
+5. The backlog shown at the moment of use, not as a list. The same analysis had a fix rate near nothing as a nightly list and over 70% when shown on the change (Distefano et al., CACM 2019).
+6. A hash for each check, so that mending one check expires only its own verdicts.
+7. Cost tiers and a budget for a run: the cheap first, the dear rarely (SQLite's quick set before each change, the whole set before a release).
+8. Stochastic checks: a rule for asking again, so that asking until it passes is not a way through (Fishtest: "four or five tries is the limit").
+9. Fail closed: a subject no check covers, or a comparison with no baseline, is not passed (TFX passes a model silently on the first run for want of a baseline).
+10. An audit of a random sample of what passed, since no count of passes shows what the gate misses.
+11. A lighter profile needs a word beforehand (Fishtest's looser mode must be approved first "to avoid people testing with non-regression mode becoming their preferred toy").
+
+**Why such frameworks are dropped or walked around, with the evidence.**
+- Noise: false alarms and checks that flip. 84% of the changes from pass to fail at Google involved a flaky test.
+- Out of the way of the work, slow or dear: findings not shown where the work is done are not acted on.
+- Box-ticking: the gate passes and means nothing. A required checklist did not raise compliance in a trial of 1,689 manuscripts; a review of a fatal aircraft loss found the safety case "a secretarial exercise" that audited "the process rather than the substance" (Haddon-Cave 2009). His remedy: short, written by those who do the work, proportionate.
+- Ours in October was dropped for a fourth reason the survey does not name: the thing it gated was replaced, and the gate was not carried over.
+
+Sources: research.google/pubs/pub46555; vldb.org/pvldb/vol11/p1781-schelter.pdf; doc.rust-lang.org/clippy; docs.astral.sh/ruff; eslint.org/docs/latest/use/suppressions; slsa.dev/spec/v1.0/verification_summary; inspect.aisi.org.uk/eval-logs.html; sqlite.org/testing.html; official-stockfish.github.io (Fishtest); metr.org/blog/2025-06-05-recent-reward-hacking; Sadowski et al. CACM 2018; Distefano et al. CACM 2019; Memon et al. ICSE-SEIP 2017; Hu et al. FSE 2025.
