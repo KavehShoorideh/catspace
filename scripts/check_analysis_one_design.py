@@ -357,6 +357,13 @@ try:
 except Exception as e:  # cargo missing or a timeout: the doc cannot be compared, and that fails
     printed = f"<the print could not be made: {e}>"
 check("PLAN 79.104: `docs/KINDS.md` equals the print of `compare_print cards` (the table is made from the cards by the command, never by hand)", kinds_doc == printed, f"{len(kinds_doc)} bytes in the doc, {len(printed)} in the print")
+# PLAN 80 (SYSTEM_SPEC 9 "The gate and the ledger of the sleep", THE FRAMEWORK OF THE CHECKS; ledger row 118): the table of the checks and the profiles, the same form
+gates_doc = (ROOT / "docs/GATES.md").read_text()
+try:
+    gates_printed = subprocess.run(["cargo", "run", "--offline", "--release", "-q", "-p", "cs_learn", "--example", "gates_print"], cwd=ENGINE, capture_output=True, text=True, timeout=1500).stdout
+except Exception as e:  # cargo missing or a timeout: the doc cannot be compared, and that fails
+    gates_printed = f"<the print could not be made: {e}>"
+check("PLAN 80: `docs/GATES.md` equals the print of `gates_print` (the table of the checks and the profiles is made from the cards and the registry by the command, never by hand)", gates_doc == gates_printed, f"{len(gates_doc)} bytes in the doc, {len(gates_printed)} in the print")
 
 print("RESULT:", "ALL CHECKS PASS" if not failed else f"FAILED: {failed}")
 sys.exit(1 if failed else 0)
