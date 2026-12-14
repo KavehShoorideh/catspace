@@ -1,20 +1,28 @@
 //! PLAN 80 (SYSTEM_SPEC 9, "The gate and the ledger of the sleep": INTERFACE, REVISED AFTER TWO SWEEPS (i) and (v), THE FRAMEWORK REVISED 2 to 6; ledger row
-//! 118; piece: the sleep). THE LEDGER: the append-only file of verdicts, checks asked alone, waivers and audits (`gate::Row`), one JSON object a line.
-//! Builder A of PLAN 80.
+//! 118; piece: the sleep). THE LEDGER: the append-only file of verdicts, checks asked alone, waivers, the lifting of waivers and audits (`gate::Row`), one JSON
+//! object a line. Builder A of PLAN 80; `admits` and `Row::Lifted` added by builder D (the follow-up of the runner).
 //!
 //! THE INTERFACE (what it takes, what it returns, who calls it):
 //!   `Ledger::open(path)`           the file, created if absent, and every row in it. A line that does not parse, a line not ended by a newline (a write cut
-//!                                  short), or a row the ledger would have refused on `append`, is an ERROR naming its line: nothing is skipped (fail closed).
-//!   `append(row)`                  called by `runner` only. One line written in append mode, flushed and synced; the file is never truncated or rewritten. A
-//!                                  file that grew under this handle (a second writer) is an error. THE DECISION IS FINAL (the idea loop of 2026-10-05,
-//!                                  `docs/LOOP.md`), and a row that would decide again is refused with "gating again is refused":
-//!                                  - A VERDICT ROW, when the key's latest verdict ON THE SAME choosing set and measure still stands under the new row's own
-//!                                    terms: the same `rests_on` (as sets), and the same hash for every check both rows name (a check the earlier row did NOT
-//!                                    ask, `NotAsked`, gave no answer and is not compared); and, for a refusal, the new row names the refusing check, gating,
-//!                                    under the same hash. A verdict whose earlier one there was `NotDecided` may always be judged again.
+//!                                  short), or a row `admits` would have refused after the lines before it, is an ERROR naming its line: nothing is skipped
+//!                                  (fail closed).
+//!   `admits(row)`                  THE ONE STATEMENT of what `append` accepts after the rows held: `Ok` or the reason it is refused. It writes nothing. Called by
+//!                                  `append` and `open`, and by `runner` before it asks any check, so that nothing is asked whose answer could not be written.
+//!                                  Nothing else decides admission. THE DECISION IS FINAL (the idea loop of 2026-10-05, `docs/LOOP.md`), and a row that would
+//!                                  decide again is refused with "gating again is refused":
+//!                                  - A VERDICT ROW names each check once, a refusal names its check among its answers, and it is refused when the key's latest
+//!                                    verdict ON THE SAME choosing set and measure still stands under the new row's own terms: the same `rests_on` (as sets),
+//!                                    and the same hash for every check both rows name (a check the earlier row did NOT ask, `NotAsked`, gave no answer and is
+//!                                    not compared); and, for a refusal, the new row names the refusing check, gating, under the same hash. A verdict whose
+//!                                    earlier one there was `NotDecided` may always be judged again.
 //!                                  - AN ASKED ROW (one check asked alone, `Row::Asked`) is admitted only for a key whose latest verdict is kept, must carry an
 //!                                    answer (not `NotAsked`), and is refused when that check under that hash was already answered `Passed` by the verdict, or
 //!                                    `Passed` or `Failed` by an asked row written after it.
+//!                                  - A WAIVER ROW needs a reason that is not empty.
+//!                                  - A LIFTED ROW (`Row::Lifted`, the end of a waiver) needs a reason that is not empty and a waiver of that (key, check) in
+//!                                    force BY THE ROWS ALONE: one written, and none lifted since the latest of them (no hash and no `now` are read).
+//!   `append(row)`                  called by `runner` only. `admits`, then one line written in append mode, flushed and synced; the file is never truncated or
+//!                                  rewritten. A file that grew under this handle (a second writer) is an error.
 //!   `rows()`                       every row, in the order written. Read by anyone.
 //!   `stream(choosing)`             `Stream { judged, kept }`: the verdict rows on that choosing set and those of them kept (an asked row is no verdict and is
 //!                                  not counted). Read by `runner` for `Asked`.
@@ -25,20 +33,22 @@
 //!                                  written after the verdict. A waiver in force covers the check whatever that answer; else `Passed` covers it; else a
 //!                                  `Failed` in force from an asked row makes the standing `Refused { check, reason }` (the first such asked row in the file);
 //!                                  else the check is named in `not_asked` of `Kept { full, not_asked }`. A waiver is in force while its check hash is the one
-//!                                  in `now.checks` and every key it rests on is in `now.keys`.
+//!                                  in `now.checks`, every key it rests on is in `now.keys`, and no `Lifted` row of its (key, check) was written after it (a
+//!                                  waiver written after a lift is in force again).
 //!   `refused(choosing)`            `Vec<Refusal>`: what the proposer is handed, one per key whose latest verdict on that choosing set is a refusal, or is kept and
 //!                                  was then refused by a gating check asked alone (for each check, the latest asked row after that verdict and before the key's
 //!                                  next verdict; `rules_out` `Nothing`, since an asked row carries none): its name, key, the check, the reason and what it
 //!                                  rules out. No evidence and no number. In the order of the rows that refused.
 //!   `worth()`                      `Vec<CheckWorth>`, one per check name over every verdict row and asked row, by name: how often asked (an answer other than
 //!                                  `NotAsked`), how often failed (gating or advisory), how many keys it refused (a refused verdict, or a gating `Failed` asked
-//!                                  alone) that have a LATER kept verdict or a later `Passed` of that check asked alone, whether it ever failed.
-//!   `waivers_in_force(now)`        the waiver rows in force now, the latest one for each (key, check), in the order written.
+//!                                  alone) that have a LATER kept verdict or a later `Passed` of that check asked alone, whether it ever failed. A waiver and
+//!                                  its lifting count for nothing here.
+//!   `waivers_in_force(now)`        the waiver rows in force now (lifted ones are not), the latest one for each (key, check), in the order written.
 //!   `row_to_json`, `row_from_json` the form of one line, every variant and every nested enum, the round trip exact. The reader is strict: a missing field, an
 //!                                  unknown field, a value of the wrong type or an unknown tag is an error.
 //! It reads no clock (a row's `at` is the caller's), asks no check, knows no profile and nothing of any game.
 //!
-//! THE FORM OF A LINE. A row: `{"row": "verdict" | "asked" | "waiver" | "audit", ...the fields of `gate::Row` by their names}`; the `answer` of an asked row
+//! THE FORM OF A LINE. A row: `{"row": "verdict" | "asked" | "waiver" | "lifted" | "audit", ...the fields of `gate::Row` by their names}`; the `answer` of an asked row
 //! is a check's answer in the form of an entry of a verdict's `answers`: `{"check", "check_hash", "state", "answer", "evidence"}`. A verdict: `{"is": "kept"}`,
 //! `{"is": "refused", "check", "reason", "rules_out"}`, `{"is": "not_decided", "check", "why"}`. An answer: `{"is": "passed"}`, `{"is": "failed", "reason"}`,
 //! `{"is": "not_decided", "why"}`, `{"is": "not_asked"}`. A check's state and what a refusal rules out are lower-case words ("advisory", "gating", "retired";
@@ -73,7 +83,7 @@ pub struct CheckWorth { pub check: String, pub asked: u64, pub failed: u64, pub 
 
 impl Ledger {
     /// Opens the ledger at `path`, creating the file (and its folder) if absent, and reads every row. Fails closed: a line that does not parse, a last line not
-    /// ended by a newline, or a row that `append` would have refused, is an error naming the line.
+    /// ended by a newline, or a row that `admits` refuses after the lines before it, is an error naming the line.
     pub fn open(path: &Path) -> Result<Ledger, String> {
         let at = path.display();
         if let Some(dir) = path.parent() {
@@ -86,7 +96,7 @@ impl Ledger {
         let bytes = fs::read(path).map_err(|e| format!("ledger {at}: cannot read: {e}"))?;
         let len = bytes.len() as u64;
         let text = String::from_utf8(bytes).map_err(|e| format!("ledger {at}: not UTF-8: {e}"))?;
-        let mut rows = Vec::new();
+        let mut ledger = Ledger { path: path.to_path_buf(), rows: Vec::new(), len };
         if !text.is_empty() {
             let Some(body) = text.strip_suffix('\n') else {
                 let n = text.split('\n').count();
@@ -96,18 +106,31 @@ impl Ledger {
                 let n = i + 1;
                 let value: Value = serde_json::from_str(line).map_err(|e| format!("ledger {at}: line {n} is not JSON: {e}"))?;
                 let row = row_from_json(&value).map_err(|e| format!("ledger {at}: line {n}: {e}"))?;
-                admit(&rows, &row).map_err(|e| format!("ledger {at}: line {n}: {e}"))?;
-                rows.push(row);
+                ledger.admits(&row).map_err(|e| format!("ledger {at}: line {n}: {e}"))?;
+                ledger.rows.push(row);
             }
         }
-        Ok(Ledger { path: path.to_path_buf(), rows, len })
+        Ok(ledger)
     }
 
-    /// Appends one row: one line in append mode, flushed and synced. Refuses a malformed verdict row and a verdict that would gate again (see the head of the
-    /// file); refuses to write when the file is not the length this handle knows.
+    /// THE ONE STATEMENT of what `append` accepts after the rows held (see the head of the file): `Ok`, or the reason the row is refused. It writes nothing.
+    pub fn admits(&self, row: &Row) -> Result<(), String> {
+        match row {
+            Row::Verdict { .. } => admit_verdict(&self.rows, row),
+            Row::Asked { key, answer, .. } => admit_asked(&self.rows, key, answer),
+            Row::Waiver { key, check, reason, .. } => {
+                if reason.trim().is_empty() { return Err(format!("a waiver of the check {check} for {key} needs a reason")); }
+                Ok(())
+            }
+            Row::Lifted { key, check, reason, .. } => admit_lifted(&self.rows, key, check, reason),
+            Row::Audit { .. } => Ok(()),
+        }
+    }
+
+    /// Appends one row: `admits`, then one line in append mode, flushed and synced; refuses to write when the file is not the length this handle knows.
     pub fn append(&mut self, row: Row) -> Result<(), String> {
         let at = self.path.display();
-        admit(&self.rows, &row)?;
+        self.admits(&row)?;
         let on_disk = fs::metadata(&self.path).map_err(|e| format!("ledger {at}: cannot read its length: {e}"))?.len();
         if on_disk != self.len {
             return Err(format!("ledger {at}: the file is {on_disk} bytes where this handle knows {}; another writer has touched it, open it again", self.len));
@@ -259,14 +282,14 @@ impl Ledger {
         by.into_values().collect()
     }
 
-    /// The waiver rows in force now (their check gates under the same hash and every key they rest on is valid), the latest one for each (key, check), in the
-    /// order written.
+    /// The waiver rows in force now (their check gates under the same hash, every key they rest on is valid, and no lifting of their (key, check) was written
+    /// after them), the latest one for each (key, check), in the order written.
     pub fn waivers_in_force(&self, now: &Now) -> Vec<&Row> {
         let mut seen: BTreeSet<(&str, &str)> = BTreeSet::new();
         let mut out: Vec<&Row> = Vec::new();
-        for row in self.rows.iter().rev() {
+        for (i, row) in self.rows.iter().enumerate().rev() {
             if let Row::Waiver { key, check, .. } = row {
-                if in_force(row, now) && seen.insert((key.as_str(), check.as_str())) { out.push(row); }
+                if in_force(&self.rows, i, now) && seen.insert((key.as_str(), check.as_str())) { out.push(row); }
             }
         }
         out.reverse();
@@ -278,7 +301,7 @@ impl Ledger {
     fn verdicts(&self) -> impl Iterator<Item = V<'_>> { self.rows.iter().filter_map(verdict_of) }
 
     fn waived(&self, key: &str, check: &str, now: &Now) -> bool {
-        self.rows.iter().any(|row| matches!(row, Row::Waiver { key: k, check: c, .. } if k == key && c == check) && in_force(row, now))
+        self.rows.iter().enumerate().any(|(i, row)| matches!(row, Row::Waiver { key: k, check: c, .. } if k == key && c == check) && in_force(&self.rows, i, now))
     }
 }
 
@@ -332,13 +355,19 @@ fn now_hash<'a>(now: &'a Now, check: &str) -> Option<&'a str> {
     now.checks.iter().find(|(c, _)| c == check).map(|(_, h)| h.as_str())
 }
 
-fn in_force(row: &Row, now: &Now) -> bool {
-    match row {
-        Row::Waiver { check, check_hash, rests_on, .. } => {
-            now_hash(now, check) == Some(check_hash.as_str()) && rests_on.iter().all(|k| now.keys.contains(k))
+/// Whether the waiver row `rows[i]` is in force now: its check gates under its hash, every key it rests on is valid, and it was not lifted since.
+fn in_force(rows: &[Row], i: usize, now: &Now) -> bool {
+    match &rows[i] {
+        Row::Waiver { key, check, check_hash, rests_on, .. } => {
+            now_hash(now, check) == Some(check_hash.as_str()) && rests_on.iter().all(|k| now.keys.contains(k)) && !lifted_after(rows, i, key, check)
         }
         _ => false,
     }
+}
+
+/// Whether a `Lifted` row of (key, check) was written after `rows[i]`.
+fn lifted_after(rows: &[Row], i: usize, key: &str, check: &str) -> bool {
+    rows[i + 1..].iter().any(|r| matches!(r, Row::Lifted { key: k, check: c, .. } if k == key && c == check))
 }
 
 fn as_set(keys: &[String]) -> BTreeSet<&str> { keys.iter().map(String::as_str).collect() }
@@ -361,10 +390,8 @@ fn still_stands(old: &V, new: &V) -> bool {
     true
 }
 
-/// Whether `row` may follow `rows`: a verdict row names each check once, a refusal names its check among its answers, a check is asked alone only of a kept
-/// key, and the decision is final.
-fn admit(rows: &[Row], row: &Row) -> Result<(), String> {
-    if let Row::Asked { key, answer, .. } = row { return admit_asked(rows, key, answer); }
+/// Whether the verdict row `row` may follow `rows`: it names each check once, a refusal names its check among its answers, and the decision is final.
+fn admit_verdict(rows: &[Row], row: &Row) -> Result<(), String> {
     let Some(new) = verdict_of(row) else { return Ok(()) };
     let mut named: BTreeSet<&str> = BTreeSet::new();
     for a in new.answers {
@@ -407,6 +434,18 @@ fn admit_asked(rows: &[Row], key: &str, answer: &CheckAnswer) -> Result<(), Stri
     Ok(())
 }
 
+/// Whether a waiver of (key, check) may be lifted: the reason is not empty and a waiver of it is in force by the rows alone (one was written and none has been
+/// lifted since the latest of them).
+fn admit_lifted(rows: &[Row], key: &str, check: &str, reason: &str) -> Result<(), String> {
+    if reason.trim().is_empty() { return Err(format!("the lifting of the waiver of the check {check} for {key} needs a reason")); }
+    let latest = rows.iter().rposition(|r| matches!(r, Row::Waiver { key: k, check: c, .. } if k == key && c == check));
+    match latest {
+        None => Err(format!("no waiver of the check {check} for {key} was written: there is nothing to lift")),
+        Some(i) if lifted_after(rows, i, key, check) => Err(format!("the waiver of the check {check} for {key} is already lifted: there is nothing to lift")),
+        Some(_) => Ok(()),
+    }
+}
+
 // ------------------------------------------------------------------------------------------------------------------------------ the form of a line
 
 pub fn row_to_json(row: &Row) -> Value {
@@ -420,6 +459,7 @@ pub fn row_to_json(row: &Row) -> Value {
         Row::Waiver { at, key, check, check_hash, reason, rests_on } => json!({
             "row": "waiver", "at": at, "key": key, "check": check, "check_hash": check_hash, "reason": reason, "rests_on": rests_on,
         }),
+        Row::Lifted { at, key, check, reason } => json!({ "row": "lifted", "at": at, "key": key, "check": check, "reason": reason }),
         Row::Audit { at, sealed, measure, kept, right, of } => json!({
             "row": "audit", "at": at, "sealed": sealed, "measure": measure, "kept": kept, "right": right, "of": of,
         }),
@@ -460,6 +500,10 @@ pub fn row_from_json(v: &Value) -> Result<Row, String> {
                 reason: text(m, "reason")?,
                 rests_on: texts(m, "rests_on")?,
             })
+        }
+        "lifted" => {
+            fields(m, &["row", "at", "key", "check", "reason"], "a lifted row")?;
+            Ok(Row::Lifted { at: text(m, "at")?, key: text(m, "key")?, check: text(m, "check")?, reason: text(m, "reason")? })
         }
         "audit" => {
             fields(m, &["row", "at", "sealed", "measure", "kept", "right", "of"], "an audit row")?;
@@ -698,6 +742,7 @@ mod tests {
         }
         for a in &every_answer { rows.push(Row::Asked { at: "t4".into(), key: "k".into(), answer: a.clone() }); }
         rows.push(waiver("k", "b", "hb", &["base", "other"]));
+        rows.push(Row::Lifted { at: "t6".into(), key: "k".into(), check: "b".into(), reason: "the check passed without the waiver".into() });
         rows.push(Row::Audit { at: "t9".into(), sealed: "S".into(), measure: "M".into(), kept: vec!["k".into(), "j".into()], right: u64::MAX, of: u64::MAX });
         rows.push(Row::Audit { at: "".into(), sealed: "S".into(), measure: "M".into(), kept: vec![], right: 0, of: 0 });
         for row in rows {
@@ -737,6 +782,16 @@ mod tests {
         let mut no_evidence = asked;
         no_evidence["answer"].as_object_mut().unwrap().remove("evidence");
         assert!(row_from_json(&no_evidence).unwrap_err().contains("evidence"));
+        let lifted = row_to_json(&Row::Lifted { at: "t6".into(), key: "k".into(), check: "g2".into(), reason: "passed".into() });
+        let mut no_reason = lifted.clone();
+        no_reason.as_object_mut().unwrap().remove("reason");
+        assert!(row_from_json(&no_reason).unwrap_err().contains("reason"));
+        let mut extra = lifted.clone();
+        extra.as_object_mut().unwrap().insert("check_hash".into(), json!("h2"));
+        assert!(row_from_json(&extra).unwrap_err().contains("check_hash"));
+        let mut typed = lifted;
+        typed["key"] = json!(3);
+        assert!(row_from_json(&typed).is_err());
     }
 
     #[test]
@@ -1084,5 +1139,87 @@ mod tests {
         l.append(J { choosing: "B", ..J::kept("n") }.row()).unwrap();
         l.append(J::kept("n").row()).unwrap();
         assert!(l.append(J::kept("n").row()).is_err());
+    }
+
+    fn lifted(key: &str, check: &str, reason: &str) -> Row { Row::Lifted { at: "t7".into(), key: key.into(), check: check.into(), reason: reason.into() } }
+
+    #[test]
+    fn admits_is_what_append_accepts_and_writes_nothing() {
+        let t = Tmp::new("admits");
+        let mut l = ledger_with(&t, &[J::kept("k").row(), J::refused("r").row(), J::not_decided("n").row(), waiver("k", "g2", "h2", &["base"])]);
+        let rows = vec![
+            J::kept("k").row(),                                                     // gating again
+            J { measure: "M2", ..J::kept("k") }.row(),                              // another measure
+            J::refused("r").row(),                                                  // gating again
+            J::kept("n").row(),                                                     // after not decided
+            J { answers: vec![passed("g1", "h1"), passed("g1", "h1")], ..J::kept("m") }.row(), // a check twice
+            asked("k", "g1", "h1", Answer::Passed),                                 // passed in its verdict
+            asked("k", "g2", "h2", Answer::Passed),
+            asked("r", "g3", "h3", Answer::Passed),                                 // not kept
+            Row::Waiver { at: "t5".into(), key: "k".into(), check: "g3".into(), check_hash: "h3".into(), reason: " ".into(), rests_on: vec![] }, // no reason
+            waiver("k", "g3", "h3", &[]),
+            lifted("k", "g2", ""),                                                  // no reason
+            lifted("k", "g9", "passed"),                                            // no waiver of it
+            lifted("k", "g2", "passed"),
+            lifted("k", "g2", "passed"),                                            // already lifted
+            Row::Audit { at: "t9".into(), sealed: "S".into(), measure: "M".into(), kept: vec![], right: 0, of: 0 },
+        ];
+        let (mut refused, mut admitted) = (0, 0);
+        for row in rows {
+            let before = (fs::read(&t.0).unwrap(), l.rows().len());
+            let said = l.admits(&row);
+            assert_eq!((fs::read(&t.0).unwrap(), l.rows().len()), before, "admits writes nothing");
+            let done = l.append(row.clone());
+            assert_eq!(said, done, "admits and append differ on {row:?}");
+            if said.is_ok() { admitted += 1 } else { refused += 1 }
+        }
+        assert_eq!((refused, admitted), (9, 6));
+        assert_eq!(Ledger::open(&t.0).unwrap().rows(), l.rows(), "a ledger written through admits opens again");
+    }
+
+    #[test]
+    fn a_lift_ends_a_waiver_and_a_waiver_written_after_it_is_in_force_again() {
+        let t = Tmp::new("lift");
+        let mut l = ledger_with(&t, &[J::kept("k").row(), waiver("k", "g2", "h2", &["base"]), waiver("j", "g2", "h2", &["base"])]);
+        let n = now(&[("g1", "h1"), ("g2", "h2")]);
+        let kept = |missing: &[&str]| StandingNow::Kept { full: true, not_asked: missing.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(l.standing("k", &n), kept(&[]));
+        let worth_before = l.worth();
+        l.append(lifted("k", "g2", "the check passed without the waiver")).unwrap();
+        assert_eq!(l.standing("k", &n), kept(&["g2"]), "the lifted waiver covers nothing");
+        assert_eq!(l.waivers_in_force(&n).len(), 1, "only j's waiver is still in force");
+        assert!(matches!(l.waivers_in_force(&n)[0], Row::Waiver { key, .. } if key == "j"));
+        assert_eq!(l.worth(), worth_before, "a lifting counts for nothing in the worth of a check");
+        assert!(l.append(lifted("k", "g2", "again")).unwrap_err().contains("already lifted"));
+        // a waiver written after the lift is in force again, and may be lifted again
+        l.append(waiver("k", "g2", "h2", &["base"])).unwrap();
+        assert_eq!(l.standing("k", &n), kept(&[]));
+        assert_eq!(l.waivers_in_force(&n).len(), 2);
+        l.append(lifted("k", "g2", "passed again")).unwrap();
+        assert_eq!(l.standing("k", &n), kept(&["g2"]));
+        // the same in a ledger opened again
+        let again = Ledger::open(&t.0).unwrap();
+        assert_eq!(again.rows(), l.rows());
+        assert_eq!(again.standing("k", &n), kept(&["g2"]));
+        // a lift is read by the rows alone: a waiver not in force now (written under another hash, resting on a key not valid) may still be lifted
+        l.append(waiver("i", "g2", "h2-old", &["gone"])).unwrap();
+        assert_eq!(l.waivers_in_force(&n).len(), 1, "j's only: i's is not in force now");
+        l.append(lifted("i", "g2", "no longer needed")).unwrap();
+        l.append(lifted("j", "g2", "no longer needed")).unwrap();
+        assert!(l.waivers_in_force(&n).is_empty());
+    }
+
+    #[test]
+    fn a_file_holding_a_lift_with_nothing_to_lift_does_not_open() {
+        let t = Tmp::new("lift_file");
+        let good = serde_json::to_string(&row_to_json(&waiver("k", "g2", "h2", &[]))).unwrap();
+        let lift = serde_json::to_string(&row_to_json(&lifted("k", "g2", "passed"))).unwrap();
+        fs::write(&t.0, format!("{good}\n{lift}\n")).unwrap();
+        assert_eq!(Ledger::open(&t.0).unwrap().rows().len(), 2);
+        fs::write(&t.0, format!("{good}\n{lift}\n{lift}\n")).unwrap();
+        let e = Ledger::open(&t.0).unwrap_err();
+        assert!(e.contains("line 3") && e.contains("already lifted"), "{e}");
+        fs::write(&t.0, format!("{lift}\n")).unwrap();
+        assert!(Ledger::open(&t.0).unwrap_err().contains("line 1"));
     }
 }

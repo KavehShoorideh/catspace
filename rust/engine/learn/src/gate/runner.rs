@@ -8,28 +8,40 @@
 //!   `now_of(profile, choosing, measure, keys) -> Now`   the hashes as they are now: `checks` the (name, hash) of the profile's checks whose card is `Gating`, the
 //!                                  keys of the choosing set and the measure, and `keys` as given. Read by whoever asks `Ledger::standing`.
 //!   `judge(subject, kept, choosing, measure, profile, limits, ledger, at) -> Result<Verdict, String>`   called by the round of proposals of the sleep. BEFORE
-//!                                  ANY CHECK IS ASKED it is an error, and nothing is asked, when the profile holds a retired check or two checks of one name, or
-//!                                  when the ledger would refuse the row because the key has a verdict standing on these terms (THE DECISION IS FINAL). Then the
-//!                                  checks are asked in the profile's order with `Asked.stream = ledger.stream(choosing.key)`. An advisory answer is recorded
+//!                                  ANY CHECK IS ASKED it is an error, and nothing is asked, when the profile holds a retired check, or when `Ledger::admits`
+//!                                  refuses the row's shape (two checks of one name; the key has a verdict standing on these terms: THE DECISION IS FINAL). Then
+//!                                  the checks are asked in the profile's order with `Asked.stream = ledger.stream(choosing.key)`. An advisory answer is recorded
 //!                                  and decides nothing. A gating failure refuses (the check, its reason, what it rules out) and a gating `NotDecided` leaves
 //!                                  the verdict not decided; either way no later check is asked and each is recorded `NotAsked`. FAIL CLOSED: `Kept` only when
 //!                                  every gating check passed; a profile with no gating check gives `NotDecided`. A waiver in force for (key, check) under the
-//!                                  check's hash of now: the check is still asked; a pass is an error (the waiver is no longer needed) and nothing is written;
-//!                                  a failure or a gap is recorded and counts as a pass. Exactly one `Row::Verdict` is appended, holding every check of the
-//!                                  profile; an error of the append is returned.
+//!                                  check's hash of now: the check is still asked; a failure or a gap is recorded and counts as a pass; A PASS LIFTS THE WAIVER:
+//!                                  a `Row::Lifted` is appended (the check passed without the waiver) and the check's `Passed` answer is recorded. Exactly one
+//!                                  `Row::Verdict` is appended, holding every check of the profile; an error of an append is returned.
 //!   `ask_alone(subject, check, kept, choosing, measure, limits, ledger, at) -> Result<Outcome, String>`   one check asked of a key whose latest verdict is kept
 //!                                  (a check added, mended or made gating since); one `Row::Asked` appended. Called by the reader of a kept thing whose
-//!                                  standing names a check not asked. An error, asking nothing, when the check is retired or the ledger would refuse the row.
-//!   `waive(ledger, key, check, reason, rests_on, at) -> Result<(), String>`   one `Row::Waiver`; an empty reason is an error. Called by a person.
+//!                                  standing names a check not asked. An error, asking nothing, when the check is retired or `Ledger::admits` refuses the row's
+//!                                  shape.
+//!   `waive(ledger, key, check, reason, rests_on, at) -> Result<(), String>`   one `Row::Waiver` (the ledger refuses an empty reason). Called by a person.
+//!   `lift(ledger, key, check, reason, at) -> Result<(), String>`   one `Row::Lifted`, ending the waivers of (key, check) (the ledger refuses an empty reason, and a
+//!                                  lift with no waiver of it in force by the rows). Called by a person, and by `judge` when a waived check passes.
 //!   `audit(kept, sealed, measure, limits, ledger, at) -> Result<Score, String>`   THE ONLY OPENER OF A SEALED SET: the measure scores `kept` on its games with
 //!                                  `limits.seed`, one `Row::Audit` (the sealed set's key, the measure's key, the kept keys, positions right, of how many) is
 //!                                  appended before the score is returned. If the measure errs, or answers for other games or positions than the sealed set's,
 //!                                  nothing is appended and the error is returned.
-//!   `report(ledger, now) -> String`  a few plain lines for a person: rows by kind, verdicts by value, the waivers in force, and each check's worth.
+//!   `report(ledger, now) -> String`  a few plain lines for a person: rows by kind, verdicts by value, the waivers in force and those lifted, and each check's
+//!                                  worth.
 //!
-//! THE RULE OF THE FINAL DECISION IS THE LEDGER'S (`ledger.rs`, `append`). The ledger has no public dry run of `append`, so the runner reads the same rule off
-//! `Ledger::rows()` before asking (`verdict_refusal`, `asked_refusal` below; a test holds them to `append` case by case). `append` stays the authority: were the
-//! two ever to differ, the row would still be refused there.
+//! ADMISSION IS THE LEDGER'S. `Ledger::admits` is the one statement of what `append` accepts; the runner decides no admission itself. It hands `admits` the shape
+//! of the row it will write before asking any check, so that nothing is asked whose answer could not be written (why the answers not yet had do not matter to
+//! admission is said at `verdict_row` and `asked_shape`).
+//!
+//! "A WAIVER IS AN ERROR ONCE THE CHECK WOULD PASS WITHOUT IT" (SYSTEM_SPEC 9, THE FRAMEWORK REVISED 3), in an append-only file: a stale waiver cannot be struck
+//! out, and it cannot stay in force either. So when a waived check passes, `judge` writes a `Row::Lifted` that ends the waiver and goes on with the pass; from
+//! that row on the waiver covers nothing, and a failure of that check later refuses as any failure does. A new waiver must be written for it to count again.
+//!
+//! THE KEYS A WAIVER MAY REST ON, IN `judge` (a choice of builder D, accepted 2026-12-14). A waiver is in force while its check gates under the same hash and every
+//! key it rests on is valid now. `judge` is handed no list of the keys valid now, so it takes as valid: the subject's key, the keys the subject rests on, the keys
+//! of what is kept, the choosing set's key and the measure's key.
 use std::collections::BTreeSet;
 
 use serde_json::Value;
@@ -62,14 +74,15 @@ pub fn judge<P>(
 ) -> Result<Verdict, String> {
     let cards = sound(profile)?;
     let key = subject.key();
+    let name = subject.name();
     let rests_on = subject.rests_on();
     let measure_key = measure.key();
+    let terms = Terms { at, name: &name, key: &key, rests_on: &rests_on, profile, cards: &cards, choosing: &choosing.key, measure: &measure_key };
 
-    // THE DECISION IS FINAL: whether the ledger would refuse this row does not hang on what the checks answer, so it is read before any is asked
+    // THE DECISION IS FINAL: the ledger is handed the shape of the row before any check is asked (see `verdict_row` for why the answers do not matter to it)
     let unasked: Vec<CheckAnswer> = cards.iter().map(|(card, hash)| answer_of(card, hash, Answer::NotAsked, Value::Null)).collect();
-    if let Some(why) = verdict_refusal(ledger.rows(), &key, &choosing.key, &measure_key, &rests_on, &unasked) {
-        return Err(why);
-    }
+    let shape = verdict_row(&terms, Verdict::NotDecided { check: String::new(), why: "not asked yet".into() }, unasked);
+    ledger.admits(&shape).map_err(|e| format!("{e}; no check was asked"))?;
 
     // the waivers in force for this key; a waiver rests on keys valid now: the subject, what it rests on, what is kept, the choosing set and the measure
     let mut valid: Vec<String> = vec![key.clone()];
@@ -100,10 +113,8 @@ pub fn judge<P>(
         match check.ask(subject, &asked) {
             Outcome::Passed { evidence } => {
                 if waiver {
-                    return Err(format!(
-                        "the waiver of the check {} for {key} is an error: the check passes without it; nothing was written (SYSTEM_SPEC 9, THE FRAMEWORK REVISED 3)",
-                        card.name
-                    ));
+                    // the waiver would be an error from here on: it is lifted, and the pass stands as any pass
+                    lift(ledger, &key, card.name, WAIVER_NOT_NEEDED, at)?;
                 }
                 answers.push(answer_of(card, hash, Answer::Passed, evidence));
             }
@@ -131,21 +142,7 @@ pub fn judge<P>(
         },
     };
 
-    let names: Vec<&str> = cards.iter().map(|(card, _)| card.name).collect();
-    let card_list: Vec<CheckCard> = cards.iter().map(|(card, _)| *card).collect();
-    ledger.append(Row::Verdict {
-        at: at.to_string(),
-        name: subject.name(),
-        key,
-        rests_on,
-        verdict: verdict.clone(),
-        answers,
-        profile: profile.name.to_string(),
-        profile_hash: profile_hash_of(profile.name, &names, &card_list),
-        full: profile.full,
-        choosing: choosing.key.clone(),
-        measure: measure_key,
-    })?;
+    ledger.append(verdict_row(&terms, verdict.clone(), answers))?;
     Ok(verdict)
 }
 
@@ -167,9 +164,7 @@ pub fn ask_alone<P>(
     }
     let hash = card.hash();
     let key = subject.key();
-    if let Some(why) = asked_refusal(ledger.rows(), &key, card.name, &hash) {
-        return Err(why);
-    }
+    ledger.admits(&asked_shape(at, &key, &card, &hash)).map_err(|e| format!("{e}; the check was not asked"))?;
     let asked = Asked { kept, choosing, measure, stream: ledger.stream(&choosing.key), limits };
     let outcome = check.ask(subject, &asked);
     let (answer, evidence) = match &outcome {
@@ -181,11 +176,8 @@ pub fn ask_alone<P>(
     Ok(outcome)
 }
 
-/// Waives one check for one key, with the reason and what the waiver rests on. An empty reason is an error.
+/// Waives one check for one key, with the reason and what the waiver rests on. The ledger refuses an empty reason.
 pub fn waive(ledger: &mut Ledger, key: &str, check: &CheckCard, reason: &str, rests_on: Vec<String>, at: &str) -> Result<(), String> {
-    if reason.trim().is_empty() {
-        return Err(format!("a waiver of the check {} for {key} needs a reason", check.name));
-    }
     ledger.append(Row::Waiver {
         at: at.to_string(),
         key: key.to_string(),
@@ -194,6 +186,12 @@ pub fn waive(ledger: &mut Ledger, key: &str, check: &CheckCard, reason: &str, re
         reason: reason.to_string(),
         rests_on,
     })
+}
+
+/// Lifts the waivers of one check for one key, with the reason. The ledger refuses an empty reason, and a lift when no waiver of (key, check) is in force by the
+/// rows (none written, or already lifted).
+pub fn lift(ledger: &mut Ledger, key: &str, check: &str, reason: &str, at: &str) -> Result<(), String> {
+    ledger.append(Row::Lifted { at: at.to_string(), key: key.to_string(), check: check.to_string(), reason: reason.to_string() })
 }
 
 /// Scores what is kept on a sealed set and writes one audit row before the score is handed back. The only opener of a sealed set.
@@ -229,10 +227,10 @@ pub fn audit<P>(kept: &[&dyn Candidate<P>], sealed: &Sealed<P>, measure: &dyn Me
     Ok(score)
 }
 
-/// A few plain lines for a person: the rows by kind, the verdicts by value, the waivers in force now, and the worth of each check (from the ledger, and every
-/// gating check of now the ledger has not seen), marked "never refused" where it has never failed.
+/// A few plain lines for a person: the rows by kind, the verdicts by value, the waivers in force now and the waivers lifted, and the worth of each check (from
+/// the ledger, and every gating check of now the ledger has not seen), marked "never refused" where it has never failed.
 pub fn report(ledger: &Ledger, now: &Now) -> String {
-    let (mut verdicts, mut asked, mut waivers, mut audits) = (0u64, 0u64, 0u64, 0u64);
+    let (mut verdicts, mut asked, mut waivers, mut lifted, mut audits) = (0u64, 0u64, 0u64, 0u64, 0u64);
     let (mut kept, mut refused, mut not_decided) = (0u64, 0u64, 0u64);
     for row in ledger.rows() {
         match row {
@@ -246,13 +244,14 @@ pub fn report(ledger: &Ledger, now: &Now) -> String {
             }
             Row::Asked { .. } => asked += 1,
             Row::Waiver { .. } => waivers += 1,
+            Row::Lifted { .. } => lifted += 1,
             Row::Audit { .. } => audits += 1,
         }
     }
     let mut out = vec![
-        format!("ledger: {} rows (verdict {verdicts}, asked alone {asked}, waiver {waivers}, audit {audits})", ledger.rows().len()),
+        format!("ledger: {} rows (verdict {verdicts}, asked alone {asked}, waiver {waivers}, lifted {lifted}, audit {audits})", ledger.rows().len()),
         format!("verdicts: kept {kept}, refused {refused}, not decided {not_decided}"),
-        format!("waivers in force: {}", ledger.waivers_in_force(now).len()),
+        format!("waivers: in force {}, lifted {lifted}", ledger.waivers_in_force(now).len()),
     ];
     let worth = ledger.worth();
     for w in &worth {
@@ -280,18 +279,59 @@ fn hashed<P>(profile: &Profile<P>) -> Vec<(CheckCard, String)> {
     }).collect()
 }
 
-/// `hashed`, refusing a profile that holds a retired check or two checks of one name.
+/// `hashed`, refusing a profile that holds a retired check (two checks of one name are refused by `Ledger::admits`, the shape of the row naming one twice).
 fn sound<P>(profile: &Profile<P>) -> Result<Vec<(CheckCard, String)>, String> {
     let cards = hashed(profile);
-    for (i, (card, _)) in cards.iter().enumerate() {
-        if card.state == CheckState::Retired {
-            return Err(format!("the profile {} holds the check {}, which is retired: a retired check is not asked; leave it out of the profile with its reason", profile.name, card.name));
-        }
-        if cards[..i].iter().any(|(earlier, _)| earlier.name == card.name) {
-            return Err(format!("the profile {} holds two checks named {}", profile.name, card.name));
-        }
+    if let Some((card, _)) = cards.iter().find(|(card, _)| card.state == CheckState::Retired) {
+        return Err(format!("the profile {} holds the check {}, which is retired: a retired check is not asked; leave it out of the profile with its reason", profile.name, card.name));
     }
     Ok(cards)
+}
+
+/// The reason of a lift written by `judge`.
+const WAIVER_NOT_NEEDED: &str = "the check passed without the waiver";
+
+/// The terms of one judging: everything of its verdict row but the verdict and the answers.
+struct Terms<'a, P> {
+    at: &'a str,
+    name: &'a str,
+    key: &'a str,
+    rests_on: &'a [String],
+    profile: &'a Profile<P>,
+    cards: &'a [(CheckCard, String)],
+    choosing: &'a str,
+    measure: &'a str,
+}
+
+/// THE VERDICT ROW of one judging, made in one place for its shape before asking and for the row written after, so that the two hold the same terms, check
+/// names, hashes and states. WHY THE ANSWERS DO NOT MATTER TO ADMISSION: `Ledger::admits` reads of a new verdict row its key, choosing set, measure and
+/// `rests_on`, and of each answer only the check's name, hash and state (to refuse a name given twice, and to compare hashes and the refusing check's state with
+/// the verdict standing on the same terms); it reads no answer and no evidence. Of the verdict it reads only that a refusal names its check among the answers,
+/// which a refusal made by `judge` always does. So the shape, every answer `NotAsked` and the verdict not decided, is admitted exactly when the row the checks
+/// give is.
+fn verdict_row<P>(terms: &Terms<P>, verdict: Verdict, answers: Vec<CheckAnswer>) -> Row {
+    let names: Vec<&str> = terms.cards.iter().map(|(card, _)| card.name).collect();
+    let cards: Vec<CheckCard> = terms.cards.iter().map(|(card, _)| *card).collect();
+    Row::Verdict {
+        at: terms.at.to_string(),
+        name: terms.name.to_string(),
+        key: terms.key.to_string(),
+        rests_on: terms.rests_on.to_vec(),
+        verdict,
+        answers,
+        profile: terms.profile.name.to_string(),
+        profile_hash: profile_hash_of(terms.profile.name, &names, &cards),
+        full: terms.profile.full,
+        choosing: terms.choosing.to_string(),
+        measure: terms.measure.to_string(),
+    }
+}
+
+/// THE SHAPE OF AN ASKED ROW before the check is asked. WHY THE ANSWER NOT YET HAD DOES NOT MATTER TO ADMISSION: `Ledger::admits` reads of a new asked row its key,
+/// the check's name and hash, and of the answer only that it is not `NotAsked`; the three answers a check can give (passed, failed, not decided) are admitted
+/// alike. So the shape carries `NotDecided` in place of the answer, and is admitted exactly when the row the check gives is.
+fn asked_shape(at: &str, key: &str, card: &CheckCard, hash: &str) -> Row {
+    Row::Asked { at: at.to_string(), key: key.to_string(), answer: answer_of(card, hash, Answer::NotDecided("not asked yet".into()), Value::Null) }
 }
 
 fn now_from(cards: &[(CheckCard, String)], choosing: &str, measure: String, keys: Vec<String>) -> Now {
@@ -305,69 +345,6 @@ fn now_from(cards: &[(CheckCard, String)], choosing: &str, measure: String, keys
 
 fn answer_of(card: &CheckCard, hash: &str, answer: Answer, evidence: Value) -> CheckAnswer {
     CheckAnswer { check: card.name.to_string(), check_hash: hash.to_string(), state: card.state, answer, evidence }
-}
-
-/// Whether the ledger would refuse a verdict row of `key` on these terms (THE RULE OF THE FINAL DECISION of `ledger.rs`, read before asking): the key's latest
-/// verdict on the same choosing set and measure is kept or refused and still stands under the new row's terms: the same `rests_on` as sets; the same hash for
-/// every check that verdict answered and the new row names; and, for a refusal, the refusing check gating in the new row under the same hash. The new row's
-/// answers are read only for their names, hashes and states, so a row of `NotAsked` answers stands for the row the checks will give. `Some(why)` if refused.
-fn verdict_refusal(rows: &[Row], key: &str, choosing: &str, measure: &str, rests_on: &[String], answers: &[CheckAnswer]) -> Option<String> {
-    let (at, verdict, old_rests, old_answers) = rows.iter().rev().find_map(|row| match row {
-        Row::Verdict { at, key: k, choosing: c, measure: m, verdict, rests_on, answers, .. } if k == key && c == choosing && m == measure => {
-            Some((at, verdict, rests_on, answers))
-        }
-        _ => None,
-    })?;
-    if matches!(verdict, Verdict::NotDecided { .. }) {
-        return None;
-    }
-    fn as_set(keys: &[String]) -> BTreeSet<&str> { keys.iter().map(String::as_str).collect() }
-    if as_set(old_rests) != as_set(rests_on) {
-        return None;
-    }
-    let new_of = |check: &str| answers.iter().find(|b| b.check == check);
-    for a in old_answers.iter().filter(|a| a.answer != Answer::NotAsked) {
-        if new_of(a.check.as_str()).is_some_and(|b| b.check_hash != a.check_hash) {
-            return None;
-        }
-    }
-    if let Verdict::Refused { check, .. } = verdict {
-        let then = old_answers.iter().find(|a| &a.check == check).map(|a| a.check_hash.as_str());
-        match new_of(check.as_str()) {
-            Some(b) if Some(b.check_hash.as_str()) == then && b.state == CheckState::Gating => {}
-            _ => return None,
-        }
-    }
-    let was = if *verdict == Verdict::Kept { "kept" } else { "refused" };
-    Some(format!(
-        "the decision is final: {key} was {was} at {at} on the same choosing set, measure, rests_on and check hashes; it is not judged again and no check was asked (docs/LOOP.md)"
-    ))
-}
-
-/// Whether the ledger would refuse an asked row of `key` for the check under `hash` (the rule of `ledger.rs` for `Row::Asked`, read before asking): the key's
-/// latest verdict is not kept, or that check under that hash was already answered `Passed` by it, or `Passed` or `Failed` by an asked row after it.
-fn asked_refusal(rows: &[Row], key: &str, check: &str, hash: &str) -> Option<String> {
-    let Some((i, at, verdict, answers)) = rows.iter().enumerate().rev().find_map(|(i, row)| match row {
-        Row::Verdict { at, key: k, verdict, answers, .. } if k == key => Some((i, at, verdict, answers)),
-        _ => None,
-    }) else {
-        return Some(format!("{key} has no verdict: a check is asked alone only of a key whose latest verdict is kept; nothing was asked"));
-    };
-    if *verdict != Verdict::Kept {
-        return Some(format!("the latest verdict of {key}, at {at}, is not kept: a check is asked alone only of a key whose latest verdict is kept; nothing was asked"));
-    }
-    let same = |a: &CheckAnswer| a.check == check && a.check_hash == hash;
-    if answers.iter().any(|a| same(a) && a.answer == Answer::Passed) {
-        return Some(format!("the decision is final: {key} passed the check {check} under this hash in its verdict at {at}; nothing was asked"));
-    }
-    for row in &rows[i + 1..] {
-        if let Row::Asked { at, key: k, answer } = row {
-            if k == key && same(answer) && matches!(answer.answer, Answer::Passed | Answer::Failed(_)) {
-                return Some(format!("the decision is final: {key} was answered by the check {check} under this hash, asked alone at {at}; nothing was asked"));
-            }
-        }
-    }
-    None
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ tests
@@ -566,7 +543,7 @@ mod tests {
         let (a2, a3) = (gating("a", Says::Pass), advisory("a", Says::Pass));
         let (c2, c3) = (calls(&a2), calls(&a3));
         let e = judge_one(&cand("k"), &choosing("A"), &meas("M"), &profile(vec![a2, a3]), &mut l, "t1").unwrap_err();
-        assert!(e.contains("two checks named a"), "{e}");
+        assert!(e.contains("names the check a twice") && e.contains("no check was asked"), "{e}");
         assert_eq!((ca.get(), cr.get(), c2.get(), c3.get()), (0, 0, 0, 0));
         assert!(l.rows().is_empty());
     }
@@ -688,17 +665,30 @@ mod tests {
     }
 
     #[test]
-    fn a_waiver_on_a_check_that_now_passes_is_an_error_and_nothing_is_written() {
+    fn a_waived_check_that_passes_lifts_its_waiver_and_the_pass_stands() {
         let t = Tmp::new("waiver_passes");
         let mut l = t.ledger();
         let (a, b) = (gating("a", Says::Pass), gating("b", Says::Pass));
         let (cb, card_b) = (calls(&b), b.card);
         waive(&mut l, "k", &card_b, "judged by hand", vec!["base".into()], "t0").unwrap();
-        let e = judge_one(&cand("k"), &choosing("A"), &meas("M"), &profile(vec![a, b]), &mut l, "t1").unwrap_err();
-        assert!(e.contains("waiver") && e.contains("passes without it"), "{e}");
+        let p = profile(vec![a, b]);
+        assert_eq!(judge_one(&cand("k"), &choosing("A"), &meas("M"), &p, &mut l, "t1"), Ok(Verdict::Kept));
         assert_eq!(cb.get(), 1, "the waived check was asked");
-        assert_eq!(l.rows().len(), 1, "only the waiver row: no verdict was written");
-        assert_eq!(t.ledger().rows().len(), 1);
+        assert_eq!(l.rows().len(), 3, "the waiver, its lifting, the verdict");
+        assert_eq!(l.rows()[1], Row::Lifted { at: "t1".into(), key: "k".into(), check: "b".into(), reason: WAIVER_NOT_NEEDED.into() });
+        assert_eq!(last_answers(&l), vec![pair("a", Answer::Passed), pair("b", Answer::Passed)]);
+        let now = now_of(&p, &choosing("A"), &meas("M"), vec!["base".into()]);
+        assert!(l.waivers_in_force(&now).is_empty(), "the stale waiver is not in force");
+        // from the lift on, a failure of that check refuses as any failure does
+        let failing = profile(vec![gating("a", Says::Pass), gating("b", Says::Fail("made_up_reason", RulesOut::Nothing))]);
+        assert!(matches!(judge_one(&cand("k"), &choosing("A"), &meas("M2"), &failing, &mut l, "t2"), Ok(Verdict::Refused { check, .. }) if check == "b"));
+        // a person may lift a waiver too; the ledger refuses a lift with nothing to lift, or with no reason
+        waive(&mut l, "j", &card_b, "judged by hand", vec![], "t3").unwrap();
+        assert!(lift(&mut l, "j", "b", " ", "t4").unwrap_err().contains("reason"));
+        lift(&mut l, "j", "b", "no longer needed", "t4").unwrap();
+        assert!(lift(&mut l, "j", "b", "no longer needed", "t5").unwrap_err().contains("already lifted"));
+        assert!(lift(&mut l, "i", "b", "no longer needed", "t5").unwrap_err().contains("nothing to lift"));
+        assert_eq!(t.ledger().rows(), l.rows());
     }
 
     // ---------------------------------------------------------------------------------------------------------------------- ask_alone
@@ -725,7 +715,7 @@ mod tests {
         assert_eq!((at.as_str(), key.as_str(), answer.check.as_str(), &answer.answer, answer.state), ("t2", "k", "g2", &Answer::Passed, CheckState::Gating));
         assert_eq!(l.standing("k", &now), StandingNow::Kept { full: true, not_asked: vec![] });
         // asked again under the same hash: an error, and the check is not called
-        assert!(ask_alone(&k, &g2, &[], &ch, &m, &lim, &mut l, "t3").unwrap_err().contains("the decision is final"));
+        assert!(ask_alone(&k, &g2, &[], &ch, &m, &lim, &mut l, "t3").unwrap_err().contains("gating again is refused"));
         assert_eq!((g2.calls.get(), l.rows().len()), (1, 2));
         // a gating check asked alone that fails makes the standing refused
         assert!(matches!(ask_alone(&k, &g3, &[], &ch, &m, &lim, &mut l, "t4"), Ok(Outcome::Failed { .. })));
@@ -780,90 +770,81 @@ mod tests {
         judge_one(&cand("k1"), &choosing("A"), &meas("M"), &p, &mut l, "t1").unwrap();
         judge_one(&cand("k2"), &choosing("A"), &meas("M"), &profile(vec![gating("a", Says::Undecided("few"))]), &mut l, "t2").unwrap();
         waive(&mut l, "k3", &card("a", CheckState::Gating), "judged by hand", vec![], "t3").unwrap();
+        waive(&mut l, "k4", &card("a", CheckState::Gating), "judged by hand", vec![], "t3").unwrap();
+        lift(&mut l, "k4", "a", "no longer needed", "t3").unwrap();
         let sealed = Sealed::seal("S".into(), "sealed-S".into(), games(&[("s1", &[2])]));
         audit(&[], &sealed, &meas("M"), &Limits::default(), &mut l, "t4").unwrap();
         let wider = profile(vec![gating("a", Says::Pass), gating("z", Says::Pass)]);
         let text = report(&l, &now_of(&wider, &choosing("A"), &meas("M"), vec![]));
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines, vec![
-            "ledger: 4 rows (verdict 2, asked alone 0, waiver 1, audit 1)",
+            "ledger: 6 rows (verdict 2, asked alone 0, waiver 2, lifted 1, audit 1)",
             "verdicts: kept 1, refused 0, not decided 1",
-            "waivers in force: 1",
+            "waivers: in force 1, lifted 1",
             "check a: asked 2, failed 0, overturned 0, never refused",
             "check b: asked 1, failed 1, overturned 0",
             "check z: asked 0, failed 0, overturned 0, never refused",
         ], "{text}");
     }
 
-    // ---------------------------------------------------------------------------------------------------------------------- the rule read before asking
+    // ---------------------------------------------------------------------------------------------------------------------- admission is the ledger's
 
-    /// The rule read before asking agrees with `Ledger::append`, case by case: for each probe, a fresh ledger holding the same rows refuses it exactly when the
-    /// runner's reading says it would.
+    /// The shape of the verdict row `judge` hands `Ledger::admits` before asking, made as `judge` makes it.
+    fn verdict_shape(subject: &Cand, p: &Profile<u32>, ch: &Choosing<u32>, m: &Meas, at: &str) -> Row {
+        let cards = hashed(p);
+        let (key, name, rests_on, measure) = (subject.key(), subject.name(), subject.rests_on(), m.key());
+        let terms = Terms { at, name: &name, key: &key, rests_on: &rests_on, profile: p, cards: &cards, choosing: &ch.key, measure: &measure };
+        let unasked = cards.iter().map(|(card, hash)| answer_of(card, hash, Answer::NotAsked, Value::Null)).collect();
+        verdict_row(&terms, Verdict::NotDecided { check: String::new(), why: "not asked yet".into() }, unasked)
+    }
+
+    /// Whenever `Ledger::admits` refuses the shape of the row, the runner asks no check, writes nothing, and returns the ledger's reason; where it admits the
+    /// shape, the checks are asked and the row is written.
     #[test]
-    fn the_rule_read_before_asking_agrees_with_the_ledgers_append() {
-        fn ans(check: &str, hash: &str, state: CheckState, answer: Answer) -> CheckAnswer {
-            CheckAnswer { check: check.into(), check_hash: hash.into(), state, answer, evidence: Value::Null }
+    fn the_runner_asks_nothing_when_the_ledger_refuses_the_rows_shape() {
+        let t = Tmp::new("admits");
+        let mut l = t.ledger();
+        let (ch, m, lim) = (choosing("A"), meas("M"), Limits::default());
+        let (k, r, fresh) = (cand("k"), cand("r"), cand("fresh"));
+        let a = gating("a", Says::Pass);
+        let ca = calls(&a);
+        let p = profile(vec![a]);
+        judge_one(&k, &ch, &m, &p, &mut l, "t1").unwrap();
+        judge_one(&r, &ch, &m, &profile(vec![gating("x", Says::Fail("made_up_reason", RulesOut::Nothing))]), &mut l, "t2").unwrap();
+        assert_eq!(ca.get(), 1);
+
+        // judge: the same terms again (final), and a profile naming one check twice
+        let (a2, a3) = (gating("a", Says::Pass), advisory("a", Says::Pass));
+        let (c2, c3) = (calls(&a2), calls(&a3));
+        let twice = profile(vec![a2, a3]);
+        for (subject, prof) in [(&k, &p), (&fresh, &twice)] {
+            let rows = l.rows().len();
+            let said = l.admits(&verdict_shape(subject, prof, &ch, &m, "t3")).unwrap_err();
+            let e = judge_one(subject, &ch, &m, prof, &mut l, "t3").unwrap_err();
+            assert!(e.starts_with(&said) && e.contains("no check was asked"), "the runner said {e:?} where the ledger said {said:?}");
+            assert_eq!(l.rows().len(), rows);
         }
-        let g = CheckState::Gating;
-        let pass = |c: &str, h: &str| ans(c, h, g, Answer::Passed);
-        let fail = |c: &str, h: &str| ans(c, h, g, Answer::Failed("r".into()));
-        let unasked = |c: &str, h: &str| ans(c, h, g, Answer::NotAsked);
-        let verdict = |key: &str, ch: &str, m: &str, rests: &[&str], v: Verdict, answers: Vec<CheckAnswer>| Row::Verdict {
-            at: "t".into(), name: key.into(), key: key.into(), rests_on: rests.iter().map(|s| s.to_string()).collect(), verdict: v, answers,
-            profile: "p".into(), profile_hash: "ph".into(), full: true, choosing: ch.into(), measure: m.into(),
-        };
-        let refused = || Verdict::Refused { check: "b".into(), reason: "r".into(), rules_out: RulesOut::Nothing };
-        let undecided = || Verdict::NotDecided { check: "b".into(), why: "w".into() };
-        let asked = |key: &str, a: CheckAnswer| Row::Asked { at: "t".into(), key: key.into(), answer: a };
-        let base = vec![
-            verdict("k", "A", "M", &["x"], Verdict::Kept, vec![pass("a", "h1"), pass("b", "h2")]),
-            verdict("r", "A", "M", &["x"], refused(), vec![pass("a", "h1"), fail("b", "h2"), unasked("c", "h3")]),
-            verdict("n", "A", "M", &["x"], undecided(), vec![pass("a", "h1"), ans("b", "h2", g, Answer::NotDecided("w".into()))]),
-            verdict("s", "A", "M", &["x"], Verdict::Kept, vec![pass("a", "h1")]),
-            verdict("s", "B", "M", &["x"], Verdict::Kept, vec![pass("a", "h1")]),
-            verdict("q", "A", "M", &["x"], Verdict::Kept, vec![pass("a", "h1"), ans("b", "h2", g, Answer::NotDecided("w".into()))]),
-            asked("q", fail("c", "h3")),
-        ];
-        let probes = vec![
-            verdict("k", "A", "M", &["x"], Verdict::Kept, vec![unasked("a", "h1"), unasked("b", "h2")]),
-            verdict("k", "A", "M", &["x"], Verdict::Kept, vec![unasked("a", "h1"), unasked("b", "h2"), unasked("z", "h9")]),
-            verdict("k", "A", "M", &["x"], Verdict::Kept, vec![unasked("a", "h1")]),
-            verdict("k", "A", "M2", &["x"], Verdict::Kept, vec![unasked("a", "h1"), unasked("b", "h2")]),
-            verdict("k", "B", "M", &["x"], Verdict::Kept, vec![unasked("a", "h1"), unasked("b", "h2")]),
-            verdict("k", "A", "M", &["x", "y"], Verdict::Kept, vec![unasked("a", "h1"), unasked("b", "h2")]),
-            verdict("k", "A", "M", &["x"], Verdict::Kept, vec![unasked("a", "h1"), unasked("b", "h2b")]),
-            verdict("r", "A", "M", &["x"], undecided(), vec![unasked("a", "h1"), unasked("b", "h2"), unasked("c", "h3b")]),
-            verdict("r", "A", "M", &["x"], undecided(), vec![unasked("a", "h1"), ans("b", "h2", CheckState::Advisory, Answer::NotAsked)]),
-            verdict("r", "A", "M", &["x"], undecided(), vec![unasked("a", "h1")]),
-            verdict("r", "A", "M", &["x"], undecided(), vec![unasked("a", "h1"), unasked("b", "h2b")]),
-            verdict("n", "A", "M", &["x"], undecided(), vec![unasked("a", "h1"), unasked("b", "h2")]),
-            verdict("s", "A", "M", &["x"], Verdict::Kept, vec![unasked("a", "h1")]),
-            verdict("new", "A", "M", &["x"], Verdict::Kept, vec![unasked("a", "h1")]),
-            asked("k", pass("a", "h1")),
-            asked("k", pass("a", "h1b")),
-            asked("k", pass("c", "h3")),
-            asked("r", pass("c", "h3")),
-            asked("n", pass("c", "h3")),
-            asked("new", pass("c", "h3")),
-            asked("q", pass("b", "h2")),
-            asked("q", pass("c", "h3")),
-            asked("q", pass("c", "h3b")),
-        ];
-        let (mut refusals, mut admissions) = (0, 0);
-        for probe in probes {
-            let read = match &probe {
-                Row::Verdict { key, choosing, measure, rests_on, answers, .. } => verdict_refusal(&base, key, choosing, measure, rests_on, answers),
-                Row::Asked { key, answer, .. } => asked_refusal(&base, key, &answer.check, &answer.check_hash),
-                _ => unreachable!(),
-            };
-            let t = Tmp::new("agree");
-            let mut l = t.ledger();
-            for row in &base { l.append(row.clone()).unwrap(); }
-            let appended = l.append(probe.clone());
-            assert_eq!(read.is_some(), appended.is_err(), "the runner read {read:?} where the ledger said {appended:?} for {probe:?}");
-            if read.is_some() { refusals += 1 } else { admissions += 1 }
+        assert_eq!((ca.get(), c2.get(), c3.get()), (1, 0, 0), "no check was asked");
+
+        // ask_alone: a key with no verdict, a key refused, a check already passed in the verdict under this hash
+        let (g, g_card) = { let g = gating("g", Says::Pass); let c = g.card; (g, c) };
+        let a_again = gating("a", Says::Pass);
+        let cases: [(&Cand, &Made); 3] = [(&fresh, &g), (&r, &g), (&k, &a_again)];
+        for (subject, check) in cases {
+            let card = check.card;
+            let said = l.admits(&asked_shape("t4", &subject.key(), &card, &card.hash())).unwrap_err();
+            let e = ask_alone(subject, check, &[], &ch, &m, &lim, &mut l, "t4").unwrap_err();
+            assert!(e.starts_with(&said) && e.contains("the check was not asked"), "the runner said {e:?} where the ledger said {said:?}");
         }
-        assert!(refusals >= 8 && admissions >= 8, "both sides are covered: {refusals} refused, {admissions} admitted");
+        assert_eq!((g.calls.get(), a_again.calls.get(), l.rows().len()), (0, 0, 2));
+
+        // where the ledger admits the shape, the check is asked and the row written
+        assert_eq!(l.admits(&asked_shape("t5", "k", &g_card, &g_card.hash())), Ok(()));
+        assert!(ask_alone(&k, &g, &[], &ch, &m, &lim, &mut l, "t5").is_ok());
+        assert_eq!((g.calls.get(), l.rows().len()), (1, 3));
+        assert_eq!(l.admits(&verdict_shape(&k, &p, &ch, &meas("M2"), "t6")), Ok(()));
+        judge_one(&k, &ch, &meas("M2"), &p, &mut l, "t6").unwrap();
+        assert_eq!((ca.get(), l.rows().len()), (2, 4));
     }
 
     // ---------------------------------------------------------------------------------------------------------------------- the sealed set
