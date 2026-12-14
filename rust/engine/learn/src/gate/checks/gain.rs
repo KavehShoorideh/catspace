@@ -66,12 +66,13 @@
 //! is fixed before any data, every later bet is at most c/m, and X <= 1, so after n units K <= (1 + lambda_1 (1 - m)) (1 + c (1 - m) / m)^(n - 1) whatever
 //! the candidate; the least n at which that bound reaches 1/alpha_t is the least count (with the paper's priors lambda_1 = 0 and m = 1/2, it is
 //! 1 + ceil(ln(1/alpha_t) / ln(1 + c))). (e) the e-value at or above 1/alpha_t: `Passed`; below it: `NotDecided`.
+#[cfg(test)]
 use std::collections::HashMap;
 
 use serde_json::{json, Value};
 
 use crate::gate::limits::Limits;
-use crate::gate::{Asked, Candidate, Check, CheckCard, CheckState, Cost, GameOf, Outcome, RulesOut, Score, Stream};
+use crate::gate::{units_of, Asked, Candidate, Check, CheckCard, CheckState, Cost, GameOf, Outcome, RulesOut, Score, Stream};
 
 /// the reason of a refusal: the units' differences sum to nothing or less
 pub const NO_GAIN: &str = "no_gain";
@@ -93,43 +94,6 @@ pub const GAIN_CARD: CheckCard = CheckCard {
 pub struct Gain;
 
 // ------------------------------------------------------------------------------------------------------------------------------ step 2: the counting units
-
-/// The root of `x` in a forest of parents, halving the path on the way.
-fn root(parent: &mut [usize], mut x: usize) -> usize {
-    while parent[x] != x {
-        parent[x] = parent[parent[x]];
-        x = parent[x];
-    }
-    x
-}
-
-/// THE COUNTING UNITS of some games: for each game, in the order given, the index of its unit (from 0, in the order units are first met). A game and the game
-/// its `twin` names are one unit, and so is a twin of a twin, so that a twin named from one side only still joins.
-fn units_of<P>(games: &[GameOf<P>]) -> Vec<usize> {
-    let mut index: HashMap<&str, usize> = HashMap::new();
-    for g in games {
-        for id in std::iter::once(g.id.as_str()).chain(g.twin.as_deref()) {
-            let next = index.len();
-            index.entry(id).or_insert(next);
-        }
-    }
-    let mut parent: Vec<usize> = (0..index.len()).collect();
-    for g in games {
-        if let Some(t) = &g.twin {
-            let (a, b) = (root(&mut parent, index[g.id.as_str()]), root(&mut parent, index[t.as_str()]));
-            if a != b { parent[a.max(b)] = a.min(b); }
-        }
-    }
-    let mut compact: HashMap<usize, usize> = HashMap::new();
-    games
-        .iter()
-        .map(|g| {
-            let r = root(&mut parent, index[g.id.as_str()]);
-            let next = compact.len();
-            *compact.entry(r).or_insert(next)
-        })
-        .collect()
-}
 
 /// One counting unit's share of the two scores.
 #[derive(Clone, Debug)]

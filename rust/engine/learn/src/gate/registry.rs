@@ -350,7 +350,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "until the assembly of PLAN 80 fills checks::cards()"]
     fn the_real_registry_is_valid() {
         if let Err(f) = validate(&checks::cards(), PROFILES) { panic!("the registry has faults:\n{}", f.join("\n")); }
     }

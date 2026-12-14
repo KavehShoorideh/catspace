@@ -100,7 +100,9 @@ pub fn judge<P>(
         })
         .collect();
 
-    let asked = Asked { kept, choosing, measure, stream: ledger.stream(&choosing.key), limits };
+    // what is kept never holds the subject itself; each check is handed its own stream
+    let kept: Vec<&dyn Candidate<P>> = kept.iter().copied().filter(|k| k.key() != key).collect();
+    let mut asked = Asked { kept: &kept, choosing, measure, stream: crate::gate::Stream::default(), limits };
     let mut answers: Vec<CheckAnswer> = Vec::with_capacity(cards.len());
     let mut decided: Option<Verdict> = None;
     for (check, (card, hash)) in profile.checks.iter().zip(&cards) {
@@ -110,6 +112,7 @@ pub fn judge<P>(
         }
         let gating = card.state == CheckState::Gating;
         let waiver = gating && waived.contains(card.name);
+        asked.stream = ledger.stream_of(&choosing.key, card.name);
         match check.ask(subject, &asked) {
             Outcome::Passed { evidence } => {
                 if waiver {
@@ -165,7 +168,8 @@ pub fn ask_alone<P>(
     let hash = card.hash();
     let key = subject.key();
     ledger.admits(&asked_shape(at, &key, &card, &hash)).map_err(|e| format!("{e}; the check was not asked"))?;
-    let asked = Asked { kept, choosing, measure, stream: ledger.stream(&choosing.key), limits };
+    let kept: Vec<&dyn Candidate<P>> = kept.iter().copied().filter(|k| k.key() != key).collect();
+    let asked = Asked { kept: &kept, choosing, measure, stream: ledger.stream_of(&choosing.key, card.name), limits };
     let outcome = check.ask(subject, &asked);
     let (answer, evidence) = match &outcome {
         Outcome::Passed { evidence } => (Answer::Passed, evidence.clone()),
@@ -589,7 +593,7 @@ mod tests {
     }
 
     #[test]
-    fn the_stream_handed_to_a_check_counts_the_earlier_verdicts_of_its_choosing_set() {
+    fn the_stream_handed_to_a_check_counts_its_own_earlier_answers_on_its_choosing_set() {
         let t = Tmp::new("stream");
         let mut l = t.ledger();
         let seen = gating("seen", Says::Pass);
@@ -601,7 +605,7 @@ mod tests {
         judge_one(&cand("c3"), &choosing("B"), &meas("M"), &p, &mut l, "t3").unwrap();
         judge_one(&cand("c4"), &choosing("A"), &meas("M"), &p, &mut l, "t4").unwrap();
         assert_eq!(cs.get(), 3);
-        assert_eq!(*streams.borrow(), vec![Stream { judged: 0, kept: 0 }, Stream { judged: 0, kept: 0 }, Stream { judged: 2, kept: 1 }]);
+        assert_eq!(*streams.borrow(), vec![Stream { judged: 0, kept: 0 }, Stream { judged: 0, kept: 0 }, Stream { judged: 1, kept: 1 }]); // the verdict of a profile that never asked it (c2) takes no place of its stream
     }
 
     #[test]

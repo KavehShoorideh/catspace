@@ -158,6 +158,31 @@ impl Ledger {
         s
     }
 
+    /// THE STREAM OF ONE CHECK on one choosing set (see `Stream`): its answers there, in verdict rows on that set and in rows asked alone of a key whose latest
+    /// verdict before the row is on that set, and how many of them passed. `NotAsked` is no answer.
+    pub fn stream_of(&self, choosing_key: &str, check: &str) -> Stream {
+        let mut s = Stream::default();
+        let mut set_of: std::collections::HashMap<&str, &str> = std::collections::HashMap::new();
+        let count = |a: &Answer, s: &mut Stream| match a {
+            Answer::NotAsked => {}
+            Answer::Passed => { s.judged += 1; s.kept += 1; }
+            _ => s.judged += 1,
+        };
+        for row in &self.rows {
+            match row {
+                Row::Verdict { key, choosing, answers, .. } => {
+                    set_of.insert(key.as_str(), choosing.as_str());
+                    if choosing == choosing_key {
+                        for a in answers.iter().filter(|a| a.check == check) { count(&a.answer, &mut s); }
+                    }
+                }
+                Row::Asked { key, answer, .. } if answer.check == check && set_of.get(key.as_str()) == Some(&choosing_key) => count(&answer.answer, &mut s),
+                _ => {}
+            }
+        }
+        s
+    }
+
     /// The standing of a key as `now` reads it. Computed here, never stored.
     pub fn standing(&self, key: &str, now: &Now) -> StandingNow {
         let Some((i, v)) = latest_in(&self.rows, key) else { return StandingNow::Unknown };

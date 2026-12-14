@@ -22,6 +22,8 @@ pub mod planted;
 pub mod registry;
 pub mod runner;
 
+use std::collections::HashMap;
+
 use serde_json::Value;
 
 // ------------------------------------------------------------------------------------------------------------------------------ the subject and the target
@@ -48,6 +50,43 @@ pub trait Candidate<P> {
 /// there is one; a game and its twin are counted as one unit.
 #[derive(Clone, Debug)]
 pub struct GameOf<P> { pub id: String, pub twin: Option<String>, pub positions: Vec<P> }
+
+/// The root of `x` in a forest of parents, halving the path on the way.
+fn root(parent: &mut [usize], mut x: usize) -> usize {
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
+/// THE COUNTING UNITS of some games: for each game, in the order given, the index of its unit (from 0, in the order units are first met). A game and the game
+/// its `twin` names are one unit, and so is a twin of a twin, so that a twin named from one side only still joins.
+pub fn units_of<P>(games: &[GameOf<P>]) -> Vec<usize> {
+    let mut index: HashMap<&str, usize> = HashMap::new();
+    for g in games {
+        for id in std::iter::once(g.id.as_str()).chain(g.twin.as_deref()) {
+            let next = index.len();
+            index.entry(id).or_insert(next);
+        }
+    }
+    let mut parent: Vec<usize> = (0..index.len()).collect();
+    for g in games {
+        if let Some(t) = &g.twin {
+            let (a, b) = (root(&mut parent, index[g.id.as_str()]), root(&mut parent, index[t.as_str()]));
+            if a != b { parent[a.max(b)] = a.min(b); }
+        }
+    }
+    let mut compact: HashMap<usize, usize> = HashMap::new();
+    games
+        .iter()
+        .map(|g| {
+            let r = root(&mut parent, index[g.id.as_str()]);
+            let next = compact.len();
+            *compact.entry(r).or_insert(next)
+        })
+        .collect()
+}
 
 /// The set a candidate is judged on. `key` is a hash of what is in it; a verdict records it. It returns little: the proposer is told kept or refused with the named
 /// reason, and no number.
@@ -127,16 +166,20 @@ impl CheckCard {
     pub fn hash(&self) -> String { cs_rep::sha::sha256_hex(self.src.as_bytes()) }
 }
 
-/// How many candidates have been judged against one choosing set so far, and how many of them were kept (read from the ledger by the runner). The check of the gain
-/// spends its budget of false keeps by these.
+/// THE STREAM OF ONE CHECK on one choosing set: how many times that check has answered there so far (`judged`: passed, failed or not decided, in a verdict or asked
+/// alone) and how many of those answers were `Passed` (`kept`). Read from the ledger by the runner for each check before it is asked. The check of the gain spends
+/// its budget of false keeps by these: every asking of it takes its own place, and only its own passes count (found by its builder: counting verdicts gave two
+/// askings one place and counted keeps of profiles that never asked it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Stream { pub judged: u64, pub kept: u64 }
 
 /// What a check is handed besides the subject.
 pub struct Asked<'a, P> {
+    /// what is kept, WITHOUT the subject itself (the runner leaves it out when a kept candidate is asked a check alone)
     pub kept: &'a [&'a dyn Candidate<P>],
     pub choosing: &'a Choosing<P>,
     pub measure: &'a dyn Measure<P>,
+    /// the stream of THE CHECK BEING ASKED on this choosing set (set by the runner before each asking)
     pub stream: Stream,
     pub limits: &'a limits::Limits,
 }

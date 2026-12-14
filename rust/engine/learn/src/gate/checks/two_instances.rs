@@ -14,11 +14,11 @@
 //! arXiv 2611.06962 (an instance where it holds and one where it fails) with the trivial witness banned: for a candidate of two values, each side is found in
 //! more than one unit, so a thing true, or false, in one game only does not pass. For more values it refuses exactly the candidate that says one value
 //! everywhere but within one unit; a value found in one unit only is no refusal while the candidate still varies outside that unit.
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use serde_json::json;
 
-use crate::gate::{Asked, Candidate, Check, CheckCard, CheckState, Cost, GameOf, Outcome, Reading, RulesOut};
+use crate::gate::{units_of, Asked, Candidate, Check, CheckCard, CheckState, Cost, Outcome, Reading, RulesOut};
 
 /// the reason of a refusal: one value on the whole choosing set
 pub const ONE_VALUE_EVERYWHERE: &str = "one_value_everywhere";
@@ -40,43 +40,6 @@ pub const TWO_INSTANCES_CARD: CheckCard = CheckCard {
 /// THE CHECK `two_instances`. It holds nothing; every answer comes from the subject's readings on the choosing set.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct TwoInstances;
-
-/// The root of `x` in a forest of parents, halving the path on the way.
-fn root(parent: &mut [usize], mut x: usize) -> usize {
-    while parent[x] != x {
-        parent[x] = parent[parent[x]];
-        x = parent[x];
-    }
-    x
-}
-
-/// THE COUNTING UNITS of some games: for each game, in the order given, the index of its unit (from 0, in the order units are first met). A game and the game
-/// its `twin` names are one unit, and so is a twin of a twin, so that a twin named from one side only still joins.
-fn units_of<P>(games: &[GameOf<P>]) -> Vec<usize> {
-    let mut index: HashMap<&str, usize> = HashMap::new();
-    for g in games {
-        for id in std::iter::once(g.id.as_str()).chain(g.twin.as_deref()) {
-            let next = index.len();
-            index.entry(id).or_insert(next);
-        }
-    }
-    let mut parent: Vec<usize> = (0..index.len()).collect();
-    for g in games {
-        if let Some(t) = &g.twin {
-            let (a, b) = (root(&mut parent, index[g.id.as_str()]), root(&mut parent, index[t.as_str()]));
-            if a != b { parent[a.max(b)] = a.min(b); }
-        }
-    }
-    let mut compact: HashMap<usize, usize> = HashMap::new();
-    games
-        .iter()
-        .map(|g| {
-            let r = root(&mut parent, index[g.id.as_str()]);
-            let next = compact.len();
-            *compact.entry(r).or_insert(next)
-        })
-        .collect()
-}
 
 impl<P> Check<P> for TwoInstances {
     fn card(&self) -> CheckCard { TWO_INSTANCES_CARD }
@@ -291,7 +254,7 @@ mod tests {
         assert!(matches!(ask(&w, &empty, good.candidate.as_ref()), Outcome::NotDecided { .. }));
         assert!(matches!(ask(&w, &empty, constant.candidate.as_ref()), Outcome::NotDecided { .. }));
         let first = &full.games[0];
-        let unit: Vec<GameOf<Spot>> = full.games.iter().filter(|g| g.id == first.id || Some(&g.id) == first.twin.as_ref()).cloned().collect();
+        let unit: Vec<crate::gate::GameOf<Spot>> = full.games.iter().filter(|g| g.id == first.id || Some(&g.id) == first.twin.as_ref()).cloned().collect();
         let one = Choosing { name: "one unit".to_string(), key: "one unit".to_string(), games: unit };
         let o = ask(&w, &one, good.candidate.as_ref());
         println!("OBS 80 check two_instances (one unit of {} games): good large; {}", one.games.len(), answer_word(&o));
