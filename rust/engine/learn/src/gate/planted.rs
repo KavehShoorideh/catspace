@@ -39,6 +39,11 @@
 //! game's own number: constant within a game, different in every game). A game is made alone or with its TWIN (chance `TWIN_SHARE`): the same game with the sides
 //! reversed, every answer-valued cause, the right answer and the game's own answer mapped by `mirror` (a -> ANSWERS - 1 - a), the same draws otherwise; each names
 //! the other in `GameOf::twin`. A game with its twin is one unit; units are dealt to the four sets (the measure's fitting games, choosing, sealed, diagnosis).
+//! THE SWAY (for the swayed case only; it changes no label and no other cause, and is drawn from a stream of its own after the deal): every unit has a hidden
+//! HUMP, high or low (a coin, `SWAY_HIGH_SHARE`; in the measure's fitting games the two humps are dealt in equal number). On each harm pair, the cause `sway`
+//! (the harm answer) is put on the mend spot, where it names the right answer, with chance `SWAY_RIGHT` in a high game and `1 - SWAY_RIGHT` in a low one, else on
+//! the break spot, where it names a wrong one. Over the two humps, following `sway` is right as often as the base answer; within one game it is mostly right or
+//! mostly wrong. A twin has the same hump and its `sway` at the same places, mirrored.
 //!
 //! THE STUDENT (inside `PlantedMeasure::score`, refitted on every call from the readings of `kept` on the measure's own fitting games): a table from the tuple of
 //! the readings of `kept` to the most frequent right answer, ties to the smaller answer. On a spot to be answered: a candidate whose reading was never seen on the
@@ -62,6 +67,11 @@
 //!                    to the harm answer or not by the noise and the tie rule only: where it flips it mends the mend spots and breaks as many break spots.
 //!                    Both counts are large; their difference is near nothing.
 //!   `Breaks`         reads `base` but returns `Err` on about one spot in `BREAK_EVERY`.
+//!   `SwayedByGame`   reads `sway` and `shade` together. In the cells where the fitting games happen to favour it (about half, by the noise of the spots), the
+//!                    student follows it, on any game, seen or not: in a high game it mends, in a low game it breaks, and over games the net is nothing on
+//!                    average. THE TRAP THE CHECK `gain` EXISTS FOR: the per-game differences are two-humped and a game's spots go together, so a test that
+//!                    counts spots as independent calls its gain real far more often than its level; a test that counts games (a game with its twin) does
+//!                    not. The test `the_swayed_one_fools_a_count_by_spots_only` prints both shares over many seeds, the numbers the check `gain` is held to.
 //! Every key is a hash (`cs_rep::sha::sha256_hex`) of the candidate's definition and of what it rests on (`language_key()`, and for the cases built from the
 //! world's spots, `World::key()` and the key of the candidate they derive from).
 //!
@@ -118,12 +128,19 @@ pub const CAUSE_HARM: usize = 3;
 pub const CAUSE_SHADE: usize = 4;
 pub const CAUSE_IDLE: usize = 5;
 pub const CAUSE_TAG: usize = 6;
+pub const CAUSE_SWAY: usize = 7;
 /// how many causes a spot carries
-pub const CAUSES: usize = 7;
+pub const CAUSES: usize = 8;
 /// the names of the causes, in index order
-pub const CAUSE_NAMES: [&str; CAUSES] = ["base", "large", "small", "harm", "shade", "idle", "tag"];
+pub const CAUSE_NAMES: [&str; CAUSES] = ["base", "large", "small", "harm", "shade", "idle", "tag", "sway"];
 /// the causes whose values are answers, mapped by `mirror` in a twin (`shade` and `tag` are not)
-const MIRRORED: [usize; 5] = [CAUSE_BASE, CAUSE_LARGE, CAUSE_SMALL, CAUSE_HARM, CAUSE_IDLE];
+const MIRRORED: [usize; 6] = [CAUSE_BASE, CAUSE_LARGE, CAUSE_SMALL, CAUSE_HARM, CAUSE_IDLE, CAUSE_SWAY];
+
+/// the chance that a unit (a game with its twin) is on the HIGH hump of the swayed case; otherwise it is on the low hump
+pub const SWAY_HIGH_SHARE: f64 = 0.5;
+/// in a game of the high hump, the chance that the `sway` of a harm pair sits on its mend spot (where it names the right answer); in a game of the low hump the
+/// chance is one less this, so that over the two humps following `sway` is right as often as the base answer
+pub const SWAY_RIGHT: f64 = 0.9;
 
 /// the tags of the seeded streams, so that one seed gives independent draws for each purpose (names, not sizes)
 const STREAM_SPOTS: u64 = 1;
@@ -131,6 +148,7 @@ const STREAM_SPLIT: u64 = 2;
 const STREAM_CASES: u64 = 3;
 const STREAM_NULLS: u64 = 4;
 const STREAM_BREAKS: u64 = 5;
+const STREAM_SWAY: u64 = 6;
 
 /// The gain a good candidate is designed to give: it reads a cause that decides `share` of the spots, where the baseline reads nothing and answers one fixed
 /// answer (right by chance, 1 / ANSWERS), while the candidate names the right answer unless the noise redrew it.
@@ -192,12 +210,18 @@ pub struct World {
     labels: HashMap<u64, usize>,
     /// how the labels were made, for the measure's key
     labels_note: String,
+    /// the hump of each game for the swayed case (true: high), by index in `games`; hidden, read by the tests only
+    high: Vec<bool>,
 }
 
-/// The spots of one game whose own answer is `game_answer` and whose tag is `tag`: the causes and the right answer of each. See HOW THE RIGHT ANSWER IS MADE.
-fn draw_game(rng: &mut Mix, game_answer: usize, tag: i64, spots: usize) -> Vec<([Option<i64>; CAUSES], usize)> {
+type Drawn = Vec<([Option<i64>; CAUSES], usize)>;
+
+/// The spots of one game whose own answer is `game_answer` and whose tag is `tag`: the causes and the right answer of each, and the harm pairs (the index of the
+/// mend, the index of its break). See HOW THE RIGHT ANSWER IS MADE. `sway` is placed afterwards, from another stream, by `place_humps`.
+fn draw_game(rng: &mut Mix, game_answer: usize, tag: i64, spots: usize) -> (Drawn, Vec<(usize, usize)>) {
     let n = ANSWERS as u64;
-    let mut out: Vec<([Option<i64>; CAUSES], usize)> = Vec::with_capacity(spots);
+    let mut out: Drawn = Vec::with_capacity(spots);
+    let mut pairs = Vec::new();
     // the index of a mend spot still waiting for its break
     let mut pending: Option<usize> = None;
     for _ in 0..spots {
@@ -220,6 +244,7 @@ fn draw_game(rng: &mut Mix, game_answer: usize, tag: i64, spots: usize) -> Vec<(
                 // the break of the pair: the same causes as its mend, the base answer right
                 Some(m) => {
                     causes = out[m].0;
+                    pairs.push((m, out.len()));
                     causes[CAUSE_BASE].expect("a mend spot carries base") as usize
                 }
                 // the mend of a new pair: the answer opposite the base is right
@@ -249,7 +274,39 @@ fn draw_game(rng: &mut Mix, game_answer: usize, tag: i64, spots: usize) -> Vec<(
         causes[CAUSE_IDLE] = Some(rng.below(n) as i64);
         causes[CAUSE_TAG] = Some(tag);
     }
-    out
+    (out, pairs)
+}
+
+/// The humps of the swayed case and the cause `sway`, placed once the units are dealt to the sets, from a stream of their own (so that no other draw of the
+/// world changes). THE HUMP of a unit: in the measure's fitting games the two humps are dealt in equal number (among the units with a twin and among the units
+/// without, apart; an odd one by a coin), a development set that favours neither, so that on every seed the student follows `sway` in about half of its cells
+/// by the noise of the spots only; every other unit's hump is a coin (`SWAY_HIGH_SHARE`). THE SWAY: on each harm pair it is put on the mend spot (where it names
+/// the right answer, the harm answer) with chance `SWAY_RIGHT` in a high game and `1 - SWAY_RIGHT` in a low one, else on the break spot (where the same harm
+/// answer is wrong); unpaired harm spots get none; a twin has it at the same places, mirrored. Returns the hump of every game.
+fn place_humps(seed: u64, games: &mut [GameOf<Spot>], units: &[Vec<usize>], unit_pairs: &[Vec<(usize, usize)>], set_of: &[Set]) -> Vec<bool> {
+    let mut rng = Mix::new(mix(seed, STREAM_SWAY));
+    let mut unit_high = vec![false; units.len()];
+    for twinned in [false, true] {
+        let fitting: Vec<usize> = (0..units.len()).filter(|&u| set_of[units[u][0]] == Set::Fitting && (units[u].len() == 2) == twinned).collect();
+        let mut humps: Vec<bool> = (0..fitting.len()).map(|i| i < fitting.len() / 2).collect();
+        if fitting.len() % 2 == 1 { *humps.last_mut().expect("an odd count has a last") = rng.unit() < SWAY_HIGH_SHARE; }
+        rng.shuffle(&mut humps);
+        for (u, h) in fitting.into_iter().zip(humps) { unit_high[u] = h; }
+    }
+    let mut high = vec![false; games.len()];
+    for (u, members) in units.iter().enumerate() {
+        if set_of[members[0]] != Set::Fitting { unit_high[u] = rng.unit() < SWAY_HIGH_SHARE; }
+        let on_mend = if unit_high[u] { SWAY_RIGHT } else { 1.0 - SWAY_RIGHT };
+        for &(mend, brk) in &unit_pairs[u] {
+            let at = if rng.unit() < on_mend { mend } else { brk };
+            for &g in members {
+                let spot = &mut games[g].positions[at];
+                spot.causes[CAUSE_SWAY] = spot.causes[CAUSE_HARM];
+            }
+        }
+        for &g in members { high[g] = unit_high[u]; }
+    }
+    high
 }
 
 fn game_name(index: usize) -> String { format!("planted-{index:04}") }
@@ -273,7 +330,8 @@ fn games_text(games: &[GameOf<Spot>]) -> String {
 fn design_text() -> String {
     format!(
         "planted world v1: answers {ANSWERS}; shares base {SHARE_BASE} large {SHARE_LARGE} small {SHARE_SMALL} harm {SHARE_HARM} (mend and break paired) free {SHARE_FREE}; \
-         game pull {GAME_PULL}; noise {NOISE}; harm shades {HARM_SHADES}; twin share {TWIN_SHARE}; sets fitting {SHARE_FITTING} choosing {SHARE_CHOOSING} \
+         game pull {GAME_PULL}; noise {NOISE}; harm shades {HARM_SHADES}; sway high share {SWAY_HIGH_SHARE} right {SWAY_RIGHT}; twin share {TWIN_SHARE}; \
+         sets fitting {SHARE_FITTING} choosing {SHARE_CHOOSING} \
          sealed {SHARE_SEALED}; the student's least support {MIN_SUPPORT}; causes {}",
         CAUSE_NAMES.join(",")
     )
@@ -294,6 +352,8 @@ impl World {
         let mut rng = Mix::new(mix(seed, STREAM_SPOTS));
         let mut games: Vec<GameOf<Spot>> = Vec::with_capacity(n_games);
         let mut units: Vec<Vec<usize>> = Vec::new();
+        // the harm pairs of each unit's first game (its twin has them at the same places)
+        let mut unit_pairs: Vec<Vec<(usize, usize)>> = Vec::new();
         let mut labels: HashMap<u64, usize> = HashMap::new();
         let mut next_id: u64 = 0;
         while games.len() < n_games {
@@ -302,7 +362,9 @@ impl World {
             let game_answer = rng.below(ANSWERS as u64) as usize;
             let mut spots = Vec::with_capacity(spots_per_game);
             let mut rights = Vec::with_capacity(spots_per_game);
-            for (causes, right) in draw_game(&mut rng, game_answer, g as i64, spots_per_game) {
+            let (drawn, pairs) = draw_game(&mut rng, game_answer, g as i64, spots_per_game);
+            unit_pairs.push(pairs);
+            for (causes, right) in drawn {
                 spots.push(Spot { id: next_id, causes });
                 labels.insert(next_id, right);
                 rights.push(right);
@@ -345,7 +407,8 @@ impl World {
             };
             for &g in &units[u] { set_of[g] = set; }
         }
-        World { seed, games, set_of, labels, labels_note: "as made".to_string() }
+        let high = place_humps(seed, &mut games, &units, &unit_pairs, &set_of);
+        World { seed, games, set_of, labels, labels_note: "as made".to_string(), high }
     }
 
     /// The standard world: `GAMES` games of `SPOTS_PER_GAME` spots.
@@ -520,8 +583,8 @@ enum Rule {
     CauseMod { cause: usize, add: i64, modulus: i64 },
     /// 1 where the cause is present and 0 where it is not; `reverse` swaps them
     Presence { cause: usize, reverse: bool },
-    /// `harm * HARM_SHADES + shade` where both are present; absent elsewhere
-    HarmShade,
+    /// `value * HARM_SHADES + shade` where the cause and `shade` are both present; absent elsewhere
+    Shaded { cause: usize },
     /// the same value everywhere
     Constant(i64),
     /// absent everywhere
@@ -544,7 +607,7 @@ impl Rule {
             Rule::Cause { cause, scale, shift } => s.causes[*cause].map_or(Reading::Absent, |v| Reading::Value(scale * v + shift)),
             Rule::CauseMod { cause, add, modulus } => s.causes[*cause].map_or(Reading::Absent, |v| Reading::Value((v + add).rem_euclid(*modulus))),
             Rule::Presence { cause, reverse } => Reading::Value(i64::from(s.causes[*cause].is_some() != *reverse)),
-            Rule::HarmShade => match (s.causes[CAUSE_HARM], s.causes[CAUSE_SHADE]) {
+            Rule::Shaded { cause } => match (s.causes[*cause], s.causes[CAUSE_SHADE]) {
                 (Some(h), Some(k)) => Reading::Value(h * HARM_SHADES + k),
                 _ => Reading::Absent,
             },
@@ -569,7 +632,10 @@ impl Rule {
                 let (on, off) = if *reverse { (0, 1) } else { (1, 0) };
                 format!("cause {}: {on} where present, {off} elsewhere", CAUSE_NAMES[*cause])
             }
-            Rule::HarmShade => format!("causes harm and shade: harm * {HARM_SHADES} + shade where present, absent elsewhere"),
+            Rule::Shaded { cause } => {
+                let name = CAUSE_NAMES[*cause];
+                format!("causes {name} and shade: {name} * {HARM_SHADES} + shade where both are present, absent elsewhere")
+            }
             Rule::Constant(v) => format!("the constant {v}"),
             Rule::Never => "absent everywhere".to_string(),
             Rule::Handful(ids) => format!("1 on spots {:?}, 0 elsewhere", ids),
@@ -633,13 +699,16 @@ pub enum Truth {
     Harmful,
     /// `read` returns `Err` on some spots
     Breaks,
+    /// the student reads it on unseen games and changes many answers there, its gain over games is nothing on average, and its gain in one game is strongly
+    /// positive or strongly negative by the game's hidden hump (a game and its twin on one hump): a count by spots wrongly keeps it, a count by games does not
+    SwayedByGame,
 }
 
 /// A planted candidate and its truth.
 pub struct Case { pub candidate: Box<dyn Candidate<Spot>>, pub truth: Truth }
 
 /// The planted candidates of `world`, in a fixed order: constant, never fires, degenerate, repeat, complement, shuffled, null, game memoriser, good large, good
-/// small, reformed, harmful, breaks.
+/// small, reformed, harmful, breaks, swayed by game.
 pub fn cases(world: &World) -> Vec<Case> {
     let lang = vec![language_key()];
     let base = base_reader();
@@ -685,11 +754,12 @@ pub fn cases(world: &World) -> Vec<Case> {
             candidate: planted("planted: reformed good large", &lang, Rule::Cause { cause: CAUSE_LARGE, scale: 3, shift: 11 }),
             truth: Truth::Reformed { of: large_key },
         },
-        Case { candidate: planted("planted: harmful", &lang, Rule::HarmShade), truth: Truth::Harmful },
+        Case { candidate: planted("planted: harmful", &lang, Rule::Shaded { cause: CAUSE_HARM }), truth: Truth::Harmful },
         Case {
             candidate: planted("planted: breaks", &lang, Rule::Breaks { salt: mix(world.seed, STREAM_BREAKS), every: BREAK_EVERY }),
             truth: Truth::Breaks,
         },
+        Case { candidate: planted("planted: swayed by game", &lang, Rule::Shaded { cause: CAUSE_SWAY }), truth: Truth::SwayedByGame },
     ]
 }
 
@@ -986,6 +1056,175 @@ mod tests {
         }
         println!("OBS 80 planted harm pairs: {pairs} pairs, {unpaired} unpaired last spots, over {} games", w.games.len());
         assert!(pairs > 0);
+    }
+
+    /// how many seeds (standard worlds) the swayed case is measured over
+    const SWAY_SEEDS: u64 = 200;
+    /// the one-sided level of the plain tests below
+    const LEVEL: f64 = 0.05;
+    /// the standard normal quantile at 1 - LEVEL: a plain test calls a gain real when its z is above this
+    const Z_AT_LEVEL: f64 = 1.6449;
+
+    /// THE PLAIN ONE-SIDED TEST, as a check that does not know better would make it: the items are taken as independent, z = mean / (sd / sqrt(n)) with the sd
+    /// of the items (divisor n - 1), and the gain is called real when z > Z_AT_LEVEL. Items are either the per-spot differences (+1 newly right, -1 newly wrong,
+    /// 0 unchanged; every spot of the choosing set) or the per-unit sums of them (a unit: a game with its twin, or a game alone).
+    fn plain_z(items: &[f64]) -> f64 {
+        let n = items.len() as f64;
+        let mean = items.iter().sum::<f64>() / n;
+        let var = items.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1.0);
+        if var == 0.0 { 0.0 } else { mean / (var / n).sqrt() }
+    }
+
+    /// What the swayed case does to the student on the choosing set of one world.
+    struct Swayed {
+        /// newly right less newly wrong, as a share of the choosing spots
+        net: f64,
+        /// newly right and newly wrong, as shares
+        up: f64,
+        down: f64,
+        /// the plain test on spots and on units
+        z_spot: f64,
+        z_unit: f64,
+        /// the spread of the per-game (per-unit) sums against what independent spots would give: sqrt(sum over groups of (sum - n * spot mean)^2 / sum over
+        /// groups of n * spot variance); 1 for independent spots
+        ratio_game: f64,
+        ratio_unit: f64,
+        /// the per-game sums of the games on the high hump and on the low hump
+        high: Vec<f64>,
+        low: Vec<f64>,
+        /// units of two games whose sums are both non-zero: how many, and how many of them have one sign
+        twin_pairs: usize,
+        twin_same_sign: usize,
+    }
+
+    fn swayed(seed: u64) -> Swayed {
+        let w = World::standard(seed);
+        let m = w.measure();
+        let base = w.baseline();
+        let kept = refs(&base);
+        let cs = cases(&w);
+        let sway = find(&cs, |t| *t == Truth::SwayedByGame).candidate.as_ref();
+        // the fitting games hold the two humps in equal number, up to one unit with a twin and one without
+        let fitting_high = w.games.iter().zip(&w.set_of).zip(&w.high).filter(|((_, s), h)| **s == Set::Fitting && **h).count() as i64;
+        assert!((2 * fitting_high - m.fitting.len() as i64).abs() <= 3, "the fitting games favour neither hump");
+        // not a memoriser: every reading it gives on the choosing games is one it gives on the fitting games
+        let seen: HashSet<Reading> = m.fitting.iter().flat_map(|g| g.positions.iter()).map(|s| sway.read(s).unwrap()).collect();
+        let games = w.choosing().games;
+        assert!(games.iter().flat_map(|g| g.positions.iter()).all(|s| seen.contains(&sway.read(s).unwrap())), "its readings are not tied to a game");
+        let before = score(&m, &kept, &games);
+        let after = score(&m, &with(&kept, sway), &games);
+        let mut x: Vec<f64> = Vec::new();
+        let mut by_game: HashMap<String, (f64, usize)> = HashMap::new();
+        for (b, a) in before.by_game.iter().zip(&after.by_game) {
+            let diffs: Vec<f64> = b.right.iter().zip(&a.right).map(|(p, q)| f64::from(u8::from(*q)) - f64::from(u8::from(*p))).collect();
+            by_game.insert(b.game.clone(), (diffs.iter().sum(), diffs.len()));
+            x.extend(diffs);
+        }
+        let mut by_unit: HashMap<String, (f64, usize)> = HashMap::new();
+        let mut unit_games: HashMap<String, Vec<f64>> = HashMap::new();
+        for g in &games {
+            let unit = match &g.twin { Some(t) if *t < g.id => t.clone(), _ => g.id.clone() };
+            let (s, n) = by_game[&g.id];
+            let e = by_unit.entry(unit.clone()).or_insert((0.0, 0));
+            e.0 += s;
+            e.1 += n;
+            unit_games.entry(unit).or_default().push(s);
+        }
+        let n = x.len() as f64;
+        let mean = x.iter().sum::<f64>() / n;
+        let var = x.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / n;
+        let ratio = |groups: Vec<(f64, usize)>| -> f64 {
+            let observed: f64 = groups.iter().map(|(s, k)| (s - *k as f64 * mean).powi(2)).sum();
+            let independent: f64 = groups.iter().map(|(_, k)| *k as f64 * var).sum();
+            (observed / independent).sqrt()
+        };
+        let high_of: HashMap<&str, bool> = w.games.iter().zip(&w.high).map(|(g, h)| (g.id.as_str(), *h)).collect();
+        let (mut high, mut low) = (Vec::new(), Vec::new());
+        for g in &games {
+            if high_of[g.id.as_str()] { high.push(by_game[&g.id].0) } else { low.push(by_game[&g.id].0) }
+            if let Some(t) = &g.twin { assert_eq!(high_of[t.as_str()], high_of[g.id.as_str()], "a game and its twin are on one hump"); }
+        }
+        let (mut twin_pairs, mut twin_same_sign) = (0, 0);
+        for sums in unit_games.values().filter(|s| s.len() == 2 && s[0] != 0.0 && s[1] != 0.0) {
+            twin_pairs += 1;
+            if (sums[0] > 0.0) == (sums[1] > 0.0) { twin_same_sign += 1; }
+        }
+        let units: Vec<f64> = by_unit.values().map(|(s, _)| *s).collect();
+        let (up, down, all) = changes(&before, &after);
+        Swayed {
+            net: mean,
+            up: up as f64 / all as f64,
+            down: down as f64 / all as f64,
+            z_spot: plain_z(&x),
+            z_unit: plain_z(&units),
+            ratio_game: ratio(by_game.values().cloned().collect()),
+            ratio_unit: ratio(by_unit.values().cloned().collect()),
+            high,
+            low,
+            twin_pairs,
+            twin_same_sign,
+        }
+    }
+
+    fn mean_sd(xs: &[f64]) -> (f64, f64) {
+        let n = xs.len() as f64;
+        let mean = xs.iter().sum::<f64>() / n;
+        (mean, (xs.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1.0)).sqrt())
+    }
+
+    /// the first of the `SWAY_SEEDS` seeds of the standard worlds the swayed case is measured over (they run from here up)
+    const SWAY_FIRST_SEED: u64 = 1000;
+
+    /// THE TRAP THE CHECK `gain` EXISTS FOR: over `SWAY_SEEDS` standard worlds (seeds `SWAY_FIRST_SEED` and up), the swayed case on the choosing set, scored as the
+    /// baseline followed by the case against the baseline alone. The last OBS line, the share of seeds on which the plain test (`plain_z`) calls the gain real
+    /// counting spots beside the share counting units, is the pair of numbers the check `gain` is held to: by units it should keep it about as often as the level.
+    #[test]
+    fn the_swayed_one_fools_a_count_by_spots_only() {
+        let standard = swayed(SEED);
+        println!(
+            "OBS 80 planted swayed (seed {SEED}, choosing set): net {:.4}, newly right {:.4}, newly wrong {:.4}; z counting spots {:.2}, counting units {:.2}; spread per unit against independent spots {:.2}",
+            standard.net, standard.up, standard.down, standard.z_spot, standard.z_unit, standard.ratio_unit
+        );
+        let runs: Vec<Swayed> = (0..SWAY_SEEDS).map(|i| swayed(SWAY_FIRST_SEED + i)).collect();
+        let s = runs.len() as f64;
+        let (net_mean, net_sd) = mean_sd(&runs.iter().map(|r| r.net).collect::<Vec<_>>());
+        let (up, _) = mean_sd(&runs.iter().map(|r| r.up).collect::<Vec<_>>());
+        let (down, _) = mean_sd(&runs.iter().map(|r| r.down).collect::<Vec<_>>());
+        let least = runs.iter().map(|r| r.up.min(r.down)).fold(f64::MAX, f64::min);
+        let few = runs.iter().filter(|r| r.up.min(r.down) < HARM_LARGE / 3.0).count();
+        println!("OBS 80 planted swayed: seeds on which newly right or newly wrong is under {:.3}: {few} of {SWAY_SEEDS}", HARM_LARGE / 3.0);
+        let (ratio_game, _) = mean_sd(&runs.iter().map(|r| r.ratio_game).collect::<Vec<_>>());
+        let (ratio_unit, _) = mean_sd(&runs.iter().map(|r| r.ratio_unit).collect::<Vec<_>>());
+        let spot_real = runs.iter().filter(|r| r.z_spot > Z_AT_LEVEL).count() as f64 / s;
+        let unit_real = runs.iter().filter(|r| r.z_unit > Z_AT_LEVEL).count() as f64 / s;
+        let high: Vec<f64> = runs.iter().flat_map(|r| r.high.iter().cloned()).collect();
+        let low: Vec<f64> = runs.iter().flat_map(|r| r.low.iter().cloned()).collect();
+        let ((high_mean, high_sd), (low_mean, low_sd)) = (mean_sd(&high), mean_sd(&low));
+        let high_up = high.iter().filter(|d| **d > 0.0).count() as f64 / high.len() as f64;
+        let low_down = low.iter().filter(|d| **d < 0.0).count() as f64 / low.len() as f64;
+        let (pairs, same) = runs.iter().fold((0, 0), |(p, q), r| (p + r.twin_pairs, q + r.twin_same_sign));
+        println!(
+            "OBS 80 planted swayed: {SWAY_SEEDS} seeds ({SWAY_FIRST_SEED} and up), choosing set: net gain mean {net_mean:.4} sd {net_sd:.4} (sd of the mean {:.4}); newly right {up:.4} newly wrong {down:.4} (least of the two on any seed {least:.4})",
+            net_sd / s.sqrt()
+        );
+        println!(
+            "OBS 80 planted swayed: per-game sums, high hump mean {high_mean:.2} sd {high_sd:.2} ({:.2} of {} games above 0), low hump mean {low_mean:.2} sd {low_sd:.2} ({:.2} of {} games below 0); twins with both sums non-zero on one sign {same} of {pairs}",
+            high_up,
+            high.len(),
+            low_down,
+            low.len()
+        );
+        println!(
+            "OBS 80 planted swayed: spread of the sums against independent spots, per game {ratio_game:.2}, per unit (game with twin) {ratio_unit:.2} (1 for independent spots)"
+        );
+        println!(
+            "OBS 80 planted swayed: plain one-sided z test at level {LEVEL} (z > {Z_AT_LEVEL}) calls the gain real on {spot_real:.3} of seeds counting spots, on {unit_real:.3} counting units"
+        );
+        assert!(net_mean.abs() <= 3.0 * net_sd / s.sqrt() && net_mean.abs() <= NOTHING / 4.0, "the net gain is centred on nothing");
+        assert!(least > 0.0 && few as u64 * 20 <= SWAY_SEEDS && up >= HARM_LARGE / 2.0 && down >= HARM_LARGE / 2.0, "the student reads it on the choosing games");
+        assert!(high_mean > 0.0 && low_mean < 0.0 && high_mean - low_mean > high_sd + low_sd, "two humps");
+        assert!(ratio_unit > 1.5, "the sums of a unit spread far more than independent spots would");
+        assert!(spot_real >= 2.0 * LEVEL && spot_real > 2.0 * unit_real, "a count by spots wrongly calls it real, a count by units much less");
     }
 
     #[test]
