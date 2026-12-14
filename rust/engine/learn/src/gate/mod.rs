@@ -178,6 +178,9 @@ pub enum Row {
     Verdict { at: String, name: String, key: String, rests_on: Vec<String>, verdict: Verdict, answers: Vec<CheckAnswer>, profile: String, profile_hash: String, full: bool, choosing: String, measure: String },
     /// One check waived for one candidate, with the reason. It expires when what it rests on changes, and it is an error once the check would pass without it.
     Waiver { at: String, key: String, check: String, check_hash: String, reason: String, rests_on: Vec<String> },
+    /// One check asked ALONE of a candidate that already has a verdict (a check added, mended or made gating since): the candidate is not judged again whole. For a
+    /// kept key, a `Passed` under the check's hash of now takes the check out of `not_asked`; a `Failed` by a gating check makes the key's standing `Refused`.
+    Asked { at: String, key: String, answer: CheckAnswer },
     /// One opening of a sealed set.
     Audit { at: String, sealed: String, measure: String, kept: Vec<String>, right: u64, of: u64 },
 }
