@@ -22265,3 +22265,17 @@ THE HELD TESTS OF BOTH CRATES, with both changes: tactics 527 passed, 2 failed, 
 After these, the six targets rerun: all pass (and_79_75 4, walk_79_75 2, setter_79_117 13 on one thread, answers_79_85 1, meter_79_90 1, lines_79_88 1).
 
 WHAT IT DOES NOT DO: the candidate (`end_first_hand_made`) still commits on none of the five positions; its end segments are planned, and a whole only planned does not work (79.120). Part C of the setter (79.119) is now reached less often, since the reader gives the way itself; it is left in place, not measured apart. The known gaps of 79.119 READ stand.
+
+## PLAN 80: THE GATE (2026-12-14, the main agent; Kaveh: "put together an overall coherent plan for yourself to build the overall machine in a new branch, including the interface for the checks, then order the checks in order of importance, and pass off to sub-agents ensuring each one gets a well-scoped piece to build. We do the final and heavy testing"; SYSTEM_SPEC 9 "The gate and the ledger of the sleep", part THE BUILD; ledger rows 118, 119; piece: the sleep; branch `exp/learning-gate`)
+
+WHAT IS BUILT: the one owner of "is this candidate kept", crate `cs_learn`, module `gate`, on no decision path. The interface is `rust/engine/learn/src/gate/mod.rs` and was written first. The design and its sources are the spec block; this note is the order of work.
+
+PIECES (one builder each; each tests only its piece, on `cargo test --offline --release -p cs_learn`):
+- A `gate/ledger.rs`: the append-only file of rows; standing computed when read; expiry by hash; the stream of one choosing set; refusals for the proposer; the worth of each check; waivers.
+- B `gate/planted.rs`: a made-up world (games with twins, a student, a measure) and candidates of known truth: a constant, a repeat and a complement of a kept one, a shuffled copy of a good one, good ones of known gain, a good one with its form changed, one that newly breaks as much as it mends. Written by no builder of a check.
+- C `gate/registry.rs`, an example that prints `docs/GATES.md`, and the scan in `scripts/check_analysis_one_design.py`.
+- D `gate/runner.rs`: `judge` and `audit`; fail closed; advisory answers recorded and not deciding; the sealed set opened nowhere else.
+- E `gate/checks/runs.rs`, `two_instances.rs`, `not_a_repeat.rs`.
+- F `gate/checks/gain.rs`: the published methods matched step by step and named in the code.
+ORDER: A, B, C side by side; then D, E, F side by side; then the main agent assembles the profile `core`, fills `checks::cards()`, and runs the controls (shuffled labels keep nothing, planted good ones are kept, harm is counted apart). Then `Candidate` and `Measure` for the mined proof frames, and the runs on real records by Kaveh and the main agent.
+NOT IN THIS PLAN: the student, the proposer, the language judge, the advisory checks 5 to 8, code changes and numbers in docs as subjects.
