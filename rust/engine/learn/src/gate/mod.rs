@@ -75,6 +75,7 @@ pub struct GameScore { pub game: String, pub right: Vec<bool> }
 /// THE FROZEN TARGET. It is fixed before a round of proposals; no proposer can write it. `score` fits the student that reads `kept` on the measure's OWN fitting games
 /// (which it holds and which are no part of any choosing or sealed set) and says, position by position, whether that student is right on `games`. Judged by the move
 /// chosen, not by the fit of a worth. The same arguments and seed give the same score.
+/// THE ORDER OF `kept` MAY MATTER to a student (one may drop the latest first where its support is thin): a subject is always scored as `kept` followed by the subject.
 pub trait Measure<P> {
     /// A hash of the measure: its definition, its fitting games, its labels. A verdict records it and expires when it changes.
     fn key(&self) -> String;
