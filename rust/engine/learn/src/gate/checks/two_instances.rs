@@ -252,7 +252,7 @@ mod tests {
                         assert!(matches!(o, Outcome::Passed { .. }), "{name}: {}", answer_word(&o))
                     }
                     Truth::Breaks => assert!(matches!(o, Outcome::NotDecided { .. }), "{name}"),
-                    Truth::GameMemoriser | Truth::Harmful => {}
+                    Truth::GameMemoriser | Truth::Harmful | Truth::SwayedByGame => {}
                 }
             }
         }

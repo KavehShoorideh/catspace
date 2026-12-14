@@ -219,7 +219,7 @@ mod tests {
                         assert!(matches!(o, Outcome::Passed { .. }), "{name}: {}", answer_word(&o))
                     }
                     Truth::Breaks => assert!(matches!(o, Outcome::NotDecided { .. }), "{name}: {}", answer_word(&o)),
-                    Truth::Degenerate | Truth::GameMemoriser | Truth::Harmful => {}
+                    Truth::Degenerate | Truth::GameMemoriser | Truth::Harmful | Truth::SwayedByGame => {}
                 }
             }
             // the reformed good large once the good large is kept: a repeat of it
