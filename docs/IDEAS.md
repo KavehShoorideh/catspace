@@ -83,3 +83,47 @@ LOOKED UP 2026-12-10 in the source of Stockfish, master branch, last commit date
 - The table of positions is keyed by the whole position. It serves the same position reached again and nothing else.
 - CORRECTION of what was said the same day ("the net does not see the material loss"): the net of today takes attack relations as inputs (the feature set `full_threats`: which unit attacks which). So the net does see attacks. It is still asked only for the worth of a position, and the cut of a losing capture is still made by the exchange count, not by the net.
 - The quiet search stops at a position where the worth as it stands is already enough (stand pat) and otherwise reads captures only, or every way out where the leader is attacked.
+
+## The gate and the ledger: how the work is organised (Kaveh 2026-12-14; a direction, to be continued)
+
+Kaveh 2026-12-14: "We've been at this for actually months now, and we've made some progress, but we keep circling ... formalization of the gate and the structure based on what other people are doing today, I think, is the best approach forward." His view of why (2026-12-13): a learner can make a mistake; logic is a structure in which a mistake shows because it breaks a rule; the rules must be such that breaking them deviates from reality and keeping them predicts it; a creative step is proposed, kept only if it works, and only small steps are directly verifiable. This entry holds what was looked up on 2026-12-13 and 2026-12-14 so that it is not lost. Every number below is a number the cited paper reports, not one of ours.
+
+**What led here (our own measurements, one run each, on branches `exp/duty-persistence` and `exp/proof-read-set`).** Duties written by hand were not general. The read set of a proof is general and sound (0 failures in the replay) but saves little: an absence must read every place any kind could come from, so read sets covered most of the board. Proofs alone are too rare to carry the engine.
+
+**The direction he floated (2026-12-12), not yet a go to build.** Distil Leela into a student built on facts. Decided so far (SYSTEM_SPEC section 11, ledger row 117): a language model sits in the learning only, as a proposer and as the judge of alignment with human language in chess; it is not the verifier of truth or use; the judge sorts and never filters, and a useful fact with no human name is kept and reported first. Open: the form of the student (a readable list of rules, or a small net over the facts).
+
+**How a proposed fact is checked (agreed 2026-12-13).** It compiles in the fact language; its use is the gap to the teacher it closes on positions held back from the filter; a hard claim about tactics is checked by the outside engine where the fact fires; what must never be wrong is proven. With thousands of proposals some pass by luck, so the gap is measured on positions the filter never saw.
+
+**AlphaGeometry (Trinh et al., Nature 2024; AlphaGeometry2, arXiv 2502.03544).**
+- A symbolic engine derives every fact that follows (rules plus algebra by elimination); a network proposes one new object when the engine runs out; a search tree surrounds both. Paper 1: the engine alone 14 of 30, the full system 25 of 30; rules alone 7, so the algebra was half of the engine.
+- The data is self-made: random premises, the engine run to closure, each derived fact traced back to the premises it needed. An object the proof used that is not needed to construct the objects of the conclusion is the thing the network should have proposed. 100 million examples, 9 million with such an object.
+- Paper 2: the engine alone went from 14 to 16 of 50 while the system went from 27 to 42 of 50. The gain came from a wider language (coverage 66% to 88%), better balanced data (examples with a construction 9% to 50%) and a wider search, not from a stronger engine. The engine was over 300 times faster with about the same logical strength. The size of the network barely mattered. The network now reads three lists: what the engine derives, what it derives if the goal is assumed true, and what is true by measurement. The proposer without the tree is weak (its best guess solved 2 of 26). Training first on plain deduction helped the proposing (25 against 21 of 30).
+- Their recipe for another domain needs four parts: the objects, a random sampler, an engine, a trace-back. Their own next steps: breaking a problem into subproblems, and reinforcement learning.
+- For us: a small student is enough; give it the derived facts; add the backward list (facts that hold if the goal is assumed reached); balance the data; expect to need search around the student. Trace-back labels (a quiet move and the facts it needed, where the reader fails but succeeds after it) are the exact part beside the teacher's labels. Not theirs but ours to face: in chess facts die when a move is made, and there is another side.
+
+**AlphaProof and the lemma-first provers (from memory of the papers; only the outline was confirmed by search).** AlphaProof: a network proposes tactics in Lean and a tree search tries them; a goal split into several is worked hardest child first; when stuck it makes many variants of the one problem and trains on them. DeepSeek-Prover, Seed-Prover, Aristotle: a proof in words becomes a formal skeleton of intermediate claims with holes; each hole is its own problem; a failed hole is split again. We have no counterpart of the variants of one hard position.
+
+**The Riemann hypothesis proof of November 2026 (Alpöge with Claude; the author's note, Wikipedia, two independent audits).** One mathematician guiding one model from 6 October to 16 November, not many agents. He chose the direction and a toy version; the model made tens of key suggestions; Lean was the checker. An audit found a precedent in earlier mathematics for 48 of 58 key steps. The first release was 17,374,215 lines and the rewrite 478,591, nearly all by rewriting and not by pruning. A separate run in August with 60 agents and little guidance proved nothing. The working loop is not public.
+
+**How the many-agent systems organise work (LeanMarathon arXiv 2606.05400, Cogentic 2609.40324, Choir 2609.31903, the Lean agent on Erdős problems 2605.22763). Six mechanisms common to all, none of which needs more than one agent:**
+1. The target is frozen before the work and the prover cannot edit it.
+2. Work is cut into small obligations, each accepted separately.
+3. A mechanical gate accepts work; no agent judges its own output.
+4. State lives on disk; progress is only what passed the gate.
+5. Failures are recorded with their reason and the next attempt reads them.
+6. The loop restarts from disk: many short runs in place of one long one.
+Reported by them: a harness whose reviser could not see the source and whose workers had a line budget they gamed ran about 12 days and proved nothing; the mended one took about 3 days. One generator sampling from a shared store did worse than the plain loop. Compiler feedback is what they credit most.
+
+**The hole they all report: work that passes the checker and says nothing.** A hard part hidden in an unproven helper, a statement trivially true, a dummy definition, a library default (the least element of an empty set is 0). In the Riemann proof an audit (arXiv 2611.37492) confirmed a predicate defined as always true on the path of the final theorem; it argues this does not make the closed theorem false and does not certify it either. Neither that audit nor the paper on mistranslated proofs (arXiv 2610.08144) proposes a prevention. Detection they used: read downward from the main theorem; ask whether a proof object is ever opened or only carried; test the audit tool on planted cases; proposed and not run, replace the suspect part with plain true and rebuild.
+
+**What this gives our way of working (proposed by the main agent 2026-12-14; nothing built).**
+| Their mechanism | Ours |
+|---|---|
+| Frozen statement | Agreement with the teacher on held-back positions |
+| Small obligation | One proposed fact, or one failing position |
+| Gate | A script: compiles, is not trivially true, closes the gap, the outside engine agrees where it makes a hard claim |
+| Ledger | Accepted facts with their evidence, rejected ones with the reason |
+| Restart from disk | Each session reads the ledger, not the agent's memory |
+The gate's guard against empty facts, four checks: (1) both sides, the fact is true on some positions and false on others; (2) removal, replace it with always true and measure again; (3) read not carried, the student's decision changes when the fact changes; (4) planted cases, the gate itself is tested on facts made empty on purpose and on one sound control. We lack two things today: a gate that is a script and not the agent's judgment, and a record of rejected proposals. Build these before the student.
+
+Sources: pmc.ncbi.nlm.nih.gov/articles/PMC10794143; arxiv.org/abs/2502.03544; alpo.ge/remark.pdf; arxiv.org/abs/2612.00887; arxiv.org/abs/2611.38669; arxiv.org/abs/2611.37492; arxiv.org/abs/2610.08144; arxiv.org/abs/2606.05400; arxiv.org/abs/2609.40324; arxiv.org/abs/2609.31903; arxiv.org/abs/2605.22763.
