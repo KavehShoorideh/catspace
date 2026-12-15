@@ -3,6 +3,16 @@
 //! three published measures: "Again, an interface with multiple compatible implementations". AN EXPERIMENT ON A BRANCH: no decision reads anything here. Game-free.
 //!
 //! THE QUESTION: from a move of a record, how far does the line stay forced, and where does it end. What is counted at that end is the chance table's event.
+//! In plain words: a fact about a move has a chance of paying off, and to count it the position must be looked at some point after the move. A fixed number of
+//! plies is wrong: a unit takes, the defender retakes, a second unit takes back; looked at after 1 ply the taker's side seems ahead, after 2 behind, and only
+//! after 3 is the trade settled. This piece is to say "stop after 3" by itself. It picks no move.
+//!
+//! THE THREE PUBLISHED ANSWERS TO "IS THE LINE STILL FORCING", each a kind below:
+//!   | Method                                      | The line is forcing while                                               | Kinds                              |
+//!   |---------------------------------------------|-------------------------------------------------------------------------|------------------------------------|
+//!   | Variation entropy (Barthelemy 2025)         | the teacher's best move is far ahead of its second best                 | `ByTheTeacher` + `ByBits`          |
+//!   | Realization probability (Tsuruoka 2002)     | the moves taken are of categories that records usually take             | `ByCategory` + `ByBits`            |
+//!   | Lambda search (Thomsen 2000)                | a threat stands: the side to move loses something if it passes          | `FallUnderPass` + `WhileAThreatStands` |
 //!
 //! THE INTERFACE, written before the bodies. FIVE DOORS, each a trait; every kind says what it is on a `Card` (its name, the published method it is, the numbers
 //! it holds, what it costs). A kind that needs the teacher holds it; the reader knows no teacher.
