@@ -7,6 +7,7 @@
 //! THE RULES OF THE GAME AS ROWS (Kaveh 2026-12-14: "the game rules are also facts"), each asked of the game through `Game`, none written for one game:
 //!   `leader(owner kind place)`, `was_leader(...)`  the unit the game's goal is about (its kind read from the game's description), after and before the move;
 //!   `won(owner)`      the move ends the game and that side has the greatest goal; `drawn()` it ends the game and no side has;
+//!   PLAN 84: `can_keep`, `threatens`, `can_force`, `threatens_force`, `was_can_keep`, `was_threatened` (owner): the answers of lambda search's trees of order 0 and 1 as rows (see the constants).
 //!   `one_reply(owner)` the side to move after the move has one legal move; `can_win(owner)` it has a move that ends the game with its win.
 //! FACTS ON FACTS: a DEFINITION `head :- body` adds rows of a new relation, one for each binding of its body over the rows so far (definitions are read in their
 //! order, so one may stand on an earlier one). A human may give definitions (the base set), and every KEPT fact becomes one, so that later facts can stand on it.
@@ -57,7 +58,25 @@ pub const DRAWN: &str = "drawn";
 pub const ONE_REPLY: &str = "one_reply";
 pub const CAN_WIN: &str = "can_win";
 pub const SIDES: &str = "sides";
-pub const LANGUAGE: &str = "cycle 81 rows v3 (sides(owner other); not; atleast): after rows of FactReader; was_unit was_bear was_may_move; played(owner kind from to); took(owner kind place); leader was_leader (owner kind place); won(owner) drawn() one_reply(owner) can_win(owner); definitions";
+// PLAN 84 (Kaveh 2026-12-15: "the result of each level of lambda or backwards search can also become a fact of its own ... these moves are available ... these
+// threats are available"): THE ANSWERS OF THE SEARCH AS ROWS, the goal "a unit taken and kept" (`line::TakesAUnitAndKeepsIt`), the trees layer 4's
+// (`cs_tactics::reacher::Trees`). Each names ONE owner. After the move, `them` the side then to move, `me` the mover:
+//   `can_keep(them)`        them can take a unit and keep it at once (the tree of order 0 is theirs);
+//   `threatens(me)`         were them to pass, me could take a unit and keep it (a threat of order 1 stands against them; no pass: it stands);
+//   `can_force(them)`       them has a tree of order 0 or 1, to 3 plies, with value 1;
+//   `threatens_force(me)`   were them to pass, me would have such a tree (a threat of order 2 to 3 plies).
+// Before the move: `was_can_keep(me)`, `was_threatened(me)` (were me to pass, the other side could take a unit and keep it).
+pub const CAN_KEEP: &str = "can_keep";
+pub const THREATENS: &str = "threatens";
+pub const CAN_FORCE: &str = "can_force";
+pub const THREATENS_FORCE: &str = "threatens_force";
+pub const WAS_CAN_KEEP: &str = "was_can_keep";
+pub const WAS_THREATENED: &str = "was_threatened";
+pub const SEARCH_ROWS: [&str; 6] = [CAN_KEEP, THREATENS, CAN_FORCE, THREATENS_FORCE, WAS_CAN_KEEP, WAS_THREATENED];
+/// THE CLOCK OF THE SEARCH ROWS (Kaveh: "and time it"): the questions asked, and the nanoseconds spent, summed over the threads.
+pub static SEARCH_CLOCK: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64) = (std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0));
+pub fn search_clock() -> (u64, f64) { use std::sync::atomic::Ordering::Relaxed; (SEARCH_CLOCK.0.load(Relaxed), SEARCH_CLOCK.1.load(Relaxed) as f64 / 1e9) }
+pub const LANGUAGE: &str = "cycle 81 rows v4 (sides(owner other); not; atleast; the answers of the search can_keep threatens can_force threatens_force was_can_keep was_threatened (owner)): after rows of FactReader; was_unit was_bear was_may_move; played(owner kind from to); took(owner kind place); leader was_leader (owner kind place); won(owner) drawn() one_reply(owner) can_win(owner); definitions";
 
 /// A DEFINITION: the rows of `head`'s relation are the bindings of `body`. `key` is a hash of its text.
 #[derive(Clone, Debug)]
@@ -84,15 +103,15 @@ const DEFINED_ROWS: usize = 64;
 
 /// The words of the rows made here, as numbers.
 #[derive(Clone, Copy)]
-struct Words { sides: Sym, unit: Sym, bear: Sym, may_move: Sym, was_unit: Sym, was_bear: Sym, was_may_move: Sym, played: Sym, took: Sym, leader: Sym, was_leader: Sym, won: Sym, drawn: Sym, one_reply: Sym, can_win: Sym }
-fn words() -> Words { Words { sides: Sym::of(SIDES), unit: Sym::of(UNIT), bear: Sym::of(BEAR), may_move: Sym::of(MAY_MOVE), was_unit: Sym::of(WAS_UNIT), was_bear: Sym::of(WAS_BEAR), was_may_move: Sym::of(WAS_MAY_MOVE), played: Sym::of(PLAYED), took: Sym::of(TOOK), leader: Sym::of(LEADER), was_leader: Sym::of(WAS_LEADER), won: Sym::of(WON), drawn: Sym::of(DRAWN), one_reply: Sym::of(ONE_REPLY), can_win: Sym::of(CAN_WIN) } }
+struct Words { sides: Sym, unit: Sym, bear: Sym, may_move: Sym, was_unit: Sym, was_bear: Sym, was_may_move: Sym, played: Sym, took: Sym, leader: Sym, was_leader: Sym, won: Sym, drawn: Sym, one_reply: Sym, can_win: Sym, search: [Sym; 6] }
+fn words() -> Words { Words { sides: Sym::of(SIDES), unit: Sym::of(UNIT), bear: Sym::of(BEAR), may_move: Sym::of(MAY_MOVE), was_unit: Sym::of(WAS_UNIT), was_bear: Sym::of(WAS_BEAR), was_may_move: Sym::of(WAS_MAY_MOVE), played: Sym::of(PLAYED), took: Sym::of(TOOK), leader: Sym::of(LEADER), was_leader: Sym::of(WAS_LEADER), won: Sym::of(WON), drawn: Sym::of(DRAWN), one_reply: Sym::of(ONE_REPLY), can_win: Sym::of(CAN_WIN), search: SEARCH_ROWS.map(Sym::of) } }
 
 /// The maker of the rows of options. With a body, only the rows some literal of it (or of a definition it stands on) could unify with are made.
-pub struct RowMaker<'k, G: Game + Placed> { kit: &'k Kit<G>, after: FactReader, before: FactReader, w: Words, wants: Wants, defs: Vec<Definition>, fuse: u64 }
+pub struct RowMaker<'k, G: Game + Placed> { kit: &'k Kit<G>, after: FactReader, before: FactReader, w: Words, wants: Wants, defs: Vec<Definition>, fuse: u64, keeps: super::line::TakesAUnitAndKeepsIt, order_fuse: u64 }
 
 /// Which of the rows made here (not by `FactReader`) are wanted.
 #[derive(Clone, Copy)]
-struct Wants { sides: bool, played: bool, took: bool, leader: bool, was_leader: bool, ended: bool, one_reply: bool, can_win: bool }
+struct Wants { sides: bool, played: bool, took: bool, leader: bool, was_leader: bool, ended: bool, one_reply: bool, can_win: bool, search: [bool; 6] }
 
 /// What is shared by the options of one decision: the kept graph at the decision and the rows before the move.
 pub struct AtDecision { keeper: GraphKeeper, before: Vec<Fact> }
@@ -103,7 +122,7 @@ impl<'k, G: Game + Placed> RowMaker<'k, G> {
         let w = words();
         let board = kit.st.board();
         match body {
-            None => RowMaker { kit, after: FactReader::new(board, None), before: FactReader::new(board, None), w, wants: Wants { sides: true, played: true, took: true, leader: true, was_leader: true, ended: true, one_reply: true, can_win: true }, defs: defs.to_vec(), fuse },
+            None => RowMaker { kit, after: FactReader::new(board, None), before: FactReader::new(board, None), w, wants: Wants { sides: true, played: true, took: true, leader: true, was_leader: true, ended: true, one_reply: true, can_win: true, search: [true; 6] }, defs: defs.to_vec(), fuse, keeps: Default::default(), order_fuse: super::limits::Limits::default().line_order_fuse },
             Some(b) => {
                 // the literals that are needed: the body's, and those of every definition it stands on (the later definitions first, for they may stand on earlier ones)
                 let mut need: Vec<Lit> = b.to_vec();
@@ -117,7 +136,7 @@ impl<'k, G: Game + Placed> RowMaker<'k, G> {
                 let any_unit = Lit { neg: false, relation: w.unit, args: vec![Arg::Var(Sym::of("o")), Arg::Var(Sym::of("k")), Arg::Var(Sym::of("p"))] };
                 if has(w.leader) { after.push(any_unit.clone()); }
                 if has(w.was_leader) { before.push(any_unit); }
-                RowMaker { kit, after: FactReader::new(board, Some(&after)), before: FactReader::new(board, Some(&before)), w, wants: Wants { sides: has(w.sides), played: has(w.played), took: has(w.took), leader: has(w.leader), was_leader: has(w.was_leader), ended: has(w.won) || has(w.drawn), one_reply: has(w.one_reply), can_win: has(w.can_win) }, defs: used, fuse }
+                RowMaker { kit, after: FactReader::new(board, Some(&after)), before: FactReader::new(board, Some(&before)), w, wants: Wants { sides: has(w.sides), played: has(w.played), took: has(w.took), leader: has(w.leader), was_leader: has(w.was_leader), ended: has(w.won) || has(w.drawn), one_reply: has(w.one_reply), can_win: has(w.can_win), search: [has(w.search[0]), has(w.search[1]), has(w.search[2]), has(w.search[3]), has(w.search[4]), has(w.search[5])] }, defs: used, fuse, keeps: Default::default(), order_fuse: super::limits::Limits::default().line_order_fuse }
             }
         }
     }
@@ -131,8 +150,22 @@ impl<'k, G: Game + Placed> RowMaker<'k, G> {
             if self.wants.was_leader && r == w.was_unit && Some(f.args[1]) == self.kit.leader { before.push(Fact { relation: w.was_leader, args: f.args.clone() }); }
             before.push(Fact { relation: r, args: f.args });
         }
+        if self.wants.search[4] || self.wants.search[5] {
+            let t = std::time::Instant::now();
+            let (g, me) = (&self.kit.game, self.kit.game.turn(&d.state));
+            let me_sym = self.kit.st.board().names.role_syms()[me];
+            if self.wants.search[4] && self.keeps_at_once(&d.state) { before.push(Fact { relation: w.search[4], args: vec![me_sym] }); }
+            if self.wants.search[5] && g.pass(&d.state).is_none_or(|p| self.keeps_at_once(&p)) { before.push(Fact { relation: w.search[5], args: vec![me_sym] }); }
+            Self::clock(t);
+        }
         AtDecision { keeper, before }
     }
+
+    fn clock(t: std::time::Instant) { use std::sync::atomic::Ordering::Relaxed; SEARCH_CLOCK.0.fetch_add(1, Relaxed); SEARCH_CLOCK.1.fetch_add(t.elapsed().as_nanos() as u64, Relaxed); }
+    /// The tree of order 0: the side to move at `s` has a move that takes a unit and keeps it.
+    fn keeps_at_once(&self, s: &G::State) -> bool { use super::line::Goal; self.kit.game.moves(s).iter().any(|m| self.keeps.reached(self.kit, s, m)) }
+    /// The side to move at `s` has a tree of order 0 or 1, to 3 plies, with value 1 (the fuse: no).
+    fn forces(&self, s: &G::State) -> bool { use super::line::Goal; let goal = |x: &G::State, m: &G::Move| self.keeps.reached(self.kit, x, m); cs_tactics::reacher::Trees::new(&self.kit.game, &goal, self.kit.game.turn(s), self.order_fuse).below(2, s, 3) == Some(true) }
 
     /// The side with the greatest goal at an ended state, if one has it alone.
     fn winner(o: &[i64]) -> Option<usize> { let top = *o.iter().max()?; let mut it = o.iter().enumerate().filter(|x| *x.1 == top); let first = it.next()?; if it.next().is_none() { Some(first.0) } else { None } }
@@ -170,6 +203,17 @@ impl<'k, G: Game + Placed> RowMaker<'k, G> {
                     if self.wants.can_win && replies.iter().any(|r| g.outcome(&g.apply(&after, r)).is_some_and(|o| Self::winner(&o) == Some(them))) { rows.push(Fact { relation: w.can_win, args: vec![names.role_syms()[them]] }); }
                 }
             }
+        }
+        // the answers of the search as rows (plan 84): asked of the position after the move
+        if self.wants.search[..4].iter().any(|x| *x) && g.outcome(&after).is_none() {
+            let t = std::time::Instant::now();
+            let (me, them) = (names.role_syms()[g.turn(&d.state)], names.role_syms()[g.turn(&after)]);
+            let passed = g.pass(&after);
+            if self.wants.search[0] && self.keeps_at_once(&after) { rows.push(Fact { relation: w.search[0], args: vec![them] }); }
+            if self.wants.search[1] && passed.as_ref().is_none_or(|p| self.keeps_at_once(p)) { rows.push(Fact { relation: w.search[1], args: vec![me] }); }
+            if self.wants.search[2] && self.forces(&after) { rows.push(Fact { relation: w.search[2], args: vec![them] }); }
+            if self.wants.search[3] && passed.as_ref().is_none_or(|p| self.forces(p)) { rows.push(Fact { relation: w.search[3], args: vec![me] }); }
+            Self::clock(t);
         }
         // the definitions, in their order: each adds the rows of its head
         for def in &self.defs { let more = def.rows(&FactIndex::new(&rows), self.fuse, DEFINED_ROWS); rows.extend(more); }

@@ -268,6 +268,7 @@ fn the_cycles() {
     println!("OBS 81 {tag} ledger: {verdicts} verdicts: {n_kept} kept, {refused} refused, {undecided} not decided; {}", by_reason.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join("; "));
     let (rc, sc) = (readings.clock(), measure.clock());
     println!("OBS 81 {tag} time: whole run {:.1} s; corpus {s_corpus:.1}; proposing {sum_propose:.1}; reading the candidates {sum_read:.1} (all reading passes {:.1} s for {} facts, {} matchings cut by the fuse); judging {sum_judge:.1}; the measure's scores {:.1} s over {} scores, {} from memory; audits {s_audit:.1}", t_all.elapsed().as_secs_f64(), rc.seconds, rc.facts, rc.cut, sc.seconds, sc.scores, sc.from_memory);
+    { let (n, secs) = cs_learn::cycle::pattern::search_clock(); println!("OBS 84 {tag} the answers of the search as rows: {n} questions, {secs:.1} s summed over the threads, {:.0} microseconds a question", 1e6 * secs / n.max(1) as f64); }
     println!("OBS 81 {tag} ledger written {}", path.display());
 }
 
@@ -564,6 +565,7 @@ fn the_wake_and_sleep() {
     println!("OBS 81 {tag} SEALED: nothing {r0} of {n0} ({:.4}); the {} kept facts {r1} of {n1} ({:.4})", r0 as f64 / n0.max(1) as f64, kept.len(), r1 as f64 / n1.max(1) as f64);
     for (c, w) in kept.iter().zip(&player.w) { println!("OBS 81 {tag} kept: weight {w:+.3} `{}`", c.text); }
     println!("OBS 81 {tag} time: whole run {:.1} s; wake {:.1}, teacher {:.1}, propose {:.1}, read {:.1}, judge {:.1}, match {:.1}, puzzles {:.1}, the outside engine as opponent {:.1}", t_all.elapsed().as_secs_f64(), sums[0], sums[1], sums[2], sums[3], sums[4], sums[5], sums[6], sums[7]);
+    { let (n, secs) = cs_learn::cycle::pattern::search_clock(); println!("OBS 84 {tag} the answers of the search as rows: {n} questions, {secs:.1} s summed over the threads, {:.0} microseconds a question", 1e6 * secs / n.max(1) as f64); }
 }
 
 // =================================================================================================================== PLAN 82 part B: the chance table
@@ -696,6 +698,31 @@ fn a_threat_of_an_order_stands_where_the_trees_of_lambda_search_say() {
     let both = Doors::<R> { spread: Box::new(EveryLegalMove), threat: Some(Box::new(keeps(1))), stop: Box::new(WhileNotQuiet { floor: 0.5 }), certain: Box::new(AsPlayed), event: Box::new(AUnitAhead) };
     let d = line::follow(&k, &states, &picks, 2, &both, 40);
     assert!(d.plies >= 1 && !d.event, "{d:?}");
+}
+
+/// PLAN 84: THE ANSWERS OF THE SEARCH AS ROWS, on a position small enough to read by hand (the second move of the record of the tests of the reader).
+#[test]
+fn the_answers_of_the_search_are_rows_of_a_move() {
+    use cs_learn::cycle::corpus::Decision;
+    use cs_learn::cycle::pattern::{RowMaker, CAN_KEEP, THREATENS, WAS_CAN_KEEP, WAS_THREATENED};
+    let k = kit();
+    let (states, picks) = record(&k, &["e2e4", "d7d5", "e4d5"]);
+    let d = Decision::new(states[2].clone(), picks[2].0.clone(), None, 0, 0, 0);
+    let maker = RowMaker::new(&k, None, &[], 200_000);
+    let mut at = maker.at(&d);
+    let rows_of = |at: &mut _, name: &str| { let i = d.moves.iter().position(|m| k.game.move_name(&d.state, m) == name).unwrap(); maker.option(at, &d, i).into_iter().map(|f| f.relation.to_string()).collect::<Vec<_>>() };
+    let has = |rows: &[String], w: &str| rows.iter().any(|r| r == w);
+    // before any move: the mover's unit can be taken and kept if it passes; its own taking would be taken back
+    let quiet = rows_of(&mut at, "e4e5");
+    assert!(has(&quiet, WAS_THREATENED) && !has(&quiet, WAS_CAN_KEEP), "{quiet:?}");
+    // stepping past: nothing can be taken by either side
+    assert!(!has(&quiet, CAN_KEEP) && !has(&quiet, THREATENS), "{quiet:?}");
+    // the taking: the other side takes back and keeps
+    let takes = rows_of(&mut at, "e4d5");
+    assert!(has(&takes, CAN_KEEP), "{takes:?}");
+    // a guard brought up: the other side's taking is then taken back (not kept), and the mover's own taking would now be kept
+    let guards = rows_of(&mut at, "b1c3");
+    assert!(!has(&guards, CAN_KEEP) && has(&guards, THREATENS), "{guards:?}");
 }
 
 thread_local! { static LINE_ENGINE: std::cell::RefCell<Option<Uci>> = const { std::cell::RefCell::new(None) }; }

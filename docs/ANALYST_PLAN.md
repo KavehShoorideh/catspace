@@ -22598,3 +22598,23 @@ WHAT IT SAYS, as guides: (1) at a quiet position the takings are gone (fact 5 th
 NOT DONE of S2: the gate's gain test on this table (named as its measure in 84.5); `Chance: by_table` behind the engine's door.
 STATE OF THE PLAN: S0 and S2 built; S1 waits on facts of a position (84, the finding above); S3 to S7 not started.
 
+### 84 THE ANSWERS OF THE SEARCH AS ROWS, IN THE LOOP: BUILT AND READ ONCE (2026-12-15; SYSTEM_SPEC 9; ledger row 136; piece: the sleep and its wake; ONE RUN against one earlier run, guides and not verdicts)
+KAVEH, in order: "when and how do we enter the loop where we get new facts, with these new facts we still cannot see the next move like stockfish within a quick budget, then we get more facts and more positions until we can"; "the result of each level of lambda or backwards search can also become a fact of its own", "e.g. \"these moves are available\". or \"these threats are available\""; "with forward and backward search, each step of the search will uncover a fact ... so we record them all, right?"; then "ok lets do it", "and time it".
+WHAT WAS AGREED before the go (the main agent's proposal, his go): an answer is recorded exactly as the search showed it (its goal, side, order, depth); every answer is kept for the life of the game; the answers are offered to the proposer as rows; only what passes the gate becomes a lasting fact.
+BUILT (`cs_learn::cycle::pattern`, the reader of the rows of a move): six rows, each naming one owner, the goal "a unit taken and kept", the trees layer 4's (`cs_tactics::reacher::Trees`): after the move `can_keep(them)` (the other side can take and keep at once: the tree of order 0), `threatens(me)` (were it to pass, the mover could: a threat of order 1), `can_force(them)` (it has a tree of order 0 or 1 to 3 plies), `threatens_force(me)` (a threat of order 2 to 3 plies); before the move `was_can_keep(me)`, `was_threatened(me)`. A row is read only where a fact names it. The proposer may write them (`propose.rs`, their sort). Eight candidates in the base set a person proposes (`tests/fixtures/base_facts_81.txt`). The language's key is now v4 (facts kept under v3 rest on other rows). Their own clock (`pattern::search_clock`). A fast test on a position read by hand.
+SO THE PLAYER OF THE LOOP IS "LAMBDA AND FACTS" WITH NO RULE WRITTEN BY HAND: what lambda search says of a move is a fact of that move, its weight fitted like any other, the gate the judge.
+THE RUN (`the_wake_and_sleep`, tag wake4, 10 rounds, the same 5,000 labelled games, puzzles and settings as tag wake3 of 2026-12-14; logs `artifacts/experiments/cycle_81/wake4.log`, `wake3.log`):
+  | | wake3, before | wake4, with the rows |
+  | kept facts | 14 | 15 |
+  | a person's proposals kept | 7 of 9 | 11 of 17 |
+  | right on the choosing decisions after round 10 | 0.2640 | 0.2829 |
+  | SEALED set, the pick is a move the teacher accepts | 2822 of 10831 (0.2605) | 3027 of 10831 (0.2795) |
+  | puzzles after round 10 | 1052 of 2000 | 1162 of 2000 |
+  | against the random mover, round 10 | 192.0 of 200 | 198.5 of 200 |
+  | against the outside engine (skill 0, depth 1), the ten rounds | 3.0 to 9.0 of 50 | 11.0 to 15.5 of 50 |
+  | last round that kept a fact | 7 or later (kept 0 in rounds 9, 10) | 5 or earlier (kept 0 from round 5 on) |
+  THE SEARCH FACTS KEPT, with their fitted weights: `can_keep(them)` -1.100 (the move leaves something to take); `threatens(me)` +0.776; `can_force(them)` -0.805; the taking that was there to keep and leaves nothing to take +0.316. Refused as repeats of kept ones: the two "not" forms. Not kept: `threatens_force(me)`, the answer to a threat.
+  TIMINGS: whole run 330.7 s (wake3: 235.7 s); a person's proposals 90.8 s (wake3: 17.9 s); a round about 20 s (the last two 19.3 and 22.8 s). The search rows: 8,380,162 questions, 1,172.6 s summed over 11 threads, 140 microseconds a question.
+READ, as guides: (1) every measure moved the same way with the rows in; the largest move is against the outside engine. (2) THE LOOP STILL STALLS, and sooner: nothing kept after round 5. The proposer kept no fact of its own that names a search row; the four that are kept came from the person's base set. (3) The rows cost: about a third more wall time for the run, most of it reading the candidates.
+NOT BUILT of what was agreed: the answers kept for the life of a game with their read sets (each is asked afresh at every move); the answers of a BACKWARD search as rows (there is no backward search yet); rows of a position (all six are rows of a move); the gate weighing a row's cost.
+

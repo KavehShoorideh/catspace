@@ -50,6 +50,7 @@ fn mined(defs: &[Definition]) -> Mined {
     for w in [UNIT, WAS_UNIT, TOOK, LEADER, WAS_LEADER] { sorts.insert(Sym::of(w), vec![Owner, Kind, Place]); }
     for w in [BEAR, MAY_MOVE, WAS_BEAR, WAS_MAY_MOVE, PLAYED] { sorts.insert(Sym::of(w), vec![Owner, Kind, Place, Place]); }
     for w in [WON, ONE_REPLY, CAN_WIN] { sorts.insert(Sym::of(w), vec![Owner]); }
+    for w in super::pattern::SEARCH_ROWS { sorts.insert(Sym::of(w), vec![Owner]); }
     sorts.insert(Sym::of(DRAWN), vec![]);
     // a defined relation: each argument of its head has the sort that variable has where the body first names it (a definition whose head cannot be sorted is not mined)
     for d in defs {
