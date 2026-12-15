@@ -22307,3 +22307,36 @@ OPEN, HIS: the rate of false keeps (`gain_false_keep_rate`, 0.05, INVENTED UNTIL
 KNOWN GAPS: `runs` does not check time; the advisory checks 5 to 8 are not built; a refusal's pruning rules (`rules_out`) are recorded and no proposer reads them yet; the choosing set's renewal is not built; code changes and numbers in docs are not yet subjects; one hash order of units in `gain` (the luck of one order is left in); `Cargo.lock` changed, certificates to be remade before a merge. NEXT: `Candidate` and `Measure` for the mined proof frames, the first real subject.
 
 DECIDED 2026-12-14 (Kaveh, after the report of 80): the teacher is Stockfish; the stream's weights stay the paper's. Not set: the rate of false keeps (he asked what it means; 0.05 stands meanwhile), the form of the student. Ledger row 122.
+
+## PLAN 81: THE WHOLE LEARNING CYCLE (PROPOSED 2026-12-14 by the main agent; Kaveh: "I want a coherent plan for the entire thing that includes everything we talked about from all of our literature searches before"; SYSTEM_SPEC 9; piece: the sleep and its path into the wake; branch `exp/learning-gate`; NOT A GO TO BUILD)
+
+WHY THIS NOTE. Until now there was a plan for the gate only (PLAN 80). The other pieces of the cycle and what the literature says of each were spread over `docs/IDEAS.md` ("The gate and the ledger" and its four subsections), `docs/GATE_SOURCES_2026_12_14.md` and SYSTEM_SPEC 9 and 11. This note puts them in one order. It decides nothing that is his; each open choice is marked.
+
+THE CYCLE, one sentence: the wake plays and its misses against the teacher are recorded; the sleep proposes facts from the misses, the gate keeps those that make the student pick the teacher's move more often, and the wake reads the kept facts.
+
+THE PIECES, in the order they are needed. Each names what it takes from the literature and its state.
+
+1. THE LABELLED GAMES (the door of the labels). Human game records (data/records; SYSTEM_SPEC 10: endgame coverage printed, thin sets filled with generated games, no player id). For each position Stockfish's best moves in multi-line mode (DECIDED 2026-12-14: Stockfish; ledger row 122), cached by position, split BY GAME into a fitting set, a choosing set and a sealed set; each game with colours reversed is its twin. FROM THE LITERATURE: judged by moves and not by the fit of a worth (LeaPR, arXiv 2510.14825: a better fit of the worth did not give better moves). SIZE: the controls of PLAN 80 say thousands of games for a choosing set, not hundreds; the size is chosen by a power run on the planted world before Stockfish is paid for. STATE: a Stockfish caller exists (`cs_learn::outside`); no labelled set is made. Stockfish labels are written under artifacts/, never into the store.
+
+2. THE FACT LANGUAGE. What a candidate may be written in: the readings of layers 0 to 2 (the graph, frames, goals, bounds), and facts built on kept facts (`rests_on`). FROM THE LITERATURE: LeaPR's two stated limits are that features cannot be built on features and that no search stands around the student; both are where our layers already differ. AlphaGeometry (Trinh et al. 2024): give the student the derived facts, not the raw board. STATE: built; a `Candidate` adapter for each source of facts is not.
+
+3. THE STUDENT (inside `Measure`). OPEN, HIS: the form. PROPOSED: the simplest that works first: a small fitted scorer of each legal move from the facts that fire on the position after it, picking the top; cheap to refit, since the gain check refits it for every candidate (drop and refit, Lei et al. arXiv 1604.04173). A readable list of rules is the second form, compared behind the same `Measure`. FROM THE LITERATURE: one fitted student is one draw (Fisher et al. 2019; Stanton et al. arXiv 2106.05945), so a keep should survive another seed and another half of the games (stability selection, Meinshausen and Bühlmann 2010); this is the advisory check `survives_another_split`, not built. AlphaGeometry: a small student is enough, expect to need search around it. STATE: not built.
+
+4. THE PROPOSERS, as kinds behind one door; each only hands candidates to the gate and cannot reach the checks, the measure or the sealed set. (a) The proof-frame miner (`proof_frames/mine.rs`, plan 79.112): BUILT, the first real subject. (b) Facts at the place of largest error: the misses of the student grouped, the proposer shown the path and the positions (LeaPR's better variant). (c) A language model writing candidate facts in the fact language (allowed in the learning, ledger row 117), and judging alignment with human chess language: it sorts, never filters. (d) Trace-back labels (AlphaGeometry): a quiet move and the facts it needed, where the reading fails without it and succeeds after it. Every proposer reads the ledger's refusals and what each rules out before proposing (the record of the rejected, common to the many-agent proof systems). STATE: (a) built; (b), (c), (d) not; no proposer reads `rules_out` yet.
+
+5. THE GATE AND THE LEDGER. PLAN 80. BUILT, read on the planted world only. Left: the time check in `runs`, the four advisory checks, renewal of the choosing set, the rate of false keeps (his; 0.05 stands).
+
+6. THE PATH INTO THE WAKE. A kept fact reaches play only through the doors that exist (SYSTEM_SPEC 11: the prior of the proposer, the order of the reading; never the value; rule 7). The standing that play may read is a keep under the full profile. STATE: not built; the wake reads no fact kept by the gate.
+
+7. THE MEASURE OF THE WHOLE. Does play improve: the engine with the kept facts against the engine without, at equal seconds (the cost check), on positions and games the learning never saw. FROM THE LITERATURE: concept discovery in AlphaZero (Schut et al. arXiv 2310.16410) keeps a concept only if a student taught on it picks the teacher's move more than one taught on random positions. STATE: the measuring scripts of plan 79 exist; not joined to the gate.
+
+THE ORDER OF THE BUILD (each step ends in something read, and stops if the reading is bad):
+  A. The proof frames through the gate (pieces 4a, 5), with labels on a small set (piece 1), and a first student (piece 3). The first real verdicts. Needs: his word on the student's first form.
+  B. The power run on the planted world that sets the size of the choosing set and its renewal; then the labelled sets at that size.
+  C. Proposer (b), facts at the place of largest error, reading the ledger's refusals.
+  D. The path into the wake for what A to C kept, and the measure of the whole (pieces 6, 7).
+  E. The language-model proposer and judge (4c), the advisory checks, trace-back labels (4d).
+
+WHAT IS NOT IN THE LITERATURE WE FOUND (so it is ours to get right, and no claim of novelty is made without another search): a check of a proposal against what is already kept; a guard for a fact weaker than its name; distilling Stockfish or Leela into proposed symbolic facts with a search around the student.
+
+OPEN, HIS: the form of the student; the rate of false keeps; gain only where a fact fires; whether the main agent takes core work directly.
