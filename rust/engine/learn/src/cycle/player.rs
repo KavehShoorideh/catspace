@@ -4,7 +4,7 @@
 //! whole cycle only: it says how the facts play BY THEMSELVES. The kept facts as a prior inside the engine's own decision is another piece, not built here.
 //! Game-free.
 //! INTERFACE.
-//!   `Player::new(bodies, weights)`; `Player::maker(kit) -> RowMaker`; `Player::choose(&maker, state, moves, salt) -> usize` an index among `moves`.
+//!   `Player::new(bodies, weights, fuse, definitions)`; `Player::maker(kit) -> RowMaker`; `Player::choose(&maker, state, moves, salt) -> usize` an index among `moves`.
 //!   `play(kit, [first, second], seed, random_plies, most_plies) -> Played`: one game from the game's start; the first `random_plies` moves are drawn by a hash of
 //!       the seed; role `r` is played by `players[r]`. It gives every state met where a player chose (after the random moves), and the outcome if the rules ended it.
 //! Called by the harness.
@@ -15,13 +15,13 @@ use cs_rep::matcher::FactIndex;
 
 use super::corpus::{Decision, Kit};
 use super::fnv;
-use super::pattern::{holds, RowMaker};
+use super::pattern::{holds, Definition, RowMaker};
 
-pub struct Player { pub bodies: Vec<Vec<Lit>>, pub w: Vec<f64>, union: Vec<Lit>, fuse: u64 }
+pub struct Player { pub bodies: Vec<Vec<Lit>>, pub w: Vec<f64>, union: Vec<Lit>, fuse: u64, defs: Vec<Definition> }
 
 impl Player {
-    pub fn new(bodies: Vec<Vec<Lit>>, w: Vec<f64>, fuse: u64) -> Player { let union = bodies.iter().flatten().cloned().collect(); Player { bodies, w, union, fuse } }
-    pub fn maker<'k, G: Game + Placed>(&self, kit: &'k Kit<G>) -> RowMaker<'k, G> { RowMaker::new(kit, Some(&self.union)) }
+    pub fn new(bodies: Vec<Vec<Lit>>, w: Vec<f64>, fuse: u64, defs: Vec<Definition>) -> Player { let union = bodies.iter().flatten().cloned().collect(); Player { bodies, w, union, fuse, defs } }
+    pub fn maker<'k, G: Game + Placed>(&self, kit: &'k Kit<G>) -> RowMaker<'k, G> { RowMaker::new(kit, Some(&self.union), &self.defs, self.fuse) }
     pub fn choose<G: Game + Placed>(&self, maker: &RowMaker<G>, state: &G::State, moves: &[G::Move], salt: u64) -> usize {
         let hash = |i: usize| { let mut b = salt.to_le_bytes().to_vec(); b.extend((i as u32).to_le_bytes()); fnv(&b) };
         if self.bodies.is_empty() { return (0..moves.len()).min_by_key(|i| hash(*i)).unwrap_or(0); }

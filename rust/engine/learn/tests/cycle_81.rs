@@ -15,7 +15,7 @@ use cs_game::kernel::KernelGame;
 use cs_game::rules::Ruled;
 use cs_learn::cycle::corpus::{decisions_of, Corpus, Kit, MakeKit, Part};
 use cs_learn::cycle::limits::Limits as CycleLimits;
-use cs_learn::cycle::pattern::{PatternFact, Readings};
+use cs_learn::cycle::pattern::{Definition, PatternFact, Readings};
 use cs_learn::cycle::propose::{parse_body, propose};
 use cs_learn::cycle::student::StudentMeasure;
 use cs_learn::cycle::Spot;
@@ -32,7 +32,9 @@ fn rules_root() -> PathBuf { PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../
 fn kit() -> Kit<R> {
     let game = Ruled::open(KernelGame::new("chess", 518).unwrap(), "chess", &rules_root(), "learned/chess/graph_vocabulary.json").unwrap();
     let st = game.board().unwrap();
-    Kit { game, st }
+    // the kind of the unit the goal is about, read from the game's own description
+    let leader = cs_game::goal_target::goal_target(game.description()).ok().map(|t| cs_game::Sym::of(&t.kind));
+    Kit { game, st, leader }
 }
 fn make() -> MakeKit<R> { Arc::new(kit) }
 fn env_u(k: &str, d: u64) -> u64 { std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d) }
@@ -46,6 +48,44 @@ fn small() -> (Arc<Readings<R>>, Vec<u32>) {
     assert_eq!((n.games, n.decisions, n.moves_not_found, n.label_not_legal), (3, 11, 0, 0), "{n:?}");
     let all: Vec<u32> = (0..corpus.decisions.len() as u32).collect();
     (Readings::new(Arc::new(corpus), make(), 2, CycleLimits::default()), all)
+}
+
+/// The base set a person proposes: the definitions and the candidate facts of the fixture file.
+fn base() -> (Vec<Definition>, Vec<String>) {
+    let text = std::fs::read_to_string(std::env::var("CY_BASE").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/base_facts_81.txt"))).unwrap();
+    let (mut defs, mut facts) = (vec![], vec![]);
+    for l in text.lines() {
+        if let Some(d) = l.strip_prefix("def ") { let (h, b) = d.split_once(" :- ").expect("a definition is `head :- body`"); defs.push(Definition::new(parse_body(h).unwrap().remove(0), parse_body(b).unwrap())); }
+        if let Some(f) = l.strip_prefix("fact ") { facts.push(f.to_string()); }
+    }
+    (defs, facts)
+}
+
+#[test]
+fn the_rules_of_the_game_are_rows_and_a_fact_stands_on_a_definition() {
+    // a short game ended by the rules at its last move, the labelled move
+    let k = kit();
+    assert!(k.leader.is_some(), "the description names the unit its goal is about");
+    let (corpus, n) = Corpus::read(&k.game, "m\te2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7\t4:f1c4;5:g8f6;6:h5f7\n");
+    assert_eq!(n.decisions, 3, "{n:?}");
+    let readings = Readings::new(Arc::new(corpus), make(), 2, CycleLimits::default());
+    let (defs, facts) = base();
+    for d in defs { readings.define(d); }
+    let fact = |t: &str| PatternFact::new(parse_body(t).unwrap(), &readings);
+    let on = |f: &PatternFact<R>, d: usize| { let dec = &readings.corpus.decisions[d]; (0..dec.moves.len()).filter(|i| f.read(&Spot { decision: d as u32, option: Some(*i as u16) }).unwrap() != Reading::Absent).collect::<Vec<_>>() };
+    let (won, threat, lets) = (fact(&facts[0]), fact(&facts[2]), fact(&facts[1]));
+    let last = readings.corpus.decisions[2].best as usize;
+    assert_eq!(on(&won, 2), vec![last], "one move ends the game with the mover's win, the labelled one");
+    assert!(on(&threat, 2).contains(&last) && on(&threat, 2).len() < readings.corpus.decisions[2].moves.len(), "the move that ends the game also bears on the leader");
+    // at ply 4 no move ends the game; some moves bear on the leader, the labelled quiet move does not
+    let d0 = &readings.corpus.decisions[0];
+    assert!(on(&won, 0).is_empty() && !on(&threat, 0).is_empty() && !on(&threat, 0).contains(&(d0.best as usize)));
+    // at the decision before (ply 5) every move but the ones that stop it lets the other side end the game at once; the move played (g8f6) is one that lets it
+    let before = &readings.corpus.decisions[1];
+    assert!(on(&lets, 1).contains(&(before.best as usize)) && on(&lets, 1).len() < before.moves.len());
+    // a fact that stands on a definition names it among what it rests on
+    assert_eq!(threat.rests_on().len(), 2);
+    assert_eq!(won.rests_on().len(), 1);
 }
 
 #[test]
@@ -299,14 +339,31 @@ fn the_wake_and_sleep() {
 
     let mut kept: Vec<Arc<PatternFact<R>>> = vec![];
     let mut judged: HashSet<String> = HashSet::new();
-    let player_of = |kept: &[Arc<PatternFact<R>>]| { let c: Vec<&dyn Candidate<Spot>> = kept.iter().map(|c| c.as_ref() as &dyn Candidate<Spot>).collect(); Player::new(kept.iter().map(|c| c.body.clone()).collect(), measure.student(&c).unwrap().w, climits.match_fuse) };
+    let player_of = |kept: &[Arc<PatternFact<R>>]| { let c: Vec<&dyn Candidate<Spot>> = kept.iter().map(|c| c.as_ref() as &dyn Candidate<Spot>).collect(); Player::new(kept.iter().map(|c| c.body.clone()).collect(), measure.student(&c).unwrap().w, climits.match_fuse, readings.definitions()) };
     let share = |kept: &[Arc<PatternFact<R>>]| { let c: Vec<&dyn Candidate<Spot>> = kept.iter().map(|c| c.as_ref() as &dyn Candidate<Spot>).collect(); let (r, n) = measure.share(&c, &choosing_decisions, glimits.seed).unwrap(); r as f64 / n.max(1) as f64 };
+    // THE BASE SET A PERSON PROPOSES: its definitions join the fact language; its facts go through the gate first, like any candidate
+    let mut place = 0;
+    let (defs, human) = base();
+    for d in defs { println!("OBS 81 {tag} base definition: {}", d.text()); readings.define(d); }
     let first = player_of(&kept);
+    if env_u("CY_HUMAN", 1) == 1 {
+        let t = Instant::now();
+        let facts: Vec<Arc<PatternFact<R>>> = human.iter().map(|f| Arc::new(PatternFact::new(parse_body(f).unwrap(), &readings))).collect();
+        readings.ensure(&facts.iter().map(|p| (p.key.clone(), p.body.clone())).collect::<Vec<_>>());
+        for fact in facts {
+            place += 1;
+            judged.insert(fact.key.clone());
+            let c: Vec<&dyn Candidate<Spot>> = kept.iter().map(|c| c.as_ref() as &dyn Candidate<Spot>).collect();
+            let v = judge(fact.as_ref(), &c, &choosing, &measure, &profile, &glimits, &mut ledger, &format!("a person's proposal, place {place}")).unwrap();
+            let words = match &v { Verdict::Kept => { readings.define(Definition::new(parse_body(&format!("kept_{}()", kept.len() + 1)).unwrap().remove(0), fact.body.clone())); kept.push(fact.clone()); "KEPT".to_string() } Verdict::Refused { check, reason, .. } => format!("refused by {check}: {reason}"), Verdict::NotDecided { check, .. } => format!("not decided by {check}") };
+            println!("OBS 81 {tag} a person's proposal, place {place}: {words}; `{}`", fact.text);
+        }
+        println!("OBS 81 {tag} a person's proposals: {} kept of {}; right on {:.4} of the choosing decisions; {:.1} s", kept.len(), human.len(), share(&kept), t.elapsed().as_secs_f64());
+    }
     let mut player = player_of(&kept);
     let t = Instant::now();
     let (pr, pn) = puzzles_of(&player, &puzzles, threads);
-    println!("OBS 81 {tag} round 0: the player of no fact (a random mover): right on {:.4} of the choosing decisions; puzzles {pr} of {pn} ({:.4}); {:.1} s", share(&kept), pr as f64 / pn.max(1) as f64, t.elapsed().as_secs_f64());
-    let mut place = 0;
+    println!("OBS 81 {tag} round 0: the player before any round ({} facts): right on {:.4} of the choosing decisions; puzzles {pr} of {pn} ({:.4}); {:.1} s", kept.len(), share(&kept), pr as f64 / pn.max(1) as f64, t.elapsed().as_secs_f64());
     let mut sums = [0.0f64; 7];
     for round in 1..=rounds {
         let t_round = Instant::now();
@@ -328,6 +385,7 @@ fn the_wake_and_sleep() {
         let t = Instant::now();
         let wake_corpus = Arc::new(Corpus::of_decisions(&format!("wake {round}"), format!("cycle 81 {tag} wake {round}"), labelled));
         let wake_readings = Readings::new(wake_corpus.clone(), make(), threads, climits);
+        for d in readings.definitions() { wake_readings.define(d); }
         let wake_kept: Vec<PatternFact<R>> = kept.iter().map(|c| PatternFact::new(c.body.clone(), &wake_readings)).collect();
         let wk: Vec<&dyn Candidate<Spot>> = wake_kept.iter().map(|c| c as &dyn Candidate<Spot>).collect();
         let own: Vec<u32> = (0..wake_corpus.decisions.len() as u32).collect();
@@ -344,7 +402,7 @@ fn the_wake_and_sleep() {
             judged.insert(fact.key.clone());
             let c: Vec<&dyn Candidate<Spot>> = kept.iter().map(|c| c.as_ref() as &dyn Candidate<Spot>).collect();
             let v = judge(fact.as_ref(), &c, &choosing, &measure, &profile, &glimits, &mut ledger, &format!("round {round} place {place}")).unwrap();
-            let words = match &v { Verdict::Kept => { kept.push(fact.clone()); kept_now += 1; "KEPT".to_string() } Verdict::Refused { check, reason, .. } => format!("refused by {check}: {reason}"), Verdict::NotDecided { check, .. } => format!("not decided by {check}") };
+            let words = match &v { Verdict::Kept => { readings.define(Definition::new(parse_body(&format!("kept_{}()", kept.len() + 1)).unwrap().remove(0), fact.body.clone())); kept.push(fact.clone()); kept_now += 1; "KEPT".to_string() } Verdict::Refused { check, reason, .. } => format!("refused by {check}: {reason}"), Verdict::NotDecided { check, .. } => format!("not decided by {check}") };
             println!("OBS 81 {tag} round {round} place {place}: {words}; the proposer's score {score:+.1}, information {information:.1}; `{}`", fact.text);
         }
         let s_judge = t.elapsed().as_secs_f64();

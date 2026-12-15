@@ -1,0 +1,12 @@
+# PLAN 81: THE BASE SET A PERSON PROPOSES (Kaveh 2026-12-14: "a human proposed set of facts, like a base set of facts, like if you checkmate, you win ... These are
+# the game rules. So the game rules are also facts"). Game-free words only: an owner, a kind, a place, the leader (the unit the game's goal is about).
+# `def head :- body` adds a relation to the fact language (a fact later facts may stand on). `fact body` is a candidate: it goes through the gate like any other.
+# The rows `won`, `drawn`, `one_reply`, `can_win`, `leader` are asked of the game's own rules by the reader; nothing here restates a rule by hand.
+def threat_to_leader(?a ?b) :- bear(?a ?k ?p ?q) & leader(?b ?k2 ?q) & differ(?a ?b)
+def was_threat_to_leader(?a ?b) :- was_bear(?a ?k ?p ?q) & was_leader(?b ?k2 ?q) & differ(?a ?b)
+fact played(?me ?k0 ?f ?t) & won(?me)
+fact played(?me ?k0 ?f ?t) & can_win(?them) & differ(?me ?them)
+fact played(?me ?k0 ?f ?t) & threat_to_leader(?me ?them)
+fact played(?me ?k0 ?f ?t) & was_threat_to_leader(?them ?me)
+fact played(?me ?k0 ?f ?t) & one_reply(?them) & differ(?me ?them)
+fact played(?me ?k0 ?f ?t) & drawn()

@@ -12,7 +12,8 @@
 //! written out, those already judged are left out (the ledger's keys), of patterns with the same score and information (the same marking on the sample) one is
 //! taken, and the first few are handed to the gate.
 //! WHAT IT MAY READ: its own games and the keys already judged. It reads no choosing set, no sealed set and no measure, and it is told of a verdict only its word.
-//! NOT DONE YET, said so: it does not read what a refusal rules out (`RulesOut`); it does not build on kept facts; the static rows (lines, edges) are not mined.
+//! FACTS ON FACTS: the rows of a definition (a human's, or a kept fact made one) are mined like any other row, so a proposal may stand on them.
+//! NOT DONE YET, said so: it does not read what a refusal rules out (`RulesOut`); the static rows (lines, edges) are not mined; no negated literal is proposed.
 //! INTERFACE. `propose(readings, own decisions, kept, judged keys, limits, seed) -> Result<(Vec<Proposed<G>>, ProposeReport), String>`. Called by the harness.
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -23,7 +24,7 @@ use cs_rep::lemma::{Arg, Lit};
 
 use super::fnv;
 use super::limits::Limits;
-use super::pattern::{key_of, PatternFact, Readings, RowMaker, PLAYED, TOOK, WAS_BEAR, WAS_MAY_MOVE, WAS_UNIT};
+use super::pattern::{key_of, Definition, PatternFact, Readings, RowMaker, CAN_WIN, DRAWN, LEADER, ONE_REPLY, PLAYED, TOOK, WAS_BEAR, WAS_LEADER, WAS_MAY_MOVE, WAS_UNIT, WON};
 use super::student::{fit, right, Design};
 use super::Spot;
 use crate::gate::Candidate;
@@ -34,17 +35,32 @@ pub struct Proposed<G: Game> { pub fact: PatternFact<G>, pub score: f64, pub inf
 #[derive(Debug, Default, Clone)]
 pub struct ProposeReport { pub decisions: usize, pub misses: usize, pub decisions_read: usize, pub options_read: usize, pub patterns_counted: usize, pub shortlist_found: usize, pub left_out_judged: usize, pub left_out_same_marking: usize, pub seconds_fit: f64, pub seconds_count: f64, pub seconds_write: f64 }
 
-/// The rows that are mined, and where their places stand: `(owner kind place)` or `(owner kind place place)`.
-struct Mined { three: Vec<Sym>, four: Vec<Sym>, played: Sym }
-fn mined() -> Mined {
+/// What an argument of a mined row is: an owner, a kind of unit, a place.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Sort { Owner, Kind, Place }
+
+/// The rows that are mined, each with the sorts of its arguments. A row with no place (a rule of the game, a kept fact) joins the move directly.
+struct Mined { sorts: HashMap<Sym, Vec<Sort>>, played: Sym }
+fn mined(defs: &[Definition]) -> Mined {
     use cs_game::graph_facts::{BEAR, MAY_MOVE};
     use cs_rep::fact::UNIT;
-    Mined { three: [UNIT, WAS_UNIT, TOOK].iter().map(|w| Sym::of(w)).collect(), four: [BEAR, MAY_MOVE, WAS_BEAR, WAS_MAY_MOVE].iter().map(|w| Sym::of(w)).collect(), played: Sym::of(PLAYED) }
+    use Sort::*;
+    let mut sorts: HashMap<Sym, Vec<Sort>> = HashMap::new();
+    for w in [UNIT, WAS_UNIT, TOOK, LEADER, WAS_LEADER] { sorts.insert(Sym::of(w), vec![Owner, Kind, Place]); }
+    for w in [BEAR, MAY_MOVE, WAS_BEAR, WAS_MAY_MOVE, PLAYED] { sorts.insert(Sym::of(w), vec![Owner, Kind, Place, Place]); }
+    for w in [WON, ONE_REPLY, CAN_WIN] { sorts.insert(Sym::of(w), vec![Owner]); }
+    sorts.insert(Sym::of(DRAWN), vec![]);
+    // a defined relation: each argument of its head has the sort that variable has where the body first names it (a definition whose head cannot be sorted is not mined)
+    for d in defs {
+        let of: Option<Vec<Sort>> = d.head.args.iter().map(|a| d.body.iter().find_map(|l| { let so = sorts.get(&l.relation)?; l.args.iter().position(|x| x == a).and_then(|i| so.get(i).copied()) })).collect();
+        if let Some(of) = of { sorts.insert(d.head.relation, of); }
+    }
+    Mined { sorts, played: Sym::of(PLAYED) }
 }
 
 /// One pattern as text, written into `out` (emptied first): `played` first, then the rows in the order given. `kinds`: bit 0 the kind of `played` is a variable,
 /// bit 1 the kinds of the others are. No memory is taken: this is the proposer's inner loop.
-fn render_into(out: &mut String, played: &Fact, rows: &[&Fact], kinds: u8) {
+fn render_into(out: &mut String, m: &Mined, played: &Fact, rows: &[&Fact], kinds: u8) {
     use std::fmt::Write;
     out.clear();
     let me = played.args[0];
@@ -56,19 +72,20 @@ fn render_into(out: &mut String, played: &Fact, rows: &[&Fact], kinds: u8) {
     let mut fresh = 0;
     for (r, f) in std::iter::once(played).chain(rows.iter().copied()).enumerate() {
         let var_kind = if r == 0 { kinds & 1 == 1 } else { kinds & 2 == 2 };
+        let sorts = &m.sorts[&f.relation];
         if r > 0 { out.push_str(" & "); }
         out.push_str(f.relation.text());
         out.push('(');
         for (i, a) in f.args.iter().enumerate() {
             if i > 0 { out.push(' '); }
-            match i {
-                0 => if *a == me { out.push_str("?me") } else {
-                    let n = others[..n_others].iter().position(|o| o == a).unwrap_or_else(|| { others[n_others] = *a; n_others += 1; n_others - 1 });
+            match sorts[i] {
+                Sort::Owner => if *a == me { out.push_str("?me") } else {
+                    let n = others[..n_others].iter().position(|o| o == a).unwrap_or_else(|| { others[n_others.min(3)] = *a; n_others = (n_others + 1).min(4); n_others - 1 });
                     if n == 0 { out.push_str("?them") } else { let _ = write!(out, "?them{}", n + 1); }
                 },
-                1 => if var_kind { let _ = write!(out, "?k{fresh}"); fresh += 1; } else { out.push_str(a.text()) },
-                _ => {
-                    let n = places[..n_places].iter().position(|p| p == a).unwrap_or_else(|| { places[n_places] = *a; n_places += 1; n_places - 1 });
+                Sort::Kind => if var_kind { let _ = write!(out, "?k{fresh}"); fresh += 1; } else { out.push_str(a.text()) },
+                Sort::Place => {
+                    let n = places[..n_places].iter().position(|p| p == a).unwrap_or_else(|| { places[n_places.min(7)] = *a; n_places = (n_places + 1).min(8); n_places - 1 });
                     match n { 0 => out.push_str("?f"), 1 => out.push_str("?t"), n => { let _ = write!(out, "?p{}", n - 1); } }
                 }
             }
@@ -77,23 +94,26 @@ fn render_into(out: &mut String, played: &Fact, rows: &[&Fact], kinds: u8) {
     }
     for n in 0..n_others { if n == 0 { out.push_str(" & differ(?me ?them)"); } else { let _ = write!(out, " & differ(?me ?them{})", n + 1); } }
 }
-fn render(played: &Fact, rows: &[&Fact], kinds: u8) -> String { let mut s = String::new(); render_into(&mut s, played, rows, kinds); s }
+fn render(m: &Mined, played: &Fact, rows: &[&Fact], kinds: u8) -> String { let mut s = String::new(); render_into(&mut s, m, played, rows, kinds); s }
 
 /// Every small pattern of an option's rows, as (hash of its text, the rows it is made of, the form of its kinds). `visit` is called once a pattern.
 fn patterns(rows: &[Fact], m: &Mined, mut visit: impl FnMut(u64, &Fact, &[&Fact], u8, bool)) {
     let Some(played) = rows.iter().find(|f| f.relation == m.played) else { return };
     let mut seen = HashSet::new();
-    let minable: Vec<&Fact> = rows.iter().filter(|f| (m.three.contains(&f.relation) || m.four.contains(&f.relation)) && seen.insert(*f)).collect();
-    fn places_of(f: &Fact) -> &[Sym] { &f.args[2..] }
-    let touches = |f: &Fact, ps: &[Sym]| places_of(f).iter().any(|p| ps.contains(p));
+    let minable: Vec<&Fact> = rows.iter().filter(|f| f.relation != m.played && m.sorts.contains_key(&f.relation) && seen.insert(*f)).collect();
+    // the places a row names
+    let places: Vec<Vec<Sym>> = minable.iter().map(|f| f.args.iter().zip(&m.sorts[&f.relation]).filter(|(_, s)| **s == Sort::Place).map(|(a, _)| *a).collect()).collect();
+    let touches = |j: usize, ps: &[Sym]| places[j].is_empty() || places[j].iter().any(|p| ps.contains(p));
     let ends = [played.args[2], played.args[3]];
-    let near: Vec<usize> = (0..minable.len()).filter(|i| touches(minable[*i], &ends)).collect();
+    let near: Vec<usize> = (0..minable.len()).filter(|i| touches(*i, &ends)).collect();
+    let has_kind = |f: &Fact| m.sorts[&f.relation].contains(&Sort::Kind);
     let (mut a, mut b) = (String::new(), String::new());
     let mut emit = |rs: &[&Fact]| {
         for kinds in 0..4u8 {
-            if rs.is_empty() && kinds >= 2 { continue; }
-            render_into(&mut a, played, rs, kinds);
-            let swapped = rs.len() == 2 && { render_into(&mut b, played, &[rs[1], rs[0]], kinds); b < a };
+            // a form that differs from another only in rows that name no kind is that other form: made once
+            if kinds >= 2 && !rs.iter().any(|r| has_kind(r)) { continue; }
+            render_into(&mut a, m, played, rs, kinds);
+            let swapped = rs.len() == 2 && { render_into(&mut b, m, played, &[rs[1], rs[0]], kinds); b < a };
             visit(fnv(if swapped { b.as_bytes() } else { a.as_bytes() }), played, rs, kinds, swapped);
         }
     };
@@ -101,12 +121,12 @@ fn patterns(rows: &[Fact], m: &Mined, mut visit: impl FnMut(u64, &Fact, &[&Fact]
     for &i in &near {
         emit(&[minable[i]]);
         let mut reach: Vec<Sym> = ends.to_vec();
-        reach.extend(places_of(minable[i]));
-        for (j, r) in minable.iter().enumerate() {
-            if j == i || !touches(r, &reach) { continue; }
+        reach.extend(places[i].iter().copied());
+        for j in 0..minable.len() {
+            if j == i || !touches(j, &reach) { continue; }
             // a pair of two near rows is made once, from the earlier one
             if j < i && near.contains(&j) { continue; }
-            emit(&[minable[i], r]);
+            emit(&[minable[i], minable[j]]);
         }
     }
 }
@@ -116,7 +136,7 @@ pub fn parse_body(text: &str) -> Result<Vec<Lit>, String> {
     text.split(" & ").map(|l| {
         let (rel, rest) = l.split_once('(').ok_or_else(|| format!("`{l}` is not a literal"))?;
         let args = rest.strip_suffix(')').ok_or_else(|| format!("`{l}` is not closed"))?;
-        Ok(Lit { neg: false, relation: Sym::of(rel), args: args.split(' ').map(Arg::parse).collect() })
+        Ok(Lit { neg: false, relation: Sym::of(rel), args: args.split(' ').filter(|a| !a.is_empty()).map(Arg::parse).collect() })
     }).collect()
 }
 
@@ -140,12 +160,13 @@ where G::State: Send + Sync, G::Move: Send + Sync {
     rep.seconds_fit = t0.elapsed().as_secs_f64();
     // (2), (3) the patterns of every option, and for each the score and the information, summed in a fixed order (thread by thread, each over its own decisions)
     let t1 = std::time::Instant::now();
-    let m = mined();
+    let defs = readings.definitions();
+    let m = mined(&defs);
     let threads = readings.threads;
     let parts: Vec<HashMap<u64, (f64, f64)>> = std::thread::scope(|sc| {
-        let hs: Vec<_> = (0..threads).map(|t| { let (chances, m) = (&chances, &m); sc.spawn(move || {
+        let hs: Vec<_> = (0..threads).map(|t| { let (chances, m, defs) = (&chances, &m, &defs); sc.spawn(move || {
             let kit = readings.kit();
-            let maker = RowMaker::new(&kit, None);
+            let maker = RowMaker::new(&kit, None, defs, limits.match_fuse);
             let mut sums: HashMap<u64, (f64, f64)> = HashMap::new();
             for (d, p) in chances.iter().skip(t).step_by(threads) {
                 let dec = &corpus.decisions[*d as usize];
@@ -176,16 +197,16 @@ where G::State: Send + Sync, G::Move: Send + Sync {
     let t2 = std::time::Instant::now();
     let want: HashMap<u64, (f64, f64)> = ranked.iter().cloned().collect();
     let text_parts: Vec<HashMap<u64, String>> = std::thread::scope(|sc| {
-        let hs: Vec<_> = (0..threads).map(|t| { let (chances, m, want) = (&chances, &m, &want); sc.spawn(move || {
+        let hs: Vec<_> = (0..threads).map(|t| { let (chances, m, want, defs) = (&chances, &m, &want, &defs); sc.spawn(move || {
             let kit = readings.kit();
-            let maker = RowMaker::new(&kit, None);
+            let maker = RowMaker::new(&kit, None, defs, limits.match_fuse);
             let mut texts: HashMap<u64, String> = HashMap::new();
             for (d, p) in chances.iter().skip(t).step_by(threads).take(limits.propose_write_decisions.div_ceil(threads)) {
                 let dec = &corpus.decisions[*d as usize];
                 let mut at = maker.at(dec);
                 for o in 0..p.len() {
                     patterns(&maker.option(&mut at, dec, o), m, |h, played, rs, kinds, swapped| {
-                        if want.contains_key(&h) && !texts.contains_key(&h) { let rs: Vec<&Fact> = if swapped { vec![rs[1], rs[0]] } else { rs.to_vec() }; texts.insert(h, render(played, &rs, kinds)); }
+                        if want.contains_key(&h) && !texts.contains_key(&h) { let rs: Vec<&Fact> = if swapped { vec![rs[1], rs[0]] } else { rs.to_vec() }; texts.insert(h, render(m, played, &rs, kinds)); }
                     });
                 }
             }

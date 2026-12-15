@@ -4,10 +4,16 @@
 //!   the rows of the position AFTER the move as `FactReader` gives them (`unit`, `bear`, `may_move`, `tempo`, and the static ones);
 //!   the rows of the position BEFORE it, their relation renamed: `was_unit`, `was_bear`, `was_may_move`;
 //!   `played(owner kind from to)` the move itself, and `took(owner kind place)` the unit it takes, if any.
+//! THE RULES OF THE GAME AS ROWS (Kaveh 2026-12-14: "the game rules are also facts"), each asked of the game through `Game`, none written for one game:
+//!   `leader(owner kind place)`, `was_leader(...)`  the unit the game's goal is about (its kind read from the game's description), after and before the move;
+//!   `won(owner)`      the move ends the game and that side has the greatest goal; `drawn()` it ends the game and no side has;
+//!   `one_reply(owner)` the side to move after the move has one legal move; `can_win(owner)` it has a move that ends the game with its win.
+//! FACTS ON FACTS: a DEFINITION `head :- body` adds rows of a new relation, one for each binding of its body over the rows so far (definitions are read in their
+//! order, so one may stand on an earlier one). A human may give definitions (the base set), and every KEPT fact becomes one, so that later facts can stand on it.
 //! A FACT is a body of literals over these rows. It MARKS an option when the body has a binding there.
 //! INTERFACE.
-//!   `RowMaker::new(kit, Some(body) | None)`; `at(decision) -> AtDecision`; `option(&mut at, decision, i) -> Vec<Fact>`.
-//!   `Readings::new(corpus, make, threads, limits)`; `ensure(&[(key, body)])` one pass over the corpus on all cores for the facts not yet read;
+//!   `Definition::new(head, body)`. `RowMaker::new(kit, Some(body) | None, definitions, fuse)`; `at(decision) -> AtDecision`; `option(&mut at, decision, i) -> Vec<Fact>`.
+//!   `Readings::new(corpus, make, threads, limits)`; `define(definition)`, `definitions()`; `ensure(&[(key, body)])` one pass over the corpus on all cores for the facts not yet read;
 //!       `bits(key, body) -> Arc<Vec<u64>>` a bit an option; `clock()` what the passes cost.
 //!   `PatternFact::new(body, readings)`: `impl Candidate<Spot>`. On an option: `Value(1)` where it marks it, else `Absent`. On a whole decision: `Absent` where it
 //!       marks none or all of the options (it tells no two apart there), else `Value(h)`, h a hash of WHICH options it marks, the same for a marking and for its
@@ -37,30 +43,60 @@ pub const WAS_UNIT: &str = "was_unit";
 pub const WAS_BEAR: &str = "was_bear";
 pub const WAS_MAY_MOVE: &str = "was_may_move";
 /// The key of this fact language: a fact rests on it, and a change of the rows expires what was kept under it.
-pub const LANGUAGE: &str = "cycle 81 rows v1: after rows of FactReader; was_unit was_bear was_may_move; played(owner kind from to); took(owner kind place)";
+pub const LEADER: &str = "leader";
+pub const WAS_LEADER: &str = "was_leader";
+pub const WON: &str = "won";
+pub const DRAWN: &str = "drawn";
+pub const ONE_REPLY: &str = "one_reply";
+pub const CAN_WIN: &str = "can_win";
+pub const LANGUAGE: &str = "cycle 81 rows v2: after rows of FactReader; was_unit was_bear was_may_move; played(owner kind from to); took(owner kind place); leader was_leader (owner kind place); won(owner) drawn() one_reply(owner) can_win(owner); definitions";
+
+/// A DEFINITION: the rows of `head`'s relation are the bindings of `body`. `key` is a hash of its text.
+#[derive(Clone, Debug)]
+pub struct Definition { pub head: Lit, pub body: Vec<Lit>, pub key: String }
+impl Definition {
+    pub fn new(head: Lit, body: Vec<Lit>) -> Definition { let key = cs_rep::sha::sha256_hex(format!("definition v1\n{} :- {}", lit_text(&head), text_of(&body)).as_bytes()); Definition { head, body, key } }
+    pub fn text(&self) -> String { format!("{} :- {}", lit_text(&self.head), text_of(&self.body)) }
+}
+/// The most rows one definition adds at one option.
+const DEFINED_ROWS: usize = 64;
 
 /// The words of the rows made here, as numbers.
 #[derive(Clone, Copy)]
-struct Words { unit: Sym, bear: Sym, may_move: Sym, was_unit: Sym, was_bear: Sym, was_may_move: Sym, played: Sym, took: Sym }
-fn words() -> Words { Words { unit: Sym::of(UNIT), bear: Sym::of(BEAR), may_move: Sym::of(MAY_MOVE), was_unit: Sym::of(WAS_UNIT), was_bear: Sym::of(WAS_BEAR), was_may_move: Sym::of(WAS_MAY_MOVE), played: Sym::of(PLAYED), took: Sym::of(TOOK) } }
+struct Words { unit: Sym, bear: Sym, may_move: Sym, was_unit: Sym, was_bear: Sym, was_may_move: Sym, played: Sym, took: Sym, leader: Sym, was_leader: Sym, won: Sym, drawn: Sym, one_reply: Sym, can_win: Sym }
+fn words() -> Words { Words { unit: Sym::of(UNIT), bear: Sym::of(BEAR), may_move: Sym::of(MAY_MOVE), was_unit: Sym::of(WAS_UNIT), was_bear: Sym::of(WAS_BEAR), was_may_move: Sym::of(WAS_MAY_MOVE), played: Sym::of(PLAYED), took: Sym::of(TOOK), leader: Sym::of(LEADER), was_leader: Sym::of(WAS_LEADER), won: Sym::of(WON), drawn: Sym::of(DRAWN), one_reply: Sym::of(ONE_REPLY), can_win: Sym::of(CAN_WIN) } }
 
-/// The maker of the rows of options. With a body, only the rows some literal of it could unify with are made (the bindings are the same as over every row).
-pub struct RowMaker<'k, G: Game + Placed> { kit: &'k Kit<G>, after: FactReader, before: FactReader, w: Words, wants_played: bool, wants_took: bool }
+/// The maker of the rows of options. With a body, only the rows some literal of it (or of a definition it stands on) could unify with are made.
+pub struct RowMaker<'k, G: Game + Placed> { kit: &'k Kit<G>, after: FactReader, before: FactReader, w: Words, wants: Wants, defs: Vec<Definition>, fuse: u64 }
+
+/// Which of the rows made here (not by `FactReader`) are wanted.
+#[derive(Clone, Copy)]
+struct Wants { played: bool, took: bool, leader: bool, was_leader: bool, ended: bool, one_reply: bool, can_win: bool }
 
 /// What is shared by the options of one decision: the kept graph at the decision and the rows before the move.
 pub struct AtDecision { keeper: GraphKeeper, before: Vec<Fact> }
 
 impl<'k, G: Game + Placed> RowMaker<'k, G> {
-    pub fn new(kit: &'k Kit<G>, body: Option<&[Lit]>) -> Self {
+    /// `defs`: the definitions in force, in their order. `fuse`: the rows one matching of a definition may examine.
+    pub fn new(kit: &'k Kit<G>, body: Option<&[Lit]>, defs: &[Definition], fuse: u64) -> Self {
         let w = words();
         let board = kit.st.board();
         match body {
-            None => RowMaker { kit, after: FactReader::new(board, None), before: FactReader::new(board, None), w, wants_played: true, wants_took: true },
+            None => RowMaker { kit, after: FactReader::new(board, None), before: FactReader::new(board, None), w, wants: Wants { played: true, took: true, leader: true, was_leader: true, ended: true, one_reply: true, can_win: true }, defs: defs.to_vec(), fuse },
             Some(b) => {
-                let was = |l: &Lit| if l.relation == w.was_unit { Some(w.unit) } else if l.relation == w.was_bear { Some(w.bear) } else if l.relation == w.was_may_move { Some(w.may_move) } else { None };
-                let before: Vec<Lit> = b.iter().filter_map(|l| was(l).map(|r| Lit { neg: l.neg, relation: r, args: l.args.clone() })).collect();
-                let after: Vec<Lit> = b.iter().filter(|l| was(l).is_none() && !l.is_differ() && l.relation != w.played && l.relation != w.took).cloned().collect();
-                RowMaker { kit, after: FactReader::new(board, Some(&after)), before: FactReader::new(board, Some(&before)), w, wants_played: b.iter().any(|l| l.relation == w.played), wants_took: b.iter().any(|l| l.relation == w.took) }
+                // the literals that are needed: the body's, and those of every definition it stands on (the later definitions first, for they may stand on earlier ones)
+                let mut need: Vec<Lit> = b.to_vec();
+                let mut used = vec![];
+                for d in defs.iter().rev() { if need.iter().any(|l| l.relation == d.head.relation) { need.extend(d.body.iter().cloned()); used.push(d.clone()); } }
+                used.reverse();
+                let has = |r: Sym| need.iter().any(|l| l.relation == r);
+                // a leader row is read off the unit rows, so a body that names the leader needs every unit row
+                let mut after: Vec<Lit> = need.iter().filter(|l| !l.is_differ()).cloned().collect();
+                let mut before: Vec<Lit> = need.iter().filter_map(|l| { let r = if l.relation == w.was_unit { w.unit } else if l.relation == w.was_bear { w.bear } else if l.relation == w.was_may_move { w.may_move } else { return None }; Some(Lit { neg: l.neg, relation: r, args: l.args.clone() }) }).collect();
+                let any_unit = Lit { neg: false, relation: w.unit, args: vec![Arg::Var(Sym::of("o")), Arg::Var(Sym::of("k")), Arg::Var(Sym::of("p"))] };
+                if has(w.leader) { after.push(any_unit.clone()); }
+                if has(w.was_leader) { before.push(any_unit); }
+                RowMaker { kit, after: FactReader::new(board, Some(&after)), before: FactReader::new(board, Some(&before)), w, wants: Wants { played: has(w.played), took: has(w.took), leader: has(w.leader), was_leader: has(w.was_leader), ended: has(w.won) || has(w.drawn), one_reply: has(w.one_reply), can_win: has(w.can_win) }, defs: used, fuse }
             }
         }
     }
@@ -68,31 +104,60 @@ impl<'k, G: Game + Placed> RowMaker<'k, G> {
     pub fn at(&self, d: &Decision<G>) -> AtDecision {
         let keeper = GraphKeeper::new(&self.kit.st, &self.kit.game, &d.state);
         let w = self.w;
-        let before = self.before.rows(keeper.live()).into_iter().filter_map(|f| {
-            let r = if f.relation == w.unit { w.was_unit } else if f.relation == w.bear { w.was_bear } else if f.relation == w.may_move { w.was_may_move } else { return None };
-            Some(Fact { relation: r, args: f.args })
-        }).collect();
+        let mut before = vec![];
+        for f in self.before.rows(keeper.live()) {
+            let r = if f.relation == w.unit { w.was_unit } else if f.relation == w.bear { w.was_bear } else if f.relation == w.may_move { w.was_may_move } else { continue };
+            if self.wants.was_leader && r == w.was_unit && Some(f.args[1]) == self.kit.leader { before.push(Fact { relation: w.was_leader, args: f.args.clone() }); }
+            before.push(Fact { relation: r, args: f.args });
+        }
         AtDecision { keeper, before }
     }
 
+    /// The side with the greatest goal at an ended state, if one has it alone.
+    fn winner(o: &[i64]) -> Option<usize> { let top = *o.iter().max()?; let mut it = o.iter().enumerate().filter(|x| *x.1 == top); let first = it.next()?; if it.next().is_none() { Some(first.0) } else { None } }
+
     /// The rows of option `i` of the decision (see the head). The kept graph is stepped to the position after the move and stepped back.
     pub fn option(&self, at: &mut AtDecision, d: &Decision<G>, i: usize) -> Vec<Fact> {
-        let (g, st) = (&self.kit.game, &self.kit.st);
+        let (g, st, w) = (&self.kit.game, &self.kit.st, self.w);
         let m = &d.moves[i];
         let after = g.apply(&d.state, m);
         at.keeper.make(st, g, &after);
         let mut rows = self.after.rows(at.keeper.live());
         at.keeper.undo();
+        if self.wants.leader { if let Some(k) = self.kit.leader { let more: Vec<Fact> = rows.iter().filter(|f| f.relation == w.unit && f.args[1] == k).map(|f| Fact { relation: w.leader, args: f.args.clone() }).collect(); rows.extend(more); } }
         rows.extend(at.before.iter().cloned());
         let names = &st.board().names;
-        if self.wants_played || self.wants_took {
+        if self.wants.played || self.wants.took {
             let me = g.turn(&d.state);
             let (from, to) = g.move_ends(&d.state, m);
             let (kind, taken) = g.move_info(&d.state, m);
-            if self.wants_played { rows.push(Fact { relation: self.w.played, args: vec![names.role_syms()[me], names.kind_syms()[kind as usize], names.place_syms()[from as usize], names.place_syms()[to as usize]] }); }
-            if let (true, Some(k)) = (self.wants_took, taken) {
+            if self.wants.played { rows.push(Fact { relation: w.played, args: vec![names.role_syms()[me], names.kind_syms()[kind as usize], names.place_syms()[from as usize], names.place_syms()[to as usize]] }); }
+            if let (true, Some(k)) = (self.wants.took, taken) {
                 // whose unit it was: the game says who loses a unit by the move; the kind and the place are the board's own numbers
-                if let Some((owner, _)) = g.captured(&d.state, m).first() { rows.push(Fact { relation: self.w.took, args: vec![names.role_syms()[*owner], names.kind_syms()[k as usize], names.place_syms()[to as usize]] }); }
+                if let Some((owner, _)) = g.captured(&d.state, m).first() { rows.push(Fact { relation: w.took, args: vec![names.role_syms()[*owner], names.kind_syms()[k as usize], names.place_syms()[to as usize]] }); }
+            }
+        }
+        // the rules of the game as rows: how the move ends the game, and what the side to move after it may do
+        if self.wants.ended || self.wants.one_reply || self.wants.can_win {
+            match g.outcome(&after) {
+                Some(o) => if self.wants.ended { match Self::winner(&o) { Some(r) => rows.push(Fact { relation: w.won, args: vec![names.role_syms()[r]] }), None => rows.push(Fact { relation: w.drawn, args: vec![] }) } },
+                None => if self.wants.one_reply || self.wants.can_win {
+                    let them = g.turn(&after);
+                    let replies = g.moves(&after);
+                    if self.wants.one_reply && replies.len() == 1 { rows.push(Fact { relation: w.one_reply, args: vec![names.role_syms()[them]] }); }
+                    if self.wants.can_win && replies.iter().any(|r| g.outcome(&g.apply(&after, r)).is_some_and(|o| Self::winner(&o) == Some(them))) { rows.push(Fact { relation: w.can_win, args: vec![names.role_syms()[them]] }); }
+                }
+            }
+        }
+        // the definitions, in their order: each adds the rows of its head, one a binding of its body
+        for def in &self.defs {
+            let idx = FactIndex::new(&rows);
+            let mut steps = 0u64;
+            let (found, _) = bindings_fused(&def.body, &Binding::new(), &idx, if def.head.args.is_empty() { 1 } else { DEFINED_ROWS }, &mut steps, self.fuse);
+            let mut seen = std::collections::BTreeSet::new();
+            for b in found {
+                let args: Option<Vec<Sym>> = def.head.args.iter().map(|a| match a { Arg::Const(c) => Some(*c), Arg::Var(v) => b.get(*v) }).collect();
+                if let Some(args) = args { if seen.insert(args.clone()) { rows.push(Fact { relation: def.head.relation, args }); } }
             }
         }
         rows
@@ -116,14 +181,17 @@ pub fn key_of(body: &[Lit]) -> String { cs_rep::sha::sha256_hex(format!("pattern
 pub struct ReadClock { pub passes: u64, pub facts: u64, pub seconds: f64, pub cut: u64 }
 
 /// THE ONE MEMORY OF WHAT EVERY FACT MARKS: for a fact's key, a bit an option of the corpus.
-pub struct Readings<G: Game> { pub corpus: Arc<Corpus<G>>, make: MakeKit<G>, pub threads: usize, pub limits: Limits, bits: RwLock<HashMap<String, Arc<Vec<u64>>>>, clock: Mutex<ReadClock> }
+pub struct Readings<G: Game> { pub corpus: Arc<Corpus<G>>, make: MakeKit<G>, pub threads: usize, pub limits: Limits, bits: RwLock<HashMap<String, Arc<Vec<u64>>>>, clock: Mutex<ReadClock>, defs: RwLock<Vec<Definition>> }
 
 impl<G: Game + Placed + 'static> Readings<G> where G::State: Send + Sync, G::Move: Send + Sync {
     pub fn new(corpus: Arc<Corpus<G>>, make: MakeKit<G>, threads: usize, limits: Limits) -> Arc<Self> {
-        Arc::new(Readings { corpus, make, threads: threads.max(1), limits, bits: RwLock::new(HashMap::new()), clock: Mutex::new(ReadClock::default()) })
+        Arc::new(Readings { corpus, make, threads: threads.max(1), limits, bits: RwLock::new(HashMap::new()), clock: Mutex::new(ReadClock::default()), defs: RwLock::new(vec![]) })
     }
     pub fn clock(&self) -> ReadClock { *self.clock.lock().unwrap() }
     pub fn kit(&self) -> Kit<G> { (self.make)() }
+    /// The definitions in force, in their order. A definition is only ever added at the end, so what was read before it stays true.
+    pub fn definitions(&self) -> Vec<Definition> { self.defs.read().unwrap().clone() }
+    pub fn define(&self, d: Definition) { let mut v = self.defs.write().unwrap(); if !v.iter().any(|x| x.key == d.key) { v.push(d); } }
 
     /// One pass over every decision of the corpus, on all threads, for those of the facts not read yet.
     pub fn ensure(&self, facts: &[(String, Vec<Lit>)]) {
@@ -132,12 +200,13 @@ impl<G: Game + Placed + 'static> Readings<G> where G::State: Send + Sync, G::Mov
         let t0 = std::time::Instant::now();
         let union: Vec<Lit> = todo.iter().flat_map(|f| f.1.iter().cloned()).collect();
         let words = self.corpus.options.div_ceil(64);
+        let defs = self.definitions();
         let next = AtomicUsize::new(0);
         let n = self.corpus.decisions.len();
         let parts: Vec<(Vec<Vec<u64>>, u64)> = std::thread::scope(|sc| {
             let handles: Vec<_> = (0..self.threads).map(|_| sc.spawn(|| {
                 let kit = (self.make)();
-                let maker = RowMaker::new(&kit, Some(&union));
+                let maker = RowMaker::new(&kit, Some(&union), &defs, self.limits.match_fuse);
                 let mut out = vec![vec![0u64; words]; todo.len()];
                 let mut cut = 0u64;
                 loop {
@@ -187,7 +256,8 @@ impl<G: Game + Placed + 'static> PatternFact<G> where G::State: Send + Sync, G::
 impl<G: Game + Placed + 'static> Candidate<Spot> for PatternFact<G> where G::State: Send + Sync, G::Move: Send + Sync {
     fn name(&self) -> String { self.text.clone() }
     fn key(&self) -> String { self.key.clone() }
-    fn rests_on(&self) -> Vec<String> { vec![cs_rep::sha::sha256_hex(LANGUAGE.as_bytes()), self.readings.corpus.key.clone()] }
+    /// The fact language, and the definitions its body names (a kept fact it stands on is one of them).
+    fn rests_on(&self) -> Vec<String> { let mut v = vec![cs_rep::sha::sha256_hex(LANGUAGE.as_bytes())]; v.extend(self.readings.definitions().into_iter().filter(|d| self.body.iter().any(|l| l.relation == d.head.relation)).map(|d| d.key)); v }
     fn read(&self, spot: &Spot) -> Result<Reading, String> {
         let d = self.readings.corpus.decisions.get(spot.decision as usize).ok_or_else(|| format!("no decision {}", spot.decision))?;
         match spot.option {

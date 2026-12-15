@@ -16,7 +16,8 @@ use super::limits::Limits;
 use super::{fnv, Spot};
 use crate::gate::GameOf;
 
-pub struct Kit<G> { pub game: G, pub st: Static }
+/// `leader`: the kind of the unit the game's goal is about, as the game's own description says it (None where the description names none).
+pub struct Kit<G> { pub game: G, pub st: Static, pub leader: Option<cs_game::Sym> }
 pub type MakeKit<G> = Arc<dyn Fn() -> Kit<G> + Send + Sync>;
 
 /// One labelled decision. `first` is the number of its first option among all options of the corpus; `best` the teacher's first move; `accepted` one flag a move.
