@@ -1,0 +1,283 @@
+//! PLAN 83, THE READER OF A FORCING LINE (SYSTEM_SPEC 9, "Where the count of a fact's chance is taken" and "The measure of forcing is taken from the literature";
+//! ledger rows 129, 130, 131; piece: the sleep). Kaveh 2026-12-14: "We need it to be generic as to how we define forcing or how we define spread"; then, of the
+//! three published measures: "Again, an interface with multiple compatible implementations". AN EXPERIMENT ON A BRANCH: no decision reads anything here. Game-free.
+//!
+//! THE QUESTION: from a move of a record, how far does the line stay forced, and where does it end. What is counted at that end is the chance table's event.
+//!
+//! THE INTERFACE, written before the bodies. FIVE DOORS, each a trait; every kind says what it is on a `Card` (its name, the published method it is, the numbers
+//! it holds, what it costs). A kind that needs the teacher holds it; the reader knows no teacher.
+//!   `Teacher<G>`  what an outside engine says of a position: its lines, best first, each with a score. Held by the kinds that need it. TRAINING ONLY.
+//!   `Spread<G>`   HOW WIDE A POSITION IS: for each legal move the chance that it is the one taken. Kinds:
+//!                   `EveryLegalMove`   equal chances (the engine's own weight of a line, SYSTEM_SPEC 11, row 104).
+//!                   `ByTheTeacher`     a logit of the teacher's scores over a scale: THE VARIATION ENTROPY (Barthelemy 2025, arXiv 2505.03251, equation 2).
+//!                   `ByCategory`       the chance of the move's category counted from records, the greatest of its categories: REALIZATION PROBABILITY SEARCH
+//!                                      (Tsuruoka, Yokoyama, Chikayama 2002). The categories are facts of the fact language. These chances do not sum to one.
+//!   `Threat<G>`   THE SIZE OF THE THREAT STANDING AGAINST THE SIDE TO MOVE, on the scale of the game's score (0 none). Kinds:
+//!                   `FallUnderPass`    Kaveh's definition (2026-12-14): what the side to move can count on with its best move, less what it can count on if it
+//!                                      passes; LAMBDA SEARCH's threat of order one (Thomsen 2000) read from the teacher. Where the game gives no pass the side
+//!                                      must answer: the size is the whole score.
+//!   `Stop`        GIVEN THE STEPS OF THE LINE SO FAR, IS IT READ ON. Kinds:
+//!                   `ByBits`           on while the sum of minus log2 of the chance of each move taken is at most a budget (the entropy of the line, in bits;
+//!                                      the product of the chances at least a floor is the same rule). `Plies`: both sides' moves count (the paper) or only the
+//!                                      moves of the side that does not own the line (row 104).
+//!                   `ByCount`          on while the effective count of options at the position is at most n ("a handful", said literally; the reference).
+//!                   `WhileAThreatStands` on while, after each move of the owner, a threat of at least a floor stands against the other side: the tree of
+//!                                      lambda search and threat-space search (Allis 1994), and quiescence's "until quiet" (SYSTEM_SPEC 6, QUIET).
+//!                   `ByPlies`          a fixed number of plies: the table of plan 82 part B, kept as the reference.
+//!   `Certain<G>`  IS THE MOVE THE LINE TAKES ONE TO STAND ON. Kinds: `AsPlayed` (the record's own move); `TeacherAccepts` (its score equals the teacher's best).
+//!   `Event<G>`    WHAT IS COUNTED AT THE END for the owner of the line. Kinds: `AUnitAhead`.
+//! THE READER `follow(kit, states, picks, at, doors, most_plies) -> Stretch`: the line is THE RECORD'S OWN CONTINUATION after the move `picks[at]` (the owner's).
+//!   Ply by ply it asks the spread, the threat where the stop needs it, the certainty, then the stop; it ends where the stop says, at the end of the game or of the
+//!   record, at a move not certain, at a number a kind could not give, or at `most_plies`. No branching, no search. A reader that branches is a later piece.
+//! Called by the harness (`tests/cycle_81.rs`, `the_lines`).
+use std::sync::Arc;
+
+use cs_game::placed::Placed;
+use cs_game::Game;
+use cs_rep::lemma::Lit;
+use cs_rep::matcher::FactIndex;
+
+use super::corpus::{Decision, Kit};
+use super::pattern::{holds, Definition, RowMaker};
+
+/// What a kind says of itself: its name, the published method it is, its numbers as text, what one call costs.
+#[derive(Debug, Clone)]
+pub struct Card { pub name: &'static str, pub method: &'static str, pub numbers: String, pub cost: &'static str }
+
+/// One line of the teacher at a position: its first move by the game's own name, its score in the teacher's own unit for the side to move (greater is better;
+/// the unit the scale of `ByTheTeacher` is in), and the expected score of the game for the side to move (0 lost, a half drawn, 1 won).
+#[derive(Debug, Clone)]
+pub struct Told { pub mv: String, pub score: f64, pub expected: f64 }
+
+/// The teacher: its lines at a state, the best first; None where it cannot say.
+pub trait Teacher<G: Game>: Send + Sync { fn lines(&self, kit: &Kit<G>, state: &G::State) -> Option<Vec<Told>>; }
+
+/// A position of the line: the state, its legal moves and their names.
+pub struct Here<'a, G: Game> { pub state: &'a G::State, pub moves: &'a [G::Move], pub names: &'a [String] }
+
+pub trait Spread<G: Game>: Send + Sync {
+    fn card(&self) -> Card;
+    /// For each legal move the chance that it is the one taken; None where the kind cannot say.
+    fn chances(&self, kit: &Kit<G>, here: &Here<G>) -> Option<Vec<f64>>;
+}
+
+pub trait Threat<G: Game>: Send + Sync {
+    fn card(&self) -> Card;
+    /// The size of the threat standing against the side to move at `state`, on the scale of the game's score; None where the kind cannot say.
+    fn size(&self, kit: &Kit<G>, state: &G::State) -> Option<f64>;
+}
+
+/// One step of a line: the position met and the move the line takes from it.
+#[derive(Debug, Clone, Copy)]
+pub struct Step {
+    /// the side to move here is the owner of the line (the side whose move began it)
+    pub owner_moves: bool,
+    /// the chance of the move taken, by the spread
+    pub chance: f64,
+    /// the effective count of options here: one over the sum of the squares of the chances made to sum to one
+    pub effective: f64,
+    /// the size of the threat against the side to move here (asked only where the stop needs it)
+    pub threat: Option<f64>,
+}
+
+pub trait Stop: Send + Sync {
+    fn card(&self) -> Card;
+    fn needs_threat(&self) -> bool { false }
+    /// Is the line read on through its last step (the move of the last step is then taken).
+    fn on(&self, steps: &[Step]) -> bool;
+}
+
+pub trait Certain<G: Game>: Send + Sync {
+    fn card(&self) -> Card;
+    /// None where the kind cannot say.
+    fn stands(&self, kit: &Kit<G>, here: &Here<G>, taken: usize) -> Option<bool>;
+}
+
+pub trait Event<G: Game>: Send + Sync {
+    fn card(&self) -> Card;
+    fn happened(&self, kit: &Kit<G>, start: &G::State, end: &G::State, owner: usize) -> bool;
+}
+
+pub struct Doors<G: Game> { pub spread: Box<dyn Spread<G>>, pub threat: Option<Box<dyn Threat<G>>>, pub stop: Box<dyn Stop>, pub certain: Box<dyn Certain<G>>, pub event: Box<dyn Event<G>> }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why { TheStop, TheGameEnded, TheRecordEnded, NotCertain, NotSaid, MostPlies }
+pub const WHYS: [Why; 6] = [Why::TheStop, Why::TheGameEnded, Why::TheRecordEnded, Why::NotCertain, Why::NotSaid, Why::MostPlies];
+
+/// What the reader gives for one move of a record: how many plies were taken after it, the bits of the owner's moves and of the other side's among them, why it
+/// ended, and whether the event happened between the position before the move and the position the line ended at.
+#[derive(Debug, Clone, Copy)]
+pub struct Stretch { pub plies: usize, pub bits_owner: f64, pub bits_other: f64, pub why: Why, pub event: bool }
+
+/// The effective count of some chances.
+pub fn effective(chances: &[f64]) -> f64 { let s: f64 = chances.iter().sum(); if s <= 0.0 { return 0.0; } 1.0 / chances.iter().map(|c| (c / s) * (c / s)).sum::<f64>() }
+
+/// THE READER THAT FOLLOWS THE RECORD. `states[i]` is the position before the move `picks[i]` = (the legal moves there, the index of the one played);
+/// `states` may hold one more position, the one after the last move. `at` is the move the line begins with.
+pub fn follow<G: Game>(kit: &Kit<G>, states: &[G::State], picks: &[(Vec<G::Move>, usize)], at: usize, doors: &Doors<G>, most_plies: usize) -> Stretch {
+    let g = &kit.game;
+    let owner = g.turn(&states[at]);
+    let mut steps: Vec<Step> = vec![];
+    let (mut bits_owner, mut bits_other) = (0.0, 0.0);
+    let mut i = at + 1;
+    let why = loop {
+        if i >= states.len() || i >= picks.len() { break if i < states.len() && g.outcome(&states[i]).is_some() { Why::TheGameEnded } else { Why::TheRecordEnded }; }
+        if g.outcome(&states[i]).is_some() { break Why::TheGameEnded; }
+        if steps.len() >= most_plies { break Why::MostPlies; }
+        let (moves, taken) = (&picks[i].0, picks[i].1);
+        let names: Vec<String> = moves.iter().map(|m| g.move_name(&states[i], m)).collect();
+        let here = Here { state: &states[i], moves, names: &names };
+        let Some(chances) = doors.spread.chances(kit, &here) else { break Why::NotSaid };
+        let threat = if doors.stop.needs_threat() { match doors.threat.as_ref().and_then(|t| t.size(kit, &states[i])) { Some(x) => Some(x), None => break Why::NotSaid } } else { None };
+        match doors.certain.stands(kit, &here, taken) { None => break Why::NotSaid, Some(false) => break Why::NotCertain, Some(true) => {} }
+        let step = Step { owner_moves: g.turn(&states[i]) == owner, chance: chances[taken], effective: effective(&chances), threat };
+        steps.push(step);
+        if !doors.stop.on(&steps) { steps.pop(); break Why::TheStop; }
+        let b = -step.chance.log2();
+        if step.owner_moves { bits_owner += b } else { bits_other += b }
+        i += 1;
+    };
+    let end = (at + 1 + steps.len()).min(states.len() - 1);
+    Stretch { plies: steps.len(), bits_owner, bits_other, why, event: doors.event.happened(kit, &states[at], &states[end], owner) }
+}
+
+// ============================================================================================================================ the kinds of the spread
+
+pub struct EveryLegalMove;
+impl<G: Game> Spread<G> for EveryLegalMove {
+    fn card(&self) -> Card { Card { name: "every_legal_move", method: "the engine's own weight of a line (SYSTEM_SPEC 11, row 104)", numbers: String::new(), cost: "nothing" } }
+    fn chances(&self, _: &Kit<G>, here: &Here<G>) -> Option<Vec<f64>> { Some(vec![1.0 / here.moves.len().max(1) as f64; here.moves.len()]) }
+}
+
+/// THE VARIATION ENTROPY's chance of a move: exp(score / scale) over the sum of the same over the teacher's lines (the paper's equation 2; with two lines it is
+/// its equation 3). A legal move the teacher gave no line for has chance 0: the line then left what the teacher reads.
+pub struct ByTheTeacher<G: Game> { pub teacher: Arc<dyn Teacher<G>>, pub scale: f64 }
+impl<G: Game> Spread<G> for ByTheTeacher<G> {
+    fn card(&self) -> Card { Card { name: "by_the_teacher", method: "variation entropy (Barthelemy 2025, arXiv 2505.03251, eq. 2)", numbers: format!("scale {} in the teacher's unit of score", self.scale), cost: "one call of the teacher a position, remembered" } }
+    fn chances(&self, kit: &Kit<G>, here: &Here<G>) -> Option<Vec<f64>> {
+        let lines = self.teacher.lines(kit, here.state)?;
+        let best = lines.iter().map(|l| l.score).fold(f64::MIN, f64::max);
+        let all: f64 = lines.iter().map(|l| ((l.score - best) / self.scale).exp()).sum();
+        Some(here.names.iter().map(|n| lines.iter().find(|l| &l.mv == n).map(|l| ((l.score - best) / self.scale).exp() / all).unwrap_or(0.0)).collect())
+    }
+}
+
+/// REALIZATION PROBABILITY's chance of a move: the greatest of the rates of the categories it is in; the rate of a category is the times a move of it was played
+/// over the times one was there to play, counted from records by the harness. A move in no category has the rate `none`. The categories are bodies of the fact
+/// language, read on the rows of one legal move.
+pub struct ByCategory { pub bodies: Vec<Vec<Lit>>, pub rates: Vec<f64>, pub none: f64, union: Vec<Lit>, pub defs: Vec<Definition>, pub fuse: u64,
+    /// AS PUBLISHED (false) the rate of a category is given whole to each of its moves: an upper bound of a move's chance, near 1 for a category that holds
+    /// nearly every legal move. SHARED (true; ours, not the paper's) it is divided among the legal moves of the category at the position.
+    pub shared: bool }
+impl ByCategory {
+    pub fn new(bodies: Vec<Vec<Lit>>, rates: Vec<f64>, none: f64, defs: Vec<Definition>, fuse: u64) -> ByCategory { let union = bodies.iter().flatten().cloned().collect(); ByCategory { bodies, rates, none, union, defs, fuse, shared: false } }
+    pub fn shared(mut self) -> ByCategory { self.shared = true; self }
+    /// For each legal move, which categories it is in.
+    pub fn marks<G: Game + Placed>(&self, kit: &Kit<G>, state: &G::State, moves: &[G::Move]) -> Vec<Vec<bool>> {
+        let maker = RowMaker::new(kit, Some(&self.union), &self.defs, self.fuse);
+        let d = Decision::new(state.clone(), moves.to_vec(), None, 0, 0, 0);
+        let mut at = maker.at(&d);
+        let mut cut = 0;
+        (0..moves.len()).map(|i| { let idx = FactIndex::from_facts(maker.option(&mut at, &d, i)); self.bodies.iter().map(|b| holds(b, &idx, self.fuse, &mut cut)).collect() }).collect()
+    }
+}
+impl<G: Game + Placed> Spread<G> for ByCategory {
+    fn card(&self) -> Card { Card { name: "by_category", method: "realization probability search (Tsuruoka, Yokoyama, Chikayama 2002)", numbers: format!("{} categories, their rates counted from records; {}", self.bodies.len(), if self.shared { "a rate shared among the category's legal moves (ours)" } else { "a rate given whole to each move (as published)" }), cost: "the rows of every legal move of the position" } }
+    fn chances(&self, kit: &Kit<G>, here: &Here<G>) -> Option<Vec<f64>> {
+        let marks = self.marks(kit, here.state, here.moves);
+        // how many legal moves here are in each category, and in none
+        let among: Vec<f64> = (0..self.bodies.len()).map(|f| if self.shared { marks.iter().filter(|m| m[f]).count().max(1) as f64 } else { 1.0 }).collect();
+        let among_none = if self.shared { marks.iter().filter(|m| !m.iter().any(|x| *x)).count().max(1) as f64 } else { 1.0 };
+        Some(marks.iter().map(|m| (0..self.bodies.len()).filter(|f| m[*f]).map(|f| self.rates[f] / among[f]).fold(None, |a: Option<f64>, r| Some(a.map_or(r, |x| x.max(r)))).unwrap_or(self.none / among_none)).collect())
+    }
+}
+
+/// Any spread, its answers remembered by the game's key of the state (lines that begin at neighbouring moves of one record meet the same positions).
+pub struct Remembered<G: Game> { pub inner: Box<dyn Spread<G>>, memory: std::sync::Mutex<std::collections::HashMap<u64, Option<Vec<f64>>>> }
+impl<G: Game> Remembered<G> { pub fn new(inner: Box<dyn Spread<G>>) -> Self { Remembered { inner, memory: Default::default() } } }
+impl<G: Game> Spread<G> for Remembered<G> {
+    fn card(&self) -> Card { self.inner.card() }
+    fn chances(&self, kit: &Kit<G>, here: &Here<G>) -> Option<Vec<f64>> {
+        let k = kit.game.key(here.state);
+        if let Some(x) = self.memory.lock().unwrap().get(&k) { return x.clone(); }
+        let x = self.inner.chances(kit, here);
+        self.memory.lock().unwrap().insert(k, x.clone());
+        x
+    }
+}
+
+// ============================================================================================================================ the kinds of the threat
+
+/// Kaveh's definition: what the side to move can count on with its best move, less what it can count on if it passes (the other side's best after the pass, turned
+/// round). Not below 0: a pass that is better than every move is no threat. Where the game gives no pass here the side must answer: the size is 1.
+pub struct FallUnderPass<G: Game> { pub teacher: Arc<dyn Teacher<G>> }
+impl<G: Game> Threat<G> for FallUnderPass<G> {
+    fn card(&self) -> Card { Card { name: "fall_under_pass", method: "lambda search's threat of order one (Thomsen 2000), the outcome read from the teacher (Kaveh 2026-12-14)", numbers: String::new(), cost: "two calls of the teacher a position, remembered" } }
+    fn size(&self, kit: &Kit<G>, state: &G::State) -> Option<f64> {
+        let Some(passed) = kit.game.pass(state) else { return Some(1.0) };
+        let with = self.teacher.lines(kit, state)?.first()?.expected;
+        let theirs = self.teacher.lines(kit, &passed)?.first()?.expected;
+        Some((with - (1.0 - theirs)).max(0.0))
+    }
+}
+
+// ============================================================================================================================ the kinds of the stop
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Plies { Both, TheOtherSide }
+
+pub struct ByBits { pub budget: f64, pub plies: Plies }
+impl Stop for ByBits {
+    fn card(&self) -> Card { Card { name: "by_bits", method: "the entropy of the line (Barthelemy 2025, eq. 5); the same rule as a floor on realization probability (Tsuruoka 2002)", numbers: format!("budget {} bits; the plies counted: {:?}", self.budget, self.plies), cost: "nothing" } }
+    fn on(&self, steps: &[Step]) -> bool { steps.iter().filter(|s| self.plies == Plies::Both || !s.owner_moves).map(|s| -s.chance.log2()).sum::<f64>() <= self.budget }
+}
+
+pub struct ByCount { pub most: f64 }
+impl Stop for ByCount {
+    fn card(&self) -> Card { Card { name: "by_count", method: "none: \"a handful\" said literally, the reference", numbers: format!("at most {} options, effective", self.most), cost: "nothing" } }
+    fn on(&self, steps: &[Step]) -> bool { steps.last().is_none_or(|s| s.effective <= self.most) }
+}
+
+/// On while the owner's last move left a threat standing: at a position where the other side is to move the threat against it must be at least the floor.
+pub struct WhileAThreatStands { pub floor: f64 }
+impl Stop for WhileAThreatStands {
+    fn card(&self) -> Card { Card { name: "while_a_threat_stands", method: "the tree of lambda search (Thomsen 2000) and threat-space search (Allis 1994); quiescence's until quiet", numbers: format!("floor {} of the game's score", self.floor), cost: "the threat at every position" } }
+    fn needs_threat(&self) -> bool { true }
+    fn on(&self, steps: &[Step]) -> bool { steps.last().is_none_or(|s| s.owner_moves || s.threat.unwrap_or(0.0) >= self.floor) }
+}
+
+pub struct ByPlies { pub plies: usize }
+impl Stop for ByPlies {
+    fn card(&self) -> Card { Card { name: "by_plies", method: "none: the fixed count of plan 82 part B, the reference", numbers: format!("{} plies", self.plies), cost: "nothing" } }
+    fn on(&self, steps: &[Step]) -> bool { steps.len() <= self.plies }
+}
+
+// ============================================================================================================================ the kinds of the certainty
+
+pub struct AsPlayed;
+impl<G: Game> Certain<G> for AsPlayed {
+    fn card(&self) -> Card { Card { name: "as_played", method: "none: the record's own move", numbers: String::new(), cost: "nothing" } }
+    fn stands(&self, _: &Kit<G>, _: &Here<G>, _: usize) -> Option<bool> { Some(true) }
+}
+
+pub struct TeacherAccepts<G: Game> { pub teacher: Arc<dyn Teacher<G>> }
+impl<G: Game> Certain<G> for TeacherAccepts<G> {
+    fn card(&self) -> Card { Card { name: "teacher_accepts", method: "the accepted moves of plan 81: a line whose score equals the best line's", numbers: String::new(), cost: "one call of the teacher a position, remembered" } }
+    fn stands(&self, kit: &Kit<G>, here: &Here<G>, taken: usize) -> Option<bool> {
+        let lines = self.teacher.lines(kit, here.state)?;
+        let best = lines.first()?.score;
+        Some(lines.iter().any(|l| l.score == best && l.mv == here.names[taken]))
+    }
+}
+
+// ============================================================================================================================ the kinds of the event
+
+/// The owner has more units against the other sides' at the end than at the start.
+pub struct AUnitAhead;
+impl<G: Game> Event<G> for AUnitAhead {
+    fn card(&self) -> Card { Card { name: "a_unit_ahead", method: "none: the event of plan 82 part B", numbers: String::new(), cost: "nothing" } }
+    fn happened(&self, kit: &Kit<G>, start: &G::State, end: &G::State, owner: usize) -> bool {
+        let lead = |s: &G::State| { let u = kit.game.units(s); u.iter().filter(|x| x.0 == owner).count() as i64 - u.iter().filter(|x| x.0 != owner).count() as i64 };
+        lead(end) > lead(start)
+    }
+}

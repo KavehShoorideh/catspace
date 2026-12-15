@@ -71,6 +71,33 @@ impl Uci {
     }
 }
 
+impl Uci {
+    /// PLAN 83: THE ENGINE'S LINES WITH THEIR SCORES AS NUMBERS, the best first: (the first move, the score for the side to move in the engine's own unit, the
+    /// expected score of the game for the side to move from the engine's three chances). The options `MultiPV` and `UCI_ShowWDL true` are set at the start. A
+    /// line the engine words as a forced end in N is given the score `end_score` with the sign of N. A line with no three chances is left out.
+    pub fn lines_scored(&mut self, state_text: &str, depth: u32, end_score: f64) -> std::io::Result<Vec<(String, f64, f64)>> {
+        self.send(&format!("position fen {state_text}"))?;
+        self.send(&format!("go depth {depth}"))?;
+        let mut by: std::collections::BTreeMap<u32, (String, f64, f64)> = Default::default();
+        let mut line = String::new();
+        loop {
+            line.clear();
+            if self.output.read_line(&mut line)? == 0 { return Err(std::io::Error::other("the engine closed its output")); }
+            if line.starts_with("bestmove") { break; }
+            if !line.starts_with("info") { continue; }
+            let w: Vec<&str> = line.split_whitespace().collect();
+            let at = |k: &str| w.iter().position(|x| *x == k);
+            let (Some(s), Some(pv), Some(c)) = (at("score"), at("pv"), at("wdl")) else { continue };
+            let n: u32 = at("multipv").and_then(|i| w.get(i + 1)).and_then(|x| x.parse().ok()).unwrap_or(1);
+            let num = |i: usize| w.get(i).and_then(|x| x.parse::<f64>().ok());
+            let (Some(kind), Some(v), Some(m), Some(win), Some(draw), Some(loss)) = (w.get(s + 1), num(s + 2), w.get(pv + 1), num(c + 1), num(c + 2), num(c + 3)) else { continue };
+            let score = if *kind == "mate" { end_score * v.signum() } else { v };
+            by.insert(n, (m.to_string(), score, (win + draw / 2.0) / (win + draw + loss).max(1.0)));
+        }
+        Ok(by.into_values().collect())
+    }
+}
+
 impl Drop for Uci {
     fn drop(&mut self) { let _ = self.send("quit"); let _ = self.child.wait(); }
 }

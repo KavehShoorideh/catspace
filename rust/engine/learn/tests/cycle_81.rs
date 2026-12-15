@@ -625,3 +625,163 @@ fn the_chances() {
     }
     println!("OBS 82 {tag} chances time: {:.1} s on {threads} threads; {:.1} microseconds a played move, wall", t_all.elapsed().as_secs_f64(), 1e6 * t_all.elapsed().as_secs_f64() / base[0].max(1) as f64);
 }
+
+// ================================================================================================================================ PLAN 83: the reader of a line
+use cs_learn::cycle::line::{self, AUnitAhead, AsPlayed, ByBits, ByCategory, ByCount, ByPlies, ByTheTeacher, Doors, EveryLegalMove, FallUnderPass, Plies, Remembered, Stretch, Teacher, TeacherAccepts, Told, WhileAThreatStands, Why, WHYS};
+
+/// The states and the picks of a record: `states[i]` before the move `picks[i]`, and one more state after the last move.
+fn record(k: &Kit<R>, names: &[&str]) -> (Vec<<R as Game>::State>, Vec<(Vec<<R as Game>::Move>, usize)>) {
+    let g = &k.game;
+    let mut states = vec![g.initial()];
+    let mut picks = vec![];
+    for name in names { let s = states.last().unwrap(); if g.outcome(s).is_some() { break; } let moves = g.moves(s); let Some(i) = moves.iter().position(|m| g.move_name(s, m) == *name) else { break }; let next = g.apply(s, &moves[i]); picks.push((moves, i)); states.push(next); }
+    (states, picks)
+}
+
+#[test]
+fn the_reader_follows_a_record_and_each_stop_ends_it_where_it_says() {
+    let k = kit();
+    let (states, picks) = record(&k, &["e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5a5"]);
+    let doors = |stop: Box<dyn line::Stop>| Doors::<R> { spread: Box::new(EveryLegalMove), threat: None, stop, certain: Box::new(AsPlayed), event: Box::new(AUnitAhead) };
+    // the taking at move 2: a unit ahead where the line ends at once, not after the taking back
+    let a = line::follow(&k, &states, &picks, 2, &doors(Box::new(ByPlies { plies: 0 })), 40);
+    assert!(a.plies == 0 && a.event && a.why == Why::TheStop, "{a:?}");
+    let b = line::follow(&k, &states, &picks, 2, &doors(Box::new(ByPlies { plies: 1 })), 40);
+    assert!(b.plies == 1 && !b.event, "{b:?}");
+    // the bits of the one ply taken are those of an equal choice among the other side's legal moves; the owner took none
+    assert!((b.bits_other - (picks[3].0.len() as f64).log2()).abs() < 1e-9 && b.bits_owner == 0.0, "{b:?}");
+    // no bits to spend and many replies: the line ends at once
+    let c = line::follow(&k, &states, &picks, 2, &doors(Box::new(ByBits { budget: 0.0, plies: Plies::Both })), 40);
+    assert!(c.plies == 0 && c.why == Why::TheStop, "{c:?}");
+    // a count no position exceeds: the line runs to the end of the record
+    let d = line::follow(&k, &states, &picks, 2, &doors(Box::new(ByCount { most: 1e9 })), 40);
+    assert!(d.plies == 3 && d.why == Why::TheRecordEnded, "{d:?}");
+    // a teacher that names the played move as its only line makes every move certain and of chance 1: no bits
+    struct Says(Vec<(u64, String)>);
+    impl Teacher<R> for Says { fn lines(&self, k: &Kit<R>, s: &<R as Game>::State) -> Option<Vec<Told>> { let key = k.game.key(s); self.0.iter().find(|x| x.0 == key).map(|x| vec![Told { mv: x.1.clone(), score: 0.0, expected: 0.5 }]) } }
+    let says: Arc<dyn Teacher<R>> = Arc::new(Says((0..picks.len()).map(|i| (k.game.key(&states[i]), k.game.move_name(&states[i], &picks[i].0[picks[i].1]))).collect()));
+    let e = line::follow(&k, &states, &picks, 2, &Doors::<R> { spread: Box::new(ByTheTeacher { teacher: says.clone(), scale: 50.0 }), threat: None, stop: Box::new(ByBits { budget: 0.5, plies: Plies::Both }), certain: Box::new(TeacherAccepts { teacher: says }), event: Box::new(AUnitAhead) }, 40);
+    assert!(e.plies == 3 && e.bits_owner + e.bits_other == 0.0 && e.why == Why::TheRecordEnded, "{e:?}");
+}
+
+thread_local! { static LINE_ENGINE: std::cell::RefCell<Option<Uci>> = const { std::cell::RefCell::new(None) }; }
+
+/// THE TEACHER OF THE READER, with its memory: a file, one position a line (`<the state's text><TAB><move> <score> <expected>;...`, or `-`), read at the start and
+/// added to; one engine a thread. `clock`: asked, of them answered from the memory, the engine's seconds summed over the threads.
+struct LineTeacher { map: std::sync::Mutex<std::collections::HashMap<String, Option<Vec<Told>>>>, file: std::sync::Mutex<std::fs::File>, clock: std::sync::Mutex<(u64, u64, f64)>, depth: u32, lines: u32, end_score: f64 }
+impl LineTeacher {
+    fn open(path: &std::path::Path, l: &CycleLimits) -> Arc<LineTeacher> {
+        let read = |v: &str| if v == "-" { None } else { Some(v.split(';').filter_map(|x| { let w: Vec<&str> = x.split(' ').collect(); Some(Told { mv: w.first()?.to_string(), score: w.get(1)?.parse().ok()?, expected: w.get(2)?.parse().ok()? }) }).collect()) };
+        let map = std::fs::read_to_string(path).unwrap_or_default().lines().filter_map(|l| l.split_once('\t').map(|(a, b)| (a.to_string(), read(b)))).collect();
+        Arc::new(LineTeacher { map: std::sync::Mutex::new(map), file: std::sync::Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap()), clock: Default::default(), depth: l.line_teacher_depth, lines: l.line_teacher_lines, end_score: l.line_end_score })
+    }
+}
+impl Teacher<R> for LineTeacher {
+    fn lines(&self, k: &Kit<R>, s: &<R as Game>::State) -> Option<Vec<Told>> {
+        use std::io::Write;
+        let text = k.game.state_text(s);
+        if let Some(x) = self.map.lock().unwrap().get(&text) { let mut c = self.clock.lock().unwrap(); c.0 += 1; c.1 += 1; return x.clone(); }
+        let t = Instant::now();
+        let got = LINE_ENGINE.with(|e| {
+            let mut e = e.borrow_mut();
+            if e.is_none() { *e = Uci::start("stockfish", &[("Threads".into(), "1".into()), ("Hash".into(), "16".into()), ("MultiPV".into(), self.lines.to_string()), ("UCI_ShowWDL".into(), "true".into())]).ok(); }
+            e.as_mut().and_then(|e| e.lines_scored(&text, self.depth, self.end_score).ok())
+        });
+        let told: Option<Vec<Told>> = got.filter(|v| !v.is_empty()).map(|v| v.into_iter().map(|(mv, score, expected)| Told { mv, score, expected }).collect());
+        writeln!(self.file.lock().unwrap(), "{text}\t{}", told.as_ref().map(|v| v.iter().map(|l| format!("{} {} {}", l.mv, l.score, l.expected)).collect::<Vec<_>>().join(";")).unwrap_or_else(|| "-".into())).unwrap();
+        self.map.lock().unwrap().insert(text, told.clone());
+        let mut c = self.clock.lock().unwrap(); c.0 += 1; c.2 += t.elapsed().as_secs_f64();
+        told
+    }
+}
+
+/// PLAN 83, THE LINES READ: the chance table of plan 82 part B counted at the end of a line, the line ended by each kind of stop over each kind of spread, one
+/// door changed at a time. `CY_LABELS` a file of games (their moves are read), `CY_LEDGER` a run's ledger (its kept facts are the rows of the table and the
+/// categories of realization probability), `CY_GAMES` how many games (200), `CY_MEMORY` the teacher's memory file. Every stage timed.
+#[test]
+#[ignore]
+fn the_lines() {
+    let t_all = Instant::now();
+    let l = CycleLimits::default();
+    let text = std::fs::read_to_string(std::env::var("CY_LABELS").expect("CY_LABELS")).unwrap();
+    let tag = std::env::var("CY_TAG").unwrap_or_else(|_| "lines".into());
+    let threads = env_u("CY_THREADS", std::thread::available_parallelism().map(|n| n.get() as u64).unwrap_or(4)) as usize;
+    let ledger = Ledger::open(&PathBuf::from(std::env::var("CY_LEDGER").expect("CY_LEDGER"))).unwrap();
+    let (mut defs, _) = base();
+    let mut facts: Vec<(String, Vec<cs_rep::lemma::Lit>)> = vec![];
+    for row in ledger.rows() { if let Row::Verdict { name, verdict: Verdict::Kept, .. } = row { let body = parse_body(name).unwrap(); defs.push(Definition::new(parse_body(&format!("kept_{}()", facts.len() + 1)).unwrap().remove(0), body.clone())); facts.push((name.clone(), body)); } }
+    let games: Vec<Vec<&str>> = text.lines().filter_map(|l| l.split('\t').nth(1)).map(|m| m.split_whitespace().collect()).take(env_u("CY_GAMES", 200) as usize).collect();
+    let nf = facts.len();
+    let teacher = LineTeacher::open(&PathBuf::from(std::env::var("CY_MEMORY").expect("CY_MEMORY")), &l);
+    let teach: Arc<dyn Teacher<R>> = teacher.clone();
+
+    // ---- stage 1: the records, and which facts mark each legal move of each position (the rows of the table; the categories)
+    let t = Instant::now();
+    let cat0 = ByCategory::new(facts.iter().map(|f| f.1.clone()).collect(), vec![0.0; nf], 0.0, defs.clone(), l.match_fuse);
+    let read = par(games.len(), threads, |gi, k| { let (states, picks) = record(k, &games[gi]); let marks: Vec<Vec<Vec<bool>>> = (0..picks.len()).map(|i| cat0.marks(k, &states[i], &picks[i].0)).collect(); (states, picks, marks) });
+    let positions: usize = read.iter().map(|r| r.1.len()).sum();
+    let t_marks = t.elapsed().as_secs_f64();
+    // the rate of a category: the times a move of it was played over the times one was there to play; the same for a move of no category
+    let mut played = vec![0u64; nf + 1];
+    let mut there = vec![0u64; nf + 1];
+    for (_, picks, marks) in &read { for (i, p) in picks.iter().enumerate() {
+        for f in 0..nf { if marks[i].iter().any(|m| m[f]) { there[f] += 1; if marks[i][p.1][f] { played[f] += 1; } } }
+        if marks[i].iter().any(|m| !m.iter().any(|x| *x)) { there[nf] += 1; if !marks[i][p.1].iter().any(|x| *x) { played[nf] += 1; } }
+    } }
+    let rate = |a: u64, b: u64| if b == 0 { 0.0 } else { a as f64 / b as f64 };
+    let rates: Vec<f64> = (0..nf).map(|f| rate(played[f], there[f])).collect();
+    println!("OBS 83 {tag} records: {} games, {positions} positions, {nf} kept facts; the rows of every legal move read in {t_marks:.1} s on {threads} threads ({:.0} microseconds a position, wall)", games.len(), 1e6 * t_marks / positions.max(1) as f64);
+    for f in 0..nf { println!("OBS 83 {tag} category {}: played {} of the {} positions it was there to play, rate {:.4}; `{}`", f + 1, played[f], there[f], rates[f], facts[f].0); }
+    println!("OBS 83 {tag} category none: played {} of {}, rate {:.4}", played[nf], there[nf], rate(played[nf], there[nf]));
+
+    // ---- stage 2: the teacher at every position and at its pass (the memory is filled once; every kind then reads it)
+    let t = Instant::now();
+    let fall = FallUnderPass { teacher: teach.clone() };
+    let asked = par(read.len(), threads, |gi, k| { use cs_learn::cycle::line::Threat; let mut n = 0; for (i, s) in read[gi].0.iter().enumerate() { if i < read[gi].1.len() && fall.size(k, s).is_some() { n += 1; } } n });
+    let c = *teacher.clock.lock().unwrap();
+    println!("OBS 83 {tag} teacher: stockfish depth {} with {} lines; {} positions given a threat size; {} asks, {} from the memory; {:.1} s wall, {:.1} s of engine summed over threads, {:.1} ms an ask made", l.line_teacher_depth, l.line_teacher_lines, asked.iter().sum::<usize>(), c.0, c.1, t.elapsed().as_secs_f64(), c.2, 1000.0 * c.2 / (c.0 - c.1).max(1) as f64);
+
+    // ---- stage 3: the scale of the variation entropy fitted on the records: the one weight of a choice among the teacher's lines of the move played
+    let t = Instant::now();
+    let k0 = kit();
+    let mut seen: Vec<(Vec<f64>, usize)> = vec![];
+    let mut outside = 0u64;
+    for (states, picks, _) in &read { for (i, p) in picks.iter().enumerate() { let Some(ls) = teach.lines(&k0, &states[i]) else { continue }; let name = k0.game.move_name(&states[i], &p.0[p.1]); match ls.iter().position(|x| x.mv == name) { Some(j) if ls.len() >= 2 && !ls.iter().any(|x| x.score.abs() >= l.line_end_score) => seen.push((ls.iter().map(|x| x.score).collect(), j)), Some(_) => {}, None => outside += 1 } } }
+    let like = |scale: f64| seen.iter().map(|(sc, j)| { let b = sc.iter().cloned().fold(f64::MIN, f64::max); (sc[*j] - b) / scale - sc.iter().map(|x| ((x - b) / scale).exp()).sum::<f64>().ln() }).sum::<f64>();
+    let grid: Vec<f64> = (0..60).map(|i| 5.0 * (5000f64 / 5.0).powf(i as f64 / 59.0)).collect();
+    let fitted = grid.iter().cloned().max_by(|a, b| like(*a).total_cmp(&like(*b))).unwrap();
+    println!("OBS 83 {tag} scale: the move played was among the teacher's {} lines at {} positions and outside them at {outside}; the scale of greatest likelihood on a grid of 60 from 5 to 5000, positions with a forced end among the lines left out: {fitted:.1} (the teacher's unit: hundredths of a unit of worth); mean log likelihood a position at 10: {:.4}, at 50: {:.4}, at 100: {:.4}, at the fitted: {:.4}; {:.1} s", l.line_teacher_lines, seen.len(), like(10.0) / seen.len().max(1) as f64, like(50.0) / seen.len().max(1) as f64, like(100.0) / seen.len().max(1) as f64, like(fitted) / seen.len().max(1) as f64, t.elapsed().as_secs_f64());
+
+    // ---- stage 4: the table, one configuration of the doors a block
+    type Make = Box<dyn Fn() -> Doors<R> + Sync>;
+    let mut configs: Vec<(String, Make)> = vec![];
+    configs.push(("REFERENCE 3 plies (plan 82's two own moves later)".into(), Box::new(|| Doors { spread: Box::new(EveryLegalMove), threat: None, stop: Box::new(ByPlies { plies: 3 }), certain: Box::new(AsPlayed), event: Box::new(AUnitAhead) })));
+    for b in [2.0, 4.0, 8.0] { configs.push((format!("every legal move, by bits {b}, the other side's plies (row 104)"), Box::new(move || Doors { spread: Box::new(EveryLegalMove), threat: None, stop: Box::new(ByBits { budget: b, plies: Plies::TheOtherSide }), certain: Box::new(AsPlayed), event: Box::new(AUnitAhead) }))); }
+    for scale in [10.0, 50.0, 100.0, fitted] { for b in [1.0, 2.0, 4.0] { for plies in [Plies::Both, Plies::TheOtherSide] { let t = teach.clone(); configs.push((format!("by the teacher at scale {scale:.1}, by bits {b}, plies {plies:?} (variation entropy)"), Box::new(move || Doors { spread: Box::new(ByTheTeacher { teacher: t.clone(), scale }), threat: None, stop: Box::new(ByBits { budget: b, plies }), certain: Box::new(AsPlayed), event: Box::new(AUnitAhead) }))); } } }
+    { let t = teach.clone(); configs.push((format!("by the teacher at scale {fitted:.1}, by bits 2, plies Both, the teacher accepts each move"), Box::new(move || Doors { spread: Box::new(ByTheTeacher { teacher: t.clone(), scale: fitted }), threat: None, stop: Box::new(ByBits { budget: 2.0, plies: Plies::Both }), certain: Box::new(TeacherAccepts { teacher: t.clone() }), event: Box::new(AUnitAhead) }))); }
+    for floor in [0.05, 0.15, 0.3] { let t = teach.clone(); configs.push((format!("while a threat of at least {floor} stands (lambda search)"), Box::new(move || Doors { spread: Box::new(EveryLegalMove), threat: Some(Box::new(FallUnderPass { teacher: t.clone() })), stop: Box::new(WhileAThreatStands { floor }), certain: Box::new(AsPlayed), event: Box::new(AUnitAhead) }))); }
+    let (cb, cr, cn, cd) = (facts.iter().map(|f| f.1.clone()).collect::<Vec<_>>(), rates.clone(), rate(played[nf], there[nf]), defs.clone());
+    for (b, shared) in [(2.0, false), (8.0, false), (2.0, true), (4.0, true), (8.0, true)] { let (cb, cr, cd) = (cb.clone(), cr.clone(), cd.clone()); configs.push((format!("by category{}, by bits {b}, plies Both (realization probability)", if shared { ", the rate shared among its moves" } else { " as published" }), Box::new(move || Doors { spread: Box::new(Remembered::new(Box::new({ let c = ByCategory::new(cb.clone(), cr.clone(), cn, cd.clone(), l.match_fuse); if shared { c.shared() } else { c } }))), threat: None, stop: Box::new(ByBits { budget: b, plies: Plies::Both }), certain: Box::new(AsPlayed), event: Box::new(AUnitAhead) }))); }
+    for (name, make) in &configs {
+        let t = Instant::now();
+        // for each fact and, last, for every played move: lines, events, plies, bits of the owner, bits of the other side, and the count of each reason of the end
+        let per = par(read.len(), threads, |gi, k| {
+            let doors = make();
+            let (states, picks, marks) = &read[gi];
+            let mut sums = vec![[0f64; 5 + 6]; nf + 1];
+            for at in 0..picks.len() {
+                let s: Stretch = line::follow(k, states, picks, at, &doors, l.line_most_plies);
+                for f in 0..=nf { if f < nf && !marks[at][picks[at].1][f] { continue; } let x = &mut sums[f]; x[0] += 1.0; x[1] += s.event as u64 as f64; x[2] += s.plies as f64; x[3] += s.bits_owner; x[4] += s.bits_other; x[5 + WHYS.iter().position(|w| *w == s.why).unwrap()] += 1.0; }
+            }
+            sums
+        });
+        let mut tot = vec![[0f64; 11]; nf + 1];
+        for g in &per { for f in 0..=nf { for j in 0..11 { tot[f][j] += g[f][j]; } } }
+        let b = tot[nf];
+        let card = make();
+        println!("OBS 83 {tag} [{name}] doors: spread {}; stop {} ({}); certainty {}; event {}", card.spread.card().name, card.stop.card().name, card.stop.card().numbers, card.certain.card().name, card.event.card().name);
+        println!("OBS 83 {tag} [{name}] every played move: {} lines, mean {:.2} plies, a unit ahead at the end {:.4}; ended by the stop {:.3}, the game's end {:.3}, the record's end {:.3}, a move not certain {:.3}, a number not said {:.3}, the most plies {:.3}; {:.1} s", b[0], b[2] / b[0].max(1.0), b[1] / b[0].max(1.0), b[5] / b[0].max(1.0), b[6] / b[0].max(1.0), b[7] / b[0].max(1.0), b[8] / b[0].max(1.0), b[9] / b[0].max(1.0), b[10] / b[0].max(1.0), t.elapsed().as_secs_f64());
+        for f in 0..nf { let x = tot[f]; println!("OBS 83 {tag} [{name}] fact {}: {} lines, mean {:.2} plies, a unit ahead at the end {:.4}, against all moves {:+.4}", f + 1, x[0], x[2] / x[0].max(1.0), x[1] / x[0].max(1.0), x[1] / x[0].max(1.0) - b[1] / b[0].max(1.0)); }
+    }
+    println!("OBS 83 {tag} time: {:.1} s in all on {threads} threads", t_all.elapsed().as_secs_f64());
+}

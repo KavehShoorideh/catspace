@@ -30,10 +30,18 @@ pub struct Limits {
     pub propose_negated: usize,
     /// the rows examined at most by one matching of one fact on one option (the matcher's fuse)
     pub match_fuse: u64,
+    // ---------------------------------------------------------------------------------------------------------------------------- the reader of a line (plan 83)
+    /// the most plies one line is followed
+    pub line_most_plies: usize,
+    /// the teacher's depth and its count of lines where a kind of the reader asks it
+    pub line_teacher_depth: u32,
+    pub line_teacher_lines: u32,
+    /// the score, in the teacher's own unit, given to a line it words as a forced end
+    pub line_end_score: f64,
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { share_propose: 1, share_fit: 2, share_choosing: 5, share_sealed: 2, student_ridge: 1.0, student_steps: 30, student_still: 1e-6, propose_decisions: 400, propose_write_decisions: 44, propose_per_cycle: 8, propose_shortlist: 200, propose_negated: 60, match_fuse: 200_000 }
+        Limits { share_propose: 1, share_fit: 2, share_choosing: 5, share_sealed: 2, student_ridge: 1.0, student_steps: 30, student_still: 1e-6, propose_decisions: 400, propose_write_decisions: 44, propose_per_cycle: 8, propose_shortlist: 200, propose_negated: 60, match_fuse: 200_000, line_most_plies: 40, line_teacher_depth: 12, line_teacher_lines: 3, line_end_score: 10_000.0 }
     }
 }
