@@ -22305,3 +22305,5 @@ WHAT THIS SAYS, as a guide: the gate kept nothing empty; its cost is power. With
 
 OPEN, HIS: the rate of false keeps (`gain_false_keep_rate`, 0.05, INVENTED UNTIL KAVEH SETS IT); the weights of the stream (the paper's own, 1 over t(t+1), which puts half the budget on the first place); the teacher; the form of the student; gain only where a fact fires; a plan naming its measure as a script.
 KNOWN GAPS: `runs` does not check time; the advisory checks 5 to 8 are not built; a refusal's pruning rules (`rules_out`) are recorded and no proposer reads them yet; the choosing set's renewal is not built; code changes and numbers in docs are not yet subjects; one hash order of units in `gain` (the luck of one order is left in); `Cargo.lock` changed, certificates to be remade before a merge. NEXT: `Candidate` and `Measure` for the mined proof frames, the first real subject.
+
+DECIDED 2026-12-14 (Kaveh, after the report of 80): the teacher is Stockfish; the stream's weights stay the paper's. Not set: the rate of false keeps (he asked what it means; 0.05 stands meanwhile), the form of the student. Ledger row 122.
