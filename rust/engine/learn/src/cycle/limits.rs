@@ -1,0 +1,37 @@
+//! PLAN 81 (SYSTEM_SPEC 9, THE WHOLE CYCLE; SYSTEM_SPEC 11, every numbered limit a named variable in one file of its piece). THE LIMITS OF THE CYCLE'S PIECES.
+//! EVERY NUMBER HERE IS INVENTED FOR AN EXPERIMENT ON A BRANCH (ledger row 105 (c): invented numbers are allowed inside experiments and nowhere on main). None is
+//! justified; each is named so that it can be seen and changed.
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Limits {
+    // ---------------------------------------------------------------------------------------------------------------------------- the split of the games
+    /// the shares, in tenths, of the games by the hash of a game's name: the proposer's own, the measure's fitting games, the choosing set, the sealed set
+    pub share_propose: u64,
+    pub share_fit: u64,
+    pub share_choosing: u64,
+    pub share_sealed: u64,
+    // ---------------------------------------------------------------------------------------------------------------------------- the student
+    /// the weight of the squared size of the weights in the fit (a ridge): it keeps a weight finite where a fact marks only accepted moves
+    pub student_ridge: f64,
+    /// the most steps of the fit (Newton's method with halving)
+    pub student_steps: usize,
+    /// the fit stops when no weight moves by more than this
+    pub student_still: f64,
+    // ---------------------------------------------------------------------------------------------------------------------------- the proposer
+    /// how many of the proposer's decisions are read in one cycle (every option of each)
+    pub propose_decisions: usize,
+    /// how many of those decisions are read again to write the shortlist out in full
+    pub propose_write_decisions: usize,
+    /// how many candidates one cycle hands to the gate
+    pub propose_per_cycle: usize,
+    /// how many of the best counted patterns are written out in full before the choice among them
+    pub propose_shortlist: usize,
+    /// the rows examined at most by one matching of one fact on one option (the matcher's fuse)
+    pub match_fuse: u64,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits { share_propose: 1, share_fit: 2, share_choosing: 5, share_sealed: 2, student_ridge: 1.0, student_steps: 30, student_still: 1e-6, propose_decisions: 400, propose_write_decisions: 44, propose_per_cycle: 8, propose_shortlist: 200, match_fuse: 200_000 }
+    }
+}

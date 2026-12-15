@@ -5,10 +5,12 @@
 //!   `Record`      one instance: the move names from the start, and the outcome (the goal per role).
 //!   `watch`       instances by watching: an outside engine (any UCI engine) played against itself, seeded random openings, the game judged by the Game trait.
 //!   `gate`        PLAN 80: the one owner of "is this candidate kept" (SYSTEM_SPEC 9, "The gate and the ledger of the sleep"; ledger row 118): checks behind one door, a ledger, profiles. It names no object of the engine.
+//!   `cycle`       PLAN 81: the pieces of a learning cycle around the gate, a first form on a branch (the labelled decisions, a fact as a pattern over the rows of a move, the small fitted student, a proposer at the place of the error). No decision reads it.
 //!   `advice`      the training kit's first operator: an outside source's ordering of the legal moves (an `Advisor`), behind the shared `Operator` interface.
 //!   `valuation`   THE VALUATION MINER (plan 76.4c's definition, its loops here): unit-kind counts fit to outcomes by a symmetric ordinal logistic, then the cheapest
 //!                 integer worths that predict as well (one paired standard error, games as clusters) -- signed: a game whose goal is to shed units values them below 0.
 pub mod advice;
+pub mod cycle;
 pub mod gate;
 pub mod outside;
 pub mod proof_frames;
