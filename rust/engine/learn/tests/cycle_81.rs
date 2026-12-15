@@ -627,7 +627,7 @@ fn the_chances() {
 }
 
 // ================================================================================================================================ PLAN 83: the reader of a line
-use cs_learn::cycle::line::{self, AUnitAhead, AsPlayed, ByBits, ByCategory, ByCount, ByPlies, ByTheTeacher, Doors, EveryLegalMove, FallUnderPass, Plies, Remembered, Stretch, Teacher, TeacherAccepts, Told, WhileAThreatStands, Why, WHYS};
+use cs_learn::cycle::line::{self, AUnitAhead, AsPlayed, ByBits, ByCategory, ByCount, ByPlies, ByTheTeacher, Doors, EveryLegalMove, FallUnderPass, OfOrder, Plies, Remembered, Stretch, TakesAUnit, TakesAUnitAndKeepsIt, Teacher, TeacherAccepts, Told, WhileAThreatStands, Why, WHYS};
 
 /// The states and the picks of a record: `states[i]` before the move `picks[i]`, and one more state after the last move.
 fn record(k: &Kit<R>, names: &[&str]) -> (Vec<<R as Game>::State>, Vec<(Vec<<R as Game>::Move>, usize)>) {
@@ -662,6 +662,34 @@ fn the_reader_follows_a_record_and_each_stop_ends_it_where_it_says() {
     let says: Arc<dyn Teacher<R>> = Arc::new(Says((0..picks.len()).map(|i| (k.game.key(&states[i]), k.game.move_name(&states[i], &picks[i].0[picks[i].1]))).collect()));
     let e = line::follow(&k, &states, &picks, 2, &Doors::<R> { spread: Box::new(ByTheTeacher { teacher: says.clone(), scale: 50.0 }), threat: None, stop: Box::new(ByBits { budget: 0.5, plies: Plies::Both }), certain: Box::new(TeacherAccepts { teacher: says }), event: Box::new(AUnitAhead) }, 40);
     assert!(e.plies == 3 && e.bits_owner + e.bits_other == 0.0 && e.why == Why::TheRecordEnded, "{e:?}");
+}
+
+/// PLAN 83, THE THREAT BY ORDER (lambda search as published): on positions small enough to read by hand.
+#[test]
+fn a_threat_of_an_order_stands_where_the_trees_of_lambda_search_say() {
+    use cs_learn::cycle::line::Threat;
+    let k = kit();
+    let at = |text: &str| k.game.read_state_text(text).unwrap();
+    let takes = |n: u32| OfOrder::<R>::new(Box::new(TakesAUnit), n, 2 * n - 1, 20_000);
+    let keeps = |n: u32| OfOrder::<R>::new(Box::new(TakesAUnitAndKeepsIt::default()), n, 2 * n - 1, 20_000);
+    // one unit of the side to move far from every unit of the other side: nothing can be taken at once (no order 1); one move brings a unit to bear on it and no
+    // reply takes it out of reach (order 2), and it is then kept
+    let far = at("1r5k/8/8/8/8/8/P7/7K w - - 0 1");
+    assert_eq!((takes(1).size(&k, &far), takes(2).size(&k, &far), keeps(1).size(&k, &far), keeps(2).size(&k, &far)), (Some(0.0), Some(1.0), Some(0.0), Some(1.0)));
+    // the same with the unit guarded: it can still be taken in two (the plain goal), and not kept (the goal with the exchange)
+    let guarded = at("1r5k/8/8/8/8/8/P7/K7 w - - 0 1");
+    assert_eq!((takes(2).size(&k, &guarded), keeps(1).size(&k, &guarded), keeps(2).size(&k, &guarded)), (Some(1.0), Some(0.0), Some(0.0)));
+    // a fuse of nothing: nothing is said; a depth too short for the order (one ply for a threat that needs three): no threat is seen
+    assert_eq!(OfOrder::<R>::new(Box::new(TakesAUnit), 2, 3, 0).size(&k, &far), None);
+    assert_eq!(OfOrder::<R>::new(Box::new(TakesAUnit), 2, 1, 20_000).size(&k, &far), Some(0.0));
+    // on a record: after the first move nothing of the mover's stands (the line ends at once); the second move leaves a unit to take, the line is read through
+    // the taking and the taking back and ends where the other side, passing, would lose nothing it does not win back
+    let (states, picks) = record(&k, &["e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5a5"]);
+    let doors = || Doors::<R> { spread: Box::new(EveryLegalMove), threat: Some(Box::new(keeps(1))), stop: Box::new(WhileAThreatStands { floor: 0.5 }), certain: Box::new(AsPlayed), event: Box::new(AUnitAhead) };
+    let a = line::follow(&k, &states, &picks, 0, &doors(), 40);
+    assert!(a.plies == 0 && a.why == Why::TheStop, "{a:?}");
+    let b = line::follow(&k, &states, &picks, 1, &doors(), 40);
+    assert!(b.plies == 2 && b.why == Why::TheStop && !b.event, "{b:?}");
 }
 
 thread_local! { static LINE_ENGINE: std::cell::RefCell<Option<Uci>> = const { std::cell::RefCell::new(None) }; }
@@ -760,6 +788,16 @@ fn the_lines() {
     for scale in [10.0, 50.0, 100.0, fitted] { for b in [1.0, 2.0, 4.0] { for plies in [Plies::Both, Plies::TheOtherSide] { let t = teach.clone(); configs.push((format!("by the teacher at scale {scale:.1}, by bits {b}, plies {plies:?} (variation entropy)"), Box::new(move || Doors { spread: Box::new(ByTheTeacher { teacher: t.clone(), scale }), threat: None, stop: Box::new(ByBits { budget: b, plies }), certain: Box::new(AsPlayed), event: Box::new(AUnitAhead) }))); } } }
     { let t = teach.clone(); configs.push((format!("by the teacher at scale {fitted:.1}, by bits 2, plies Both, the teacher accepts each move"), Box::new(move || Doors { spread: Box::new(ByTheTeacher { teacher: t.clone(), scale: fitted }), threat: None, stop: Box::new(ByBits { budget: 2.0, plies: Plies::Both }), certain: Box::new(TeacherAccepts { teacher: t.clone() }), event: Box::new(AUnitAhead) }))); }
     for floor in [0.05, 0.15, 0.3] { let t = teach.clone(); configs.push((format!("while a threat of at least {floor} stands (lambda search)"), Box::new(move || Doors { spread: Box::new(EveryLegalMove), threat: Some(Box::new(FallUnderPass { teacher: t.clone() })), stop: Box::new(WhileAThreatStands { floor }), certain: Box::new(AsPlayed), event: Box::new(AUnitAhead) }))); }
+    // the threat by order (lambda search as published): each goal, each order; one kind is held by every thread, so its memory and its cost are one
+    let mut orders: Vec<(String, Arc<OfOrder<R>>)> = vec![];
+    let order_fuse = env_u("CY_ORDER_FUSE", l.line_order_fuse);
+    // (order, depth in plies): the least depth an order can be seen at is 2n - 1; deeper trees of the same order beside it
+    for (n, d) in [(1u32, 1u32), (2, 3), (2, 5), (3, 5)] { for keeps in [false, true] {
+        let o: Arc<OfOrder<R>> = Arc::new(OfOrder::new(if keeps { Box::new(TakesAUnitAndKeepsIt::default()) } else { Box::new(TakesAUnit) }, n, d, order_fuse));
+        let name = format!("while a threat of order {n} stands, trees to {d} plies, goal {} (lambda search as published)", if keeps { "a unit taken and kept" } else { "a unit taken" });
+        orders.push((name.clone(), o.clone()));
+        configs.push((name, Box::new(move || Doors { spread: Box::new(EveryLegalMove), threat: Some(Box::new(o.clone())), stop: Box::new(WhileAThreatStands { floor: 0.5 }), certain: Box::new(AsPlayed), event: Box::new(AUnitAhead) })));
+    } }
     let (cb, cr, cn, cd) = (facts.iter().map(|f| f.1.clone()).collect::<Vec<_>>(), rates.clone(), rate(played[nf], there[nf]), defs.clone());
     for (b, shared) in [(2.0, false), (8.0, false), (2.0, true), (4.0, true), (8.0, true)] { let (cb, cr, cd) = (cb.clone(), cr.clone(), cd.clone()); configs.push((format!("by category{}, by bits {b}, plies Both (realization probability)", if shared { ", the rate shared among its moves" } else { " as published" }), Box::new(move || Doors { spread: Box::new(Remembered::new(Box::new({ let c = ByCategory::new(cb.clone(), cr.clone(), cn, cd.clone(), l.match_fuse); if shared { c.shared() } else { c } }))), threat: None, stop: Box::new(ByBits { budget: b, plies: Plies::Both }), certain: Box::new(AsPlayed), event: Box::new(AUnitAhead) }))); }
     for (name, make) in &configs {
@@ -782,6 +820,16 @@ fn the_lines() {
         println!("OBS 83 {tag} [{name}] doors: spread {}; stop {} ({}); certainty {}; event {}", card.spread.card().name, card.stop.card().name, card.stop.card().numbers, card.certain.card().name, card.event.card().name);
         println!("OBS 83 {tag} [{name}] every played move: {} lines, mean {:.2} plies, a unit ahead at the end {:.4}; ended by the stop {:.3}, the game's end {:.3}, the record's end {:.3}, a move not certain {:.3}, a number not said {:.3}, the most plies {:.3}; {:.1} s", b[0], b[2] / b[0].max(1.0), b[1] / b[0].max(1.0), b[5] / b[0].max(1.0), b[6] / b[0].max(1.0), b[7] / b[0].max(1.0), b[8] / b[0].max(1.0), b[9] / b[0].max(1.0), b[10] / b[0].max(1.0), t.elapsed().as_secs_f64());
         for f in 0..nf { let x = tot[f]; println!("OBS 83 {tag} [{name}] fact {}: {} lines, mean {:.2} plies, a unit ahead at the end {:.4}, against all moves {:+.4}", f + 1, x[0], x[2] / x[0].max(1.0), x[1] / x[0].max(1.0), x[1] / x[0].max(1.0) - b[1] / b[0].max(1.0)); }
+    }
+    // the cost of each threat by order, and where it agrees with the threat read from the teacher (floor 0.15) over every position of the records
+    for (name, o) in &orders {
+        let t = Instant::now();
+        let per = par(read.len(), threads, |gi, k| { use cs_learn::cycle::line::Threat; let mut x = [0u64; 5]; for (i, s) in read[gi].0.iter().enumerate() { if i >= read[gi].1.len() { continue; } match (o.size(k, s), fall.size(k, s)) { (Some(a), Some(b)) => x[2 * (a < 0.5) as usize + (b < 0.15) as usize] += 1, _ => x[4] += 1 } } x });
+        let mut x = [0u64; 5];
+        for g in &per { for j in 0..5 { x[j] += g[j]; } }
+        let c = o.cost();
+        println!("OBS 83 {tag} [{name}] cost: {} questions, {} from its memory, {} stopped by the fuse of {} positions; {} positions made, {:.0} a question read", c.asked, c.remembered, c.fused, order_fuse, c.positions, c.positions as f64 / (c.asked - c.remembered).max(1) as f64);
+        println!("OBS 83 {tag} [{name}] against the teacher's fall under a pass of at least 0.15, positions: both stand {}, only the order {}, only the teacher's {}, neither {}, not said {}; {:.1} s", x[0], x[1], x[2], x[3], x[4], t.elapsed().as_secs_f64());
     }
     println!("OBS 83 {tag} time: {:.1} s in all on {threads} threads", t_all.elapsed().as_secs_f64());
 }

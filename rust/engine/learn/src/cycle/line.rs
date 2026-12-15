@@ -12,7 +12,8 @@
 //!   |---------------------------------------------|-------------------------------------------------------------------------|------------------------------------|
 //!   | Variation entropy (Barthelemy 2025)         | the teacher's best move is far ahead of its second best                 | `ByTheTeacher` + `ByBits`          |
 //!   | Realization probability (Tsuruoka 2002)     | the moves taken are of categories that records usually take             | `ByCategory` + `ByBits`            |
-//!   | Lambda search (Thomsen 2000)                | a threat stands: the side to move loses something if it passes          | `FallUnderPass` + `WhileAThreatStands` |
+//!   | Lambda search (Thomsen 2000)                | a threat stands: the side to move loses something if it passes          | `OfOrder` + `WhileAThreatStands`   |
+//!   (`FallUnderPass` + `WhileAThreatStands` borrows lambda search's pass and reads the loss from the teacher: it is NOT lambda search as published.)
 //!
 //! THE INTERFACE, written before the bodies. FIVE DOORS, each a trait; every kind says what it is on a `Card` (its name, the published method it is, the numbers
 //! it holds, what it costs). A kind that needs the teacher holds it; the reader knows no teacher.
@@ -26,6 +27,22 @@
 //!                   `FallUnderPass`    Kaveh's definition (2026-12-14): what the side to move can count on with its best move, less what it can count on if it
 //!                                      passes; LAMBDA SEARCH's threat of order one (Thomsen 2000) read from the teacher. Where the game gives no pass the side
 //!                                      must answer: the size is the whole score.
+//!                   `OfOrder`          LAMBDA SEARCH AS PUBLISHED (Thomsen 2000, definitions 1 and 2), no teacher: a threat of order n stands against the side to
+//!                                      move when, that side passing, the other side has a tree of some order below n with value 1. The tree of order 0 has
+//!                                      value 1 when one legal move of the attacker obtains the goal directly. A move of the attacker is of order n when, the
+//!                                      defender passing, a tree of an order below n has value 1; a move of the defender is of order n when after it no tree of
+//!                                      an order below n has value 1; the tree of order n holds only such moves, and a position with none is 1 with the
+//!                                      defender to move and 0 with the attacker to move. "How far" is TWO whole numbers, as in the paper: the order n, and the
+//!                                      depth d in plies the trees are searched to (the paper's section 3.1: after the moves at depths 1 and 2 of a tree the
+//!                                      trees below and the tree itself go on to depth d - 2; a tree with no ply left is 0). A threat of order n needs d of
+//!                                      at least 2n - 1 to be seen (the paper's theorem 2: n <= (d - 1) / 2 for a tree won in d plies).
+//!                                      The size is 1 where the threat stands and 0 where not. THE GOAL is a door of its own, `Goal<G>`: does this move of the
+//!                                      attacker obtain the goal directly. Kinds: `TakesAUnit` (the move takes a unit); `TakesAUnitAndKeepsIt` (it takes one
+//!                                      and the other side wins nothing back by the exchange on that place, every unit counted as one: the exchange of layer
+//!                                      4, `cs_tactics::arrival::exchange`). OURS, not the paper's, each said on the card: where the game gives no pass the
+//!                                      side must answer and the threat stands (the paper's own example words a move the defender must answer as order 1);
+//!                                      a move that ends the game is 1 where the attacker's outcome is the greater;
+//!                                      a fuse on the positions made (`Limits::line_order_fuse`), and past it nothing is said.
 //!   `Stop`        GIVEN THE STEPS OF THE LINE SO FAR, IS IT READ ON. Kinds:
 //!                   `ByBits`           on while the sum of minus log2 of the chance of each move taken is at most a budget (the entropy of the line, in bits;
 //!                                      the product of the chances at least a floor is the same rule). `Plies`: both sides' moves count (the paper) or only the
@@ -218,6 +235,12 @@ impl<G: Game> Spread<G> for Remembered<G> {
 
 // ============================================================================================================================ the kinds of the threat
 
+/// A kind held by several readers at once (its memory and its count of cost shared) is a kind.
+impl<G: Game, T: Threat<G> + ?Sized> Threat<G> for Arc<T> {
+    fn card(&self) -> Card { (**self).card() }
+    fn size(&self, kit: &Kit<G>, state: &G::State) -> Option<f64> { (**self).size(kit, state) }
+}
+
 /// Kaveh's definition: what the side to move can count on with its best move, less what it can count on if it passes (the other side's best after the pass, turned
 /// round). Not below 0: a pass that is better than every move is no threat. Where the game gives no pass here the side must answer: the size is 1.
 pub struct FallUnderPass<G: Game> { pub teacher: Arc<dyn Teacher<G>> }
@@ -228,6 +251,110 @@ impl<G: Game> Threat<G> for FallUnderPass<G> {
         let with = self.teacher.lines(kit, state)?.first()?.expected;
         let theirs = self.teacher.lines(kit, &passed)?.first()?.expected;
         Some((with - (1.0 - theirs)).max(0.0))
+    }
+}
+
+/// THE GOAL OF A THREAT BY ORDER: does the move `mv` of the side to move at `state` obtain the goal directly (the tree of order 0 of lambda search).
+pub trait Goal<G: Game>: Send + Sync {
+    fn card(&self) -> Card;
+    fn reached(&self, kit: &Kit<G>, state: &G::State, mv: &G::Move) -> bool;
+}
+
+/// The move takes a unit.
+pub struct TakesAUnit;
+impl<G: Game + Placed> Goal<G> for TakesAUnit {
+    fn card(&self) -> Card { Card { name: "takes_a_unit", method: "none: the plainest goal, a unit taken by the move", numbers: String::new(), cost: "nothing" } }
+    fn reached(&self, kit: &Kit<G>, state: &G::State, mv: &G::Move) -> bool { kit.game.move_info(state, mv).1.is_some() }
+}
+
+/// Every unit counted as one (the event `AUnitAhead` counts so: no worth is assumed).
+struct EachUnitOne;
+impl cs_tactics::ledger::Judge for EachUnitOne {
+    fn delta(&self, me: cs_game::Role, owner: cs_game::Role, _: &str) -> i64 { if me == owner { -1 } else { 1 } }
+    fn change(&self, _: cs_game::Role, _: cs_game::Role, _: &str, _: &str) -> i64 { 0 }
+    fn name(&self) -> String { "each unit one".into() }
+    fn worth(&self, _: &str) -> i64 { 1 }
+}
+
+/// The move takes a unit and the other side wins nothing back by the exchange on the place the move ends on, every unit counted as one.
+#[derive(Default)]
+pub struct TakesAUnitAndKeepsIt { kinds: std::sync::OnceLock<Vec<String>> }
+impl<G: Game + Placed> Goal<G> for TakesAUnitAndKeepsIt {
+    fn card(&self) -> Card { Card { name: "takes_a_unit_and_keeps_it", method: "the exchange on one place (layer 4's `arrival::exchange`, Lean's exchange law), every unit counted as one", numbers: String::new(), cost: "the takings on one place" } }
+    fn reached(&self, kit: &Kit<G>, state: &G::State, mv: &G::Move) -> bool {
+        let g = &kit.game;
+        if g.move_info(state, mv).1.is_none() { return false; }
+        let after = g.apply(state, mv);
+        if g.outcome(&after).is_some() { return true; }
+        let kinds = self.kinds.get_or_init(|| g.kind_names());
+        cs_tactics::arrival::exchange(g, &after, g.move_ends(state, mv).1, &EachUnitOne, kinds) < 1
+    }
+}
+
+/// What a threat by order has cost so far: questions asked, of them answered from its memory, of them stopped by the fuse, and the positions made.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OrderCost { pub asked: u64, pub remembered: u64, pub fused: u64, pub positions: u64 }
+
+/// LAMBDA SEARCH'S THREAT, as published (see the header): 1 where a threat of an order up to `order` stands against the side to move, 0 where none does.
+pub struct OfOrder<G: Game> { pub goal: Box<dyn Goal<G>>, pub order: u32, pub depth: u32, pub fuse: u64, memory: std::sync::Mutex<std::collections::HashMap<u64, Option<f64>>>, cost: std::sync::Mutex<OrderCost> }
+impl<G: Game> OfOrder<G> {
+    pub fn new(goal: Box<dyn Goal<G>>, order: u32, depth: u32, fuse: u64) -> Self { OfOrder { goal, order, depth, fuse, memory: Default::default(), cost: Default::default() } }
+    pub fn cost(&self) -> OrderCost { *self.cost.lock().unwrap() }
+}
+
+/// One reading of the trees of lambda search for one attacker. `left`: the positions that may still be made.
+struct Trees<'a, G: Game> { kit: &'a Kit<G>, goal: &'a dyn Goal<G>, attacker: cs_game::Role, left: u64, made: u64, known: std::collections::HashMap<(u64, u32, u32), bool> }
+impl<G: Game> Trees<'_, G> {
+    fn make(&mut self, s: &G::State, m: &G::Move) -> Option<G::State> { if self.left == 0 { return None; } self.left -= 1; self.made += 1; Some(self.kit.game.apply(s, m)) }
+    /// Is the game over at `s` in the attacker's favour (None: it is not over).
+    fn over(&self, s: &G::State) -> Option<bool> { self.kit.game.outcome(s).map(|o| o.iter().enumerate().all(|(r, x)| r == self.attacker || o[self.attacker] > *x)) }
+    /// Has a tree of an order below `n`, searched to `d` plies, value 1 at `s` (the attacker to move). None: the fuse.
+    fn below(&mut self, n: u32, s: &G::State, d: u32) -> Option<bool> { for i in 0..n { if self.tree(i, s, d)? { return Some(true); } } Some(false) }
+    /// The value of the tree of order `n` at `s`, the attacker to move, searched to `d` plies. None: the fuse.
+    fn tree(&mut self, n: u32, s: &G::State, d: u32) -> Option<bool> {
+        let g = &self.kit.game;
+        if d == 0 || g.outcome(s).is_some() { return Some(false); }
+        let key = (g.key(s), n, d);
+        if let Some(v) = self.known.get(&key) { return Some(*v); }
+        let moves = g.moves(s);
+        if n == 0 { let v = moves.iter().any(|m| self.goal.reached(self.kit, s, m)); self.known.insert(key, v); return Some(v); }
+        // the moves at depths 1 and 2 of this tree; what follows them is searched to d - 2
+        let rest = d.saturating_sub(2);
+        let mut value = false;
+        'own: for m in &moves {
+            let c = self.make(s, m)?;
+            if let Some(won) = self.over(&c) { if won { value = true; break; } continue; }
+            // a move of order n: the defender passing, a tree of a lower order has value 1 (no pass: the defender must answer)
+            let threatens = match g.pass(&c) { None => true, Some(p) => self.below(n, &p, rest)? };
+            if !threatens { continue; }
+            // the defender's moves of order n are those after which no tree of a lower order has value 1; the attacker must have the tree after each
+            for r in g.moves(&c) {
+                let d = self.make(&c, &r)?;
+                if let Some(won) = self.over(&d) { if won { continue; } continue 'own; }
+                if self.below(n, &d, rest)? { continue; }
+                if !self.tree(n, &d, rest)? { continue 'own; }
+            }
+            value = true;
+            break;
+        }
+        self.known.insert(key, value);
+        Some(value)
+    }
+}
+
+impl<G: Game> Threat<G> for OfOrder<G> {
+    fn card(&self) -> Card { Card { name: "of_order", method: "lambda search (Thomsen 2000, definitions 1 and 2): a tree of an order below n has value 1 if the side to move passes; ours: no pass means the threat stands, a move ending the game is read by its outcome", numbers: format!("order {}; depth {} plies; goal {}; fuse {} positions a question", self.order, self.depth, self.goal.card().name, self.fuse), cost: "the trees of the orders below n, remembered by position" } }
+    fn size(&self, kit: &Kit<G>, state: &G::State) -> Option<f64> {
+        let key = kit.game.key(state);
+        if let Some(v) = self.memory.lock().unwrap().get(&key) { let mut c = self.cost.lock().unwrap(); c.asked += 1; c.remembered += 1; return *v; }
+        let (said, made) = match kit.game.pass(state) {
+            None => (Some(1.0), 0),
+            Some(p) => { let mut t = Trees { kit, goal: self.goal.as_ref(), attacker: kit.game.turn(&p), left: self.fuse, made: 0, known: Default::default() }; (t.below(self.order, &p, self.depth).map(|v| if v { 1.0 } else { 0.0 }), t.made) }
+        };
+        self.memory.lock().unwrap().insert(key, said);
+        let mut c = self.cost.lock().unwrap();
+        c.asked += 1; c.positions += made; if said.is_none() { c.fused += 1; }
+        said
     }
 }
 

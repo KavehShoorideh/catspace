@@ -112,6 +112,7 @@ dependencies = [
  "cs_game",
  "cs_operator",
  "cs_rep",
+ "cs_tactics",
  "serde_json",
 ]
 
