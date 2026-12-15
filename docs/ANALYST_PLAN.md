@@ -22408,3 +22408,37 @@ PART A (designed, not built; it changes the check `gain`): LABELS ASKED ONLY WHE
   READ. (a) It works as designed: no separate labelling run, and half of the stream was never labelled. (b) The saving is bounded by the budget, not by the keeps: the first candidate that cannot be decided reads its whole budget, and since every candidate reads the games in the same order that pays for all later ones. A keep itself needed a median of 1750 games. (c) Twice the games did not keep more facts: with more evidence 9 of the earlier "not decided" kind became "no gain". So the stall is mostly candidates that add nothing, not a shortage of games. The limit now is what the proposer and the fact language can say. (d) Against the outside engine the player of facts alone stays near 0.15 of the points through all ten rounds: imitating the teacher's move better (0.19 to 0.27) did not show in play against it.
 
 DECIDED 2026-12-14 (Kaveh, ledger row 129; SYSTEM_SPEC 9): the chance table's fixed count of moves is to be replaced: read on while the line is forcing between a handful of replies, use the facts' chances where it widens. Not built; plan 82 part B stands as a first count at one, two and three own moves.
+
+## PLAN 83: THE READER OF A FORCING LINE FOR THE CHANCE TABLE, THE DESIGN (2026-12-14; PROPOSED by the main agent for Kaveh's word, nothing built; Kaveh: "build the forcing-line reader for the chance table, but we need to design it properly first. We need it to be generic as to how we define forcing or how we define spread"; SYSTEM_SPEC 9, "Where the count of a fact's chance is taken"; ledger rows 129, 130; piece: the sleep; branch `exp/learning-gate`)
+
+WHAT IT IS FOR. Plan 82 part B counts what follows a fact at a fixed one, two and three own moves. His decision (row 129): read on while the line is forcing, count where it widens. The reader answers one question: FROM THIS MOVE, HOW FAR DOES THE LINE STAY NARROW, AND WHERE DOES IT END. The chance table then counts its event at that end.
+
+SEARCH FIRST. The engine has the pieces of the idea and they are reused, not written again: a line's weight is the product of one over the replies of the answering side, a forced reply free (`tactics/src/subgoal/stretch.rs`, `weight_below`; ledger rows 105, 111); kinds behind doors with a card each and one comparison (SYSTEM_SPEC 11; `docs/KINDS.md`); layer 0's walk of a tree that is never built (`cs_base::choice::walk`) for the day the reader branches.
+
+THE DESIGN: FOUR DOORS, each a kind with a card, so that "forcing" and "spread" are definitions that can be changed and compared, never one rule written into the reader.
+  1. SPREAD: how wide is this position for the side to move. It takes the position and its legal moves and gives THE OPTIONS WORTH READING, each with a share (the shares sum to one). One number follows from it for any kind: the effective count of options (one over the sum of the squared shares; 1 where one option has all the share, n where n options share alike). Kinds proposed:
+       `every_legal_move`   each legal move, equal shares. The plainest; the engine's own weight is this.
+       `answers_the_threat` only the moves after which the threat that stood is gone (a threat: one of a NAMED SET of facts fires for the side that just moved; the set is data, e.g. a threat to the leader, can end the game at once, bears on an unguarded unit). Equal shares. Where no threat stands every legal move is an option.
+       `by_the_student`     the student's chances of the moves as the shares (the kept facts speak). This is "use the probabilistic facts" as a spread.
+       `by_the_teacher`     the teacher's lines whose score is within nothing of the best (the accepted moves), equal shares. Sleep only; it costs the teacher at every position of a line.
+  2. THE STOP: given the spreads met along the line so far, may the reading go on. Kinds proposed:
+       `by_weight`          on while the product of one over the effective counts along the line is at least a floor (the engine's own measure; one named number, in the unit of a chance).
+       `by_count`           on while the effective count at this position is at most n (his word "a handful", said literally; one named number; kept as the plain reference).
+       `by_stake_and_weight` on while the stake times the weight is worth a reading (the order the engine reads by, ledger row 105); NOT in the first build: it needs the stake.
+     Every kind also stops at the end of the game, at the end of the record, and at a named most count of plies (a budget, counted and printed, never silent).
+  3. CERTAINTY OF THE MOVES ("while we are certain the moves are correct"): is the move the line takes here one to stand on. Kinds proposed:
+       `as_played`          the record's own move is taken as it is (no teacher; the cheap first form).
+       `teacher_accepts`    the line goes on only through moves the teacher accepts; a move it does not accept ends the stretch and is counted as ended that way.
+  4. THE EVENT: what is counted at the end of the stretch, said by the game layer. Kinds proposed: `a_unit_ahead` (the mover's units less the others' is up by at least one; today's), `the_game_won` (the rules ended the game in the mover's favour inside the stretch).
+
+TWO READERS OVER THE SAME DOORS.
+  (a) FOLLOW, built first: the line is THE RECORD'S OWN CONTINUATION. From a played move, ply by ply: ask the spread of the side to move, ask the stop; end where it says. No branching and no search, so it costs about what plan 82 part B cost. It gives for each played move a STRETCH: its plies, the weight it ended with, and why it ended (it widened, the game ended, the record ended, the budget, a move the teacher does not accept).
+  (b) READ, later and on his word: the reader BRANCHES over the options of the spread (ours: there is a choice; theirs: for every option), which is layer 0's walk with the spread as the options. This is the form the engine's decision needs; it is not needed to count a table from records.
+
+WHAT THE CHANCE TABLE THEN PRINTS, for each kept fact and one assembly of the four doors: how often it fired; the event's rate at the end of the stretch, beside the base rate; the lengths of the stretches (median and greatest) and the shares of each way of ending. Two assemblies are compared by changing ONE door, as the engine's assemblies are.
+
+THE NUMBERS. Two are left, each named in the limits file and each a debt: the floor of the weight (or n of `by_count`), and the most plies. Neither is tuned in this plan: the table is printed for a few floors side by side so that the choice is seen, not made blind.
+
+FIRST BUILD PROPOSED: spread `every_legal_move` and `answers_the_threat`; stop `by_weight` and `by_count`; certainty `as_played`; event `a_unit_ahead`; the reader FOLLOW; the table for the kept facts of one run, with one door changed at a time. Then `by_the_student` and `teacher_accepts`.
+
+OPEN, HIS: (1) whether these four doors are the right cut; (2) what a THREAT is: the proposal is a named set of facts, so that it is data and the gate can judge additions to it; (3) whether the record's own move is good enough to follow at first, or the teacher must accept each move from the start.
