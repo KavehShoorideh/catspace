@@ -4,6 +4,7 @@
 //!   `Corpus::read(game, text) -> (Corpus, ReadCount)`: the text is one game a line, `<name><TAB><moves by the game's own names><TAB><ply>:<move>,<move>;...`:
 //!       at each labelled ply the accepted moves, the teacher's first line first. A decision with fewer than two legal moves, or none of whose accepted moves is
 //!       legal, is left out and counted.
+//!   `Corpus::of_decisions(id, key, met)`: a corpus of positions met in play (the wake's), already labelled.
 //!   `Part` and `part_of(name, limits)`: the stable split of the games by the hash of the name. `Corpus::games_of(part, limits) -> Vec<GameOf<Spot>>`.
 //! Called by `pattern`, `student`, `propose` and the harness.
 use std::sync::Arc;
@@ -70,6 +71,15 @@ impl<G: Game> Corpus<G> {
         n.decisions = c.decisions.len();
         n.options = c.options;
         (c, n)
+    }
+
+    /// A corpus of decisions met elsewhere than in a text of games (the wake's own positions): each (state, legal moves, accepted flags, the teacher's first
+    /// move), all of one game named `id`. `key` names where they came from.
+    pub fn of_decisions(id: &str, key: String, met: Vec<(G::State, Vec<G::Move>, Vec<bool>, u16)>) -> Corpus<G> {
+        let mut c = Corpus { decisions: vec![], games: vec![], options: 0, key };
+        for (state, moves, accepted, best) in met { c.options += moves.len(); c.decisions.push(Decision { state, accepted, best, first: c.options - moves.len(), game: 0, ply: 0, moves }); }
+        c.games.push(GameSpan { id: id.to_string(), from: 0, to: c.decisions.len() });
+        c
     }
 
     /// The games of one part, each with its decisions as whole spots. No game has a twin (these are games people played).

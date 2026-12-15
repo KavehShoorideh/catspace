@@ -37,6 +37,30 @@ impl Uci {
     }
 }
 
+impl Uci {
+    /// PLAN 81: THE ENGINE'S LINES at a position given as the game's own text of a state, at a fixed depth (multi-line mode, the count of lines set as the option
+    /// `MultiPV` at the start): (the first move of a line, its score as the engine words it, `cp N` or `mate N`), the best line first. Only the last report of each
+    /// line is kept.
+    pub fn lines(&mut self, state_text: &str, depth: u32) -> std::io::Result<Vec<(String, String)>> {
+        self.send(&format!("position fen {state_text}"))?;
+        self.send(&format!("go depth {depth}"))?;
+        let mut by: std::collections::BTreeMap<u32, (String, String)> = Default::default();
+        let mut line = String::new();
+        loop {
+            line.clear();
+            if self.output.read_line(&mut line)? == 0 { return Err(std::io::Error::other("the engine closed its output")); }
+            if line.starts_with("bestmove") { break; }
+            if !line.starts_with("info") { continue; }
+            let w: Vec<&str> = line.split_whitespace().collect();
+            let at = |k: &str| w.iter().position(|x| *x == k);
+            let (Some(s), Some(pv)) = (at("score"), at("pv")) else { continue };
+            let n: u32 = at("multipv").and_then(|i| w.get(i + 1)).and_then(|x| x.parse().ok()).unwrap_or(1);
+            if let (Some(kind), Some(v), Some(m)) = (w.get(s + 1), w.get(s + 2), w.get(pv + 1)) { by.insert(n, (m.to_string(), format!("{kind} {v}"))); }
+        }
+        Ok(by.into_values().collect())
+    }
+}
+
 impl Drop for Uci {
     fn drop(&mut self) { let _ = self.send("quit"); let _ = self.child.wait(); }
 }

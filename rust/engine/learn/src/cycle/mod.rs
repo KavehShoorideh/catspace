@@ -18,10 +18,13 @@
 //!                           fitted as a choice among the legal moves (a conditional logit, McFadden 1974). `student::StudentMeasure`: `impl gate::Measure<Spot>`.
 //!   `propose::propose`      THE PROPOSER AT THE PLACE OF THE ERROR (after LeaPR, arXiv 2510.14825, its better variant: new features are asked for where the error
 //!                           is largest). It reads its own games and the keys already judged, never the choosing set, the sealed set or the measure.
+//!   `player::Player`        THE STUDENT AS A PLAYER, ALONE (no search): the kept facts and their weights; at a state it plays the move of the greatest score.
+//!                           `player::play` one game of two players. The wake of the first whole cycle: its positions are what the proposer reads.
 //!   `limits`                every number of these pieces, named.
 pub mod corpus;
 pub mod limits;
 pub mod pattern;
+pub mod player;
 pub mod propose;
 pub mod student;
 

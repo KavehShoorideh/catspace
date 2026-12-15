@@ -182,3 +182,191 @@ fn the_cycles() {
     println!("OBS 81 {tag} time: whole run {:.1} s; corpus {s_corpus:.1}; proposing {sum_propose:.1}; reading the candidates {sum_read:.1} (all reading passes {:.1} s for {} facts, {} matchings cut by the fuse); judging {sum_judge:.1}; the measure's scores {:.1} s over {} scores, {} from memory; audits {s_audit:.1}", t_all.elapsed().as_secs_f64(), rc.seconds, rc.facts, rc.cut, sc.seconds, sc.scores, sc.from_memory);
     println!("OBS 81 {tag} ledger written {}", path.display());
 }
+
+// =================================================================================================================== the wake and the sleep, round by round
+
+use cs_game::rules::StateText;
+use cs_game::Game;
+use cs_learn::cycle::player::{play, Player};
+use cs_learn::outside::Uci;
+
+/// `f(i, kit)` for i in 0..n on `threads` threads, each with its own kit; the results in the order of i.
+fn par<T: Send, F: Fn(usize, &Kit<R>) -> T + Sync>(n: usize, threads: usize, f: F) -> Vec<T> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut out: Vec<(usize, T)> = std::thread::scope(|sc| {
+        let hs: Vec<_> = (0..threads.max(1)).map(|_| sc.spawn(|| { let k = kit(); let mut v = vec![]; loop { let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed); if i >= n { break; } v.push((i, f(i, &k))); } v })).collect();
+        hs.into_iter().flat_map(|h| h.join().expect("a worker")).collect()
+    });
+    out.sort_by_key(|x| x.0);
+    out.into_iter().map(|x| x.1).collect()
+}
+
+type Met = (<R as Game>::State, Vec<<R as Game>::Move>, Vec<bool>, u16);
+
+/// The teacher's labels of some states (one engine a thread): the accepted moves are the first moves of the lines whose score equals the best line's.
+fn label(states: &[<R as Game>::State], depth: u32, lines: u32, threads: usize) -> Vec<Option<Met>> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut out: Vec<(usize, Option<Met>)> = std::thread::scope(|sc| {
+        let hs: Vec<_> = (0..threads.max(1)).map(|_| sc.spawn(|| {
+            let k = kit();
+            let mut eng = Uci::start("stockfish", &[("Threads".into(), "1".into()), ("Hash".into(), "16".into()), ("MultiPV".into(), lines.to_string())]).expect("the teacher starts");
+            let mut v = vec![];
+            loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if i >= states.len() { break; }
+                let s = &states[i];
+                let moves = k.game.moves(s);
+                let names: Vec<String> = moves.iter().map(|m| k.game.move_name(s, m)).collect();
+                let met = eng.lines(&k.game.state_text(s), depth).ok().and_then(|ls| {
+                    let best_score = ls.first()?.1.clone();
+                    let acc: Vec<&str> = ls.iter().filter(|l| l.1 == best_score).map(|l| l.0.as_str()).collect();
+                    let best = names.iter().position(|n| n == acc[0])?;
+                    Some((s.clone(), moves.clone(), names.iter().map(|n| acc.contains(&n.as_str())).collect(), best as u16))
+                });
+                v.push((i, if moves.len() >= 2 { met } else { None }));
+            }
+            v
+        })).collect();
+        hs.into_iter().flat_map(|h| h.join().expect("a labeller")).collect()
+    });
+    out.sort_by_key(|x| x.0);
+    out.into_iter().map(|x| x.1).collect()
+}
+
+/// A match of `a` against `b`: each opening (a seed) is played twice, the sides exchanged. (the score of a, games, games the rules ended, the mean of a's units
+/// less b's at the end of a game). A game stopped at the most plies counts a half.
+fn match_of(a: &Player, b: &Player, openings: usize, seed: u64, random_plies: usize, most_plies: usize, threads: usize) -> (f64, usize, usize, f64) {
+    let res = par(openings * 2, threads, |i, k| {
+        let a_role = i % 2;
+        let players = if a_role == 0 { [a, b] } else { [b, a] };
+        let p = play(k, players, seed + (i / 2) as u64, random_plies, most_plies);
+        let score = p.outcome.as_ref().map(|o| o[a_role] as f64 / 100.0);
+        let units = k.game.units(&p.last);
+        let mine = units.iter().filter(|u| u.0 == a_role).count() as f64 - units.iter().filter(|u| u.0 != a_role).count() as f64;
+        (score, mine)
+    });
+    let ended = res.iter().filter(|r| r.0.is_some()).count();
+    (res.iter().map(|r| r.0.unwrap_or(0.5)).sum(), res.len(), ended, res.iter().map(|r| r.1).sum::<f64>() / res.len().max(1) as f64)
+}
+
+/// The puzzles a player answers with the puzzle's own first answer: (right, asked).
+fn puzzles_of(p: &Player, puzzles: &[(String, Vec<String>)], threads: usize) -> (usize, usize) {
+    let res = par(puzzles.len(), threads, |i, k| {
+        let (text, moves) = &puzzles[i];
+        let s = k.game.read_state_text(text).ok()?;
+        let s = k.game.apply(&s, &k.game.find_move(&s, &moves[0])?);
+        let legal = k.game.moves(&s);
+        if legal.is_empty() { return None; }
+        let c = p.choose(&p.maker(k), &s, &legal, i as u64);
+        Some(k.game.move_name(&s, &legal[c]) == moves[1])
+    });
+    (res.iter().filter(|r| **r == Some(true)).count(), res.iter().filter(|r| r.is_some()).count())
+}
+
+#[test]
+#[ignore]
+fn the_wake_and_sleep() {
+    let t_all = Instant::now();
+    let labels = std::env::var("CY_LABELS").expect("CY_LABELS");
+    let out = PathBuf::from(std::env::var("CY_OUT").expect("CY_OUT"));
+    let tag = std::env::var("CY_TAG").unwrap_or_else(|_| "wake".into());
+    let rounds = env_u("CY_ROUNDS", 10) as usize;
+    let threads = env_u("CY_THREADS", std::thread::available_parallelism().map(|n| n.get() as u64).unwrap_or(4)) as usize;
+    let (wake_games, wake_positions, depth, openings) = (env_u("CY_WAKE_GAMES", 60) as usize, env_u("CY_WAKE_POSITIONS", 400) as usize, env_u("CY_DEPTH", 12) as u32, env_u("CY_MATCH", 100) as usize);
+    let (random_plies, most_plies) = (env_u("CY_RANDOM_PLIES", 4) as usize, env_u("CY_MOST_PLIES", 200) as usize);
+    let climits = CycleLimits { propose_per_cycle: env_u("CY_PER", 4) as usize, propose_decisions: wake_positions, ..Default::default() };
+    let glimits = GateLimits::default();
+
+    // ---- the frozen side: the measure's fitting games, the choosing set and the sealed set are games people played, labelled once
+    let k = kit();
+    let (corpus, n) = Corpus::read(&k.game, &std::fs::read_to_string(&labels).unwrap());
+    let corpus = Arc::new(corpus);
+    let readings = Readings::new(corpus.clone(), make(), threads, climits);
+    let parts: Vec<_> = [Part::Fit, Part::Choosing, Part::Sealed].iter().map(|p| corpus.games_of(*p, &climits)).collect();
+    println!("OBS 81 {tag} frozen: {} games people played, {} decisions; fitting games {}, choosing {}, sealed {}; the proposer reads none of them: it reads the wake's own positions", n.games, n.decisions, parts[0].len(), parts[1].len(), parts[2].len());
+    let measure = StudentMeasure::new(&readings, decisions_of(&parts[0]), climits);
+    let key_of_games = |g: &[cs_learn::gate::GameOf<Spot>]| cs_rep::sha::sha256_hex(format!("{}\n{}", corpus.key, g.iter().map(|x| x.id.as_str()).collect::<Vec<_>>().join(" ")).as_bytes());
+    let choosing = Choosing { name: format!("cycle 81 {tag} choosing"), key: key_of_games(&parts[1]), games: parts[1].clone() };
+    let choosing_decisions = decisions_of(&parts[1]);
+    let sealed = Sealed::seal(format!("cycle 81 {tag} sealed"), key_of_games(&parts[2]), parts[2].clone());
+    std::fs::create_dir_all(&out).unwrap();
+    let path = out.join(format!("ledger_{tag}.jsonl"));
+    assert!(!path.exists(), "the ledger {} exists: give another CY_TAG", path.display());
+    let mut ledger = Ledger::open(&path).unwrap();
+    let profile: Profile<Spot> = profile_of(PROFILES.iter().find(|p| p.name == "core").unwrap()).unwrap();
+    let puzzles: Vec<(String, Vec<String>)> = std::env::var("CY_PUZZLES").ok().map(|f| std::fs::read_to_string(f).unwrap().lines().filter_map(|l| { let f: Vec<&str> = l.split('\t').collect(); let m: Vec<String> = f.get(2)?.split(' ').map(String::from).collect(); if m.len() < 2 { return None; } Some((f[1].to_string(), m)) }).collect()).unwrap_or_default();
+    println!("OBS 81 {tag} settings: rounds {rounds}; the wake plays {wake_games} games against itself a round ({random_plies} random plies first, at most {most_plies} plies), {wake_positions} of its positions labelled by the teacher at depth {depth}; {} candidates a round; a match of {openings} openings, each played twice; {} puzzles; threads {threads}", climits.propose_per_cycle, puzzles.len());
+
+    let mut kept: Vec<Arc<PatternFact<R>>> = vec![];
+    let mut judged: HashSet<String> = HashSet::new();
+    let player_of = |kept: &[Arc<PatternFact<R>>]| { let c: Vec<&dyn Candidate<Spot>> = kept.iter().map(|c| c.as_ref() as &dyn Candidate<Spot>).collect(); Player::new(kept.iter().map(|c| c.body.clone()).collect(), measure.student(&c).unwrap().w, climits.match_fuse) };
+    let share = |kept: &[Arc<PatternFact<R>>]| { let c: Vec<&dyn Candidate<Spot>> = kept.iter().map(|c| c.as_ref() as &dyn Candidate<Spot>).collect(); let (r, n) = measure.share(&c, &choosing_decisions, glimits.seed).unwrap(); r as f64 / n.max(1) as f64 };
+    let first = player_of(&kept);
+    let mut player = player_of(&kept);
+    let t = Instant::now();
+    let (pr, pn) = puzzles_of(&player, &puzzles, threads);
+    println!("OBS 81 {tag} round 0: the player of no fact (a random mover): right on {:.4} of the choosing decisions; puzzles {pr} of {pn} ({:.4}); {:.1} s", share(&kept), pr as f64 / pn.max(1) as f64, t.elapsed().as_secs_f64());
+    let mut place = 0;
+    let mut sums = [0.0f64; 7];
+    for round in 1..=rounds {
+        let t_round = Instant::now();
+        // THE WAKE: the player as it is plays itself; the positions where it chose are what the sleep reads
+        let t = Instant::now();
+        let games = par(wake_games, threads, |i, k| play(k, [&player, &player], (round * 100_000 + i) as u64, random_plies, most_plies));
+        let ended = games.iter().filter(|g| g.outcome.is_some()).count();
+        let plies: usize = games.iter().map(|g| g.plies).sum();
+        let mut met: Vec<(u64, <R as Game>::State)> = games.into_iter().enumerate().flat_map(|(gi, g)| g.met.into_iter().enumerate().map(move |(pi, s)| (cs_learn::cycle::fnv(&[(round as u64).to_le_bytes(), (gi as u64).to_le_bytes(), (pi as u64).to_le_bytes()].concat()), s))).collect();
+        met.sort_by_key(|m| m.0);
+        met.truncate(wake_positions);
+        let s_wake = t.elapsed().as_secs_f64();
+        // THE TEACHER on the wake's positions
+        let t = Instant::now();
+        let states: Vec<_> = met.into_iter().map(|m| m.1).collect();
+        let labelled: Vec<Met> = label(&states, depth, 3, threads).into_iter().flatten().collect();
+        let s_label = t.elapsed().as_secs_f64();
+        // THE SLEEP: the proposer reads the wake's positions; the gate judges on the frozen choosing set
+        let t = Instant::now();
+        let wake_corpus = Arc::new(Corpus::of_decisions(&format!("wake {round}"), format!("cycle 81 {tag} wake {round}"), labelled));
+        let wake_readings = Readings::new(wake_corpus.clone(), make(), threads, climits);
+        let wake_kept: Vec<PatternFact<R>> = kept.iter().map(|c| PatternFact::new(c.body.clone(), &wake_readings)).collect();
+        let wk: Vec<&dyn Candidate<Spot>> = wake_kept.iter().map(|c| c as &dyn Candidate<Spot>).collect();
+        let own: Vec<u32> = (0..wake_corpus.decisions.len() as u32).collect();
+        let (proposed, rep) = propose(&wake_readings, &own, &wk, &judged, &climits, glimits.seed + round as u64).unwrap();
+        let s_propose = t.elapsed().as_secs_f64();
+        let t = Instant::now();
+        let proposed: Vec<(Arc<PatternFact<R>>, f64, f64)> = proposed.into_iter().map(|p| (Arc::new(PatternFact::new(p.fact.body.clone(), &readings)), p.score, p.information)).collect();
+        readings.ensure(&proposed.iter().map(|p| (p.0.key.clone(), p.0.body.clone())).collect::<Vec<_>>());
+        let s_read = t.elapsed().as_secs_f64();
+        let t = Instant::now();
+        let mut kept_now = 0;
+        for (fact, score, information) in &proposed {
+            place += 1;
+            judged.insert(fact.key.clone());
+            let c: Vec<&dyn Candidate<Spot>> = kept.iter().map(|c| c.as_ref() as &dyn Candidate<Spot>).collect();
+            let v = judge(fact.as_ref(), &c, &choosing, &measure, &profile, &glimits, &mut ledger, &format!("round {round} place {place}")).unwrap();
+            let words = match &v { Verdict::Kept => { kept.push(fact.clone()); kept_now += 1; "KEPT".to_string() } Verdict::Refused { check, reason, .. } => format!("refused by {check}: {reason}"), Verdict::NotDecided { check, .. } => format!("not decided by {check}") };
+            println!("OBS 81 {tag} round {round} place {place}: {words}; the proposer's score {score:+.1}, information {information:.1}; `{}`", fact.text);
+        }
+        let s_judge = t.elapsed().as_secs_f64();
+        // THE NEXT WAKE'S PLAYER, and how it plays
+        let t = Instant::now();
+        if kept_now > 0 { player = player_of(&kept); }
+        let (score, games_n, ended_m, units) = match_of(&player, &first, openings, 7_000_000 + round as u64 * 1000, random_plies, most_plies, threads);
+        let s_match = t.elapsed().as_secs_f64();
+        let t = Instant::now();
+        let (pr, pn) = puzzles_of(&player, &puzzles, threads);
+        let s_puzzles = t.elapsed().as_secs_f64();
+        let s_round = t_round.elapsed().as_secs_f64();
+        for (a, b) in sums.iter_mut().zip([s_wake, s_label, s_propose, s_read, s_judge, s_match, s_puzzles]) { *a += b; }
+        println!("OBS 81 {tag} round {round} wake: {wake_games} games, {plies} plies, {ended} ended by the rules; {} positions labelled; the player missed {} of them", rep.decisions, rep.misses);
+        println!("OBS 81 {tag} round {round} done: kept {kept_now} this round, {} in all; right on {:.4} of the choosing decisions; against the random mover {score:.1} of {games_n} games ({:.3}), {ended_m} ended by the rules, units ours less theirs at the end {units:+.2}; puzzles {pr} of {pn} ({:.4})", kept.len(), share(&kept), score / games_n.max(1) as f64, pr as f64 / pn.max(1) as f64);
+        println!("OBS 81 {tag} round {round} time: {s_round:.1} s: wake {s_wake:.1}, teacher {s_label:.1}, propose {s_propose:.1}, read {s_read:.1}, judge {s_judge:.1}, match {s_match:.1}, puzzles {s_puzzles:.1}");
+    }
+    let said = |s: &cs_learn::gate::Score| s.by_game.iter().fold((0u64, 0u64), |(r, n), g| (r + g.right.iter().filter(|x| **x).count() as u64, n + g.right.len() as u64));
+    let c: Vec<&dyn Candidate<Spot>> = kept.iter().map(|c| c.as_ref() as &dyn Candidate<Spot>).collect();
+    let (r0, n0) = said(&audit(&[], &sealed, &measure, &glimits, &mut ledger, "audit: the student of nothing").unwrap());
+    let (r1, n1) = said(&audit(&c, &sealed, &measure, &glimits, &mut ledger, "audit: all kept").unwrap());
+    println!("OBS 81 {tag} SEALED: nothing {r0} of {n0} ({:.4}); the {} kept facts {r1} of {n1} ({:.4})", r0 as f64 / n0.max(1) as f64, kept.len(), r1 as f64 / n1.max(1) as f64);
+    for (c, w) in kept.iter().zip(&player.w) { println!("OBS 81 {tag} kept: weight {w:+.3} `{}`", c.text); }
+    println!("OBS 81 {tag} time: whole run {:.1} s; wake {:.1}, teacher {:.1}, propose {:.1}, read {:.1}, judge {:.1}, match {:.1}, puzzles {:.1}", t_all.elapsed().as_secs_f64(), sums[0], sums[1], sums[2], sums[3], sums[4], sums[5], sums[6]);
+}
