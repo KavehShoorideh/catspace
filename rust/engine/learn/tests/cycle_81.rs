@@ -725,6 +725,94 @@ fn the_answers_of_the_search_are_rows_of_a_move() {
     assert!(!has(&guards, CAN_KEEP) && has(&guards, THREATENS), "{guards:?}");
 }
 
+/// PLAN 84, THE MISSES TRACED (Kaveh 2026-12-15: "let's look at the positions the player misses and what the proposer is offering there, and what are the facts we
+/// already have"). The player of the kept facts with the weights a run fitted (`CY_LEDGER` its ledger, `CY_LOG` its log, for the lines `kept: weight`), on the
+/// labelled decisions of the first `CY_GAMES` games of `CY_LABELS`. At each decision the options are scored; THE TOP is the options of the greatest sum. A decision
+/// is ALONE AND RIGHT (one top option, the teacher accepts it), ALONE AND WRONG, A TIE WITH A RIGHT ONE IN IT (the pick is by a hash: right by luck), A TIE WITH NONE.
+/// For the wrong ones: which kept facts put the top above the best-scored move the teacher accepts. Timed.
+#[test]
+#[ignore]
+fn the_misses() {
+    use cs_learn::cycle::pattern::{holds, RowMaker};
+    use cs_rep::matcher::FactIndex;
+    let t_all = Instant::now();
+    let tag = std::env::var("CY_TAG").unwrap_or_else(|_| "misses".into());
+    let threads = env_u("CY_THREADS", std::thread::available_parallelism().map(|n| n.get() as u64).unwrap_or(4)) as usize;
+    let most_games = env_u("CY_GAMES", 300) as u32;
+    let text = std::fs::read_to_string(std::env::var("CY_LABELS").expect("CY_LABELS")).unwrap();
+    let ledger = Ledger::open(&PathBuf::from(std::env::var("CY_LEDGER").expect("CY_LEDGER"))).unwrap();
+    let log = std::fs::read_to_string(std::env::var("CY_LOG").expect("CY_LOG")).unwrap();
+    let (mut defs, _) = base();
+    let mut facts: Vec<(String, Vec<cs_rep::lemma::Lit>, f64)> = vec![];
+    for row in ledger.rows() { if let Row::Verdict { name, verdict: Verdict::Kept, .. } = row {
+        let body = parse_body(name).unwrap();
+        let w = log.lines().find_map(|l| { let (a, b) = l.split_once("kept: weight ")?; let _ = a; let (w, rest) = b.split_once(" `")?; if rest.trim_end_matches('`') == name { w.parse::<f64>().ok() } else { None } }).unwrap_or_else(|| panic!("no weight in the log for `{name}`"));
+        defs.push(Definition::new(parse_body(&format!("kept_{}()", facts.len() + 1)).unwrap().remove(0), body.clone()));
+        facts.push((name.clone(), body, w));
+    } }
+    let nf = facts.len();
+    for (i, f) in facts.iter().enumerate() { println!("OBS 84 {tag} fact {}: weight {:+.3} `{}`", i + 1, f.2, f.0); }
+    let k0 = kit();
+    let (corpus, _) = Corpus::read(&k0.game, &text);
+    let ds: Vec<usize> = (0..corpus.decisions.len()).filter(|i| corpus.decisions[*i].game < most_games && corpus.decisions[*i].labelled()).collect();
+    let union: Vec<cs_rep::lemma::Lit> = facts.iter().flat_map(|f| f.1.iter().cloned()).collect();
+    // one decision: (class 0..4, size of the top, right ones in the top, options, the facts blamed, a text for an example)
+    let per = par(ds.len(), threads, |j, k| {
+        let d = &corpus.decisions[ds[j]];
+        let maker = RowMaker::new(k, Some(&union), &defs, 200_000);
+        let mut at = maker.at(d);
+        let mut cut = 0;
+        let marks: Vec<Vec<bool>> = (0..d.moves.len()).map(|i| { let idx = FactIndex::from_facts(maker.option(&mut at, d, i)); facts.iter().map(|f| holds(&f.1, &idx, 200_000, &mut cut)).collect() }).collect();
+        let score = |i: usize| -> f64 { (0..nf).filter(|f| marks[i][*f]).map(|f| facts[f].2).sum() };
+        let scores: Vec<f64> = (0..d.moves.len()).map(score).collect();
+        let top = scores.iter().cloned().fold(f64::MIN, f64::max);
+        let tops: Vec<usize> = (0..scores.len()).filter(|i| scores[*i] == top).collect();
+        let acc = d.accepted();
+        let right_in = tops.iter().filter(|i| acc[**i]).count();
+        let class = match (tops.len() == 1, right_in > 0) { (true, true) => 0, (true, false) => 1, (false, true) => 2, (false, false) => 3 };
+        // the best-scored move the teacher accepts, and what separates the top from it
+        let best_acc = (0..scores.len()).filter(|i| acc[*i]).max_by(|a, b| scores[*a].total_cmp(&scores[*b]));
+        let mut blame = vec![0u32; nf];
+        let mut words = String::new();
+        if let (true, Some(b)) = (right_in == 0, best_acc) {
+            let t = tops[0];
+            for f in 0..nf { if (marks[t][f] && !marks[b][f] && facts[f].2 > 0.0) || (!marks[t][f] && marks[b][f] && facts[f].2 < 0.0) { blame[f] += 1; } }
+            let fs = |i: usize| (0..nf).filter(|f| marks[i][*f]).map(|f| (f + 1).to_string()).collect::<Vec<_>>().join(",");
+            words = format!("{} | the top {} of {} options: {} (sum {:+.2}, facts {}) | the teacher's: {} (sum {:+.2}, facts {})", k.game.state_text(&d.state), tops.len(), d.moves.len(), k.game.move_name(&d.state, &d.moves[t]), top, fs(t), k.game.move_name(&d.state, &d.moves[b]), scores[b], fs(b));
+        }
+        // of the same marks as the teacher's move: how many options share its exact set of facts
+        let same = best_acc.map(|b| (0..scores.len()).filter(|i| marks[*i] == marks[b]).count()).unwrap_or(0);
+        // THE CEILING OF THESE FACTS at this decision, whatever their weights: options with the same facts cannot be told apart, so the best any weights can do is
+        // to put on top the set of facts with the greatest share of accepted moves
+        let ceiling = (0..scores.len()).filter(|i| acc[*i]).map(|b| { let group: Vec<usize> = (0..scores.len()).filter(|i| marks[*i] == marks[b]).collect(); group.iter().filter(|i| acc[**i]).count() as f64 / group.len() as f64 }).fold(0.0, f64::max);
+        // is the teacher's best-scored move PLAIN: every fact that marks it marks more than half of the options here
+        let common: Vec<bool> = (0..nf).map(|f| 2 * marks.iter().filter(|m| m[f]).count() > marks.len()).collect();
+        let plain = best_acc.is_some_and(|b| (0..nf).all(|f| !marks[b][f] || common[f]));
+        let marked: Vec<u32> = (0..nf).map(|f| marks.iter().filter(|m| m[f]).count() as u32).collect();
+        (class, tops.len(), right_in, d.moves.len(), blame, words, same, best_acc.map(|b| top - scores[b]).unwrap_or(0.0), ceiling, plain, marked)
+    });
+    let names = ["alone and right", "alone and wrong", "a tie with a right one in it", "a tie with no right one"];
+    let n = per.len() as f64;
+    let mut expected = 0.0;
+    for c in 0..4 {
+        let of: Vec<&_> = per.iter().filter(|x| x.0 == c).collect();
+        let m = of.len().max(1) as f64;
+        println!("OBS 84 {tag} {}: {} of {} decisions ({:.4}); the top holds {:.1} options of {:.1} on average, {:.2} of them right; options with the very same facts as the teacher's best-scored move {:.1}; the top's sum above that move's {:.2}", names[c], of.len(), per.len(), of.len() as f64 / n, of.iter().map(|x| x.1 as f64).sum::<f64>() / m, of.iter().map(|x| x.3 as f64).sum::<f64>() / m, of.iter().map(|x| x.2 as f64).sum::<f64>() / m, of.iter().map(|x| x.6 as f64).sum::<f64>() / m, of.iter().map(|x| x.7).sum::<f64>() / m);
+    }
+    for x in &per { expected += x.2 as f64 / x.1 as f64; }
+    println!("OBS 84 {tag} the pick drawn evenly from the top is right at {:.4} of the decisions ({} decisions of the first {} games)", expected / n, per.len(), most_games);
+    println!("OBS 84 {tag} THE CEILING of these {nf} facts under any weights (the set of facts with the greatest share of accepted moves put on top at every decision; not reachable by one set of weights): {:.4}", per.iter().map(|x| x.8).sum::<f64>() / n);
+    let wrong = per.iter().filter(|x| x.2 == 0).count();
+    println!("OBS 84 {tag} the teacher's best-scored move is PLAIN (every fact on it marks more than half of the options there) at {} of the {wrong} decisions with no right one in the top, and at {} of the {} with one", per.iter().filter(|x| x.2 == 0 && x.9).count(), per.iter().filter(|x| x.2 > 0 && x.9).count(), per.len() - wrong);
+    let options: f64 = per.iter().map(|x| x.3 as f64).sum();
+    for f in 0..nf { println!("OBS 84 {tag} fact {} marks {:.4} of the options; weight {:+.3}", f + 1, per.iter().map(|x| x.10[f] as f64).sum::<f64>() / options, facts[f].2); }
+    for f in 0..nf { let b: u32 = per.iter().map(|x| x.4[f]).sum(); println!("OBS 84 {tag} fact {} separates the top from the teacher's move at {} of the {} decisions with no right one in the top ({:.3})", f + 1, b, wrong, b as f64 / wrong.max(1) as f64); }
+    let none = per.iter().filter(|x| x.2 == 0 && x.4.iter().all(|b| *b == 0)).count();
+    println!("OBS 84 {tag} no single fact of that kind at {none} of the {wrong}");
+    for c in [1usize, 3] { for x in per.iter().filter(|x| x.0 == c).take(6) { println!("OBS 84 {tag} example, {}: {}", names[c], x.5); } }
+    println!("OBS 84 {tag} time: {:.1} s in all on {threads} threads", t_all.elapsed().as_secs_f64());
+}
+
 thread_local! { static LINE_ENGINE: std::cell::RefCell<Option<Uci>> = const { std::cell::RefCell::new(None) }; }
 
 /// THE TEACHER OF THE READER, with its memory: a file, one position a line (`<the state's text><TAB><move> <score> <expected>;...`, or `-`), read at the start and
