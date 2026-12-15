@@ -12,8 +12,9 @@
 //! written out, those already judged are left out (the ledger's keys), of patterns with the same score and information (the same marking on the sample) one is
 //! taken, and the first few are handed to the gate.
 //! WHAT IT MAY READ: its own games and the keys already judged. It reads no choosing set, no sealed set and no measure, and it is told of a verdict only its word.
+//! LAYER 0'S NOT: of the best patterns the forms with one row negated are scored too (read on the sample by layer 0's matcher) and ranked with the rest.
 //! FACTS ON FACTS: the rows of a definition (a human's, or a kept fact made one) are mined like any other row, so a proposal may stand on them.
-//! NOT DONE YET, said so: it does not read what a refusal rules out (`RulesOut`); the static rows (lines, edges) are not mined; no negated literal is proposed.
+//! NOT DONE YET, said so: it does not read what a refusal rules out (`RulesOut`); the static rows (lines, edges) are not mined.
 //! INTERFACE. `propose(readings, own decisions, kept, judged keys, limits, seed) -> Result<(Vec<Proposed<G>>, ProposeReport), String>`. Called by the harness.
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -33,7 +34,7 @@ use crate::gate::Candidate;
 pub struct Proposed<G: Game> { pub fact: PatternFact<G>, pub score: f64, pub information: f64 }
 
 #[derive(Debug, Default, Clone)]
-pub struct ProposeReport { pub decisions: usize, pub misses: usize, pub decisions_read: usize, pub options_read: usize, pub patterns_counted: usize, pub shortlist_found: usize, pub left_out_judged: usize, pub left_out_same_marking: usize, pub seconds_fit: f64, pub seconds_count: f64, pub seconds_write: f64 }
+pub struct ProposeReport { pub decisions: usize, pub misses: usize, pub decisions_read: usize, pub options_read: usize, pub patterns_counted: usize, pub shortlist_found: usize, pub negated_scored: usize, pub left_out_judged: usize, pub left_out_same_marking: usize, pub seconds_fit: f64, pub seconds_count: f64, pub seconds_write: f64 }
 
 /// What an argument of a mined row is: an owner, a kind of unit, a place.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -134,9 +135,10 @@ fn patterns(rows: &[Fact], m: &Mined, mut visit: impl FnMut(u64, &Fact, &[&Fact]
 /// The body a pattern's text says. The text is of `render`: literals joined by ` & `, a literal `word(arg arg ...)`.
 pub fn parse_body(text: &str) -> Result<Vec<Lit>, String> {
     text.split(" & ").map(|l| {
+        let (neg, l) = match l.strip_prefix("not ") { Some(rest) => (true, rest), None => (false, l) };
         let (rel, rest) = l.split_once('(').ok_or_else(|| format!("`{l}` is not a literal"))?;
         let args = rest.strip_suffix(')').ok_or_else(|| format!("`{l}` is not closed"))?;
-        Ok(Lit { neg: false, relation: Sym::of(rel), args: args.split(' ').filter(|a| !a.is_empty()).map(Arg::parse).collect() })
+        Ok(Lit { neg, relation: Sym::of(rel), args: args.split(' ').filter(|a| !a.is_empty()).map(Arg::parse).collect() })
     }).collect()
 }
 
@@ -218,6 +220,46 @@ where G::State: Send + Sync, G::Move: Send + Sync {
     for p in text_parts { texts.extend(p); }
     rep.shortlist_found = texts.len();
     let mut short: Vec<(String, (f64, f64))> = ranked.iter().filter_map(|(h, c)| texts.get(h).map(|t| (t.clone(), *c))).collect();
+    // LAYER 0'S NOT: of the best patterns, the forms with one row negated ("the move, this row, and NOT that row"). Their score cannot be had from the counts, so
+    // each is read on the sample by the matcher. Where the negated row alone names the other side, the row `sides` names it.
+    let mut negated: Vec<(String, Vec<Lit>)> = vec![];
+    for (text, _) in short.iter().take(limits.propose_negated) {
+        let lits = parse_body(text)?;
+        let (rows, _differs): (Vec<Lit>, Vec<Lit>) = lits.into_iter().partition(|l| !l.is_differ());
+        for k in 1..rows.len() {
+            let mut body: Vec<Lit> = rows.iter().enumerate().filter(|(i, _)| *i != k).map(|(_, l)| l.clone()).collect();
+            let others: std::collections::BTreeSet<Sym> = rows.iter().flat_map(|l| l.vars()).filter(|v| v.text().starts_with("them")).collect();
+            for v in others { body.push(Lit { neg: false, relation: Sym::of(super::pattern::SIDES), args: vec![Arg::Var(Sym::of("me")), Arg::Var(v)] }); }
+            body.push(rows[k].negated());
+            let t = super::pattern::text_of(&body);
+            if !negated.iter().any(|n| n.0 == t) { negated.push((t, body)); }
+        }
+    }
+    rep.negated_scored = negated.len();
+    if !negated.is_empty() {
+        let union: Vec<Lit> = negated.iter().flat_map(|n| n.1.iter().cloned()).collect();
+        let parts: Vec<Vec<(f64, f64)>> = std::thread::scope(|sc| {
+            let hs: Vec<_> = (0..threads).map(|t| { let (chances, negated, union, defs) = (&chances, &negated, &union, &defs); sc.spawn(move || {
+                let kit = readings.kit();
+                let maker = RowMaker::new(&kit, Some(union), defs, limits.match_fuse);
+                let mut sums = vec![(0.0, 0.0); negated.len()];
+                let mut cut = 0;
+                for (d, p) in chances.iter().skip(t).step_by(threads) {
+                    let dec = &corpus.decisions[*d as usize];
+                    let mut at = maker.at(dec);
+                    let mut here = vec![(0.0f64, 0.0f64); negated.len()];
+                    for (i, pi) in p.iter().enumerate() {
+                        let idx = cs_rep::matcher::FactIndex::from_facts(maker.option(&mut at, dec, i));
+                        for (k, n) in negated.iter().enumerate() { if super::pattern::holds(&n.1, &idx, limits.match_fuse, &mut cut) { here[k].0 += pi; if i == dec.best as usize { here[k].1 = 1.0; } } }
+                    }
+                    for (k, (mean, best)) in here.into_iter().enumerate() { sums[k].0 += best - mean; sums[k].1 += mean * (1.0 - mean); }
+                }
+                sums
+            }) }).collect();
+            hs.into_iter().map(|h| h.join().expect("a thread scoring the negated forms")).collect()
+        });
+        for (k, (text, _)) in negated.iter().enumerate() { let (g, i) = parts.iter().fold((0.0, 0.0), |a, p| (a.0 + p[k].0, a.1 + p[k].1)); short.push((text.clone(), (g, i))); }
+    }
     // the greater statistic first; of equal ones the shorter text
     short.sort_by(|a, b| stat(b.1 .0, b.1 .1).total_cmp(&stat(a.1 .0, a.1 .1)).then(a.0.len().cmp(&b.0.len())).then(a.0.cmp(&b.0)));
     let mut out = vec![];

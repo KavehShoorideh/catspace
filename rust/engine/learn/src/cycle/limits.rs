@@ -26,12 +26,14 @@ pub struct Limits {
     pub propose_per_cycle: usize,
     /// how many of the best counted patterns are written out in full before the choice among them
     pub propose_shortlist: usize,
+    /// of how many of the best patterns the forms with one row negated are also scored
+    pub propose_negated: usize,
     /// the rows examined at most by one matching of one fact on one option (the matcher's fuse)
     pub match_fuse: u64,
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { share_propose: 1, share_fit: 2, share_choosing: 5, share_sealed: 2, student_ridge: 1.0, student_steps: 30, student_still: 1e-6, propose_decisions: 400, propose_write_decisions: 44, propose_per_cycle: 8, propose_shortlist: 200, match_fuse: 200_000 }
+        Limits { share_propose: 1, share_fit: 2, share_choosing: 5, share_sealed: 2, student_ridge: 1.0, student_steps: 30, student_still: 1e-6, propose_decisions: 400, propose_write_decisions: 44, propose_per_cycle: 8, propose_shortlist: 200, propose_negated: 60, match_fuse: 200_000 }
     }
 }

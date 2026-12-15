@@ -4,9 +4,16 @@
 # The rows `won`, `drawn`, `one_reply`, `can_win`, `leader` are asked of the game's own rules by the reader; nothing here restates a rule by hand.
 def threat_to_leader(?a ?b) :- bear(?a ?k ?p ?q) & leader(?b ?k2 ?q) & differ(?a ?b)
 def was_threat_to_leader(?a ?b) :- was_bear(?a ?k ?p ?q) & was_leader(?b ?k2 ?q) & differ(?a ?b)
+# layer 0's NOT and AT LEAST SO MANY: a unit none of its own side bears on; a place a side bears on from at least two places
+def unguarded(?o ?k ?q) :- unit(?o ?k ?q) & not bear(?o ?k2 ?p ?q)
+def was_unguarded(?o ?k ?q) :- was_unit(?o ?k ?q) & not was_bear(?o ?k2 ?p ?q)
+def twice_borne(?o ?q) :- atleast 2 ?p : bear(?o ?k ?p ?q)
 fact played(?me ?k0 ?f ?t) & won(?me)
 fact played(?me ?k0 ?f ?t) & can_win(?them) & differ(?me ?them)
 fact played(?me ?k0 ?f ?t) & threat_to_leader(?me ?them)
 fact played(?me ?k0 ?f ?t) & was_threat_to_leader(?them ?me)
 fact played(?me ?k0 ?f ?t) & one_reply(?them) & differ(?me ?them)
 fact played(?me ?k0 ?f ?t) & drawn()
+fact played(?me ?k0 ?f ?t) & took(?them ?k1 ?t) & was_unguarded(?them ?k1 ?t)
+fact played(?me ?k0 ?f ?t) & unguarded(?me ?k1 ?t) & bear(?them ?k2 ?p ?t) & differ(?me ?them)
+fact played(?me ?k0 ?f ?t) & sides(?me ?them) & not bear(?them ?k1 ?p ?t)

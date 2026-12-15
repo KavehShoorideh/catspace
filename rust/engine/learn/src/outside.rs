@@ -61,6 +61,16 @@ impl Uci {
     }
 }
 
+impl Uci {
+    /// PLAN 81: the engine's move at a position given as the game's own text of a state, at a fixed depth.
+    pub fn best_at_depth(&mut self, state_text: &str, depth: u32) -> std::io::Result<String> {
+        self.send(&format!("position fen {state_text}"))?;
+        self.send(&format!("go depth {depth}"))?;
+        let l = self.until("bestmove")?;
+        Ok(l.split_whitespace().nth(1).unwrap_or("0000").to_string())
+    }
+}
+
 impl Drop for Uci {
     fn drop(&mut self) { let _ = self.send("quit"); let _ = self.child.wait(); }
 }

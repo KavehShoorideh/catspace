@@ -55,7 +55,12 @@ fn base() -> (Vec<Definition>, Vec<String>) {
     let text = std::fs::read_to_string(std::env::var("CY_BASE").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/base_facts_81.txt"))).unwrap();
     let (mut defs, mut facts) = (vec![], vec![]);
     for l in text.lines() {
-        if let Some(d) = l.strip_prefix("def ") { let (h, b) = d.split_once(" :- ").expect("a definition is `head :- body`"); defs.push(Definition::new(parse_body(h).unwrap().remove(0), parse_body(b).unwrap())); }
+        if let Some(d) = l.strip_prefix("def ") {
+            let (h, b) = d.split_once(" :- ").expect("a definition is `head :- body`");
+            // `atleast N ?v : body`
+            let (count, b) = match b.strip_prefix("atleast ") { Some(rest) => { let (c, body) = rest.split_once(" : ").expect("`atleast N ?v : body`"); let (n, v) = c.split_once(" ?").expect("`atleast N ?v`"); (Some((n.parse().unwrap(), cs_game::Sym::of(v))), body) } None => (None, b) };
+            defs.push(Definition::counted(parse_body(h).unwrap().remove(0), parse_body(b).unwrap(), count));
+        }
         if let Some(f) = l.strip_prefix("fact ") { facts.push(f.to_string()); }
     }
     (defs, facts)
@@ -86,6 +91,49 @@ fn the_rules_of_the_game_are_rows_and_a_fact_stands_on_a_definition() {
     // a fact that stands on a definition names it among what it rests on
     assert_eq!(threat.rests_on().len(), 2);
     assert_eq!(won.rests_on().len(), 1);
+}
+
+#[test]
+fn the_fast_readers_of_not_and_at_least_agree_with_layer_zeros_formula() {
+    use cs_base::logic::formula::{holds as formula_holds, Domain, Formula};
+    use cs_learn::cycle::pattern::{holds, RowMaker};
+    use cs_rep::matcher::{Binding, FactIndex};
+    let k = kit();
+    let (corpus, _) = Corpus::read(&k.game, SMALL);
+    let names = &k.st.board().names;
+    let one = |rel: &str, of: &[cs_game::Sym]| -> Vec<cs_game::Fact> { of.iter().map(|x| cs_game::Fact { relation: cs_game::Sym::of(rel), args: vec![*x] }).collect() };
+    let lit = |t: &str| Formula::Lit(parse_body(t).unwrap().remove(0));
+    let some = |v: &str, over: &str, body: Formula| Formula::Some { var: cs_game::Sym::of(v), over: Domain::Relation(cs_game::Sym::of(over)), body: Box::new(body) };
+    // NOT: the move takes a unit on a place none of the other side's units then bears on
+    let fast = parse_body("played(?me ?k0 ?f ?t) & took(?them ?k1 ?t) & not bear(?them ?k2 ?p ?t)").unwrap();
+    let meaning = Formula::And(vec![lit("played(?me ?k0 ?f ?t)"), lit("took(?them ?k1 ?t)"), Formula::Not(Box::new(some("k2", "a_kind", some("p", "a_place", lit("bear(?them ?k2 ?p ?t)")))))]);
+    // AT LEAST: a place a side bears on from at least two places
+    let twice = Definition::counted(parse_body("twice_borne(?o ?q)").unwrap().remove(0), parse_body("bear(?o ?k ?p ?q)").unwrap(), Some((2, cs_game::Sym::of("p"))));
+    let twice_meaning = Formula::AtLeast { count: 2, var: cs_game::Sym::of("p"), over: Domain::Relation(cs_game::Sym::of("a_place")), body: Box::new(some("k", "a_kind", lit("bear(?o ?k ?p ?q)"))) };
+    let maker = RowMaker::new(&k, None, &[], 200_000);
+    let (mut options, mut nots, mut rows_twice) = (0, 0, 0);
+    for d in &corpus.decisions {
+        let mut at = maker.at(d);
+        for i in 0..d.moves.len() {
+            let mut rows = maker.option(&mut at, d, i);
+            rows.extend(one("a_kind", names.kind_syms()));
+            rows.extend(one("a_place", names.place_syms()));
+            let idx = FactIndex::new(&rows);
+            options += 1;
+            let f = holds(&fast, &idx, 200_000, &mut 0);
+            assert_eq!(f, formula_holds(&meaning, &Binding::new(), &idx).unwrap(), "NOT differs at decision ply {} option {i}", d.ply);
+            nots += f as usize;
+            if i % 7 == 0 {
+                let got: std::collections::BTreeSet<Vec<cs_game::Sym>> = twice.rows(&idx, 200_000, 1000).into_iter().map(|r| r.args).collect();
+                for o in names.role_syms() { for q in names.place_syms() {
+                    let mut b = Binding::new(); b.insert(cs_game::Sym::of("o"), *o); b.insert(cs_game::Sym::of("q"), *q);
+                    assert_eq!(got.contains(&vec![*o, *q]), formula_holds(&twice_meaning, &b, &idx).unwrap(), "AT LEAST differs at {o} {q}");
+                } }
+                rows_twice += got.len();
+            }
+        }
+    }
+    assert!(options > 200 && nots > 0 && rows_twice > 0, "{options} options, the negated fact held on {nots}, {rows_twice} rows of the counted definition");
 }
 
 #[test]
@@ -177,7 +225,7 @@ fn the_cycles() {
         let k: Vec<&dyn Candidate<Spot>> = kept.iter().map(|c| c.as_ref() as &dyn Candidate<Spot>).collect();
         let (proposed, rep) = propose(&readings, &own, &k, &judged, &climits, glimits.seed + cycle as u64).unwrap();
         let s_propose = t.elapsed().as_secs_f64();
-        println!("OBS 81 {tag} cycle {cycle} propose: the proposer's student misses {} of its {} decisions; {} decisions read ({} options); {} patterns counted; {} of the shortlist written; left out {} judged before, {} with the same marking as one taken; {} proposed; {s_propose:.1} s (fit {:.1}, count {:.1}, write {:.1})", rep.misses, rep.decisions, rep.decisions_read, rep.options_read, rep.patterns_counted, rep.shortlist_found, rep.left_out_judged, rep.left_out_same_marking, proposed.len(), rep.seconds_fit, rep.seconds_count, rep.seconds_write);
+        println!("OBS 81 {tag} cycle {cycle} propose: the proposer's student misses {} of its {} decisions; {} decisions read ({} options); {} patterns counted; {} of the shortlist written; {} negated forms scored; left out {} judged before, {} with the same marking as one taken; {} proposed; {s_propose:.1} s (fit {:.1}, count {:.1}, write {:.1})", rep.misses, rep.decisions, rep.decisions_read, rep.options_read, rep.patterns_counted, rep.shortlist_found, rep.negated_scored, rep.left_out_judged, rep.left_out_same_marking, proposed.len(), rep.seconds_fit, rep.seconds_count, rep.seconds_write);
         if proposed.is_empty() { println!("OBS 81 {tag} cycle {cycle}: nothing left to propose; the cycles end"); break; }
         // one pass of reading for all of the cycle's candidates
         let t = Instant::now();
@@ -289,6 +337,37 @@ fn match_of(a: &Player, b: &Player, openings: usize, seed: u64, random_plies: us
     (res.iter().map(|r| r.0.unwrap_or(0.5)).sum(), res.len(), ended, res.iter().map(|r| r.1).sum::<f64>() / res.len().max(1) as f64)
 }
 
+/// A match of `a` against the outside engine at its weakest (its skill option at the least, one ply deep): each opening is played twice, the sides exchanged.
+/// (the score of a, games, games the rules ended, the mean plies of a game, the mean of a's units less the engine's at the end). The engine draws its weak moves
+/// by its own chance, so two runs differ.
+fn match_engine(a: &Player, skill: u32, depth: u32, openings: usize, seed: u64, random_plies: usize, most_plies: usize, threads: usize) -> (f64, usize, usize, f64, f64) {
+    let res = par(openings * 2, threads, |i, k| {
+        let g = &k.game;
+        let mut eng = Uci::start("stockfish", &[("Threads".into(), "1".into()), ("Hash".into(), "16".into()), ("Skill Level".into(), skill.to_string())]).expect("the engine starts");
+        let a_role = i % 2;
+        let maker = a.maker(k);
+        let mut s = g.initial();
+        let mut plies = 0;
+        let outcome = loop {
+            if let Some(o) = g.outcome(&s) { break Some(o); }
+            if plies >= most_plies { break None; }
+            let moves = g.moves(&s);
+            let salt = cs_learn::cycle::fnv(&[(seed + (i / 2) as u64).to_le_bytes(), (plies as u64).to_le_bytes()].concat());
+            let c = if plies < random_plies { (0..moves.len()).min_by_key(|c| cs_learn::cycle::fnv(&[salt.to_le_bytes(), (*c as u64).to_le_bytes()].concat())).unwrap() } else if g.turn(&s) == a_role { a.choose(&maker, &s, &moves, salt) } else {
+                let name = eng.best_at_depth(&g.state_text(&s), depth).expect("the engine answers");
+                moves.iter().position(|m| g.move_name(&s, m) == name).unwrap_or_else(|| panic!("the engine's move {name} is not a legal move here"))
+            };
+            s = g.apply(&s, &moves[c]);
+            plies += 1;
+        };
+        let units = g.units(&s);
+        let mine = units.iter().filter(|u| u.0 == a_role).count() as f64 - units.iter().filter(|u| u.0 != a_role).count() as f64;
+        (outcome.map(|o| o[a_role] as f64 / 100.0), plies as f64, mine)
+    });
+    let n = res.len().max(1) as f64;
+    (res.iter().map(|r| r.0.unwrap_or(0.5)).sum(), res.len(), res.iter().filter(|r| r.0.is_some()).count(), res.iter().map(|r| r.1).sum::<f64>() / n, res.iter().map(|r| r.2).sum::<f64>() / n)
+}
+
 /// The puzzles a player answers with the puzzle's own first answer: (right, asked).
 fn puzzles_of(p: &Player, puzzles: &[(String, Vec<String>)], threads: usize) -> (usize, usize) {
     let res = par(puzzles.len(), threads, |i, k| {
@@ -364,7 +443,8 @@ fn the_wake_and_sleep() {
     let t = Instant::now();
     let (pr, pn) = puzzles_of(&player, &puzzles, threads);
     println!("OBS 81 {tag} round 0: the player before any round ({} facts): right on {:.4} of the choosing decisions; puzzles {pr} of {pn} ({:.4}); {:.1} s", kept.len(), share(&kept), pr as f64 / pn.max(1) as f64, t.elapsed().as_secs_f64());
-    let mut sums = [0.0f64; 7];
+    let mut sums = [0.0f64; 8];
+    let (sf_openings, sf_skill, sf_depth) = (env_u("CY_ENGINE_OPENINGS", 25) as usize, env_u("CY_ENGINE_SKILL", 0) as u32, env_u("CY_ENGINE_DEPTH", 1) as u32);
     for round in 1..=rounds {
         let t_round = Instant::now();
         // THE WAKE: the player as it is plays itself; the positions where it chose are what the sleep reads
@@ -414,8 +494,12 @@ fn the_wake_and_sleep() {
         let t = Instant::now();
         let (pr, pn) = puzzles_of(&player, &puzzles, threads);
         let s_puzzles = t.elapsed().as_secs_f64();
+        let t = Instant::now();
+        let (e_score, e_games, e_ended, e_plies, e_units) = match_engine(&player, sf_skill, sf_depth, sf_openings, 9_000_000 + round as u64 * 1000, random_plies, most_plies, threads);
+        let s_engine = t.elapsed().as_secs_f64();
+        println!("OBS 81 {tag} round {round} against the outside engine (skill {sf_skill}, depth {sf_depth}): {e_score:.1} of {e_games} games ({:.3}), {e_ended} ended by the rules, {e_plies:.0} plies a game, units ours less theirs at the end {e_units:+.2}; {s_engine:.1} s", e_score / e_games.max(1) as f64);
         let s_round = t_round.elapsed().as_secs_f64();
-        for (a, b) in sums.iter_mut().zip([s_wake, s_label, s_propose, s_read, s_judge, s_match, s_puzzles]) { *a += b; }
+        for (a, b) in sums.iter_mut().zip([s_wake, s_label, s_propose, s_read, s_judge, s_match, s_puzzles, s_engine]) { *a += b; }
         println!("OBS 81 {tag} round {round} wake: {wake_games} games, {plies} plies, {ended} ended by the rules; {} positions labelled; the player missed {} of them", rep.decisions, rep.misses);
         println!("OBS 81 {tag} round {round} done: kept {kept_now} this round, {} in all; right on {:.4} of the choosing decisions; against the random mover {score:.1} of {games_n} games ({:.3}), {ended_m} ended by the rules, units ours less theirs at the end {units:+.2}; puzzles {pr} of {pn} ({:.4})", kept.len(), share(&kept), score / games_n.max(1) as f64, pr as f64 / pn.max(1) as f64);
         println!("OBS 81 {tag} round {round} time: {s_round:.1} s: wake {s_wake:.1}, teacher {s_label:.1}, propose {s_propose:.1}, read {s_read:.1}, judge {s_judge:.1}, match {s_match:.1}, puzzles {s_puzzles:.1}");
@@ -426,5 +510,5 @@ fn the_wake_and_sleep() {
     let (r1, n1) = said(&audit(&c, &sealed, &measure, &glimits, &mut ledger, "audit: all kept").unwrap());
     println!("OBS 81 {tag} SEALED: nothing {r0} of {n0} ({:.4}); the {} kept facts {r1} of {n1} ({:.4})", r0 as f64 / n0.max(1) as f64, kept.len(), r1 as f64 / n1.max(1) as f64);
     for (c, w) in kept.iter().zip(&player.w) { println!("OBS 81 {tag} kept: weight {w:+.3} `{}`", c.text); }
-    println!("OBS 81 {tag} time: whole run {:.1} s; wake {:.1}, teacher {:.1}, propose {:.1}, read {:.1}, judge {:.1}, match {:.1}, puzzles {:.1}", t_all.elapsed().as_secs_f64(), sums[0], sums[1], sums[2], sums[3], sums[4], sums[5], sums[6]);
+    println!("OBS 81 {tag} time: whole run {:.1} s; wake {:.1}, teacher {:.1}, propose {:.1}, read {:.1}, judge {:.1}, match {:.1}, puzzles {:.1}, the outside engine as opponent {:.1}", t_all.elapsed().as_secs_f64(), sums[0], sums[1], sums[2], sums[3], sums[4], sums[5], sums[6], sums[7]);
 }

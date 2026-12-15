@@ -9,3 +9,7 @@ cs_game = { path = "../game" }
 cs_operator = { path = "../operator" }
 cs_rep = { path = "../rep" }
 serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[dev-dependencies]
+# tests only: the fast readers of `cycle` are tested equal to layer 0's own formula
+cs_base = { path = "../base" }
