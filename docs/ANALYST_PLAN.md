@@ -22442,3 +22442,22 @@ THE NUMBERS. Two are left, each named in the limits file and each a debt: the fl
 FIRST BUILD PROPOSED: spread `every_legal_move` and `answers_the_threat`; stop `by_weight` and `by_count`; certainty `as_played`; event `a_unit_ahead`; the reader FOLLOW; the table for the kept facts of one run, with one door changed at a time. Then `by_the_student` and `teacher_accepts`.
 
 OPEN, HIS: (1) whether these four doors are the right cut; (2) what a THREAT is: the proposal is a named set of facts, so that it is data and the gate can judge additions to it; (3) whether the record's own move is good enough to follow at first, or the teacher must accept each move from the start.
+
+### 83 CHECKED AGAINST OUR OWN EARLIER WORK AND THE LITERATURE (2026-12-14; main agent, at Kaveh's word "Check our own previous work on this and what the lit says"; READ from abstracts, summaries and our own notes, not full texts; nothing built)
+
+OUR OWN, ALREADY DECIDED OR BUILT, that the design of plan 83 must use and not write again:
+  (a) THE WEIGHT OF A LINE (SYSTEM_SPEC 11, ledger row 104, `tactics/src/subgoal/stretch.rs` `weight_below`; his decision 2026-12-06): the product of one over the replies AT THE MOVES OF THE DEFENDING SIDE ONLY; the moves of the side that owns the goal do not divide. Plan 83 as written divides at every ply: that differs from his decision and is to be put right (the owner of the event is the side whose fact fired).
+  (b) WHAT A THREAT IS, BUILT (`tactics/src/sheet/forcing.rs`, plan 78.46, game-free): a move is a threat move when it takes a unit, or ends the game, or when the board read as if the same side moved again (the pass) has a unit standing lost that did not stand lost before, or the goal forced in one. SYSTEM_SPEC 7 says the same in words: forcing is "makes a threat the other side must answer". Plan 83's "a named set of facts" would be a second definition beside it.
+  (c) HOW A LINE ENDS, QUIET (SYSTEM_SPEC 6): nothing stands to be lost for either side. A stop kind that plan 83 did not list.
+  (d) THE STOP AS A DOOR (IDEAS, "When to stop reading replies", 2026-12-10, parked): the fixed depth as one kind, the stop by need as a second. Plan 83's stop door is that door; there is to be one.
+  (e) THE CHANCE ORDERS THE READING ONLY until its calibration is measured (rows 102, 103, 104). The chance table is that measurement.
+  (f) A LEARNED STOP was asked for on 2026-10-11 ("a policy on when to stop, preferably RL"): a later kind behind the same door.
+
+THE LITERATURE, and what each is in the words of plan 83:
+  Realization probability search (Tsuruoka, Yokoyama, Chikayama, ICGA Journal 2002): a line is read on while THE PRODUCT OF THE PROBABILITIES OF ITS MOVES stays above a threshold; the probability of a move is that of its CATEGORY (check, recapture, ...), counted from records as times played over times available; a move in several categories takes the greatest; a single legal move is 1. This is the stop `by_weight` with the spread `by_the_student`, and its count is the count of plan 82 part B with our kept facts as the categories. It uses the share of THE MOVE THE LINE TAKES, not an effective count.
+  Singular extensions (Anantharaman, Campbell, Hsu 1988): a move is forced when every other move scores below it by a margin. This is the spread `by_the_teacher`; our accepted moves (score equal to the best) are its margin of zero.
+  Quiescence search: read on through takings and checks until the position is quiet. This is (c).
+  Lambda search (Thomsen 2000), threat-space search (Allis 1994): a threat is a move after which the mover wins if the other side passes; the tree keeps threats and their answers only. This is (b), order one.
+  Variation entropy (Barthelemy 2025, arXiv 2505.03251): the entropy of the candidates along the best line, low where moves are forced; reported to mark the lines people find hard. The nearest published "spread"; its formula was not read.
+
+PROPOSED CHANGES TO PLAN 83 (mine, for his word): (1) `by_weight` is the product of the shares of the moves the line takes, dividing only at the defending side's moves: Tsuruoka's rule and row 104 at once, and with equal shares it is the engine's weight exactly; the effective count stays for `by_count` and the print. (2) `answers_the_threat` asks the built threat read of (b); a set of facts as threats is a later kind. (3) a stop kind `quiet` is added. (4) `by_the_teacher` is the accepted moves, no new number.
