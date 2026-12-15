@@ -512,3 +512,63 @@ fn the_wake_and_sleep() {
     for (c, w) in kept.iter().zip(&player.w) { println!("OBS 81 {tag} kept: weight {w:+.3} `{}`", c.text); }
     println!("OBS 81 {tag} time: whole run {:.1} s; wake {:.1}, teacher {:.1}, propose {:.1}, read {:.1}, judge {:.1}, match {:.1}, puzzles {:.1}, the outside engine as opponent {:.1}", t_all.elapsed().as_secs_f64(), sums[0], sums[1], sums[2], sums[3], sums[4], sums[5], sums[6], sums[7]);
 }
+
+// =================================================================================================================== PLAN 82 part B: the chance table
+
+/// PLAN 82 PART B (SYSTEM_SPEC 9, "A kept fact is not yet a claim"; ledger row 127): for every kept fact of a ledger, on the moves PLAYED in the records where it
+/// fires, how often an event follows: after k own moves the mover's count of units less the other side's is greater than before by at least one. Beside it the same
+/// rate over all played moves. A measurement: no decision reads it. `CY_LABELS` the games (only the moves are read), `CY_LEDGER` the ledger whose kept facts are read.
+#[test]
+#[ignore]
+fn the_chances() {
+    let t_all = Instant::now();
+    let text = std::fs::read_to_string(std::env::var("CY_LABELS").expect("CY_LABELS")).unwrap();
+    let tag = std::env::var("CY_TAG").unwrap_or_else(|_| "chances".into());
+    let threads = env_u("CY_THREADS", std::thread::available_parallelism().map(|n| n.get() as u64).unwrap_or(4)) as usize;
+    let ledger = Ledger::open(&PathBuf::from(std::env::var("CY_LEDGER").expect("CY_LEDGER"))).unwrap();
+    // the definitions as the run made them: a person's, then one for each kept fact in the order kept
+    let (mut defs, _) = base();
+    let mut facts: Vec<(String, Vec<cs_rep::lemma::Lit>)> = vec![];
+    for row in ledger.rows() { if let Row::Verdict { name, verdict: Verdict::Kept, .. } = row { let body = parse_body(name).unwrap(); defs.push(Definition::new(parse_body(&format!("kept_{}()", facts.len() + 1)).unwrap().remove(0), body.clone())); facts.push((name.clone(), body)); } }
+    let games: Vec<Vec<&str>> = text.lines().filter_map(|l| l.split('\t').nth(1)).map(|m| m.split_whitespace().collect()).collect();
+    let union: Vec<cs_rep::lemma::Lit> = facts.iter().flat_map(|f| f.1.iter().cloned()).collect();
+    const KS: usize = 3;
+    // for each game: for each fact (and last, for every played move): fired, and the events after 1, 2, 3 own moves; and whether it fired in the game at all
+    let per_game = par(games.len(), threads, |gi, k| {
+        let g = &k.game;
+        let maker = cs_learn::cycle::pattern::RowMaker::new(k, Some(&union), &defs, 200_000);
+        let mut states = vec![g.initial()];
+        let mut picks = vec![];
+        for name in &games[gi] { let s = states.last().unwrap(); if g.outcome(s).is_some() { break; } let moves = g.moves(s); let Some(i) = moves.iter().position(|m| g.move_name(s, m) == *name) else { break }; let next = g.apply(s, &moves[i]); picks.push((moves, i)); states.push(next); }
+        let lead = |s: &<R as Game>::State, me: usize| { let u = g.units(s); u.iter().filter(|x| x.0 == me).count() as i64 - u.iter().filter(|x| x.0 != me).count() as i64 };
+        let mut sums = vec![[0u64; 1 + KS]; facts.len() + 1];
+        let mut cut = 0;
+        for (ply, (moves, i)) in picks.into_iter().enumerate() {
+            if ply + 2 * KS >= states.len() { break; }
+            let s = &states[ply];
+            let me = g.turn(s);
+            let before = lead(s, me);
+            let events: Vec<bool> = (1..=KS).map(|j| lead(&states[ply + 2 * j], me) > before).collect();
+            let d = cs_learn::cycle::corpus::Decision { state: s.clone(), moves, accepted: vec![], best: 0, first: 0, game: 0, ply: ply as u32 };
+            let mut at = maker.at(&d);
+            let idx = cs_rep::matcher::FactIndex::from_facts(maker.option(&mut at, &d, i));
+            for f in 0..=facts.len() {
+                if f < facts.len() && !cs_learn::cycle::pattern::holds(&facts[f].1, &idx, 200_000, &mut cut) { continue; }
+                sums[f][0] += 1;
+                for (j, e) in events.iter().enumerate() { sums[f][1 + j] += *e as u64; }
+            }
+        }
+        sums
+    });
+    let mut total = vec![[0u64; 1 + KS]; facts.len() + 1];
+    let mut in_games = vec![0u64; facts.len() + 1];
+    for g in &per_game { for f in 0..=facts.len() { if g[f][0] > 0 { in_games[f] += 1; } for j in 0..=KS { total[f][j] += g[f][j]; } } }
+    let rate = |a: u64, b: u64| if b == 0 { 0.0 } else { a as f64 / b as f64 };
+    let base = total[facts.len()];
+    println!("OBS 82 {tag} chances: {} games, {} moves played and read; THE BASE RATE over all of them: a unit ahead after 1 own move {:.4}, after 2 {:.4}, after 3 {:.4}", games.len(), base[0], rate(base[1], base[0]), rate(base[2], base[0]), rate(base[3], base[0]));
+    for (f, (name, _)) in facts.iter().enumerate() {
+        let t = total[f];
+        println!("OBS 82 {tag} chances: fired on {} played moves in {} games ({:.4} of moves); a unit ahead after 1 own move {:.4}, after 2 {:.4}, after 3 {:.4}; against the base after 2: {:+.4}; `{name}`", t[0], in_games[f], rate(t[0], base[0]), rate(t[1], t[0]), rate(t[2], t[0]), rate(t[3], t[0]), rate(t[2], t[0]) - rate(base[2], base[0]));
+    }
+    println!("OBS 82 {tag} chances time: {:.1} s on {threads} threads; {:.1} microseconds a played move, wall", t_all.elapsed().as_secs_f64(), 1e6 * t_all.elapsed().as_secs_f64() / base[0].max(1) as f64);
+}
