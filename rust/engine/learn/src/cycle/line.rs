@@ -50,9 +50,10 @@
 //!                   `ByCount`          on while the effective count of options at the position is at most n ("a handful", said literally; the reference).
 //!                   `WhileAThreatStands` on while, after each move of the owner, a threat of at least a floor stands against the other side: the tree of
 //!                                      lambda search and threat-space search (Allis 1994), and quiescence's "until quiet" (SYSTEM_SPEC 6, QUIET).
+//!                   `WhileNotQuiet`    the same read for BOTH sides (plan 84 S2): on while the other side is threatened or can itself obtain something by force.
 //!                   `ByPlies`          a fixed number of plies: the table of plan 82 part B, kept as the reference.
 //!   `Certain<G>`  IS THE MOVE THE LINE TAKES ONE TO STAND ON. Kinds: `AsPlayed` (the record's own move); `TeacherAccepts` (its score equals the teacher's best).
-//!   `Event<G>`    WHAT IS COUNTED AT THE END for the owner of the line. Kinds: `AUnitAhead`.
+//!   `Event<G>`    WHAT IS COUNTED AT THE END for the owner of the line. Kinds: `AUnitAhead`; `TheTeacherRose` (plan 84 S2: the teacher's judgement of the owner's side rose).
 //! THE READER `follow(kit, states, picks, at, doors, most_plies) -> Stretch`: the line is THE RECORD'S OWN CONTINUATION after the move `picks[at]` (the owner's).
 //!   Ply by ply it asks the spread, the threat where the stop needs it, the certainty, then the stop; it ends where the stop says, at the end of the game or of the
 //!   record, at a move not certain, at a number a kind could not give, or at `most_plies`. No branching, no search. A reader that branches is a later piece.
@@ -92,6 +93,9 @@ pub trait Threat<G: Game>: Send + Sync {
     fn card(&self) -> Card;
     /// The size of the threat standing against the side to move at `state`, on the scale of the game's score; None where the kind cannot say.
     fn size(&self, kit: &Kit<G>, state: &G::State) -> Option<f64>;
+    /// PLAN 84 S2: what the side TO MOVE at `state` can itself obtain by force, on the same scale (0 none); None where the kind cannot say. A kind that reads only
+    /// the threat against the side to move says 0. With `size` this makes QUIET two-sided: nothing stands against the side to move and it can obtain nothing.
+    fn gain(&self, _kit: &Kit<G>, _state: &G::State) -> Option<f64> { Some(0.0) }
 }
 
 /// One step of a line: the position met and the move the line takes from it.
@@ -105,11 +109,14 @@ pub struct Step {
     pub effective: f64,
     /// the size of the threat against the side to move here (asked only where the stop needs it)
     pub threat: Option<f64>,
+    /// what the side to move here can itself obtain by force (asked only where the stop needs it)
+    pub gain: Option<f64>,
 }
 
 pub trait Stop: Send + Sync {
     fn card(&self) -> Card;
     fn needs_threat(&self) -> bool { false }
+    fn needs_gain(&self) -> bool { false }
     /// Is the line read on through its last step (the move of the last step is then taken).
     fn on(&self, steps: &[Step]) -> bool;
 }
@@ -157,7 +164,8 @@ pub fn follow<G: Game>(kit: &Kit<G>, states: &[G::State], picks: &[(Vec<G::Move>
         let Some(chances) = doors.spread.chances(kit, &here) else { break Why::NotSaid };
         let threat = if doors.stop.needs_threat() { match doors.threat.as_ref().and_then(|t| t.size(kit, &states[i])) { Some(x) => Some(x), None => break Why::NotSaid } } else { None };
         match doors.certain.stands(kit, &here, taken) { None => break Why::NotSaid, Some(false) => break Why::NotCertain, Some(true) => {} }
-        let step = Step { owner_moves: g.turn(&states[i]) == owner, chance: chances[taken], effective: effective(&chances), threat };
+        let gain = if doors.stop.needs_gain() { match doors.threat.as_ref().and_then(|t| t.gain(kit, &states[i])) { Some(x) => Some(x), None => break Why::NotSaid } } else { None };
+        let step = Step { owner_moves: g.turn(&states[i]) == owner, chance: chances[taken], effective: effective(&chances), threat, gain };
         steps.push(step);
         if !doors.stop.on(&steps) { steps.pop(); break Why::TheStop; }
         let b = -step.chance.log2();
@@ -239,6 +247,7 @@ impl<G: Game> Spread<G> for Remembered<G> {
 impl<G: Game, T: Threat<G> + ?Sized> Threat<G> for Arc<T> {
     fn card(&self) -> Card { (**self).card() }
     fn size(&self, kit: &Kit<G>, state: &G::State) -> Option<f64> { (**self).size(kit, state) }
+    fn gain(&self, kit: &Kit<G>, state: &G::State) -> Option<f64> { (**self).gain(kit, state) }
 }
 
 /// Kaveh's definition: what the side to move can count on with its best move, less what it can count on if it passes (the other side's best after the pass, turned
@@ -296,9 +305,9 @@ impl<G: Game + Placed> Goal<G> for TakesAUnitAndKeepsIt {
 pub struct OrderCost { pub asked: u64, pub remembered: u64, pub fused: u64, pub positions: u64 }
 
 /// LAMBDA SEARCH'S THREAT, as published (see the header; the trees are layer 4's, `cs_tactics::reacher::Trees`, plan 84 stage 0): 1 where a threat of an order up to `order` stands against the side to move, 0 where none does.
-pub struct OfOrder<G: Game> { pub goal: Box<dyn Goal<G>>, pub order: u32, pub depth: u32, pub fuse: u64, memory: std::sync::Mutex<std::collections::HashMap<u64, Option<f64>>>, cost: std::sync::Mutex<OrderCost> }
+pub struct OfOrder<G: Game> { pub goal: Box<dyn Goal<G>>, pub order: u32, pub depth: u32, pub fuse: u64, memory: std::sync::Mutex<std::collections::HashMap<u64, Option<f64>>>, gains: std::sync::Mutex<std::collections::HashMap<u64, Option<f64>>>, cost: std::sync::Mutex<OrderCost> }
 impl<G: Game> OfOrder<G> {
-    pub fn new(goal: Box<dyn Goal<G>>, order: u32, depth: u32, fuse: u64) -> Self { OfOrder { goal, order, depth, fuse, memory: Default::default(), cost: Default::default() } }
+    pub fn new(goal: Box<dyn Goal<G>>, order: u32, depth: u32, fuse: u64) -> Self { OfOrder { goal, order, depth, fuse, memory: Default::default(), gains: Default::default(), cost: Default::default() } }
     pub fn cost(&self) -> OrderCost { *self.cost.lock().unwrap() }
 }
 
@@ -314,6 +323,15 @@ impl<G: Game> Threat<G> for OfOrder<G> {
         self.memory.lock().unwrap().insert(key, said);
         let mut c = self.cost.lock().unwrap();
         c.asked += 1; c.positions += made; if said.is_none() { c.fused += 1; }
+        said
+    }
+    /// 1 where the side to move has itself a tree of an order below `order` with value 1 (it obtains the goal by force of that order), else 0.
+    fn gain(&self, kit: &Kit<G>, state: &G::State) -> Option<f64> {
+        let key = kit.game.key(state);
+        if let Some(v) = self.gains.lock().unwrap().get(&key) { return *v; }
+        let goal = |s: &G::State, m: &G::Move| self.goal.reached(kit, s, m);
+        let said = cs_tactics::reacher::Trees::new(&kit.game, &goal, kit.game.turn(state), self.fuse).below(self.order, state, self.depth).map(|v| if v { 1.0 } else { 0.0 });
+        self.gains.lock().unwrap().insert(key, said);
         said
     }
 }
@@ -341,6 +359,16 @@ impl Stop for WhileAThreatStands {
     fn card(&self) -> Card { Card { name: "while_a_threat_stands", method: "the tree of lambda search (Thomsen 2000) and threat-space search (Allis 1994); quiescence's until quiet", numbers: format!("floor {} of the game's score", self.floor), cost: "the threat at every position" } }
     fn needs_threat(&self) -> bool { true }
     fn on(&self, steps: &[Step]) -> bool { steps.last().is_none_or(|s| s.owner_moves || s.threat.unwrap_or(0.0) >= self.floor) }
+}
+
+/// PLAN 84 S2, THE STOP QUIET FOR BOTH SIDES: on while, after a move of the owner, the other side is threatened OR can itself obtain something by force (a taking
+/// back is such a gain: the one-sided stop ends a line between a taking and its answer). Dual lambda search's idea (Soeda, Kaneko, Tanaka 2005: both sides' threats).
+pub struct WhileNotQuiet { pub floor: f64 }
+impl Stop for WhileNotQuiet {
+    fn card(&self) -> Card { Card { name: "while_not_quiet", method: "the stop of `while_a_threat_stands` read for both sides (dual lambda search, Soeda and others 2005)", numbers: format!("floor {} of the game's score", self.floor), cost: "the threat and the gain at every position" } }
+    fn needs_threat(&self) -> bool { true }
+    fn needs_gain(&self) -> bool { true }
+    fn on(&self, steps: &[Step]) -> bool { steps.last().is_none_or(|s| s.owner_moves || s.threat.unwrap_or(0.0) >= self.floor || s.gain.unwrap_or(0.0) >= self.floor) }
 }
 
 pub struct ByPlies { pub plies: usize }
@@ -376,5 +404,16 @@ impl<G: Game> Event<G> for AUnitAhead {
     fn happened(&self, kit: &Kit<G>, start: &G::State, end: &G::State, owner: usize) -> bool {
         let lead = |s: &G::State| { let u = kit.game.units(s); u.iter().filter(|x| x.0 == owner).count() as i64 - u.iter().filter(|x| x.0 != owner).count() as i64 };
         lead(end) > lead(start)
+    }
+}
+
+/// PLAN 84 S2: the teacher's judgement of the owner's side rose by at least `by` (on the scale of the game's score) between the start and the end. Where the
+/// teacher cannot say at either, the event did not happen.
+pub struct TheTeacherRose<G: Game> { pub teacher: Arc<dyn Teacher<G>>, pub by: f64 }
+impl<G: Game> Event<G> for TheTeacherRose<G> {
+    fn card(&self) -> Card { Card { name: "the_teacher_rose", method: "none: the teacher's expected score for the owner, the end less the start", numbers: format!("by at least {} of the game's score (INVENTED)", self.by), cost: "two calls of the teacher, remembered" } }
+    fn happened(&self, kit: &Kit<G>, start: &G::State, end: &G::State, owner: usize) -> bool {
+        let of = |s: &G::State| self.teacher.lines(kit, s).and_then(|l| l.first().map(|x| if kit.game.turn(s) == owner { x.expected } else { 1.0 - x.expected }));
+        match (of(start), of(end)) { (Some(a), Some(b)) => b - a >= self.by, _ => false }
     }
 }

@@ -627,7 +627,7 @@ fn the_chances() {
 }
 
 // ================================================================================================================================ PLAN 83: the reader of a line
-use cs_learn::cycle::line::{self, AUnitAhead, AsPlayed, ByBits, ByCategory, ByCount, ByPlies, ByTheTeacher, Doors, EveryLegalMove, FallUnderPass, OfOrder, Plies, Remembered, Stretch, TakesAUnit, TakesAUnitAndKeepsIt, Teacher, TeacherAccepts, Told, WhileAThreatStands, Why, WHYS};
+use cs_learn::cycle::line::{self, AUnitAhead, AsPlayed, ByBits, ByCategory, ByCount, ByPlies, ByTheTeacher, Doors, EveryLegalMove, FallUnderPass, OfOrder, Plies, Remembered, Stretch, TakesAUnit, TakesAUnitAndKeepsIt, Teacher, TheTeacherRose, TeacherAccepts, Told, WhileAThreatStands, WhileNotQuiet, Why, WHYS};
 
 /// The states and the picks of a record: `states[i]` before the move `picks[i]`, and one more state after the last move.
 fn record(k: &Kit<R>, names: &[&str]) -> (Vec<<R as Game>::State>, Vec<(Vec<<R as Game>::Move>, usize)>) {
@@ -690,6 +690,12 @@ fn a_threat_of_an_order_stands_where_the_trees_of_lambda_search_say() {
     assert!(a.plies == 0 && a.why == Why::TheStop, "{a:?}");
     let b = line::follow(&k, &states, &picks, 1, &doors(), 40);
     assert!(b.plies == 2 && b.why == Why::TheStop && !b.event, "{b:?}");
+    // the line of the taking itself (the third move): the one-sided stop ends it before the taking back (a unit ahead, wrongly); the stop quiet for both sides reads the taking back
+    let c = line::follow(&k, &states, &picks, 2, &doors(), 40);
+    assert!(c.plies == 0 && c.event, "{c:?}");
+    let both = Doors::<R> { spread: Box::new(EveryLegalMove), threat: Some(Box::new(keeps(1))), stop: Box::new(WhileNotQuiet { floor: 0.5 }), certain: Box::new(AsPlayed), event: Box::new(AUnitAhead) };
+    let d = line::follow(&k, &states, &picks, 2, &both, 40);
+    assert!(d.plies >= 1 && !d.event, "{d:?}");
 }
 
 thread_local! { static LINE_ENGINE: std::cell::RefCell<Option<Uci>> = const { std::cell::RefCell::new(None) }; }
@@ -796,6 +802,7 @@ fn the_lines() {
         let o: Arc<OfOrder<R>> = Arc::new(OfOrder::new(if keeps { Box::new(TakesAUnitAndKeepsIt::default()) } else { Box::new(TakesAUnit) }, n, d, order_fuse));
         let name = format!("while a threat of order {n} stands, trees to {d} plies, goal {} (lambda search as published)", if keeps { "a unit taken and kept" } else { "a unit taken" });
         orders.push((name.clone(), o.clone()));
+        if keeps && d <= 3 { let o2 = o.clone(); configs.push((format!("while not quiet for either side, order {n}, trees to {d} plies, goal a unit taken and kept (plan 84)"), Box::new(move || Doors { spread: Box::new(EveryLegalMove), threat: Some(Box::new(o2.clone())), stop: Box::new(WhileNotQuiet { floor: 0.5 }), certain: Box::new(AsPlayed), event: Box::new(AUnitAhead) }))); }
         configs.push((name, Box::new(move || Doors { spread: Box::new(EveryLegalMove), threat: Some(Box::new(o.clone())), stop: Box::new(WhileAThreatStands { floor: 0.5 }), certain: Box::new(AsPlayed), event: Box::new(AUnitAhead) })));
     } }
     let (cb, cr, cn, cd) = (facts.iter().map(|f| f.1.clone()).collect::<Vec<_>>(), rates.clone(), rate(played[nf], there[nf]), defs.clone());
@@ -830,6 +837,36 @@ fn the_lines() {
         let c = o.cost();
         println!("OBS 83 {tag} [{name}] cost: {} questions, {} from its memory, {} stopped by the fuse of {} positions; {} positions made, {:.0} a question read", c.asked, c.remembered, c.fused, order_fuse, c.positions, c.positions as f64 / (c.asked - c.remembered).max(1) as f64);
         println!("OBS 83 {tag} [{name}] against the teacher's fall under a pass of at least 0.15, positions: both stand {}, only the order {}, only the teacher's {}, neither {}, not said {}; {:.1} s", x[0], x[1], x[2], x[3], x[4], t.elapsed().as_secs_f64());
+    }
+    // ---- stage 5 (PLAN 84 S2): THE CHANCE COUNTED FROM THE LEAF. A leaf is a position quiet for BOTH sides by one kind of the threat: no threat stands against
+    // the side to move, and it has no tree of those orders itself (nothing it can take and keep by force); from it the record's next forced stretch is followed, and the event is counted for the side to move at the leaf:
+    // for every leaf (the base), for the leaves where a move of a fact is THERE TO PLAY, and for those where the move played is one.
+    for (name, o) in orders.iter().filter(|x| x.0.contains("kept") && (x.0.contains("order 1 ") || x.0.contains("to 3 plies"))) {
+        for rose in [false, true] {
+            let t = Instant::now();
+            let per = par(read.len(), threads, |gi, k| {
+                use cs_learn::cycle::line::Threat;
+                let (states, picks, marks) = &read[gi];
+                let doors = Doors::<R> { spread: Box::new(EveryLegalMove), threat: Some(Box::new(o.clone())), stop: Box::new(WhileNotQuiet { floor: 0.5 }), certain: Box::new(AsPlayed), event: if rose { Box::new(TheTeacherRose { teacher: teach.clone(), by: 0.1 }) } else { Box::new(AUnitAhead) } };
+                let mut sums = vec![[0f64; 4]; nf + 1];
+                let mut seen = 0u64;
+                for at in 0..picks.len() {
+                    seen += 1;
+                    if o.size(k, &states[at]) != Some(0.0) || o.gain(k, &states[at]) != Some(0.0) { continue; }
+                    let e = line::follow(k, states, picks, at, &doors, l.line_most_plies).event as u64 as f64;
+                    sums[nf][0] += 1.0; sums[nf][1] += e;
+                    for f in 0..nf { if marks[at].iter().any(|m| m[f]) { sums[f][0] += 1.0; sums[f][1] += e; } if marks[at][picks[at].1][f] { sums[f][2] += 1.0; sums[f][3] += e; } }
+                }
+                (sums, seen)
+            });
+            let mut tot = vec![[0f64; 4]; nf + 1];
+            let mut seen = 0u64;
+            for (g, n) in &per { seen += n; for f in 0..=nf { for j in 0..4 { tot[f][j] += g[f][j]; } } }
+            let base = tot[nf][1] / tot[nf][0].max(1.0);
+            let ev = if rose { "the teacher's judgement rose by 0.1" } else { "a unit ahead" };
+            println!("OBS 84 {tag} leaf [{name}; event: {ev}] {} leaves of {seen} positions; the event by the end of the next forced stretch, for the side to move at the leaf: {base:.4}; {:.1} s", tot[nf][0], t.elapsed().as_secs_f64());
+            for f in 0..nf { let x = tot[f]; println!("OBS 84 {tag} leaf [{name}; event: {ev}] fact {}: there to play at {} leaves, the event {:.4}, against the base {:+.4}; played at {}, the event {:.4}, against the base {:+.4}", f + 1, x[0], x[1] / x[0].max(1.0), x[1] / x[0].max(1.0) - base, x[2], x[3] / x[2].max(1.0), x[3] / x[2].max(1.0) - base); }
+        }
     }
     println!("OBS 83 {tag} time: {:.1} s in all on {threads} threads", t_all.elapsed().as_secs_f64());
 }
