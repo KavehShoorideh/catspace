@@ -12,7 +12,7 @@ use crate::gate::{Check, CheckCard, Profile};
 pub fn cards() -> Vec<CheckCard> { vec![runs::RUNS_CARD, two_instances::TWO_INSTANCES_CARD, not_a_repeat::NOT_A_REPEAT_CARD, gain::GAIN_CARD] }
 
 /// A check by its name, for any position type. `None`: no check of that name is built. THE ONE PLACE a name becomes a check.
-pub fn by_name<P>(name: &str) -> Option<Box<dyn Check<P>>> {
+pub fn by_name<P: Clone + 'static>(name: &str) -> Option<Box<dyn Check<P>>> {
     match name {
         "runs" => Some(Box::new(runs::Runs)),
         "two_instances" => Some(Box::new(two_instances::TwoInstances)),
@@ -23,7 +23,7 @@ pub fn by_name<P>(name: &str) -> Option<Box<dyn Check<P>>> {
 }
 
 /// The typed profile of a profile's card: its checks in the order the card asks them. An error names every check the card asks that is not built.
-pub fn profile_of<P>(card: &ProfileCard) -> Result<Profile<P>, String> {
+pub fn profile_of<P: Clone + 'static>(card: &ProfileCard) -> Result<Profile<P>, String> {
     let mut checks: Vec<Box<dyn Check<P>>> = vec![];
     let mut missing: Vec<&str> = vec![];
     for name in card.checks {

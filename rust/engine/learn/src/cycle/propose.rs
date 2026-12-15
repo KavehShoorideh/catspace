@@ -179,7 +179,7 @@ where G::State: Send + Sync, G::Move: Send + Sync {
                 for (i, pi) in p.iter().enumerate() {
                     one.clear();
                     patterns(&maker.option(&mut at, dec, i), m, |h, _, _, _, _| { one.insert(h); });
-                    for h in &one { let e = here.entry(*h).or_default(); e.0 += pi; if i == dec.best as usize { e.1 = 1.0; } }
+                    for h in &one { let e = here.entry(*h).or_default(); e.0 += pi; if i == dec.best() { e.1 = 1.0; } }
                 }
                 for (h, (mean, best)) in here { let e = sums.entry(h).or_default(); e.0 += best - mean; e.1 += mean * (1.0 - mean); }
             }
@@ -250,7 +250,7 @@ where G::State: Send + Sync, G::Move: Send + Sync {
                     let mut here = vec![(0.0f64, 0.0f64); negated.len()];
                     for (i, pi) in p.iter().enumerate() {
                         let idx = cs_rep::matcher::FactIndex::from_facts(maker.option(&mut at, dec, i));
-                        for (k, n) in negated.iter().enumerate() { if super::pattern::holds(&n.1, &idx, limits.match_fuse, &mut cut) { here[k].0 += pi; if i == dec.best as usize { here[k].1 = 1.0; } } }
+                        for (k, n) in negated.iter().enumerate() { if super::pattern::holds(&n.1, &idx, limits.match_fuse, &mut cut) { here[k].0 += pi; if i == dec.best() { here[k].1 = 1.0; } } }
                     }
                     for (k, (mean, best)) in here.into_iter().enumerate() { sums[k].0 += best - mean; sums[k].1 += mean * (1.0 - mean); }
                 }

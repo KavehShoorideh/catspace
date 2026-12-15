@@ -45,6 +45,8 @@ def _start(args):
     global _engine, _args
     import chess.engine
     _args = args
+    if args.no_teacher:
+        return
     _engine = chess.engine.SimpleEngine.popen_uci(ENGINE)
     _engine.configure({"Threads": 1, "Hash": 16})
 
@@ -60,7 +62,11 @@ def _label(job):
     few = 0
     t0 = time.perf_counter()
     for ply, name in enumerate(names):
-        if ply >= _args.first and (ply - _args.first) % _args.step == 0 and board.legal_moves.count() >= 2:
+        if _args.no_teacher:
+            # PLAN 82 part A: the positions are named and the teacher is not asked; a reader asks for a label when it first needs it
+            if ply >= _args.first and (ply - _args.first) % _args.step == 0 and board.legal_moves.count() >= 2:
+                labels.append(f"{ply}:")
+        elif ply >= _args.first and (ply - _args.first) % _args.step == 0 and board.legal_moves.count() >= 2:
             lines = _engine.analyse(board, chess.engine.Limit(depth=_args.depth), multipv=_args.lines)
             best = lines[0]["score"].relative
             accepted = [board.uci(l["pv"][0]) for l in lines if l.get("pv") and l["score"].relative == best]
@@ -87,6 +93,7 @@ def main() -> None:
     p.add_argument("--few-units", type=int, default=12, help="a position with at most this many units is counted as a late one")
     p.add_argument("--jobs", type=int, default=os.cpu_count())
     p.add_argument("--tag", default="short")
+    p.add_argument("--no-teacher", action="store_true", help="name the sampled positions and ask the teacher for nothing (labels are made later, when needed)")
     a = p.parse_args()
     t0 = time.perf_counter()
     games = read_games(a.games, a.min_plies, a.skip)
@@ -108,7 +115,7 @@ def main() -> None:
                 print(f"OBS 81 labels progress: {done} of {len(games)} games, {positions} positions, {el:.1f} s", flush=True)
     wall = time.perf_counter() - t1
     print(f"OBS 81 labels {a.tag}: teacher {ENGINE} depth {a.depth}, {a.lines} lines, positions from ply {a.first} every {a.step} plies, games {a.skip} to {a.skip + len(games)}")
-    print(f"OBS 81 labels {a.tag}: {len(games)} games, {positions} positions labelled, of which {few} with at most {a.few_units} units (the late game)")
+    print(f"OBS 81 labels {a.tag}: {len(games)} games, {positions} positions {"named (no teacher asked)" if a.no_teacher else "labelled"}, of which {few} with at most {a.few_units} units (the late game)")
     print(f"OBS 81 labels {a.tag}: reading the records {t_read:.1f} s; labelling {wall:.1f} s wall on {a.jobs} processes; {positions / max(wall, 1e-9):.0f} positions a second; {1000 * engine_s / max(positions, 1):.1f} ms of one core a position")
     print(f"OBS 81 labels {a.tag}: written {out}")
 

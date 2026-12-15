@@ -31,11 +31,11 @@ impl Design {
         let mut d = Design { facts: kept.len(), start: vec![0], active: vec![], at: vec![], accepted: vec![] };
         for &k in decisions {
             let dec = corpus.decisions.get(k as usize).ok_or_else(|| format!("no decision {k}"))?;
-            d.at.push((d.start.len() - 1, dec.moves.len(), dec.best as usize, k));
+            d.at.push((d.start.len() - 1, dec.moves.len(), dec.best(), k));
             for i in 0..dec.moves.len() {
                 for (f, c) in kept.iter().enumerate() { if let Reading::Value(_) = c.read(&Spot { decision: k, option: Some(i as u16) })? { d.active.push(f as u16); } }
                 d.start.push(d.active.len() as u32);
-                d.accepted.push(dec.accepted[i]);
+                d.accepted.push(dec.accepted()[i]);
             }
         }
         Ok(d)
@@ -144,20 +144,25 @@ pub fn right(d: &Design, s: &Student, seed: u64) -> (Vec<bool>, Vec<usize>) {
 pub struct ScoreClock { pub scores: u64, pub from_memory: u64, pub seconds: f64 }
 
 /// THE MEASURE: the share of decisions on which the student that reads the kept facts picks a move the teacher accepts. It holds its own fitting decisions.
-pub struct StudentMeasure<G: Game> { readings: Arc<Readings<G>>, fitting: Vec<u32>, key: String, limits: Limits, memory: Mutex<HashMap<String, Score>>, clock: Mutex<ScoreClock> }
+/// `ask_labels`: called with the decisions a score is about to read, before it reads them (PLAN 82 part A: a measure that makes its labels only when asked).
+pub struct StudentMeasure<G: Game> { readings: Arc<Readings<G>>, fitting: Vec<u32>, key: String, limits: Limits, memory: Mutex<HashMap<String, Score>>, clock: Mutex<ScoreClock>, ask_labels: Option<Box<dyn Fn(&[u32]) + Send + Sync>> }
 
 impl<G: Game + Placed + 'static> StudentMeasure<G> where G::State: Send + Sync, G::Move: Send + Sync {
     pub fn new(readings: &Arc<Readings<G>>, fitting: Vec<u32>, limits: Limits) -> Self {
         let ids: Vec<String> = fitting.iter().map(|d| d.to_string()).collect();
         let key = cs_rep::sha::sha256_hex(format!("student measure v1: conditional logit on the teacher's first move, ridge {}, steps {}, still {}; right = the pick is accepted\ncorpus {}\nfitting {}", limits.student_ridge, limits.student_steps, limits.student_still, readings.corpus.key, ids.join(",")).as_bytes());
-        StudentMeasure { readings: readings.clone(), fitting, key, limits, memory: Mutex::new(HashMap::new()), clock: Mutex::new(ScoreClock::default()) }
+        StudentMeasure { readings: readings.clone(), fitting, key, limits, memory: Mutex::new(HashMap::new()), clock: Mutex::new(ScoreClock::default()), ask_labels: None }
     }
+    /// The measure with a maker of labels: it is called with the decisions about to be read.
+    pub fn with_labels(mut self, ask: Box<dyn Fn(&[u32]) + Send + Sync>) -> Self { self.ask_labels = Some(ask); self }
+    fn labels_for(&self, decisions: &[u32]) { if let Some(ask) = &self.ask_labels { ask(decisions); } }
     pub fn clock(&self) -> ScoreClock { *self.clock.lock().unwrap() }
     /// The student fitted on the measure's own games with `kept`.
-    pub fn student(&self, kept: &[&dyn Candidate<Spot>]) -> Result<Student, String> { Ok(fit(&Design::of(&self.readings.corpus, &self.fitting, kept)?, &self.limits)) }
+    pub fn student(&self, kept: &[&dyn Candidate<Spot>]) -> Result<Student, String> { self.labels_for(&self.fitting); Ok(fit(&Design::of(&self.readings.corpus, &self.fitting, kept)?, &self.limits)) }
     /// (right, of) on some decisions for the student fitted with `kept` (a report for a reader; no proposer is handed it).
     pub fn share(&self, kept: &[&dyn Candidate<Spot>], decisions: &[u32], seed: u64) -> Result<(u64, u64), String> {
         let s = self.student(kept)?;
+        self.labels_for(decisions);
         let (r, _) = right(&Design::of(&self.readings.corpus, decisions, kept)?, &s, seed);
         Ok((r.iter().filter(|x| **x).count() as u64, r.len() as u64))
     }
@@ -175,6 +180,7 @@ impl<G: Game + Placed + 'static> Measure<Spot> for StudentMeasure<G> where G::St
         let mut decisions = vec![];
         for g in games { for s in &g.positions { if s.option.is_some() { return Err(format!("game `{}`: the measure scores whole decisions, not one option", g.id)); } decisions.push(s.decision); } }
         let student = self.student(kept)?;
+        self.labels_for(&decisions);
         let (r, _) = right(&Design::of(&self.readings.corpus, &decisions, kept)?, &student, seed);
         let mut at = 0;
         let score = Score { by_game: games.iter().map(|g| { let n = g.positions.len(); at += n; GameScore { game: g.id.clone(), right: r[at - n..at].to_vec() } }).collect() };

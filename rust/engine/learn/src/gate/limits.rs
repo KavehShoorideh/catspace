@@ -25,10 +25,16 @@ pub struct Limits {
     pub gain_prior_variance: f64,
     /// how many made-up observations the two priors above weigh (arXiv 2010.09686, eq. 15, the 1 in t + 1; confseq `fake_obs`)
     pub gain_prior_weight: f64,
+    /// PLAN 82 part A: how many counting units the check asks the measure for first; after each part twice as many. 0: all at once (as before the plan).
+    /// INVENTED for an experiment on a branch.
+    pub gain_first_units: u64,
+    /// PLAN 82 part A: the most counting units read for one candidate before it is left not decided (or refused for no gain on what was read). 0: the whole
+    /// choosing set. INVENTED for an experiment on a branch; it is what one candidate may cost.
+    pub gain_budget_units: u64,
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { seed: 0, gain_false_keep_rate: 0.05, gain_bet_cap: 1.0, gain_prior_mean: 0.5, gain_prior_variance: 0.25, gain_prior_weight: 1.0 }
+        Limits { seed: 0, gain_false_keep_rate: 0.05, gain_bet_cap: 1.0, gain_prior_mean: 0.5, gain_prior_variance: 0.25, gain_prior_weight: 1.0, gain_first_units: 0, gain_budget_units: 0 }
     }
 }

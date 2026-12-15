@@ -79,15 +79,15 @@ fn the_rules_of_the_game_are_rows_and_a_fact_stands_on_a_definition() {
     let fact = |t: &str| PatternFact::new(parse_body(t).unwrap(), &readings);
     let on = |f: &PatternFact<R>, d: usize| { let dec = &readings.corpus.decisions[d]; (0..dec.moves.len()).filter(|i| f.read(&Spot { decision: d as u32, option: Some(*i as u16) }).unwrap() != Reading::Absent).collect::<Vec<_>>() };
     let (won, threat, lets) = (fact(&facts[0]), fact(&facts[2]), fact(&facts[1]));
-    let last = readings.corpus.decisions[2].best as usize;
+    let last = readings.corpus.decisions[2].best();
     assert_eq!(on(&won, 2), vec![last], "one move ends the game with the mover's win, the labelled one");
     assert!(on(&threat, 2).contains(&last) && on(&threat, 2).len() < readings.corpus.decisions[2].moves.len(), "the move that ends the game also bears on the leader");
     // at ply 4 no move ends the game; some moves bear on the leader, the labelled quiet move does not
     let d0 = &readings.corpus.decisions[0];
-    assert!(on(&won, 0).is_empty() && !on(&threat, 0).is_empty() && !on(&threat, 0).contains(&(d0.best as usize)));
+    assert!(on(&won, 0).is_empty() && !on(&threat, 0).is_empty() && !on(&threat, 0).contains(&d0.best()));
     // at the decision before (ply 5) every move but the ones that stop it lets the other side end the game at once; the move played (g8f6) is one that lets it
     let before = &readings.corpus.decisions[1];
-    assert!(on(&lets, 1).contains(&(before.best as usize)) && on(&lets, 1).len() < before.moves.len());
+    assert!(on(&lets, 1).contains(&before.best()) && on(&lets, 1).len() < before.moves.len());
     // a fact that stands on a definition names it among what it rests on
     assert_eq!(threat.rests_on().len(), 2);
     assert_eq!(won.rests_on().len(), 1);
@@ -153,7 +153,7 @@ fn a_fact_marks_some_options_and_reads_as_one_with_its_complement() {
     assert!(some >= 3 && none >= 3, "takes: marked somewhere at {some} decisions, nowhere at {none}");
     // decision 3 of game a (ply 8): the labelled move e4d5 takes
     let d = corpus.decisions.iter().position(|d| d.game == 0 && d.ply == 8).unwrap();
-    assert_eq!(takes.read(&Spot { decision: d as u32, option: Some(corpus.decisions[d].best) }).unwrap(), Reading::Value(1));
+    assert_eq!(takes.read(&Spot { decision: d as u32, option: Some(corpus.decisions[d].best() as u16) }).unwrap(), Reading::Value(1));
 }
 
 #[test]
@@ -321,6 +321,52 @@ fn label(states: &[<R as Game>::State], depth: u32, lines: u32, threads: usize) 
     out.into_iter().map(|x| x.1).collect()
 }
 
+/// PLAN 82 PART A, THE LABEL MEMORY: the teacher is asked for a position the first time a reader needs its label, never before and never twice. A file, one
+/// position a line (`<the game's text of the state><TAB><the accepted moves, the first line first, or - where the teacher gave none>`), read at the start and
+/// added to. `clock`: decisions asked for, of them found labelled already, found in the memory, asked of the teacher; the teacher's wall seconds.
+struct LabelMemory { map: std::sync::Mutex<std::collections::HashMap<String, String>>, file: std::sync::Mutex<std::fs::File>, clock: std::sync::Mutex<(u64, u64, u64, u64, f64)> }
+
+fn label_memory(path: &std::path::Path) -> Arc<LabelMemory> {
+    let map = std::fs::read_to_string(path).unwrap_or_default().lines().filter_map(|l| l.split_once('\t').map(|(a, b)| (a.to_string(), b.to_string()))).collect();
+    Arc::new(LabelMemory { map: std::sync::Mutex::new(map), file: std::sync::Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap()), clock: Default::default() })
+}
+
+/// The maker of labels a measure calls with the decisions it is about to read.
+fn label_maker(corpus: Arc<Corpus<R>>, memory: Arc<LabelMemory>, depth: u32, threads: usize) -> Box<dyn Fn(&[u32]) + Send + Sync> {
+    Box::new(move |decisions: &[u32]| {
+        use std::io::Write;
+        let todo: Vec<u32> = decisions.iter().copied().filter(|d| !corpus.decisions[*d as usize].labelled()).collect();
+        { let mut c = memory.clock.lock().unwrap(); c.0 += decisions.len() as u64; c.1 += (decisions.len() - todo.len()) as u64; }
+        if todo.is_empty() { return; }
+        let k = kit();
+        let texts: Vec<String> = todo.iter().map(|d| k.game.state_text(&corpus.decisions[*d as usize].state)).collect();
+        let known: Vec<Option<String>> = { let m = memory.map.lock().unwrap(); texts.iter().map(|t| m.get(t).cloned()).collect() };
+        let ask: Vec<usize> = (0..todo.len()).filter(|i| known[*i].is_none()).collect();
+        let t = Instant::now();
+        let states: Vec<_> = ask.iter().map(|i| corpus.decisions[todo[*i] as usize].state.clone()).collect();
+        let fresh = label(&states, depth, 3, threads);
+        let mut answer: Vec<Option<String>> = known;
+        {
+            let (mut m, mut f) = (memory.map.lock().unwrap(), memory.file.lock().unwrap());
+            for (i, met) in ask.iter().zip(fresh) {
+                let dec = &corpus.decisions[todo[*i] as usize];
+                // the accepted moves by name, the teacher's first move first
+                let names = met.map(|(_, moves, flags, best)| { let mut v = vec![k.game.move_name(&dec.state, &moves[best as usize])]; v.extend(moves.iter().zip(&flags).enumerate().filter(|(j, (_, a))| **a && *j != best as usize).map(|(_, (mv, _))| k.game.move_name(&dec.state, mv))); v.join(",") }).unwrap_or_else(|| "-".into());
+                writeln!(f, "{}\t{names}", texts[*i]).unwrap();
+                m.insert(texts[*i].clone(), names.clone());
+                answer[*i] = Some(names);
+            }
+        }
+        for (i, d) in todo.iter().enumerate() {
+            let dec = &corpus.decisions[*d as usize];
+            let names: Vec<String> = dec.moves.iter().map(|m| k.game.move_name(&dec.state, m)).collect();
+            let acc: Vec<&str> = answer[i].as_deref().unwrap_or("-").split(',').collect();
+            match names.iter().position(|n| n == acc[0]) { Some(best) => dec.set_label(names.iter().map(|n| acc.contains(&n.as_str())).collect(), best as u16), None => dec.set_label(vec![false; names.len()], 0) }
+        }
+        let mut c = memory.clock.lock().unwrap(); c.2 += (todo.len() - ask.len()) as u64; c.3 += ask.len() as u64; c.4 += t.elapsed().as_secs_f64();
+    })
+}
+
 /// A match of `a` against `b`: each opening (a seed) is played twice, the sides exchanged. (the score of a, games, games the rules ended, the mean of a's units
 /// less b's at the end of a game). A game stopped at the most plies counts a half.
 fn match_of(a: &Player, b: &Player, openings: usize, seed: u64, random_plies: usize, most_plies: usize, threads: usize) -> (f64, usize, usize, f64) {
@@ -394,19 +440,25 @@ fn the_wake_and_sleep() {
     let (wake_games, wake_positions, depth, openings) = (env_u("CY_WAKE_GAMES", 60) as usize, env_u("CY_WAKE_POSITIONS", 400) as usize, env_u("CY_DEPTH", 12) as u32, env_u("CY_MATCH", 100) as usize);
     let (random_plies, most_plies) = (env_u("CY_RANDOM_PLIES", 4) as usize, env_u("CY_MOST_PLIES", 200) as usize);
     let climits = CycleLimits { propose_per_cycle: env_u("CY_PER", 4) as usize, propose_decisions: wake_positions, ..Default::default() };
-    let glimits = GateLimits::default();
+    let glimits = GateLimits { gain_first_units: env_u("CY_FIRST", 0), gain_budget_units: env_u("CY_BUDGET", 0), ..Default::default() };
 
-    // ---- the frozen side: the measure's fitting games, the choosing set and the sealed set are games people played, labelled once
+    // ---- the frozen side: the measure's fitting games, the choosing set and the sealed set are games people played. PLAN 82 part A: `CY_STREAM` names more
+    // games whose labels are NOT made ahead; they all join the choosing set, and the teacher is asked for one of their positions when the check first reads it
     let k = kit();
-    let (corpus, n) = Corpus::read(&k.game, &std::fs::read_to_string(&labels).unwrap());
+    let stream_text = std::env::var("CY_STREAM").ok().map(|f| std::fs::read_to_string(f).unwrap()).unwrap_or_default();
+    let stream_ids: HashSet<String> = stream_text.lines().filter_map(|l| l.split('\t').next()).map(String::from).collect();
+    let (corpus, n) = Corpus::read(&k.game, &format!("{}{stream_text}", std::fs::read_to_string(&labels).unwrap()));
     let corpus = Arc::new(corpus);
     let readings = Readings::new(corpus.clone(), make(), threads, climits);
-    let parts: Vec<_> = [Part::Fit, Part::Choosing, Part::Sealed].iter().map(|p| corpus.games_of(*p, &climits)).collect();
-    println!("OBS 81 {tag} frozen: {} games people played, {} decisions; fitting games {}, choosing {}, sealed {}; the proposer reads none of them: it reads the wake's own positions", n.games, n.decisions, parts[0].len(), parts[1].len(), parts[2].len());
-    let measure = StudentMeasure::new(&readings, decisions_of(&parts[0]), climits);
+    let mut parts: Vec<_> = [Part::Fit, Part::Choosing, Part::Sealed].iter().map(|p| corpus.games_where(|id| !stream_ids.contains(id) && cs_learn::cycle::corpus::part_of(id, &climits) == *p)).collect();
+    // the share right is printed on the choosing games labelled ahead only (printing it must not make the teacher label the stream)
+    let choosing_decisions = decisions_of(&parts[1]);
+    parts[1].extend(corpus.games_where(|id| stream_ids.contains(id)));
+    println!("OBS 81 {tag} frozen: {} games people played, {} decisions ({} of them with no label made ahead); fitting games {}, choosing {} ({} of them the stream), sealed {}; the proposer reads none of them: it reads the wake's own positions", n.games, n.decisions, n.unlabelled, parts[0].len(), parts[1].len(), stream_ids.len(), parts[2].len());
+    let memory = label_memory(&out.join(format!("label_memory_depth{depth}.tsv")));
+    let measure = StudentMeasure::new(&readings, decisions_of(&parts[0]), climits).with_labels(label_maker(corpus.clone(), memory.clone(), depth, threads));
     let key_of_games = |g: &[cs_learn::gate::GameOf<Spot>]| cs_rep::sha::sha256_hex(format!("{}\n{}", corpus.key, g.iter().map(|x| x.id.as_str()).collect::<Vec<_>>().join(" ")).as_bytes());
     let choosing = Choosing { name: format!("cycle 81 {tag} choosing"), key: key_of_games(&parts[1]), games: parts[1].clone() };
-    let choosing_decisions = decisions_of(&parts[1]);
     let sealed = Sealed::seal(format!("cycle 81 {tag} sealed"), key_of_games(&parts[2]), parts[2].clone());
     std::fs::create_dir_all(&out).unwrap();
     let path = out.join(format!("ledger_{tag}.jsonl"));
@@ -502,6 +554,7 @@ fn the_wake_and_sleep() {
         for (a, b) in sums.iter_mut().zip([s_wake, s_label, s_propose, s_read, s_judge, s_match, s_puzzles, s_engine]) { *a += b; }
         println!("OBS 81 {tag} round {round} wake: {wake_games} games, {plies} plies, {ended} ended by the rules; {} positions labelled; the player missed {} of them", rep.decisions, rep.misses);
         println!("OBS 81 {tag} round {round} done: kept {kept_now} this round, {} in all; right on {:.4} of the choosing decisions; against the random mover {score:.1} of {games_n} games ({:.3}), {ended_m} ended by the rules, units ours less theirs at the end {units:+.2}; puzzles {pr} of {pn} ({:.4})", kept.len(), share(&kept), score / games_n.max(1) as f64, pr as f64 / pn.max(1) as f64);
+        { let c = *memory.clock.lock().unwrap(); println!("OBS 82 {tag} round {round} labels so far: decisions asked for {}, labelled already {}, from the memory {}, asked of the teacher {} ({:.1} s of the teacher, inside the judging)", c.0, c.1, c.2, c.3, c.4); }
         println!("OBS 81 {tag} round {round} time: {s_round:.1} s: wake {s_wake:.1}, teacher {s_label:.1}, propose {s_propose:.1}, read {s_read:.1}, judge {s_judge:.1}, match {s_match:.1}, puzzles {s_puzzles:.1}");
     }
     let said = |s: &cs_learn::gate::Score| s.by_game.iter().fold((0u64, 0u64), |(r, n), g| (r + g.right.iter().filter(|x| **x).count() as u64, n + g.right.len() as u64));
@@ -549,7 +602,7 @@ fn the_chances() {
             let me = g.turn(s);
             let before = lead(s, me);
             let events: Vec<bool> = (1..=KS).map(|j| lead(&states[ply + 2 * j], me) > before).collect();
-            let d = cs_learn::cycle::corpus::Decision { state: s.clone(), moves, accepted: vec![], best: 0, first: 0, game: 0, ply: ply as u32 };
+            let d = cs_learn::cycle::corpus::Decision::new(s.clone(), moves, None, 0, 0, ply as u32);
             let mut at = maker.at(&d);
             let idx = cs_rep::matcher::FactIndex::from_facts(maker.option(&mut at, &d, i));
             for f in 0..=facts.len() {

@@ -25,7 +25,7 @@ impl Player {
     pub fn choose<G: Game + Placed>(&self, maker: &RowMaker<G>, state: &G::State, moves: &[G::Move], salt: u64) -> usize {
         let hash = |i: usize| { let mut b = salt.to_le_bytes().to_vec(); b.extend((i as u32).to_le_bytes()); fnv(&b) };
         if self.bodies.is_empty() { return (0..moves.len()).min_by_key(|i| hash(*i)).unwrap_or(0); }
-        let d = Decision { state: state.clone(), moves: moves.to_vec(), accepted: vec![], best: 0, first: 0, game: 0, ply: 0 };
+        let d = Decision::new(state.clone(), moves.to_vec(), None, 0, 0, 0);
         let mut at = maker.at(&d);
         let mut best = (f64::MIN, u64::MAX, 0usize);
         let mut cut = 0;

@@ -287,9 +287,14 @@ fn level(rate: f64, stream: Stream) -> (u64, f64) {
 
 // ------------------------------------------------------------------------------------------------------------------------------ the check
 
-impl<P> Check<P> for Gain {
+impl<P: Clone> Check<P> for Gain {
     fn card(&self) -> CheckCard { GAIN_CARD }
 
+    /// THE GAMES ARE READ ONLY AS FAR AS NEEDED (PLAN 82 part A; SYSTEM_SPEC 9, the gate block; ledger row 127). The counting units are put in their fixed order
+    /// first (by the hash of their ids: no outcome is read for it) and the measure is asked for them a part at a time: `gain_first_units`, then twice as many, and
+    /// so on, up to `gain_budget_units`. After each part the capital is fed and the check stops as soon as it can say kept, which the test allows at any time
+    /// (arXiv 2010.09686). A measure that makes its labels only when asked for them so pays for no game that was not needed. With both limits at nothing (the
+    /// default) every game is asked for at once, as before this plan.
     fn ask(&self, subject: &dyn Candidate<P>, asked: &Asked<P>) -> Outcome {
         let l = asked.limits;
         let games = &asked.choosing.games;
@@ -301,33 +306,70 @@ impl<P> Check<P> for Gain {
         let (place, alpha_t) = level(l.gain_false_keep_rate, asked.stream);
         let threshold = 1.0 / alpha_t;
         let stream = json!({ "place": place, "kept_before": asked.stream.kept, "level": alpha_t, "threshold": threshold });
-        // step 1: drop and fit again; the subject goes last
-        let without = match asked.measure.score(asked.kept, games, l.seed) {
-            Ok(s) => s,
-            Err(e) => return Outcome::NotDecided { why: format!("the measure erred on the kept: {e}"), evidence: json!({ "stream": stream }) },
-        };
         let mut with_subject: Vec<&dyn Candidate<P>> = asked.kept.to_vec();
         with_subject.push(subject);
-        let with = match asked.measure.score(&with_subject, games, l.seed) {
-            Ok(s) => s,
-            Err(e) => return Outcome::NotDecided { why: format!("the measure erred on the kept and the subject: {e}"), evidence: json!({ "stream": stream }) },
-        };
-        // steps 2 and 5: the units, harm counted apart
-        let tally = match tally(games, &without, &with) {
-            Ok(t) => t,
-            Err(e) => return Outcome::NotDecided { why: format!("a score is not shaped as the games of `{set}`: {e}"), evidence: json!({ "stream": stream }) },
-        };
-        let mut evidence = tally.counts();
-        evidence["sum_difference"] = json!(tally.newly_right as i64 - tally.newly_wrong as i64);
-        evidence["stream"] = stream;
+        // the units in the order they are fed: by the hash of the unit's id (its games' ids, sorted, joined), then the id
+        let unit = units_of(games);
+        let n_units = unit.iter().max().map_or(0, |u| u + 1);
+        let mut members: Vec<Vec<usize>> = vec![Vec::new(); n_units];
+        for (g, u) in unit.iter().enumerate() { members[*u].push(g); }
+        let mut keyed: Vec<(String, String, usize)> = members.iter().enumerate().map(|(u, gs)| { let mut ids: Vec<&str> = gs.iter().map(|g| games[*g].id.as_str()).collect(); ids.sort_unstable(); let id = ids.join(" "); (cs_rep::sha::sha256_hex(id.as_bytes()), id, u) }).collect();
+        keyed.sort();
+        let budget = if l.gain_budget_units == 0 { n_units } else { (l.gain_budget_units as usize).min(n_units) };
+        let mut part = if l.gain_first_units == 0 { budget } else { l.gain_first_units as usize };
+        let mut all = Tally { positions: 0, newly_right: 0, newly_wrong: 0, units: vec![] };
+        let mut read = 0;
+        let mut evidence = json!({});
+        let mut reached: Option<(f64, usize)> = None;
+        while read < budget {
+            let upto = (read + part.max(1)).min(budget);
+            let chunk: Vec<GameOf<P>> = keyed[read..upto].iter().flat_map(|k| members[k.2].iter().map(|g| games[*g].clone())).collect();
+            // step 1: drop and fit again; the subject goes last
+            let without = match asked.measure.score(asked.kept, &chunk, l.seed) {
+                Ok(s) => s,
+                Err(e) => return Outcome::NotDecided { why: format!("the measure erred on the kept: {e}"), evidence: json!({ "stream": stream }) },
+            };
+            let with = match asked.measure.score(&with_subject, &chunk, l.seed) {
+                Ok(s) => s,
+                Err(e) => return Outcome::NotDecided { why: format!("the measure erred on the kept and the subject: {e}"), evidence: json!({ "stream": stream }) },
+            };
+            // steps 2 and 5: the units, harm counted apart
+            let t = match tally(&chunk, &without, &with) {
+                Ok(t) => t,
+                Err(e) => return Outcome::NotDecided { why: format!("a score is not shaped as the games of `{set}`: {e}"), evidence: json!({ "stream": stream }) },
+            };
+            all.positions += t.positions; all.newly_right += t.newly_right; all.newly_wrong += t.newly_wrong;
+            let in_order = order(&t.units);
+            all.units.extend(in_order.into_iter().map(|i| t.units[i].clone()));
+            read = upto;
+            part *= 2;
+            evidence = all.counts();
+            evidence["units_in_set"] = json!(n_units);
+            evidence["units_read"] = json!(read);
+            evidence["sum_difference"] = json!(all.newly_right as i64 - all.newly_wrong as i64);
+            evidence["stream"] = stream.clone();
+            if all.units.is_empty() { continue; }
+            // (e) the e-value by betting, fed in the fixed order, stopped at the level
+            let (e, tau) = stopped_capital(&all.observations(), threshold, l);
+            reached = Some((e, tau));
+            if e >= threshold { break; }
+        }
         // (b) nothing to compare
-        if tally.units.is_empty() {
+        if all.units.is_empty() {
+            evidence["stream"] = stream;
             return Outcome::NotDecided { why: format!("the choosing set `{set}` holds no counting unit with a position: nothing to compare"), evidence };
         }
-        let observations = tally.observations();
+        let observations = all.observations();
         let total: f64 = observations.iter().sum();
         evidence["mean_unit_difference"] = json!(total / observations.len() as f64);
-        // (c) no gain: the sign on this set
+        let (e, tau) = reached.expect("a unit was fed");
+        if e >= threshold {
+            evidence["least_units"] = json!(least_count(threshold, l));
+            evidence["e_value"] = json!(e);
+            evidence["units_fed"] = json!(tau);
+            return Outcome::Passed { evidence };
+        }
+        // (c) no gain: the sign on what was read
         if total <= 0.0 {
             return Outcome::Failed { reason: NO_GAIN, rules_out: RulesOut::Nothing, evidence };
         }
@@ -335,30 +377,23 @@ impl<P> Check<P> for Gain {
         let least = least_count(threshold, l);
         evidence["least_units"] = json!(least);
         match least {
-            Some(n) if (tally.units.len() as u64) >= n => {}
+            Some(n) if (all.units.len() as u64) >= n => {}
             _ => {
                 let need = least.map_or("no count of units".to_string(), |n| format!("{n} units"));
                 return Outcome::NotDecided {
                     why: format!(
                         "the choosing set `{set}` has {} counting units; at place {place} of its stream the level is {alpha_t:.3e} and the method needs {need} to reach it whatever the candidate",
-                        tally.units.len()
+                        all.units.len()
                     ),
                     evidence,
                 };
             }
         }
-        // (e) the e-value by betting, fed in the fixed order, stopped at the level
-        let fed: Vec<f64> = order(&tally.units).into_iter().map(|i| observations[i]).collect();
-        let (e, tau) = stopped_capital(&fed, threshold, l);
         evidence["e_value"] = json!(e);
         evidence["units_fed"] = json!(tau);
-        if e >= threshold {
-            Outcome::Passed { evidence }
-        } else {
-            Outcome::NotDecided {
-                why: format!("the gain is above nothing but its e-value {e:.3} is below {threshold:.3}, the level of place {place}: more games, or an earlier place, might decide"),
-                evidence,
-            }
+        Outcome::NotDecided {
+            why: format!("the gain is above nothing but its e-value {e:.3} is below {threshold:.3}, the level of place {place}: more games, or an earlier place, might decide"),
+            evidence,
         }
     }
 }
@@ -447,6 +482,37 @@ mod tests {
 
     /// the level of the first place of a stream under the default limits
     fn first_level() -> f64 { level(Limits::default().gain_false_keep_rate, Stream::default()).1 }
+
+    /// PLAN 82 part A: read a part at a time, the check answers as it does when it reads every game at once (the same kind of answer for every planted case; where
+    /// it passes, the same e-value after the same count of units), and where it passes early it has asked the measure for fewer games.
+    #[test]
+    fn read_a_part_at_a_time_it_answers_the_same_and_asks_for_fewer_games() {
+        let (mut cases_n, mut early) = (0, 0);
+        for seed in SEEDS {
+            let w = World::standard(seed);
+            let whole = Judge::new(&w);
+            let parts = Judge { limits: Limits { gain_first_units: 5, ..Limits::default() }, ..Judge::new(&w) };
+            let base = w.baseline();
+            let kept: Vec<&dyn Candidate<Spot>> = base.iter().map(|c| c.as_ref()).collect();
+            for c in cases(&w) {
+                let (a, b) = (whole.ask(&kept, c.candidate.as_ref(), Stream::default()), parts.ask(&kept, c.candidate.as_ref(), Stream::default()));
+                assert_eq!(kind(&a), kind(&b), "seed {seed}, {}: whole {} ; in parts {}", c.candidate.name(), answer_word(&a), answer_word(&b));
+                cases_n += 1;
+                if kind(&a) == Kind::Passed {
+                    assert_eq!((&evidence(&a)["e_value"], &evidence(&a)["units_fed"]), (&evidence(&b)["e_value"], &evidence(&b)["units_fed"]));
+                    if evidence(&b)["units_read"].as_u64() < evidence(&b)["units_in_set"].as_u64() { early += 1; }
+                }
+            }
+        }
+        println!("OBS 82 gain in parts: {cases_n} planted cases over {} worlds answered alike; {early} keeps were reached before every game was asked for", SEEDS.len());
+        assert!(early > 0, "no keep was reached early");
+        // a budget below the set: what is not decided within it is not read further
+        let w = World::standard(SEEDS[0]);
+        let small = Judge { limits: Limits { gain_first_units: 5, gain_budget_units: 10, ..Limits::default() }, ..Judge::new(&w) };
+        let base = w.baseline();
+        let kept: Vec<&dyn Candidate<Spot>> = base.iter().map(|c| c.as_ref()).collect();
+        for c in cases(&w) { let o = small.ask(&kept, c.candidate.as_ref(), Stream::default()); if let Some(r) = evidence(&o)["units_read"].as_u64() { assert!(r <= 10, "{} units read under a budget of 10", r); } }
+    }
 
     /// ITS OWN TWO TESTS (SYSTEM_SPEC 9, THE FRAMEWORK OF THE CHECKS), on the standard world: the trap it exists for, the swayed one, is not passed; the good
     /// large one is passed.
