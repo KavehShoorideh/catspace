@@ -122,7 +122,7 @@ impl<'k, G: Game + Placed> RowMaker<'k, G> {
         let w = words();
         let board = kit.st.board();
         match body {
-            None => RowMaker { kit, after: FactReader::new(board, None), before: FactReader::new(board, None), w, wants: Wants { sides: true, played: true, took: true, leader: true, was_leader: true, ended: true, one_reply: true, can_win: true, search: [true; 6] }, defs: defs.to_vec(), fuse, keeps: Default::default(), order_fuse: super::limits::Limits::default().line_order_fuse },
+            None => RowMaker { kit, after: FactReader::new(board, None), before: FactReader::new(board, None), w, wants: Wants { sides: true, played: true, took: true, leader: true, was_leader: true, ended: true, one_reply: true, can_win: true, search: [true; 6] }, defs: defs.to_vec(), fuse, keeps: super::line::TakesAUnitAndKeepsIt::by_worth(kit.worth.clone()), order_fuse: super::limits::Limits::default().line_order_fuse },
             Some(b) => {
                 // the literals that are needed: the body's, and those of every definition it stands on (the later definitions first, for they may stand on earlier ones)
                 let mut need: Vec<Lit> = b.to_vec();
@@ -136,7 +136,7 @@ impl<'k, G: Game + Placed> RowMaker<'k, G> {
                 let any_unit = Lit { neg: false, relation: w.unit, args: vec![Arg::Var(Sym::of("o")), Arg::Var(Sym::of("k")), Arg::Var(Sym::of("p"))] };
                 if has(w.leader) { after.push(any_unit.clone()); }
                 if has(w.was_leader) { before.push(any_unit); }
-                RowMaker { kit, after: FactReader::new(board, Some(&after)), before: FactReader::new(board, Some(&before)), w, wants: Wants { sides: has(w.sides), played: has(w.played), took: has(w.took), leader: has(w.leader), was_leader: has(w.was_leader), ended: has(w.won) || has(w.drawn), one_reply: has(w.one_reply), can_win: has(w.can_win), search: [has(w.search[0]), has(w.search[1]), has(w.search[2]), has(w.search[3]), has(w.search[4]), has(w.search[5])] }, defs: used, fuse, keeps: Default::default(), order_fuse: super::limits::Limits::default().line_order_fuse }
+                RowMaker { kit, after: FactReader::new(board, Some(&after)), before: FactReader::new(board, Some(&before)), w, wants: Wants { sides: has(w.sides), played: has(w.played), took: has(w.took), leader: has(w.leader), was_leader: has(w.was_leader), ended: has(w.won) || has(w.drawn), one_reply: has(w.one_reply), can_win: has(w.can_win), search: [has(w.search[0]), has(w.search[1]), has(w.search[2]), has(w.search[3]), has(w.search[4]), has(w.search[5])] }, defs: used, fuse, keeps: super::line::TakesAUnitAndKeepsIt::by_worth(kit.worth.clone()), order_fuse: super::limits::Limits::default().line_order_fuse }
             }
         }
     }

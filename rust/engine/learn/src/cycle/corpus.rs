@@ -17,7 +17,8 @@ use super::{fnv, Spot};
 use crate::gate::GameOf;
 
 /// `leader`: the kind of the unit the game's goal is about, as the game's own description says it (None where the description names none).
-pub struct Kit<G> { pub game: G, pub st: Static, pub leader: Option<cs_game::Sym> }
+/// `worth`: PLAN 84, the fitted worth of each kind of unit (layer 3's table of the kinds as whole numbers), for the readers that settle an exchange; None: every unit counts one.
+pub struct Kit<G> { pub game: G, pub st: Static, pub leader: Option<cs_game::Sym>, pub worth: Option<Arc<std::collections::HashMap<String, i64>>> }
 pub type MakeKit<G> = Arc<dyn Fn() -> Kit<G> + Send + Sync>;
 
 /// One decision. `first` is the number of its first option among all options of the corpus. ITS LABEL (one flag a move for the moves the teacher accepts, and

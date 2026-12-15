@@ -285,18 +285,35 @@ impl cs_tactics::ledger::Judge for EachUnitOne {
     fn worth(&self, _: &str) -> i64 { 1 }
 }
 
-/// The move takes a unit and the other side wins nothing back by the exchange on the place the move ends on, every unit counted as one.
+/// PLAN 84 (the misses traced: the count of units reads a unit of great worth taken for one of little worth and retaken as "not kept"): THE WORTH OF A KIND OF
+/// UNIT FROM A FITTED TABLE (layer 3's table of the kinds, fitted on the results of games: never assumed). A kind the table does not hold is worth more than all
+/// it holds together (the unit the rules never let be taken).
+pub struct ByTable<'a>(pub &'a std::collections::HashMap<String, i64>);
+impl cs_tactics::ledger::Judge for ByTable<'_> {
+    fn delta(&self, me: cs_game::Role, owner: cs_game::Role, kind: &str) -> i64 { if me == owner { -self.worth(kind) } else { self.worth(kind) } }
+    fn change(&self, _: cs_game::Role, _: cs_game::Role, _: &str, _: &str) -> i64 { 0 }
+    fn name(&self) -> String { "by a fitted table of the kinds".into() }
+    fn worth(&self, kind: &str) -> i64 { self.0.get(kind).copied().unwrap_or_else(|| 1 + 16 * self.0.values().map(|w| w.abs()).sum::<i64>()) }
+}
+
+/// The move takes a unit and comes out ahead by the exchange on the place it ends on: the worth of what it takes is more than what the other side then wins
+/// there. `worth`: None counts every unit as one (then: it takes a unit and the other side wins nothing back); Some: the fitted table.
 #[derive(Default)]
-pub struct TakesAUnitAndKeepsIt { kinds: std::sync::OnceLock<Vec<String>> }
+pub struct TakesAUnitAndKeepsIt { kinds: std::sync::OnceLock<Vec<String>>, pub worth: Option<Arc<std::collections::HashMap<String, i64>>> }
+impl TakesAUnitAndKeepsIt { pub fn by_worth(worth: Option<Arc<std::collections::HashMap<String, i64>>>) -> Self { TakesAUnitAndKeepsIt { kinds: Default::default(), worth } } }
 impl<G: Game + Placed> Goal<G> for TakesAUnitAndKeepsIt {
-    fn card(&self) -> Card { Card { name: "takes_a_unit_and_keeps_it", method: "the exchange on one place (layer 4's `arrival::exchange`, Lean's exchange law), every unit counted as one", numbers: String::new(), cost: "the takings on one place" } }
+    fn card(&self) -> Card { Card { name: "takes_a_unit_and_keeps_it", method: "the exchange on one place (layer 4's `arrival::exchange`, Lean's exchange law)", numbers: if self.worth.is_some() { "the worth of a kind from the fitted table".into() } else { "every unit counted as one".into() }, cost: "the takings on one place" } }
     fn reached(&self, kit: &Kit<G>, state: &G::State, mv: &G::Move) -> bool {
         let g = &kit.game;
-        if g.move_info(state, mv).1.is_none() { return false; }
+        let Some(taken) = g.move_info(state, mv).1 else { return false };
         let after = g.apply(state, mv);
         if g.outcome(&after).is_some() { return true; }
         let kinds = self.kinds.get_or_init(|| g.kind_names());
-        cs_tactics::arrival::exchange(g, &after, g.move_ends(state, mv).1, &EachUnitOne, kinds) < 1
+        let to = g.move_ends(state, mv).1;
+        match &self.worth {
+            None => cs_tactics::arrival::exchange(g, &after, to, &EachUnitOne, kinds) < 1,
+            Some(t) => { use cs_tactics::ledger::Judge; let j = ByTable(t); j.worth(&kinds[taken as usize]) > cs_tactics::arrival::exchange(g, &after, to, &j, kinds) }
+        }
     }
 }
 

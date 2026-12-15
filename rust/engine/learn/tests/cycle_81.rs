@@ -34,7 +34,28 @@ fn kit() -> Kit<R> {
     let st = game.board().unwrap();
     // the kind of the unit the goal is about, read from the game's own description
     let leader = cs_game::goal_target::goal_target(game.description()).ok().map(|t| cs_game::Sym::of(&t.kind));
-    Kit { game, st, leader }
+    // PLAN 84: the worth of a kind of unit from layer 3's fitted table (the stored fixture: human games, never assumed), as thousandths of the log odds of a win
+    // against a loss one unit moves; `CY_WORTH=count` counts every unit as one
+    let worth = if std::env::var("CY_WORTH").is_ok_and(|v| v == "count") { None } else {
+        let text = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../value/tests/fixtures/value.fixture")).unwrap();
+        let line = text.lines().find_map(|l| l.strip_prefix("model\tkind\t")).expect("the fixture holds the table of the kinds");
+        let v: serde_json::Value = serde_json::from_str(line).unwrap();
+        let num = |x: &serde_json::Value| x.as_f64().unwrap();
+        let by_unit_name: std::collections::HashMap<String, i64> = v["kinds"].as_array().unwrap().iter().enumerate().map(|(i, k)| (k.as_str().unwrap().to_string(), (1000.0 * (num(&v["coef"][0][i]) - num(&v["coef"][2][i]))).round() as i64)).collect();
+        // the table names a kind as the game's list of units does; the exchange names it as the board does. The game itself says which is which: a unit taken
+        // off the start position is missing from the list of units under one name, and stood on the board under the other
+        use cs_game::placed::Placed;
+        let (start, names) = (game.initial(), game.kind_names());
+        let mut table = std::collections::HashMap::new();
+        for (_, kind, place) in game.cells(&start) {
+            let Some(less) = game.without(&start, place) else { continue };
+            let mut left = game.units(&less);
+            let gone = game.units(&start).into_iter().find(|u| match left.iter().position(|x| x == u) { Some(i) => { left.swap_remove(i); false } None => true });
+            if let Some((_, unit_name)) = gone { if let Some(w) = by_unit_name.get(&unit_name) { table.insert(names[kind as usize].clone(), *w); } }
+        }
+        Some(Arc::new(table))
+    };
+    Kit { game, st, leader, worth }
 }
 fn make() -> MakeKit<R> { Arc::new(kit) }
 fn env_u(k: &str, d: u64) -> u64 { std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d) }
@@ -706,6 +727,8 @@ fn the_answers_of_the_search_are_rows_of_a_move() {
     use cs_learn::cycle::corpus::Decision;
     use cs_learn::cycle::pattern::{RowMaker, CAN_KEEP, THREATENS, WAS_CAN_KEEP, WAS_THREATENED};
     let k = kit();
+    // the fitted table names the game's own kinds, and a unit of the kind the rules never let be taken is not in it
+    { use cs_game::placed::Placed; let names = k.game.kind_names(); let t = k.worth.as_ref().expect("the fitted table"); assert!(t.keys().all(|x| names.contains(x)) && t.len() + 1 == names.len(), "{t:?} {names:?}"); println!("OBS 84 the worth of the kinds, thousandths of log odds: {:?}", { let mut v: Vec<_> = t.iter().collect(); v.sort(); v }); }
     let (states, picks) = record(&k, &["e2e4", "d7d5", "e4d5"]);
     let d = Decision::new(states[2].clone(), picks[2].0.clone(), None, 0, 0, 0);
     let maker = RowMaker::new(&k, None, &[], 200_000);
