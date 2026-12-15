@@ -9,6 +9,7 @@ pub mod order;        // 2026-12-06 (ledger row 105): the order of the reading (
 pub mod census;
 pub mod choice_audit;
 pub mod arrival;
+pub mod reacher;      // plan 84 stage 0 (ledger rows 134, 135): one question (can a side make a goal hold, in how few moves, proven or not), its algorithms as kinds; lambda search's trees
 pub mod cutread;      // plan 79.69 part B: the reading under a need cut to threats and their answers
 pub mod endgoal;      // plan 79.69 part D: a ladder picture asked of the board as a need (the middle goal)
 pub mod ladder;       // plan 79.69 part C: the push found by stepping backward over pictures

@@ -295,51 +295,11 @@ impl<G: Game + Placed> Goal<G> for TakesAUnitAndKeepsIt {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OrderCost { pub asked: u64, pub remembered: u64, pub fused: u64, pub positions: u64 }
 
-/// LAMBDA SEARCH'S THREAT, as published (see the header): 1 where a threat of an order up to `order` stands against the side to move, 0 where none does.
+/// LAMBDA SEARCH'S THREAT, as published (see the header; the trees are layer 4's, `cs_tactics::reacher::Trees`, plan 84 stage 0): 1 where a threat of an order up to `order` stands against the side to move, 0 where none does.
 pub struct OfOrder<G: Game> { pub goal: Box<dyn Goal<G>>, pub order: u32, pub depth: u32, pub fuse: u64, memory: std::sync::Mutex<std::collections::HashMap<u64, Option<f64>>>, cost: std::sync::Mutex<OrderCost> }
 impl<G: Game> OfOrder<G> {
     pub fn new(goal: Box<dyn Goal<G>>, order: u32, depth: u32, fuse: u64) -> Self { OfOrder { goal, order, depth, fuse, memory: Default::default(), cost: Default::default() } }
     pub fn cost(&self) -> OrderCost { *self.cost.lock().unwrap() }
-}
-
-/// One reading of the trees of lambda search for one attacker. `left`: the positions that may still be made.
-struct Trees<'a, G: Game> { kit: &'a Kit<G>, goal: &'a dyn Goal<G>, attacker: cs_game::Role, left: u64, made: u64, known: std::collections::HashMap<(u64, u32, u32), bool> }
-impl<G: Game> Trees<'_, G> {
-    fn make(&mut self, s: &G::State, m: &G::Move) -> Option<G::State> { if self.left == 0 { return None; } self.left -= 1; self.made += 1; Some(self.kit.game.apply(s, m)) }
-    /// Is the game over at `s` in the attacker's favour (None: it is not over).
-    fn over(&self, s: &G::State) -> Option<bool> { self.kit.game.outcome(s).map(|o| o.iter().enumerate().all(|(r, x)| r == self.attacker || o[self.attacker] > *x)) }
-    /// Has a tree of an order below `n`, searched to `d` plies, value 1 at `s` (the attacker to move). None: the fuse.
-    fn below(&mut self, n: u32, s: &G::State, d: u32) -> Option<bool> { for i in 0..n { if self.tree(i, s, d)? { return Some(true); } } Some(false) }
-    /// The value of the tree of order `n` at `s`, the attacker to move, searched to `d` plies. None: the fuse.
-    fn tree(&mut self, n: u32, s: &G::State, d: u32) -> Option<bool> {
-        let g = &self.kit.game;
-        if d == 0 || g.outcome(s).is_some() { return Some(false); }
-        let key = (g.key(s), n, d);
-        if let Some(v) = self.known.get(&key) { return Some(*v); }
-        let moves = g.moves(s);
-        if n == 0 { let v = moves.iter().any(|m| self.goal.reached(self.kit, s, m)); self.known.insert(key, v); return Some(v); }
-        // the moves at depths 1 and 2 of this tree; what follows them is searched to d - 2
-        let rest = d.saturating_sub(2);
-        let mut value = false;
-        'own: for m in &moves {
-            let c = self.make(s, m)?;
-            if let Some(won) = self.over(&c) { if won { value = true; break; } continue; }
-            // a move of order n: the defender passing, a tree of a lower order has value 1 (no pass: the defender must answer)
-            let threatens = match g.pass(&c) { None => true, Some(p) => self.below(n, &p, rest)? };
-            if !threatens { continue; }
-            // the defender's moves of order n are those after which no tree of a lower order has value 1; the attacker must have the tree after each
-            for r in g.moves(&c) {
-                let d = self.make(&c, &r)?;
-                if let Some(won) = self.over(&d) { if won { continue; } continue 'own; }
-                if self.below(n, &d, rest)? { continue; }
-                if !self.tree(n, &d, rest)? { continue 'own; }
-            }
-            value = true;
-            break;
-        }
-        self.known.insert(key, value);
-        Some(value)
-    }
 }
 
 impl<G: Game> Threat<G> for OfOrder<G> {
@@ -349,7 +309,7 @@ impl<G: Game> Threat<G> for OfOrder<G> {
         if let Some(v) = self.memory.lock().unwrap().get(&key) { let mut c = self.cost.lock().unwrap(); c.asked += 1; c.remembered += 1; return *v; }
         let (said, made) = match kit.game.pass(state) {
             None => (Some(1.0), 0),
-            Some(p) => { let mut t = Trees { kit, goal: self.goal.as_ref(), attacker: kit.game.turn(&p), left: self.fuse, made: 0, known: Default::default() }; (t.below(self.order, &p, self.depth).map(|v| if v { 1.0 } else { 0.0 }), t.made) }
+            Some(p) => { let goal = |s: &G::State, m: &G::Move| self.goal.reached(kit, s, m); let mut t = cs_tactics::reacher::Trees::new(&kit.game, &goal, kit.game.turn(&p), self.fuse); (t.below(self.order, &p, self.depth).map(|v| if v { 1.0 } else { 0.0 }), t.made) }
         };
         self.memory.lock().unwrap().insert(key, said);
         let mut c = self.cost.lock().unwrap();
