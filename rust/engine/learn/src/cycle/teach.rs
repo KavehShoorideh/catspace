@@ -49,10 +49,11 @@ impl OutsideEngine {
     pub fn remembered(&self) -> usize { self.map.lock().unwrap().len() }
 }
 
-impl<G: Game + StateText> Teacher<G> for OutsideEngine {
-    fn lines(&self, k: &Kit<G>, s: &G::State) -> Option<Vec<Told>> {
+impl OutsideEngine {
+    /// The lines at a position given by its text, ON DEMAND: from the memory where it holds the position, else asked of the engine now and written to the memory.
+    pub fn told_text(&self, text: &str) -> Option<Vec<Told>> {
         use std::io::Write;
-        let text = k.game.state_text(s);
+        let text = text.to_string();
         if let Some(x) = self.map.lock().unwrap().get(&text) { let mut c = self.clock.lock().unwrap(); c.asked += 1; c.from_memory += 1; return x.clone(); }
         let t = std::time::Instant::now();
         let got = ENGINES.with(|e| {
@@ -73,6 +74,33 @@ impl<G: Game + StateText> Teacher<G> for OutsideEngine {
         let mut c = self.clock.lock().unwrap(); c.asked += 1; c.seconds += t.elapsed().as_secs_f64();
         told
     }
+}
+
+impl<G: Game + StateText> Teacher<G> for OutsideEngine {
+    fn lines(&self, k: &Kit<G>, s: &G::State) -> Option<Vec<Told>> { self.told_text(&k.game.state_text(s)) }
+}
+
+/// THE TEACHER ASKED BY THE TEXT OF A POSITION (plan 88; Kaveh 2026-12-16: "Labels should be on demand"). Two kinds: `OutsideEngine` answers from its memory and asks the
+/// engine where the memory does not hold the position, then remembers; `Remembered` only reads a memory and never starts the engine (the tests' kind).
+pub trait ByText: Send + Sync {
+    fn told(&self, text: &str) -> Option<Vec<Told>>;
+    fn held(&self) -> usize;
+}
+impl ByText for OutsideEngine {
+    fn told(&self, text: &str) -> Option<Vec<Told>> { self.told_text(text) }
+    fn held(&self) -> usize { self.remembered() }
+}
+impl ByText for Remembered {
+    fn told(&self, text: &str) -> Option<Vec<Told>> { Remembered::told(self, text).map(|x| x.to_vec()) }
+    fn held(&self) -> usize { self.remembered() }
+}
+
+/// Ask the teacher for every text on `threads` threads, so that what follows finds each in the memory; returns how many it was asked and the seconds of the wall.
+pub fn ask_all(teacher: &dyn ByText, texts: &[String], threads: usize) -> (usize, f64) {
+    let t = std::time::Instant::now();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|sc| { for _ in 0..threads.clamp(1, texts.len().max(1)) { sc.spawn(|| loop { let i = next.fetch_add(1, Ordering::Relaxed); if i >= texts.len() { break; } let _ = teacher.told(&texts[i]); }); } });
+    (texts.len(), t.elapsed().as_secs_f64())
 }
 
 /// THE ONE READER OF A MEMORY FILE: one position a line, `<the state's text><TAB><move> <score> <expected>;...`, or `-` where the engine said nothing.

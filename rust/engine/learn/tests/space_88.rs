@@ -21,7 +21,7 @@ use cs_learn::cycle::pattern::Definition;
 use cs_learn::cycle::player::Mover;
 use cs_learn::cycle::propose::parse_body;
 use cs_learn::cycle::space::{compare, fit, of_outcome, play, seed, KeptFacts, Marks, SpaceEstimate, SpaceModel, SpaceMover, WsLimits, GOALS, GOAL_TAKES, GOAL_WON};
-use cs_learn::cycle::teach::Remembered;
+use cs_learn::cycle::teach::{ask_all, ByText, OutsideEngine, Remembered};
 use cs_learn::gate::ledger::Ledger;
 use cs_learn::gate::{Row, Verdict};
 use cs_workspace::{Estimate, How, Standing, Wdl};
@@ -272,25 +272,39 @@ fn the_crank() {
     let k = kit();
     let (corpus, n) = Corpus::read(&k.game, &text);
     let kept = kept_of(&ledger, &l);
-    let teacher = Remembered::open(&memory).unwrap();
+    // LABELS ON DEMAND (Kaveh 2026-12-16): the teacher answers from its memory and asks the outside program where the memory does not hold a position, then remembers.
+    // The memory of the run is a file in `SP_OUT`, begun as a copy of `SP_MEMORY`, so the file of an earlier plan is never written. `SP_TEACHER=memory` never asks.
+    let own = out.join(format!("teacher_memory_depth{}.tsv", l.line_teacher_depth));
+    if !own.exists() { if memory.exists() { std::fs::copy(&memory, &own).unwrap(); } }
+    let engine; let read_only;
+    let teacher: &dyn ByText = if std::env::var("SP_TEACHER").map(|x| x == "memory").unwrap_or(false) { read_only = Remembered::open(&own).unwrap(); &read_only }
+        else { engine = OutsideEngine::open("stockfish", &own, l.line_teacher_depth, l.line_teacher_lines, l.line_end_score); &*engine };
     println!("OBS 88 crank: {} games read, {} labelled positions; {} kept facts; the teacher's memory holds {} positions; stages {}; rounds {rounds}; {threads} threads; read in {:.1} s",
-        n.games, n.decisions, kept.texts.len(), teacher.remembered(), stages.join(","), t.elapsed().as_secs_f64());
+        n.games, n.decisions, kept.texts.len(), teacher.held(), stages.join(","), t.elapsed().as_secs_f64());
     for (i, f) in kept.texts.iter().enumerate() { println!("OBS 88 crank: kept fact {}: `{f}`", i + 1); }
 
     for r in 1..=rounds {
         let tag = format!("crank round {r}");
         let (before, log, after) = (out.join(format!("estimate_{}.txt", r - 1)), out.join(format!("log_{r}.jsonl")), out.join(format!("estimate_{r}.txt")));
         if has("seed") && r == 1 {
-            let (m, _) = seed(&corpus, &make(), &kept, &teacher, games, &before, &l, threads, &tag).unwrap();
+            let texts: Vec<String> = corpus.decisions.iter().map(|d| k.game.state_text(&d.state)).collect();
+            let (n, sec) = ask_all(teacher, &texts, threads);
+            println!("OBS 88 {tag} the teacher on demand before the seed: {n} positions asked, its memory now holds {}; {sec:.1} s wall on {threads} threads", teacher.held());
+            let (m, _) = seed(&corpus, &make(), &kept, teacher, games, &before, &l, threads, &tag).unwrap();
             for x in m.lines() { println!("OBS 88 {tag} the seed's estimate: {x}"); }
         }
         if has("play") {
             let model = Arc::new(SpaceModel::read(&before).unwrap());
             play(&corpus, &make(), &kept, &model, games, &log, &l, &ws, threads, &tag).unwrap();
         }
-        if has("compare") { compare(&corpus, &k, &log, &teacher, &l, &tag).unwrap(); }
+        if has("compare") || has("fit") {
+            let texts = cs_learn::cycle::space::positions_of(&log).unwrap();
+            let (n, sec) = ask_all(teacher, &texts, threads);
+            println!("OBS 88 {tag} the teacher on demand for the log: {n} positions asked, its memory now holds {}; {sec:.1} s wall on {threads} threads", teacher.held());
+        }
+        if has("compare") { compare(&corpus, &k, &log, teacher, &l, &tag).unwrap(); }
         if has("fit") {
-            let (m, _) = fit(&log, &teacher, &after, &l, &tag).unwrap();
+            let (m, _) = fit(&log, teacher, &after, &l, &tag).unwrap();
             for x in m.lines() { println!("OBS 88 {tag} the fitted estimate: {x}"); }
         }
     }

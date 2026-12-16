@@ -73,7 +73,7 @@ use super::limits::Limits;
 use super::pattern::{holds, text_of, Definition, RowMaker};
 use super::player::{Mover, Seat};
 use super::student::solve;
-use super::teach::Remembered;
+use super::teach::ByText;
 
 /// The limits of the working space's own decision (its one limits file, `cs_workspace::limits`).
 pub type WsLimits = cs_workspace::Limits;
@@ -513,7 +513,7 @@ pub struct CompareCount {
 /// (the decision of that game and ply). Then, at a position the teacher's memory holds: A MISS OF THE OPPORTUNITY SIDE, the teacher's best move (its first
 /// line) is in its class win and no item of ours has it as its first move; A MISS OF THE THREAT SIDE, the move chosen is in the teacher's class loss (by its
 /// own line, or, outside the lines, by the teacher's last line) and no item of theirs stood in its column with chance above 0 in the list taken against us.
-pub fn compare<G: Game>(corpus: &Corpus<G>, kit: &Kit<G>, log: &Path, teacher: &Remembered, l: &Limits, tag: &str) -> Result<CompareCount, String> {
+pub fn compare<G: Game>(corpus: &Corpus<G>, kit: &Kit<G>, log: &Path, teacher: &dyn ByText, l: &Limits, tag: &str) -> Result<CompareCount, String> {
     let t0 = Instant::now();
     let mut c = CompareCount::default();
     for d in read_log(log)? {
@@ -524,6 +524,7 @@ pub fn compare<G: Game>(corpus: &Corpus<G>, kit: &Kit<G>, log: &Path, teacher: &
             if dec.moves.iter().zip(dec.accepted()).any(|(m, a)| *a && kit.game.move_name(&dec.state, m) == d.chosen) { c.accepted += 1; }
         }
         let Some(lines) = teacher.told(&d.position).filter(|x| !x.is_empty()) else { c.not_held += 1; continue };
+        let lines = &lines[..];
         let best = &lines[0];
         if class_of(best.expected, l) == CLASS_WIN {
             c.best_wins += 1;
@@ -641,7 +642,7 @@ fn print_fit(tag: &str, stage: &str, m: &SpaceModel, c: &FitCount, l: &Limits, a
 /// STAGE FIT. The estimate fitted again on a log: for each logged decision at a position the teacher's memory holds, a row for each move the teacher scored
 /// that is a column of the decision: the kept facts that mark it and the columns of what stood in its column (the list taken against us), its class by the
 /// teacher (see THE TARGET OF THE FIT). The columns: always, the log's kept facts, the four columns of each goal of `GOALS`. Written to `out`.
-pub fn fit(log: &Path, teacher: &Remembered, out: &Path, l: &Limits, tag: &str) -> Result<(SpaceModel, FitCount), String> {
+pub fn fit(log: &Path, teacher: &dyn ByText, out: &Path, l: &Limits, tag: &str) -> Result<(SpaceModel, FitCount), String> {
     let t0 = Instant::now();
     let logged = read_log(log)?;
     let facts = logged.first().map(|d| d.facts.clone()).unwrap_or_default();
@@ -652,7 +653,7 @@ pub fn fit(log: &Path, teacher: &Remembered, out: &Path, l: &Limits, tag: &str) 
     for d in &logged {
         c.positions += 1;
         let Some(lines) = teacher.told(&d.position).filter(|x| !x.is_empty()) else { c.not_held += 1; continue };
-        for t in lines {
+        for t in &lines {
             let Some(col) = d.columns.iter().find(|x| x.mv == t.mv) else { continue };
             if let Some(f) = col.holds.iter().find(|f| **f >= facts.len()) { return Err(format!("the log marks a fact {f} of {} (game {}, ply {})", facts.len(), d.game, d.ply)); }
             let mut x: Vec<(usize, f64)> = col.holds.iter().map(|f| (1 + f, 1.0)).collect();
@@ -669,7 +670,7 @@ pub fn fit(log: &Path, teacher: &Remembered, out: &Path, l: &Limits, tag: &str) 
 /// STAGE SEED. The first estimate, before any log: for each labelled position of the first `games` games of the corpus that the teacher's memory holds, a row
 /// for each move the teacher scored: the kept facts that mark it, its class by the teacher. No columns of what stands. The facts are read on `threads` threads.
 #[allow(clippy::too_many_arguments)]
-pub fn seed<G>(corpus: &Corpus<G>, make: &MakeKit<G>, kept: &KeptFacts, teacher: &Remembered, games: usize, out: &Path, l: &Limits, threads: usize, tag: &str) -> Result<(SpaceModel, FitCount), String>
+pub fn seed<G>(corpus: &Corpus<G>, make: &MakeKit<G>, kept: &KeptFacts, teacher: &dyn ByText, games: usize, out: &Path, l: &Limits, threads: usize, tag: &str) -> Result<(SpaceModel, FitCount), String>
 where G: Game + Placed + StateText + 'static, G::State: Send + Sync, G::Move: Send + Sync {
     let t0 = Instant::now();
     let n = games.min(corpus.games.len());
@@ -686,7 +687,7 @@ where G: Game + Placed + StateText + 'static, G::State: Send + Sync, G::Move: Se
     for (text, names, marks) in &read {
         c.positions += 1;
         let Some(lines) = teacher.told(text).filter(|x| !x.is_empty()) else { c.not_held += 1; continue };
-        for t in lines {
+        for t in &lines {
             if let Some(i) = names.iter().position(|x| *x == t.mv) { rows.push((marks[i].iter().map(|f| (1 + *f as usize, 1.0)).collect(), class_of(t.expected, l))); }
         }
     }
@@ -694,4 +695,10 @@ where G: Game + Placed + StateText + 'static, G::State: Send + Sync, G::Move: Se
     c.seconds = t0.elapsed().as_secs_f64();
     print_fit(tag, "seed", &model, &c, l, &format!(" ({s_read:.2} s reading the facts of {} games on {threads} threads)", n), out);
     Ok((model, c))
+}
+
+/// The positions of a log, as the corpus words them, in the log's order: what the teacher is asked on demand before the stages `compare` and `fit` read it.
+pub fn positions_of(log: &Path) -> Result<Vec<String>, String> {
+    let text = std::fs::read_to_string(log).map_err(|e| format!("{}: {e}", log.display()))?;
+    text.lines().enumerate().filter(|(_, x)| !x.trim().is_empty()).map(|(n, x)| logged(x, n).map(|d| d.position)).collect()
 }
