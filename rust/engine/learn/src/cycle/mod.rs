@@ -12,7 +12,7 @@
 //!   bone      | the question it answers                                   | the door                                   | the kinds built
 //!   ROWS      | what is true of this position, and of this move?          | `pattern::Rows`, named in `pattern::kinds` | the board after, the board before, the move, the rules, the answers of the search
 //!   FACT      | does this pattern mark this move?                         | `gate::Candidate<Spot>`                    | `pattern::PatternFact`
-//!   READER    | given the facts on each move, how good is each move?      | `student::Reader`, fitted: `Fitted`        | `student::SumOfWeights` (the conditional logit)
+//!   READER    | given the facts on each move, how good is each move?      | `student::Reader`, fitted: `Fitted`        | `student::SumOfWeights` (the conditional logit), `trees::SmallTrees`, `claim::ByClaims`
 //!   PROPOSER  | where the reader is wrong, what new fact might help?      | `propose::Proposer`                        | `ByScoreTest`, `FromAList`
 //!   GATE      | does the new fact earn its place?                         | `gate::{Check, Measure}`, `runner::judge`  | the profile `core`
 //!   REACH     | can this side get this goal within this budget?           | `cs_tactics::reacher::Reacher`             | `ByOrder`, `ForwardWithPasses`
@@ -50,6 +50,7 @@ pub mod player;
 pub mod propose;
 pub mod student;
 pub mod teach;
+pub mod trees;
 
 /// The position the gate is generic over: decision `decision` of the corpus, whole (`option` None) or one of its options (the index of a legal move).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

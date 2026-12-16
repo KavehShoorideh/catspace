@@ -1075,7 +1075,8 @@ fn the_claims() {
 
     // ---- the reader by claims beside the reader by weights: the same facts, the same fitting games, the same choosing decisions
     let puzzles: Vec<(String, Vec<String>)> = std::env::var("CY_PUZZLES").ok().map(|f| std::fs::read_to_string(f).unwrap().lines().filter_map(|l| { let f: Vec<&str> = l.split('\t').collect(); let m: Vec<String> = f.get(2)?.split(' ').map(String::from).collect(); if m.len() < 2 { return None; } Some((f[1].to_string(), m)) }).collect()).unwrap_or_default();
-    let readers: Vec<(&str, Arc<dyn Reader>)> = vec![("the sum of one weight a fact (fitted to the teacher's move)", Arc::new(SumOfWeights)), ("by claims (fitted to what followed the moves people played; the teacher is not read)", Arc::new(ByClaims { followed: followed.clone(), stakes: stakes.clone(), outcome: Outcomes::<R>::card(&outcomes).name.into() }))];
+    let readers: Vec<(&str, Arc<dyn Reader>)> = vec![("the sum of one weight a fact (fitted to the teacher's move)", Arc::new(SumOfWeights)), ("by claims (fitted to what followed the moves people played; the teacher is not read)", Arc::new(ByClaims { followed: followed.clone(), stakes: stakes.clone(), outcome: Outcomes::<R>::card(&outcomes).name.into() })), ("small trees over the facts (fitted to the teacher's move)", Arc::new(cs_learn::cycle::trees::SmallTrees))];
+    { let t = Instant::now(); let forest = cs_learn::cycle::trees::fit_trees(&fit_design, &l); let leaves = forest.leaves(); println!("OBS 86 {tag} small trees: {} trees fitted in {:.2} s; {} different conjunctions; the ten of the greatest weight: {}", forest.trees.len(), t.elapsed().as_secs_f64(), leaves.len(), leaves.iter().take(10).map(|(k, v)| format!("[{k}] {v:+.2}")).collect::<Vec<_>>().join("; ")); }
     for (name, reader) in readers {
         let t = Instant::now();
         let measure = StudentMeasure::of_reader(reader, &readings, fit_d.clone(), l);

@@ -40,10 +40,15 @@ pub struct Limits {
     pub line_end_score: f64,
     /// the positions one question of a threat by order may make (INVENTED, a fuse: past it the kind says nothing and the line ends as not said)
     pub line_order_fuse: u64,
+    // ---------------------------------------------------------------------------------------------------------------------------- the reader by small trees
+    /// INVENTED, all three (an experiment's numbers; `cycle::trees`): the depth of a tree, the count of trees, the share of a leaf's step that is taken
+    pub trees_depth: usize,
+    pub trees_rounds: usize,
+    pub trees_rate: f64,
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { share_propose: 1, share_fit: 2, share_choosing: 5, share_sealed: 2, student_ridge: 1.0, student_steps: 30, student_still: 1e-6, propose_decisions: 400, propose_write_decisions: 44, propose_per_cycle: 8, propose_shortlist: 200, propose_negated: 60, match_fuse: 200_000, line_most_plies: 40, line_teacher_depth: 12, line_teacher_lines: 3, line_end_score: 10_000.0, line_order_fuse: 20_000 }
+        Limits { share_propose: 1, share_fit: 2, share_choosing: 5, share_sealed: 2, student_ridge: 1.0, student_steps: 30, student_still: 1e-6, propose_decisions: 400, propose_write_decisions: 44, propose_per_cycle: 8, propose_shortlist: 200, propose_negated: 60, match_fuse: 200_000, line_most_plies: 40, line_teacher_depth: 12, line_teacher_lines: 3, line_end_score: 10_000.0, line_order_fuse: 20_000, trees_depth: 2, trees_rounds: 40, trees_rate: 0.3 }
     }
 }
