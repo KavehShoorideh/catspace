@@ -126,7 +126,7 @@ fn likelihood(d: &Design, w: &[f64], ridge: f64) -> f64 {
 }
 
 /// `a x = b` for a symmetric positive definite `a` (Cholesky). `a` is consumed.
-fn solve(mut a: Vec<Vec<f64>>, b: &[f64]) -> Vec<f64> {
+pub(super) fn solve(mut a: Vec<Vec<f64>>, b: &[f64]) -> Vec<f64> {
     let n = b.len();
     for j in 0..n {
         for k in 0..j { let v = a[j][k]; for i in j..n { a[i][j] -= a[i][k] * v; } }

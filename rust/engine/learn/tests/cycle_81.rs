@@ -298,6 +298,7 @@ fn the_cycles() {
 use cs_game::rules::StateText;
 use cs_game::Game;
 use cs_learn::cycle::player::{play, Mover, Player};
+use cs_learn::cycle::teach::{label_of, OutsideEngine};
 use cs_learn::outside::Uci;
 
 /// `f(i, kit)` for i in 0..n on `threads` threads, each with its own kit; the results in the order of i.
@@ -313,79 +314,24 @@ fn par<T: Send, F: Fn(usize, &Kit<R>) -> T + Sync>(n: usize, threads: usize, f: 
 
 type Met = (<R as Game>::State, Vec<<R as Game>::Move>, Vec<bool>, u16);
 
-/// The teacher's labels of some states (one engine a thread): the accepted moves are the first moves of the lines whose score equals the best line's.
-fn label(states: &[<R as Game>::State], depth: u32, lines: u32, threads: usize) -> Vec<Option<Met>> {
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let mut out: Vec<(usize, Option<Met>)> = std::thread::scope(|sc| {
-        let hs: Vec<_> = (0..threads.max(1)).map(|_| sc.spawn(|| {
-            let k = kit();
-            let mut eng = Uci::start("stockfish", &[("Threads".into(), "1".into()), ("Hash".into(), "16".into()), ("MultiPV".into(), lines.to_string())]).expect("the teacher starts");
-            let mut v = vec![];
-            loop {
-                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                if i >= states.len() { break; }
-                let s = &states[i];
-                let moves = k.game.moves(s);
-                let names: Vec<String> = moves.iter().map(|m| k.game.move_name(s, m)).collect();
-                let met = eng.lines(&k.game.state_text(s), depth).ok().and_then(|ls| {
-                    let best_score = ls.first()?.1.clone();
-                    let acc: Vec<&str> = ls.iter().filter(|l| l.1 == best_score).map(|l| l.0.as_str()).collect();
-                    let best = names.iter().position(|n| n == acc[0])?;
-                    Some((s.clone(), moves.clone(), names.iter().map(|n| acc.contains(&n.as_str())).collect(), best as u16))
-                });
-                v.push((i, if moves.len() >= 2 { met } else { None }));
-            }
-            v
-        })).collect();
-        hs.into_iter().flat_map(|h| h.join().expect("a labeller")).collect()
-    });
-    out.sort_by_key(|x| x.0);
-    out.into_iter().map(|x| x.1).collect()
+/// The teacher of the labels: the outside engine with its memory in the folder of the run (`teach::OutsideEngine`), three lines.
+fn label_teacher(out: &std::path::Path, depth: u32) -> Arc<OutsideEngine> { OutsideEngine::open("stockfish", &out.join(format!("teacher_memory_depth{depth}_lines3.tsv")), depth, 3, CycleLimits::default().line_end_score) }
+
+/// The labels of some states, on all threads, each through the teacher's door (`teach::label_of`); a state with fewer than two legal moves has none.
+fn label(teacher: &Arc<OutsideEngine>, states: &[<R as Game>::State], threads: usize) -> Vec<Option<Met>> {
+    par(states.len(), threads, |i, k| { let s = &states[i]; let moves = k.game.moves(s); if moves.len() < 2 { return None; } let (accepted, best) = label_of(teacher.as_ref(), k, s, &moves)?; Some((s.clone(), moves, accepted, best)) })
 }
 
-/// PLAN 82 PART A, THE LABEL MEMORY: the teacher is asked for a position the first time a reader needs its label, never before and never twice. A file, one
-/// position a line (`<the game's text of the state><TAB><the accepted moves, the first line first, or - where the teacher gave none>`), read at the start and
-/// added to. `clock`: decisions asked for, of them found labelled already, found in the memory, asked of the teacher; the teacher's wall seconds.
-struct LabelMemory { map: std::sync::Mutex<std::collections::HashMap<String, String>>, file: std::sync::Mutex<std::fs::File>, clock: std::sync::Mutex<(u64, u64, u64, u64, f64)> }
-
-fn label_memory(path: &std::path::Path) -> Arc<LabelMemory> {
-    let map = std::fs::read_to_string(path).unwrap_or_default().lines().filter_map(|l| l.split_once('\t').map(|(a, b)| (a.to_string(), b.to_string()))).collect();
-    Arc::new(LabelMemory { map: std::sync::Mutex::new(map), file: std::sync::Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap()), clock: Default::default() })
-}
-
-/// The maker of labels a measure calls with the decisions it is about to read.
-fn label_maker(corpus: Arc<Corpus<R>>, memory: Arc<LabelMemory>, depth: u32, threads: usize) -> Box<dyn Fn(&[u32]) + Send + Sync> {
+/// PLAN 82 PART A: the maker of labels a measure calls with the decisions it is about to read: the teacher is asked for a decision the first time a reader
+/// needs its label. `clock`: decisions asked for, of them labelled already.
+fn label_maker(corpus: Arc<Corpus<R>>, teacher: Arc<OutsideEngine>, threads: usize, clock: Arc<std::sync::Mutex<(u64, u64)>>) -> Box<dyn Fn(&[u32]) + Send + Sync> {
     Box::new(move |decisions: &[u32]| {
-        use std::io::Write;
         let todo: Vec<u32> = decisions.iter().copied().filter(|d| !corpus.decisions[*d as usize].labelled()).collect();
-        { let mut c = memory.clock.lock().unwrap(); c.0 += decisions.len() as u64; c.1 += (decisions.len() - todo.len()) as u64; }
+        { let mut c = clock.lock().unwrap(); c.0 += decisions.len() as u64; c.1 += (decisions.len() - todo.len()) as u64; }
         if todo.is_empty() { return; }
-        let k = kit();
-        let texts: Vec<String> = todo.iter().map(|d| k.game.state_text(&corpus.decisions[*d as usize].state)).collect();
-        let known: Vec<Option<String>> = { let m = memory.map.lock().unwrap(); texts.iter().map(|t| m.get(t).cloned()).collect() };
-        let ask: Vec<usize> = (0..todo.len()).filter(|i| known[*i].is_none()).collect();
-        let t = Instant::now();
-        let states: Vec<_> = ask.iter().map(|i| corpus.decisions[todo[*i] as usize].state.clone()).collect();
-        let fresh = label(&states, depth, 3, threads);
-        let mut answer: Vec<Option<String>> = known;
-        {
-            let (mut m, mut f) = (memory.map.lock().unwrap(), memory.file.lock().unwrap());
-            for (i, met) in ask.iter().zip(fresh) {
-                let dec = &corpus.decisions[todo[*i] as usize];
-                // the accepted moves by name, the teacher's first move first
-                let names = met.map(|(_, moves, flags, best)| { let mut v = vec![k.game.move_name(&dec.state, &moves[best as usize])]; v.extend(moves.iter().zip(&flags).enumerate().filter(|(j, (_, a))| **a && *j != best as usize).map(|(_, (mv, _))| k.game.move_name(&dec.state, mv))); v.join(",") }).unwrap_or_else(|| "-".into());
-                writeln!(f, "{}\t{names}", texts[*i]).unwrap();
-                m.insert(texts[*i].clone(), names.clone());
-                answer[*i] = Some(names);
-            }
-        }
-        for (i, d) in todo.iter().enumerate() {
-            let dec = &corpus.decisions[*d as usize];
-            let names: Vec<String> = dec.moves.iter().map(|m| k.game.move_name(&dec.state, m)).collect();
-            let acc: Vec<&str> = answer[i].as_deref().unwrap_or("-").split(',').collect();
-            match names.iter().position(|n| n == acc[0]) { Some(best) => dec.set_label(names.iter().map(|n| acc.contains(&n.as_str())).collect(), best as u16), None => dec.set_label(vec![false; names.len()], 0) }
-        }
-        let mut c = memory.clock.lock().unwrap(); c.2 += (todo.len() - ask.len()) as u64; c.3 += ask.len() as u64; c.4 += t.elapsed().as_secs_f64();
+        let got = par(todo.len(), threads, |i, k| { let dec = &corpus.decisions[todo[i] as usize]; label_of(teacher.as_ref(), k, &dec.state, &dec.moves) });
+        // a decision the teacher could not label is given no accepted move
+        for (d, l) in todo.iter().zip(got) { let dec = &corpus.decisions[*d as usize]; match l { Some((accepted, best)) => dec.set_label(accepted, best), None => dec.set_label(vec![false; dec.moves.len()], 0) } }
     })
 }
 
@@ -477,8 +423,10 @@ fn the_wake_and_sleep() {
     let choosing_decisions = decisions_of(&parts[1]);
     parts[1].extend(corpus.games_where(|id| stream_ids.contains(id)));
     println!("OBS 81 {tag} frozen: {} games people played, {} decisions ({} of them with no label made ahead); fitting games {}, choosing {} ({} of them the stream), sealed {}; the proposer reads none of them: it reads the wake's own positions", n.games, n.decisions, n.unlabelled, parts[0].len(), parts[1].len(), stream_ids.len(), parts[2].len());
-    let memory = label_memory(&out.join(format!("label_memory_depth{depth}.tsv")));
-    let measure = StudentMeasure::new(&readings, decisions_of(&parts[0]), climits).with_labels(label_maker(corpus.clone(), memory.clone(), depth, threads));
+    std::fs::create_dir_all(&out).unwrap();
+    let teacher = label_teacher(&out, depth);
+    let asked_clock = Arc::new(std::sync::Mutex::new((0u64, 0u64)));
+    let measure = StudentMeasure::new(&readings, decisions_of(&parts[0]), climits).with_labels(label_maker(corpus.clone(), teacher.clone(), threads, asked_clock.clone()));
     let key_of_games = |g: &[cs_learn::gate::GameOf<Spot>]| cs_rep::sha::sha256_hex(format!("{}\n{}", corpus.key, g.iter().map(|x| x.id.as_str()).collect::<Vec<_>>().join(" ")).as_bytes());
     let choosing = Choosing { name: format!("cycle 81 {tag} choosing"), key: key_of_games(&parts[1]), games: parts[1].clone() };
     let sealed = Sealed::seal(format!("cycle 81 {tag} sealed"), key_of_games(&parts[2]), parts[2].clone());
@@ -492,7 +440,7 @@ fn the_wake_and_sleep() {
 
     // THE BONES IN FORCE (plan 85): the kinds this run stands on, by their own names
     let proposer: Box<dyn Proposer<R>> = Box::new(ByScoreTest { reader: measure.reader() });
-    println!("OBS 85 {tag} the bones in force: rows [{}]; reader `{}` (may play: {}); proposer `{}`; mover: the kept facts read alone; teacher: the outside engine at depth {depth}", cs_learn::cycle::pattern::RowMaker::new(&k, None, &[], climits.match_fuse).kinds_named().join("; "), measure.reader().card(&climits), measure.reader().may_play(), proposer.name());
+    println!("OBS 85 {tag} the bones in force: rows [{}]; reader `{}` (may play: {}); proposer `{}`; mover: the kept facts read alone; teacher: {} ({} positions in its memory at the start)", cs_learn::cycle::pattern::RowMaker::new(&k, None, &[], climits.match_fuse).kinds_named().join("; "), measure.reader().card(&climits), measure.reader().may_play(), proposer.name(), teacher.card(), teacher.remembered());
     let mut kept: Vec<Arc<PatternFact<R>>> = vec![];
     let mut judged: HashSet<String> = HashSet::new();
     let player_of = |kept: &[Arc<PatternFact<R>>]| { let c: Vec<&dyn Candidate<Spot>> = kept.iter().map(|c| c.as_ref() as &dyn Candidate<Spot>).collect(); Player::new(kept.iter().map(|c| c.body.clone()).collect(), measure.student(&c).unwrap(), climits.match_fuse, readings.definitions()).unwrap() };
@@ -536,7 +484,7 @@ fn the_wake_and_sleep() {
         // THE TEACHER on the wake's positions
         let t = Instant::now();
         let states: Vec<_> = met.into_iter().map(|m| m.1).collect();
-        let labelled: Vec<Met> = label(&states, depth, 3, threads).into_iter().flatten().collect();
+        let labelled: Vec<Met> = label(&teacher, &states, threads).into_iter().flatten().collect();
         let s_label = t.elapsed().as_secs_f64();
         // THE SLEEP: the proposer reads the wake's positions; the gate judges on the frozen choosing set
         let t = Instant::now();
@@ -579,7 +527,7 @@ fn the_wake_and_sleep() {
         for (a, b) in sums.iter_mut().zip([s_wake, s_label, s_propose, s_read, s_judge, s_match, s_puzzles, s_engine]) { *a += b; }
         println!("OBS 81 {tag} round {round} wake: {wake_games} games, {plies} plies, {ended} ended by the rules; {} positions labelled; the player missed {} of them", rep.decisions, rep.misses);
         println!("OBS 81 {tag} round {round} done: kept {kept_now} this round, {} in all; right on {:.4} of the choosing decisions; against the random mover {score:.1} of {games_n} games ({:.3}), {ended_m} ended by the rules, units ours less theirs at the end {units:+.2}; puzzles {pr} of {pn} ({:.4})", kept.len(), share(&kept), score / games_n.max(1) as f64, pr as f64 / pn.max(1) as f64);
-        { let c = *memory.clock.lock().unwrap(); println!("OBS 82 {tag} round {round} labels so far: decisions asked for {}, labelled already {}, from the memory {}, asked of the teacher {} ({:.1} s of the teacher, inside the judging)", c.0, c.1, c.2, c.3, c.4); }
+        { let (c, t) = (*asked_clock.lock().unwrap(), teacher.clock()); println!("OBS 82 {tag} round {round} the teacher so far: a measure asked for the labels of {} decisions, {} of them labelled already; positions asked of the teacher {} (the wake's and a measure's), {} of them answered from its memory; {:.1} s of the engine summed over the threads", c.0, c.1, t.asked, t.from_memory, t.seconds); }
         println!("OBS 81 {tag} round {round} time: {s_round:.1} s: wake {s_wake:.1}, teacher {s_label:.1}, propose {s_propose:.1}, read {s_read:.1}, judge {s_judge:.1}, match {s_match:.1}, puzzles {s_puzzles:.1}");
     }
     let said = |s: &cs_learn::gate::Score| s.by_game.iter().fold((0u64, 0u64), |(r, n), g| (r + g.right.iter().filter(|x| **x).count() as u64, n + g.right.len() as u64));
@@ -872,37 +820,6 @@ fn the_misses() {
     println!("OBS 84 {tag} time: {:.1} s in all on {threads} threads", t_all.elapsed().as_secs_f64());
 }
 
-thread_local! { static LINE_ENGINE: std::cell::RefCell<Option<Uci>> = const { std::cell::RefCell::new(None) }; }
-
-/// THE TEACHER OF THE READER, with its memory: a file, one position a line (`<the state's text><TAB><move> <score> <expected>;...`, or `-`), read at the start and
-/// added to; one engine a thread. `clock`: asked, of them answered from the memory, the engine's seconds summed over the threads.
-struct LineTeacher { map: std::sync::Mutex<std::collections::HashMap<String, Option<Vec<Told>>>>, file: std::sync::Mutex<std::fs::File>, clock: std::sync::Mutex<(u64, u64, f64)>, depth: u32, lines: u32, end_score: f64 }
-impl LineTeacher {
-    fn open(path: &std::path::Path, l: &CycleLimits) -> Arc<LineTeacher> {
-        let read = |v: &str| if v == "-" { None } else { Some(v.split(';').filter_map(|x| { let w: Vec<&str> = x.split(' ').collect(); Some(Told { mv: w.first()?.to_string(), score: w.get(1)?.parse().ok()?, expected: w.get(2)?.parse().ok()? }) }).collect()) };
-        let map = std::fs::read_to_string(path).unwrap_or_default().lines().filter_map(|l| l.split_once('\t').map(|(a, b)| (a.to_string(), read(b)))).collect();
-        Arc::new(LineTeacher { map: std::sync::Mutex::new(map), file: std::sync::Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap()), clock: Default::default(), depth: l.line_teacher_depth, lines: l.line_teacher_lines, end_score: l.line_end_score })
-    }
-}
-impl Teacher<R> for LineTeacher {
-    fn lines(&self, k: &Kit<R>, s: &<R as Game>::State) -> Option<Vec<Told>> {
-        use std::io::Write;
-        let text = k.game.state_text(s);
-        if let Some(x) = self.map.lock().unwrap().get(&text) { let mut c = self.clock.lock().unwrap(); c.0 += 1; c.1 += 1; return x.clone(); }
-        let t = Instant::now();
-        let got = LINE_ENGINE.with(|e| {
-            let mut e = e.borrow_mut();
-            if e.is_none() { *e = Uci::start("stockfish", &[("Threads".into(), "1".into()), ("Hash".into(), "16".into()), ("MultiPV".into(), self.lines.to_string()), ("UCI_ShowWDL".into(), "true".into())]).ok(); }
-            e.as_mut().and_then(|e| e.lines_scored(&text, self.depth, self.end_score).ok())
-        });
-        let told: Option<Vec<Told>> = got.filter(|v| !v.is_empty()).map(|v| v.into_iter().map(|(mv, score, expected)| Told { mv, score, expected }).collect());
-        writeln!(self.file.lock().unwrap(), "{text}\t{}", told.as_ref().map(|v| v.iter().map(|l| format!("{} {} {}", l.mv, l.score, l.expected)).collect::<Vec<_>>().join(";")).unwrap_or_else(|| "-".into())).unwrap();
-        self.map.lock().unwrap().insert(text, told.clone());
-        let mut c = self.clock.lock().unwrap(); c.0 += 1; c.2 += t.elapsed().as_secs_f64();
-        told
-    }
-}
-
 /// PLAN 83, THE LINES READ: the chance table of plan 82 part B counted at the end of a line, the line ended by each kind of stop over each kind of spread, one
 /// door changed at a time. `CY_LABELS` a file of games (their moves are read), `CY_LEDGER` a run's ledger (its kept facts are the rows of the table and the
 /// categories of realization probability), `CY_GAMES` how many games (200), `CY_MEMORY` the teacher's memory file. Every stage timed.
@@ -920,7 +837,7 @@ fn the_lines() {
     for row in ledger.rows() { if let Row::Verdict { name, verdict: Verdict::Kept, .. } = row { let body = parse_body(name).unwrap(); defs.push(Definition::new(parse_body(&format!("kept_{}()", facts.len() + 1)).unwrap().remove(0), body.clone())); facts.push((name.clone(), body)); } }
     let games: Vec<Vec<&str>> = text.lines().filter_map(|l| l.split('\t').nth(1)).map(|m| m.split_whitespace().collect()).take(env_u("CY_GAMES", 200) as usize).collect();
     let nf = facts.len();
-    let teacher = LineTeacher::open(&PathBuf::from(std::env::var("CY_MEMORY").expect("CY_MEMORY")), &l);
+    let teacher = OutsideEngine::open("stockfish", &PathBuf::from(std::env::var("CY_MEMORY").expect("CY_MEMORY")), l.line_teacher_depth, l.line_teacher_lines, l.line_end_score);
     let teach: Arc<dyn Teacher<R>> = teacher.clone();
 
     // ---- stage 1: the records, and which facts mark each legal move of each position (the rows of the table; the categories)
@@ -946,7 +863,7 @@ fn the_lines() {
     let t = Instant::now();
     let fall = FallUnderPass { teacher: teach.clone() };
     let asked = par(read.len(), threads, |gi, k| { use cs_learn::cycle::line::Threat; let mut n = 0; for (i, s) in read[gi].0.iter().enumerate() { if i < read[gi].1.len() && fall.size(k, s).is_some() { n += 1; } } n });
-    let c = *teacher.clock.lock().unwrap();
+    let c = { let c = teacher.clock(); (c.asked, c.from_memory, c.seconds) };
     println!("OBS 83 {tag} teacher: stockfish depth {} with {} lines; {} positions given a threat size; {} asks, {} from the memory; {:.1} s wall, {:.1} s of engine summed over threads, {:.1} ms an ask made", l.line_teacher_depth, l.line_teacher_lines, asked.iter().sum::<usize>(), c.0, c.1, t.elapsed().as_secs_f64(), c.2, 1000.0 * c.2 / (c.0 - c.1).max(1) as f64);
 
     // ---- stage 3: the scale of the variation entropy fitted on the records: the one weight of a choice among the teacher's lines of the move played
@@ -1043,4 +960,132 @@ fn the_lines() {
         }
     }
     println!("OBS 83 {tag} time: {:.1} s in all on {threads} threads", t_all.elapsed().as_secs_f64());
+}
+
+// =================================================================================================================== PLAN 86: the claims
+
+/// PLAN 86, the pieces of a claim on the three small games: every decision's played move is followed, a claim counted on nothing says the base rate, the
+/// chances of a claim sum to one, the reader by claims goes through the reader's door, and the Brier score of a sure and right saying is nothing.
+#[test]
+fn a_claim_is_a_count_drawn_toward_the_base_rate_and_the_reader_by_claims_goes_through_the_door() {
+    use cs_learn::cycle::claim::{brier, follow_all, ByClaims, Outcomes, Tally, UnitsBy};
+    use cs_learn::cycle::student::Design;
+    let (readings, all) = small();
+    let (k, l) = (kit(), CycleLimits::default());
+    let doors = Doors::<R> { spread: Box::new(EveryLegalMove), threat: Some(Box::new(OfOrder::new(Box::new(TakesAUnitAndKeepsIt::by_worth(k.worth.clone())), 1, 1, l.line_order_fuse))), stop: Box::new(WhileNotQuiet { floor: 0.5 }), certain: Box::new(AsPlayed), event: Box::new(AUnitAhead) };
+    let (followed, clock) = follow_all(&readings.corpus, SMALL, &make(), &doors, &UnitsBy, l.line_most_plies, 2);
+    assert_eq!((clock.followed, followed.len()), (all.len(), all.len()));
+    for (d, a) in &followed { assert!((a.played as usize) < readings.corpus.decisions[*d as usize].moves.len() && a.class < 3); }
+    let takes = PatternFact::new(parse_body("played(?me ?k0 ?f ?t) & took(?them ?k1 ?t) & differ(?me ?them)").unwrap(), &readings);
+    let never = PatternFact::new(parse_body("played(?me ?k0 ?f ?f)").unwrap(), &readings);
+    let kept: Vec<&dyn Candidate<Spot>> = vec![&takes, &never];
+    let design = Design::of(&readings.corpus, &all, &kept).unwrap();
+    let tally = Tally::of(&design, &followed, 3);
+    assert_eq!(tally.base.iter().sum::<u64>() as usize, all.len());
+    assert_eq!(tally.by_fact[1], vec![0, 0, 0], "no move goes from a place to the same place");
+    let m = tally.strength();
+    assert!(m.is_finite() && m > 0.0);
+    for (x, y) in tally.spread(1, m).iter().zip(tally.base_rate()) { assert!((x - y).abs() < 1e-12, "a claim counted on nothing says the base rate"); }
+    assert!((tally.spread(0, m).iter().sum::<f64>() - 1.0).abs() < 1e-12);
+    // a taking the record played leaves the taker's units against the others' greater or the same or less: whatever it is, the counts of the fact are of its moves
+    assert!(tally.by_fact[0].iter().sum::<u64>() <= tally.base.iter().sum::<u64>());
+    let reader = Arc::new(ByClaims { followed: Arc::new(followed), stakes: Outcomes::<R>::stakes(&UnitsBy), outcome: "units_by".into() });
+    let (r, n) = StudentMeasure::of_reader(reader, &readings, all.clone(), l).share(&kept, &all, 1).unwrap();
+    assert!(n as usize == all.len() && r <= n);
+    assert_eq!(brier(&[1.0, 0.0], &[true, false]), 0.0);
+    assert!((brier(&[0.5, 0.5], &[true, false]) - 0.25).abs() < 1e-12);
+}
+
+/// PLAN 86, THE CLAIMS READ (SYSTEM_SPEC 9, "A CLAIM IS A FACT JOINED TO WHAT FOLLOWS"; ledger row 138). For the kept facts of a ledger (`CY_LEDGER`), on the
+/// labelled games (`CY_LABELS`; `CY_GAMES` to read fewer): what followed every move a record played (the forced line read to a stop quiet for both sides, the
+/// outcome in units), each fact's claim counted on the fitting games and checked on the choosing games, the claims combined and their calibration, and the
+/// reader by claims beside the reader by weights. `CY_PUZZLES` for the puzzles. Every stage timed. The sealed games are not read.
+#[test]
+#[ignore]
+fn the_claims() {
+    use cs_learn::cycle::claim::{brier, fit_outcomes, follow_all, ByClaims, Outcomes, Tally, UnitsBy};
+    use cs_learn::cycle::student::{Design, Reader, SumOfWeights};
+    let t_all = Instant::now();
+    let tag = std::env::var("CY_TAG").unwrap_or_else(|_| "claims".into());
+    let threads = env_u("CY_THREADS", std::thread::available_parallelism().map(|n| n.get() as u64).unwrap_or(4)) as usize;
+    let l = CycleLimits::default();
+    let text: String = { let all = std::fs::read_to_string(std::env::var("CY_LABELS").expect("CY_LABELS")).unwrap(); let n = env_u("CY_GAMES", u64::MAX) as usize; all.lines().take(n).map(|x| format!("{x}\n")).collect() };
+    let ledger = Ledger::open(&PathBuf::from(std::env::var("CY_LEDGER").expect("CY_LEDGER"))).unwrap();
+    let k0 = kit();
+    let (corpus, n) = Corpus::read(&k0.game, &text);
+    let corpus = Arc::new(corpus);
+    let readings = Readings::new(corpus.clone(), make(), threads, l);
+    let (defs, _) = base();
+    for d in defs { readings.define(d); }
+    let mut facts: Vec<Arc<PatternFact<R>>> = vec![];
+    for row in ledger.rows() { if let Row::Verdict { name, verdict: Verdict::Kept, .. } = row {
+        let body = parse_body(name).unwrap();
+        facts.push(Arc::new(PatternFact::new(body.clone(), &readings)));
+        readings.define(Definition::new(parse_body(&format!("kept_{}()", facts.len())).unwrap().remove(0), body));
+    } }
+    let nf = facts.len();
+    for (i, f) in facts.iter().enumerate() { println!("OBS 86 {tag} fact {}: `{}`", i + 1, f.text); }
+    let t = Instant::now();
+    readings.ensure(&facts.iter().map(|p| (p.key.clone(), p.body.clone())).collect::<Vec<_>>());
+    let s_read = t.elapsed().as_secs_f64();
+    let kept: Vec<&dyn Candidate<Spot>> = facts.iter().map(|c| c.as_ref() as &dyn Candidate<Spot>).collect();
+    let (fit_d, choose_d) = (decisions_of(&corpus.games_of(Part::Fit, &l)), decisions_of(&corpus.games_of(Part::Choosing, &l)));
+    println!("OBS 86 {tag} corpus: {} games, {} decisions; the claims are counted on the {} decisions of the fitting games and checked on the {} of the choosing games; the {nf} facts read in {s_read:.1} s", n.games, n.decisions, fit_d.len(), choose_d.len());
+
+    // ---- what followed every move played
+    let outcomes = UnitsBy;
+    let (classes, stakes) = (Outcomes::<R>::classes(&outcomes), Outcomes::<R>::stakes(&outcomes));
+    let doors = Doors::<R> { spread: Box::new(EveryLegalMove), threat: Some(Box::new(OfOrder::new(Box::new(TakesAUnitAndKeepsIt::by_worth(k0.worth.clone())), 1, 1, l.line_order_fuse))), stop: Box::new(WhileNotQuiet { floor: 0.5 }), certain: Box::new(AsPlayed), event: Box::new(AUnitAhead) };
+    let (followed, fc) = follow_all(&corpus, &text, &make(), &doors, &outcomes, l.line_most_plies, threads);
+    let followed = Arc::new(followed);
+    println!("OBS 86 {tag} followed: the move the record played at {} of {} decisions, its forced line read to a stop quiet for both sides (the threat: lambda search of order 1 to 1 ply, the goal a unit taken and kept by the fitted worth); {:.2} plies a line; outcome `{}` ({}); {:.1} s", fc.followed, fc.decisions, fc.plies as f64 / fc.followed.max(1) as f64, Outcomes::<R>::card(&outcomes).name, Outcomes::<R>::card(&outcomes).numbers, fc.seconds);
+
+    // ---- each fact's claim: counted on the fitting games, checked on the choosing games
+    let t = Instant::now();
+    let (fit_design, choose_design) = (Design::of(&corpus, &fit_d, &kept).unwrap(), Design::of(&corpus, &choose_d, &kept).unwrap());
+    let (tally, held) = (Tally::of(&fit_design, &followed, classes.len()), Tally::of(&choose_design, &followed, classes.len()));
+    let m = tally.strength();
+    let (b, hb) = (tally.base_rate(), held.base_rate());
+    println!("OBS 86 {tag} base: after every move played, on the fitting games ({} moves): {}; on the choosing games ({} moves): {}", tally.base.iter().sum::<u64>(), classes.iter().zip(&b).map(|(c, p)| format!("{c} {p:.4}")).collect::<Vec<_>>().join(", "), held.base.iter().sum::<u64>(), classes.iter().zip(&hb).map(|(c, p)| format!("{c} {p:.4}")).collect::<Vec<_>>().join(", "));
+    println!("OBS 86 {tag} prior: the strength by empirical Bayes is {m:.1} moves (a claim's chance is its count drawn toward the base rate by so many moves); {:.2} s", t.elapsed().as_secs_f64());
+    for f in 0..nf {
+        let (s, c, h) = (tally.spread(f, m), &tally.by_fact[f], &held.by_fact[f]);
+        let (cn, hn) = (c.iter().sum::<u64>(), h.iter().sum::<u64>());
+        let expected: f64 = s.iter().zip(&stakes).map(|(p, x)| p * x).sum();
+        println!("OBS 86 {tag} claim of fact {}: counted on {cn} moves; chance {}; rose against the base {:+.4}, sure to {:.4} (one standard deviation); expected stake {expected:+.4} units; CHECKED on {hn} moves of the choosing games: {}", f + 1, classes.iter().zip(&s).map(|(c, p)| format!("{c} {p:.4}")).collect::<Vec<_>>().join(", "), s[2] - b[2], tally.sd(f, 2, m), classes.iter().zip(h.iter()).map(|(c, x)| format!("{c} {:.4}", *x as f64 / hn.max(1) as f64)).collect::<Vec<_>>().join(", "));
+    }
+
+    // ---- the claims combined, and whether the combination is to be believed
+    let t = Instant::now();
+    let model = fit_outcomes(&fit_design, &followed, &stakes, &l);
+    let s_fit = t.elapsed().as_secs_f64();
+    println!("OBS 86 {tag} combined: multinomial logistic regression on {} moves, {} steps, {s_fit:.2} s; a move no fact marks: {}", model.samples, model.steps, classes.iter().zip(model.spread(&[])).map(|(c, p)| format!("{c} {p:.4}")).collect::<Vec<_>>().join(", "));
+    for f in 0..nf { let s = model.spread(&[f as u16]); println!("OBS 86 {tag} combined, a move only fact {} marks: {}; expected stake {:+.4} units", f + 1, classes.iter().zip(&s).map(|(c, p)| format!("{c} {p:.4}")).collect::<Vec<_>>().join(", "), s.iter().zip(&stakes).map(|(p, x)| p * x).sum::<f64>()); }
+    let test: Vec<(Vec<f64>, usize)> = (0..choose_design.at.len()).filter_map(|k| { let a = followed.get(&choose_design.at[k].3)?; Some((model.spread(choose_design.seen(k)[a.played as usize].facts), a.class as usize)) }).collect();
+    for (ci, c) in classes.iter().enumerate() {
+        let (said, came): (Vec<f64>, Vec<bool>) = test.iter().map(|(p, y)| (p[ci], *y == ci)).unzip();
+        let (bs, bb) = (brier(&said, &came), brier(&vec![b[ci]; came.len()], &came));
+        println!("OBS 86 {tag} calibration on the {} moves played in the choosing games, outcome `{c}`: Brier score {bs:.5}, the base rate's {bb:.5}, skill {:+.4} (1 less their ratio; above nothing is better than the base rate)", came.len(), 1.0 - bs / bb.max(1e-12));
+        // the reliability table: the moves in five equal groups by the chance said
+        let mut order: Vec<usize> = (0..said.len()).collect();
+        order.sort_by(|x, y| said[*x].total_cmp(&said[*y]));
+        let row: Vec<String> = (0..5).map(|g| { let part = &order[g * order.len() / 5..(g + 1) * order.len() / 5]; let n = part.len().max(1) as f64; format!("said {:.4} came {:.4}", part.iter().map(|i| said[*i]).sum::<f64>() / n, part.iter().filter(|i| came[**i]).count() as f64 / n) }).collect();
+        println!("OBS 86 {tag} reliability, outcome `{c}`, five equal groups from the least chance said to the greatest: {}", row.join(" | "));
+    }
+
+    // ---- the reader by claims beside the reader by weights: the same facts, the same fitting games, the same choosing decisions
+    let puzzles: Vec<(String, Vec<String>)> = std::env::var("CY_PUZZLES").ok().map(|f| std::fs::read_to_string(f).unwrap().lines().filter_map(|l| { let f: Vec<&str> = l.split('\t').collect(); let m: Vec<String> = f.get(2)?.split(' ').map(String::from).collect(); if m.len() < 2 { return None; } Some((f[1].to_string(), m)) }).collect()).unwrap_or_default();
+    let readers: Vec<(&str, Arc<dyn Reader>)> = vec![("the sum of one weight a fact (fitted to the teacher's move)", Arc::new(SumOfWeights)), ("by claims (fitted to what followed the moves people played; the teacher is not read)", Arc::new(ByClaims { followed: followed.clone(), stakes: stakes.clone(), outcome: Outcomes::<R>::card(&outcomes).name.into() }))];
+    for (name, reader) in readers {
+        let t = Instant::now();
+        let measure = StudentMeasure::of_reader(reader, &readings, fit_d.clone(), l);
+        let (r, of) = measure.share(&kept, &choose_d, 1).unwrap();
+        let s_share = t.elapsed().as_secs_f64();
+        let t = Instant::now();
+        let player = Player::new(facts.iter().map(|c| c.body.clone()).collect(), measure.student(&kept).unwrap(), l.match_fuse, readings.definitions()).unwrap();
+        let (pr, pn) = puzzles_of(&player, &puzzles, threads);
+        println!("OBS 86 {tag} reader `{name}`: picks a move the teacher accepts at {r} of {of} choosing decisions ({:.4}), {s_share:.2} s; puzzles {pr} of {pn} ({:.4}), {:.1} s", r as f64 / of.max(1) as f64, pr as f64 / pn.max(1) as f64, t.elapsed().as_secs_f64());
+    }
+    { let (r, of) = StudentMeasure::new(&readings, fit_d.clone(), l).share(&[], &choose_d, 1).unwrap(); println!("OBS 86 {tag} reader of no fact (a pick by a hash): {r} of {of} ({:.4})", r as f64 / of.max(1) as f64); }
+    println!("OBS 86 {tag} time: whole run {:.1} s on {threads} threads; reading the facts {s_read:.1}, following the records {:.1}", t_all.elapsed().as_secs_f64(), fc.seconds);
 }
