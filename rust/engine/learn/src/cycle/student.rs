@@ -7,14 +7,17 @@
 //! With no kept fact every score is equal and the pick is that hash: the student of nothing picks at random.
 //! INTERFACE.
 //!   `Design::of(corpus, decisions, kept) -> Result<Design, String>`: which kept facts mark each option of those decisions (read through `Candidate::read` on options).
-//!   `fit(&design, limits) -> Student`; `Student::pick(&design, k, seed) -> usize`; `right(&design, &student, seed) -> Vec<bool>`.
-//!   `StudentMeasure::new(readings, fitting decisions)`: `impl gate::Measure<Spot>`; it holds its own fitting games. `clock()`: what its scores cost.
+//!   THE BONE `Reader` (PLAN 85): `Reader::fit(&design, limits) -> Arc<dyn Fitted>`; `Fitted::scores(&[Seen]) -> Vec<f64>` the options of one decision. The kind
+//!       built: `SumOfWeights`, whose fitted form is `Student` (`fit(&design, limits) -> Student`, the method above).
+//!   `pick(&fitted, &design, k, seed) -> usize`; `chances(&fitted, &design, k)`; `right(&design, &fitted, seed) -> (Vec<bool>, picks)`: the same for every kind.
+//!   `StudentMeasure::new(readings, fitting decisions)` the measure of `SumOfWeights`, `of_reader(reader, ...)` of any kind: `impl gate::Measure<Spot>`; it
+//!       holds its own fitting games. `clock()`: what its scores cost.
 //! Called by the gate (through `Measure`), by `propose` (the proposer fits its own student on its own games) and by the harness.
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use cs_game::placed::Placed;
-use cs_game::Game;
+use cs_game::{Game, Sym};
 
 use super::corpus::Corpus;
 use super::limits::Limits;
@@ -41,9 +44,75 @@ impl Design {
         Ok(d)
     }
     fn facts_of(&self, option: usize) -> &[u16] { &self.active[self.start[option] as usize..self.start[option + 1] as usize] }
+    /// What a reader is handed of the options of decision `k` of the design.
+    pub fn seen(&self, k: usize) -> Vec<Seen<'_>> { let (from, n, _, _) = self.at[k]; (from..from + n).map(|o| Seen { facts: self.facts_of(o), bound: &[] }).collect() }
+}
+
+/// ONE INSTANCE OF A FACT ON A MOVE: the fact (its index among the kept ones) and what its placeholders were bound to there (an owner, a kind, a place).
+#[derive(Clone, Debug)]
+pub struct Instance { pub fact: u16, pub bound: Vec<(Sym, Sym)> }
+
+/// WHAT A READER IS HANDED OF ONE OPTION. `facts`: the kept facts that mark it, by index, ascending. `bound`: their instances with what they bound to.
+/// NOT FILLED YET, said so: no source of a design gives `bound` (the memory of the readings keeps one bit an option); it is empty everywhere. It is in the
+/// door so that a kind that reads the units and the places can be written without changing the door.
+#[derive(Clone, Copy)]
+pub struct Seen<'a> { pub facts: &'a [u16], pub bound: &'a [Instance] }
+
+/// THE BONE `READER` (PLAN 85; the table is at the head of `cycle/mod.rs`). The question: given the facts on each move, how good is each move?
+/// A KIND OF READER is fitted on a design and gives a `Fitted`; a `Fitted` scores the options of one decision. The pick, the chances and the share right are
+/// the same for every kind (`pick`, `chances`, `right` below): the greatest score, equal scores settled by a hash.
+/// TO ADD A KIND (trees over the facts, pairs, a network in the learning): write a struct, `impl Reader` and `impl Fitted`; hand it to `StudentMeasure::with_reader`
+/// and to the proposer. `may_play`: whether a decision may read it (Kaveh 2026-10-20, 2026-12-07: the decision is interpretable and reads no network); a
+/// player refuses a kind that says no.
+pub trait Reader: Send + Sync {
+    /// Its name and everything its fit depends on, as the text a measure is keyed by.
+    fn card(&self, l: &Limits) -> String;
+    fn may_play(&self) -> bool;
+    fn fit(&self, d: &Design, l: &Limits) -> Arc<dyn Fitted>;
+}
+pub trait Fitted: Send + Sync {
+    /// The score of each option of one decision.
+    fn scores(&self, options: &[Seen]) -> Vec<f64>;
+    fn may_play(&self) -> bool;
+    /// One weight a kept fact, where the kind has such (for the printed list of what was kept).
+    fn weights(&self) -> Option<&[f64]> { None }
+}
+
+/// The chance a fitted reader gives each option of decision `k` of the design (the exponential of the score over the sum of those of all options).
+pub fn chances(f: &dyn Fitted, d: &Design, k: usize) -> Vec<f64> {
+    let s = f.scores(&d.seen(k));
+    let top = s.iter().cloned().fold(f64::MIN, f64::max);
+    let z: f64 = s.iter().map(|x| (x - top).exp()).sum();
+    s.iter().map(|x| (x - top).exp() / z).collect()
+}
+/// The option a fitted reader picks at decision `k` of the design (an index among the decision's options).
+pub fn pick(f: &dyn Fitted, d: &Design, k: usize, seed: u64) -> usize {
+    let (_, n, _, id) = d.at[k];
+    let s = f.scores(&d.seen(k));
+    let mut best = (f64::MIN, u64::MAX, 0usize);
+    for i in 0..n {
+        let mut b = seed.to_le_bytes().to_vec(); b.extend(id.to_le_bytes()); b.extend((i as u32).to_le_bytes());
+        let h = fnv(&b);
+        if s[i] > best.0 || (s[i] == best.0 && h < best.1) { best = (s[i], h, i); }
+    }
+    best.2
+}
+
+/// KIND OF READER: THE SUM OF ONE WEIGHT A FACT (the conditional logit at the head of this file). It may play: its score is a sum a person can read.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SumOfWeights;
+impl Reader for SumOfWeights {
+    fn card(&self, l: &Limits) -> String { format!("student measure v1: conditional logit on the teacher's first move, ridge {}, steps {}, still {}; right = the pick is accepted", l.student_ridge, l.student_steps, l.student_still) }
+    fn may_play(&self) -> bool { true }
+    fn fit(&self, d: &Design, l: &Limits) -> Arc<dyn Fitted> { Arc::new(fit(d, l)) }
 }
 
 pub struct Student { pub w: Vec<f64>, pub steps: usize }
+impl Fitted for Student {
+    fn scores(&self, options: &[Seen]) -> Vec<f64> { options.iter().map(|o| o.facts.iter().map(|f| self.w[*f as usize]).sum()).collect() }
+    fn may_play(&self) -> bool { true }
+    fn weights(&self) -> Option<&[f64]> { Some(&self.w) }
+}
 
 /// The log likelihood of the teacher's first moves under `w`, less the ridge.
 fn likelihood(d: &Design, w: &[f64], ridge: f64) -> f64 {
@@ -111,32 +180,9 @@ pub fn fit(d: &Design, l: &Limits) -> Student {
     Student { w, steps }
 }
 
-impl Student {
-    /// The chance the student gives each option of decision `k` of the design.
-    pub fn chances(&self, d: &Design, k: usize) -> Vec<f64> {
-        let (from, n, _, _) = d.at[k];
-        let s: Vec<f64> = (from..from + n).map(|o| d.facts_of(o).iter().map(|f| self.w[*f as usize]).sum()).collect();
-        let top = s.iter().cloned().fold(f64::MIN, f64::max);
-        let z: f64 = s.iter().map(|x| (x - top).exp()).sum();
-        s.iter().map(|x| (x - top).exp() / z).collect()
-    }
-    /// The option the student picks at decision `k` of the design (an index among the decision's options).
-    pub fn pick(&self, d: &Design, k: usize, seed: u64) -> usize {
-        let (from, n, _, id) = d.at[k];
-        let mut best = (f64::MIN, u64::MAX, 0usize);
-        for i in 0..n {
-            let s: f64 = d.facts_of(from + i).iter().map(|f| self.w[*f as usize]).sum();
-            let mut b = seed.to_le_bytes().to_vec(); b.extend(id.to_le_bytes()); b.extend((i as u32).to_le_bytes());
-            let h = fnv(&b);
-            if s > best.0 || (s == best.0 && h < best.1) { best = (s, h, i); }
-        }
-        best.2
-    }
-}
-
 /// Decision by decision of the design, whether the student's pick is a move the teacher accepts. With it, the picks.
-pub fn right(d: &Design, s: &Student, seed: u64) -> (Vec<bool>, Vec<usize>) {
-    let picks: Vec<usize> = (0..d.at.len()).map(|k| s.pick(d, k, seed)).collect();
+pub fn right(d: &Design, s: &dyn Fitted, seed: u64) -> (Vec<bool>, Vec<usize>) {
+    let picks: Vec<usize> = (0..d.at.len()).map(|k| pick(s, d, k, seed)).collect();
     (picks.iter().enumerate().map(|(k, p)| d.accepted[d.at[k].0 + p]).collect(), picks)
 }
 
@@ -145,25 +191,29 @@ pub struct ScoreClock { pub scores: u64, pub from_memory: u64, pub seconds: f64 
 
 /// THE MEASURE: the share of decisions on which the student that reads the kept facts picks a move the teacher accepts. It holds its own fitting decisions.
 /// `ask_labels`: called with the decisions a score is about to read, before it reads them (PLAN 82 part A: a measure that makes its labels only when asked).
-pub struct StudentMeasure<G: Game> { readings: Arc<Readings<G>>, fitting: Vec<u32>, key: String, limits: Limits, memory: Mutex<HashMap<String, Score>>, clock: Mutex<ScoreClock>, ask_labels: Option<Box<dyn Fn(&[u32]) + Send + Sync>> }
+pub struct StudentMeasure<G: Game> { readings: Arc<Readings<G>>, reader: Arc<dyn Reader>, fitting: Vec<u32>, key: String, limits: Limits, memory: Mutex<HashMap<String, Score>>, clock: Mutex<ScoreClock>, ask_labels: Option<Box<dyn Fn(&[u32]) + Send + Sync>> }
 
 impl<G: Game + Placed + 'static> StudentMeasure<G> where G::State: Send + Sync, G::Move: Send + Sync {
-    pub fn new(readings: &Arc<Readings<G>>, fitting: Vec<u32>, limits: Limits) -> Self {
+    /// The measure of the reader `SumOfWeights`.
+    pub fn new(readings: &Arc<Readings<G>>, fitting: Vec<u32>, limits: Limits) -> Self { Self::of_reader(Arc::new(SumOfWeights), readings, fitting, limits) }
+    /// The measure of any kind of reader. Its key says the reader's card, so a verdict under one kind is never read as a verdict under another.
+    pub fn of_reader(reader: Arc<dyn Reader>, readings: &Arc<Readings<G>>, fitting: Vec<u32>, limits: Limits) -> Self {
         let ids: Vec<String> = fitting.iter().map(|d| d.to_string()).collect();
-        let key = cs_rep::sha::sha256_hex(format!("student measure v1: conditional logit on the teacher's first move, ridge {}, steps {}, still {}; right = the pick is accepted\ncorpus {}\nfitting {}", limits.student_ridge, limits.student_steps, limits.student_still, readings.corpus.key, ids.join(",")).as_bytes());
-        StudentMeasure { readings: readings.clone(), fitting, key, limits, memory: Mutex::new(HashMap::new()), clock: Mutex::new(ScoreClock::default()), ask_labels: None }
+        let key = cs_rep::sha::sha256_hex(format!("{}\ncorpus {}\nfitting {}", reader.card(&limits), readings.corpus.key, ids.join(",")).as_bytes());
+        StudentMeasure { readings: readings.clone(), reader, fitting, key, limits, memory: Mutex::new(HashMap::new()), clock: Mutex::new(ScoreClock::default()), ask_labels: None }
     }
+    pub fn reader(&self) -> Arc<dyn Reader> { self.reader.clone() }
     /// The measure with a maker of labels: it is called with the decisions about to be read.
     pub fn with_labels(mut self, ask: Box<dyn Fn(&[u32]) + Send + Sync>) -> Self { self.ask_labels = Some(ask); self }
     fn labels_for(&self, decisions: &[u32]) { if let Some(ask) = &self.ask_labels { ask(decisions); } }
     pub fn clock(&self) -> ScoreClock { *self.clock.lock().unwrap() }
     /// The student fitted on the measure's own games with `kept`.
-    pub fn student(&self, kept: &[&dyn Candidate<Spot>]) -> Result<Student, String> { self.labels_for(&self.fitting); Ok(fit(&Design::of(&self.readings.corpus, &self.fitting, kept)?, &self.limits)) }
+    pub fn student(&self, kept: &[&dyn Candidate<Spot>]) -> Result<Arc<dyn Fitted>, String> { self.labels_for(&self.fitting); Ok(self.reader.fit(&Design::of(&self.readings.corpus, &self.fitting, kept)?, &self.limits)) }
     /// (right, of) on some decisions for the student fitted with `kept` (a report for a reader; no proposer is handed it).
     pub fn share(&self, kept: &[&dyn Candidate<Spot>], decisions: &[u32], seed: u64) -> Result<(u64, u64), String> {
         let s = self.student(kept)?;
         self.labels_for(decisions);
-        let (r, _) = right(&Design::of(&self.readings.corpus, decisions, kept)?, &s, seed);
+        let (r, _) = right(&Design::of(&self.readings.corpus, decisions, kept)?, s.as_ref(), seed);
         Ok((r.iter().filter(|x| **x).count() as u64, r.len() as u64))
     }
 }
@@ -181,7 +231,7 @@ impl<G: Game + Placed + 'static> Measure<Spot> for StudentMeasure<G> where G::St
         for g in games { for s in &g.positions { if s.option.is_some() { return Err(format!("game `{}`: the measure scores whole decisions, not one option", g.id)); } decisions.push(s.decision); } }
         let student = self.student(kept)?;
         self.labels_for(&decisions);
-        let (r, _) = right(&Design::of(&self.readings.corpus, &decisions, kept)?, &student, seed);
+        let (r, _) = right(&Design::of(&self.readings.corpus, &decisions, kept)?, student.as_ref(), seed);
         let mut at = 0;
         let score = Score { by_game: games.iter().map(|g| { let n = g.positions.len(); at += n; GameScore { game: g.id.clone(), right: r[at - n..at].to_vec() } }).collect() };
         self.memory.lock().unwrap().insert(memo, score.clone());

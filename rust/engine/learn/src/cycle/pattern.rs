@@ -106,114 +106,222 @@ const DEFINED_ROWS: usize = 64;
 struct Words { sides: Sym, unit: Sym, bear: Sym, may_move: Sym, was_unit: Sym, was_bear: Sym, was_may_move: Sym, played: Sym, took: Sym, leader: Sym, was_leader: Sym, won: Sym, drawn: Sym, one_reply: Sym, can_win: Sym, search: [Sym; 6] }
 fn words() -> Words { Words { sides: Sym::of(SIDES), unit: Sym::of(UNIT), bear: Sym::of(BEAR), may_move: Sym::of(MAY_MOVE), was_unit: Sym::of(WAS_UNIT), was_bear: Sym::of(WAS_BEAR), was_may_move: Sym::of(WAS_MAY_MOVE), played: Sym::of(PLAYED), took: Sym::of(TOOK), leader: Sym::of(LEADER), was_leader: Sym::of(WAS_LEADER), won: Sym::of(WON), drawn: Sym::of(DRAWN), one_reply: Sym::of(ONE_REPLY), can_win: Sym::of(CAN_WIN), search: SEARCH_ROWS.map(Sym::of) } }
 
-/// The maker of the rows of options. With a body, only the rows some literal of it (or of a definition it stands on) could unify with are made.
-pub struct RowMaker<'k, G: Game + Placed> { kit: &'k Kit<G>, after: FactReader, before: FactReader, w: Words, wants: Wants, defs: Vec<Definition>, fuse: u64, keeps: super::line::TakesAUnitAndKeepsIt, order_fuse: u64 }
+/// What an argument of a row is: an owner, a kind of unit, a place.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Sort { Owner, Kind, Place }
 
-/// Which of the rows made here (not by `FactReader`) are wanted.
-#[derive(Clone, Copy)]
-struct Wants { sides: bool, played: bool, took: bool, leader: bool, was_leader: bool, ended: bool, one_reply: bool, can_win: bool, search: [bool; 6] }
+/// THE BONE `ROWS` (PLAN 85; the table is at the head of `cycle/mod.rs`): ONE SOURCE OF ROWS. The question: what is true of this position, and of this move?
+/// A kind writes rows of its own relations and of no other kind's. `RowMaker` asks every kind in the order of `kinds` and joins what they say: for each kind,
+/// its rows of the position (made once a decision), then its rows of the move.
+/// TO ADD A KIND (the rows of a backward search, rows kept across moves): write a struct, `impl Rows`, and name it in `kinds`. Nothing else names a kind.
+pub trait Rows<G: Game + Placed> {
+    fn name(&self) -> &'static str;
+    /// The relations of it that the proposer may mine, each with the sorts of its arguments (a relation not said here is written but never proposed on).
+    fn mined(&self) -> Vec<(Sym, Vec<Sort>)>;
+    /// The rows that hold at the decision whatever move is made. `keeper`: the kept graph at the decision.
+    fn of_position(&self, _kit: &Kit<G>, _d: &Decision<G>, _keeper: &GraphKeeper) -> Vec<Fact> { vec![] }
+    /// The rows of option `i`. `after`: the position after the move. A kind that steps the kept graph steps it back.
+    fn of_move(&self, _kit: &Kit<G>, _d: &Decision<G>, _i: usize, _after: &G::State, _keeper: &mut GraphKeeper) -> Vec<Fact> { vec![] }
+}
 
-/// What is shared by the options of one decision: the kept graph at the decision and the rows before the move.
-pub struct AtDecision { keeper: GraphKeeper, before: Vec<Fact> }
+/// KIND: the rows of layer 2's graph of the position AFTER the move, and the unit the game's goal is about (`leader`).
+struct BoardAfter { reader: FactReader, w: Words, leader: bool }
+impl<G: Game + Placed> Rows<G> for BoardAfter {
+    fn name(&self) -> &'static str { "the board after the move" }
+    fn mined(&self) -> Vec<(Sym, Vec<Sort>)> { use Sort::*; vec![(self.w.unit, vec![Owner, Kind, Place]), (self.w.leader, vec![Owner, Kind, Place]), (self.w.bear, vec![Owner, Kind, Place, Place]), (self.w.may_move, vec![Owner, Kind, Place, Place])] }
+    fn of_move(&self, kit: &Kit<G>, _d: &Decision<G>, _i: usize, after: &G::State, keeper: &mut GraphKeeper) -> Vec<Fact> {
+        let w = self.w;
+        keeper.make(&kit.st, &kit.game, after);
+        let mut rows = self.reader.rows(keeper.live());
+        keeper.undo();
+        if self.leader { if let Some(k) = kit.leader { let more: Vec<Fact> = rows.iter().filter(|f| f.relation == w.unit && f.args[1] == k).map(|f| Fact { relation: w.leader, args: f.args.clone() }).collect(); rows.extend(more); } }
+        rows
+    }
+}
+
+/// KIND: the rows of layer 2's graph of the position BEFORE the move, their relation renamed (`was_*`).
+struct BoardBefore { reader: FactReader, w: Words, was_leader: bool }
+impl<G: Game + Placed> Rows<G> for BoardBefore {
+    fn name(&self) -> &'static str { "the board before the move" }
+    fn mined(&self) -> Vec<(Sym, Vec<Sort>)> { use Sort::*; vec![(self.w.was_unit, vec![Owner, Kind, Place]), (self.w.was_leader, vec![Owner, Kind, Place]), (self.w.was_bear, vec![Owner, Kind, Place, Place]), (self.w.was_may_move, vec![Owner, Kind, Place, Place])] }
+    fn of_position(&self, kit: &Kit<G>, _d: &Decision<G>, keeper: &GraphKeeper) -> Vec<Fact> {
+        let w = self.w;
+        let mut before = vec![];
+        for f in self.reader.rows(keeper.live()) {
+            let r = if f.relation == w.unit { w.was_unit } else if f.relation == w.bear { w.was_bear } else if f.relation == w.may_move { w.was_may_move } else { continue };
+            if self.was_leader && r == w.was_unit && Some(f.args[1]) == kit.leader { before.push(Fact { relation: w.was_leader, args: f.args.clone() }); }
+            before.push(Fact { relation: r, args: f.args });
+        }
+        before
+    }
+}
+
+/// KIND: the move itself: `sides`, `played`, `took`.
+struct TheMove { w: Words, sides: bool, played: bool, took: bool }
+impl<G: Game + Placed> Rows<G> for TheMove {
+    fn name(&self) -> &'static str { "the move" }
+    fn mined(&self) -> Vec<(Sym, Vec<Sort>)> { use Sort::*; vec![(self.w.played, vec![Owner, Kind, Place, Place]), (self.w.took, vec![Owner, Kind, Place])] }
+    fn of_move(&self, kit: &Kit<G>, d: &Decision<G>, i: usize, _after: &G::State, _keeper: &mut GraphKeeper) -> Vec<Fact> {
+        let (g, w, m) = (&kit.game, self.w, &d.moves[i]);
+        let names = &kit.st.board().names;
+        let mut rows = vec![];
+        if self.sides { let me = g.turn(&d.state); for (r, name) in names.role_syms().iter().enumerate() { if r != me { rows.push(Fact { relation: w.sides, args: vec![names.role_syms()[me], *name] }); } } }
+        if self.played || self.took {
+            let me = g.turn(&d.state);
+            let (from, to) = g.move_ends(&d.state, m);
+            let (kind, taken) = g.move_info(&d.state, m);
+            if self.played { rows.push(Fact { relation: w.played, args: vec![names.role_syms()[me], names.kind_syms()[kind as usize], names.place_syms()[from as usize], names.place_syms()[to as usize]] }); }
+            if let (true, Some(k)) = (self.took, taken) {
+                // whose unit it was: the game says who loses a unit by the move; the kind and the place are the board's own numbers
+                if let Some((owner, _)) = g.captured(&d.state, m).first() { rows.push(Fact { relation: w.took, args: vec![names.role_syms()[*owner], names.kind_syms()[k as usize], names.place_syms()[to as usize]] }); }
+            }
+        }
+        rows
+    }
+}
+
+/// The side with the greatest goal at an ended state, if one has it alone.
+fn winner(o: &[i64]) -> Option<usize> { let top = *o.iter().max()?; let mut it = o.iter().enumerate().filter(|x| *x.1 == top); let first = it.next()?; if it.next().is_none() { Some(first.0) } else { None } }
+
+/// KIND: the rules of the game as rows: how the move ends the game, and what the side to move after it may do.
+struct TheRules { w: Words, ended: bool, one_reply: bool, can_win: bool }
+impl<G: Game + Placed> Rows<G> for TheRules {
+    fn name(&self) -> &'static str { "the rules of the game" }
+    fn mined(&self) -> Vec<(Sym, Vec<Sort>)> { use Sort::*; vec![(self.w.won, vec![Owner]), (self.w.one_reply, vec![Owner]), (self.w.can_win, vec![Owner]), (self.w.drawn, vec![])] }
+    fn of_move(&self, kit: &Kit<G>, _d: &Decision<G>, _i: usize, after: &G::State, _keeper: &mut GraphKeeper) -> Vec<Fact> {
+        let (g, w) = (&kit.game, self.w);
+        let names = &kit.st.board().names;
+        let mut rows = vec![];
+        if self.ended || self.one_reply || self.can_win {
+            match g.outcome(after) {
+                Some(o) => if self.ended { match winner(&o) { Some(r) => rows.push(Fact { relation: w.won, args: vec![names.role_syms()[r]] }), None => rows.push(Fact { relation: w.drawn, args: vec![] }) } },
+                None => if self.one_reply || self.can_win {
+                    let them = g.turn(after);
+                    let replies = g.moves(after);
+                    if self.one_reply && replies.len() == 1 { rows.push(Fact { relation: w.one_reply, args: vec![names.role_syms()[them]] }); }
+                    if self.can_win && replies.iter().any(|r| g.outcome(&g.apply(after, r)).is_some_and(|o| winner(&o) == Some(them))) { rows.push(Fact { relation: w.can_win, args: vec![names.role_syms()[them]] }); }
+                }
+            }
+        }
+        rows
+    }
+}
+
+/// KIND: the answers of the search as rows (plan 84), asked of the position before the move (`before`: `was_can_keep`, `was_threatened`) or of the position
+/// after it (`can_keep`, `threatens`, `can_force`, `threatens_force`). Two of this kind stand in `kinds`, one for each, so that the rows keep their order.
+struct Answers { w: Words, before: bool, wants: [bool; 6], keeps: super::line::TakesAUnitAndKeepsIt, order_fuse: u64 }
+impl Answers {
+    fn clock(t: std::time::Instant) { use std::sync::atomic::Ordering::Relaxed; SEARCH_CLOCK.0.fetch_add(1, Relaxed); SEARCH_CLOCK.1.fetch_add(t.elapsed().as_nanos() as u64, Relaxed); }
+    /// The tree of order 0: the side to move at `s` has a move that takes a unit and keeps it.
+    fn keeps_at_once<G: Game + Placed>(&self, kit: &Kit<G>, s: &G::State) -> bool { use super::line::Goal; kit.game.moves(s).iter().any(|m| self.keeps.reached(kit, s, m)) }
+    /// The side to move at `s` has a tree of order 0 or 1, to 3 plies, with value 1 (the fuse: no).
+    fn forces<G: Game + Placed>(&self, kit: &Kit<G>, s: &G::State) -> bool { use super::line::Goal; let goal = |x: &G::State, m: &G::Move| self.keeps.reached(kit, x, m); cs_tactics::reacher::Trees::new(&kit.game, &goal, kit.game.turn(s), self.order_fuse).below(2, s, 3) == Some(true) }
+}
+impl<G: Game + Placed> Rows<G> for Answers {
+    fn name(&self) -> &'static str { if self.before { "the answers of the search before the move" } else { "the answers of the search after the move" } }
+    fn mined(&self) -> Vec<(Sym, Vec<Sort>)> { let of = if self.before { &self.w.search[4..] } else { &self.w.search[..4] }; of.iter().map(|s| (*s, vec![Sort::Owner])).collect() }
+    fn of_position(&self, kit: &Kit<G>, d: &Decision<G>, _keeper: &GraphKeeper) -> Vec<Fact> {
+        let w = self.w;
+        let mut rows = vec![];
+        if self.before && (self.wants[4] || self.wants[5]) {
+            let t = std::time::Instant::now();
+            let (g, me) = (&kit.game, kit.game.turn(&d.state));
+            let me_sym = kit.st.board().names.role_syms()[me];
+            if self.wants[4] && self.keeps_at_once(kit, &d.state) { rows.push(Fact { relation: w.search[4], args: vec![me_sym] }); }
+            if self.wants[5] && g.pass(&d.state).is_none_or(|p| self.keeps_at_once(kit, &p)) { rows.push(Fact { relation: w.search[5], args: vec![me_sym] }); }
+            Self::clock(t);
+        }
+        rows
+    }
+    fn of_move(&self, kit: &Kit<G>, d: &Decision<G>, _i: usize, after: &G::State, _keeper: &mut GraphKeeper) -> Vec<Fact> {
+        let (g, w) = (&kit.game, self.w);
+        let names = &kit.st.board().names;
+        let mut rows = vec![];
+        if !self.before && self.wants[..4].iter().any(|x| *x) && g.outcome(after).is_none() {
+            let t = std::time::Instant::now();
+            let (me, them) = (names.role_syms()[g.turn(&d.state)], names.role_syms()[g.turn(after)]);
+            let passed = g.pass(after);
+            if self.wants[0] && self.keeps_at_once(kit, after) { rows.push(Fact { relation: w.search[0], args: vec![them] }); }
+            if self.wants[1] && passed.as_ref().is_none_or(|p| self.keeps_at_once(kit, p)) { rows.push(Fact { relation: w.search[1], args: vec![me] }); }
+            if self.wants[2] && self.forces(kit, after) { rows.push(Fact { relation: w.search[2], args: vec![them] }); }
+            if self.wants[3] && passed.as_ref().is_none_or(|p| self.forces(kit, p)) { rows.push(Fact { relation: w.search[3], args: vec![me] }); }
+            Self::clock(t);
+        }
+        rows
+    }
+}
+
+/// THE KINDS OF ROWS IN FORCE, in the order their rows are joined. `need`: with the literals some reader will ask, each kind makes only the rows one of them
+/// could unify with; None: every row. THIS LIST IS THE ONE PLACE A KIND OF ROWS IS NAMED.
+pub fn kinds<G: Game + Placed>(kit: &Kit<G>, need: Option<&[Lit]>) -> Vec<Box<dyn Rows<G>>> {
+    let w = words();
+    let board = kit.st.board();
+    let has = |r: Sym| need.is_none_or(|n| n.iter().any(|l| l.relation == r));
+    let (after, before) = match need {
+        None => (FactReader::new(board, None), FactReader::new(board, None)),
+        Some(n) => {
+            // a leader row is read off the unit rows, so a body that names the leader needs every unit row
+            let mut after: Vec<Lit> = n.iter().filter(|l| !l.is_differ()).cloned().collect();
+            let mut before: Vec<Lit> = n.iter().filter_map(|l| { let r = if l.relation == w.was_unit { w.unit } else if l.relation == w.was_bear { w.bear } else if l.relation == w.was_may_move { w.may_move } else { return None }; Some(Lit { neg: l.neg, relation: r, args: l.args.clone() }) }).collect();
+            let any_unit = Lit { neg: false, relation: w.unit, args: vec![Arg::Var(Sym::of("o")), Arg::Var(Sym::of("k")), Arg::Var(Sym::of("p"))] };
+            if has(w.leader) { after.push(any_unit.clone()); }
+            if has(w.was_leader) { before.push(any_unit); }
+            (FactReader::new(board, Some(&after)), FactReader::new(board, Some(&before)))
+        }
+    };
+    let wants = w.search.map(has);
+    let answers = |before: bool| Answers { w, before, wants, keeps: super::line::TakesAUnitAndKeepsIt::by_worth(kit.worth.clone()), order_fuse: super::limits::Limits::default().line_order_fuse };
+    vec![
+        Box::new(BoardAfter { reader: after, w, leader: has(w.leader) }),
+        Box::new(BoardBefore { reader: before, w, was_leader: has(w.was_leader) }),
+        Box::new(answers(true)),
+        Box::new(TheMove { w, sides: has(w.sides), played: has(w.played), took: has(w.took) }),
+        Box::new(TheRules { w, ended: has(w.won) || has(w.drawn), one_reply: has(w.one_reply), can_win: has(w.can_win) }),
+        Box::new(answers(false)),
+    ]
+}
+
+/// The maker of the rows of options: it asks every kind of `kinds`, then adds the rows of the definitions. With a body, only the rows some literal of it (or
+/// of a definition it stands on) could unify with are made.
+pub struct RowMaker<'k, G: Game + Placed> { kit: &'k Kit<G>, kinds: Vec<Box<dyn Rows<G>>>, defs: Vec<Definition>, fuse: u64 }
+
+/// What is shared by the options of one decision: the kept graph at the decision and, kind by kind, the rows of the position.
+pub struct AtDecision { keeper: GraphKeeper, shared: Vec<Vec<Fact>> }
 
 impl<'k, G: Game + Placed> RowMaker<'k, G> {
     /// `defs`: the definitions in force, in their order. `fuse`: the rows one matching of a definition may examine.
     pub fn new(kit: &'k Kit<G>, body: Option<&[Lit]>, defs: &[Definition], fuse: u64) -> Self {
-        let w = words();
-        let board = kit.st.board();
         match body {
-            None => RowMaker { kit, after: FactReader::new(board, None), before: FactReader::new(board, None), w, wants: Wants { sides: true, played: true, took: true, leader: true, was_leader: true, ended: true, one_reply: true, can_win: true, search: [true; 6] }, defs: defs.to_vec(), fuse, keeps: super::line::TakesAUnitAndKeepsIt::by_worth(kit.worth.clone()), order_fuse: super::limits::Limits::default().line_order_fuse },
+            None => RowMaker { kit, kinds: kinds(kit, None), defs: defs.to_vec(), fuse },
             Some(b) => {
                 // the literals that are needed: the body's, and those of every definition it stands on (the later definitions first, for they may stand on earlier ones)
                 let mut need: Vec<Lit> = b.to_vec();
                 let mut used = vec![];
                 for d in defs.iter().rev() { if need.iter().any(|l| l.relation == d.head.relation) { need.extend(d.body.iter().cloned()); used.push(d.clone()); } }
                 used.reverse();
-                let has = |r: Sym| need.iter().any(|l| l.relation == r);
-                // a leader row is read off the unit rows, so a body that names the leader needs every unit row
-                let mut after: Vec<Lit> = need.iter().filter(|l| !l.is_differ()).cloned().collect();
-                let mut before: Vec<Lit> = need.iter().filter_map(|l| { let r = if l.relation == w.was_unit { w.unit } else if l.relation == w.was_bear { w.bear } else if l.relation == w.was_may_move { w.may_move } else { return None }; Some(Lit { neg: l.neg, relation: r, args: l.args.clone() }) }).collect();
-                let any_unit = Lit { neg: false, relation: w.unit, args: vec![Arg::Var(Sym::of("o")), Arg::Var(Sym::of("k")), Arg::Var(Sym::of("p"))] };
-                if has(w.leader) { after.push(any_unit.clone()); }
-                if has(w.was_leader) { before.push(any_unit); }
-                RowMaker { kit, after: FactReader::new(board, Some(&after)), before: FactReader::new(board, Some(&before)), w, wants: Wants { sides: has(w.sides), played: has(w.played), took: has(w.took), leader: has(w.leader), was_leader: has(w.was_leader), ended: has(w.won) || has(w.drawn), one_reply: has(w.one_reply), can_win: has(w.can_win), search: [has(w.search[0]), has(w.search[1]), has(w.search[2]), has(w.search[3]), has(w.search[4]), has(w.search[5])] }, defs: used, fuse, keeps: super::line::TakesAUnitAndKeepsIt::by_worth(kit.worth.clone()), order_fuse: super::limits::Limits::default().line_order_fuse }
+                RowMaker { kit, kinds: kinds(kit, Some(&need)), defs: used, fuse }
             }
         }
     }
+
+    /// The relations the proposer may mine, with their sorts, as the kinds in force say them.
+    pub fn mined(&self) -> Vec<(Sym, Vec<Sort>)> { self.kinds.iter().flat_map(|k| k.mined()).collect() }
+    /// The names of the kinds in force, in their order.
+    pub fn kinds_named(&self) -> Vec<&'static str> { self.kinds.iter().map(|k| k.name()).collect() }
 
     pub fn at(&self, d: &Decision<G>) -> AtDecision {
         let keeper = GraphKeeper::new(&self.kit.st, &self.kit.game, &d.state);
-        let w = self.w;
-        let mut before = vec![];
-        for f in self.before.rows(keeper.live()) {
-            let r = if f.relation == w.unit { w.was_unit } else if f.relation == w.bear { w.was_bear } else if f.relation == w.may_move { w.was_may_move } else { continue };
-            if self.wants.was_leader && r == w.was_unit && Some(f.args[1]) == self.kit.leader { before.push(Fact { relation: w.was_leader, args: f.args.clone() }); }
-            before.push(Fact { relation: r, args: f.args });
-        }
-        if self.wants.search[4] || self.wants.search[5] {
-            let t = std::time::Instant::now();
-            let (g, me) = (&self.kit.game, self.kit.game.turn(&d.state));
-            let me_sym = self.kit.st.board().names.role_syms()[me];
-            if self.wants.search[4] && self.keeps_at_once(&d.state) { before.push(Fact { relation: w.search[4], args: vec![me_sym] }); }
-            if self.wants.search[5] && g.pass(&d.state).is_none_or(|p| self.keeps_at_once(&p)) { before.push(Fact { relation: w.search[5], args: vec![me_sym] }); }
-            Self::clock(t);
-        }
-        AtDecision { keeper, before }
+        let shared = self.kinds.iter().map(|k| k.of_position(self.kit, d, &keeper)).collect();
+        AtDecision { keeper, shared }
     }
 
-    fn clock(t: std::time::Instant) { use std::sync::atomic::Ordering::Relaxed; SEARCH_CLOCK.0.fetch_add(1, Relaxed); SEARCH_CLOCK.1.fetch_add(t.elapsed().as_nanos() as u64, Relaxed); }
-    /// The tree of order 0: the side to move at `s` has a move that takes a unit and keeps it.
-    fn keeps_at_once(&self, s: &G::State) -> bool { use super::line::Goal; self.kit.game.moves(s).iter().any(|m| self.keeps.reached(self.kit, s, m)) }
-    /// The side to move at `s` has a tree of order 0 or 1, to 3 plies, with value 1 (the fuse: no).
-    fn forces(&self, s: &G::State) -> bool { use super::line::Goal; let goal = |x: &G::State, m: &G::Move| self.keeps.reached(self.kit, x, m); cs_tactics::reacher::Trees::new(&self.kit.game, &goal, self.kit.game.turn(s), self.order_fuse).below(2, s, 3) == Some(true) }
-
-    /// The side with the greatest goal at an ended state, if one has it alone.
-    fn winner(o: &[i64]) -> Option<usize> { let top = *o.iter().max()?; let mut it = o.iter().enumerate().filter(|x| *x.1 == top); let first = it.next()?; if it.next().is_none() { Some(first.0) } else { None } }
-
-    /// The rows of option `i` of the decision (see the head). The kept graph is stepped to the position after the move and stepped back.
+    /// The rows of option `i` of the decision (see the head): kind by kind its rows of the position and of the move, then the definitions.
     pub fn option(&self, at: &mut AtDecision, d: &Decision<G>, i: usize) -> Vec<Fact> {
-        let (g, st, w) = (&self.kit.game, &self.kit.st, self.w);
-        let m = &d.moves[i];
-        let after = g.apply(&d.state, m);
-        at.keeper.make(st, g, &after);
-        let mut rows = self.after.rows(at.keeper.live());
-        at.keeper.undo();
-        if self.wants.leader { if let Some(k) = self.kit.leader { let more: Vec<Fact> = rows.iter().filter(|f| f.relation == w.unit && f.args[1] == k).map(|f| Fact { relation: w.leader, args: f.args.clone() }).collect(); rows.extend(more); } }
-        rows.extend(at.before.iter().cloned());
-        let names = &st.board().names;
-        if self.wants.sides { let me = g.turn(&d.state); for (r, name) in names.role_syms().iter().enumerate() { if r != me { rows.push(Fact { relation: w.sides, args: vec![names.role_syms()[me], *name] }); } } }
-        if self.wants.played || self.wants.took {
-            let me = g.turn(&d.state);
-            let (from, to) = g.move_ends(&d.state, m);
-            let (kind, taken) = g.move_info(&d.state, m);
-            if self.wants.played { rows.push(Fact { relation: w.played, args: vec![names.role_syms()[me], names.kind_syms()[kind as usize], names.place_syms()[from as usize], names.place_syms()[to as usize]] }); }
-            if let (true, Some(k)) = (self.wants.took, taken) {
-                // whose unit it was: the game says who loses a unit by the move; the kind and the place are the board's own numbers
-                if let Some((owner, _)) = g.captured(&d.state, m).first() { rows.push(Fact { relation: w.took, args: vec![names.role_syms()[*owner], names.kind_syms()[k as usize], names.place_syms()[to as usize]] }); }
-            }
-        }
-        // the rules of the game as rows: how the move ends the game, and what the side to move after it may do
-        if self.wants.ended || self.wants.one_reply || self.wants.can_win {
-            match g.outcome(&after) {
-                Some(o) => if self.wants.ended { match Self::winner(&o) { Some(r) => rows.push(Fact { relation: w.won, args: vec![names.role_syms()[r]] }), None => rows.push(Fact { relation: w.drawn, args: vec![] }) } },
-                None => if self.wants.one_reply || self.wants.can_win {
-                    let them = g.turn(&after);
-                    let replies = g.moves(&after);
-                    if self.wants.one_reply && replies.len() == 1 { rows.push(Fact { relation: w.one_reply, args: vec![names.role_syms()[them]] }); }
-                    if self.wants.can_win && replies.iter().any(|r| g.outcome(&g.apply(&after, r)).is_some_and(|o| Self::winner(&o) == Some(them))) { rows.push(Fact { relation: w.can_win, args: vec![names.role_syms()[them]] }); }
-                }
-            }
-        }
-        // the answers of the search as rows (plan 84): asked of the position after the move
-        if self.wants.search[..4].iter().any(|x| *x) && g.outcome(&after).is_none() {
-            let t = std::time::Instant::now();
-            let (me, them) = (names.role_syms()[g.turn(&d.state)], names.role_syms()[g.turn(&after)]);
-            let passed = g.pass(&after);
-            if self.wants.search[0] && self.keeps_at_once(&after) { rows.push(Fact { relation: w.search[0], args: vec![them] }); }
-            if self.wants.search[1] && passed.as_ref().is_none_or(|p| self.keeps_at_once(p)) { rows.push(Fact { relation: w.search[1], args: vec![me] }); }
-            if self.wants.search[2] && self.forces(&after) { rows.push(Fact { relation: w.search[2], args: vec![them] }); }
-            if self.wants.search[3] && passed.as_ref().is_none_or(|p| self.forces(p)) { rows.push(Fact { relation: w.search[3], args: vec![me] }); }
-            Self::clock(t);
+        let after = self.kit.game.apply(&d.state, &d.moves[i]);
+        let mut rows = vec![];
+        for (k, kind) in self.kinds.iter().enumerate() {
+            rows.extend(at.shared[k].iter().cloned());
+            rows.extend(kind.of_move(self.kit, d, i, &after, &mut at.keeper));
         }
         // the definitions, in their order: each adds the rows of its head
         for def in &self.defs { let more = def.rows(&FactIndex::new(&rows), self.fuse, DEFINED_ROWS); rows.extend(more); }

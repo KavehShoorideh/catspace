@@ -15,7 +15,8 @@
 //! LAYER 0'S NOT: of the best patterns the forms with one row negated are scored too (read on the sample by layer 0's matcher) and ranked with the rest.
 //! FACTS ON FACTS: the rows of a definition (a human's, or a kept fact made one) are mined like any other row, so a proposal may stand on them.
 //! NOT DONE YET, said so: it does not read what a refusal rules out (`RulesOut`); the static rows (lines, edges) are not mined.
-//! INTERFACE. `propose(readings, own decisions, kept, judged keys, limits, seed) -> Result<(Vec<Proposed<G>>, ProposeReport), String>`. Called by the harness.
+//! INTERFACE. THE BONE `Proposer` (PLAN 85): `Proposer::propose(readings, own decisions, kept, judged keys, limits, seed) -> Result<(Vec<Proposed<G>>,
+//! ProposeReport), String>`. Kinds: `ByScoreTest { reader }` (the method above, `by_score_test`), `FromAList { texts }` (a person's list). Called by the harness.
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -25,8 +26,9 @@ use cs_rep::lemma::{Arg, Lit};
 
 use super::fnv;
 use super::limits::Limits;
-use super::pattern::{key_of, Definition, PatternFact, Readings, RowMaker, CAN_WIN, DRAWN, LEADER, ONE_REPLY, PLAYED, TOOK, WAS_BEAR, WAS_LEADER, WAS_MAY_MOVE, WAS_UNIT, WON};
-use super::student::{fit, right, Design};
+pub use super::pattern::Sort;
+use super::pattern::{key_of, Definition, PatternFact, Readings, RowMaker, PLAYED};
+use super::student::{chances as chances_of, right, Design, Reader, SumOfWeights};
 use super::Spot;
 use crate::gate::Candidate;
 
@@ -36,22 +38,11 @@ pub struct Proposed<G: Game> { pub fact: PatternFact<G>, pub score: f64, pub inf
 #[derive(Debug, Default, Clone)]
 pub struct ProposeReport { pub decisions: usize, pub misses: usize, pub decisions_read: usize, pub options_read: usize, pub patterns_counted: usize, pub shortlist_found: usize, pub negated_scored: usize, pub left_out_judged: usize, pub left_out_same_marking: usize, pub seconds_fit: f64, pub seconds_count: f64, pub seconds_write: f64 }
 
-/// What an argument of a mined row is: an owner, a kind of unit, a place.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Sort { Owner, Kind, Place }
-
 /// The rows that are mined, each with the sorts of its arguments. A row with no place (a rule of the game, a kept fact) joins the move directly.
 struct Mined { sorts: HashMap<Sym, Vec<Sort>>, played: Sym }
-fn mined(defs: &[Definition]) -> Mined {
-    use cs_game::graph_facts::{BEAR, MAY_MOVE};
-    use cs_rep::fact::UNIT;
-    use Sort::*;
-    let mut sorts: HashMap<Sym, Vec<Sort>> = HashMap::new();
-    for w in [UNIT, WAS_UNIT, TOOK, LEADER, WAS_LEADER] { sorts.insert(Sym::of(w), vec![Owner, Kind, Place]); }
-    for w in [BEAR, MAY_MOVE, WAS_BEAR, WAS_MAY_MOVE, PLAYED] { sorts.insert(Sym::of(w), vec![Owner, Kind, Place, Place]); }
-    for w in [WON, ONE_REPLY, CAN_WIN] { sorts.insert(Sym::of(w), vec![Owner]); }
-    for w in super::pattern::SEARCH_ROWS { sorts.insert(Sym::of(w), vec![Owner]); }
-    sorts.insert(Sym::of(DRAWN), vec![]);
+fn mined(rows: Vec<(Sym, Vec<Sort>)>, defs: &[Definition]) -> Mined {
+    // the rows of the kinds in force, as each kind says them (`pattern::Rows::mined`)
+    let mut sorts: HashMap<Sym, Vec<Sort>> = rows.into_iter().collect();
     // a defined relation: each argument of its head has the sort that variable has where the body first names it (a definition whose head cannot be sorted is not mined)
     for d in defs {
         let of: Option<Vec<Sort>> = d.head.args.iter().map(|a| d.body.iter().find_map(|l| { let so = sorts.get(&l.relation)?; l.args.iter().position(|x| x == a).and_then(|i| so.get(i).copied()) })).collect();
@@ -143,28 +134,59 @@ pub fn parse_body(text: &str) -> Result<Vec<Lit>, String> {
     }).collect()
 }
 
-pub fn propose<G: Game + Placed + 'static>(readings: &Arc<Readings<G>>, own: &[u32], kept: &[&dyn Candidate<Spot>], judged: &HashSet<String>, limits: &Limits, seed: u64) -> Result<(Vec<Proposed<G>>, ProposeReport), String>
+/// THE BONE `PROPOSER` (PLAN 85; the table is at the head of `cycle/mod.rs`). The question: where the reader is wrong, what new fact might help?
+/// A kind reads ITS OWN decisions (`own`, of the corpus of `readings`), what is kept and the keys already judged; it reads no choosing set, no sealed set and no
+/// measure. It gives candidates in the order they are to be judged; the gate judges each.
+/// TO ADD A KIND (the findings of a network of the learning written as facts, the regression of a goal): write a struct and `impl Proposer`.
+pub trait Proposer<G: Game>: Send + Sync {
+    fn name(&self) -> String;
+    fn propose(&self, readings: &Arc<Readings<G>>, own: &[u32], kept: &[&dyn Candidate<Spot>], judged: &HashSet<String>, limits: &Limits, seed: u64) -> Result<(Vec<Proposed<G>>, ProposeReport), String>;
+}
+
+/// KIND OF PROPOSER: feature induction by the score test at the place of the error (the method at the head of this file). `reader`: the kind of reader whose
+/// errors it reads (it fits its own on its own games).
+pub struct ByScoreTest { pub reader: Arc<dyn Reader> }
+impl Default for ByScoreTest { fn default() -> Self { ByScoreTest { reader: Arc::new(SumOfWeights) } } }
+impl<G: Game + Placed + 'static> Proposer<G> for ByScoreTest where G::State: Send + Sync, G::Move: Send + Sync {
+    fn name(&self) -> String { "the score test at the place of the error".into() }
+    fn propose(&self, readings: &Arc<Readings<G>>, own: &[u32], kept: &[&dyn Candidate<Spot>], judged: &HashSet<String>, limits: &Limits, seed: u64) -> Result<(Vec<Proposed<G>>, ProposeReport), String> { by_score_test(self.reader.as_ref(), readings, own, kept, judged, limits, seed) }
+}
+
+/// KIND OF PROPOSER: A LIST SOMEONE WROTE (a person's base set): each text of the list as a fact, in the order written, those already judged left out. It
+/// reads no decision. The score and the information of a proposal are nothing (it ranks nothing).
+pub struct FromAList { pub texts: Vec<String> }
+impl<G: Game + Placed + 'static> Proposer<G> for FromAList where G::State: Send + Sync, G::Move: Send + Sync {
+    fn name(&self) -> String { "a list someone wrote".into() }
+    fn propose(&self, readings: &Arc<Readings<G>>, _own: &[u32], _kept: &[&dyn Candidate<Spot>], judged: &HashSet<String>, _limits: &Limits, _seed: u64) -> Result<(Vec<Proposed<G>>, ProposeReport), String> {
+        let mut rep = ProposeReport::default();
+        let mut out = vec![];
+        for t in &self.texts { let body = parse_body(t)?; if judged.contains(&key_of(&body)) { rep.left_out_judged += 1; continue; } out.push(Proposed { fact: PatternFact::new(body, readings), score: 0.0, information: 0.0 }); }
+        Ok((out, rep))
+    }
+}
+
+pub fn by_score_test<G: Game + Placed + 'static>(reader: &dyn Reader, readings: &Arc<Readings<G>>, own: &[u32], kept: &[&dyn Candidate<Spot>], judged: &HashSet<String>, limits: &Limits, seed: u64) -> Result<(Vec<Proposed<G>>, ProposeReport), String>
 where G::State: Send + Sync, G::Move: Send + Sync {
     let corpus = &readings.corpus;
     let mut rep = ProposeReport { decisions: own.len(), ..Default::default() };
     // (1) the proposer's own student, and the chance it gives each option of a sample of its decisions
     let t0 = std::time::Instant::now();
     let design = Design::of(corpus, own, kept)?;
-    let student = fit(&design, limits);
-    let (ok, _) = right(&design, &student, seed);
+    let student = reader.fit(&design, limits);
+    let (ok, _) = right(&design, student.as_ref(), seed);
     rep.misses = ok.iter().filter(|x| !**x).count();
     // the sample: the first decisions by a hash of the seed and the decision (no order of the games decides it)
     let mut sample: Vec<usize> = (0..own.len()).collect();
     sample.sort_by_key(|k| { let mut b = seed.to_le_bytes().to_vec(); b.extend(own[*k].to_le_bytes()); fnv(&b) });
     sample.truncate(limits.propose_decisions);
-    let chances: Vec<(u32, Vec<f64>)> = sample.iter().map(|k| (own[*k], student.chances(&design, *k))).collect();
+    let chances: Vec<(u32, Vec<f64>)> = sample.iter().map(|k| (own[*k], chances_of(student.as_ref(), &design, *k))).collect();
     rep.decisions_read = chances.len();
     rep.options_read = chances.iter().map(|c| c.1.len()).sum();
     rep.seconds_fit = t0.elapsed().as_secs_f64();
     // (2), (3) the patterns of every option, and for each the score and the information, summed in a fixed order (thread by thread, each over its own decisions)
     let t1 = std::time::Instant::now();
     let defs = readings.definitions();
-    let m = mined(&defs);
+    let m = { let kit = readings.kit(); mined(RowMaker::new(&kit, None, &defs, limits.match_fuse).mined(), &defs) };
     let threads = readings.threads;
     let parts: Vec<HashMap<u64, (f64, f64)>> = std::thread::scope(|sc| {
         let hs: Vec<_> = (0..threads).map(|t| { let (chances, m, defs) = (&chances, &m, &defs); sc.spawn(move || {

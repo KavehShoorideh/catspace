@@ -16,7 +16,7 @@ use cs_game::rules::Ruled;
 use cs_learn::cycle::corpus::{decisions_of, Corpus, Kit, MakeKit, Part};
 use cs_learn::cycle::limits::Limits as CycleLimits;
 use cs_learn::cycle::pattern::{Definition, PatternFact, Readings};
-use cs_learn::cycle::propose::{parse_body, propose};
+use cs_learn::cycle::propose::{parse_body, ByScoreTest, FromAList, Proposer};
 use cs_learn::cycle::student::StudentMeasure;
 use cs_learn::cycle::Spot;
 use cs_learn::gate::checks::profile_of;
@@ -183,7 +183,7 @@ fn the_student_of_one_fact_picks_what_it_marks_and_the_proposer_finds_a_fact_at_
     let limits = CycleLimits { propose_per_cycle: 5, ..Default::default() };
     let measure = StudentMeasure::new(&readings, all.clone(), limits);
     let (r0, n) = measure.share(&[], &all, 1).unwrap();
-    let (proposed, rep) = propose(&readings, &all, &[], &HashSet::new(), &limits, 1).unwrap();
+    let (proposed, rep) = ByScoreTest::default().propose(&readings, &all, &[], &HashSet::new(), &limits, 1).unwrap();
     assert!(rep.misses > 0 && !proposed.is_empty(), "{rep:?}");
     let first: &dyn Candidate<Spot> = &proposed[0].fact;
     let (r1, _) = measure.share(&[first], &all, 1).unwrap();
@@ -191,7 +191,7 @@ fn the_student_of_one_fact_picks_what_it_marks_and_the_proposer_finds_a_fact_at_
     assert!(r1 > r0, "the first proposed fact, fitted on the games it was proposed from, does not help: {r0} then {r1} of {n}");
     // a proposal already judged is not proposed again
     let judged: HashSet<String> = proposed.iter().map(|p| p.fact.key.clone()).collect();
-    let (again, _) = propose(&readings, &all, &[], &judged, &limits, 1).unwrap();
+    let (again, _) = ByScoreTest::default().propose(&readings, &all, &[], &judged, &limits, 1).unwrap();
     assert!(again.iter().all(|p| !judged.contains(&p.fact.key)));
 }
 
@@ -244,7 +244,7 @@ fn the_cycles() {
         // the proposer
         let t = Instant::now();
         let k: Vec<&dyn Candidate<Spot>> = kept.iter().map(|c| c.as_ref() as &dyn Candidate<Spot>).collect();
-        let (proposed, rep) = propose(&readings, &own, &k, &judged, &climits, glimits.seed + cycle as u64).unwrap();
+        let (proposed, rep) = ByScoreTest::default().propose(&readings, &own, &k, &judged, &climits, glimits.seed + cycle as u64).unwrap();
         let s_propose = t.elapsed().as_secs_f64();
         println!("OBS 81 {tag} cycle {cycle} propose: the proposer's student misses {} of its {} decisions; {} decisions read ({} options); {} patterns counted; {} of the shortlist written; {} negated forms scored; left out {} judged before, {} with the same marking as one taken; {} proposed; {s_propose:.1} s (fit {:.1}, count {:.1}, write {:.1})", rep.misses, rep.decisions, rep.decisions_read, rep.options_read, rep.patterns_counted, rep.shortlist_found, rep.negated_scored, rep.left_out_judged, rep.left_out_same_marking, proposed.len(), rep.seconds_fit, rep.seconds_count, rep.seconds_write);
         if proposed.is_empty() { println!("OBS 81 {tag} cycle {cycle}: nothing left to propose; the cycles end"); break; }
@@ -282,7 +282,7 @@ fn the_cycles() {
     let s_audit = t.elapsed().as_secs_f64();
     println!("OBS 81 {tag} SEALED: the student of nothing right on {r0} of {n0} decisions ({:.4}); with the {} kept facts right on {r1} of {n1} ({:.4}); {s_audit:.1} s", r0 as f64 / n0.max(1) as f64, kept.len(), r1 as f64 / n1.max(1) as f64);
     let student = measure.student(&k).unwrap();
-    for (c, w) in kept.iter().zip(&student.w) { println!("OBS 81 {tag} kept: weight {w:+.3} `{}`", c.text); }
+    for (c, w) in kept.iter().zip(student.weights().unwrap()) { println!("OBS 81 {tag} kept: weight {w:+.3} `{}`", c.text); }
     let (mut verdicts, mut n_kept, mut refused, mut undecided) = (0, 0, 0, 0);
     let mut by_reason: std::collections::BTreeMap<String, u64> = Default::default();
     for row in ledger.rows() { if let Row::Verdict { verdict, .. } = row { verdicts += 1; match verdict { Verdict::Kept => n_kept += 1, Verdict::Refused { check, reason, .. } => { refused += 1; *by_reason.entry(format!("refused by {check}: {reason}")).or_default() += 1; } Verdict::NotDecided { check, .. } => { undecided += 1; *by_reason.entry(format!("not decided by {check}")).or_default() += 1; } } } }
@@ -297,7 +297,7 @@ fn the_cycles() {
 
 use cs_game::rules::StateText;
 use cs_game::Game;
-use cs_learn::cycle::player::{play, Player};
+use cs_learn::cycle::player::{play, Mover, Player};
 use cs_learn::outside::Uci;
 
 /// `f(i, kit)` for i in 0..n on `threads` threads, each with its own kit; the results in the order of i.
@@ -394,7 +394,7 @@ fn label_maker(corpus: Arc<Corpus<R>>, memory: Arc<LabelMemory>, depth: u32, thr
 fn match_of(a: &Player, b: &Player, openings: usize, seed: u64, random_plies: usize, most_plies: usize, threads: usize) -> (f64, usize, usize, f64) {
     let res = par(openings * 2, threads, |i, k| {
         let a_role = i % 2;
-        let players = if a_role == 0 { [a, b] } else { [b, a] };
+        let players: [&dyn Mover<R>; 2] = if a_role == 0 { [a, b] } else { [b, a] };
         let p = play(k, players, seed + (i / 2) as u64, random_plies, most_plies);
         let score = p.outcome.as_ref().map(|o| o[a_role] as f64 / 100.0);
         let units = k.game.units(&p.last);
@@ -413,7 +413,7 @@ fn match_engine(a: &Player, skill: u32, depth: u32, openings: usize, seed: u64, 
         let g = &k.game;
         let mut eng = Uci::start("stockfish", &[("Threads".into(), "1".into()), ("Hash".into(), "16".into()), ("Skill Level".into(), skill.to_string())]).expect("the engine starts");
         let a_role = i % 2;
-        let maker = a.maker(k);
+        let seat = a.seat(k);
         let mut s = g.initial();
         let mut plies = 0;
         let outcome = loop {
@@ -421,7 +421,7 @@ fn match_engine(a: &Player, skill: u32, depth: u32, openings: usize, seed: u64, 
             if plies >= most_plies { break None; }
             let moves = g.moves(&s);
             let salt = cs_learn::cycle::fnv(&[(seed + (i / 2) as u64).to_le_bytes(), (plies as u64).to_le_bytes()].concat());
-            let c = if plies < random_plies { (0..moves.len()).min_by_key(|c| cs_learn::cycle::fnv(&[salt.to_le_bytes(), (*c as u64).to_le_bytes()].concat())).unwrap() } else if g.turn(&s) == a_role { a.choose(&maker, &s, &moves, salt) } else {
+            let c = if plies < random_plies { (0..moves.len()).min_by_key(|c| cs_learn::cycle::fnv(&[salt.to_le_bytes(), (*c as u64).to_le_bytes()].concat())).unwrap() } else if g.turn(&s) == a_role { seat.choose(&s, &moves, salt) } else {
                 let name = eng.best_at_depth(&g.state_text(&s), depth).expect("the engine answers");
                 moves.iter().position(|m| g.move_name(&s, m) == name).unwrap_or_else(|| panic!("the engine's move {name} is not a legal move here"))
             };
@@ -444,7 +444,7 @@ fn puzzles_of(p: &Player, puzzles: &[(String, Vec<String>)], threads: usize) -> 
         let s = k.game.apply(&s, &k.game.find_move(&s, &moves[0])?);
         let legal = k.game.moves(&s);
         if legal.is_empty() { return None; }
-        let c = p.choose(&p.maker(k), &s, &legal, i as u64);
+        let c = p.seat(k).choose(&s, &legal, i as u64);
         Some(k.game.move_name(&s, &legal[c]) == moves[1])
     });
     (res.iter().filter(|r| **r == Some(true)).count(), res.iter().filter(|r| r.is_some()).count())
@@ -490,9 +490,12 @@ fn the_wake_and_sleep() {
     let puzzles: Vec<(String, Vec<String>)> = std::env::var("CY_PUZZLES").ok().map(|f| std::fs::read_to_string(f).unwrap().lines().filter_map(|l| { let f: Vec<&str> = l.split('\t').collect(); let m: Vec<String> = f.get(2)?.split(' ').map(String::from).collect(); if m.len() < 2 { return None; } Some((f[1].to_string(), m)) }).collect()).unwrap_or_default();
     println!("OBS 81 {tag} settings: rounds {rounds}; the wake plays {wake_games} games against itself a round ({random_plies} random plies first, at most {most_plies} plies), {wake_positions} of its positions labelled by the teacher at depth {depth}; {} candidates a round; a match of {openings} openings, each played twice; {} puzzles; threads {threads}", climits.propose_per_cycle, puzzles.len());
 
+    // THE BONES IN FORCE (plan 85): the kinds this run stands on, by their own names
+    let proposer: Box<dyn Proposer<R>> = Box::new(ByScoreTest { reader: measure.reader() });
+    println!("OBS 85 {tag} the bones in force: rows [{}]; reader `{}` (may play: {}); proposer `{}`; mover: the kept facts read alone; teacher: the outside engine at depth {depth}", cs_learn::cycle::pattern::RowMaker::new(&k, None, &[], climits.match_fuse).kinds_named().join("; "), measure.reader().card(&climits), measure.reader().may_play(), proposer.name());
     let mut kept: Vec<Arc<PatternFact<R>>> = vec![];
     let mut judged: HashSet<String> = HashSet::new();
-    let player_of = |kept: &[Arc<PatternFact<R>>]| { let c: Vec<&dyn Candidate<Spot>> = kept.iter().map(|c| c.as_ref() as &dyn Candidate<Spot>).collect(); Player::new(kept.iter().map(|c| c.body.clone()).collect(), measure.student(&c).unwrap().w, climits.match_fuse, readings.definitions()) };
+    let player_of = |kept: &[Arc<PatternFact<R>>]| { let c: Vec<&dyn Candidate<Spot>> = kept.iter().map(|c| c.as_ref() as &dyn Candidate<Spot>).collect(); Player::new(kept.iter().map(|c| c.body.clone()).collect(), measure.student(&c).unwrap(), climits.match_fuse, readings.definitions()).unwrap() };
     let share = |kept: &[Arc<PatternFact<R>>]| { let c: Vec<&dyn Candidate<Spot>> = kept.iter().map(|c| c.as_ref() as &dyn Candidate<Spot>).collect(); let (r, n) = measure.share(&c, &choosing_decisions, glimits.seed).unwrap(); r as f64 / n.max(1) as f64 };
     // THE BASE SET A PERSON PROPOSES: its definitions join the fact language; its facts go through the gate first, like any candidate
     let mut place = 0;
@@ -501,7 +504,7 @@ fn the_wake_and_sleep() {
     let first = player_of(&kept);
     if env_u("CY_HUMAN", 1) == 1 {
         let t = Instant::now();
-        let facts: Vec<Arc<PatternFact<R>>> = human.iter().map(|f| Arc::new(PatternFact::new(parse_body(f).unwrap(), &readings))).collect();
+        let facts: Vec<Arc<PatternFact<R>>> = Proposer::<R>::propose(&FromAList { texts: human.clone() }, &readings, &[], &[], &judged, &climits, glimits.seed).unwrap().0.into_iter().map(|p| Arc::new(p.fact)).collect();
         readings.ensure(&facts.iter().map(|p| (p.key.clone(), p.body.clone())).collect::<Vec<_>>());
         for fact in facts {
             place += 1;
@@ -523,7 +526,7 @@ fn the_wake_and_sleep() {
         let t_round = Instant::now();
         // THE WAKE: the player as it is plays itself; the positions where it chose are what the sleep reads
         let t = Instant::now();
-        let games = par(wake_games, threads, |i, k| play(k, [&player, &player], (round * 100_000 + i) as u64, random_plies, most_plies));
+        let games = par(wake_games, threads, |i, k| play(k, [&player as &dyn Mover<R>, &player], (round * 100_000 + i) as u64, random_plies, most_plies));
         let ended = games.iter().filter(|g| g.outcome.is_some()).count();
         let plies: usize = games.iter().map(|g| g.plies).sum();
         let mut met: Vec<(u64, <R as Game>::State)> = games.into_iter().enumerate().flat_map(|(gi, g)| g.met.into_iter().enumerate().map(move |(pi, s)| (cs_learn::cycle::fnv(&[(round as u64).to_le_bytes(), (gi as u64).to_le_bytes(), (pi as u64).to_le_bytes()].concat()), s))).collect();
@@ -543,7 +546,7 @@ fn the_wake_and_sleep() {
         let wake_kept: Vec<PatternFact<R>> = kept.iter().map(|c| PatternFact::new(c.body.clone(), &wake_readings)).collect();
         let wk: Vec<&dyn Candidate<Spot>> = wake_kept.iter().map(|c| c as &dyn Candidate<Spot>).collect();
         let own: Vec<u32> = (0..wake_corpus.decisions.len() as u32).collect();
-        let (proposed, rep) = propose(&wake_readings, &own, &wk, &judged, &climits, glimits.seed + round as u64).unwrap();
+        let (proposed, rep) = proposer.propose(&wake_readings, &own, &wk, &judged, &climits, glimits.seed + round as u64).unwrap();
         let s_propose = t.elapsed().as_secs_f64();
         let t = Instant::now();
         let proposed: Vec<(Arc<PatternFact<R>>, f64, f64)> = proposed.into_iter().map(|p| (Arc::new(PatternFact::new(p.fact.body.clone(), &readings)), p.score, p.information)).collect();
@@ -584,9 +587,42 @@ fn the_wake_and_sleep() {
     let (r0, n0) = said(&audit(&[], &sealed, &measure, &glimits, &mut ledger, "audit: the student of nothing").unwrap());
     let (r1, n1) = said(&audit(&c, &sealed, &measure, &glimits, &mut ledger, "audit: all kept").unwrap());
     println!("OBS 81 {tag} SEALED: nothing {r0} of {n0} ({:.4}); the {} kept facts {r1} of {n1} ({:.4})", r0 as f64 / n0.max(1) as f64, kept.len(), r1 as f64 / n1.max(1) as f64);
-    for (c, w) in kept.iter().zip(&player.w) { println!("OBS 81 {tag} kept: weight {w:+.3} `{}`", c.text); }
+    for (c, w) in kept.iter().zip(player.read.weights().unwrap()) { println!("OBS 81 {tag} kept: weight {w:+.3} `{}`", c.text); }
     println!("OBS 81 {tag} time: whole run {:.1} s; wake {:.1}, teacher {:.1}, propose {:.1}, read {:.1}, judge {:.1}, match {:.1}, puzzles {:.1}, the outside engine as opponent {:.1}", t_all.elapsed().as_secs_f64(), sums[0], sums[1], sums[2], sums[3], sums[4], sums[5], sums[6], sums[7]);
     { let (n, secs) = cs_learn::cycle::pattern::search_clock(); println!("OBS 84 {tag} the answers of the search as rows: {n} questions, {secs:.1} s summed over the threads, {:.0} microseconds a question", 1e6 * secs / n.max(1) as f64); }
+}
+
+/// PLAN 85, THE BONES: a kind of reader written here, outside the crate, goes through the same doors as the built one (the measure, the proposer), and a
+/// kind that says it may not play is refused by the player.
+#[test]
+fn a_kind_of_reader_written_elsewhere_goes_through_the_doors_and_one_that_may_not_play_is_refused() {
+    use cs_learn::cycle::student::{Design, Fitted, Reader, Seen, SumOfWeights};
+    use cs_learn::gate::Measure;
+    // a kind for the test: the score of a move is the count of the facts on it; it says it may not play
+    struct Count;
+    struct Counted;
+    impl Reader for Count { fn card(&self, _: &CycleLimits) -> String { "a test's reader: the count of the facts".into() } fn may_play(&self) -> bool { false } fn fit(&self, _: &Design, _: &CycleLimits) -> Arc<dyn Fitted> { Arc::new(Counted) } }
+    impl Fitted for Counted { fn scores(&self, o: &[Seen]) -> Vec<f64> { o.iter().map(|x| x.facts.len() as f64).collect() } fn may_play(&self) -> bool { false } }
+    let (readings, all) = small();
+    let limits = CycleLimits::default();
+    let fact = PatternFact::new(parse_body("played(?me ?k0 ?f ?t) & took(?them ?k1 ?t) & differ(?me ?them)").unwrap(), &readings);
+    let kept: Vec<&dyn Candidate<Spot>> = vec![&fact];
+    let (sum, count) = (StudentMeasure::new(&readings, all.clone(), limits), StudentMeasure::of_reader(Arc::new(Count), &readings, all.clone(), limits));
+    assert_ne!(Measure::<Spot>::key(&sum), Measure::<Spot>::key(&count), "the key of a measure says its kind of reader");
+    assert_eq!(Measure::<Spot>::key(&sum), Measure::<Spot>::key(&StudentMeasure::of_reader(Arc::new(SumOfWeights), &readings, all.clone(), limits)));
+    let (r, n) = count.share(&kept, &all, 1).unwrap();
+    assert!(n as usize == all.len() && r <= n);
+    // the proposer reads the errors of whatever kind it is handed
+    let (proposed, _) = ByScoreTest { reader: Arc::new(Count) }.propose(&readings, &all, &kept, &HashSet::new(), &limits, 1).unwrap();
+    assert!(!proposed.is_empty());
+    // the player: the built kind may play, the test's kind may not
+    assert!(Player::new(vec![fact.body.clone()], sum.student(&kept).unwrap(), limits.match_fuse, vec![]).is_ok());
+    assert!(Player::new(vec![fact.body.clone()], count.student(&kept).unwrap(), limits.match_fuse, vec![]).is_err());
+    // the rows: every kind in force names itself, and the proposer mines what the kinds say
+    let k = kit();
+    let maker = cs_learn::cycle::pattern::RowMaker::new(&k, None, &[], limits.match_fuse);
+    assert_eq!(maker.kinds_named().len(), 6);
+    assert!(maker.mined().iter().any(|m| m.0.text() == "played") && maker.mined().iter().any(|m| m.0.text() == "can_keep"));
 }
 
 // =================================================================================================================== PLAN 82 part B: the chance table

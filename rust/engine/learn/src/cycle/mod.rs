@@ -6,6 +6,23 @@
 //! THE CYCLE: the proposer fits the student on ITS OWN games, finds the decisions the student gets wrong, and proposes facts that tell the teacher's move from the
 //! student's pick there; the gate judges each on the choosing set (`gate::runner::judge`); what is kept joins the student; the next cycle starts from its misses.
 //!
+//! THE BONES (PLAN 85; Kaveh 2026-12-15: "we should be able to sketch the major bones in terms of interface and build them generically and fill in later";
+//! SYSTEM_SPEC 9, "THE BONES OF THE LEARNING LOOP"; ledger row 137). The loop is eight questions. Each is ONE DOOR; the body built today is ONE KIND behind
+//! it; a new kind is written without touching the door or any other kind; where kinds compete a printed table chooses.
+//!   bone      | the question it answers                                   | the door                                   | the kinds built
+//!   ROWS      | what is true of this position, and of this move?          | `pattern::Rows`, named in `pattern::kinds` | the board after, the board before, the move, the rules, the answers of the search
+//!   FACT      | does this pattern mark this move?                         | `gate::Candidate<Spot>`                    | `pattern::PatternFact`
+//!   READER    | given the facts on each move, how good is each move?      | `student::Reader`, fitted: `Fitted`        | `student::SumOfWeights` (the conditional logit)
+//!   PROPOSER  | where the reader is wrong, what new fact might help?      | `propose::Proposer`                        | `ByScoreTest`, `FromAList`
+//!   GATE      | does the new fact earn its place?                         | `gate::{Check, Measure}`, `runner::judge`  | the profile `core`
+//!   REACH     | can this side get this goal within this budget?           | `cs_tactics::reacher::Reacher`             | `ByOrder`, `ForwardWithPasses`
+//!   TEACHER   | which move is right here?                                 | `line::Teacher`                            | the harness's, of an outside engine (THE LABELS OF THE CORPUS ARE NOT YET BEHIND IT)
+//!   MOVER     | which move do we play?                                    | `player::Mover`, its `Seat`                | `player::Player` (the kept facts read alone)
+//! TWO RULES OF THE READER'S DOOR. (i) What a reader is handed of a move (`student::Seen`) is the kept facts that mark it AND each instance with what its
+//! placeholders were bound to (`Instance`); the second is in the door and NOT FILLED YET. A reader of the bare marks cannot tell apart two moves with the same
+//! marks, so the door does not fix the marks as all a reader may see. (ii) Every kind says whether a decision may read it (`may_play`); the decision is
+//! interpretable and reads no network, so a kind of the learning only says no and `Player::new` refuses it.
+//!
 //! THE INTERFACE, written before the bodies. One file a piece; who calls whom:
 //!   `Spot`                  THE POSITION OF THE GATE (`P`): a decision of the corpus, or ONE OPTION of it (one legal move). A candidate read on a decision says
 //!                           which of its options it marks; read on an option it says whether it marks that one. The gate never looks into it.
