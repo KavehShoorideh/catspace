@@ -1090,3 +1090,146 @@ fn the_claims() {
     { let (r, of) = StudentMeasure::new(&readings, fit_d.clone(), l).share(&[], &choose_d, 1).unwrap(); println!("OBS 86 {tag} reader of no fact (a pick by a hash): {r} of {of} ({:.4})", r as f64 / of.max(1) as f64); }
     println!("OBS 86 {tag} time: whole run {:.1} s on {threads} threads; reading the facts {s_read:.1}, following the records {:.1}", t_all.elapsed().as_secs_f64(), fc.seconds);
 }
+
+// ---- PLAN 87, A MEASURE (nothing of the loop is changed): WHAT ONE TOUCH OF LAYER 1'S WORKING MEMORY COSTS AGAINST READING THE FACTS AGAIN FROM NOTHING
+// (SYSTEM_SPEC 11 "The working memory is kept true by events"; the memory is `cs_rep::working::WorkingMemory`, used as it is).
+// THE LOOP'S WAY: at every option the rows are made from nothing and every kept fact is matched from nothing (`Readings::ensure`); each stage is timed here.
+// THE MEMORY'S WAY: at a decision the memory holds one entry for each INSTANCE of a definition over the board (one binding of its body; for a counted
+// definition one row of its head), its pattern the rows that instance read, a negated literal written as the question it asked (as `working::Reader` records).
+// For every option the change of the board's rows is stepped into the memory and stepped back. Against the truth read from nothing after the move:
+//   FELL AND MARKED, MARKED AND STILL TRUE (read again for nothing), NOT MARKED AND STILL TRUE (the work saved), NOT MARKED AND FALSE (a defect: must be 0),
+//   NEW (true after the move, not held before: a mark cannot find these).
+// `CY_ROWS_TOO=1`: one entry more for every row of the board (a larger store). Env: CY_LABELS, CY_LEDGER, CY_GAMES (default 100), CY_TAG.
+#[test]
+#[ignore]
+fn the_cost_of_a_touch() {
+    use cs_game::graph_facts::FactReader;
+    use cs_game::keeper::GraphKeeper;
+    use cs_game::Fact;
+    use cs_learn::cycle::pattern::{holds, lit_text, search_clock, text_of, RowMaker};
+    use cs_rep::lemma::{Arg, Lit};
+    use cs_rep::matcher::{bindings_fused, Binding, FactIndex};
+    use cs_rep::statement::{Change, Holder, Says, Standing, Statement};
+    use cs_rep::working::{Entry, WorkingMemory};
+    let t_all = Instant::now();
+    let tag = std::env::var("CY_TAG").unwrap_or_else(|_| "touch".into());
+    let rows_too = std::env::var("CY_ROWS_TOO").is_ok_and(|v| v == "1");
+    let l = CycleLimits::default();
+    let text: String = { let all = std::fs::read_to_string(std::env::var("CY_LABELS").expect("CY_LABELS")).unwrap(); let n = env_u("CY_GAMES", 100) as usize; all.lines().take(n).map(|x| format!("{x}\n")).collect() };
+    let ledger = Ledger::open(&PathBuf::from(std::env::var("CY_LEDGER").expect("CY_LEDGER"))).unwrap();
+    let k = kit();
+    let (corpus, n) = Corpus::read(&k.game, &text);
+    let (defs, _) = base();
+    let mut kept: Vec<Vec<Lit>> = vec![];
+    for row in ledger.rows() { if let Row::Verdict { name, verdict: Verdict::Kept, .. } = row { kept.push(parse_body(name).unwrap()); } }
+    let union: Vec<Lit> = kept.iter().flatten().cloned().collect();
+    // the definitions that read the board alone (every relation of the body a row of the board after a move)
+    let on_board = ["unit", "bear", "may_move", "leader"].map(cs_game::Sym::of);
+    let board_defs: Vec<&Definition> = defs.iter().filter(|d| d.body.iter().all(|x| x.is_differ() || on_board.contains(&x.relation))).collect();
+    println!("OBS 87 {tag} corpus: {} games, {} decisions, {} options; {} kept facts; the definitions over the board: {}", n.games, n.decisions, corpus.options, kept.len(), board_defs.iter().map(|d| format!("`{}`", d.text())).collect::<Vec<_>>().join(", "));
+
+    // ---- the loop's way, stage by stage
+    let maker = RowMaker::new(&k, Some(&union), &defs, l.match_fuse);
+    let (mut s_at, mut s_rows, mut s_index, mut s_match) = (0.0, 0.0, 0.0, 0.0);
+    let (mut options, mut rows_made, mut cut) = (0u64, 0u64, 0u64);
+    let search0 = search_clock();
+    for d in &corpus.decisions {
+        let t = Instant::now(); let mut at = maker.at(d); s_at += t.elapsed().as_secs_f64();
+        for i in 0..d.moves.len() {
+            let t = Instant::now(); let rows = maker.option(&mut at, d, i); s_rows += t.elapsed().as_secs_f64();
+            rows_made += rows.len() as u64;
+            let t = Instant::now(); let idx = FactIndex::from_facts(rows); s_index += t.elapsed().as_secs_f64();
+            let t = Instant::now(); for f in &kept { std::hint::black_box(holds(f, &idx, l.match_fuse, &mut cut)); } s_match += t.elapsed().as_secs_f64();
+            options += 1;
+        }
+    }
+    let search = { let s = search_clock(); (s.0 - search0.0, s.1 - search0.1) };
+    let us = |s: f64, per: u64| 1e6 * s / per.max(1) as f64;
+    println!("OBS 87 {tag} the loop's way, one thread, {options} options, {:.1} rows an option (only the rows the kept facts name): the rows of the position {:.1} s; the rows of an option {:.1} s ({:.0} microseconds an option, of which the answers of the search {:.1} s over {} questions); the index of the rows {:.1} s ({:.0} microseconds an option); matching the {} kept facts {:.1} s ({:.1} microseconds an option, {:.2} a fact)",
+        rows_made as f64 / options as f64, s_at, s_rows, us(s_rows, options), search.1, search.0, s_index, us(s_index, options), kept.len(), s_match, us(s_match, options), us(s_match, options * kept.len() as u64));
+
+    // ---- the memory's way
+    let reader = FactReader::new(k.st.board(), None);
+    let (unit, leader) = (cs_game::Sym::of("unit"), cs_game::Sym::of("leader"));
+    let board_rows = |keeper: &GraphKeeper| -> Vec<Fact> {
+        let mut rows = reader.facts(keeper.live());
+        if let Some(kind) = k.leader { let more: Vec<Fact> = rows.iter().filter(|f| f.relation == unit && f.args[1] == kind).map(|f| Fact { relation: leader, args: f.args.clone() }).collect(); rows.extend(more); rows.sort(); }
+        rows
+    };
+    // the question a literal asked: its bound placeholders as constants, the rest left open, never negated
+    let asked = |x: &Lit, b: &Binding| Lit { neg: false, relation: x.relation, args: x.args.iter().map(|a| match a { Arg::Var(v) => b.get(*v).map(Arg::Const).unwrap_or(Arg::Var(*v)), c => c.clone() }).collect() };
+    // the instances of the definitions over an index of rows: a name, and the rows each read
+    let instances = |idx: &FactIndex| -> Vec<(String, Vec<Lit>)> {
+        let mut out = vec![];
+        for d in &board_defs {
+            let body: Vec<&Lit> = d.body.iter().filter(|x| !x.is_differ()).collect();
+            if d.at_least.is_some() {
+                for row in d.rows(idx, u64::MAX, usize::MAX / 32) {
+                    let mut b = Binding::new();
+                    for (a, v) in d.head.args.iter().zip(&row.args) { if let Arg::Var(x) = a { b.insert(*x, *v); } }
+                    out.push((format!("{}({})", row.relation, row.args.iter().map(|a| a.text()).collect::<Vec<_>>().join(" ")), body.iter().map(|x| asked(x, &b)).collect()));
+                }
+            } else {
+                let mut steps = 0u64;
+                for b in bindings_fused(&d.body, &Binding::new(), idx, usize::MAX, &mut steps, u64::MAX).0 {
+                    let pattern: Vec<Lit> = body.iter().map(|x| asked(x, &b)).collect();
+                    out.push((format!("{} by {}", lit_text(&asked(&d.head, &b)), text_of(&pattern)), pattern));
+                }
+            }
+        }
+        out.sort_by(|a, b| a.0.cmp(&b.0)); out.dedup_by(|a, b| a.0 == b.0);
+        out
+    };
+    let stmt = |id: &str, pattern: Vec<Lit>| Statement { id: id.to_string(), pattern, says: Says::Holds, standing: Standing::Fact, holder: Holder::Ours, also: vec![] };
+    let (mut s_put, mut s_board, mut s_diff, mut s_step, mut s_back, mut s_derive) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    let (mut held_all, mut held_inst, mut rows_board, mut changed, mut looked) = (0u64, 0u64, 0u64, 0u64, 0u64);
+    let (mut fell_marked, mut marked_true, mut saved, mut missed, mut new_truths, mut true_after, mut row_marked) = (0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
+    let mut worst: Option<String> = None;
+    let mut transitions = 0u64;
+    for d in &corpus.decisions {
+        let mut keeper = GraphKeeper::new(&k.st, &k.game, &d.state);
+        let before = board_rows(&keeper);
+        let idx = FactIndex::new(&before);
+        let inst = instances(&idx);
+        let t = Instant::now();
+        let mut mem = WorkingMemory::new();
+        let ids: Vec<u64> = inst.iter().map(|(name, pattern)| mem.put_named(Entry::new(stmt(name, pattern.clone()), "learn", "instance")).unwrap().0).collect();
+        if rows_too { for f in &before { mem.put_named(Entry::new(stmt(&format!("row {}({})", f.relation, f.args.iter().map(|a| a.text()).collect::<Vec<_>>().join(" ")), vec![Lit { neg: false, relation: f.relation, args: f.args.iter().map(|a| Arg::Const(*a)).collect() }]), "learn", "row")).unwrap(); } }
+        s_put += t.elapsed().as_secs_f64();
+        for m in &d.moves {
+            let after = k.game.apply(&d.state, m);
+            let t = Instant::now(); keeper.make(&k.st, &k.game, &after); let rows = board_rows(&keeper); keeper.undo(); s_board += t.elapsed().as_secs_f64();
+            let t = Instant::now(); let change = Change::between_sorted(&before, &rows); s_diff += t.elapsed().as_secs_f64();
+            changed += (change.added.len() + change.removed.len()) as u64;
+            let t = Instant::now(); let stepped = mem.step(change); s_step += t.elapsed().as_secs_f64();
+            looked += stepped.touched.looked_at as u64;
+            let t = Instant::now(); let now = instances(&FactIndex::new(&rows)); s_derive += t.elapsed().as_secs_f64();
+            let truth: HashSet<&str> = now.iter().map(|x| x.0.as_str()).collect();
+            let was: HashSet<&str> = inst.iter().map(|x| x.0.as_str()).collect();
+            for (id, (name, _)) in ids.iter().zip(&inst) {
+                match (mem.marked(*id), truth.contains(name.as_str())) {
+                    (true, false) => fell_marked += 1,
+                    (true, true) => marked_true += 1,
+                    (false, true) => saved += 1,
+                    (false, false) => { missed += 1; if worst.is_none() { worst = Some(format!("{name} | at {} after {}", k.game.state_text(&d.state), k.game.move_name(&d.state, m))); } }
+                }
+            }
+            row_marked += stepped.touched.marked.len() as u64;
+            new_truths += now.iter().filter(|x| !was.contains(x.0.as_str())).count() as u64;
+            true_after += now.len() as u64;
+            let t = Instant::now(); mem.back(); s_back += t.elapsed().as_secs_f64();
+            transitions += 1;
+        }
+        held_all += mem.len() as u64; held_inst += inst.len() as u64; rows_board += before.len() as u64;
+    }
+    let nd = corpus.decisions.len() as u64;
+    let held_moves = fell_marked + marked_true + saved + missed;
+    println!("OBS 87 {tag} the memory's way, one thread, {transitions} moves from {nd} positions: a position has {:.1} rows of the board and {:.1} instances of the definitions; the memory holds {:.1} entries (one for each row too: {rows_too}); a move changes {:.1} rows of the board",
+        rows_board as f64 / nd as f64, held_inst as f64 / nd as f64, held_all as f64 / nd as f64, changed as f64 / transitions as f64);
+    println!("OBS 87 {tag} the marks against the truth read from nothing, over {held_moves} pairs of a held instance and a move: fell and marked {fell_marked} ({:.4}); marked and still true {marked_true} ({:.4}); not marked and still true {saved} ({:.4}); NOT MARKED AND FALSE {missed}; entries marked a move {:.1} of {:.1} held; things looked at a move {:.1}; instances true after a move {:.1}, of which new {:.1} (a mark cannot find these)",
+        fell_marked as f64 / held_moves as f64, marked_true as f64 / held_moves as f64, saved as f64 / held_moves as f64, row_marked as f64 / transitions as f64, held_all as f64 / nd as f64, looked as f64 / transitions as f64, true_after as f64 / transitions as f64, new_truths as f64 / transitions as f64);
+    if let Some(w) = &worst { println!("OBS 87 {tag} the first instance not marked and false: {w}"); }
+    println!("OBS 87 {tag} time a move, microseconds: the board's rows after the move (the kept graph stepped and read, sorted) {:.1}; the change by reading the two lists side by side {:.1}; the memory's step (touch and marks) {:.1}; its step back {:.1}; the instances read again from nothing (the index and the definitions) {:.1}. Filling the memory at a position: {:.1} microseconds, {:.2} an entry",
+        us(s_board, transitions), us(s_diff, transitions), us(s_step, transitions), us(s_back, transitions), us(s_derive, transitions), us(s_put, nd), us(s_put, held_all));
+    println!("OBS 87 {tag} time: whole run {:.1} s on one thread", t_all.elapsed().as_secs_f64());
+}

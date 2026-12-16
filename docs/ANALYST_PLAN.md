@@ -22691,3 +22691,25 @@ THE TABLE (`claims2.log`; the 13 kept facts of `wake5`; fitted on the 10,666 dec
   by claims (no teacher): 7574 (0.2884); puzzles 882.
 READ, as a guide: weighing the facts in pairs adds about half a point of agreement on these 13 facts. The trace of the misses put the ceiling of these facts under ANY weights at 0.5507 and named the gap "a student that can weigh a pair"; this run says a pair is not where the gap is. What is left is that many moves carry the very same facts, which no reader of the marks can part. That points at the facts and at the slot for what they bound to, not at the reader.
 NOT DONE of what he said "yep" to: the slot `Seen::bound` is still not filled.
+
+## PLAN 87 A MEASURE: ONE TOUCH OF THE WORKING MEMORY AGAINST READING THE FACTS AGAIN (2026-12-15; SYSTEM_SPEC 11 "The working memory is kept true by events", 9 the gate; a measure, nothing of the loop changed)
+
+Kaveh asked whether the facts of a position form a truth graph that every move mutates, and whether a truth maintenance class is needed. One exists: `cs_rep::working::WorkingMemory` (plan 79.73), used by layer 4, not by the learning loop. Before any plan, two checks. The harness is `the_cost_of_a_touch` in `learn/tests/cycle_81.rs` (ignored; env CY_LABELS, CY_LEDGER, CY_GAMES, CY_ROWS_TOO, CY_TAG). One run each, one thread, 300 games of the labelled corpus: directional, not a verdict.
+
+CHECK 1, ABSENCES. The memory matches a change against a pattern's literals whether the row was added or removed, and never reads the sign of a literal (`falling`, `unifies`). So a conclusion that rests on a row being absent is marked when such a row arrives, as long as its pattern holds the QUESTION it asked (the bound arguments fixed, the rest open), which is what `working::Reader` records. Measured on the definition `unguarded(?o ?k ?q) :- unit(?o ?k ?q) & not bear(?o ?k2 ?p ?q)` with the two others over the board:
+
+    OBS 87 touch_rows0 the marks against the truth read from nothing, over 3013133 pairs of a held instance and a move: fell and marked 249755 (0.0829); marked and still true 331832 (0.1101); not marked and still true 2431546 (0.8070); NOT MARKED AND FALSE 0; entries marked a move 6.0 of 28.6 held; things looked at a move 12.0; instances true after a move 30.9, of which new 2.5 (a mark cannot find these)
+
+CHECK 2, THE COST.
+
+    OBS 87 touch_rows0 the loop's way, one thread, 97253 options, 334.6 rows an option (only the rows the kept facts name): the rows of the position 0.0 s; the rows of an option 15.5 s (159 microseconds an option, of which the answers of the search 10.4 s over 100324 questions); the index of the rows 0.2 s (2 microseconds an option); matching the 13 kept facts 1.2 s (11.9 microseconds an option, 0.92 a fact)
+    OBS 87 touch_rows0 time a move, microseconds: the board's rows after the move (the kept graph stepped and read, sorted) 63.1; the change by reading the two lists side by side 2.2; the memory's step (touch and marks) 7.2; its step back 4.8; the instances read again from nothing (the index and the definitions) 42.1. Filling the memory at a position: 17.7 microseconds, 0.62 an entry
+    OBS 87 touch_rows1 the memory's way, one thread, 97253 moves from 3142 positions: a position has 529.5 rows of the board and 28.6 instances of the definitions; the memory holds 558.1 entries (one for each row too: true); a move changes 37.9 rows of the board
+    OBS 87 touch_rows1 time a move, microseconds: the board's rows after the move (the kept graph stepped and read, sorted) 63.7; the change by reading the two lists side by side 2.3; the memory's step (touch and marks) 32.4; its step back 24.9; the instances read again from nothing (the index and the definitions) 43.3. Filling the memory at a position: 512.4 microseconds, 0.92 an entry
+
+WHAT THE NUMBERS POINT AT (guides, one run):
+- Matching the facts is not where the time goes: about 12 of about 173 microseconds an option. The rows are: the answers of the search about 107, the board's rows the rest. Keeping the MATCHES true by events would save little.
+- The memory as written is not cheaper than reading small facts again: with one entry a board row its step and step back (about 57 microseconds) cost more than reading the three definitions from nothing (about 43). A mark costs about a microsecond an entry.
+- A mark invalidates; it does not discover. About 2.5 instances a move are new and no mark finds them. A truth graph that is complete needs the rules run forward on the change (the delta of each definition), which the memory does not do.
+- Where keeping truth would pay is the dear rows: an answer of the search held with the rows it read, and asked again only when a move touches them. That is how layer 4 uses this memory already; the learning loop asks each answer afresh at every option.
+NOT DONE: no entry with dependents (a kept fact standing on a definition); no run of the delta rules; the search answers do not yet say which rows they read.
