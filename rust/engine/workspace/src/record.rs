@@ -1,0 +1,55 @@
+//! PLAN 88 stage W (SYSTEM_SPEC 11, the blocks on the working space; ledger row 145). THE STANDARD PRINTED RECORD OF A DECISION, plain lines: the move played and why it stopped, the
+//! positions spent, each item (its side as "ours" or "theirs", its goal, its producer, its line by `Game::move_name`, its stake), each move with its range, its spread and the cells of its
+//! column that take part, and the trace in order. No published method: a record.
+//! The deciding side is the side to move at `s` (as `decide` requires). A line is named as the doors word it: the item's side's own moves from `s`, the other side passing before the
+//! first where the item is theirs and between moves (where the game gives no pass, the moves are named where they stand). It reads no position beyond those of the lines and decides nothing.
+use crate::doors::{Decision, Did, Item};
+use crate::table;
+use cs_game::Game;
+use std::fmt::Write;
+
+/// The names of an item's line (see the head comment).
+fn line_names<G: Game>(g: &G, s: &G::State, it: &Item<G>) -> String {
+    let to_side = |x: G::State| -> G::State { if g.outcome(&x).is_none() && g.turn(&x) != it.side { g.pass(&x).unwrap_or(x) } else { x } };
+    let mut cur = to_side(s.clone());
+    let mut names = vec![];
+    for (k, m) in it.line.iter().enumerate() {
+        names.push(g.move_name(&cur, m));
+        if k + 1 < it.line.len() { cur = to_side(g.apply(&cur, m)); }
+    }
+    names.join(" ")
+}
+
+/// The record (see the head comment).
+pub fn record<G: Game>(g: &G, s: &G::State, d: &Decision<G>) -> String {
+    let deciding = g.turn(s);
+    let t = &d.table;
+    let name_of = |j: usize| -> String { t.moves.get(j).map(|m| g.move_name(s, m)).unwrap_or_else(|| format!("column {j}")) };
+    let mut out = String::new();
+    let _ = writeln!(out, "played {} ; stopped: {:?} ; positions spent: {}", g.move_name(s, &d.played), d.stop, d.spent);
+    let _ = writeln!(out, "items: {}", t.items.len());
+    for it in &t.items {
+        let side = if it.side == deciding { "ours" } else { "theirs" };
+        let stake = it.stake.map_or("-".to_string(), |x| format!("{x:+.3}"));
+        let _ = writeln!(out, "  #{} {} goal {} from {} line {} stake {}", it.id, side, it.goal, it.from, line_names(g, s, it), stake);
+    }
+    let _ = writeln!(out, "moves: {}", t.moves.len());
+    for j in 0..t.moves.len() {
+        let (r, w) = (d.ranges.get(j), d.spreads.get(j));
+        let range = r.map_or("-".to_string(), |r| format!("[{:.3}, {:.3}]", r.low, r.high));
+        let spread = w.map_or("-".to_string(), |w| format!("win {:.3} draw {:.3} loss {:.3}", w.win, w.draw, w.loss));
+        let cells: Vec<String> = t.items.iter().enumerate().filter(|(i, _)| table::takes_part(&t.cells[*i][j]))
+            .map(|(i, it)| { let a = &t.cells[i][j]; format!("#{} [{:.0}, {:.0}] {:?} {}", it.id, a.low, a.high, a.how, a.spent) }).collect();
+        let _ = writeln!(out, "  {} range {} spread {} cells: {}", name_of(j), range, spread, if cells.is_empty() { "-".to_string() } else { cells.join("; ") });
+    }
+    let _ = writeln!(out, "trace: {}", d.trace.len());
+    for did in &d.trace {
+        let line = match did {
+            Did::Produced { who, items, spent } => format!("produced by {who}: {items} items, {spent} positions"),
+            Did::Asked { item, column, answer } => format!("asked #{item} under {}: [{:.0}, {:.0}] {:?}, {} positions", name_of(*column), answer.low, answer.high, answer.how, answer.spent),
+            Did::Held { column, at } => format!("held {} at {} positions", name_of(*column), at),
+        };
+        let _ = writeln!(out, "  {line}");
+    }
+    out
+}

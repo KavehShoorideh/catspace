@@ -1,0 +1,439 @@
+//! PLAN 88 stage W (SYSTEM_SPEC 11, the blocks on the working space; ledger row 145). THE TESTS OF EACH PART of the working space: each part does what its door says, on small made positions
+//! of a tiny game written here (THE ROW), with made kinds of `Estimate` and `Facts`. Nothing here asks whether the whole plays well: no match, no puzzle set, no corpus.
+use cs_game::{Game, Role};
+use cs_workspace::aim::ToWin;
+use cs_workspace::clock::EvenShare;
+use cs_workspace::kinds::by_order::{ByOrderCalculator, ByOrderProducer, Goal};
+use cs_workspace::kinds::ends::{EndsCalculator, EndsProducer};
+use cs_workspace::kinds::Both;
+use cs_workspace::record::record;
+use cs_workspace::table;
+use cs_workspace::*;
+use std::cell::Cell;
+
+/// THE ROW: units of two sides on a short row. A unit steps one cell left or right, onto an empty cell or onto a unit of the other side, which it takes. A side with no unit has lost;
+/// a side to move with no step, or the count of plies reaching `limit`, ends the game shared. A side may pass (the count of plies does not move).
+#[derive(Clone, Copy)]
+struct Row { limit: u32 }
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct S { cells: Vec<i8>, to_move: usize, ply: u32 }
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct M { from: usize, to: usize }
+
+const EMPTY: i8 = -1;
+const ROW: Row = Row { limit: 100 };
+
+impl Row {
+    fn steps(&self, s: &S) -> Vec<M> {
+        let me = s.to_move as i8;
+        let mut out = vec![];
+        for i in 0..s.cells.len() {
+            if s.cells[i] != me { continue; }
+            if i > 0 && s.cells[i - 1] != me { out.push(M { from: i, to: i - 1 }); }
+            if i + 1 < s.cells.len() && s.cells[i + 1] != me { out.push(M { from: i, to: i + 1 }); }
+        }
+        out
+    }
+}
+
+impl Game for Row {
+    type State = S;
+    type Move = M;
+    fn name(&self) -> String { "row".into() }
+    fn roles(&self) -> Vec<String> { vec!["first".into(), "second".into()] }
+    fn initial(&self) -> S { at("A.BA.B") }
+    fn mover(&self, s: &S) -> Option<Role> { if self.outcome(s).is_some() { None } else { Some(s.to_move) } }
+    fn turn(&self, s: &S) -> Role { s.to_move }
+    fn moves(&self, s: &S) -> Vec<M> { if self.outcome(s).is_some() { vec![] } else { self.steps(s) } }
+    fn apply(&self, s: &S, m: &M) -> S {
+        let mut c = s.cells.clone();
+        c[m.to] = c[m.from];
+        c[m.from] = EMPTY;
+        S { cells: c, to_move: 1 - s.to_move, ply: s.ply + 1 }
+    }
+    fn outcome(&self, s: &S) -> Option<Vec<i64>> {
+        let count = |r: i8| s.cells.iter().filter(|c| **c == r).count();
+        if count(0) == 0 { return Some(vec![0, 100]); }
+        if count(1) == 0 { return Some(vec![100, 0]); }
+        if s.ply >= self.limit || self.steps(s).is_empty() { return Some(vec![50, 50]); }
+        None
+    }
+    fn move_name(&self, s: &S, m: &M) -> String { format!("{}{}{}", m.from, if s.cells[m.to] == EMPTY { "-" } else { "x" }, m.to) }
+    fn key(&self, s: &S) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for v in s.cells.iter().map(|c| *c as u8 as u64).chain([s.to_move as u64, s.ply as u64]) { h = (h ^ v).wrapping_mul(0x0100_0000_01b3); }
+        h
+    }
+    fn pass(&self, s: &S) -> Option<S> { if self.outcome(s).is_some() { None } else { Some(S { to_move: 1 - s.to_move, ..s.clone() }) } }
+    fn units(&self, s: &S) -> Vec<(Role, String)> { s.cells.iter().filter(|c| **c >= 0).map(|c| (*c as Role, "unit".to_string())).collect() }
+}
+
+/// A position of the row: 'A' the first side's unit, 'B' the second's, '.' empty; the first side to move.
+fn at(row: &str) -> S { at_ply(row, 0) }
+fn at_ply(row: &str, ply: u32) -> S { S { cells: row.chars().map(|c| match c { 'A' => 0, 'B' => 1, _ => EMPTY }).collect(), to_move: 0, ply } }
+fn mv(from: usize, to: usize) -> M { M { from, to } }
+
+/// The goal "this move takes a unit".
+fn takes() -> Goal<Row> { Box::new(|s: &S, m: &M| s.cells[m.to] != EMPTY) }
+/// The goal "a unit of the first side steps onto the last cell".
+fn far_end() -> Goal<Row> { Box::new(|s: &S, m: &M| s.cells[m.from] == 0 && m.to + 1 == s.cells.len()) }
+
+/// A made estimate: one half, plus a little for each of our items by its chance, less as much for each of theirs; a position by the units of each side.
+struct Linear;
+const WEIGHT: f64 = 0.05;
+fn spread(x: f64) -> Wdl { let w = x.clamp(0.0, 1.0); Wdl { win: w, draw: 0.0, loss: 1.0 - w } }
+impl Estimate<Row> for Linear {
+    fn name(&self) -> &'static str { "linear" }
+    fn of_move(&self, _g: &Row, _s: &S, _d: Role, _m: &M, standing: &[Standing], _senses: &[(&'static str, f64)]) -> Wdl {
+        spread(0.5 + standing.iter().map(|x| if x.ours { WEIGHT * x.chance } else { -WEIGHT * x.chance }).sum::<f64>())
+    }
+    fn of_state(&self, _g: &Row, s: &S, d: Role) -> Wdl {
+        let ours = s.cells.iter().filter(|c| **c == d as i8).count() as f64;
+        let theirs = s.cells.iter().filter(|c| **c >= 0 && **c != d as i8).count() as f64;
+        spread(0.5 + 0.1 * (ours - theirs))
+    }
+}
+
+/// Made facts: the count of units.
+struct Units;
+impl Facts<Row> for Units {
+    fn of(&self, g: &Row, s: &S, _d: Role) -> Vec<String> { vec![format!("units {}", g.units(s).len())] }
+}
+
+/// A made calculator that cannot answer: every cell comes back not yet known, having read nothing.
+struct Mute;
+impl Calculator<Row> for Mute {
+    fn name(&self) -> &'static str { "mute" }
+    fn asks(&self, _g: &Row, _s: &S, _i: &Item<Row>, _m: &M) -> bool { true }
+    fn cost(&self, _g: &Row, _s: &S, _i: &Item<Row>, _m: &M) -> u64 { 1 }
+    fn ask(&mut self, _g: &Row, _s: &S, _i: &Item<Row>, _m: &M, _a: u64) -> Answer { Answer { low: 0.0, high: 1.0, how: How::NotAsked, spent: 0 } }
+}
+
+/// A made sense that counts its readings.
+struct Counted<'c>(&'c Cell<u32>);
+impl Sense<Row> for Counted<'_> {
+    fn name(&self) -> &'static str { "counted" }
+    fn unit(&self) -> &'static str { "readings" }
+    fn read(&self, _g: &Row, _s: &S, _d: Role, _t: &Table<Row>) -> f64 { self.0.set(self.0.get() + 1); 0.0 }
+}
+
+fn parts<'a>(l: &Limits, est: &'a Linear, facts: &'a Units) -> Parts<'a, Row> {
+    Parts {
+        producers: vec![Box::new(ByOrderProducer::new("by_order:first", "takes", takes(), 0, l)), Box::new(ByOrderProducer::new("by_order:second", "takes", takes(), 1, l))],
+        calculator: Box::new(ByOrderCalculator::new(takes(), l)),
+        facts,
+        estimate: est,
+        senses: vec![],
+        clock: Box::new(EvenShare::new(l)),
+        aim: Box::new(ToWin),
+    }
+}
+
+fn plenty() -> Time { Time { left: 1_000_000, spent: 0, played: 0 } }
+
+fn item(side: Role, line: Vec<M>, end: S, from: &'static str) -> Item<Row> {
+    Item { id: 0, at: 7, side, line, end, goal: "takes".into(), now: vec![], then: vec![], stake: None, from }
+}
+
+/// The held move has no lower low than any other move.
+fn held_is_greatest_low(d: &Decision<Row>) -> bool {
+    let j = d.table.moves.iter().position(|m| *m == d.played).expect("the played move is a column");
+    d.ranges.iter().all(|r| d.ranges[j].low >= r.low)
+}
+
+/// The position of most tests: first side's moves 0-1, 3x2, 3-4; the second side, after a pass, 2-1, 2x3, 5-4.
+fn p1() -> S { at("A.BA.B") }
+
+#[test]
+fn table_standing_both_ways() {
+    let (g, s, l) = (ROW, p1(), Limits::default());
+    let calc = ByOrderCalculator::new(takes(), &l);
+    let mut t = table::empty(&g, &s);
+    assert_eq!(t.moves, vec![mv(0, 1), mv(3, 2), mv(3, 4)]);
+    assert_eq!(table::add(&g, &s, &mut t, item(0, vec![mv(3, 2)], s.clone(), "x"), &calc, &l), Some(0));
+    assert_eq!(table::add(&g, &s, &mut t, item(1, vec![mv(2, 3)], s.clone(), "x"), &calc, &l), Some(1));
+    // an opportunity takes part only under its own first move; a threat under every move
+    assert!(!table::takes_part(&t.cells[0][0]) && table::takes_part(&t.cells[0][1]) && !table::takes_part(&t.cells[0][2]));
+    assert!(t.cells[1].iter().all(|a| *a == table::UNASKED));
+    t.cells[1][0] = Answer { low: 1.0, high: 1.0, how: How::Calculated, spent: 3 };
+    // column 1, both unanswered: against us the opportunity's low and the threat's high; for us the reverse
+    let against = table::standing(&t, 0, 1, true);
+    assert_eq!(against.iter().map(|x| (x.ours, x.chance)).collect::<Vec<_>>(), vec![(true, 0.0), (false, 1.0)]);
+    let for_us = table::standing(&t, 0, 1, false);
+    assert_eq!(for_us.iter().map(|x| (x.ours, x.chance)).collect::<Vec<_>>(), vec![(true, 1.0), (false, 0.0)]);
+    // column 0: the opportunity takes no part; the threat is answered and gives its value either way
+    for a in [true, false] {
+        let st = table::standing(&t, 0, 0, a);
+        assert_eq!(st.len(), 1);
+        assert_eq!((st[0].ours, st[0].chance, st[0].how), (false, 1.0, How::Calculated));
+    }
+}
+
+#[test]
+fn table_add_dedupes_caps_and_orders_by_stake() {
+    let (g, s) = (ROW, p1());
+    let l = Limits { items: 3, ..Limits::default() };
+    let calc = ByOrderCalculator::new(takes(), &l);
+    let mut t = table::empty(&g, &s);
+    assert_eq!(table::add(&g, &s, &mut t, item(0, vec![mv(3, 2)], s.clone(), "x"), &calc, &l), Some(0));
+    assert_eq!(table::add(&g, &s, &mut t, item(0, vec![mv(3, 2)], s.clone(), "y"), &calc, &l), None, "same key, side and line");
+    assert_eq!(table::add(&g, &s, &mut t, item(1, vec![mv(2, 3)], s.clone(), "x"), &calc, &l), Some(1));
+    assert_eq!(table::add(&g, &s, &mut t, item(1, vec![mv(5, 4)], s.clone(), "x"), &calc, &l), Some(2));
+    assert_eq!(table::add(&g, &s, &mut t, item(1, vec![mv(2, 1)], s.clone(), "x"), &calc, &l), None, "the cap");
+    t.items[0].stake = Some(0.1);
+    t.items[1].stake = Some(-0.3);
+    t.cells[1][2] = Answer { low: 0.0, high: 0.0, how: How::Calculated, spent: 9 };
+    table::order(&mut t);
+    assert_eq!(t.items.iter().map(|x| x.id).collect::<Vec<_>>(), vec![1, 0, 2], "by the size of the stake, no stake last");
+    assert_eq!(t.cells[0][2].spent, 9, "the row moved with its item");
+}
+
+#[test]
+fn clock_even_share() {
+    let (g, s) = (ROW, p1());
+    let c = EvenShare { moves_to_go: 10 };
+    let t0 = Time { left: 1000, spent: 0, played: 0 };
+    assert_eq!(c.share(&t0), 100);
+    assert_eq!(Clock::<Row>::risk(&c, &g, &s, &t0, 100), 0.0);
+    assert_eq!(Clock::<Row>::risk(&c, &g, &s, &t0, 101), 1.0);
+    let t1 = Time { spent: 60, ..t0 };
+    assert_eq!(Clock::<Row>::risk(&c, &g, &s, &t1, 40), 0.0);
+    assert_eq!(Clock::<Row>::risk(&c, &g, &s, &t1, 41), 1.0);
+    assert_eq!(EvenShare::new(&Limits::default()).moves_to_go, Limits::default().moves_to_go);
+}
+
+#[test]
+fn aim_to_win() {
+    assert!((ToWin.worth(&Wdl { win: 0.5, draw: 0.4, loss: 0.1 }) - 0.7).abs() < 1e-12);
+    assert_eq!(ToWin.worth(&Wdl { win: 0.0, draw: 0.0, loss: 1.0 }), 0.0);
+}
+
+#[test]
+fn stops_one_move() {
+    let (g, l, est, facts) = (ROW, Limits::default(), Linear, Units);
+    let s = at("AB.B");
+    assert_eq!(g.moves(&s).len(), 1);
+    let mut p = parts(&l, &est, &facts);
+    let d = decide(&g, &s, 0, &mut p, &plenty(), &l);
+    assert_eq!(d.stop, Stop::OneMove);
+    assert_eq!((d.played.clone(), d.spent, d.ranges.len()), (mv(0, 1), 0, 1));
+    assert!(held_is_greatest_low(&d));
+}
+
+#[test]
+fn stops_separated() {
+    let (g, l, est, facts) = (ROW, Limits::default(), Linear, Units);
+    let s = p1();
+    let mut p = parts(&l, &est, &facts);
+    let d = decide(&g, &s, 0, &mut p, &plenty(), &l);
+    assert_eq!(d.stop, Stop::Separated, "{}", record(&g, &s, &d));
+    assert_eq!(d.played, mv(3, 2));
+    assert!(held_is_greatest_low(&d));
+    let j = d.table.moves.iter().position(|m| *m == d.played).unwrap();
+    assert!(d.ranges.iter().enumerate().all(|(k, r)| k == j || d.ranges[j].low >= r.high));
+    assert!(d.trace.iter().any(|x| matches!(x, Did::Asked { .. })));
+    // every item got its stake and its facts from the doors
+    assert!(d.table.items.iter().all(|x| x.stake.is_some() && !x.now.is_empty() && !x.then.is_empty()));
+}
+
+#[test]
+fn stops_nothing_left() {
+    let (g, l, est, facts) = (ROW, Limits::default(), Linear, Units);
+    let s = p1();
+    let mut p = parts(&l, &est, &facts);
+    p.calculator = Box::new(Mute);
+    let d = decide(&g, &s, 0, &mut p, &plenty(), &l);
+    assert_eq!(d.stop, Stop::NothingLeft, "{}", record(&g, &s, &d));
+    assert!(held_is_greatest_low(&d));
+    assert!(d.trace.iter().any(|x| matches!(x, Did::Asked { .. })));
+}
+
+#[test]
+fn stops_time_risk() {
+    let (g, est, facts) = (ROW, Linear, Units);
+    // the share is 120 positions: the producers' slices fit, an asking of 500 does not
+    let l = Limits { producer_step: 50, ask_step: 500, moves_to_go: 30, ..Limits::default() };
+    let time = Time { left: 30 * 120, spent: 0, played: 0 };
+    let s = p1();
+    let mut p = parts(&l, &est, &facts);
+    let d = decide(&g, &s, 0, &mut p, &time, &l);
+    assert_eq!(d.stop, Stop::TimeRisk, "{}", record(&g, &s, &d));
+    assert!(d.trace.iter().any(|x| matches!(x, Did::Produced { .. })));
+    assert!(!d.trace.iter().any(|x| matches!(x, Did::Asked { .. })));
+    assert!(d.spent <= 120);
+    // no time at all: nothing is read, a move is still held
+    let mut p = parts(&l, &est, &facts);
+    let d = decide(&g, &s, 0, &mut p, &Time { left: 0, spent: 0, played: 0 }, &l);
+    assert_eq!((d.stop, d.spent), (Stop::TimeRisk, 0));
+    assert_eq!(d.ranges.len(), 3);
+}
+
+#[test]
+fn same_input_same_trace() {
+    let (g, l, est, facts) = (ROW, Limits::default(), Linear, Units);
+    let s = p1();
+    let mut a = parts(&l, &est, &facts);
+    let mut b = parts(&l, &est, &facts);
+    let (da, db) = (decide(&g, &s, 0, &mut a, &plenty(), &l), decide(&g, &s, 0, &mut b, &plenty(), &l));
+    assert_eq!(da.trace, db.trace);
+    assert_eq!(record(&g, &s, &da), record(&g, &s, &db));
+    assert_eq!((da.played, da.stop, da.spent), (db.played, db.stop, db.spent));
+}
+
+#[test]
+fn senses_read_once() {
+    let (g, l, est, facts) = (ROW, Limits::default(), Linear, Units);
+    let n = Cell::new(0);
+    let mut p = parts(&l, &est, &facts);
+    p.senses.push(Box::new(Counted(&n)));
+    let d = decide(&g, &p1(), 0, &mut p, &plenty(), &l);
+    assert!(d.trace.len() > 3);
+    assert_eq!(n.get(), 1);
+}
+
+#[test]
+fn by_order_producer_finds_threat_and_opportunity() {
+    let (g, l, s) = (ROW, Limits::default(), p1());
+    let mut ours = ByOrderProducer::new("by_order:first", "takes", takes(), 0, &l);
+    Producer::<Row>::start(&mut ours, &g, &s, 0);
+    let st = ours.step(&g, &s, 10_000);
+    assert!(st.done);
+    assert_eq!(st.items.iter().map(|x| (x.side, x.line.clone())).collect::<Vec<_>>(), vec![(0, vec![mv(3, 2)])]);
+    assert_eq!(st.items[0].end, g.apply(&s, &mv(3, 2)));
+    let mut theirs = ByOrderProducer::new("by_order:second", "takes", takes(), 1, &l);
+    Producer::<Row>::start(&mut theirs, &g, &s, 0);
+    let st = theirs.step(&g, &s, 10_000);
+    assert!(st.done && st.spent > 0);
+    assert_eq!(st.items.iter().map(|x| (x.side, x.line.clone(), x.from, x.goal.as_str())).collect::<Vec<_>>(), vec![(1, vec![mv(2, 3)], "by_order:second", "takes")]);
+    assert_eq!(st.items[0].at, g.key(&s));
+}
+
+#[test]
+fn by_order_producer_names_an_order_one_line_and_is_stepped() {
+    let (g, l) = (ROW, Limits::default());
+    let s = at("B...A..");
+    let mut p = ByOrderProducer::new("by_order:first", "far end", far_end(), 0, &l);
+    Producer::<Row>::start(&mut p, &g, &s, 0);
+    // small steps: each reads at most its allowance and goes on from where it stopped
+    let mut items = vec![];
+    let mut steps = 0;
+    loop {
+        let st = p.step(&g, &s, 2);
+        assert!(st.spent <= 2);
+        items.extend(st.items);
+        steps += 1;
+        if st.done { break; }
+        assert!(steps < 100, "the stepped producer does not finish");
+    }
+    assert!(steps > 1);
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].line, vec![mv(4, 5), mv(5, 6)], "the first move and the move that has the goal once the other side passes");
+    assert_eq!(items[0].end.cells[6], 0);
+}
+
+#[test]
+fn by_order_calculator_answers_leave_and_remove() {
+    let (g, l, s) = (ROW, Limits::default(), p1());
+    let mut c = ByOrderCalculator::new(takes(), &l);
+    let threat = item(1, vec![mv(2, 3)], s.clone(), "by_order:second");
+    let opportunity = item(0, vec![mv(3, 2)], s.clone(), "by_order:first");
+    assert!(c.asks(&g, &s, &threat, &mv(0, 1)) && c.asks(&g, &s, &threat, &mv(3, 4)));
+    assert!(c.asks(&g, &s, &opportunity, &mv(3, 2)) && !c.asks(&g, &s, &opportunity, &mv(0, 1)));
+    let leave = c.ask(&g, &s, &threat, &mv(0, 1), 1000);
+    assert_eq!((leave.low, leave.high, leave.how), (1.0, 1.0, How::Calculated));
+    let remove = c.ask(&g, &s, &threat, &mv(3, 2), 1000);
+    assert_eq!((remove.low, remove.high, remove.how), (0.0, 0.0, How::Calculated));
+    let own = c.ask(&g, &s, &opportunity, &mv(3, 2), 1000);
+    assert_eq!((own.low, own.high, own.how), (1.0, 1.0, How::Calculated));
+}
+
+#[test]
+fn by_order_calculator_small_allowance_then_more() {
+    let (g, l, s) = (ROW, Limits::default(), p1());
+    let mut c = ByOrderCalculator::new(takes(), &l);
+    let threat = item(1, vec![mv(2, 3)], s.clone(), "by_order:second");
+    assert_eq!(c.cost(&g, &s, &threat, &mv(3, 2)), l.ask_step);
+    let first = c.ask(&g, &s, &threat, &mv(3, 2), 1);
+    assert_eq!((first.low, first.high, first.how, first.spent), (0.0, 1.0, How::NotAsked, 1), "not yet known");
+    assert_eq!(c.cost(&g, &s, &threat, &mv(3, 2)), l.ask_step * l.ask_grow, "the allowance grows");
+    let second = c.ask(&g, &s, &threat, &mv(3, 2), c.cost(&g, &s, &threat, &mv(3, 2)));
+    assert_eq!((second.low, second.high, second.how), (0.0, 0.0, How::Calculated));
+    assert_eq!(c.cost(&g, &s, &threat, &mv(3, 2)), l.ask_step * l.ask_grow, "an answer does not grow it");
+}
+
+#[test]
+fn ends_producer_won_shared_and_won_in_two() {
+    let (g, l) = (ROW, Limits::default());
+    let run = |p: &mut EndsProducer<Row>, s: &S| { Producer::<Row>::start(p, &g, s, 0); let st = p.step(&g, s, 10_000); assert!(st.done); st.items.iter().map(|x| (x.line.clone(), x.goal.clone())).collect::<Vec<_>>() };
+    let mut ours = EndsProducer::new("ends:first", "won", "shared", 0, &l);
+    // won at once: the last unit of the other side is taken
+    assert_eq!(run(&mut ours, &at("AB")), vec![(vec![mv(0, 1)], "won".to_string())]);
+    // shared: the count of plies ends the game
+    assert_eq!(run(&mut ours, &at_ply("A..B", 99)), vec![(vec![mv(0, 1)], "shared".to_string())]);
+    // won in two: a quiet move after which the only reply leaves a take of the last unit
+    assert_eq!(run(&mut ours, &at("..AA.B")), vec![(vec![mv(2, 1)], "won".to_string())]);
+    // the other side, after a pass: a waiting move that leaves the first side one step into a take
+    let mut theirs = EndsProducer::new("ends:second", "won", "shared", 1, &l);
+    assert_eq!(run(&mut theirs, &at("A.B.B")), vec![(vec![mv(4, 3)], "won".to_string())]);
+}
+
+#[test]
+fn ends_calculator_and_both_routes() {
+    let (g, l) = (ROW, Limits::default());
+    let mut c = EndsCalculator::new("shared", &l);
+    // a won threat that the only move leaves
+    let s = at("A.B.B");
+    let threat = Item { goal: "won".into(), ..item(1, vec![mv(4, 3)], s.clone(), "ends:second") };
+    let a = c.ask(&g, &s, &threat, &mv(0, 1), 1000);
+    assert_eq!((a.low, a.high, a.how), (1.0, 1.0, How::Calculated));
+    // a shared threat: a quiet move leaves it, the take of the last unit removes it
+    let s = at_ply("AB.A", 99);
+    let shared = Item { goal: "shared".into(), ..item(1, vec![mv(1, 2)], s.clone(), "ends:second") };
+    assert_eq!(c.ask(&g, &s, &shared, &mv(3, 2), 1000).low, 1.0);
+    let removed = c.ask(&g, &s, &shared, &mv(0, 1), 1000);
+    assert_eq!((removed.low, removed.high), (0.0, 0.0));
+    // an opportunity won in two, under its first move
+    let s = at("..AA.B");
+    let opp = Item { goal: "won".into(), ..item(0, vec![mv(2, 1)], s.clone(), "ends:first") };
+    assert_eq!(c.ask(&g, &s, &opp, &mv(2, 1), 1000).low, 1.0);
+    // the router: an item goes to the calculator of its producer; an item of no route is not asked
+    let mut both: Both<Row> = Both { routes: vec![
+        (vec!["by_order:first", "by_order:second"], Box::new(ByOrderCalculator::new(takes(), &l))),
+        (vec!["ends:first", "ends:second"], Box::new(EndsCalculator::new("shared", &l))),
+    ] };
+    assert!(both.asks(&g, &s, &opp, &mv(2, 1)));
+    assert!(!both.asks(&g, &s, &Item { from: "nobody", ..opp.clone() }, &mv(2, 1)));
+    assert_eq!(both.ask(&g, &s, &opp, &mv(2, 1), 1000).low, 1.0);
+}
+
+#[test]
+fn both_kinds_assembled_decide() {
+    let (g, l, est, facts) = (ROW, Limits::default(), Linear, Units);
+    let s = p1();
+    let mut p = parts(&l, &est, &facts);
+    p.producers.push(Box::new(EndsProducer::new("ends:first", "won", "shared", 0, &l)));
+    p.producers.push(Box::new(EndsProducer::new("ends:second", "won", "shared", 1, &l)));
+    p.calculator = Box::new(Both { routes: vec![
+        (vec!["by_order:first", "by_order:second"], Box::new(ByOrderCalculator::new(takes(), &l))),
+        (vec!["ends:first", "ends:second"], Box::new(EndsCalculator::new("shared", &l))),
+    ] });
+    let d = decide(&g, &s, 0, &mut p, &plenty(), &l);
+    assert!(matches!(d.stop, Stop::Separated | Stop::NothingLeft), "{}", record(&g, &s, &d));
+    assert!(held_is_greatest_low(&d));
+    assert!(d.trace.iter().filter(|x| matches!(x, Did::Produced { .. })).count() >= 4);
+}
+
+#[test]
+fn record_prints_the_decision() {
+    let (g, l, est, facts) = (ROW, Limits::default(), Linear, Units);
+    let s = p1();
+    let mut p = parts(&l, &est, &facts);
+    let d = decide(&g, &s, 0, &mut p, &plenty(), &l);
+    let r = record(&g, &s, &d);
+    println!("{r}");
+    assert!(r.starts_with("played 3x2 ; stopped: Separated ; positions spent: "), "{r}");
+    assert!(r.contains("ours goal takes from by_order:first line 3x2 stake +0.100"), "{r}");
+    assert!(r.contains("theirs goal takes from by_order:second line 2x3 stake -0.100"), "{r}");
+    assert!(r.contains("  3x2 range ["), "{r}");
+    assert!(r.contains("produced by by_order:first") && r.contains("asked #") && r.contains("held 3x2"), "{r}");
+}
