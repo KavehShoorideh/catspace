@@ -19,7 +19,7 @@
 //!   `SpaceMover::new(model, kept, make, limits, cycle limits)`  A KIND OF THE BONE `player::Mover`: at a position, `cs_workspace::decide` over `parts`.
 //!   THE LOOP, four stages, each usable alone, each printing lines `OBS 88 <tag> ...` with its own seconds and its counts:
 //!     `seed(corpus, make, kept, teacher, games, out, ..)`  the first estimate, before any log exists: the fit with no columns of what stands, from the corpus.
-//!     `play(corpus, make, kept, model, games, log, ..)`    the working space decides at the labelled positions of the first games; a line of JSON a decision.
+//!     `play(corpus, make, kept, model, games, log, ..)`    the working space decides at every position of the first games, in the order of play; a line of JSON a decision.
 //!     `compare(corpus, kit, log, teacher, ..)`             the log beside the teacher: counts only, each with its denominator.
 //!     `fit(log, teacher, out, ..)`                         the estimate fitted again on the logged columns, written where `play` reads it.
 //!   One turn of the crank: seed (once), then play, compare, fit, and round again with the new file. The harness: `tests/space_88.rs`, `the_crank`.
@@ -414,7 +414,7 @@ fn decision_line<G: Game + StateText>(g: &G, gi: usize, d: &Decision<G>, dd: &cs
 #[derive(Debug, Default, Clone, Copy)]
 pub struct PlayCount { pub games: usize, pub decisions: usize, pub positions: u64, pub items: usize, pub stops: [usize; 4], pub seconds: f64, pub decision_seconds: f64 }
 
-/// STAGE PLAY. For the first `games` games of the corpus, at each labelled position, `cs_workspace::decide` for the side to move over `parts` with the estimate
+/// STAGE PLAY. For the first `games` games of the corpus, at EVERY position of the game in the order of play (both sides), `cs_workspace::decide` for the side to move over `parts` with the estimate
 /// of `model`, `Time { left: l.space_left, spent: 0, played: the ply over the count of sides }`; one line of JSON a decision is written to `log`: the game (its
 /// number in the corpus) and the ply, the position as the corpus words it, the legal moves by name, the move chosen, why it stopped, the positions spent, the
 /// kept facts' texts, the items (side ours or theirs, goal, producer, line by move names, stake) and for every column its move, range, spread, standing list
@@ -433,7 +433,9 @@ where G: Game + Placed + StateText + 'static, Kit<G>: Send + Sync, G::State: Sen
         let sides = g.roles().len().max(1) as u32;
         let span = &corpus.games[gi];
         let mut out = vec![];
-        for d in corpus.decisions[span.from..span.to].iter().filter(|d| d.labelled()) {
+        // EVERY position of the game in the order of play, for both sides (Kaveh 2026-12-16: a sequence is gone over from its start, not sampled); the stage
+        // `compare` and the stage `fit` use the ones the teacher's memory holds and count the rest.
+        for d in corpus.decisions[span.from..span.to].iter() {
             let t = Instant::now();
             let mut p = parts(kit, &facts, &est, ws);
             let time = Time { left: l.space_left, spent: 0, played: d.ply / sides };
@@ -460,7 +462,7 @@ where G: Game + Placed + StateText + 'static, Kit<G>: Send + Sync, G::State: Sen
     std::fs::write(log, text).map_err(|e| format!("{}: {e}", log.display()))?;
     c.seconds = t0.elapsed().as_secs_f64();
     let per = |x: f64| x / c.decisions.max(1) as f64;
-    println!("OBS 88 {tag} play: {} games, {} decisions at their labelled positions; positions spent {} in all ({:.0} a decision); items in the tables {} in all ({:.1} a decision); stopped: one move {}, separated {}, nothing left {}, time {}; {:.1} s wall on {threads} threads, {:.1} s of decisions summed over the threads ({:.2} s a decision); the log {}",
+    println!("OBS 88 {tag} play: {} games, {} decisions at every position of the games in the order of play; positions spent {} in all ({:.0} a decision); items in the tables {} in all ({:.1} a decision); stopped: one move {}, separated {}, nothing left {}, time {}; {:.1} s wall on {threads} threads, {:.1} s of decisions summed over the threads ({:.2} s a decision); the log {}",
         c.games, c.decisions, c.positions, per(c.positions as f64), c.items, per(c.items as f64), c.stops[0], c.stops[1], c.stops[2], c.stops[3], c.seconds, c.decision_seconds, per(c.decision_seconds), log.display());
     Ok(c)
 }
