@@ -20,7 +20,7 @@ use cs_learn::cycle::limits::Limits as CycleLimits;
 use cs_learn::cycle::pattern::Definition;
 use cs_learn::cycle::player::Mover;
 use cs_learn::cycle::propose::parse_body;
-use cs_learn::cycle::space::{STAKES, reading_of, readings, ColumnReading, MostAndCount, StakeByChance, compare, fit, of_outcome, play, seed, KeptFacts, Marks, SpaceEstimate, SpaceModel, SpaceMover, WsLimits, GOALS, GOAL_TAKES, GOAL_WON};
+use cs_learn::cycle::space::{Kinds, GOAL_KEEPS, STAKES, reading_of, readings, ColumnReading, MostAndCount, StakeByChance, compare, fit, of_outcome, play, seed, KeptFacts, Marks, SpaceEstimate, SpaceModel, SpaceMover, WsLimits, GOALS, GOAL_TAKES, GOAL_WON};
 use cs_learn::cycle::teach::{ask_all, ByText, OutsideEngine, Remembered};
 use cs_learn::gate::ledger::Ledger;
 use cs_learn::gate::{Row, Verdict};
@@ -147,7 +147,8 @@ fn the_estimate_spread_sums_to_one_and_survives_a_write_and_a_read() {
     let mut x = vec![(1, 1.0)];
     x.extend(m.standing_x(&standing));
     // theirs of the first goal: the greatest chance 1 and the count 2; ours of the second: 1 and 1; the goal of no column is not read
-    let base = 3;
+    // the columns of `GOAL_TAKES`, the second goal of `GOALS`: after always, the two facts and the four columns of the first goal
+    let base = 3 + 4 * GOALS.iter().position(|g| *g == GOAL_TAKES).unwrap();
     assert_eq!(m.standing_x(&standing), vec![(base + 2, 1.0), (base + 3, 2.0), (base + 4, 1.0), (base + 5, 1.0)]);
     for xs in [vec![], x.clone()] { assert!(sums_to_one(&m.spread(&xs)), "{:?}", m.spread(&xs)); }
     let path = scratch("write_read").join("estimate.txt");
@@ -217,7 +218,7 @@ fn the_four_stages_hand_each_other_what_they_need() {
     assert!(c2.steps > 1 && c2.loss < (3f64).ln(), "{c2:?}");
     assert!(m2.w[1][0] > m2.w[1][2], "{:?}", m2.lines());
     // play on two positions: two lines
-    let pc = play(&corpus, &make(), &kept, &Arc::new(m0), 1, &log, &l, &ws, STAKES[0], 2, "test").unwrap();
+    let pc = play(&corpus, &make(), &kept, &Arc::new(m0), 1, &log, &l, &ws, &Kinds::default(), 2, "test").unwrap();
     assert_eq!((pc.games, pc.decisions), (1, 2));
     let text = std::fs::read_to_string(&log).unwrap();
     assert_eq!(text.lines().count(), 2);
@@ -239,7 +240,7 @@ fn the_four_stages_hand_each_other_what_they_need() {
     assert!(c1.steps >= 1 && c1.loss.is_finite());
     assert_eq!(SpaceModel::read(&e1).unwrap(), m1);
     // and play reads the fitted file again: the crank turns
-    let pc2 = play(&corpus, &make(), &kept, &Arc::new(SpaceModel::read(&e1).unwrap()), 1, &dir.join("log_2.jsonl"), &l, &ws, STAKES[0], 2, "test").unwrap();
+    let pc2 = play(&corpus, &make(), &kept, &Arc::new(SpaceModel::read(&e1).unwrap()), 1, &dir.join("log_2.jsonl"), &l, &ws, &Kinds::default(), 2, "test").unwrap();
     assert_eq!(pc2.decisions, 2);
     // a log of positions the teacher does not hold: skipped and counted
     let (_, c3) = fit(&log, &Remembered::of_text(""), readings()[0], &dir.join("estimate_none.txt"), &l, "test").unwrap();
@@ -254,8 +255,8 @@ fn two_runs_of_play_write_the_same_bytes() {
     let dir = scratch("same_bytes");
     let model = Arc::new(SpaceModel::nothing(kept.texts.clone(), goals()));
     let (a, b) = (dir.join("a.jsonl"), dir.join("b.jsonl"));
-    play(&corpus, &make(), &kept, &model, 2, &a, &l, &ws, STAKES[0], 2, "test a").unwrap();
-    play(&corpus, &make(), &kept, &model, 2, &b, &l, &ws, STAKES[0], 3, "test b").unwrap();
+    play(&corpus, &make(), &kept, &model, 2, &a, &l, &ws, &Kinds::default(), 2, "test a").unwrap();
+    play(&corpus, &make(), &kept, &model, 2, &b, &l, &ws, &Kinds::default(), 3, "test b").unwrap();
     let (x, y) = (std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap());
     assert_eq!(String::from_utf8_lossy(&x).lines().count(), 4);
     assert!(x == y, "two runs of play on the same input wrote different bytes");
@@ -315,7 +316,9 @@ fn the_crank() {
             let model = Arc::new(SpaceModel::read(&before).unwrap());
             let stake = std::env::var("SP_STAKE").unwrap_or_else(|_| STAKES[0].to_string());
             println!("OBS 88 {tag} the stake of an item is got by the kind `{stake}`; the worths of the kinds of unit: {:?}", { let mut w: Vec<_> = k.worth.as_ref().map(|t| t.iter().map(|(a, b)| format!("{a} {b}")).collect()).unwrap_or_default(); w.sort(); w });
-            play(&corpus, &make(), &kept, &model, games, &log, &l, &ws, &stake, threads, &tag).unwrap();
+            let kinds = Kinds { stake: stake.clone(), goal: std::env::var("SP_GOAL").unwrap_or_else(|_| GOAL_KEEPS.to_string()) };
+            println!("OBS 88 {tag} the near goal of the producers by order is the kind `{}`", kinds.goal);
+            play(&corpus, &make(), &kept, &model, games, &log, &l, &ws, &kinds, threads, &tag).unwrap();
         }
         if has("compare") || has("fit") {
             let texts = cs_learn::cycle::space::positions_of(&log).unwrap();

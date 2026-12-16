@@ -87,7 +87,9 @@ pub const GOAL_TAKES: &str = "takes a unit";
 pub const GOAL_WON: &str = "won";
 pub const GOAL_SHARED: &str = "shared";
 /// The goals of the assembly, in the order of the estimate's columns of what stands.
-pub const GOALS: [&str; 3] = [GOAL_TAKES, GOAL_WON, GOAL_SHARED];
+/// The goal "takes a unit and keeps it" (the kind used of the near goal of the producers by order; see `near_goal`).
+pub const GOAL_KEEPS: &str = "takes a unit and keeps it";
+pub const GOALS: [&str; 4] = [GOAL_KEEPS, GOAL_TAKES, GOAL_WON, GOAL_SHARED];
 
 /// The classes, in the order of a `Wdl` and of a row of weights.
 pub const CLASS_WIN: usize = 0;
@@ -347,6 +349,24 @@ fn takes<G: Game + 'static>(kit: &Arc<Kit<G>>) -> Goal<G> where Kit<G>: Send + S
     Box::new(move |s: &G::State, m: &G::Move| !k.game.captured(s, m).is_empty())
 }
 
+/// THE NEAR GOAL OF THE PRODUCERS BY ORDER, BY ITS NAME (the goals come through a door, set by hand for now: ledger row 150; a change of how a piece does its
+/// job is a kind: row 147). The door is the cycle's own `line::Goal` ("is the goal reached by this move"). KIND USED, `GOAL_KEEPS`: the move takes a unit and
+/// comes out ahead by the exchange on the place it ends on, by the kit's table of worths (`line::TakesAUnitAndKeepsIt`, the exchange of layer 4, Lean's
+/// exchange law). KIND KEPT AND NOT USED, `GOAL_TAKES`: the move takes a unit. WHY NOT: it posts every line that takes something, kept or not (read
+/// 2026-12-16, one run: 2414 of 2964 items of ours were worth one point, and of 7112 questions about their items 7080 came back "still stands").
+pub fn near_goal<G: Game + Placed + 'static>(kit: &Arc<Kit<G>>, name: &str) -> Goal<G> where Kit<G>: Send + Sync {
+    if name == GOAL_TAKES { return takes(kit); }
+    assert_eq!(name, GOAL_KEEPS, "no kind of near goal `{name}`");
+    use super::line::Goal as Reached;
+    let (k, how) = (kit.clone(), super::line::TakesAUnitAndKeepsIt::by_worth(kit.worth.clone()));
+    Box::new(move |s: &G::State, m: &G::Move| how.reached(&k, s, m))
+}
+
+/// The kinds the assembly is made of where there is a choice, each by its name; the default is the kind used of each.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Kinds { pub stake: String, pub goal: String }
+impl Default for Kinds { fn default() -> Self { Kinds { stake: STAKES[0].into(), goal: GOAL_KEEPS.into() } } }
+
 /// THE ASSEMBLY: two producers by order (one for each side) whose goal is "this move takes a unit", two producers of ends, the calculator `Both` routing each
 /// item to the calculator of its kind, the facts and the estimate handed in, no senses, the clock `EvenShare`, the aim `ToWin`. `goals`: the kit the goal
 /// doors read the game through.
@@ -362,15 +382,17 @@ pub fn balance<G: Game + Placed>(kit: &Kit<G>, s: &G::State, side: Role) -> f64 
     }).sum()
 }
 
-pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn Facts<G>, estimate: &'a dyn Estimate<G>, l: &WsLimits, stake: &str) -> Parts<'a, G> where Kit<G>: Send + Sync {
+pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn Facts<G>, estimate: &'a dyn Estimate<G>, l: &WsLimits, kinds: &Kinds) -> Parts<'a, G> where Kit<G>: Send + Sync {
+    let (stake, goal) = (kinds.stake.as_str(), kinds.goal.as_str());
+    let goal_name: &str = if goal == GOAL_TAKES { GOAL_TAKES } else { GOAL_KEEPS };
     let how: Box<dyn cs_workspace::Stake<G> + 'a> = if stake == STAKES[1] { Box::new(cs_workspace::stake::ByEstimate) }
         else { assert_eq!(stake, STAKES[0], "no kind of stake `{stake}`"); let k = goals.clone(); Box::new(cs_workspace::stake::ByBalance { balance: Box::new(move |s, side| balance(&k, s, side)) }) };
     let mut routes: Vec<(Vec<&'static str>, Box<dyn Calculator<G> + 'a>)> = vec![];
-    routes.push((vec![BY_ORDER_FIRST, BY_ORDER_SECOND], Box::new(ByOrderCalculator::new(takes(goals), l))));
+    routes.push((vec![BY_ORDER_FIRST, BY_ORDER_SECOND], Box::new(ByOrderCalculator::new(near_goal(goals, goal), l))));
     routes.push((vec![ENDS_FIRST, ENDS_SECOND], Box::new(EndsCalculator::new(GOAL_SHARED, l))));
     let mut producers: Vec<Box<dyn Producer<G> + 'a>> = vec![];
-    producers.push(Box::new(ByOrderProducer::new(BY_ORDER_FIRST, GOAL_TAKES, takes(goals), 0, l)));
-    producers.push(Box::new(ByOrderProducer::new(BY_ORDER_SECOND, GOAL_TAKES, takes(goals), 1, l)));
+    producers.push(Box::new(ByOrderProducer::new(BY_ORDER_FIRST, goal_name, near_goal(goals, goal), 0, l)));
+    producers.push(Box::new(ByOrderProducer::new(BY_ORDER_SECOND, goal_name, near_goal(goals, goal), 1, l)));
     producers.push(Box::new(EndsProducer::new(ENDS_FIRST, GOAL_WON, GOAL_SHARED, 0, l)));
     producers.push(Box::new(EndsProducer::new(ENDS_SECOND, GOAL_WON, GOAL_SHARED, 1, l)));
     Parts {
@@ -411,7 +433,7 @@ impl<G: Game + Placed + 'static> Seat<G> for SpaceSeat<'_, G> where Kit<G>: Send
         // the columns were matched when the mover was made
         let Ok(est) = SpaceEstimate::new(m.model.clone(), &self.marks) else { return 0 };
         let facts = SpaceFacts { marks: &self.marks };
-        let mut p = parts(&m.goals, &facts, &est, &m.ws, STAKES[0]);
+        let mut p = parts(&m.goals, &facts, &est, &m.ws, &Kinds::default());
         let g = &self.marks.kit.game;
         let time = Time { left: m.left, spent: 0, played: self.played.get() };
         self.played.set(self.played.get() + 1);
@@ -477,7 +499,7 @@ pub struct PlayCount { pub games: usize, pub decisions: usize, pub positions: u6
 /// kept facts' texts, the items (side ours or theirs, goal, producer, line by move names, stake) and for every column its move, range, spread, standing list
 /// taken against us and for us, and the kept facts (by index) that mark that move. On `threads` threads; the lines in the order of the games and plies.
 #[allow(clippy::too_many_arguments)]
-pub fn play<G>(corpus: &Corpus<G>, make: &MakeKit<G>, kept: &KeptFacts, model: &Arc<SpaceModel>, games: usize, log: &Path, l: &Limits, ws: &WsLimits, stake: &str, threads: usize, tag: &str) -> Result<PlayCount, String>
+pub fn play<G>(corpus: &Corpus<G>, make: &MakeKit<G>, kept: &KeptFacts, model: &Arc<SpaceModel>, games: usize, log: &Path, l: &Limits, ws: &WsLimits, kinds: &Kinds, threads: usize, tag: &str) -> Result<PlayCount, String>
 where G: Game + Placed + StateText + 'static, Kit<G>: Send + Sync, G::State: Send + Sync, G::Move: Send + Sync {
     let t0 = Instant::now();
     column_map(model, kept)?;
@@ -494,7 +516,7 @@ where G: Game + Placed + StateText + 'static, Kit<G>: Send + Sync, G::State: Sen
         // `compare` and the stage `fit` use the ones the teacher's memory holds and count the rest.
         for d in corpus.decisions[span.from..span.to].iter() {
             let t = Instant::now();
-            let mut p = parts(kit, &facts, &est, ws, stake);
+            let mut p = parts(kit, &facts, &est, ws, kinds);
             let time = Time { left: l.space_left, spent: 0, played: d.ply / sides };
             let dd = decide(g, &d.state, g.turn(&d.state), &mut p, &time, ws);
             let at = marks.at(&d.state);
