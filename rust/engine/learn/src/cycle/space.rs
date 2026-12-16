@@ -164,23 +164,67 @@ impl<G: Game + Placed> Facts<G> for SpaceFacts<'_, G> {
 /// THE FITTED WEIGHTS (see THE ESTIMATE): `facts` the texts of the fact columns, `goals` the goals of the columns of what stands (none: no such columns), `w`
 /// a row a column in the order of `columns()`, an entry a class.
 #[derive(Clone, Debug, PartialEq)]
-pub struct SpaceModel { pub facts: Vec<String>, pub goals: Vec<String>, pub w: Vec<[f64; 3]> }
+pub struct SpaceModel { pub facts: Vec<String>, pub goals: Vec<String>, pub w: Vec<[f64; 3]>, pub reading: &'static str }
 
 const ALWAYS: &str = "always";
 const FACT: &str = "fact";
-/// The four columns of one goal, in their order.
-const OF_A_GOAL: [&str; 4] = ["most chance ours", "count ours", "most chance theirs", "count theirs"];
+const READING: &str = "# reading: ";
+
+/// THE DOOR OF HOW A COLUMN OF THE TABLE IS READ BY THE ESTIMATE (Kaveh 2026-12-16: "this should be an abstract class"; "As should all modifications of this sort").
+/// What stands in a move's column, for one goal, becomes a few named numbers of the model. `columns` names them in order; `read` is handed the standing items of
+/// that goal, ours and theirs, and gives one value for each name. A kind is named in the estimate's file, so a file is always read by the kind it was fitted with.
+/// WHO CALLS IT: `SpaceModel` only (the width, the names, `standing_x`); the stage `fit` is told which kind to fit.
+pub trait ColumnReading: Send + Sync {
+    fn name(&self) -> &'static str;
+    fn columns(&self) -> &'static [&'static str];
+    fn read(&self, ours: &[&Standing], theirs: &[&Standing]) -> Vec<f64>;
+}
+
+/// KIND, THE ONE USED: each item counts on its own, as its stake times the chance that it comes true, added up over the items of the goal for each side. So the
+/// answer to ONE question moves the number by that item's stake, and the controller's worth of a question (the width its answer could take from a move's range)
+/// follows the stake: the table ordered by stake, as Kaveh laid it out. An item whose stake was not asked counts nothing. The stake is itself read from the
+/// estimate of the round before (the score at the line's end less the score today), so this column leans on the last turn of the crank.
+pub struct StakeByChance;
+/// KIND, KEPT AND NOT USED: the greatest chance among the items of the goal and how many there are, for each side (the first build of plan 88). WHY NOT: with
+/// several items standing, the answer to one question changes neither number, so the controller's rule finds no question worth asking and calculates almost
+/// nothing (traced 2026-12-16: a median of 145 questions open at the stop of 243 decisions, one run).
+pub struct MostAndCount;
+
+impl ColumnReading for StakeByChance {
+    fn name(&self) -> &'static str { "stake by chance" }
+    fn columns(&self) -> &'static [&'static str] { &["stake by chance ours", "stake by chance theirs"] }
+    fn read(&self, ours: &[&Standing], theirs: &[&Standing]) -> Vec<f64> {
+        let sum = |v: &[&Standing]| v.iter().map(|s| s.stake.unwrap_or(0.0) * s.chance).sum::<f64>();
+        vec![sum(ours), sum(theirs)]
+    }
+}
+impl ColumnReading for MostAndCount {
+    fn name(&self) -> &'static str { "most and count" }
+    fn columns(&self) -> &'static [&'static str] { &["most chance ours", "count ours", "most chance theirs", "count theirs"] }
+    fn read(&self, ours: &[&Standing], theirs: &[&Standing]) -> Vec<f64> {
+        let most = |v: &[&Standing]| v.iter().map(|s| s.chance).fold(0.0, f64::max);
+        vec![most(ours), ours.len() as f64, most(theirs), theirs.len() as f64]
+    }
+}
+/// The kinds, the one used first.
+pub fn readings() -> [&'static dyn ColumnReading; 2] { [&StakeByChance, &MostAndCount] }
+/// The kind of a name; None where no kind has it.
+pub fn reading_of(name: &str) -> Option<&'static dyn ColumnReading> { readings().into_iter().find(|r| r.name() == name) }
 const HEAD: &str = "# space estimate v1: a multinomial logit over win, draw, loss for the side that moves (draw the reference); a line a column: kind, name, weight win, weight draw, weight loss, a tab between";
 
 impl SpaceModel {
     /// Every weight 0: the even spread.
-    pub fn nothing(facts: Vec<String>, goals: Vec<String>) -> SpaceModel { let mut m = SpaceModel { facts, goals, w: vec![] }; m.w = vec![[0.0; 3]; m.width()]; m }
-    pub fn width(&self) -> usize { 1 + self.facts.len() + OF_A_GOAL.len() * self.goals.len() }
+    pub fn nothing(facts: Vec<String>, goals: Vec<String>) -> SpaceModel { SpaceModel::nothing_read(facts, goals, readings()[0]) }
+    /// Every weight 0, with the columns of what stands read by the kind `reading`.
+    pub fn nothing_read(facts: Vec<String>, goals: Vec<String>, reading: &'static dyn ColumnReading) -> SpaceModel { let mut m = SpaceModel { facts, goals, w: vec![], reading: reading.name() }; m.w = vec![[0.0; 3]; m.width()]; m }
+    /// The kind that reads this model's columns of what stands.
+    pub fn how_read(&self) -> &'static dyn ColumnReading { reading_of(self.reading).expect("a model is made only with the name of a kind") }
+    pub fn width(&self) -> usize { 1 + self.facts.len() + self.how_read().columns().len() * self.goals.len() }
     /// The kind and the name of each column, in order: always, the facts, then the four columns of each goal.
     pub fn columns(&self) -> Vec<(&'static str, String)> {
         let mut c = vec![(ALWAYS, "-".to_string())];
         c.extend(self.facts.iter().map(|f| (FACT, f.clone())));
-        for g in &self.goals { for k in OF_A_GOAL { c.push((k, g.clone())); } }
+        for g in &self.goals { for k in self.how_read().columns() { c.push((*k, g.clone())); } }
         c
     }
     /// The spread for the side that moves, of a move whose columns other than always are `x` (column, value).
@@ -194,28 +238,26 @@ impl SpaceModel {
     }
     /// The columns of what stands in a move's column (see THE ESTIMATE); a column whose value is 0 is left out. An item of a goal the model has no column for is not read.
     pub fn standing_x(&self, standing: &[Standing]) -> Vec<(usize, f64)> {
-        let mut x = vec![];
+        let (how, mut x) = (self.how_read(), vec![]);
         for (gi, goal) in self.goals.iter().enumerate() {
-            let base = 1 + self.facts.len() + OF_A_GOAL.len() * gi;
-            for (k, ours) in [(0usize, true), (2usize, false)] {
-                let here: Vec<f64> = standing.iter().filter(|s| s.ours == ours && &s.goal == goal).map(|s| s.chance).collect();
-                if here.is_empty() { continue; }
-                let most = here.iter().cloned().fold(f64::MIN, f64::max);
-                if most != 0.0 { x.push((base + k, most)); }
-                x.push((base + k + 1, here.len() as f64));
-            }
+            let base = 1 + self.facts.len() + how.columns().len() * gi;
+            let of = |ours: bool| -> Vec<&Standing> { standing.iter().filter(|s| s.ours == ours && &s.goal == goal).collect() };
+            for (k, v) in how.read(&of(true), &of(false)).into_iter().enumerate() { if v != 0.0 { x.push((base + k, v)); } }
         }
         x
     }
     /// The text of the file: a head line, then a line a column.
     pub fn text(&self) -> String {
-        let mut out = format!("{HEAD}\n");
+        let mut out = format!("{HEAD}\n{READING}{}\n", self.reading);
         for ((kind, name), w) in self.columns().iter().zip(&self.w) { out.push_str(&format!("{kind}\t{name}\t{}\t{}\t{}\n", w[0], w[1], w[2])); }
         out
     }
     /// The model a text gives; Err where a line is not a column or the columns are not in their order.
     pub fn of_text(text: &str) -> Result<SpaceModel, String> {
         let (mut facts, mut goals, mut w, mut kinds) = (vec![], vec![], vec![], vec![]);
+        // a file with no line of the reading is one of the first build: the kind it was fitted with
+        let named = text.lines().find_map(|l| l.strip_prefix(READING)).unwrap_or(MostAndCount.name());
+        let how = reading_of(named.trim()).ok_or_else(|| format!("the estimate names a reading `{named}` that no kind has"))?;
         for (n, line) in text.lines().enumerate() {
             if line.is_empty() || line.starts_with('#') { continue; }
             let f: Vec<&str> = line.split('\t').collect();
@@ -223,10 +265,10 @@ impl SpaceModel {
             let num = |i: usize| f[i].parse::<f64>().map_err(|e| format!("estimate line {}: the weight `{}`: {e}", n + 1, f[i]));
             w.push([num(2)?, num(3)?, num(4)?]);
             if f[0] == FACT { facts.push(f[1].to_string()); }
-            if f[0] == OF_A_GOAL[0] { goals.push(f[1].to_string()); }
+            if f[0] == how.columns()[0] { goals.push(f[1].to_string()); }
             kinds.push((f[0].to_string(), f[1].to_string()));
         }
-        let m = SpaceModel { facts, goals, w };
+        let m = SpaceModel { facts, goals, w, reading: how.name() };
         let want: Vec<(String, String)> = m.columns().into_iter().map(|(k, n)| (k.to_string(), n)).collect();
         if want != kinds { return Err("the estimate's columns are not in their order (always, the facts, then the four columns of each goal)".into()); }
         Ok(m)
@@ -482,7 +524,8 @@ fn logged(line: &str, n: usize) -> Result<Logged, String> {
     let mut columns = vec![];
     for c in v["columns"].as_array().ok_or_else(|| bad("columns"))? {
         let against = c["against"].as_array().ok_or_else(|| bad("against"))?.iter().map(|e| -> Result<Standing, String> { Ok(Standing {
-            goal: text(&e["goal"], "goal")?, ours: e["ours"].as_bool().ok_or_else(|| bad("ours"))?, stake: None,
+            goal: text(&e["goal"], "goal")?, ours: e["ours"].as_bool().ok_or_else(|| bad("ours"))?,
+            stake: e["item"].as_u64().and_then(|id| items.iter().find(|it| it["id"].as_u64() == Some(id))).and_then(|it| it["stake"].as_f64()),
             chance: e["chance"].as_f64().ok_or_else(|| bad("chance"))?, how: how_of(e["how"].as_str().unwrap_or("")),
         }) }).collect::<Result<Vec<_>, String>>()?;
         let holds = c["holds"].as_array().ok_or_else(|| bad("holds"))?.iter().map(|x| x.as_u64().map(|u| u as usize).ok_or_else(|| bad("holds"))).collect::<Result<Vec<_>, String>>()?;
@@ -636,18 +679,18 @@ fn fit_and_write(mut skeleton: SpaceModel, rows: &[Row], out: &Path, l: &Limits,
 
 fn print_fit(tag: &str, stage: &str, m: &SpaceModel, c: &FitCount, l: &Limits, also: &str, out: &Path) {
     println!("OBS 88 {tag} {stage}: {} positions ({} not held by the teacher's memory, skipped); {} rows, a row a move the teacher scored ({} win, {} draw, {} loss by the thresholds {} and {} on its expected score); {} columns ({} kept facts, {} goals by {} columns of what stands, and always); {} steps of Newton's method; final loss {:.4} nats a row (the mean negative log likelihood); {:.2} s{also}; written {}",
-        c.positions, c.not_held, c.rows, c.by_class[CLASS_WIN], c.by_class[CLASS_DRAW], c.by_class[CLASS_LOSS], l.space_win_at, l.space_loss_at, c.columns, m.facts.len(), m.goals.len(), OF_A_GOAL.len(), c.steps, c.loss, c.seconds, out.display());
+        c.positions, c.not_held, c.rows, c.by_class[CLASS_WIN], c.by_class[CLASS_DRAW], c.by_class[CLASS_LOSS], l.space_win_at, l.space_loss_at, c.columns, m.facts.len(), m.goals.len(), m.how_read().columns().len(), c.steps, c.loss, c.seconds, out.display());
 }
 
 /// STAGE FIT. The estimate fitted again on a log: for each logged decision at a position the teacher's memory holds, a row for each move the teacher scored
 /// that is a column of the decision: the kept facts that mark it and the columns of what stood in its column (the list taken against us), its class by the
 /// teacher (see THE TARGET OF THE FIT). The columns: always, the log's kept facts, the four columns of each goal of `GOALS`. Written to `out`.
-pub fn fit(log: &Path, teacher: &dyn ByText, out: &Path, l: &Limits, tag: &str) -> Result<(SpaceModel, FitCount), String> {
+pub fn fit(log: &Path, teacher: &dyn ByText, reading: &'static dyn ColumnReading, out: &Path, l: &Limits, tag: &str) -> Result<(SpaceModel, FitCount), String> {
     let t0 = Instant::now();
     let logged = read_log(log)?;
     let facts = logged.first().map(|d| d.facts.clone()).unwrap_or_default();
     if let Some(d) = logged.iter().find(|d| d.facts != facts) { return Err(format!("the log names two lists of kept facts (game {}, ply {})", d.game, d.ply)); }
-    let skeleton = SpaceModel::nothing(facts.clone(), GOALS.iter().map(|g| g.to_string()).collect());
+    let skeleton = SpaceModel::nothing_read(facts.clone(), GOALS.iter().map(|g| g.to_string()).collect(), reading);
     let mut c = FitCount::default();
     let mut rows: Vec<Row> = vec![];
     for d in &logged {

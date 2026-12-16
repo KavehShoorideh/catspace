@@ -20,7 +20,7 @@ use cs_learn::cycle::limits::Limits as CycleLimits;
 use cs_learn::cycle::pattern::Definition;
 use cs_learn::cycle::player::Mover;
 use cs_learn::cycle::propose::parse_body;
-use cs_learn::cycle::space::{compare, fit, of_outcome, play, seed, KeptFacts, Marks, SpaceEstimate, SpaceModel, SpaceMover, WsLimits, GOALS, GOAL_TAKES, GOAL_WON};
+use cs_learn::cycle::space::{reading_of, readings, ColumnReading, MostAndCount, StakeByChance, compare, fit, of_outcome, play, seed, KeptFacts, Marks, SpaceEstimate, SpaceModel, SpaceMover, WsLimits, GOALS, GOAL_TAKES, GOAL_WON};
 use cs_learn::cycle::teach::{ask_all, ByText, OutsideEngine, Remembered};
 use cs_learn::gate::ledger::Ledger;
 use cs_learn::gate::{Row, Verdict};
@@ -115,9 +115,29 @@ fn goals() -> Vec<String> { GOALS.iter().map(|g| g.to_string()).collect() }
 fn sums_to_one(w: &Wdl) -> bool { (w.win + w.draw + w.loss - 1.0).abs() < 1e-12 && w.win >= 0.0 && w.draw >= 0.0 && w.loss >= 0.0 }
 fn send_sync<T: Send + Sync>(_: &T) {}
 
+/// The door of how a column is read: under the kind used the answer to one question moves the number by that item's stake; under the kind kept it moves nothing
+/// while another item stands (the reason it is not used); a model's file names its kind and is read back by it.
+#[test]
+fn one_answer_moves_the_reading_by_the_stake_and_the_file_names_its_kind() {
+    use cs_workspace::{How, Standing};
+    let item = |stake: f64, chance: f64| Standing { goal: "g".into(), ours: false, stake: Some(stake), chance, how: How::NotAsked };
+    let (a, b, b0) = (item(-0.3, 1.0), item(-0.1, 1.0), item(-0.1, 0.0));
+    let by = |r: &dyn ColumnReading, v: &[&Standing]| r.read(&[], v);
+    let (open, answered) = (by(&StakeByChance, &[&a, &b]), by(&StakeByChance, &[&a, &b0]));
+    assert!((open[1] - -0.4).abs() < 1e-12 && (answered[1] - -0.3).abs() < 1e-12, "the item answered false takes its own stake out");
+    assert_eq!(by(&MostAndCount, &[&a, &b]), by(&MostAndCount, &[&a, &b0]), "the kind kept and not used: one answer moves nothing while another item stands");
+    for r in readings() {
+        let m = SpaceModel::nothing_read(vec!["f".into()], vec!["g".into()], r);
+        let back = SpaceModel::of_text(&m.text()).unwrap();
+        assert_eq!(back, m); assert_eq!(back.reading, r.name()); assert_eq!(m.width(), 2 + r.columns().len());
+        assert!(reading_of(r.name()).is_some());
+    }
+}
+
 #[test]
 fn the_estimate_spread_sums_to_one_and_survives_a_write_and_a_read() {
-    let mut m = SpaceModel::nothing(vec!["played(?me ?k0 ?f ?t)".into(), "took(?a ?b ?c)".into()], goals());
+    // the kind kept and not used, whose numbers this test words; the kind used is tested above
+    let mut m = SpaceModel::nothing_read(vec!["played(?me ?k0 ?f ?t)".into(), "took(?a ?b ?c)".into()], goals(), &MostAndCount);
     assert_eq!(m.width(), 1 + 2 + 4 * GOALS.len());
     for (j, w) in m.w.iter_mut().enumerate() { *w = [0.1 * j as f64 - 0.7, (j as f64).sqrt() / 3.0, -1.0 / (1.0 + j as f64)]; }
     let standing = [
@@ -215,7 +235,7 @@ fn the_four_stages_hand_each_other_what_they_need() {
     assert_eq!((cc.decisions, cc.labelled, cc.not_held, cc.best_wins), (2, 2, 0, 2));
     assert!(cc.accepted <= 2 && cc.opportunity_missed <= 2 && cc.threat_missed <= cc.loses_by_line + cc.loses_by_bound);
     // fit reads the log: a row for each scored move, the columns of what stands now in
-    let (m1, c1) = fit(&log, &teacher, &e1, &l, "test").unwrap();
+    let (m1, c1) = fit(&log, &teacher, readings()[0], &e1, &l, "test").unwrap();
     assert_eq!((c1.positions, c1.not_held, c1.rows, c1.by_class), (2, 0, 6, [2, 2, 2]));
     assert_eq!(m1.goals, goals());
     assert!(c1.steps >= 1 && c1.loss.is_finite());
@@ -224,7 +244,7 @@ fn the_four_stages_hand_each_other_what_they_need() {
     let pc2 = play(&corpus, &make(), &kept, &Arc::new(SpaceModel::read(&e1).unwrap()), 1, &dir.join("log_2.jsonl"), &l, &ws, 2, "test").unwrap();
     assert_eq!(pc2.decisions, 2);
     // a log of positions the teacher does not hold: skipped and counted
-    let (_, c3) = fit(&log, &Remembered::of_text(""), &dir.join("estimate_none.txt"), &l, "test").unwrap();
+    let (_, c3) = fit(&log, &Remembered::of_text(""), readings()[0], &dir.join("estimate_none.txt"), &l, "test").unwrap();
     assert_eq!((c3.not_held, c3.rows), (2, 0));
 }
 
@@ -304,7 +324,10 @@ fn the_crank() {
         }
         if has("compare") { compare(&corpus, &k, &log, teacher, &l, &tag).unwrap(); }
         if has("fit") {
-            let (m, _) = fit(&log, teacher, &after, &l, &tag).unwrap();
+            let named = std::env::var("SP_READING").unwrap_or_else(|_| readings()[0].name().to_string());
+            let reading = reading_of(&named).unwrap_or_else(|| panic!("SP_READING: no kind `{named}`"));
+            println!("OBS 88 {tag} the columns of what stands are read by the kind `{}`", reading.name());
+            let (m, _) = fit(&log, teacher, reading, &after, &l, &tag).unwrap();
             for x in m.lines() { println!("OBS 88 {tag} the fitted estimate: {x}"); }
         }
     }
