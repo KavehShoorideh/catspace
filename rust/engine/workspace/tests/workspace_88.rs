@@ -123,6 +123,7 @@ fn parts<'a>(l: &Limits, est: &'a Linear, facts: &'a Units) -> Parts<'a, Row> {
         calculator: Box::new(ByOrderCalculator::new(takes(), l)),
         facts,
         estimate: est,
+        stake: Box::new(cs_workspace::stake::ByEstimate),
         senses: vec![],
         clock: Box::new(EvenShare::new(l)),
         aim: Box::new(ToWin),

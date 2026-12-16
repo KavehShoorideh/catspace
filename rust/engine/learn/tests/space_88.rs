@@ -20,7 +20,7 @@ use cs_learn::cycle::limits::Limits as CycleLimits;
 use cs_learn::cycle::pattern::Definition;
 use cs_learn::cycle::player::Mover;
 use cs_learn::cycle::propose::parse_body;
-use cs_learn::cycle::space::{reading_of, readings, ColumnReading, MostAndCount, StakeByChance, compare, fit, of_outcome, play, seed, KeptFacts, Marks, SpaceEstimate, SpaceModel, SpaceMover, WsLimits, GOALS, GOAL_TAKES, GOAL_WON};
+use cs_learn::cycle::space::{STAKES, reading_of, readings, ColumnReading, MostAndCount, StakeByChance, compare, fit, of_outcome, play, seed, KeptFacts, Marks, SpaceEstimate, SpaceModel, SpaceMover, WsLimits, GOALS, GOAL_TAKES, GOAL_WON};
 use cs_learn::cycle::teach::{ask_all, ByText, OutsideEngine, Remembered};
 use cs_learn::gate::ledger::Ledger;
 use cs_learn::gate::{Row, Verdict};
@@ -36,11 +36,9 @@ fn kit() -> Kit<R> {
     let game = Ruled::open(KernelGame::new("chess", 518).unwrap(), "chess", &rules_root(), "learned/chess/graph_vocabulary.json").unwrap();
     let st = game.board().unwrap();
     let leader = cs_game::goal_target::goal_target(game.description()).ok().map(|t| cs_game::Sym::of(&t.kind));
-    let text = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../value/tests/fixtures/value.fixture")).unwrap();
-    let line = text.lines().find_map(|l| l.strip_prefix("model\tkind\t")).expect("the fixture holds the table of the kinds");
-    let v: serde_json::Value = serde_json::from_str(line).unwrap();
-    let num = |x: &serde_json::Value| x.as_f64().unwrap();
-    let by_unit_name: std::collections::HashMap<String, i64> = v["kinds"].as_array().unwrap().iter().enumerate().map(|(i, k)| (k.as_str().unwrap().to_string(), (1000.0 * (num(&v["coef"][0][i]) - num(&v["coef"][2][i]))).round() as i64)).collect();
+    // THE STANDARD WORTHS OF THE KINDS OF UNIT (Kaveh 2026-12-16: "use the standard piece values"), by the game's own names of its units; the leader has none.
+    // (The first build read a fitted table from layer 3's fixture here.)
+    let by_unit_name: std::collections::HashMap<String, i64> = [("p", 1), ("n", 3), ("b", 3), ("r", 5), ("q", 9)].into_iter().map(|(k, w)| (k.to_string(), w)).collect();
     // the table names a kind as the game's list of units does, the exchange as the board does: a unit taken off the start position says which is which
     use cs_game::placed::Placed;
     let (start, names) = (game.initial(), game.kind_names());
@@ -219,7 +217,7 @@ fn the_four_stages_hand_each_other_what_they_need() {
     assert!(c2.steps > 1 && c2.loss < (3f64).ln(), "{c2:?}");
     assert!(m2.w[1][0] > m2.w[1][2], "{:?}", m2.lines());
     // play on two positions: two lines
-    let pc = play(&corpus, &make(), &kept, &Arc::new(m0), 1, &log, &l, &ws, 2, "test").unwrap();
+    let pc = play(&corpus, &make(), &kept, &Arc::new(m0), 1, &log, &l, &ws, STAKES[0], 2, "test").unwrap();
     assert_eq!((pc.games, pc.decisions), (1, 2));
     let text = std::fs::read_to_string(&log).unwrap();
     assert_eq!(text.lines().count(), 2);
@@ -241,7 +239,7 @@ fn the_four_stages_hand_each_other_what_they_need() {
     assert!(c1.steps >= 1 && c1.loss.is_finite());
     assert_eq!(SpaceModel::read(&e1).unwrap(), m1);
     // and play reads the fitted file again: the crank turns
-    let pc2 = play(&corpus, &make(), &kept, &Arc::new(SpaceModel::read(&e1).unwrap()), 1, &dir.join("log_2.jsonl"), &l, &ws, 2, "test").unwrap();
+    let pc2 = play(&corpus, &make(), &kept, &Arc::new(SpaceModel::read(&e1).unwrap()), 1, &dir.join("log_2.jsonl"), &l, &ws, STAKES[0], 2, "test").unwrap();
     assert_eq!(pc2.decisions, 2);
     // a log of positions the teacher does not hold: skipped and counted
     let (_, c3) = fit(&log, &Remembered::of_text(""), readings()[0], &dir.join("estimate_none.txt"), &l, "test").unwrap();
@@ -256,8 +254,8 @@ fn two_runs_of_play_write_the_same_bytes() {
     let dir = scratch("same_bytes");
     let model = Arc::new(SpaceModel::nothing(kept.texts.clone(), goals()));
     let (a, b) = (dir.join("a.jsonl"), dir.join("b.jsonl"));
-    play(&corpus, &make(), &kept, &model, 2, &a, &l, &ws, 2, "test a").unwrap();
-    play(&corpus, &make(), &kept, &model, 2, &b, &l, &ws, 3, "test b").unwrap();
+    play(&corpus, &make(), &kept, &model, 2, &a, &l, &ws, STAKES[0], 2, "test a").unwrap();
+    play(&corpus, &make(), &kept, &model, 2, &b, &l, &ws, STAKES[0], 3, "test b").unwrap();
     let (x, y) = (std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap());
     assert_eq!(String::from_utf8_lossy(&x).lines().count(), 4);
     assert!(x == y, "two runs of play on the same input wrote different bytes");
@@ -315,7 +313,9 @@ fn the_crank() {
         }
         if has("play") {
             let model = Arc::new(SpaceModel::read(&before).unwrap());
-            play(&corpus, &make(), &kept, &model, games, &log, &l, &ws, threads, &tag).unwrap();
+            let stake = std::env::var("SP_STAKE").unwrap_or_else(|_| STAKES[0].to_string());
+            println!("OBS 88 {tag} the stake of an item is got by the kind `{stake}`; the worths of the kinds of unit: {:?}", { let mut w: Vec<_> = k.worth.as_ref().map(|t| t.iter().map(|(a, b)| format!("{a} {b}")).collect()).unwrap_or_default(); w.sort(); w });
+            play(&corpus, &make(), &kept, &model, games, &log, &l, &ws, &stake, threads, &tag).unwrap();
         }
         if has("compare") || has("fit") {
             let texts = cs_learn::cycle::space::positions_of(&log).unwrap();

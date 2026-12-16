@@ -350,7 +350,21 @@ fn takes<G: Game + 'static>(kit: &Arc<Kit<G>>) -> Goal<G> where Kit<G>: Send + S
 /// THE ASSEMBLY: two producers by order (one for each side) whose goal is "this move takes a unit", two producers of ends, the calculator `Both` routing each
 /// item to the calculator of its kind, the facts and the estimate handed in, no senses, the clock `EvenShare`, the aim `ToWin`. `goals`: the kit the goal
 /// doors read the game through.
-pub fn parts<'a, G: Game + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn Facts<G>, estimate: &'a dyn Estimate<G>, l: &WsLimits) -> Parts<'a, G> where Kit<G>: Send + Sync {
+/// The names of the kinds of stake the assembly can make, the one used first (`cs_workspace::stake`).
+pub const STAKES: [&str; 2] = ["by balance", "by estimate"];
+/// The balance of worth of a position for a side: the worth of its units less the worth of the others', by the kit's table of worths (a kind the table does
+/// not name counts nothing; with no table every unit counts one).
+pub fn balance<G: Game + Placed>(kit: &Kit<G>, s: &G::State, side: Role) -> f64 {
+    let names = kit.game.kind_names();
+    kit.game.cells(s).into_iter().map(|(owner, kind, _)| {
+        let w = match &kit.worth { Some(t) => t.get(&names[kind as usize]).copied().unwrap_or(0) as f64, None => 1.0 };
+        if owner == side { w } else { -w }
+    }).sum()
+}
+
+pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn Facts<G>, estimate: &'a dyn Estimate<G>, l: &WsLimits, stake: &str) -> Parts<'a, G> where Kit<G>: Send + Sync {
+    let how: Box<dyn cs_workspace::Stake<G> + 'a> = if stake == STAKES[1] { Box::new(cs_workspace::stake::ByEstimate) }
+        else { assert_eq!(stake, STAKES[0], "no kind of stake `{stake}`"); let k = goals.clone(); Box::new(cs_workspace::stake::ByBalance { balance: Box::new(move |s, side| balance(&k, s, side)) }) };
     let mut routes: Vec<(Vec<&'static str>, Box<dyn Calculator<G> + 'a>)> = vec![];
     routes.push((vec![BY_ORDER_FIRST, BY_ORDER_SECOND], Box::new(ByOrderCalculator::new(takes(goals), l))));
     routes.push((vec![ENDS_FIRST, ENDS_SECOND], Box::new(EndsCalculator::new(GOAL_SHARED, l))));
@@ -364,6 +378,7 @@ pub fn parts<'a, G: Game + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn Facts<G>
         calculator: Box::new(Both { routes }),
         facts,
         estimate,
+        stake: how,
         senses: vec![],
         clock: Box::new(EvenShare::new(l)),
         aim: Box::new(ToWin),
@@ -396,7 +411,7 @@ impl<G: Game + Placed + 'static> Seat<G> for SpaceSeat<'_, G> where Kit<G>: Send
         // the columns were matched when the mover was made
         let Ok(est) = SpaceEstimate::new(m.model.clone(), &self.marks) else { return 0 };
         let facts = SpaceFacts { marks: &self.marks };
-        let mut p = parts(&m.goals, &facts, &est, &m.ws);
+        let mut p = parts(&m.goals, &facts, &est, &m.ws, STAKES[0]);
         let g = &self.marks.kit.game;
         let time = Time { left: m.left, spent: 0, played: self.played.get() };
         self.played.set(self.played.get() + 1);
@@ -462,7 +477,7 @@ pub struct PlayCount { pub games: usize, pub decisions: usize, pub positions: u6
 /// kept facts' texts, the items (side ours or theirs, goal, producer, line by move names, stake) and for every column its move, range, spread, standing list
 /// taken against us and for us, and the kept facts (by index) that mark that move. On `threads` threads; the lines in the order of the games and plies.
 #[allow(clippy::too_many_arguments)]
-pub fn play<G>(corpus: &Corpus<G>, make: &MakeKit<G>, kept: &KeptFacts, model: &Arc<SpaceModel>, games: usize, log: &Path, l: &Limits, ws: &WsLimits, threads: usize, tag: &str) -> Result<PlayCount, String>
+pub fn play<G>(corpus: &Corpus<G>, make: &MakeKit<G>, kept: &KeptFacts, model: &Arc<SpaceModel>, games: usize, log: &Path, l: &Limits, ws: &WsLimits, stake: &str, threads: usize, tag: &str) -> Result<PlayCount, String>
 where G: Game + Placed + StateText + 'static, Kit<G>: Send + Sync, G::State: Send + Sync, G::Move: Send + Sync {
     let t0 = Instant::now();
     column_map(model, kept)?;
@@ -479,7 +494,7 @@ where G: Game + Placed + StateText + 'static, Kit<G>: Send + Sync, G::State: Sen
         // `compare` and the stage `fit` use the ones the teacher's memory holds and count the rest.
         for d in corpus.decisions[span.from..span.to].iter() {
             let t = Instant::now();
-            let mut p = parts(kit, &facts, &est, ws);
+            let mut p = parts(kit, &facts, &est, ws, stake);
             let time = Time { left: l.space_left, spent: 0, played: d.ply / sides };
             let dd = decide(g, &d.state, g.turn(&d.state), &mut p, &time, ws);
             let at = marks.at(&d.state);

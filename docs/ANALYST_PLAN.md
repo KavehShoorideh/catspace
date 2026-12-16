@@ -22806,3 +22806,9 @@ RIGHT: whose an item is (the producer is made for a side; "ours" is the side dec
 - THE ENDS: 12 items in 243 decisions (won 11, shared 1); too few to say anything of their labels.
 - AN OPPORTUNITY in Kaveh's meaning (ledger row 148) is not in the table at all.
 
+### 88 THE STAKE AS A DOOR, BY THE STANDARD WORTHS (Kaveh 2026-12-16: "No, use the standard piece values"; SYSTEM_SPEC 11, the block "The stake of an item is a door"; ledger row 149; ONE RUN, a look at the wiring, not a measure of strength)
+
+Built: the door `Stake` in `workspace/src/doors.rs`, a field of `Parts`; the kinds `ByBalance` (used) and `ByEstimate` (kept, its why-not in its head) in `workspace/src/stake.rs`; the controller fills a stake through the door; `space.rs` hands the balance in (`balance`, over the kit's table of worths) and names the kinds (`STAKES`); the harness holds the standard table where it opens the game and takes `SP_STAKE`. 18 tests of `cs_workspace` and 6 of `space_88` pass; the design scan passes.
+
+READ ONCE, the same three games, three rounds (`space_88/stake_balance.log`, untracked; the OBS lines "88 stake by balance" printed from the third round's log). THE SIGNS ARE NOW RIGHT: of 2964 items of ours the stake is above 0 at 2882, 0 at 82, below 0 at none; of 3096 items of theirs it is below 0 at 3013, 0 at 83, above 0 at none. Questions answered by calculation: 16304 of 97836 (7112 with the stake by the estimate, 438 in the first build). STILL WRONG, seen in the same run: not one of our own items' questions is answered (0); the fitted weight of the column "stake by chance theirs" is near nothing (+0.03); 2414 of our items and 2407 of theirs have a stake of 1 point, which is the goal "takes something if left alone" posting nearly every such line; 242 of 243 decisions still stop by separation; the median width of a move's range is 0.0077. Play took 33.8 s and 33.7 s a round (15 s before: more questions are read).
+

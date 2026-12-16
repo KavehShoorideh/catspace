@@ -76,8 +76,8 @@ fn too_dear<G: Game>(g: &G, s: &G::State, parts: &Parts<G>, time: &Time, spent: 
 }
 
 /// The stake of an item and its facts, filled where the producer left them.
-fn fill<G: Game>(g: &G, deciding: Role, parts: &Parts<G>, item: &mut Item<G>, base: Score, now: &[String]) {
-    item.stake = Some(parts.aim.worth(&parts.estimate.of_state(g, &item.end, deciding)) - base);
+fn fill<G: Game>(g: &G, s: &G::State, deciding: Role, parts: &Parts<G>, item: &mut Item<G>, now: &[String]) {
+    item.stake = parts.stake.of(g, s, &item.end, deciding, parts.estimate, &*parts.aim);
     if item.now.is_empty() { item.now = now.to_vec(); }
     if item.then.is_empty() { item.then = parts.facts.of(g, &item.end, deciding); }
 }
@@ -99,7 +99,6 @@ pub fn decide<G: Game>(g: &G, s: &G::State, deciding: Role, parts: &mut Parts<G>
         return Decision { played: t.moves[0].clone(), table: t, ranges, spreads, stop: Stop::OneMove, trace, spent };
     }
 
-    let base = parts.aim.worth(&parts.estimate.of_state(g, s, deciding));
     let now = parts.facts.of(g, s, deciding);
     for p in parts.producers.iter_mut() { p.start(g, s, deciding); }
     let mut done = vec![false; parts.producers.len()];
@@ -122,7 +121,7 @@ pub fn decide<G: Game>(g: &G, s: &G::State, deciding: Role, parts: &mut Parts<G>
                 spent = spent.saturating_add(step.spent);
                 let (posted, mut added) = (step.items.len(), 0usize);
                 for item in step.items {
-                    if let Some(r) = table::add(g, s, &mut t, item, &*parts.calculator, l) { added += 1; fill(g, deciding, parts, &mut t.items[r], base, &now); }
+                    if let Some(r) = table::add(g, s, &mut t, item, &*parts.calculator, l) { added += 1; fill(g, s, deciding, parts, &mut t.items[r], &now); }
                 }
                 st.trace.push(Did::Produced { who: parts.producers[i].name(), items: posted, spent: step.spent });
                 done[i] = step.done || (step.spent == 0 && added == 0);

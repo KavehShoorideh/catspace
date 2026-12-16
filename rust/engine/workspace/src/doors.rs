@@ -30,8 +30,8 @@ pub struct Answer { pub low: f64, pub high: f64, pub how: How, pub spent: u64 }
 
 /// AN ITEM: a line that one side can play toward a goal, found at one position. `side` is the side that gains if it comes true: an item of the deciding side is an opportunity, an item of another
 /// side is a threat. `line` is in order of play from the position `at`, for a threat as it would go if the deciding side passed or played beside the point. `end` is the position the line reaches.
-/// `now` and `then` are the facts that hold today and at the end, as the door `Facts` words them. `stake` is the score at the end less the score today for the deciding side, filled by the
-/// controller from the estimate (None until asked); the table is ordered by its size.
+/// `now` and `then` are the facts that hold today and at the end, as the door `Facts` words them. `stake` is how much the item changes the game for the deciding side, filled by the
+/// controller through the door `Stake` in that kind's unit (None until asked); the table is ordered by its size.
 #[derive(Clone)]
 pub struct Item<G: Game> {
     pub id: u32,
@@ -111,6 +111,15 @@ pub trait Clock<G: Game> {
     fn risk(&self, g: &G, s: &G::State, time: &Time, slice: u64) -> Score;
 }
 
+/// THE DOOR OF THE STAKE OF AN ITEM (Kaveh 2026-12-16: a change of how a piece does its job is a kind behind a door): how much the item changes the game for the
+/// deciding side if it comes true, from the position today and the position at the end of the item's line; above 0 is good for the deciding side. `unit` says
+/// what the number is in. WHO CALLS IT: the controller, once for each item when it enters the table. The estimate and the aim are handed in for a kind that reads them.
+pub trait Stake<G: Game> {
+    fn name(&self) -> &'static str;
+    fn unit(&self) -> &'static str;
+    fn of(&self, g: &G, now: &G::State, end: &G::State, deciding: Role, estimate: &dyn Estimate<G>, aim: &dyn Aim) -> Option<f64>;
+}
+
 /// A move's score lies between `low` and `high`: the estimate read with every unanswered cell of its column taken against us, and with every one taken for us.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Range { pub low: Score, pub high: Score }
@@ -132,6 +141,7 @@ pub struct Parts<'a, G: Game> {
     pub calculator: Box<dyn Calculator<G> + 'a>,
     pub facts: &'a dyn Facts<G>,
     pub estimate: &'a dyn Estimate<G>,
+    pub stake: Box<dyn Stake<G> + 'a>,
     pub senses: Vec<Box<dyn Sense<G> + 'a>>,
     pub clock: Box<dyn Clock<G> + 'a>,
     pub aim: Box<dyn Aim + 'a>,

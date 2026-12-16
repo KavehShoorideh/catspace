@@ -5,6 +5,7 @@ pub mod aim;
 pub mod clock;
 pub mod controller;
 pub mod doors;
+pub mod stake;
 pub mod kinds;
 pub mod limits;
 pub mod record;
