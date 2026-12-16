@@ -8,8 +8,8 @@ use crate::table;
 use cs_game::Game;
 use std::fmt::Write;
 
-/// The names of an item's line (see the head comment).
-fn line_names<G: Game>(g: &G, s: &G::State, it: &Item<G>) -> String {
+/// The names of an item's line (see the head comment), joined by a space. Public for the learning's log of decisions (plan 88 stage L).
+pub fn line_names<G: Game>(g: &G, s: &G::State, it: &Item<G>) -> String {
     let to_side = |x: G::State| -> G::State { if g.outcome(&x).is_none() && g.turn(&x) != it.side { g.pass(&x).unwrap_or(x) } else { x } };
     let mut cur = to_side(s.clone());
     let mut names = vec![];

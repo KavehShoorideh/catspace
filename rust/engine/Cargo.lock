@@ -113,6 +113,7 @@ dependencies = [
  "cs_operator",
  "cs_rep",
  "cs_tactics",
+ "cs_workspace",
  "serde_json",
 ]
 

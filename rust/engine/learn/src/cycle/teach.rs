@@ -13,6 +13,9 @@
 //!       THE MEMORY FILE BELONGS TO ONE CARD: the caller names the file by the depth and the count of lines.
 //!   `label_of(teacher, kit, state, moves) -> Option<(accepted flags, the teacher's first move)>`: THE LABEL OF A DECISION, one rule for every kind of teacher:
 //!       the accepted moves are the first moves of the lines whose score equals the best line's. None where the teacher cannot say or its first move is not legal.
+//!   PLAN 88: `read_memory(text)` THE ONE READER OF A MEMORY FILE (the format above). `Remembered::open(memory file)`: A SECOND KIND OF TEACHER, THE MEMORY ALONE:
+//!       what an `OutsideEngine` wrote, read once and never added to; it starts no program, so a position its memory does not hold has no answer (None).
+//!       `told(text)` the lines held for a position by its text. For the harnesses that must not ask the engine (`cycle::space`).
 //! Called by the harness (the wake's labels, the labels a measure asks for, the reader of lines).
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -37,8 +40,7 @@ pub struct OutsideEngine { id: u64, program: String, pub depth: u32, pub lines: 
 
 impl OutsideEngine {
     pub fn open(program: &str, memory: &std::path::Path, depth: u32, lines: u32, end_score: f64) -> Arc<OutsideEngine> {
-        let read = |v: &str| if v == "-" { None } else { Some(v.split(';').filter_map(|x| { let w: Vec<&str> = x.split(' ').collect(); Some(Told { mv: w.first()?.to_string(), score: w.get(1)?.parse().ok()?, expected: w.get(2)?.parse().ok()? }) }).collect()) };
-        let map = std::fs::read_to_string(memory).unwrap_or_default().lines().filter_map(|l| l.split_once('\t').map(|(a, b)| (a.to_string(), read(b)))).collect();
+        let map = read_memory(&std::fs::read_to_string(memory).unwrap_or_default());
         let file = std::fs::OpenOptions::new().create(true).append(true).open(memory).expect("the teacher's memory file opens");
         Arc::new(OutsideEngine { id: NEXT.fetch_add(1, Ordering::Relaxed), program: program.to_string(), depth, lines, end_score, map: Mutex::new(map), file: Mutex::new(file), clock: Mutex::new(TeachClock::default()) })
     }
@@ -71,6 +73,31 @@ impl<G: Game + StateText> Teacher<G> for OutsideEngine {
         let mut c = self.clock.lock().unwrap(); c.asked += 1; c.seconds += t.elapsed().as_secs_f64();
         told
     }
+}
+
+/// THE ONE READER OF A MEMORY FILE: one position a line, `<the state's text><TAB><move> <score> <expected>;...`, or `-` where the engine said nothing.
+pub fn read_memory(text: &str) -> HashMap<String, Option<Vec<Told>>> {
+    let read = |v: &str| if v == "-" { None } else { Some(v.split(';').filter_map(|x| { let w: Vec<&str> = x.split(' ').collect(); Some(Told { mv: w.first()?.to_string(), score: w.get(1)?.parse().ok()?, expected: w.get(2)?.parse().ok()? }) }).collect()) };
+    text.lines().filter_map(|l| l.split_once('\t').map(|(a, b)| (a.to_string(), read(b)))).collect()
+}
+
+/// KIND OF TEACHER: THE MEMORY ALONE (PLAN 88; see the head). Read only: nothing is written and no program is started.
+pub struct Remembered { map: HashMap<String, Option<Vec<Told>>> }
+
+impl Remembered {
+    pub fn open(memory: &std::path::Path) -> Result<Remembered, String> {
+        let text = std::fs::read_to_string(memory).map_err(|e| format!("the teacher's memory {}: {e}", memory.display()))?;
+        Ok(Remembered::of_text(&text))
+    }
+    pub fn of_text(text: &str) -> Remembered { Remembered { map: read_memory(text) } }
+    /// The lines held for a position by its text, best first; None where the memory does not hold it or holds that the engine said nothing.
+    pub fn told(&self, text: &str) -> Option<&[Told]> { self.map.get(text).and_then(|x| x.as_deref()) }
+    /// How many positions the memory holds.
+    pub fn remembered(&self) -> usize { self.map.len() }
+}
+
+impl<G: Game + StateText> Teacher<G> for Remembered {
+    fn lines(&self, k: &Kit<G>, s: &G::State) -> Option<Vec<Told>> { self.told(&k.game.state_text(s)).map(|x| x.to_vec()) }
 }
 
 /// THE LABEL OF A DECISION (see the head): which of `moves` the teacher accepts, and the teacher's first move among them.

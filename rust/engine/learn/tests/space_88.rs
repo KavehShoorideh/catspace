@@ -1,0 +1,298 @@
+//! PLAN 88 stage L (SYSTEM_SPEC 11, the blocks on the working space; SYSTEM_SPEC 9, THE WHOLE CYCLE; ledger row 145). THE TESTS OF THE LEARNING SIDE OF THE
+//! WORKING SPACE AND OF ITS LOOP (`cs_learn::cycle::space`): each stage runs and hands the next what it needs. Nothing here asks how well anything plays.
+//! THE FAST TESTS (not ignored), on two short records written here and a teacher's memory made here for their labelled positions: the estimate's spread sums to
+//! one and survives a write and a read; an ended position gives the rules' class; the mover returns a legal move; `seed`, then `play` on two positions writes
+//! two lines that `compare` and `fit` read, and the fitted file is read by `play` again; two runs of `play` write the same bytes.
+//! THE HARNESS (ignored), `the_crank`, driven by the environment: `SP_LABELS` the labelled games, `SP_LEDGER` the ledger whose kept facts are read (from a copy
+//! in `SP_OUT`), `SP_MEMORY` the teacher's memory (default `line_memory_depth<the cycle's teacher depth>.tsv` beside `SP_LABELS`, as `the_lines` of
+//! `tests/cycle_81.rs` is handed it), `SP_GAMES` (5), `SP_STAGES` (a comma list of `seed,play,compare,fit`, all four by default), `SP_OUT` (default the
+//! repository's `artifacts/experiments/space_88/`, found from this crate's own folder), `SP_ROUNDS` (1). Every stage prints its lines `OBS 88`.
+//! The game is named once, in `kit`, to open it; nothing here names an object of it.
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Instant;
+
+use cs_game::kernel::KernelGame;
+use cs_game::rules::{Ruled, StateText};
+use cs_game::Game;
+use cs_learn::cycle::corpus::{Corpus, Kit, MakeKit};
+use cs_learn::cycle::limits::Limits as CycleLimits;
+use cs_learn::cycle::pattern::Definition;
+use cs_learn::cycle::player::Mover;
+use cs_learn::cycle::propose::parse_body;
+use cs_learn::cycle::space::{compare, fit, of_outcome, play, seed, KeptFacts, Marks, SpaceEstimate, SpaceModel, SpaceMover, WsLimits, GOALS, GOAL_TAKES, GOAL_WON};
+use cs_learn::cycle::teach::Remembered;
+use cs_learn::gate::ledger::Ledger;
+use cs_learn::gate::{Row, Verdict};
+use cs_workspace::{Estimate, How, Standing, Wdl};
+
+type R = Ruled<KernelGame>;
+
+fn rules_root() -> PathBuf { PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../rules") }
+/// The game and its board as the cycle's harnesses make them (`tests/cycle_81.rs`, `kit`): the kind of the unit its goal is about read from its description,
+/// the worth of a kind of unit from layer 3's stored table (as thousandths of the log odds of a win against a loss one unit moves).
+fn kit() -> Kit<R> {
+    // the one place the game is named: to open it
+    let game = Ruled::open(KernelGame::new("chess", 518).unwrap(), "chess", &rules_root(), "learned/chess/graph_vocabulary.json").unwrap();
+    let st = game.board().unwrap();
+    let leader = cs_game::goal_target::goal_target(game.description()).ok().map(|t| cs_game::Sym::of(&t.kind));
+    let text = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../value/tests/fixtures/value.fixture")).unwrap();
+    let line = text.lines().find_map(|l| l.strip_prefix("model\tkind\t")).expect("the fixture holds the table of the kinds");
+    let v: serde_json::Value = serde_json::from_str(line).unwrap();
+    let num = |x: &serde_json::Value| x.as_f64().unwrap();
+    let by_unit_name: std::collections::HashMap<String, i64> = v["kinds"].as_array().unwrap().iter().enumerate().map(|(i, k)| (k.as_str().unwrap().to_string(), (1000.0 * (num(&v["coef"][0][i]) - num(&v["coef"][2][i]))).round() as i64)).collect();
+    // the table names a kind as the game's list of units does, the exchange as the board does: a unit taken off the start position says which is which
+    use cs_game::placed::Placed;
+    let (start, names) = (game.initial(), game.kind_names());
+    let mut table = std::collections::HashMap::new();
+    for (_, kind, place) in game.cells(&start) {
+        let Some(less) = game.without(&start, place) else { continue };
+        let mut left = game.units(&less);
+        let gone = game.units(&start).into_iter().find(|u| match left.iter().position(|x| x == u) { Some(i) => { left.swap_remove(i); false } None => true });
+        if let Some((_, unit_name)) = gone { if let Some(w) = by_unit_name.get(&unit_name) { table.insert(names[kind as usize].clone(), *w); } }
+    }
+    Kit { game, st, leader, worth: Some(Arc::new(table)) }
+}
+fn make() -> MakeKit<R> { Arc::new(kit) }
+fn env_u(k: &str, d: u64) -> u64 { std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d) }
+
+/// The definitions of the base set (`tests/fixtures/base_facts_81.txt`, its `def` lines), as `tests/cycle_81.rs` reads them.
+fn base_definitions() -> Vec<Definition> {
+    let text = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/base_facts_81.txt")).unwrap();
+    let mut defs = vec![];
+    for l in text.lines() {
+        let Some(d) = l.strip_prefix("def ") else { continue };
+        let (h, b) = d.split_once(" :- ").expect("a definition is `head :- body`");
+        let (count, b) = match b.strip_prefix("atleast ") {
+            Some(rest) => { let (c, body) = rest.split_once(" : ").expect("`atleast N ?v : body`"); let (n, v) = c.split_once(" ?").expect("`atleast N ?v`"); (Some((n.parse().unwrap(), cs_game::Sym::of(v))), body) }
+            None => (None, b),
+        };
+        defs.push(Definition::counted(parse_body(h).unwrap().remove(0), parse_body(b).unwrap(), count));
+    }
+    defs
+}
+
+/// The kept facts of a ledger (its verdicts `kept`, in order), each also a definition `kept_<n>()` after the base set, as the cycle's harnesses make them.
+fn kept_of(ledger: &Path, l: &CycleLimits) -> KeptFacts {
+    let ledger = Ledger::open(ledger).unwrap();
+    let mut defs = base_definitions();
+    let mut bodies = vec![];
+    for row in ledger.rows() {
+        if let Row::Verdict { name, verdict: Verdict::Kept, .. } = row {
+            let body = parse_body(name).unwrap();
+            defs.push(Definition::new(parse_body(&format!("kept_{}()", bodies.len() + 1)).unwrap().remove(0), body.clone()));
+            bodies.push(body);
+        }
+    }
+    KeptFacts::new(bodies, defs, l.match_fuse)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------- the fast tests
+
+/// Two records, each labelled at two plies (the labelled move is the one played next).
+const TWO: &str = "a\te2e4 e7e5 g1f3 b8c6 f1c4 g8f6 f3g5 d7d5 e4d5\t4:f1c4;6:f3g5\nb\td2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c4d5 e6d5\t4:b1c3;6:c4d5\n";
+/// The teacher's lines made here for the four labelled positions, in their order: a win, a draw and a loss at each by the default thresholds.
+const LINES: [&str; 4] = ["f1c4 40 0.8;f1b5 30 0.5;d2d4 10 0.2", "f3g5 60 0.9;d2d3 20 0.5;b1c3 -50 0.1", "b1c3 30 0.8;g1f3 25 0.5;e2e3 -20 0.2", "c4d5 40 0.9;g1f3 10 0.5;a2a3 -60 0.1"];
+
+/// A folder for the files of one test, under the folder cargo gives the integration tests.
+fn scratch(name: &str) -> PathBuf { let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("space_88").join(name); std::fs::create_dir_all(&d).unwrap(); d }
+
+fn small() -> (Kit<R>, Corpus<R>, Remembered) {
+    let k = kit();
+    let (corpus, n) = Corpus::read(&k.game, TWO);
+    assert_eq!((n.games, n.decisions, n.moves_not_found, n.label_not_legal), (2, 4, 0, 0), "{n:?}");
+    let memory: String = corpus.decisions.iter().zip(LINES).map(|(d, l)| format!("{}\t{l}\n", k.game.state_text(&d.state))).collect();
+    (k, corpus, Remembered::of_text(&memory))
+}
+/// Two kept facts that ask no search: the move takes a unit; after it the other side has one legal move.
+fn small_kept() -> KeptFacts {
+    let bodies = ["played(?me ?k0 ?f ?t) & took(?them ?k1 ?t)", "played(?me ?k0 ?f ?t) & one_reply(?them) & differ(?me ?them)"].map(|b| parse_body(b).unwrap()).to_vec();
+    KeptFacts::new(bodies, vec![], CycleLimits::default().match_fuse)
+}
+/// Small limits, so that a decision is quick: a smaller share of positions and smaller slices.
+fn quick() -> (CycleLimits, WsLimits) { (CycleLimits { space_left: 60_000, ..CycleLimits::default() }, WsLimits { producer_step: 400, ask_step: 100, ..WsLimits::default() }) }
+fn goals() -> Vec<String> { GOALS.iter().map(|g| g.to_string()).collect() }
+fn sums_to_one(w: &Wdl) -> bool { (w.win + w.draw + w.loss - 1.0).abs() < 1e-12 && w.win >= 0.0 && w.draw >= 0.0 && w.loss >= 0.0 }
+fn send_sync<T: Send + Sync>(_: &T) {}
+
+#[test]
+fn the_estimate_spread_sums_to_one_and_survives_a_write_and_a_read() {
+    let mut m = SpaceModel::nothing(vec!["played(?me ?k0 ?f ?t)".into(), "took(?a ?b ?c)".into()], goals());
+    assert_eq!(m.width(), 1 + 2 + 4 * GOALS.len());
+    for (j, w) in m.w.iter_mut().enumerate() { *w = [0.1 * j as f64 - 0.7, (j as f64).sqrt() / 3.0, -1.0 / (1.0 + j as f64)]; }
+    let standing = [
+        Standing { goal: GOAL_TAKES.into(), ours: false, stake: None, chance: 1.0, how: How::NotAsked },
+        Standing { goal: GOAL_TAKES.into(), ours: false, stake: None, chance: 0.0, how: How::Calculated },
+        Standing { goal: GOAL_WON.into(), ours: true, stake: Some(0.4), chance: 1.0, how: How::Calculated },
+        Standing { goal: "a goal of no column".into(), ours: true, stake: None, chance: 1.0, how: How::Calculated },
+    ];
+    let mut x = vec![(1, 1.0)];
+    x.extend(m.standing_x(&standing));
+    // theirs of the first goal: the greatest chance 1 and the count 2; ours of the second: 1 and 1; the goal of no column is not read
+    let base = 3;
+    assert_eq!(m.standing_x(&standing), vec![(base + 2, 1.0), (base + 3, 2.0), (base + 4, 1.0), (base + 5, 1.0)]);
+    for xs in [vec![], x.clone()] { assert!(sums_to_one(&m.spread(&xs)), "{:?}", m.spread(&xs)); }
+    let path = scratch("write_read").join("estimate.txt");
+    m.write(&path).unwrap();
+    let back = SpaceModel::read(&path).unwrap();
+    assert_eq!(back, m, "the weights read back equal the weights written");
+    assert_eq!(back.spread(&x), m.spread(&x));
+    let lines = m.lines();
+    assert_eq!(lines.len(), m.width());
+    assert!(lines[0].starts_with("always, ") && lines[1].starts_with("fact `played(?me ?k0 ?f ?t)`, "), "{lines:?}");
+    assert!(SpaceModel::of_text("a line of one field").is_err());
+    assert!(SpaceModel::of_text(&m.text().replace("count ours", "count theirs")).is_err(), "columns out of their order are refused");
+}
+
+#[test]
+fn of_state_at_an_ended_position_gives_the_rules_class_and_a_spread_elsewhere() {
+    let k = kit();
+    let g = &k.game;
+    let mut s = g.initial();
+    let mut before = vec![];
+    for name in "e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7".split(' ') { before.push(s.clone()); s = g.apply(&s, &g.find_move(&s, name).unwrap()); }
+    let o = g.outcome(&s).expect("the record ends by the rules");
+    let kept = small_kept();
+    let marks = Marks::new(&k, &kept);
+    let est = SpaceEstimate::new(Arc::new(SpaceModel::nothing(kept.texts.clone(), goals())), &marks).unwrap();
+    send_sync(&est);
+    let (win, loss) = (Wdl { win: 1.0, draw: 0.0, loss: 0.0 }, Wdl { win: 0.0, draw: 0.0, loss: 1.0 });
+    assert_eq!((est.of_state(g, &s, 0), est.of_state(g, &s, 1)), (win, loss));
+    assert_eq!(of_outcome(&o, 0), win);
+    assert_eq!(of_outcome(&[5, 5], 1), Wdl { win: 0.0, draw: 1.0, loss: 0.0 });
+    // before the end: a spread, from the best move of the side to move, said for either side
+    let p = before.last().unwrap();
+    for side in [0, 1] { assert!(sums_to_one(&est.of_state(g, p, side))); }
+    // a model with a fact column that is not kept is refused
+    assert!(SpaceEstimate::new(Arc::new(SpaceModel::nothing(vec!["not kept".into()], vec![])), &marks).is_err());
+}
+
+#[test]
+fn the_mover_returns_a_legal_move() {
+    let (k, corpus, _) = small();
+    let (l, ws) = quick();
+    let kept = Arc::new(small_kept());
+    let mover = SpaceMover::new(Arc::new(SpaceModel::nothing(kept.texts.clone(), goals())), kept.clone(), &make(), ws, &l).unwrap();
+    let seat = Mover::<R>::seat(&mover, &k);
+    for d in &corpus.decisions {
+        let moves = k.game.moves(&d.state);
+        let i = seat.choose(&d.state, &moves, 0);
+        assert!(i < moves.len() && k.game.moves(&d.state).contains(&moves[i]));
+    }
+    assert!(SpaceMover::new(Arc::new(SpaceModel::nothing(vec!["not kept".into()], vec![])), kept, &make(), ws, &l).is_err());
+}
+
+#[test]
+fn the_four_stages_hand_each_other_what_they_need() {
+    let (k, corpus, teacher) = small();
+    let (l, ws) = quick();
+    let kept = small_kept();
+    let dir = scratch("stages");
+    let (e0, log, e1) = (dir.join("estimate_0.txt"), dir.join("log_1.jsonl"), dir.join("estimate_1.txt"));
+    // seed: the scored moves of the first game's two positions, no columns of what stands
+    let (m0, c0) = seed(&corpus, &make(), &kept, &teacher, 1, &e0, &l, 2, "test").unwrap();
+    assert_eq!((c0.positions, c0.not_held, c0.rows, c0.by_class, c0.columns), (2, 0, 6, [2, 2, 2], 1 + kept.texts.len()));
+    assert!(m0.goals.is_empty() && SpaceModel::read(&e0).unwrap() == m0);
+    // on both games the fact "takes a unit" marks one scored move, of the class win (the second game's last position): the fit moves its weight toward win
+    let (m2, c2) = seed(&corpus, &make(), &kept, &teacher, 2, &dir.join("estimate_both.txt"), &l, 2, "test").unwrap();
+    assert_eq!((c2.rows, c2.by_class), (12, [4, 4, 4]));
+    assert!(c2.steps > 1 && c2.loss < (3f64).ln(), "{c2:?}");
+    assert!(m2.w[1][0] > m2.w[1][2], "{:?}", m2.lines());
+    // play on two positions: two lines
+    let pc = play(&corpus, &make(), &kept, &Arc::new(m0), 1, &log, &l, &ws, 2, "test").unwrap();
+    assert_eq!((pc.games, pc.decisions), (1, 2));
+    let text = std::fs::read_to_string(&log).unwrap();
+    assert_eq!(text.lines().count(), 2);
+    for line in text.lines() {
+        let v: serde_json::Value = serde_json::from_str(line).unwrap();
+        let moves = v["moves"].as_array().unwrap();
+        assert!(moves.iter().any(|m| *m == v["chosen"]), "the move chosen is a legal move");
+        assert_eq!(v["columns"].as_array().unwrap().len(), moves.len());
+        assert_eq!(v["facts"].as_array().unwrap().len(), kept.texts.len());
+    }
+    // compare reads the log beside the labels and the teacher
+    let cc = compare(&corpus, &k, &log, &teacher, &l, "test").unwrap();
+    assert_eq!((cc.decisions, cc.labelled, cc.not_held, cc.best_wins), (2, 2, 0, 2));
+    assert!(cc.accepted <= 2 && cc.opportunity_missed <= 2 && cc.threat_missed <= cc.loses_by_line + cc.loses_by_bound);
+    // fit reads the log: a row for each scored move, the columns of what stands now in
+    let (m1, c1) = fit(&log, &teacher, &e1, &l, "test").unwrap();
+    assert_eq!((c1.positions, c1.not_held, c1.rows, c1.by_class), (2, 0, 6, [2, 2, 2]));
+    assert_eq!(m1.goals, goals());
+    assert!(c1.steps >= 1 && c1.loss.is_finite());
+    assert_eq!(SpaceModel::read(&e1).unwrap(), m1);
+    // and play reads the fitted file again: the crank turns
+    let pc2 = play(&corpus, &make(), &kept, &Arc::new(SpaceModel::read(&e1).unwrap()), 1, &dir.join("log_2.jsonl"), &l, &ws, 2, "test").unwrap();
+    assert_eq!(pc2.decisions, 2);
+    // a log of positions the teacher does not hold: skipped and counted
+    let (_, c3) = fit(&log, &Remembered::of_text(""), &dir.join("estimate_none.txt"), &l, "test").unwrap();
+    assert_eq!((c3.not_held, c3.rows), (2, 0));
+}
+
+#[test]
+fn two_runs_of_play_write_the_same_bytes() {
+    let (_, corpus, _) = small();
+    let (l, ws) = quick();
+    let kept = small_kept();
+    let dir = scratch("same_bytes");
+    let model = Arc::new(SpaceModel::nothing(kept.texts.clone(), goals()));
+    let (a, b) = (dir.join("a.jsonl"), dir.join("b.jsonl"));
+    play(&corpus, &make(), &kept, &model, 2, &a, &l, &ws, 2, "test a").unwrap();
+    play(&corpus, &make(), &kept, &model, 2, &b, &l, &ws, 3, "test b").unwrap();
+    let (x, y) = (std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap());
+    assert_eq!(String::from_utf8_lossy(&x).lines().count(), 4);
+    assert!(x == y, "two runs of play on the same input wrote different bytes");
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------- the harness
+
+/// THE CRANK (see the head of this file): seed (in the first round), then play, compare, fit, round after round, each round reading the estimate the one
+/// before wrote. Files in `SP_OUT`: `estimate_<r>.txt` (0 the seed's), `log_<r>.jsonl`.
+#[test]
+#[ignore]
+fn the_crank() {
+    let t_all = Instant::now();
+    let l = CycleLimits::default();
+    let ws = WsLimits::default();
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let labels = PathBuf::from(std::env::var("SP_LABELS").expect("SP_LABELS"));
+    let games = env_u("SP_GAMES", 5) as usize;
+    let rounds = env_u("SP_ROUNDS", 1) as usize;
+    let stages: Vec<String> = std::env::var("SP_STAGES").unwrap_or_else(|_| "seed,play,compare,fit".into()).split(',').map(|x| x.trim().to_string()).collect();
+    for s in &stages { assert!(["seed", "play", "compare", "fit"].contains(&s.as_str()), "SP_STAGES: no stage `{s}`"); }
+    let has = |s: &str| stages.iter().any(|x| x == s);
+    let out = std::env::var("SP_OUT").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../artifacts/experiments/space_88"));
+    let memory = std::env::var("SP_MEMORY").map(PathBuf::from).unwrap_or_else(|_| labels.with_file_name(format!("line_memory_depth{}.tsv", l.line_teacher_depth)));
+    std::fs::create_dir_all(&out).unwrap();
+    // the ledger is opened from a copy: `Ledger::open` opens its file to append
+    let ledger = out.join("ledger_read.jsonl");
+    std::fs::copy(std::env::var("SP_LEDGER").expect("SP_LEDGER"), &ledger).unwrap();
+
+    let t = Instant::now();
+    let text: String = std::fs::read_to_string(&labels).unwrap().lines().take(games).map(|x| format!("{x}\n")).collect();
+    let k = kit();
+    let (corpus, n) = Corpus::read(&k.game, &text);
+    let kept = kept_of(&ledger, &l);
+    let teacher = Remembered::open(&memory).unwrap();
+    println!("OBS 88 crank: {} games read, {} labelled positions; {} kept facts; the teacher's memory holds {} positions; stages {}; rounds {rounds}; {threads} threads; read in {:.1} s",
+        n.games, n.decisions, kept.texts.len(), teacher.remembered(), stages.join(","), t.elapsed().as_secs_f64());
+    for (i, f) in kept.texts.iter().enumerate() { println!("OBS 88 crank: kept fact {}: `{f}`", i + 1); }
+
+    for r in 1..=rounds {
+        let tag = format!("crank round {r}");
+        let (before, log, after) = (out.join(format!("estimate_{}.txt", r - 1)), out.join(format!("log_{r}.jsonl")), out.join(format!("estimate_{r}.txt")));
+        if has("seed") && r == 1 {
+            let (m, _) = seed(&corpus, &make(), &kept, &teacher, games, &before, &l, threads, &tag).unwrap();
+            for x in m.lines() { println!("OBS 88 {tag} the seed's estimate: {x}"); }
+        }
+        if has("play") {
+            let model = Arc::new(SpaceModel::read(&before).unwrap());
+            play(&corpus, &make(), &kept, &model, games, &log, &l, &ws, threads, &tag).unwrap();
+        }
+        if has("compare") { compare(&corpus, &k, &log, &teacher, &l, &tag).unwrap(); }
+        if has("fit") {
+            let (m, _) = fit(&log, &teacher, &after, &l, &tag).unwrap();
+            for x in m.lines() { println!("OBS 88 {tag} the fitted estimate: {x}"); }
+        }
+    }
+    println!("OBS 88 crank: {:.1} s in all", t_all.elapsed().as_secs_f64());
+}

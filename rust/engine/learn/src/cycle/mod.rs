@@ -16,8 +16,8 @@
 //!   PROPOSER  | where the reader is wrong, what new fact might help?      | `propose::Proposer`                        | `ByScoreTest`, `FromAList`
 //!   GATE      | does the new fact earn its place?                         | `gate::{Check, Measure}`, `runner::judge`  | the profile `core`
 //!   REACH     | can this side get this goal within this budget?           | `cs_tactics::reacher::Reacher`             | `ByOrder`, `ForwardWithPasses`
-//!   TEACHER   | which move is right here?                                 | `line::Teacher`; a label: `teach::label_of` | `teach::OutsideEngine` (an outside engine with a memory; a label is a function of the position)
-//!   MOVER     | which move do we play?                                    | `player::Mover`, its `Seat`                | `player::Player` (the kept facts read alone)
+//!   TEACHER   | which move is right here?                                 | `line::Teacher`; a label: `teach::label_of` | `teach::OutsideEngine` (an outside engine with a memory; a label is a function of the position); `teach::Remembered` (the memory alone, plan 88)
+//!   MOVER     | which move do we play?                                    | `player::Mover`, its `Seat`                | `player::Player` (the kept facts read alone); `space::SpaceMover` (the working space's decision, plan 88)
 //!   CLAIM     | what follows this move, how likely, at what stake?        | `claim::Outcomes`; `claim::Tally`          | `claim::UnitsBy`; a second kind of READER by them: `claim::ByClaims` (plan 86)
 //! TWO RULES OF THE READER'S DOOR. (i) What a reader is handed of a move (`student::Seen`) is the kept facts that mark it AND each instance with what its
 //! placeholders were bound to (`Instance`); the second is in the door and NOT FILLED YET. A reader of the bare marks cannot tell apart two moves with the same
@@ -40,6 +40,8 @@
 //!                           `player::play` one game of two players. The wake of the first whole cycle: its positions are what the proposer reads.
 //!   `line`                  PLAN 83, THE READER OF A FORCING LINE: five doors (spread, threat, stop, certainty, event), each with kinds after a published
 //!                           method; `line::follow` reads a record's own continuation. Its interface is at the head of its file.
+//!   `space`                 PLAN 88 stage L: the kinds of `cs_workspace::Estimate` and `Facts` over the kept facts, a mover by `cs_workspace::decide`, and the loop
+//!                           around them (seed, play, compare, fit). Its interface is at the head of its file.
 //!   `limits`                every number of these pieces, named.
 pub mod bound;
 pub mod claim;
@@ -49,6 +51,7 @@ pub mod line;
 pub mod pattern;
 pub mod player;
 pub mod propose;
+pub mod space;
 pub mod student;
 pub mod teach;
 pub mod trees;
