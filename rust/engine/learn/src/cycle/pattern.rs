@@ -75,6 +75,9 @@ pub const WAS_THREATENED: &str = "was_threatened";
 pub const SEARCH_ROWS: [&str; 6] = [CAN_KEEP, THREATENS, CAN_FORCE, THREATENS_FORCE, WAS_CAN_KEEP, WAS_THREATENED];
 /// THE CLOCK OF THE SEARCH ROWS (Kaveh: "and time it"): the questions asked, and the nanoseconds spent, summed over the threads.
 pub static SEARCH_CLOCK: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64) = (std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0));
+/// PLAN 87: the answers of order 0 read afresh, and those found held, summed over the threads.
+static HELD_CLOCK: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64) = (std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0));
+pub fn held_clock() -> (u64, u64) { (HELD_CLOCK.0.load(Ordering::Relaxed), HELD_CLOCK.1.load(Ordering::Relaxed)) }
 pub fn search_clock() -> (u64, f64) { use std::sync::atomic::Ordering::Relaxed; (SEARCH_CLOCK.0.load(Relaxed), SEARCH_CLOCK.1.load(Relaxed) as f64 / 1e9) }
 pub const LANGUAGE: &str = "cycle 81 rows v4 (sides(owner other); not; atleast; the answers of the search can_keep threatens can_force threatens_force was_can_keep was_threatened (owner)): after rows of FactReader; was_unit was_bear was_may_move; played(owner kind from to); took(owner kind place); leader was_leader (owner kind place); won(owner) drawn() one_reply(owner) can_win(owner); definitions";
 
@@ -209,13 +212,35 @@ impl<G: Game + Placed> Rows<G> for TheRules {
 
 /// KIND: the answers of the search as rows (plan 84), asked of the position before the move (`before`: `was_can_keep`, `was_threatened`) or of the position
 /// after it (`can_keep`, `threatens`, `can_force`, `threatens_force`). Two of this kind stand in `kinds`, one for each, so that the rows keep their order.
-struct Answers { w: Words, before: bool, wants: [bool; 6], keeps: super::line::TakesAUnitAndKeepsIt, order_fuse: u64 }
+/// PLAN 87, AN ANSWER HELD AS A FACT OF A POSITION: `held` keeps what the trees answered (`cs_tactics::reacher::Known`, by position, order and plies) for the
+/// length of ONE DECISION (`of_position` starts a decision and empties it), so every option of the decision and every question of an option reads an answer met
+/// again from it. An answer is a function of the position, so the rows are the same as asked afresh, but for a question the fuse stopped: with answers held
+/// fewer positions are made, and the fuse stops fewer. None: every answer is asked afresh (kept for the measure of what holding saves).
+struct Answers { w: Words, before: bool, wants: [bool; 6], keeps: super::line::TakesAUnitAndKeepsIt, order_fuse: u64, held: Option<Mutex<cs_tactics::reacher::Known>> }
 impl Answers {
     fn clock(t: std::time::Instant) { use std::sync::atomic::Ordering::Relaxed; SEARCH_CLOCK.0.fetch_add(1, Relaxed); SEARCH_CLOCK.1.fetch_add(t.elapsed().as_nanos() as u64, Relaxed); }
     /// The tree of order 0: the side to move at `s` has a move that takes a unit and keeps it.
-    fn keeps_at_once<G: Game + Placed>(&self, kit: &Kit<G>, s: &G::State) -> bool { use super::line::Goal; kit.game.moves(s).iter().any(|m| self.keeps.reached(kit, s, m)) }
+    fn keeps_at_once<G: Game + Placed>(&self, kit: &Kit<G>, s: &G::State) -> bool {
+        use super::line::Goal;
+        let Some(held) = &self.held else { return kit.game.moves(s).iter().any(|m| self.keeps.reached(kit, s, m)) };
+        let key = (kit.game.key(s), 0, 1);
+        if let Some(v) = held.lock().unwrap().get(&key) { HELD_CLOCK.1.fetch_add(1, Ordering::Relaxed); return *v; }
+        HELD_CLOCK.0.fetch_add(1, Ordering::Relaxed);
+        let v = kit.game.moves(s).iter().any(|m| self.keeps.reached(kit, s, m));
+        held.lock().unwrap().insert(key, v);
+        v
+    }
     /// The side to move at `s` has a tree of order 0 or 1, to 3 plies, with value 1 (the fuse: no).
-    fn forces<G: Game + Placed>(&self, kit: &Kit<G>, s: &G::State) -> bool { use super::line::Goal; let goal = |x: &G::State, m: &G::Move| self.keeps.reached(kit, x, m); cs_tactics::reacher::Trees::new(&kit.game, &goal, kit.game.turn(s), self.order_fuse).below(2, s, 3) == Some(true) }
+    fn forces<G: Game + Placed>(&self, kit: &Kit<G>, s: &G::State) -> bool {
+        use super::line::Goal;
+        let goal = |x: &G::State, m: &G::Move| self.keeps.reached(kit, x, m);
+        let mut trees = cs_tactics::reacher::Trees::new(&kit.game, &goal, kit.game.turn(s), self.order_fuse);
+        let Some(held) = &self.held else { return trees.below(2, s, 3) == Some(true) };
+        trees = trees.holding(std::mem::take(&mut *held.lock().unwrap()));
+        let v = trees.below(2, s, 3) == Some(true);
+        *held.lock().unwrap() = trees.into_known();
+        v
+    }
 }
 impl<G: Game + Placed> Rows<G> for Answers {
     fn name(&self) -> &'static str { if self.before { "the answers of the search before the move" } else { "the answers of the search after the move" } }
@@ -223,6 +248,7 @@ impl<G: Game + Placed> Rows<G> for Answers {
     fn of_position(&self, kit: &Kit<G>, d: &Decision<G>, _keeper: &GraphKeeper) -> Vec<Fact> {
         let w = self.w;
         let mut rows = vec![];
+        if let Some(held) = &self.held { held.lock().unwrap().clear(); }
         if self.before && (self.wants[4] || self.wants[5]) {
             let t = std::time::Instant::now();
             let (g, me) = (&kit.game, kit.game.turn(&d.state));
@@ -253,7 +279,9 @@ impl<G: Game + Placed> Rows<G> for Answers {
 
 /// THE KINDS OF ROWS IN FORCE, in the order their rows are joined. `need`: with the literals some reader will ask, each kind makes only the rows one of them
 /// could unify with; None: every row. THIS LIST IS THE ONE PLACE A KIND OF ROWS IS NAMED.
-pub fn kinds<G: Game + Placed>(kit: &Kit<G>, need: Option<&[Lit]>) -> Vec<Box<dyn Rows<G>>> {
+pub fn kinds<G: Game + Placed>(kit: &Kit<G>, need: Option<&[Lit]>) -> Vec<Box<dyn Rows<G>>> { kinds_holding(kit, need, true) }
+/// `held`: whether the answers of the search are held for the length of a decision (see `Answers`); false only for the measure of what holding saves.
+pub fn kinds_holding<G: Game + Placed>(kit: &Kit<G>, need: Option<&[Lit]>, held: bool) -> Vec<Box<dyn Rows<G>>> {
     let w = words();
     let board = kit.st.board();
     let has = |r: Sym| need.is_none_or(|n| n.iter().any(|l| l.relation == r));
@@ -270,7 +298,7 @@ pub fn kinds<G: Game + Placed>(kit: &Kit<G>, need: Option<&[Lit]>) -> Vec<Box<dy
         }
     };
     let wants = w.search.map(has);
-    let answers = |before: bool| Answers { w, before, wants, keeps: super::line::TakesAUnitAndKeepsIt::by_worth(kit.worth.clone()), order_fuse: super::limits::Limits::default().line_order_fuse };
+    let answers = |before: bool| Answers { w, before, wants, keeps: super::line::TakesAUnitAndKeepsIt::by_worth(kit.worth.clone()), order_fuse: super::limits::Limits::default().line_order_fuse, held: held.then(Default::default) };
     vec![
         Box::new(BoardAfter { reader: after, w, leader: has(w.leader) }),
         Box::new(BoardBefore { reader: before, w, was_leader: has(w.was_leader) }),
@@ -290,16 +318,18 @@ pub struct AtDecision { keeper: GraphKeeper, shared: Vec<Vec<Fact>> }
 
 impl<'k, G: Game + Placed> RowMaker<'k, G> {
     /// `defs`: the definitions in force, in their order. `fuse`: the rows one matching of a definition may examine.
-    pub fn new(kit: &'k Kit<G>, body: Option<&[Lit]>, defs: &[Definition], fuse: u64) -> Self {
+    pub fn new(kit: &'k Kit<G>, body: Option<&[Lit]>, defs: &[Definition], fuse: u64) -> Self { RowMaker::holding(kit, body, defs, fuse, true) }
+    /// As `new`; `held` false asks every answer of the search afresh (for the measure of what holding saves).
+    pub fn holding(kit: &'k Kit<G>, body: Option<&[Lit]>, defs: &[Definition], fuse: u64, held: bool) -> Self {
         match body {
-            None => RowMaker { kit, kinds: kinds(kit, None), defs: defs.to_vec(), fuse },
+            None => RowMaker { kit, kinds: kinds_holding(kit, None, held), defs: defs.to_vec(), fuse },
             Some(b) => {
                 // the literals that are needed: the body's, and those of every definition it stands on (the later definitions first, for they may stand on earlier ones)
                 let mut need: Vec<Lit> = b.to_vec();
                 let mut used = vec![];
                 for d in defs.iter().rev() { if need.iter().any(|l| l.relation == d.head.relation) { need.extend(d.body.iter().cloned()); used.push(d.clone()); } }
                 used.reverse();
-                RowMaker { kit, kinds: kinds(kit, Some(&need)), defs: used, fuse }
+                RowMaker { kit, kinds: kinds_holding(kit, Some(&need), held), defs: used, fuse }
             }
         }
     }
@@ -399,6 +429,48 @@ impl<G: Game + Placed + 'static> Readings<G> where G::State: Send + Sync, G::Mov
         for p in &parts { cut += p.1; }
         let mut c = self.clock.lock().unwrap();
         c.passes += 1; c.facts += todo.len() as u64; c.seconds += t0.elapsed().as_secs_f64(); c.cut += cut;
+    }
+
+    /// PLAN 87, WHAT THE FACTS BOUND TO (the source of `student::Seen::bound`). For each option of `decisions` (in their order, the options in theirs): for each
+    /// body (by its index) that has a binding there, up to `most` bindings; of each binding the pairs (placeholder, value) whose value is one of `keep(kit)`
+    /// (the kinds of unit, the places, as the caller says), in the order of the placeholders' text; no instance twice on one option. One pass on all cores.
+    pub fn instances(&self, decisions: &[u32], bodies: &[Vec<Lit>], keep: &(dyn Fn(&Kit<G>) -> Vec<Sym> + Sync), most: usize) -> Vec<Vec<(u16, Vec<(Sym, Sym)>)>> {
+        let union: Vec<Lit> = bodies.iter().flat_map(|b| b.iter().cloned()).collect();
+        let defs = self.definitions();
+        let next = AtomicUsize::new(0);
+        let n = decisions.len();
+        let mut parts: Vec<(usize, Vec<Vec<(u16, Vec<(Sym, Sym)>)>>)> = std::thread::scope(|sc| {
+            let handles: Vec<_> = (0..self.threads).map(|_| sc.spawn(|| {
+                let kit = (self.make)();
+                let kept = keep(&kit);
+                let maker = RowMaker::new(&kit, Some(&union), &defs, self.limits.match_fuse);
+                let mut out = vec![];
+                loop {
+                    let k = next.fetch_add(1, Ordering::Relaxed);
+                    if k >= n { break; }
+                    let d = &self.corpus.decisions[decisions[k] as usize];
+                    let mut at = maker.at(d);
+                    let mut of_decision = Vec::with_capacity(d.moves.len());
+                    for i in 0..d.moves.len() {
+                        let idx = FactIndex::from_facts(maker.option(&mut at, d, i));
+                        let mut here: Vec<(u16, Vec<(Sym, Sym)>)> = vec![];
+                        for (f, body) in bodies.iter().enumerate() {
+                            let mut steps = 0u64;
+                            for b in bindings_fused(body, &Binding::new(), &idx, most, &mut steps, self.limits.match_fuse).0 {
+                                let inst = (f as u16, b.iter().filter(|(_, v)| kept.contains(v)).collect::<Vec<_>>());
+                                if !here.contains(&inst) { here.push(inst); }
+                            }
+                        }
+                        of_decision.push(here);
+                    }
+                    out.push((k, of_decision));
+                }
+                out
+            })).collect();
+            handles.into_iter().flat_map(|h| h.join().expect("a reading thread")).collect()
+        });
+        parts.sort_by_key(|p| p.0);
+        parts.into_iter().flat_map(|p| p.1).collect()
     }
 
     pub fn bits(&self, key: &str, body: &[Lit]) -> Arc<Vec<u64>> {

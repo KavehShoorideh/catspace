@@ -27,11 +27,12 @@ use crate::gate::{Candidate, GameOf, GameScore, Measure, Reading, Score};
 
 /// For some decisions: the facts (by their index in `kept`) that mark each option. Decision `k` has the options `at[k].0 .. at[k].0 + at[k].1`; `at[k].2` is the
 /// teacher's first move among them and `at[k].3` the decision's number in the corpus.
-pub struct Design { pub facts: usize, start: Vec<u32>, active: Vec<u16>, pub at: Vec<(usize, usize, usize, u32)>, accepted: Vec<bool> }
+/// PLAN 87: `bound`, where a source gave it (`bind`): the instances of the facts on each option with what they bound to; option `o` has `bound[bound_start[o] .. bound_start[o + 1]]`.
+pub struct Design { pub facts: usize, start: Vec<u32>, active: Vec<u16>, pub at: Vec<(usize, usize, usize, u32)>, accepted: Vec<bool>, bound: Vec<Instance>, bound_start: Vec<u32> }
 
 impl Design {
     pub fn of<G: Game>(corpus: &Corpus<G>, decisions: &[u32], kept: &[&dyn Candidate<Spot>]) -> Result<Design, String> {
-        let mut d = Design { facts: kept.len(), start: vec![0], active: vec![], at: vec![], accepted: vec![] };
+        let mut d = Design { facts: kept.len(), start: vec![0], active: vec![], at: vec![], accepted: vec![], bound: vec![], bound_start: vec![] };
         for &k in decisions {
             let dec = corpus.decisions.get(k as usize).ok_or_else(|| format!("no decision {k}"))?;
             d.at.push((d.start.len() - 1, dec.moves.len(), dec.best(), k));
@@ -45,16 +46,36 @@ impl Design {
     }
     fn facts_of(&self, option: usize) -> &[u16] { &self.active[self.start[option] as usize..self.start[option + 1] as usize] }
     /// What a reader is handed of the options of decision `k` of the design.
-    pub fn seen(&self, k: usize) -> Vec<Seen<'_>> { let (from, n, _, _) = self.at[k]; (from..from + n).map(|o| Seen { facts: self.facts_of(o), bound: &[] }).collect() }
+    pub fn seen(&self, k: usize) -> Vec<Seen<'_>> { let (from, n, _, _) = self.at[k]; (from..from + n).map(|o| Seen { facts: self.facts_of(o), bound: self.bound_of(o) }).collect() }
+    /// The instances on an option (empty where no source bound the design).
+    pub fn bound_of(&self, option: usize) -> &[Instance] { if self.bound_start.is_empty() { &[] } else { &self.bound[self.bound_start[option] as usize..self.bound_start[option + 1] as usize] } }
+    /// How many options the design holds.
+    pub fn options(&self) -> usize { self.start.len() - 1 }
+    /// PLAN 87: FILL WHAT THE FACTS BOUND TO: for each option of the design, in its order, the instances there (`pattern::Readings::instances` gives them for the
+    /// design's decisions and the kept facts' bodies).
+    pub fn bind(&mut self, per_option: Vec<Vec<(u16, Vec<(Sym, Sym)>)>>) -> Result<(), String> {
+        if per_option.len() != self.options() { return Err(format!("{} options bound, the design holds {}", per_option.len(), self.options())); }
+        self.bound.clear();
+        self.bound_start = vec![0];
+        for o in per_option { self.bound.extend(o.into_iter().map(|(fact, bound)| Instance { fact, bound })); self.bound_start.push(self.bound.len() as u32); }
+        Ok(())
+    }
+    /// The same decisions with `more[o]` added to the facts of option `o` (indices at or above `self.facts`, ascending), `facts` in all: how a kind of reader
+    /// that makes columns of its own (from what was bound) hands them to the one fit.
+    pub fn with_more(&self, more: &[Vec<u16>], facts: usize) -> Design {
+        let mut d = Design { facts, start: vec![0], active: vec![], at: self.at.clone(), accepted: self.accepted.clone(), bound: vec![], bound_start: vec![] };
+        for o in 0..self.options() { d.active.extend_from_slice(self.facts_of(o)); d.active.extend_from_slice(&more[o]); d.start.push(d.active.len() as u32); }
+        d
+    }
 }
 
 /// ONE INSTANCE OF A FACT ON A MOVE: the fact (its index among the kept ones) and what its placeholders were bound to there (an owner, a kind, a place).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Instance { pub fact: u16, pub bound: Vec<(Sym, Sym)> }
 
 /// WHAT A READER IS HANDED OF ONE OPTION. `facts`: the kept facts that mark it, by index, ascending. `bound`: their instances with what they bound to.
-/// NOT FILLED YET, said so: no source of a design gives `bound` (the memory of the readings keeps one bit an option); it is empty everywhere. It is in the
-/// door so that a kind that reads the units and the places can be written without changing the door.
+/// PLAN 87: filled where the design was bound (`Design::bind`, from `pattern::Readings::instances`); empty where it was not (the measures of the gate and the
+/// player do not bind yet, said so). The kind that reads it: `bound::SumByWhatWasBound`.
 #[derive(Clone, Copy)]
 pub struct Seen<'a> { pub facts: &'a [u16], pub bound: &'a [Instance] }
 

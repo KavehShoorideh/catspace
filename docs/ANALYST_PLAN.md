@@ -22713,3 +22713,24 @@ WHAT THE NUMBERS POINT AT (guides, one run):
 - A mark invalidates; it does not discover. About 2.5 instances a move are new and no mark finds them. A truth graph that is complete needs the rules run forward on the change (the delta of each definition), which the memory does not do.
 - Where keeping truth would pay is the dear rows: an answer of the search held with the rows it read, and asked again only when a move touches them. That is how layer 4 uses this memory already; the learning loop asks each answer afresh at every option.
 NOT DONE: no entry with dependents (a kept fact standing on a definition); no run of the delta rules; the search answers do not yet say which rows they read.
+
+## 87 CONTINUED: WHERE FACTS HELP (2026-12-15; Kaveh: "keep going until you get to a point where facts help somewhat"; SYSTEM_SPEC 9 "WHAT A FACT BOUND TO IS HANDED TO THE READER"; ledger row 140; ONE RUN each, guides)
+
+TRIED FIRST, THE SPEED OF THE ROWS. Leaving one answer out at a time (100 games, one thread) put the time of a move at: `can_force` about 103 microseconds, the other answers of the search about 5, the board's rows about 12, the rest in the rules' rows (`can_win` asks every reply). BUILT: the answers of the search held for one decision (`reacher::Known`, `Trees::holding`, `pattern::Answers::held`).
+
+    OBS 87 held1 the answers of the search held for a decision, one thread, 100 games, 1094 decisions, 33474 options, the 13 kept facts: the rows of the options asked afresh 5.7 s (171 microseconds an option); with the answers held 5.4 s (162 microseconds an option); the answers of order 0 read 66947, found held 0 (0.0000); options whose rows differ 0
+    OBS 87 board rows, one thread, 33474 options, 193.7 rows an option; microseconds an option: the move applied 0.0; the kept graph stepped and stepped back 3.6 (13.5 units of 23.3 asked again of the rules); the rows read off the graph 2.0; the rows copied once 1.7; the index of them 2.1
+
+READ: holding by position saves about a twentieth; a position is seldom met twice inside one decision. To hold an answer ACROSS the moves of a decision it must carry what it read, and the game on the engine's path (the kernel) does not tell what it reads; the rules that do (plans 79.57, 79.58) are on the test path. And the dear answers are questions over every move of a side, so their support is wide. Not pursued further without his word.
+
+THEN, WHAT A FACT BOUND TO (the piece agreed on 2026-12-15 and left unbuilt). BUILT: `Readings::instances`, `Design::bind`, `bound::SumByWhatWasBound` (the conditional logit with one more weight for each fact joined to the kinds of unit it bound, met on at least 30 options: INVENTED, in the limits file). The 13 kept facts of `wake5`, the whole labelled corpus, `bound1.log`:
+
+    OBS 87 bound1 corpus: 5000 games, 53367 decisions; fitted on 10666 decisions, read on 26264 others; the 13 facts read in 41.9 s; what they bound to (the kinds of unit) read in 29.3 s on 11 threads, 3.57 instances an option
+    OBS 87 bound1 reader `the sum of one weight a fact`: picks a move the teacher accepts at 8085 of 26264 choosing decisions (0.3078); on its own fitting decisions 3218 of 10666 (0.3017); fitted in 0.18 s
+    OBS 87 bound1 reader `the sum by what was bound`: 8651 of 26264 choosing decisions (0.3294); on its own fitting decisions 3502 of 10666 (0.3283); 131 shapes met on at least 30 options have a weight; fitted in 0.50 s, 11 steps
+    OBS 87 bound1 decision by decision on the choosing games: both right 7284, only the sum by what was bound 1367, only the plain sum 801, neither 16812
+    OBS 87 bound1 time: whole run 72.6 s; the facts 41.9, what they bound to 29.3, the two fits 0.68
+
+READ, as a guide: the same 13 facts, told which kinds they bound, agree with the teacher on about two points more of the decisions; the small trees over the marks alone had added about half a point. On 300 games (619 fitting decisions) the same reader was a point BELOW the plain sum: it needs the data.
+NOT DONE: the gate's measures and the player do not bind, so no match and no puzzles were read with it; only the kinds are kept of a binding (places as written are not the same for the two sides); the proposer does not yet propose on shapes.
+

@@ -49,10 +49,18 @@ pub trait Reacher<G: Game> {
 pub type OneMove<'a, G> = dyn Fn(&<G as Game>::State, &<G as Game>::Move) -> bool + 'a;
 
 /// One reading of the trees of lambda search for one attacker. `left`: the positions that may still be made; `made`: those made.
+/// PLAN 87: WHAT THE TREES HAVE ANSWERED, by (key of the position, order, plies): an answer held as a fact of the position. It holds for one goal and for questions whose attacker is the side to move at the root (then the attacker is to move at every position a tree is asked of, and the value is a function of the position).
+/// A caller may keep it between questions (`Trees::holding`, `into_known`) so that an answer met again is not read again. The tree of order 0 does not read its plies beyond the first, so it is held under plies 1.
+pub type Known = HashMap<(u64, u32, u32), bool>;
+
 pub struct Trees<'a, G: Game> { game: &'a G, goal: &'a OneMove<'a, G>, attacker: Role, left: u64, pub made: u64, known: HashMap<(u64, u32, u32), bool> }
 
 impl<'a, G: Game> Trees<'a, G> {
     pub fn new(game: &'a G, goal: &'a OneMove<'a, G>, attacker: Role, fuse: u64) -> Self { Trees { game, goal, attacker, left: fuse, made: 0, known: HashMap::new() } }
+    /// PLAN 87: start from the answers already held (see `Known`).
+    pub fn holding(mut self, known: Known) -> Self { self.known = known; self }
+    /// PLAN 87: the answers held now, for the next question.
+    pub fn into_known(self) -> Known { self.known }
     fn make(&mut self, s: &G::State, m: &G::Move) -> Option<G::State> { if self.left == 0 { return None; } self.left -= 1; self.made += 1; Some(self.game.apply(s, m)) }
     /// Is the game over at `s` in the attacker's favour (None: it is not over).
     fn over(&self, s: &G::State) -> Option<bool> { self.game.outcome(s).map(|o| o.iter().enumerate().all(|(r, x)| r == self.attacker || o[self.attacker] > *x)) }
@@ -62,7 +70,7 @@ impl<'a, G: Game> Trees<'a, G> {
     pub fn tree(&mut self, n: u32, s: &G::State, d: u32) -> Option<bool> {
         let g = self.game;
         if d == 0 || g.outcome(s).is_some() { return Some(false); }
-        let key = (g.key(s), n, d);
+        let key = (g.key(s), n, if n == 0 { 1 } else { d });
         if let Some(v) = self.known.get(&key) { return Some(*v); }
         let moves = g.moves(s);
         if n == 0 { let v = moves.iter().any(|m| (self.goal)(s, m)); self.known.insert(key, v); return Some(v); }

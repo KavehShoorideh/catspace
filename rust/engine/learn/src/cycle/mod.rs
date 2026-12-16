@@ -12,7 +12,7 @@
 //!   bone      | the question it answers                                   | the door                                   | the kinds built
 //!   ROWS      | what is true of this position, and of this move?          | `pattern::Rows`, named in `pattern::kinds` | the board after, the board before, the move, the rules, the answers of the search
 //!   FACT      | does this pattern mark this move?                         | `gate::Candidate<Spot>`                    | `pattern::PatternFact`
-//!   READER    | given the facts on each move, how good is each move?      | `student::Reader`, fitted: `Fitted`        | `student::SumOfWeights` (the conditional logit), `trees::SmallTrees`, `claim::ByClaims`
+//!   READER    | given the facts on each move, how good is each move?      | `student::Reader`, fitted: `Fitted`        | `student::SumOfWeights` (the conditional logit), `trees::SmallTrees`, `claim::ByClaims`, `bound::SumByWhatWasBound` (plan 87)
 //!   PROPOSER  | where the reader is wrong, what new fact might help?      | `propose::Proposer`                        | `ByScoreTest`, `FromAList`
 //!   GATE      | does the new fact earn its place?                         | `gate::{Check, Measure}`, `runner::judge`  | the profile `core`
 //!   REACH     | can this side get this goal within this budget?           | `cs_tactics::reacher::Reacher`             | `ByOrder`, `ForwardWithPasses`
@@ -41,6 +41,7 @@
 //!   `line`                  PLAN 83, THE READER OF A FORCING LINE: five doors (spread, threat, stop, certainty, event), each with kinds after a published
 //!                           method; `line::follow` reads a record's own continuation. Its interface is at the head of its file.
 //!   `limits`                every number of these pieces, named.
+pub mod bound;
 pub mod claim;
 pub mod corpus;
 pub mod limits;

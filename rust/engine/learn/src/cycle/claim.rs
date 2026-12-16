@@ -197,11 +197,11 @@ impl Reader for ByClaims {
 
 /// The fit: maximum likelihood with a ridge, Newton's method with halving (the likelihood is concave).
 pub fn fit_outcomes(d: &Design, followed: &Followed, stakes: &[f64], l: &Limits) -> OutcomeModel {
-    let (kk, f1) = (stakes.len(), d.facts + 1);
+    let (kk, cols) = (stakes.len(), d.facts + 1);
     // the samples: the facts on the move played (and the outcome's own feature, the last), and the outcome
     let samples: Vec<(Vec<usize>, usize)> = (0..d.at.len()).filter_map(|k| { let a = followed.get(&d.at[k].3)?; let mut x: Vec<usize> = d.seen(k)[a.played as usize].facts.iter().map(|f| *f as usize).collect(); x.push(d.facts); Some((x, a.class as usize)) }).collect();
-    let n = (kk - 1) * f1;
-    let at = |k: usize, j: usize| (k - 1) * f1 + j;
+    let n = (kk - 1) * cols;
+    let at = |k: usize, j: usize| (k - 1) * cols + j;
     let chances = |th: &[f64], x: &[usize]| -> Vec<f64> { let z: Vec<f64> = (0..kk).map(|k| if k == 0 { 0.0 } else { x.iter().map(|j| th[at(k, *j)]).sum() }).collect(); let top = z.iter().cloned().fold(f64::MIN, f64::max); let s: f64 = z.iter().map(|v| (v - top).exp()).sum(); z.iter().map(|v| (v - top).exp() / s).collect() };
     let like = |th: &[f64]| -> f64 { samples.iter().map(|(x, y)| chances(th, x)[*y].max(1e-300).ln()).sum::<f64>() - 0.5 * l.student_ridge * th.iter().map(|v| v * v).sum::<f64>() };
     let mut th = vec![0.0; n];
@@ -233,7 +233,7 @@ pub fn fit_outcomes(d: &Design, followed: &Followed, stakes: &[f64], l: &Limits)
             if !moved { break; }
         }
     }
-    let w = (0..kk).map(|k| if k == 0 { vec![0.0; f1] } else { th[at(k, 0)..at(k, 0) + f1].to_vec() }).collect();
+    let w = (0..kk).map(|k| if k == 0 { vec![0.0; cols] } else { th[at(k, 0)..at(k, 0) + cols].to_vec() }).collect();
     OutcomeModel { w, stakes: stakes.to_vec(), samples: samples.len(), steps }
 }
 

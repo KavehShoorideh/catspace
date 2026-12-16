@@ -1122,6 +1122,7 @@ fn the_cost_of_a_touch() {
     let (defs, _) = base();
     let mut kept: Vec<Vec<Lit>> = vec![];
     for row in ledger.rows() { if let Row::Verdict { name, verdict: Verdict::Kept, .. } = row { kept.push(parse_body(name).unwrap()); } }
+    if let Ok(skip) = std::env::var("CY_SKIP") { let skip: Vec<cs_game::Sym> = skip.split(',').map(cs_game::Sym::of).collect(); kept.retain(|f| !f.iter().any(|x| skip.contains(&x.relation))); }
     let union: Vec<Lit> = kept.iter().flatten().cloned().collect();
     // the definitions that read the board alone (every relation of the body a row of the board after a move)
     let on_board = ["unit", "bear", "may_move", "leader"].map(cs_game::Sym::of);
@@ -1232,4 +1233,158 @@ fn the_cost_of_a_touch() {
     println!("OBS 87 {tag} time a move, microseconds: the board's rows after the move (the kept graph stepped and read, sorted) {:.1}; the change by reading the two lists side by side {:.1}; the memory's step (touch and marks) {:.1}; its step back {:.1}; the instances read again from nothing (the index and the definitions) {:.1}. Filling the memory at a position: {:.1} microseconds, {:.2} an entry",
         us(s_board, transitions), us(s_diff, transitions), us(s_step, transitions), us(s_back, transitions), us(s_derive, transitions), us(s_put, nd), us(s_put, held_all));
     println!("OBS 87 {tag} time: whole run {:.1} s on one thread", t_all.elapsed().as_secs_f64());
+}
+
+// ---- PLAN 87, THE ANSWERS OF THE SEARCH HELD FOR A DECISION, against asking each afresh: the rows of every option made both ways, compared row by row, each timed.
+// Env: CY_LABELS, CY_LEDGER, CY_GAMES (default 100), CY_TAG.
+#[test]
+#[ignore]
+fn the_answers_held() {
+    use cs_learn::cycle::pattern::{held_clock, RowMaker};
+    use cs_rep::lemma::Lit;
+    let tag = std::env::var("CY_TAG").unwrap_or_else(|_| "held".into());
+    let l = CycleLimits::default();
+    let text: String = { let all = std::fs::read_to_string(std::env::var("CY_LABELS").expect("CY_LABELS")).unwrap(); let n = env_u("CY_GAMES", 100) as usize; all.lines().take(n).map(|x| format!("{x}\n")).collect() };
+    let ledger = Ledger::open(&PathBuf::from(std::env::var("CY_LEDGER").expect("CY_LEDGER"))).unwrap();
+    let k = kit();
+    let (corpus, n) = Corpus::read(&k.game, &text);
+    let (defs, _) = base();
+    let mut kept: Vec<Vec<Lit>> = vec![];
+    for row in ledger.rows() { if let Row::Verdict { name, verdict: Verdict::Kept, .. } = row { kept.push(parse_body(name).unwrap()); } }
+    let union: Vec<Lit> = kept.iter().flatten().cloned().collect();
+    let (fresh, held) = (RowMaker::holding(&k, Some(&union), &defs, l.match_fuse, false), RowMaker::holding(&k, Some(&union), &defs, l.match_fuse, true));
+    let (mut s_fresh, mut s_held, mut options, mut differ) = (0.0, 0.0, 0u64, 0u64);
+    let mut first: Option<String> = None;
+    for d in &corpus.decisions {
+        let t = Instant::now(); let mut at = fresh.at(d); let a: Vec<_> = (0..d.moves.len()).map(|i| fresh.option(&mut at, d, i)).collect(); s_fresh += t.elapsed().as_secs_f64();
+        let t = Instant::now(); let mut at = held.at(d); let b: Vec<_> = (0..d.moves.len()).map(|i| held.option(&mut at, d, i)).collect(); s_held += t.elapsed().as_secs_f64();
+        for (i, (x, y)) in a.iter().zip(&b).enumerate() { options += 1; if x != y { differ += 1; if first.is_none() { first = Some(format!("{} after {}", k.game.state_text(&d.state), k.game.move_name(&d.state, &d.moves[i]))); } } }
+    }
+    let (read, found) = held_clock();
+    println!("OBS 87 {tag} the answers of the search held for a decision, one thread, {} games, {} decisions, {options} options, the {} kept facts: the rows of the options asked afresh {s_fresh:.1} s ({:.0} microseconds an option); with the answers held {s_held:.1} s ({:.0} microseconds an option); the answers of order 0 read {read}, found held {found} ({:.4}); options whose rows differ {differ}{}",
+        n.games, n.decisions, kept.len(), 1e6 * s_fresh / options as f64, 1e6 * s_held / options as f64, found as f64 / (read + found).max(1) as f64, first.map(|f| format!(" (the first: {f})")).unwrap_or_default());
+}
+
+// ---- PLAN 87, where the time of the board's rows of an option goes (a measure): the kept graph stepped and stepped back; the rows read off it; the index.
+#[test]
+#[ignore]
+fn the_cost_of_the_board_rows() {
+    use cs_game::graph_facts::FactReader;
+    use cs_game::keeper::GraphKeeper;
+    use cs_rep::lemma::Lit;
+    use cs_rep::matcher::FactIndex;
+    let text: String = { let all = std::fs::read_to_string(std::env::var("CY_LABELS").expect("CY_LABELS")).unwrap(); let n = env_u("CY_GAMES", 100) as usize; all.lines().take(n).map(|x| format!("{x}\n")).collect() };
+    let k = kit();
+    let (corpus, _) = Corpus::read(&k.game, &text);
+    let need: Vec<Lit> = parse_body("unit(?o ?k ?p) & bear(?o ?k ?p ?q) & may_move(?o ?k ?p ?q)").unwrap();
+    let reader = FactReader::new(k.st.board(), Some(&need));
+    let (mut s_apply, mut s_make, mut s_rows, mut s_clone, mut s_index, mut n, mut rows_n, mut asked, mut units) = (0.0, 0.0, 0.0, 0.0, 0.0, 0u64, 0u64, 0u64, 0u64);
+    for d in &corpus.decisions {
+        let mut keeper = GraphKeeper::new(&k.st, &k.game, &d.state);
+        for m in &d.moves {
+            let t = Instant::now(); let after = k.game.apply(&d.state, m); s_apply += t.elapsed().as_secs_f64();
+            let t = Instant::now(); keeper.make(&k.st, &k.game, &after); s_make += t.elapsed().as_secs_f64();
+            let (a, u) = keeper.asked(); asked += a as u64; units += u as u64;
+            let t = Instant::now(); let rows = reader.rows(keeper.live()); s_rows += t.elapsed().as_secs_f64();
+            let t = Instant::now(); keeper.undo(); s_make += t.elapsed().as_secs_f64();
+            let t = Instant::now(); let copy = rows.clone(); s_clone += t.elapsed().as_secs_f64();
+            rows_n += rows.len() as u64;
+            let t = Instant::now(); std::hint::black_box(FactIndex::from_facts(copy)); s_index += t.elapsed().as_secs_f64();
+            n += 1;
+        }
+    }
+    let us = |s: f64| 1e6 * s / n as f64;
+    println!("OBS 87 board rows, one thread, {n} options, {:.1} rows an option; microseconds an option: the move applied {:.1}; the kept graph stepped and stepped back {:.1} ({:.1} units of {:.1} asked again of the rules); the rows read off the graph {:.1}; the rows copied once {:.1}; the index of them {:.1}",
+        rows_n as f64 / n as f64, us(s_apply), us(s_make), asked as f64 / n as f64, units as f64 / n as f64, us(s_rows), us(s_clone), us(s_index));
+}
+
+// ---- PLAN 87, WHAT THE FACTS BOUND TO, READ: the sum of one weight a fact against the sum that also weighs the shapes of the instances (the kinds of unit
+// a fact bound), fitted on the fitting games and read on the choosing games. Env: CY_LABELS, CY_LEDGER, CY_GAMES, CY_TAG.
+#[test]
+#[ignore]
+fn the_bound() {
+    use cs_learn::cycle::bound::fit_bound;
+    use cs_learn::cycle::student::{fit, right, Design};
+    let t_all = Instant::now();
+    let tag = std::env::var("CY_TAG").unwrap_or_else(|_| "bound".into());
+    let threads = env_u("CY_THREADS", std::thread::available_parallelism().map(|n| n.get() as u64).unwrap_or(4)) as usize;
+    let l = CycleLimits::default();
+    let text: String = { let all = std::fs::read_to_string(std::env::var("CY_LABELS").expect("CY_LABELS")).unwrap(); let n = env_u("CY_GAMES", u64::MAX) as usize; all.lines().take(n).map(|x| format!("{x}\n")).collect() };
+    let ledger = Ledger::open(&PathBuf::from(std::env::var("CY_LEDGER").expect("CY_LEDGER"))).unwrap();
+    let k0 = kit();
+    let (corpus, n) = Corpus::read(&k0.game, &text);
+    let corpus = Arc::new(corpus);
+    let readings = Readings::new(corpus.clone(), make(), threads, l);
+    let (defs, _) = base();
+    for d in defs { readings.define(d); }
+    let mut facts: Vec<Arc<PatternFact<R>>> = vec![];
+    for row in ledger.rows() { if let Row::Verdict { name, verdict: Verdict::Kept, .. } = row {
+        let body = parse_body(name).unwrap();
+        facts.push(Arc::new(PatternFact::new(body.clone(), &readings)));
+        readings.define(Definition::new(parse_body(&format!("kept_{}()", facts.len())).unwrap().remove(0), body));
+    } }
+    for (i, f) in facts.iter().enumerate() { println!("OBS 87 {tag} fact {}: `{}`", i + 1, f.text); }
+    let t = Instant::now();
+    readings.ensure(&facts.iter().map(|p| (p.key.clone(), p.body.clone())).collect::<Vec<_>>());
+    let s_read = t.elapsed().as_secs_f64();
+    let kept: Vec<&dyn Candidate<Spot>> = facts.iter().map(|c| c.as_ref() as &dyn Candidate<Spot>).collect();
+    let bodies: Vec<_> = facts.iter().map(|f| f.body.clone()).collect();
+    let (fit_d, choose_d) = (decisions_of(&corpus.games_of(Part::Fit, &l)), decisions_of(&corpus.games_of(Part::Choosing, &l)));
+    let (mut fit_design, mut choose_design) = (Design::of(&corpus, &fit_d, &kept).unwrap(), Design::of(&corpus, &choose_d, &kept).unwrap());
+    // what is kept of a binding: the kinds of unit, as the board names them
+    let kinds = |k: &Kit<R>| k.st.board().names.kind_syms().to_vec();
+    let t = Instant::now();
+    fit_design.bind(readings.instances(&fit_d, &bodies, &kinds, l.bound_most)).unwrap();
+    choose_design.bind(readings.instances(&choose_d, &bodies, &kinds, l.bound_most)).unwrap();
+    let s_bind = t.elapsed().as_secs_f64();
+    let per = |d: &Design| (0..d.options()).map(|o| d.bound_of(o).len()).sum::<usize>() as f64 / d.options().max(1) as f64;
+    println!("OBS 87 {tag} corpus: {} games, {} decisions; fitted on {} decisions, read on {} others; the {} facts read in {s_read:.1} s; what they bound to (the kinds of unit) read in {s_bind:.1} s on {threads} threads, {:.2} instances an option", n.games, n.decisions, fit_d.len(), choose_d.len(), facts.len(), per(&choose_design));
+    let t = Instant::now(); let plain = fit(&fit_design, &l); let s_plain = t.elapsed().as_secs_f64();
+    let t = Instant::now(); let bound = fit_bound(&fit_design, &l); let s_bound = t.elapsed().as_secs_f64();
+    let share = |f: &dyn cs_learn::cycle::student::Fitted, d: &Design| { let r = right(d, f, 1).0; (r.iter().filter(|x| **x).count(), r.len()) };
+    let ((pr, of), (br, _)) = (share(&plain, &choose_design), share(&bound, &choose_design));
+    let ((pf, off), (bf, _)) = (share(&plain, &fit_design), share(&bound, &fit_design));
+    println!("OBS 87 {tag} reader `the sum of one weight a fact`: picks a move the teacher accepts at {pr} of {of} choosing decisions ({:.4}); on its own fitting decisions {pf} of {off} ({:.4}); fitted in {s_plain:.2} s", pr as f64 / of as f64, pf as f64 / off as f64);
+    println!("OBS 87 {tag} reader `the sum by what was bound`: {br} of {of} choosing decisions ({:.4}); on its own fitting decisions {bf} of {off} ({:.4}); {} shapes met on at least {} options have a weight; fitted in {s_bound:.2} s, {} steps", br as f64 / of as f64, bf as f64 / off as f64, bound.shapes(), l.bound_least, bound.steps);
+    // both right, one right: the decisions the second reader wins and loses
+    let (a, b) = (right(&choose_design, &plain, 1).0, right(&choose_design, &bound, 1).0);
+    println!("OBS 87 {tag} decision by decision on the choosing games: both right {}, only the sum by what was bound {}, only the plain sum {}, neither {}", a.iter().zip(&b).filter(|(x, y)| **x && **y).count(), a.iter().zip(&b).filter(|(x, y)| !**x && **y).count(), a.iter().zip(&b).filter(|(x, y)| **x && !**y).count(), a.iter().zip(&b).filter(|(x, y)| !**x && !**y).count());
+    let mut told = bound.told();
+    told.sort_by(|x, y| y.3.abs().total_cmp(&x.3.abs()));
+    for (f, pairs, on, w) in told.iter().take(24) { println!("OBS 87 {tag} shape: fact {} with {}: weight {w:+.3} beside the fact's {:+.3}; on {on} options", f + 1, pairs.iter().map(|(k, v)| format!("?{}={}", k.text(), v.text())).collect::<Vec<_>>().join(" "), bound.w[*f as usize]); }
+    println!("OBS 87 {tag} time: whole run {:.1} s; the facts {s_read:.1}, what they bound to {s_bind:.1}, the two fits {:.2}", t_all.elapsed().as_secs_f64(), s_plain + s_bound);
+}
+
+#[test]
+fn what_a_fact_bound_to_is_handed_to_the_reader_and_the_answers_held_give_the_same_rows() {
+    use cs_learn::cycle::bound::fit_bound;
+    use cs_learn::cycle::pattern::RowMaker;
+    use cs_learn::cycle::student::{Design, Fitted};
+    let (readings, all) = small();
+    let (defs, _) = base();
+    for d in &defs { readings.define(d.clone()); }
+    let fact = PatternFact::new(parse_body("played(?me ?k0 ?f ?t) & took(?them ?k1 ?t)").unwrap(), &readings);
+    let kept: Vec<&dyn Candidate<Spot>> = vec![&fact];
+    let mut design = Design::of(&readings.corpus, &all, &kept).unwrap();
+    assert!(design.seen(0).iter().all(|o| o.bound.is_empty()), "a design no source bound hands no instance");
+    let kinds = |k: &Kit<R>| k.st.board().names.kind_syms().to_vec();
+    design.bind(readings.instances(&all, &[fact.body.clone()], &kinds, 16)).unwrap();
+    // every option the fact marks has one instance, and it names the kind that moved and the kind taken, nothing else
+    let mut marked = 0;
+    for k in 0..design.at.len() { for o in design.seen(k) {
+        assert_eq!(o.facts.len(), o.bound.len());
+        for i in o.bound { marked += 1; assert_eq!(i.bound.iter().map(|(v, _)| v.text()).collect::<Vec<_>>(), vec!["k0", "k1"]); }
+    } }
+    assert!(marked > 0);
+    assert!(design.bind(vec![]).is_err(), "a binding of another count of options is refused");
+    // the reader of what was bound: with a shape on every option it stands on, it scores two takings of different kinds apart; it says it may play
+    let l = CycleLimits { bound_least: 1, ..CycleLimits::default() };
+    let s = fit_bound(&design, &l);
+    assert!(s.shapes() > 1 && s.may_play());
+    assert_eq!(s.told().len(), s.shapes());
+    // the answers of the search held for a decision give the rows that asking each afresh gives
+    let k = kit();
+    let body = parse_body("played(?me ?k0 ?f ?t) & can_keep(?them) & threatens(?me) & can_force(?them) & was_can_keep(?me)").unwrap();
+    let (fresh, held) = (RowMaker::holding(&k, Some(&body), &defs, l.match_fuse, false), RowMaker::holding(&k, Some(&body), &defs, l.match_fuse, true));
+    for d in &readings.corpus.decisions { let (mut a, mut b) = (fresh.at(d), held.at(d)); for i in 0..d.moves.len() { assert_eq!(fresh.option(&mut a, d, i), held.option(&mut b, d, i)); } }
 }
