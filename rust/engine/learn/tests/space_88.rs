@@ -58,7 +58,7 @@ use cs_learn::cycle::propose::parse_body;
 use cs_learn::cycle::space::{Kinds, GOAL_KEEPS, STAKES, reading_of, readings, ColumnReading, MostAndCount, MostSumAndNumber, StakeByChance, compare, fit, of_outcome, play, seed, KeptFacts, Marks, SpaceEstimate, SpaceModel, SpaceMover, WsLimits, GOALS, GOAL_TAKES, GOAL_WON};
 use cs_learn::cycle::space::{afters, asks_of_corpus, asks_of_log, fitted_list_of, fitted_lists, move_label, target_of, targets, to_ask, After, EveryMove, FitKinds, Label, ReadAgainst, Target, TeachersLines, CLASS_DRAW, CLASS_LOSS, CLASS_WIN};
 use cs_learn::cycle::space::{far_levels, goal_lines, CountKind, GoalSource, HandGoals, NoGoals, COUNT_KINDS};
-use cs_learn::cycle::space::{far_reading_of, far_readings, far_values, ChangeMade, FarReading, LevelAfter, GOAL_KEEPS_AFTER, THREATS};
+use cs_learn::cycle::space::{far_reading_of, far_readings, far_values, ChangeMade, FarReading, LevelAfter, GOAL_KEEPS_AFTER, THREATS, FIRSTS};
 use cs_learn::cycle::space::{finish, fitting_of, fittings, parts, ClassAcrossPositions, Fitting, Row as FitRow, ScoreWithinPosition, SpaceFacts, SCORE_TO_LOGIT};
 use cs_learn::cycle::space::{top_unit_worth, UNREAD};
 use cs_learn::cycle::teach::{ask_all, ByText, OutsideEngine, Remembered};
@@ -434,8 +434,10 @@ fn two_runs_of_play_write_the_same_bytes() {
     for (i, _) in names.iter().enumerate() { let c = m.far_column(i); m.w[c] = [0.01 * (i as f64 + 1.0), 0.0, -0.01]; }
     let model = Arc::new(m);
     let (a, b) = (dir.join("a.jsonl"), dir.join("b.jsonl"));
-    let pa = play(&corpus, &make(), &kept, &hand, &model, 2, &a, &l, &ws, &Kinds::default(), 2, "test a").unwrap();
-    let pb = play(&corpus, &make(), &kept, &hand, &model, 2, &b, &l, &ws, &Kinds::default(), 3, "test b").unwrap();
+    // the kind kept of where the threats are looked for (lines of two moves under each move), so that the finishing has items to add (plan 88 stage S7)
+    let deep = Kinds { threats: THREATS[1].into(), ..Kinds::default() };
+    let pa = play(&corpus, &make(), &kept, &hand, &model, 2, &a, &l, &ws, &deep, 2, "test a").unwrap();
+    let pb = play(&corpus, &make(), &kept, &hand, &model, 2, &b, &l, &ws, &deep, 3, "test b").unwrap();
     let (x, y) = (std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap());
     assert_eq!(String::from_utf8_lossy(&x).lines().count(), 4);
     assert!(x == y, "two runs of play on the same input wrote different bytes");
@@ -489,7 +491,7 @@ fn two_runs_of_play_write_the_same_bytes() {
     assert!(under > 0 && under == pa.under, "the four positions have moves of ours that leave a unit to be taken and kept: {under} {}", pa.under);
     assert_eq!((finished, under_finished), (pa.finish.added, pa.finish.under), "the items marked finished are those the finishing added");
     // the kind kept of where the threats are looked for: at the root only, no item found under a move
-    let root_only = Kinds { threats: THREATS[2].into(), ..Kinds::default() };
+    let root_only = Kinds { threats: THREATS[3].into(), ..Kinds::default() };
     let pk = play(&corpus, &make(), &kept, &hand, &model, 2, &dir.join("root_only.jsonl"), &l, &ws, &root_only, 2, "test root").unwrap();
     assert_eq!(pk.under, 0);
     assert!(!std::fs::read_to_string(dir.join("root_only.jsonl")).unwrap().lines().any(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["items"].as_array().unwrap().iter().any(|it| !it["under"].is_null())));
@@ -811,7 +813,8 @@ fn the_finishing_adds_the_lines_under_late_moves_the_decision_did_not_reach() {
     let g = &k.game;
     let (mut later, mut added) = (0, 0);
     for d in &corpus.decisions {
-        let mut p = parts(&goals_kit, &facts, &est, &ws, &Kinds::default());
+        // the kind kept of where the threats are looked for: lines of two moves under each move (plan 88 stage S7)
+        let mut p = parts(&goals_kit, &facts, &est, &ws, &Kinds { threats: THREATS[1].into(), ..Kinds::default() });
         let dd = cs_workspace::decide(g, &d.state, g.turn(&d.state), &mut p, &cs_workspace::Time { left: l.space_left, spent: 0, played: 0 }, &ws);
         let (ft, fc) = finish(g, &d.state, &dd.table, &mut p, l.space_finish, &ws);
         assert_eq!(fc.cut, 0, "the limit is not reached here: {fc:?}");
@@ -969,6 +972,7 @@ fn kinds_of_env() -> Kinds {
         goal: by_name("SP_GOAL", &used.goal, &[GOAL_KEEPS, GOAL_TAKES]),
         threats: by_name("SP_THREATS", &used.threats, &THREATS),
         unread: by_name("SP_UNREAD", &used.unread, &UNREAD),
+        first: by_name("SP_FIRST", &used.first, &FIRSTS),
     }
 }
 
@@ -1298,7 +1302,8 @@ fn the_games() {
         let moves = g.moves(&s);
         let salt = cs_learn::cycle::fnv(&[88_000u64.to_le_bytes(), (plies as u64).to_le_bytes()].concat());
         let i = if plies < 2 { at_random(moves.len(), salt) } else if g.turn(&s) != 0 { other_seat.choose(&s, &moves, salt) } else {
-            let mut p = parts(&goals_kit, &facts, &est, &ws, &kinds);
+            let first = cs_learn::cycle::space::estimate_of(&est, &goals_kit, &kinds);
+            let mut p = parts(&goals_kit, &facts, &*first, &ws, &kinds);
             let d = cs_workspace::decide(g, &s, 0, &mut p, &cs_workspace::Time { left: l.space_left, spent: 0, played: (plies / 2) as u32 }, &ws);
             text.push_str(&format!("===== ply {plies}, the position as the corpus words it: {}\n{}\n", g.state_text(&s), cs_workspace::record::record(g, &s, &d)));
             *stops.entry(format!("{:?}", d.stop)).or_default() += 1; spent += d.spent;

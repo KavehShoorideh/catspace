@@ -979,6 +979,59 @@ impl<G: Game + Placed> Estimate<G> for SpaceEstimate<'_, G> {
 
 // ------------------------------------------------------------------------------------------------------------------------------------------ the assembly and the mover
 
+/// THE CALCULATED BALANCE COMES FIRST (plan 88 stage S7; SYSTEM_SPEC 11, the block "The calculated balance comes first"; ledger row 154). A KIND OF THE DOOR
+/// `cs_workspace::Estimate` that wraps another: the score of a move is first what was CALCULATED of it, in points of worth, and only among moves equal in that the
+/// estimate it wraps (Kaveh 2026-11-19: calculate what is near, estimate what is far; the result first). THE CALCULATED BALANCE of a move: the change it makes in
+/// the balance of worth (`balance`), or, where less, the least stake times chance among the other side's items standing in its column (a stake is the balance at
+/// the end of the item's line less today, so it counts our move too; an unread column's worst is in the list taken against us); plus the greatest stake times
+/// chance of an item of ours whose goal is the won end. THE ESTIMATE WITHIN IT: the wrapped estimate's expected score less one half, times the LEAST WORTH of a
+/// unit (`least_worth`): balances differ by at least that, and the estimate moves the sum by less than half of it either way, so it never turns two calculated
+/// balances round (DERIVED, exact where every worth is a whole multiple of the least). The sum is mapped onto the scale of the score by a straight line over twice
+/// `top_worth` either way, so it stays inside 0 and 1; the spread handed back is that score as win and the rest as loss, NOT a spread of win, draw, loss (the
+/// learner of win, draw, loss for the move chosen is owed, as before). `of_state` is the wrapped estimate's.
+/// It does NOT count an item of ours that is not a won end (a taking of ours is in the move's own change of balance; a line of two moves of ours has no proven
+/// stake yet, see `THREATS`), and it does not read a line of more than one move of the other side unless the assembly's kind of `THREATS` posts them.
+pub struct CalculatedFirst<'a, G: Game> { pub inner: &'a dyn Estimate<G>, kit: Arc<Kit<G>>, top: f64, least: f64 }
+/// The least worth above 0 of a kind of unit by the kit's table (1 with no table).
+pub fn least_worth<G: Game>(kit: &Kit<G>) -> f64 {
+    match &kit.worth { Some(t) => t.values().map(|w| *w as f64).filter(|w| *w > 0.0).fold(f64::INFINITY, f64::min), None => 1.0 }
+}
+impl<'a, G: Game + Placed> CalculatedFirst<'a, G> {
+    pub fn new(inner: &'a dyn Estimate<G>, kit: &Arc<Kit<G>>) -> Self { let least = least_worth(kit); CalculatedFirst { inner, kit: kit.clone(), top: top_worth(kit), least: if least.is_finite() { least } else { 1.0 } } }
+    /// The calculated balance of `m` (see the head), in points of worth.
+    pub fn calculated(&self, g: &G, s: &G::State, deciding: Role, m: &G::Move, standing: &[Standing]) -> f64 {
+        let own = balance(&self.kit, &g.apply(s, m), deciding) - balance(&self.kit, s, deciding);
+        let at = |x: &Standing| x.stake.unwrap_or(0.0) * x.chance;
+        let theirs = standing.iter().filter(|x| !x.ours).map(at).fold(0.0, f64::min);
+        let won = standing.iter().filter(|x| x.ours && x.goal == GOAL_WON).map(at).fold(0.0, f64::max);
+        (if theirs < 0.0 { own.min(theirs) } else { own }) + won
+    }
+}
+impl<G: Game + Placed> Estimate<G> for CalculatedFirst<'_, G> {
+    fn name(&self) -> &'static str { "the calculated balance first" }
+    fn of_move(&self, g: &G, s: &G::State, deciding: Role, m: &G::Move, standing: &[Standing], senses: &[(&'static str, f64)]) -> Wdl {
+        let v = self.calculated(g, s, deciding, m, standing) + self.least * (expected(&self.inner.of_move(g, s, deciding, m, standing, senses)) - 0.5);
+        let p = (0.5 + v / (4.0 * self.top + 2.0)).clamp(0.0, 1.0);
+        Wdl { win: p, draw: 0.0, loss: 1.0 - p }
+    }
+    fn of_state(&self, g: &G, s: &G::State, deciding: Role) -> Wdl { self.inner.of_state(g, s, deciding) }
+}
+/// The estimate the assembly decides by: `inner` under the kind of `FIRSTS` named in `kinds.first`.
+pub fn estimate_of<'a, G: Game + Placed>(inner: &'a dyn Estimate<G>, kit: &Arc<Kit<G>>, kinds: &Kinds) -> Box<dyn Estimate<G> + 'a> {
+    match kinds.first.as_str() {
+        x if x == FIRSTS[0] => Box::new(CalculatedFirst::new(inner, kit)),
+        x if x == FIRSTS[1] => Box::new(Passed { inner }),
+        x => panic!("no kind of what comes first `{x}`"),
+    }
+}
+/// The wrapped estimate as it is (the kind kept of `FIRSTS`).
+struct Passed<'a, G: Game> { inner: &'a dyn Estimate<G> }
+impl<G: Game> Estimate<G> for Passed<'_, G> {
+    fn name(&self) -> &'static str { self.inner.name() }
+    fn of_move(&self, g: &G, s: &G::State, deciding: Role, m: &G::Move, standing: &[Standing], senses: &[(&'static str, f64)]) -> Wdl { self.inner.of_move(g, s, deciding, m, standing, senses) }
+    fn of_state(&self, g: &G, s: &G::State, deciding: Role) -> Wdl { self.inner.of_state(g, s, deciding) }
+}
+
 /// The goal "this move takes a unit". The door of a goal (`by_order::Goal`) owns what it reads, so it holds the game through a shared kit.
 fn takes<G: Game + 'static>(kit: &Arc<Kit<G>>) -> Goal<G> where Kit<G>: Send + Sync {
     let k = kit.clone();
@@ -1002,8 +1055,8 @@ pub fn near_goal<G: Game + Placed + 'static>(kit: &Arc<Kit<G>>, name: &str) -> G
 /// other side's threats are looked for, a name of `THREATS`. `unread` (plan 88, the repair of the unread column): what a column holds while a producer has not
 /// finished reading under its move, a name of `UNREAD`.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Kinds { pub stake: String, pub goal: String, pub threats: String, pub unread: String }
-impl Default for Kinds { fn default() -> Self { Kinds { stake: STAKES[0].into(), goal: GOAL_KEEPS.into(), threats: THREATS[0].into(), unread: UNREAD[0].into() } } }
+pub struct Kinds { pub stake: String, pub goal: String, pub threats: String, pub unread: String, pub first: String }
+impl Default for Kinds { fn default() -> Self { Kinds { stake: STAKES[0].into(), goal: GOAL_KEEPS.into(), threats: THREATS[0].into(), unread: UNREAD[0].into(), first: FIRSTS[0].into() } } }
 
 /// WHAT AN UNREAD COLUMN HOLDS, A CHOICE BY NAME IN THE ASSEMBLY (plan 88, the repair of the unread column; SYSTEM_SPEC 11, the blocks on the working space), the
 /// kinds of the door `cs_workspace::Unread`, the one used first.
@@ -1029,7 +1082,18 @@ pub const UNREAD: [&str; 2] = ["the worst stands", "nothing stands"];
 /// PLAN 88 stage S6 (ledger row 153): the kind used is now "after each move": the other side's lines are read after each of our moves only, each with its own
 /// stake; the producer by order of the other side posts nothing in our decision (`cs_workspace::kinds::InItsOwnDecision`). WHY NOT "at the root and after each
 /// move": a root item of the other side stood in a column with the stake of its own line where another, smaller line was what was left (its why-not at the wrapper).
-pub const THREATS: [&str; 3] = ["after each move", "at the root and after each move", "at the root"];
+/// PLAN 88 stage S7 (ledger row 154): the kind used is now "after each move, one move deep": under each of our moves only the other side's lines of ONE move
+/// (order 0: a taking it keeps by the exchange). WHY NOT the deeper "after each move": a line of two moves is found as "after every reply of ours the side still
+/// has SOME line that has the goal", and is given the stake of the line played against a pass; what is left after our best reply is often a far smaller taking, so
+/// the stake is not what was proven (read from one log, lines "OBS 88 diag9": under the teacher's best move such an item of stake below -3 stood at 295 of 2563
+/// decisions). A line of two moves needs a stake that is proven (a tree for each level of worth); OWED.
+pub const THREATS: [&str; 4] = ["after each move, one move deep", "after each move", "at the root and after each move", "at the root"];
+/// WHAT COMES FIRST IN THE SCORE OF A MOVE, A CHOICE BY NAME IN THE ASSEMBLY (plan 88 stage S7; SYSTEM_SPEC 11, the block "The calculated balance comes first";
+/// ledger row 154; Kaveh 2026-11-19: calculate what is near, estimate what is far). Kind used, "the calculated balance first" (`CalculatedFirst`). Kind kept,
+/// "the estimate alone": the fitted estimate over every column, the build before. WHY NOT: fitted by least squares to the teacher's score, a point of worth lost
+/// to a proven taking weighed 0.005 of a game, so a unit was given away for a small gain elsewhere (traced in two printed games and in the log, lines "OBS 88
+/// diag11": the same weights with the calculated balance put first gave up 0.083 a decision held out where the fit alone gave up 0.100, one run).
+pub const FIRSTS: [&str; 2] = ["the calculated balance first", "the estimate alone"];
 
 /// The names of the kinds of stake the assembly can make, the one used first (`cs_workspace::stake`): `ByBalanceAndEnd` (plan 88 stage S1, ledger row 149),
 /// `ByBalance` and `ByEstimate` (kept, their why-not in their heads).
@@ -1069,8 +1133,8 @@ pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn
     let goal_name: &str = if goal == GOAL_TAKES { GOAL_TAKES } else { GOAL_KEEPS };
     let after_name: &str = if goal == GOAL_TAKES { GOAL_TAKES_AFTER } else { GOAL_KEEPS_AFTER };
     let after_each = match kinds.threats.as_str() {
-        x if x == THREATS[0] || x == THREATS[1] => true,
-        x if x == THREATS[2] => false,
+        x if x == THREATS[0] || x == THREATS[1] || x == THREATS[2] => true,
+        x if x == THREATS[3] => false,
         x => panic!("no kind of where the threats are looked for `{x}`"),
     };
     let k = goals.clone();
@@ -1091,7 +1155,7 @@ pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn
     routes.push((vec![BY_ORDER_FIRST, BY_ORDER_SECOND], Box::new(ByOrderCalculator::new(near_goal(goals, goal), l))));
     routes.push((vec![ENDS_FIRST, ENDS_SECOND], Box::new(EndsCalculator::new(GOAL_SHARED, l))));
     let mut producers: Vec<Box<dyn Producer<G> + 'a>> = vec![];
-    if kinds.threats == THREATS[0] {
+    if kinds.threats == THREATS[0] || kinds.threats == THREATS[1] {
         producers.push(Box::new(cs_workspace::kinds::InItsOwnDecision::new(ByOrderProducer::new(BY_ORDER_FIRST, goal_name, near_goal(goals, goal), 0, l), 0)));
         producers.push(Box::new(cs_workspace::kinds::InItsOwnDecision::new(ByOrderProducer::new(BY_ORDER_SECOND, goal_name, near_goal(goals, goal), 1, l), 1)));
     } else {
@@ -1101,8 +1165,10 @@ pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn
     producers.push(Box::new(EndsProducer::new(ENDS_FIRST, GOAL_WON, GOAL_SHARED, 0, l)));
     producers.push(Box::new(EndsProducer::new(ENDS_SECOND, GOAL_WON, GOAL_SHARED, 1, l)));
     if after_each {
-        producers.push(Box::new(AfterEachMove::new(AFTER_FIRST, after_name, near_goal(goals, goal), 0, l)));
-        producers.push(Box::new(AfterEachMove::new(AFTER_SECOND, after_name, near_goal(goals, goal), 1, l)));
+        // the kind used reads under each move the other side's lines of one move only (see `THREATS`)
+        let deep = WsLimits { line_moves: if kinds.threats == THREATS[0] { 1 } else { l.line_moves }, ..*l };
+        producers.push(Box::new(AfterEachMove::new(AFTER_FIRST, after_name, near_goal(goals, goal), 0, &deep)));
+        producers.push(Box::new(AfterEachMove::new(AFTER_SECOND, after_name, near_goal(goals, goal), 1, &deep)));
     }
     Parts {
         producers,
@@ -1147,7 +1213,8 @@ impl<G: Game + Placed + 'static> Seat<G> for SpaceSeat<'_, G> where Kit<G>: Send
         // the columns were matched when the mover was made
         let Ok(est) = SpaceEstimate::new(m.model.clone(), &self.marks, &*m.source) else { return 0 };
         let facts = SpaceFacts { marks: &self.marks };
-        let mut p = parts(&m.goals, &facts, &est, &m.ws, &m.kinds);
+        let first = estimate_of(&est, &m.goals, &m.kinds);
+        let mut p = parts(&m.goals, &facts, &*first, &m.ws, &m.kinds);
         let g = &self.marks.kit.game;
         let time = Time { left: m.left, spent: 0, played: self.played.get() };
         self.played.set(self.played.get() + 1);
@@ -1366,7 +1433,8 @@ where G: Game + Placed + StateText + 'static, Kit<G>: Send + Sync, G::State: Sen
         let g = &kit.game;
         let sides = g.roles().len().max(1) as u32;
         let t = Instant::now();
-        let mut p = parts(kit, &facts, &est, ws, kinds);
+        let first = estimate_of(&est, kit, kinds);
+        let mut p = parts(kit, &facts, &*first, ws, kinds);
         let time = Time { left: l.space_left, spent: 0, played: d.ply / sides };
         let dd = decide(g, &d.state, g.turn(&d.state), &mut p, &time, ws);
         let seconds = t.elapsed().as_secs_f64();
