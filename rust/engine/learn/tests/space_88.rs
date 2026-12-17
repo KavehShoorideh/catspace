@@ -25,6 +25,9 @@
 //! at the level it nets (1: a piece for the pawn), and the move is not played; (iii) our own fork at the root stands under its first move at level 5 and is
 //! played; (iv) a taking answered by a taking of equal worth is no level, a unit left to be taken is level 3; an estimate of the six goals before is still read.
 //! The tests that assert the behaviour of a kind before name it (`THREATS[2]`, "after each move"; `THREATS[4]`, "at the root").
+//! PLAN 88 stage S17 (the finder of far goals): the candidates on the game (each count kind that reads no places, alone and with each kind of unit, the balance
+//! of worth first; none reads places), read as a goals file, the hand list's goals among them; the selection on a log made here keeps the cause of the target
+//! and not the noise, and the fit on a subset with every far goal gives the weights of the stage `fit`.
 //! THE HARNESS (ignored), `the_crank`, driven by the environment: `SP_LABELS` the labelled games, `SP_LEDGER` the ledger whose kept facts are read (from a copy
 //! in `SP_OUT`), `SP_MEMORY` the teacher's memory (default `line_memory_depth<the cycle's teacher depth>.tsv` beside `SP_LABELS`, as `the_lines` of
 //! `tests/cycle_81.rs` is handed it), `SP_GAMES` (5), `SP_FIT_GAMES` (the first so many games are read by `seed` and `fit`; the rest of `SP_GAMES` are HELD
@@ -43,6 +46,8 @@
 //! as the crank reads them (the match's mover and the printed game alike); `SP_OPPONENT` the other side: `random` (the default, a
 //! move at random) or `stockfish:<elo>:<movetime ms>` (the outside program `stockfish`, found on PATH, limited in strength to that Elo and given that many ms a
 //! move; MEASUREMENT ONLY: nothing of our decision asks it).
+//! THE FINDER (ignored), `the_finder` (plan 88 stage S17): the candidates written, the seed and the play once with them as the source, the selection, the goals
+//! found written as `goals_found.json` in `SP_OUT`; driven by the environment as the crank is (see its own head; `SP_FIT_GAMES` must be below `SP_GAMES`).
 //! The game is named once, in `GAME`, to open it and to find its given data; its records of moves and, in the comments of the counts made by hand, its
 //! places are written where a test plays or counts them.
 use std::io::{BufRead, BufReader, Write};
@@ -67,6 +72,7 @@ use cs_learn::cycle::space::{far_reading_of, far_readings, far_values, ChangeMad
 use cs_learn::cycle::space::{finish, fitting_of, fittings, parts, ClassAcrossPositions, Fitting, Row as FitRow, ScoreWithinPosition, SpaceFacts, SCORE_TO_LOGIT};
 use cs_learn::cycle::space::{top_unit_worth, UNREAD};
 use cs_learn::cycle::space::{estimate_of, LevelsOfWorth, GOAL_LEVEL, GOAL_LEVEL_AFTER, LEVELS_AFTER_SECOND};
+use cs_learn::cycle::space::{candidate_goals, candidate_name, find_goals, found_goals_file, LogRows, FINDER_START};
 use cs_learn::cycle::teach::{ask_all, ByText, OutsideEngine, Remembered};
 use cs_learn::gate::ledger::Ledger;
 use cs_learn::gate::{Row, Verdict};
@@ -1184,6 +1190,114 @@ fn compare_gives_the_reference_points_and_finds_the_human_move() {
     assert!((c.given_up_human - (b - e[jh])).abs() < 1e-9, "{c:?}");
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------------- plan 88 stage S17, the finder of far goals
+
+/// PLAN 88 stage S17 (SYSTEM_SPEC 11, the block "The finder of far goals"): THE CANDIDATES on the game. Its kinds of unit are read from the game (six). The count
+/// kinds that read no list of places are five: three read kinds of unit (`units_off_their_start`, `may_move`, `bears_near_the_other_leader`), each written
+/// once alone and once with each of the six kinds, 3 x 7 = 21; two read none (`fewer_units_when_ahead`, `worth_of_units`), 1 each: 23 in all, the balance of
+/// worth first. No candidate reads places (`bears_on` is none). The file is read by `HandGoals` with the same names. Of the nine goals of the hand list, the seven
+/// that read no places and at most one kind of unit are among the candidates by their count and kinds (the two left out: one reads places, one two kinds). The
+/// goals found are written in the order named, and a name that is no candidate is an error.
+#[test]
+fn the_candidates_are_each_count_kind_alone_and_with_each_kind_of_unit() {
+    use cs_game::placed::Placed;
+    let k = kit();
+    let kinds = k.game.kind_names();
+    assert_eq!(kinds.len(), 6, "{kinds:?}");
+    let v = candidate_goals(&kinds);
+    let goals = v["goals"].as_array().unwrap();
+    let names: Vec<String> = goals.iter().map(|g| g["name"].as_str().unwrap().to_string()).collect();
+    assert_eq!(names.len(), 23, "{names:?}");
+    assert_eq!((names[0].as_str(), goals[0]["count"].as_str()), (FINDER_START.name(), Some(FINDER_START.name())), "the balance of worth first");
+    assert!(goals.iter().all(|g| g["count"].as_str() != Some(CountKind::BearsOn.name()) && g["places"].is_null()), "no candidate reads places");
+    for kind in &kinds {
+        assert!(names.contains(&format!("may_move {kind}")) && names.contains(&format!("units_off_their_start {kind}")) && names.contains(&format!("bears_near_the_other_leader {kind}")), "{kind}: {names:?}");
+        assert!(!names.contains(&format!("worth_of_units {kind}")) && !names.contains(&format!("fewer_units_when_ahead {kind}")), "{kind}: a count of no kinds is written alone only");
+    }
+    for alone in ["may_move", "units_off_their_start", "bears_near_the_other_leader", "fewer_units_when_ahead"] { assert!(names.contains(&alone.to_string()), "{alone}"); }
+    assert_eq!(names[2], candidate_name(CountKind::UnitsOffTheirStart, Some(kinds[0].as_str())));
+    assert_eq!(goals.iter().filter(|g| g["kinds"].is_array()).count(), 18);
+    // read as a goals file, the same names in the same order
+    let source = HandGoals::of_text(&v.to_string(), &k.game).unwrap();
+    assert_eq!(GoalSource::<R>::goals(&source), names);
+    // the goals of the hand list that are among the candidates, by their count and kinds
+    let hand: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(given("goals_hand.json")).unwrap()).unwrap();
+    let among = hand["goals"].as_array().unwrap().iter().filter(|h| goals.iter().any(|g| g["count"] == h["count"] && g["kinds"] == h["kinds"] && h["places"].is_null())).count();
+    assert_eq!(among, 7, "of the nine goals of the hand list");
+    // the goals found as a goals file, in the order named
+    let found = vec![names[0].clone(), names[9].clone(), names[2].clone()];
+    let file = found_goals_file(&v, &found).unwrap();
+    assert_eq!(GoalSource::<R>::goals(&HandGoals::of_text(&file.to_string(), &k.game).unwrap()), found);
+    assert!(found_goals_file(&v, &["no such goal".to_string()]).is_err());
+    // with one kind of unit only, a count with that kind is the count alone: not written twice
+    assert_eq!(candidate_goals(&kinds[..1])["goals"].as_array().unwrap().len(), 5);
+}
+
+/// THE FAR GOALS OF THE LOG MADE FOR THE FINDER (plan 88 stage S17), in their order: the goal held at the start, the cause, the noise.
+const FINDER_FAR: [&str; 3] = ["the goal held at the start", "the cause", "the noise"];
+
+/// A log and a teacher's memory made here for the finder (plan 88 stage S17): `games` games of `per` decisions each, four columns a decision, no kept fact,
+/// nothing standing, the three far goals of `FINDER_FAR`. At the decision `p` of the game `g`, the level after the move numbered `j` is: of the goal held at the
+/// start (g + 2p + 3j) mod 5; of THE CAUSE (j + g + p) mod 4, four different levels in the four columns; of THE NOISE (131 g + 31 p + 17 j + 7 j^2) mod 11.
+/// The teacher's expected score of a move for its mover is 0.5 + 0.1 x the level of the cause after it, and nothing else: the cause is the whole of the target.
+fn finder_log(games: usize, per: usize) -> (String, String) {
+    let (mut log, mut memory) = (String::new(), String::new());
+    for g in 0..games {
+        for p in 0..per {
+            let columns: Vec<serde_json::Value> = (0..4).map(|j| {
+                let after = format!("game {g} decision {p} after the move {j}");
+                let cause = ((j + g + p) % 4) as f64;
+                memory.push_str(&format!("{after}\tz0z0 0 {}\n", 1.0 - (0.5 + 0.1 * cause)));
+                serde_json::json!({ "move": format!("m{j}"), "after": after, "over": null, "against": [], "for": [], "settled": [], "holds": [],
+                    "far_after": [((g + 2 * p + 3 * j) % 5) as f64, cause, ((131 * g + 31 * p + 17 * j + 7 * j * j) % 11) as f64] })
+            }).collect();
+            log.push_str(&(serde_json::json!({ "game": g, "ply": p, "position": format!("game {g} decision {p}"), "moves": ["m0", "m1", "m2", "m3"], "chosen": "m0",
+                "stop": "separated", "spent": 0, "facts": [], "far": FINDER_FAR, "far_before": [0.0, 0.0, 0.0], "items": [], "columns": columns }).to_string() + "\n"));
+        }
+    }
+    (log, memory)
+}
+
+/// PLAN 88 stage S17: THE SELECTION on the log made here (`finder_log`, 12 games of 6 decisions, the first 8 fitted, the last 4 held out). Started from the goal
+/// held at the start, the cause lowers the fitted loss most and the held-out expected score given up falls with it: kept; then the noise is the only candidate
+/// left, and with the cause held the estimate already puts the best move first in every held-out decision, so the given up does not fall: not kept, and the
+/// selection ends. The fit on a subset with every far goal in the log's order gives the weights of the stage `fit`; an estimate that reads a far goal the log does
+/// not hold is refused; with no game held out the finder cannot decide its stop and says so.
+#[test]
+fn the_finder_keeps_the_cause_and_not_the_noise() {
+    let l = CycleLimits::default();
+    let dir = scratch("finder");
+    let log = dir.join("log.jsonl");
+    let (text, memory) = finder_log(12, 6);
+    std::fs::write(&log, text).unwrap();
+    let teacher = Remembered::of_text(&memory);
+    let rows = LogRows::read(&log, &teacher, &FitKinds::default(), 8, &l).unwrap();
+    assert_eq!((rows.far.clone(), rows.held_out), (FINDER_FAR.map(String::from).to_vec(), 24));
+    // with every far goal in the log's order, the weights of the stage fit
+    let (all, c) = rows.fit_on(&[0, 1, 2], &l).unwrap();
+    let (by_fit, by_fit_c) = fit(&log, &teacher, &FitKinds::default(), 8, &dir.join("fit.txt"), &l, "test").unwrap();
+    assert_eq!((all.w.clone(), all.far.clone(), c.rows, c.positions), (by_fit.w, by_fit.far, by_fit_c.rows, by_fit_c.positions));
+    assert_eq!((c.rows, c.positions, c.held_out), (8 * 6 * 4, 8 * 6, 24));
+    // the selection
+    let found = find_goals(&rows, &[FINDER_FAR[0].to_string()], &l, 2).unwrap();
+    assert_eq!(found.goals, vec![FINDER_FAR[0].to_string(), FINDER_FAR[1].to_string()], "{:?}", found.steps);
+    assert_eq!(found.steps.len(), 2, "{:?}", found.steps);
+    let (s1, s2) = (&found.steps[0], &found.steps[1]);
+    assert!(s1.goal == FINDER_FAR[1] && s1.kept && s1.candidates == 2 && s1.loss_after < s1.loss_before && s1.held_after < s1.held_before, "{s1:?}");
+    assert!(s1.held_after.abs() < 1e-12, "with the cause the best move is put first in every held-out decision: {s1:?}");
+    assert!(s2.goal == FINDER_FAR[2] && !s2.kept && s2.candidates == 1 && s2.held_after >= s2.held_before, "{s2:?}");
+    assert_eq!(found.model.far, found.goals);
+    // the given up is measured at every decision, the fitted games and the held-out apart
+    let [fitted, held] = rows.given_up(&found.model).unwrap();
+    assert_eq!((fitted.measured, fitted.missing, held.measured, held.missing), (48, 0, 24, 0));
+    let stranger = SpaceModel::nothing_with(vec![], vec!["a goal the log does not hold".into()], goals(), readings()[0]);
+    assert!(rows.given_up(&stranger).is_err());
+    assert!(find_goals(&rows, &["a goal the log does not hold".to_string()], &l, 2).is_err());
+    // with no game held out, no stop can be decided
+    let none_held = LogRows::read(&log, &teacher, &FitKinds::default(), 12, &l).unwrap();
+    assert!(find_goals(&none_held, &[FINDER_FAR[0].to_string()], &l, 2).is_err());
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------------- the harness
 
 /// PLAN 88 stage S2c: THE RELATIONS OF THE FACT LANGUAGE THAT ARE ANSWERS OF A SEARCH OR OF THE RULES (plan 84: whether a side can keep, can force, threatens, can
@@ -1346,6 +1460,117 @@ fn the_crank() {
         }
     }
     println!("OBS 88 crank: {:.1} s in all", t_all.elapsed().as_secs_f64());
+}
+
+/// THE FINDER OF FAR GOALS (plan 88 stage S17; SYSTEM_SPEC 11, the block "The finder of far goals"; ignored), driven by the environment as `the_crank` is:
+/// `SP_LABELS`, `SP_MEMORY`, `SP_LEDGER`, `SP_GAMES` (5), `SP_FIT_GAMES` (the first so many games are fitted, the rest held out; it must be below `SP_GAMES`, for
+/// the stop is decided on the games held out), `SP_FACTS`, `SP_LEFT`, `SP_ITEMS`, `SP_LINE_MOVES`, `SP_OUT` (as the crank), `SP_TEACHER=memory`, and the
+/// assembly's kinds as the crank reads them (`kinds_of_env`); the fit's kinds are the ones used. In order, each stage timed: THE CANDIDATES written
+/// (`candidate_goals` over the game's kinds of unit, `goals_candidates.json`) and read as the source of goals; the teacher asked on all cores for the positions
+/// the seed reads; THE SEED with every candidate as a far column (`estimate_candidates.txt`); THE PLAY of the games once with that estimate and that source
+/// (`log_candidates.jsonl`), as the crank's first round; the teacher asked for the log; THE LOG READ ONCE (`LogRows`); THE SELECTION (`find_goals`, from the
+/// balance of worth, its fits on all cores); THE GOALS FOUND written as `goals_found.json` and read back as a goals file. Last, THE TEST OF IT (SYSTEM_SPEC 11):
+/// for each goal of the hand list, whether a candidate has its count and kinds, and whether that candidate was found and at which step.
+#[test]
+#[ignore]
+fn the_finder() {
+    use cs_game::placed::Placed;
+    let t_all = Instant::now();
+    let l = CycleLimits { space_left: env_u("SP_LEFT", CycleLimits::default().space_left), ..CycleLimits::default() };
+    let ws = WsLimits { items: env_u("SP_ITEMS", WsLimits::default().items as u64) as usize, line_moves: env_u("SP_LINE_MOVES", WsLimits::default().line_moves as u64) as u32, ..WsLimits::default() };
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let labels = PathBuf::from(std::env::var("SP_LABELS").expect("SP_LABELS"));
+    let games = env_u("SP_GAMES", 5) as usize;
+    let fit_games = env_u("SP_FIT_GAMES", games as u64) as usize;
+    assert!(fit_games < games, "SP_FIT_GAMES ({fit_games}) must be below SP_GAMES ({games}): the finder decides its stop on the games held out");
+    let out = std::env::var("SP_OUT").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../artifacts/experiments/space_88"));
+    let memory = std::env::var("SP_MEMORY").map(PathBuf::from).unwrap_or_else(|_| labels.with_file_name(format!("line_memory_depth{}.tsv", l.line_teacher_depth)));
+    std::fs::create_dir_all(&out).unwrap();
+    let ledger = out.join("ledger_read.jsonl");
+    std::fs::copy(std::env::var("SP_LEDGER").expect("SP_LEDGER"), &ledger).unwrap();
+
+    // THE INPUTS, as the crank reads them
+    let t = Instant::now();
+    let text: String = std::fs::read_to_string(&labels).unwrap().lines().take(games).map(|x| format!("{x}\n")).collect();
+    let k = kit();
+    let (corpus, n) = Corpus::read(&k.game, &text);
+    let kept_all = kept_of(&ledger, &l);
+    let which_facts = std::env::var("SP_FACTS").unwrap_or_else(|_| "all".into());
+    assert!(["all", "board"].contains(&which_facts.as_str()), "SP_FACTS: `all` or `board`, not `{which_facts}`");
+    let kept = if which_facts == "board" { board_facts(&kept_all) } else { KeptFacts::new(kept_all.bodies.clone(), kept_all.defs.clone(), kept_all.fuse) };
+    let own = out.join(format!("teacher_memory_depth{}.tsv", l.line_teacher_depth));
+    if !own.exists() && memory.exists() { std::fs::copy(&memory, &own).unwrap(); }
+    let engine; let read_only;
+    let teacher: &dyn ByText = if std::env::var("SP_TEACHER").map(|x| x == "memory").unwrap_or(false) { read_only = Remembered::open(&own).unwrap(); &read_only }
+        else { engine = OutsideEngine::open("stockfish", &own, l.line_teacher_depth, l.line_teacher_lines, l.line_end_score); &*engine };
+    println!("OBS 88 finder: {} games read, {} positions of them in the corpus; the games numbered below {fit_games} are fitted, the games numbered {fit_games} to {} held out; SP_FACTS={which_facts}: {} kept facts; the teacher's memory holds {} positions; {threads} threads; read in {:.2} s",
+        n.games, n.decisions, n.games.saturating_sub(1), kept.texts.len(), teacher.held(), t.elapsed().as_secs_f64());
+
+    // THE CANDIDATES
+    let t = Instant::now();
+    let kinds_of_unit = k.game.kind_names();
+    let candidates = candidate_goals(&kinds_of_unit);
+    let candidates_file = out.join("goals_candidates.json");
+    std::fs::write(&candidates_file, serde_json::to_string_pretty(&candidates).unwrap()).unwrap();
+    let source = HandGoals::read(&candidates_file, &k.game).unwrap();
+    let names = GoalSource::<R>::goals(&source);
+    println!("OBS 88 finder candidates: {} goals from the count kinds that read no list of places and the game's {} kinds of unit ({}): {}; written {}; {:.2} s",
+        names.len(), kinds_of_unit.len(), kinds_of_unit.join(", "), names.iter().map(|x| format!("`{x}`")).collect::<Vec<_>>().join(", "), candidates_file.display(), t.elapsed().as_secs_f64());
+
+    // THE SEED with every candidate as a far column, as the crank's first round
+    let t = Instant::now();
+    let texts = asks_of_corpus(&corpus, &make(), fit_games, threads);
+    let (asked, sec) = ask_all(teacher, &texts, threads);
+    println!("OBS 88 finder the teacher on demand before the seed: {asked} positions asked, its memory now holds {}; {sec:.1} s wall on {threads} threads; {:.2} s for the stage", teacher.held(), t.elapsed().as_secs_f64());
+    let t = Instant::now();
+    let estimate = out.join("estimate_candidates.txt");
+    let (m0, _) = seed(&corpus, &make(), &kept, &source, teacher, &FitKinds::default(), fit_games, &estimate, &l, threads, "finder").unwrap();
+    println!("OBS 88 finder the seed: {} far columns; {:.2} s for the stage", m0.far.len(), t.elapsed().as_secs_f64());
+
+    // THE PLAY of the games once, with that estimate and the candidates as the source
+    let t = Instant::now();
+    let kinds = kinds_of_env();
+    let log = out.join("log_candidates.jsonl");
+    let pc = play(&corpus, &make(), &kept, &source, &Arc::new(m0), games, &log, &l, &ws, &kinds, threads, "finder").unwrap();
+    println!("OBS 88 finder the play: {} decisions of {} games logged with every candidate as a far column; the threats looked for by `{}`; {:.2} s for the stage", pc.decisions, pc.games, kinds.threats, t.elapsed().as_secs_f64());
+    let t = Instant::now();
+    let texts = asks_of_log(&log).unwrap();
+    let (asked, sec) = ask_all(teacher, &texts, threads);
+    println!("OBS 88 finder the teacher on demand for the log: {asked} positions asked, its memory now holds {}; {sec:.1} s wall on {threads} threads; {:.2} s for the stage", teacher.held(), t.elapsed().as_secs_f64());
+
+    // THE LOG READ ONCE, THE SELECTION
+    let t = Instant::now();
+    let rows = LogRows::read(&log, teacher, &FitKinds::default(), fit_games, &l).unwrap();
+    println!("OBS 88 finder the log read once: {} far goals, {} kept facts, {} logged decisions held out; {:.2} s for the stage", rows.far.len(), rows.facts.len(), rows.held_out, t.elapsed().as_secs_f64());
+    let start = vec![candidate_name(FINDER_START, None)];
+    let found = find_goals(&rows, &start, &l, threads).unwrap();
+    for x in found.model.lines() { println!("OBS 88 finder the estimate fitted with the goals found: {x}"); }
+
+    // THE GOALS FOUND as a goals file, read back as one
+    let t = Instant::now();
+    let found_file = out.join("goals_found.json");
+    std::fs::write(&found_file, serde_json::to_string_pretty(&found_goals_file(&candidates, &found.goals).unwrap()).unwrap()).unwrap();
+    let back = HandGoals::read(&found_file, &k.game).unwrap();
+    assert_eq!(GoalSource::<R>::goals(&back), found.goals);
+    println!("OBS 88 finder written: {} goals in {}, read back by the hand goals' reader; {:.2} s", found.goals.len(), found_file.display(), t.elapsed().as_secs_f64());
+
+    // THE TEST OF IT: the goals of the hand list among the candidates, and which were found
+    let hand: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(given("goals_hand.json")).unwrap()).unwrap();
+    let cands = candidates["goals"].as_array().unwrap();
+    for h in hand["goals"].as_array().unwrap() {
+        let name = h["name"].as_str().unwrap_or("?");
+        let same = cands.iter().find(|g| g["count"] == h["count"] && g["kinds"] == h["kinds"] && h["places"].is_null()).and_then(|g| g["name"].as_str());
+        let said = match same {
+            None => format!("not among the candidates (it reads {})", if h["places"].is_null() { "more than one kind of unit" } else { "a list of places" }),
+            Some(c) if c == start[0] => format!("the candidate `{c}`, held at the start"),
+            Some(c) => match found.steps.iter().position(|s| s.goal == c && s.kept) {
+                Some(i) => format!("the candidate `{c}`, FOUND at step {}: the fitted loss {:.8} -> {:.8}, the held-out given up {:.4} -> {:.4}", i + 1, found.steps[i].loss_before, found.steps[i].loss_after, found.steps[i].held_before, found.steps[i].held_after),
+                None => format!("the candidate `{c}`, not found"),
+            },
+        };
+        println!("OBS 88 finder the hand list: `{name}` (count `{}`): {said}", h["count"].as_str().unwrap_or("?"));
+    }
+    println!("OBS 88 finder: {:.1} s in all", t_all.elapsed().as_secs_f64());
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------------ whole games (stage S3)
