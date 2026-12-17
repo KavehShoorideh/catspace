@@ -18,11 +18,25 @@
 //!   `parts(goal kit, facts, estimate, limits) -> Parts`  THE ASSEMBLY, written in this one place.
 //!   `SpaceMover::new(model, kept, make, limits, cycle limits)`  A KIND OF THE BONE `player::Mover`: at a position, `cs_workspace::decide` over `parts`.
 //!   THE LOOP, four stages, each usable alone, each printing lines `OBS 88 <tag> ...` with its own seconds and its counts:
-//!     `seed(corpus, make, kept, teacher, games, out, ..)`  the first estimate, before any log exists: the fit with no columns of what stands, from the corpus.
-//!     `play(corpus, make, kept, model, games, log, ..)`    the working space decides at every position of the first games, in the order of play; a line of JSON a decision.
-//!     `compare(corpus, kit, log, teacher, ..)`             the log beside the teacher: counts only, each with its denominator.
-//!     `fit(log, teacher, out, ..)`                         the estimate fitted again on the logged columns, written where `play` reads it.
+//!     `seed(corpus, make, kept, teacher, target, games, out, ..)`  the first estimate, before any log exists: the fit with no columns of what stands, from
+//!                     every position the corpus holds of the first games (the games the fit reads).
+//!     `play(corpus, make, kept, model, games, log, ..)`    the working space decides at every position of the first games, in the order of play; then the
+//!                     cells of the decision's table are SETTLED (below); a line of JSON a decision.
+//!     `compare(corpus, kit, log, teacher, facts alone, fit games, ..)`  the log beside the teacher: counts, each with its denominator, and the expected score
+//!                     given up a decision; printed once for the games the fit reads and once for the games held out of it.
+//!     `fit(log, teacher, kinds, fit games, out, ..)`       the estimate fitted again on the logged columns of the games it reads, written where `play` reads it.
 //!   One turn of the crank: seed (once), then play, compare, fit, and round again with the new file. The harness: `tests/space_88.rs`, `the_crank`.
+//!   PLAN 88 stage S1, THE LEARNING SEES THE TRUTH (ledger rows 146, 147, 149):
+//!   `After`, `after_of`, `afters`  a legal move with the position after it as the corpus words it and, where the game is over there by the rules, the class
+//!                     of the outcome for the side that moved. The stage `play` logs it for every column.
+//!   `move_label(after, teacher, limits) -> Option<(class, expected score)>`  THE CLASS AND THE EXPECTED SCORE OF A MOVE for the side that moves it (see THE
+//!                     TARGET OF THE FIT). Called by the kind `EveryMove` and by `compare`.
+//!   `to_ask`, `asks_of_corpus`, `asks_of_log`  the texts of the positions the teacher is asked for on all cores (`teach::ask_all`) before `seed`, `compare`
+//!                     and `fit` read its answers: each position and the position after each of its legal moves.
+//!   `settle(g, s, table, calculator, allowance)`  every cell of a decision's table that takes part and is not answered for good, asked again (see `play`).
+//!   THE DOOR `Target`, kinds `EveryMove` (used) and `TeachersLines` (kept): which legal moves of a position get a row of the fit, and their classes.
+//!   THE DOOR `FittedList`, kinds `ReadSettled` (used) and `ReadAgainst` (kept): which list of a logged column the fit reads.
+//!   `FitKinds`        the kinds the fit is told (the reading of a column, the target, the list), by default the ones used.
 //!
 //! THE ESTIMATE. A multinomial logistic regression over three classes, win, draw and loss for the side that moves (Theil 1969, "A multinomial extension of the
 //! linear logit model"), fitted by maximum likelihood with a ridge (le Cessie and van Houwelingen 1992, "Ridge estimators in logistic regression") by Newton's
@@ -34,18 +48,26 @@
 //! exchanged. `of_state(s)`: at an ended position the rules' class for the deciding side (its entry above every other side's: win; below one: loss; else
 //! draw), with all its weight; else the side to move plays its best move by the model with nothing standing (the greatest win + draw / 2, a tie to the earlier
 //! move: one ply of lookahead on the estimate), and where that side is not the deciding one, win and loss are exchanged.
-//! THE TARGET OF THE FIT. The teacher's memory (`teach::Remembered`) holds, for a position, the lines of its multi-line mode: for each, the first move, a score in
-//! the teacher's own unit, and its expected score of the game for the side to move (0 lost, a half drawn, 1 won). A move among the lines is SCORED; its class
-//! is read off its expected score by the two thresholds `Limits::space_win_at` and `space_loss_at` (INVENTED). The expected score is read, not the score in the
-//! teacher's unit, for it is on the scale of the three outcomes and asks no unit of worth. A move outside the lines has no class in the fit. In `compare`
-//! alone, a move outside the lines is read as no better than the teacher's last line (the multi-line mode lists its best lines first), so it is counted as
-//! losing where that line is.
-//! WHICH READING OF A COLUMN IS FITTED. The log keeps both lists of a column (its unanswered cells taken against us, and for us); the fit reads the list taken
-//! against us, the reading behind the move's low, which is the one the controller holds a move by.
-//! DETERMINISTIC: a decision of `play` is a function of its position, the estimate and the limits (the parts are made afresh for each); the games run on all
-//! cores, each thread with its own kit and parts, and the lines are written in the order of the games and of their plies.
-//! IT DOES NOT: measure how well anything plays; ask the outside engine (the memory alone: a position it does not hold is skipped and counted); read senses;
-//! fit the clock; fit on moves the teacher did not score; read the list of a column taken for us in the fit; build producers for more than two sides.
+//! THE TARGET OF THE FIT, a door (`Target`). The teacher (`teach::ByText`) holds, for a position, the lines of its multi-line mode: for each, the first move,
+//! a score in the teacher's own unit, and its expected score of the game for the side to move (0 lost, a half drawn, 1 won). The expected score is read, not
+//! the score in the teacher's unit, for it is on the scale of the three outcomes and asks no unit of worth; a class is read off an expected score by the two
+//! thresholds `Limits::space_win_at` and `space_loss_at` (INVENTED). THE KIND USED, `EveryMove` (plan 88 stage S1): a row for EVERY legal move of a position,
+//! its class by `move_label`: where the game is over after the move, the rules' class; else the teacher is asked, on demand, for the position after the move,
+//! and the move's expected score is 1 less the expected score of the teacher's first (best) line there, the other side being the one to move there (a game of
+//! two sides, as the teacher's lines are). A move whose position after it the teacher does not hold has no row, and is counted. THE KIND KEPT,
+//! `TeachersLines`: a row only for the moves among the teacher's lines at the position. In `compare`'s counts of the first build alone, a move outside the
+//! lines is read as no better than the teacher's last line (the multi-line mode lists its best lines first), so it is counted as losing where that line is.
+//! WHICH LIST OF A COLUMN IS FITTED, a door (`FittedList`). The log keeps three lists of a column: its unanswered cells taken against us, the same taken for us,
+//! and SETTLED: after the decision is logged, the stage `play` asks the calculator again, with `Limits::space_settle` positions, every cell of the table that
+//! takes part and is not answered for good (in the learning there is no clock); the list `settled` gives each standing item the chance the calculator gave,
+//! and a cell it still could not answer keeps its value taken against us. The decision is not changed by the settling. The kind used reads `settled`; the
+//! kind kept reads the list taken against us.
+//! DETERMINISTIC: a decision of `play` is a function of its position, the estimate and the limits (the parts and the marks are made afresh for each, and the
+//! settling asks the cells in table order with the same calculator); the decisions run on all cores, each thread with its own kit, and the lines are written
+//! in the order of the games and of their plies.
+//! IT DOES NOT: measure how well anything plays (the stage `compare` prints counts and the expected score given up beside the teacher, nothing more); ask the
+//! teacher but through `teach::ByText` (the caller hands in the kind: on demand, or the memory alone); read senses; fit the clock; read the list of a column
+//! taken for us in the fit; build producers for more than two sides.
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::Path;
@@ -64,8 +86,8 @@ use cs_workspace::kinds::by_order::{ByOrderCalculator, ByOrderProducer, Goal};
 use cs_workspace::kinds::ends::{EndsCalculator, EndsProducer};
 use cs_workspace::kinds::Both;
 use cs_workspace::record::line_names;
-use cs_workspace::table::standing_rows;
-use cs_workspace::{decide, Calculator, Estimate, Facts, How, Parts, Producer, Standing, Stop, Time, Wdl};
+use cs_workspace::table::{answered, chance, standing_rows, takes_part};
+use cs_workspace::{decide, Answer, Calculator, Estimate, Facts, How, Parts, Producer, Standing, Stop, Table, Time, Wdl};
 use serde_json::{json, Value};
 
 use super::corpus::{Corpus, Decision, Kit, MakeKit};
@@ -100,6 +122,110 @@ pub const CLASS_LOSS: usize = 2;
 pub fn class_of(expected: f64, l: &Limits) -> usize {
     if expected >= l.space_win_at { CLASS_WIN } else if expected <= l.space_loss_at { CLASS_LOSS } else { CLASS_DRAW }
 }
+
+/// The words of the classes in the log.
+fn class_word(k: usize) -> &'static str { match k { CLASS_WIN => "win", CLASS_LOSS => "loss", _ => "draw" } }
+fn class_of_word(w: &str) -> Option<usize> { match w { "win" => Some(CLASS_WIN), "draw" => Some(CLASS_DRAW), "loss" => Some(CLASS_LOSS), _ => None } }
+
+// ------------------------------------------------------------------------------------------------------------------------------------------ labels for every move
+
+/// PLAN 88 stage S1, LABELS FOR EVERY MOVE ON DEMAND (SYSTEM_SPEC 11, the blocks on the working space; ledger row 146): one legal move of a position as the
+/// labels read it: its name, the position after it as the corpus words it, and, where the game is over there by the rules, the class of the outcome for the
+/// side that moved (`CLASS_WIN`, `CLASS_DRAW`, `CLASS_LOSS`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct After { pub name: String, pub text: String, pub over: Option<usize> }
+
+/// The class of an ended position for `side`, by the rules (`of_outcome`).
+pub fn class_of_end(o: &[i64], side: Role) -> usize {
+    let w = of_outcome(o, side);
+    if w.win > 0.5 { CLASS_WIN } else if w.loss > 0.5 { CLASS_LOSS } else { CLASS_DRAW }
+}
+
+/// The move `m` of the side to move at `s`, with the position after it (see `After`).
+pub fn after_of<G: Game + StateText>(g: &G, s: &G::State, m: &G::Move) -> After {
+    let c = g.apply(s, m);
+    After { name: g.move_name(s, m), text: g.state_text(&c), over: g.outcome(&c).map(|o| class_of_end(&o, g.turn(s))) }
+}
+
+/// Every legal move of `s`, in the game's order (the order of the table's columns and of the marks), with the position after it.
+pub fn afters<G: Game + StateText>(g: &G, s: &G::State) -> Vec<After> { g.moves(s).iter().map(|m| after_of(g, s, m)).collect() }
+
+/// THE CLASS AND THE EXPECTED SCORE OF A MOVE for the side that moves it (plan 88 stage S1; ledger row 146): where the game is over after the move, the rules'
+/// class, its expected score 1 won, a half shared, 0 lost; else the teacher is asked for the position after the move (on demand where its kind asks the outside
+/// program), and the expected score is 1 less the expected score of its first (best) line there, the other side being the one to move there; the class by the
+/// thresholds (`class_of`). None where the teacher holds nothing for that position.
+pub fn move_label(after: &After, teacher: &dyn ByText, l: &Limits) -> Option<(usize, f64)> {
+    if let Some(k) = after.over { return Some((k, match k { CLASS_WIN => 1.0, CLASS_LOSS => 0.0, _ => 0.5 })); }
+    let best = teacher.told(&after.text)?.into_iter().next()?;
+    let e = 1.0 - best.expected;
+    Some((class_of(e, l), e))
+}
+
+/// The texts the teacher is asked for at a position before the stages read its answers: the position itself (the counts of the first build read its lines)
+/// and the position after each legal move where the game is not over there (the label of every move).
+pub fn to_ask(position: &str, moves: &[After]) -> Vec<String> {
+    std::iter::once(position.to_string()).chain(moves.iter().filter(|a| a.over.is_none()).map(|a| a.text.clone())).collect()
+}
+
+/// The texts of `v` with each kept once, in the order of first meeting.
+fn once_each(v: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    v.into_iter().filter(|x| seen.insert(x.clone())).collect()
+}
+
+/// What the teacher is asked for before `seed` reads every position of the first `games` games of the corpus (`to_ask` at each), once each; the positions
+/// after the moves are made on `threads` threads.
+pub fn asks_of_corpus<G>(corpus: &Corpus<G>, make: &MakeKit<G>, games: usize, threads: usize) -> Vec<String>
+where G: Game + StateText + 'static, G::State: Send + Sync, G::Move: Send + Sync {
+    let n = games.min(corpus.games.len());
+    let ids: Vec<usize> = corpus.games[..n].iter().flat_map(|sp| sp.from..sp.to).collect();
+    let per: Vec<Vec<String>> = spread_over(make, ids.len(), threads, |i, kit| { let d = &corpus.decisions[ids[i]]; to_ask(&kit.game.state_text(&d.state), &afters(&kit.game, &d.state)) });
+    once_each(per.into_iter().flatten())
+}
+
+/// What the teacher is asked for before `compare` and `fit` read a log (`to_ask` at each logged decision), once each.
+pub fn asks_of_log(log: &Path) -> Result<Vec<String>, String> {
+    let logged = read_log(log)?;
+    Ok(once_each(logged.iter().flat_map(|d| to_ask(&d.position, &d.columns.iter().map(|c| c.after.clone()).collect::<Vec<_>>()))))
+}
+
+/// What a kind of target says of one legal move: its class; not scored by this kind; or the teacher does not hold what the kind asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Label { Class(usize), NotScored, NotHeld }
+
+/// THE DOOR OF THE TARGET OF THE FIT (plan 88 stage S1; SYSTEM_SPEC 11, the blocks on the working space; ledger rows 146 and 147): which legal moves of a
+/// position get a row of the fit, and the class of each. `labels` is handed the position as the corpus words it and its legal moves with the positions after
+/// them (`After`), in the game's order, and answers a `Label` for each in that order. WHO CALLS IT: the stages `seed` and `fit`, told the kind by the caller.
+pub trait Target: Send + Sync {
+    fn name(&self) -> &'static str;
+    fn labels(&self, position: &str, moves: &[After], teacher: &dyn ByText, l: &Limits) -> Vec<Label>;
+}
+
+/// KIND OF `Target`, THE ONE USED (plan 88 stage S1; SYSTEM_SPEC 11, the blocks on the working space; ledger rows 146 and 147): a row for every legal move, its class by `move_label` (the rules where the game is over after the move; else the teacher asked for
+/// the position after it). A move whose position after it the teacher does not hold is `NotHeld`.
+pub struct EveryMove;
+/// KIND OF `Target`, KEPT AND NOT USED (the first build of plan 88; SYSTEM_SPEC 11, the blocks on the working space; ledger row 147): a row only for the moves among the teacher's lines at the position, the class by the line's expected
+/// score; a move outside the lines is `NotScored`; a position the teacher does not hold gives `NotHeld` for every move. WHY NOT: the teacher's memory holds
+/// three lines a position, so the estimate is fitted on at most three moves a position, nearly all good ones, and never sees a weak move.
+pub struct TeachersLines;
+
+impl Target for EveryMove {
+    fn name(&self) -> &'static str { "every move" }
+    fn labels(&self, _position: &str, moves: &[After], teacher: &dyn ByText, l: &Limits) -> Vec<Label> {
+        moves.iter().map(|a| move_label(a, teacher, l).map_or(Label::NotHeld, |(k, _)| Label::Class(k))).collect()
+    }
+}
+impl Target for TeachersLines {
+    fn name(&self) -> &'static str { "the teacher's lines" }
+    fn labels(&self, position: &str, moves: &[After], teacher: &dyn ByText, l: &Limits) -> Vec<Label> {
+        let Some(lines) = teacher.told(position).filter(|x| !x.is_empty()) else { return vec![Label::NotHeld; moves.len()] };
+        moves.iter().map(|a| lines.iter().find(|t| t.mv == a.name).map_or(Label::NotScored, |t| Label::Class(class_of(t.expected, l)))).collect()
+    }
+}
+/// The kinds of target, the one used first.
+pub fn targets() -> [&'static dyn Target; 2] { [&EveryMove, &TeachersLines] }
+/// The kind of target of a name; None where no kind has it.
+pub fn target_of(name: &str) -> Option<&'static dyn Target> { targets().into_iter().find(|t| t.name() == name) }
 
 // ------------------------------------------------------------------------------------------------------------------------------------------ the kept facts read
 
@@ -212,6 +338,41 @@ impl ColumnReading for MostAndCount {
 pub fn readings() -> [&'static dyn ColumnReading; 2] { [&StakeByChance, &MostAndCount] }
 /// The kind of a name; None where no kind has it.
 pub fn reading_of(name: &str) -> Option<&'static dyn ColumnReading> { readings().into_iter().find(|r| r.name() == name) }
+
+/// The lists of one logged column that the fit may read: its standing items with their chances taken against us, and SETTLED (see the head).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ColumnLists { pub against: Vec<Standing>, pub settled: Vec<Standing> }
+
+/// THE DOOR OF WHICH LIST OF A LOGGED COLUMN THE FIT READS (plan 88 stage S1; SYSTEM_SPEC 11, the blocks on the working space; ledger row 147). `pick` hands
+/// back the list the fit reads the columns of what stands from. WHO CALLS IT: the stage `fit`, told the kind by the caller.
+pub trait FittedList: Send + Sync {
+    fn name(&self) -> &'static str;
+    fn pick<'c>(&self, lists: &'c ColumnLists) -> &'c [Standing];
+}
+/// KIND OF `FittedList`, THE ONE USED (plan 88 stage S1; SYSTEM_SPEC 11, the blocks on the working space; ledger row 147): the list `settled`, each cell asked again of the calculator after the decision with `Limits::space_settle` positions (a cell still not
+/// answered keeps its value taken against us). So an item of ours the calculator answers true counts in the fit as true.
+pub struct ReadSettled;
+/// KIND OF `FittedList`, KEPT AND NOT USED (the first build of plan 88; SYSTEM_SPEC 11, the blocks on the working space; ledger row 147): the list taken against us, the reading behind the move's low. WHY NOT: an unanswered item of ours has
+/// chance 0 taken against us, so its column is 0 in every row, its weight is fitted to 0, the controller then finds no worth in asking it, and it is never
+/// answered (traced 2026-12-16, one run: 2964 of 2964 cells of our items "not asked").
+pub struct ReadAgainst;
+impl FittedList for ReadSettled {
+    fn name(&self) -> &'static str { "settled" }
+    fn pick<'c>(&self, lists: &'c ColumnLists) -> &'c [Standing] { &lists.settled }
+}
+impl FittedList for ReadAgainst {
+    fn name(&self) -> &'static str { "against" }
+    fn pick<'c>(&self, lists: &'c ColumnLists) -> &'c [Standing] { &lists.against }
+}
+/// The kinds of list, the one used first.
+pub fn fitted_lists() -> [&'static dyn FittedList; 2] { [&ReadSettled, &ReadAgainst] }
+/// The kind of list of a name; None where no kind has it.
+pub fn fitted_list_of(name: &str) -> Option<&'static dyn FittedList> { fitted_lists().into_iter().find(|t| t.name() == name) }
+
+/// The kinds the stage `fit` is told (plan 88 stage S1; ledger row 147): how a column of what stands is read, the target, the list of a logged column. The default is the kind used of each.
+#[derive(Clone, Copy)]
+pub struct FitKinds { pub reading: &'static dyn ColumnReading, pub target: &'static dyn Target, pub list: &'static dyn FittedList }
+impl Default for FitKinds { fn default() -> Self { FitKinds { reading: readings()[0], target: targets()[0], list: fitted_lists()[0] } } }
 const HEAD: &str = "# space estimate v1: a multinomial logit over win, draw, loss for the side that moves (draw the reference); a line a column: kind, name, weight win, weight draw, weight loss, a tab between";
 
 impl SpaceModel {
@@ -367,26 +528,39 @@ pub fn near_goal<G: Game + Placed + 'static>(kit: &Arc<Kit<G>>, name: &str) -> G
 pub struct Kinds { pub stake: String, pub goal: String }
 impl Default for Kinds { fn default() -> Self { Kinds { stake: STAKES[0].into(), goal: GOAL_KEEPS.into() } } }
 
-/// THE ASSEMBLY: two producers by order (one for each side) whose goal is "this move takes a unit", two producers of ends, the calculator `Both` routing each
-/// item to the calculator of its kind, the facts and the estimate handed in, no senses, the clock `EvenShare`, the aim `ToWin`. `goals`: the kit the goal
-/// doors read the game through.
-/// The names of the kinds of stake the assembly can make, the one used first (`cs_workspace::stake`).
-pub const STAKES: [&str; 2] = ["by balance", "by estimate"];
-/// The balance of worth of a position for a side: the worth of its units less the worth of the others', by the kit's table of worths (a kind the table does
-/// not name counts nothing; with no table every unit counts one).
+/// The names of the kinds of stake the assembly can make, the one used first (`cs_workspace::stake`): `ByBalanceAndEnd` (plan 88 stage S1, ledger row 149),
+/// `ByBalance` and `ByEstimate` (kept, their why-not in their heads).
+pub const STAKES: [&str; 3] = ["by balance and end", "by balance", "by estimate"];
+/// The worth of a unit of kind `kind` by the kit's table (a kind the table does not name counts nothing; with no table every unit counts one).
+fn worth_of<G: Game>(kit: &Kit<G>, names: &[String], kind: usize) -> f64 {
+    match &kit.worth { Some(t) => t.get(&names[kind]).copied().unwrap_or(0) as f64, None => 1.0 }
+}
+/// The balance of worth of a position for a side: the worth of its units less the worth of the others', by the kit's table of worths (`worth_of`).
 pub fn balance<G: Game + Placed>(kit: &Kit<G>, s: &G::State, side: Role) -> f64 {
     let names = kit.game.kind_names();
-    kit.game.cells(s).into_iter().map(|(owner, kind, _)| {
-        let w = match &kit.worth { Some(t) => t.get(&names[kind as usize]).copied().unwrap_or(0) as f64, None => 1.0 };
-        if owner == side { w } else { -w }
-    }).sum()
+    kit.game.cells(s).into_iter().map(|(owner, kind, _)| { let w = worth_of(kit, &names, kind as usize); if owner == side { w } else { -w } }).sum()
+}
+/// A worth above all the units of the start position together, the `top` of the kind of stake used (`ByBalanceAndEnd`): 1 plus the sum of the worths of every
+/// unit of the initial position by the kit's table (`worth_of`).
+pub fn top_worth<G: Game + Placed>(kit: &Kit<G>) -> f64 {
+    let names = kit.game.kind_names();
+    1.0 + kit.game.cells(&kit.game.initial()).into_iter().map(|(_, kind, _)| worth_of(kit, &names, kind as usize)).sum::<f64>()
 }
 
+/// THE ASSEMBLY: two producers by order (one for each side) whose goal is the near goal of `kinds.goal`, two producers of ends, the calculator `Both` routing
+/// each item to the calculator of its kind, the facts and the estimate handed in, the stake of `kinds.stake`, no senses, the clock `EvenShare`, the aim
+/// `ToWin`. `goals`: the kit the goal doors and the stake read the game through.
 pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn Facts<G>, estimate: &'a dyn Estimate<G>, l: &WsLimits, kinds: &Kinds) -> Parts<'a, G> where Kit<G>: Send + Sync {
     let (stake, goal) = (kinds.stake.as_str(), kinds.goal.as_str());
     let goal_name: &str = if goal == GOAL_TAKES { GOAL_TAKES } else { GOAL_KEEPS };
-    let how: Box<dyn cs_workspace::Stake<G> + 'a> = if stake == STAKES[1] { Box::new(cs_workspace::stake::ByEstimate) }
-        else { assert_eq!(stake, STAKES[0], "no kind of stake `{stake}`"); let k = goals.clone(); Box::new(cs_workspace::stake::ByBalance { balance: Box::new(move |s, side| balance(&k, s, side)) }) };
+    let k = goals.clone();
+    let by_balance: Box<dyn Fn(&G::State, Role) -> f64 + 'a> = Box::new(move |s, side| balance(&k, s, side));
+    let how: Box<dyn cs_workspace::Stake<G> + 'a> = match stake {
+        x if x == STAKES[0] => Box::new(cs_workspace::stake::ByBalanceAndEnd { balance: by_balance, top: top_worth(goals) }),
+        x if x == STAKES[1] => Box::new(cs_workspace::stake::ByBalance { balance: by_balance }),
+        x if x == STAKES[2] => Box::new(cs_workspace::stake::ByEstimate),
+        _ => panic!("no kind of stake `{stake}`"),
+    };
     let mut routes: Vec<(Vec<&'static str>, Box<dyn Calculator<G> + 'a>)> = vec![];
     routes.push((vec![BY_ORDER_FIRST, BY_ORDER_SECOND], Box::new(ByOrderCalculator::new(near_goal(goals, goal), l))));
     routes.push((vec![ENDS_FIRST, ENDS_SECOND], Box::new(EndsCalculator::new(GOAL_SHARED, l))));
@@ -462,10 +636,12 @@ fn spread_over<G: Game, T: Send>(make: &MakeKit<G>, n: usize, threads: usize, f:
 
 fn how_word(h: How) -> &'static str { match h { How::Calculated => "calculated", How::Estimated => "estimated", How::NotAsked => "not asked" } }
 fn how_of(w: &str) -> How { match w { "calculated" => How::Calculated, "estimated" => How::Estimated, _ => How::NotAsked } }
-fn stop_word(s: Stop) -> &'static str { match s { Stop::OneMove => "one move", Stop::Separated => "separated", Stop::NothingLeft => "nothing left", Stop::TimeRisk => "time" } }
+const STOP_WORDS: [&str; 4] = ["one move", "separated", "nothing left", "time"];
+fn stop_index(s: Stop) -> usize { match s { Stop::OneMove => 0, Stop::Separated => 1, Stop::NothingLeft => 2, Stop::TimeRisk => 3 } }
+fn stop_word(s: Stop) -> &'static str { STOP_WORDS[stop_index(s)] }
 
-/// The line of the log for one decision (see `play`).
-fn decision_line<G: Game + StateText>(g: &G, gi: usize, d: &Decision<G>, dd: &cs_workspace::Decision<G>, at: &At<G>, facts: &[String]) -> String {
+/// The line of the log for one decision (see `play`). `settled` holds the cells of the decision's table after the settling (`settle`), row for row.
+fn decision_line<G: Game + StateText>(g: &G, gi: usize, d: &Decision<G>, dd: &cs_workspace::Decision<G>, settled: &[Vec<Answer>], at: &At<G>, facts: &[String]) -> String {
     let s = &d.state;
     let deciding = g.turn(s);
     let t = &dd.table;
@@ -475,13 +651,15 @@ fn decision_line<G: Game + StateText>(g: &G, gi: usize, d: &Decision<G>, dd: &cs
         "line": line_names(g, s, it).split(' ').filter(|x| !x.is_empty()).collect::<Vec<_>>(), "stake": it.stake,
     })).collect();
     let columns: Vec<Value> = (0..t.moves.len()).map(|j| {
-        let list = |against: bool| -> Vec<Value> {
-            standing_rows(t, deciding, j, against).into_iter().map(|(i, st)| json!({ "item": t.items[i].id, "goal": st.goal, "ours": st.ours, "chance": st.chance, "how": how_word(st.how) })).collect()
-        };
+        let entry = |i: usize, st: &Standing, chance: f64, how: How| json!({ "item": t.items[i].id, "goal": st.goal, "ours": st.ours, "chance": chance, "how": how_word(how) });
+        let list = |against: bool| -> Vec<Value> { standing_rows(t, deciding, j, against).into_iter().map(|(i, st)| entry(i, &st, st.chance, st.how)).collect() };
+        // the list SETTLED: the same items as the list taken against us (a settled cell still takes part), each with the chance of its cell after the settling
+        let settled_list: Vec<Value> = standing_rows(t, deciding, j, true).into_iter().map(|(i, st)| { let a = &settled[i][j]; entry(i, &st, chance(a, st.ours, true), a.how) }).collect();
         let range: Vec<f64> = dd.ranges.get(j).map(|r| vec![r.low, r.high]).unwrap_or_default();
         let spread: Vec<f64> = dd.spreads.get(j).map(|w| vec![w.win, w.draw, w.loss]).unwrap_or_default();
         let holds: Vec<u16> = at.moves.iter().position(|m| *m == t.moves[j]).map(|i| at.marks[i].clone()).unwrap_or_default();
-        json!({ "move": names[j], "range": range, "spread": spread, "against": list(true), "for": list(false), "holds": holds })
+        let after = after_of(g, s, &t.moves[j]);
+        json!({ "move": names[j], "after": after.text, "over": after.over.map(class_word), "range": range, "spread": spread, "against": list(true), "for": list(false), "settled": settled_list, "holds": holds })
     }).collect();
     json!({
         "game": gi, "ply": d.ply, "position": g.state_text(s), "moves": names, "chosen": g.move_name(s, &dd.played), "stop": stop_word(dd.stop),
@@ -489,67 +667,120 @@ fn decision_line<G: Game + StateText>(g: &G, gi: usize, d: &Decision<G>, dd: &cs
     }).to_string()
 }
 
-/// What `play` counted.
+/// What the settling of decisions' tables did (see `play`): the cells asked again; those it answered, by whose item it is and by the answer (1 the item comes
+/// true under the move, 0 it does not); those it still could not answer; the positions it read.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct SettleCount { pub asked: usize, pub ours_true: usize, pub ours_false: usize, pub theirs_true: usize, pub theirs_false: usize, pub unknown: usize, pub positions: u64 }
+impl SettleCount {
+    fn add(&mut self, o: &SettleCount) {
+        self.asked += o.asked; self.ours_true += o.ours_true; self.ours_false += o.ours_false; self.theirs_true += o.theirs_true; self.theirs_false += o.theirs_false;
+        self.unknown += o.unknown; self.positions += o.positions;
+    }
+    pub fn settled(&self) -> usize { self.ours_true + self.ours_false + self.theirs_true + self.theirs_false }
+}
+
+/// SETTLE one decision's table (plan 88 stage S1; SYSTEM_SPEC 11, the blocks on the working space; see `play`): every cell that takes part and is not answered
+/// for good is asked of the calculator again with `allowance` positions, in table order (rows, then columns); a cell it answers takes its answer, the positions
+/// of both askings summed; a cell it still cannot answer keeps what it held. The deciding side is the side to move at `s`. Hands back the cells and the counts;
+/// the table itself (the decision's) is not touched.
+pub fn settle<G: Game, C: Calculator<G> + ?Sized>(g: &G, s: &G::State, t: &Table<G>, calc: &mut C, allowance: u64) -> (Vec<Vec<Answer>>, SettleCount) {
+    let deciding = g.turn(s);
+    let mut cells = t.cells.clone();
+    let mut c = SettleCount::default();
+    for (i, item) in t.items.iter().enumerate() {
+        for (j, m) in t.moves.iter().enumerate() {
+            let a = t.cells[i][j];
+            if !takes_part(&a) || answered(&a) { continue; }
+            c.asked += 1;
+            let got = calc.ask(g, s, item, m, allowance);
+            c.positions += got.spent;
+            if !answered(&got) { c.unknown += 1; continue; }
+            cells[i][j] = Answer { spent: a.spent.saturating_add(got.spent), ..got };
+            match (item.side == deciding, got.low > 0.5) {
+                (true, true) => c.ours_true += 1,
+                (true, false) => c.ours_false += 1,
+                (false, true) => c.theirs_true += 1,
+                (false, false) => c.theirs_false += 1,
+            }
+        }
+    }
+    (cells, c)
+}
+
+/// What `play` counted. `settle` and `settle_seconds` are the settling's, apart from the decisions' own.
 #[derive(Debug, Default, Clone, Copy)]
-pub struct PlayCount { pub games: usize, pub decisions: usize, pub positions: u64, pub items: usize, pub stops: [usize; 4], pub seconds: f64, pub decision_seconds: f64 }
+pub struct PlayCount { pub games: usize, pub decisions: usize, pub positions: u64, pub items: usize, pub stops: [usize; 4], pub seconds: f64, pub decision_seconds: f64, pub settle: SettleCount, pub settle_seconds: f64 }
+
+/// One decision of `play`, as a thread hands it back.
+struct Played { game: usize, line: String, spent: u64, stop: Stop, items: usize, seconds: f64, settle: SettleCount, settle_seconds: f64 }
 
 /// STAGE PLAY. For the first `games` games of the corpus, at EVERY position of the game in the order of play (both sides), `cs_workspace::decide` for the side to move over `parts` with the estimate
-/// of `model`, `Time { left: l.space_left, spent: 0, played: the ply over the count of sides }`; one line of JSON a decision is written to `log`: the game (its
-/// number in the corpus) and the ply, the position as the corpus words it, the legal moves by name, the move chosen, why it stopped, the positions spent, the
-/// kept facts' texts, the items (side ours or theirs, goal, producer, line by move names, stake) and for every column its move, range, spread, standing list
-/// taken against us and for us, and the kept facts (by index) that mark that move. On `threads` threads; the lines in the order of the games and plies.
+/// of `model`, `Time { left: l.space_left, spent: 0, played: the ply over the count of sides }`. THEN THE SETTLING (plan 88 stage S1): with the decision made
+/// and nothing of it changed, every cell of its table that takes part and is not answered for good is asked again of the same calculator with
+/// `l.space_settle` positions (`settle`). One line of JSON a decision is written to `log`: the game (its number in the corpus) and the ply, the position as the
+/// corpus words it, the legal moves by name, the move chosen, why it stopped, the positions spent (the decision's), the kept facts' texts, the items (side ours
+/// or theirs, goal, producer, line by move names, stake) and for every column its move, the position after it as the corpus words it and the class of the
+/// outcome for the mover where the game is over there (`over`, else null), its range, its spread, its standing lists taken against us, for us, and settled,
+/// and the kept facts (by index) that mark that move. The decisions run on `threads` threads, each with its own kit, the parts and the marks made afresh for
+/// each; the lines in the order of the games and plies.
 #[allow(clippy::too_many_arguments)]
 pub fn play<G>(corpus: &Corpus<G>, make: &MakeKit<G>, kept: &KeptFacts, model: &Arc<SpaceModel>, games: usize, log: &Path, l: &Limits, ws: &WsLimits, kinds: &Kinds, threads: usize, tag: &str) -> Result<PlayCount, String>
 where G: Game + Placed + StateText + 'static, Kit<G>: Send + Sync, G::State: Send + Sync, G::Move: Send + Sync {
     let t0 = Instant::now();
     column_map(model, kept)?;
     let n = games.min(corpus.games.len());
-    let per_game: Vec<Vec<(String, u64, Stop, usize, f64)>> = spread_over(make, n, threads, |gi, kit| {
+    // EVERY position of the game in the order of play, for both sides (Kaveh 2026-12-16: a sequence is gone over from its start, not sampled)
+    let ids: Vec<(usize, usize)> = (0..n).flat_map(|gi| (corpus.games[gi].from..corpus.games[gi].to).map(move |di| (gi, di))).collect();
+    let played: Vec<Played> = spread_over(make, ids.len(), threads, |i, kit| {
+        let (gi, di) = ids[i];
+        let d = &corpus.decisions[di];
         let marks = Marks::new(kit.as_ref(), kept);
         let est = SpaceEstimate::new(model.clone(), &marks).expect("the columns were matched before the threads");
         let facts = SpaceFacts { marks: &marks };
         let g = &kit.game;
         let sides = g.roles().len().max(1) as u32;
-        let span = &corpus.games[gi];
-        let mut out = vec![];
-        // EVERY position of the game in the order of play, for both sides (Kaveh 2026-12-16: a sequence is gone over from its start, not sampled); the stage
-        // `compare` and the stage `fit` use the ones the teacher's memory holds and count the rest.
-        for d in corpus.decisions[span.from..span.to].iter() {
-            let t = Instant::now();
-            let mut p = parts(kit, &facts, &est, ws, kinds);
-            let time = Time { left: l.space_left, spent: 0, played: d.ply / sides };
-            let dd = decide(g, &d.state, g.turn(&d.state), &mut p, &time, ws);
-            let at = marks.at(&d.state);
-            out.push((decision_line(g, gi, d, &dd, &at, &kept.texts), dd.spent, dd.stop, dd.table.items.len(), t.elapsed().as_secs_f64()));
-        }
-        out
+        let t = Instant::now();
+        let mut p = parts(kit, &facts, &est, ws, kinds);
+        let time = Time { left: l.space_left, spent: 0, played: d.ply / sides };
+        let dd = decide(g, &d.state, g.turn(&d.state), &mut p, &time, ws);
+        let seconds = t.elapsed().as_secs_f64();
+        // the settling, after the decision and apart from it: the calculator of the decision's own parts, which keeps what it read
+        let t = Instant::now();
+        let (settled, sc) = settle(g, &d.state, &dd.table, &mut *p.calculator, l.space_settle);
+        let settle_seconds = t.elapsed().as_secs_f64();
+        let at = marks.at(&d.state);
+        Played { game: gi, line: decision_line(g, gi, d, &dd, &settled, &at, &kept.texts), spent: dd.spent, stop: dd.stop, items: dd.table.items.len(), seconds, settle: sc, settle_seconds }
     });
     let mut c = PlayCount::default();
     let mut text = String::new();
-    for v in &per_game {
-        if !v.is_empty() { c.games += 1; }
-        for (line, spent, stop, items, secs) in v {
-            text.push_str(line);
-            text.push('\n');
-            c.decisions += 1;
-            c.positions += spent;
-            c.items += items;
-            c.stops[match stop { Stop::OneMove => 0, Stop::Separated => 1, Stop::NothingLeft => 2, Stop::TimeRisk => 3 }] += 1;
-            c.decision_seconds += secs;
-        }
+    let mut last_game = None;
+    for x in &played {
+        if last_game != Some(x.game) { c.games += 1; last_game = Some(x.game); }
+        text.push_str(&x.line);
+        text.push('\n');
+        c.decisions += 1;
+        c.positions += x.spent;
+        c.items += x.items;
+        c.stops[stop_index(x.stop)] += 1;
+        c.decision_seconds += x.seconds;
+        c.settle.add(&x.settle);
+        c.settle_seconds += x.settle_seconds;
     }
     std::fs::write(log, text).map_err(|e| format!("{}: {e}", log.display()))?;
     c.seconds = t0.elapsed().as_secs_f64();
     let per = |x: f64| x / c.decisions.max(1) as f64;
-    println!("OBS 88 {tag} play: {} games, {} decisions at every position of the games in the order of play; positions spent {} in all ({:.0} a decision); items in the tables {} in all ({:.1} a decision); stopped: one move {}, separated {}, nothing left {}, time {}; {:.1} s wall on {threads} threads, {:.1} s of decisions summed over the threads ({:.2} s a decision); the log {}",
+    println!("OBS 88 {tag} play: {} games, {} decisions at every position of the games in the order of play; positions spent {} in all ({:.0} a decision); items in the tables {} in all ({:.1} a decision); stopped: one move {}, separated {}, nothing left {}, time {}; {:.1} s wall on {threads} threads (the settling included), {:.1} s of decisions summed over the threads ({:.2} s a decision); the log {}",
         c.games, c.decisions, c.positions, per(c.positions as f64), c.items, per(c.items as f64), c.stops[0], c.stops[1], c.stops[2], c.stops[3], c.seconds, c.decision_seconds, per(c.decision_seconds), log.display());
+    let s = &c.settle;
+    println!("OBS 88 {tag} settle: after each decision, apart from it, the cells of its table that take part and were not answered for good asked again of the calculator with {} positions each: {} cells asked; settled {} (ours: {} true, {} false; theirs: {} true, {} false); still unknown {} (their chance in the list `settled` is the one taken against us); {} positions read ({:.0} a decision); {:.1} s summed over the threads ({:.2} s a decision), apart from the decisions' own {:.1} s",
+        l.space_settle, s.asked, s.settled(), s.ours_true, s.ours_false, s.theirs_true, s.theirs_false, s.unknown, s.positions, per(s.positions as f64), c.settle_seconds, per(c.settle_seconds), c.decision_seconds);
     Ok(c)
 }
 
 /// One column of a logged decision, as `compare` and `fit` read it.
-struct LoggedColumn { mv: String, against: Vec<Standing>, holds: Vec<usize> }
+struct LoggedColumn { mv: String, after: After, lists: ColumnLists, holds: Vec<usize> }
 /// One logged decision, as `compare` and `fit` read it. `ours_first`: the first move of each item of ours.
-struct Logged { game: usize, ply: u32, position: String, moves: Vec<String>, chosen: String, facts: Vec<String>, ours_first: Vec<String>, columns: Vec<LoggedColumn> }
+struct Logged { game: usize, ply: u32, position: String, moves: Vec<String>, chosen: String, stop: usize, facts: Vec<String>, ours_first: Vec<String>, columns: Vec<LoggedColumn> }
 
 fn logged(line: &str, n: usize) -> Result<Logged, String> {
     let v: Value = serde_json::from_str(line).map_err(|e| format!("log line {n}: {e}"))?;
@@ -558,19 +789,25 @@ fn logged(line: &str, n: usize) -> Result<Logged, String> {
     let texts = |x: &Value, what: &str| -> Result<Vec<String>, String> { x.as_array().ok_or_else(|| bad(what))?.iter().map(|y| text(y, what)).collect() };
     let items = v["items"].as_array().ok_or_else(|| bad("items"))?;
     let ours_first = items.iter().filter(|it| it["side"] == "ours").filter_map(|it| it["line"].get(0).and_then(|x| x.as_str()).map(str::to_string)).collect();
-    let mut columns = vec![];
-    for c in v["columns"].as_array().ok_or_else(|| bad("columns"))? {
-        let against = c["against"].as_array().ok_or_else(|| bad("against"))?.iter().map(|e| -> Result<Standing, String> { Ok(Standing {
+    let list = |c: &Value, key: &str| -> Result<Vec<Standing>, String> {
+        c[key].as_array().ok_or_else(|| bad(key))?.iter().map(|e| -> Result<Standing, String> { Ok(Standing {
             goal: text(&e["goal"], "goal")?, ours: e["ours"].as_bool().ok_or_else(|| bad("ours"))?,
             stake: e["item"].as_u64().and_then(|id| items.iter().find(|it| it["id"].as_u64() == Some(id))).and_then(|it| it["stake"].as_f64()),
             chance: e["chance"].as_f64().ok_or_else(|| bad("chance"))?, how: how_of(e["how"].as_str().unwrap_or("")),
-        }) }).collect::<Result<Vec<_>, String>>()?;
+        }) }).collect()
+    };
+    let mut columns = vec![];
+    for c in v["columns"].as_array().ok_or_else(|| bad("columns"))? {
         let holds = c["holds"].as_array().ok_or_else(|| bad("holds"))?.iter().map(|x| x.as_u64().map(|u| u as usize).ok_or_else(|| bad("holds"))).collect::<Result<Vec<_>, String>>()?;
-        columns.push(LoggedColumn { mv: text(&c["move"], "move")?, against, holds });
+        let over = match &c["over"] { Value::Null => None, x => Some(x.as_str().and_then(class_of_word).ok_or_else(|| bad("class of `over`"))?) };
+        let mv = text(&c["move"], "move")?;
+        let after = After { name: mv.clone(), text: text(&c["after"], "after (a log written before plan 88 stage S1)")?, over };
+        columns.push(LoggedColumn { mv, after, lists: ColumnLists { against: list(c, "against")?, settled: list(c, "settled")? }, holds });
     }
+    let stop = v["stop"].as_str().and_then(|w| STOP_WORDS.iter().position(|x| *x == w)).ok_or_else(|| bad("stop"))?;
     Ok(Logged {
         game: v["game"].as_u64().ok_or_else(|| bad("game"))? as usize, ply: v["ply"].as_u64().ok_or_else(|| bad("ply"))? as u32,
-        position: text(&v["position"], "position")?, moves: texts(&v["moves"], "moves")?, chosen: text(&v["chosen"], "chosen")?,
+        position: text(&v["position"], "position")?, moves: texts(&v["moves"], "moves")?, chosen: text(&v["chosen"], "chosen")?, stop,
         facts: texts(&v["facts"], "facts")?, ours_first, columns,
     })
 }
@@ -580,24 +817,67 @@ fn read_log(path: &Path) -> Result<Vec<Logged>, String> {
     text.lines().enumerate().filter(|(_, l)| !l.is_empty()).map(|(i, l)| logged(l, i + 1)).collect()
 }
 
-/// What `compare` counted (see `compare`).
+/// What `compare` counted for one part of the games (see `compare`). The first build's counts, then (plan 88 stage S1) the expected score given up: `measured`
+/// decisions with every legal move labelled, `labels_missing` without; the sums over the measured decisions of the expected score given up by the move chosen
+/// and by the move of the facts alone; how many of them chose a move in the class loss; how often the two moves are the same; the stops of every decision.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct CompareCount {
     pub decisions: usize, pub labelled: usize, pub accepted: usize, pub not_held: usize,
     pub best_wins: usize, pub opportunity_missed: usize,
     pub loses_by_line: usize, pub loses_by_bound: usize, pub threat_missed: usize, pub class_unknown: usize,
+    pub measured: usize, pub labels_missing: usize, pub given_up_chosen: f64, pub given_up_facts: f64, pub chosen_loss: usize, pub facts_loss: usize, pub same_move: usize,
+    pub stops: [usize; 4],
     pub seconds: f64,
 }
 
-/// STAGE COMPARE. Each logged decision beside the teacher; counts only, each with its denominator. ACCEPTED: the move chosen is one the corpus's labels accept
-/// (the decision of that game and ply). Then, at a position the teacher's memory holds: A MISS OF THE OPPORTUNITY SIDE, the teacher's best move (its first
-/// line) is in its class win and no item of ours has it as its first move; A MISS OF THE THREAT SIDE, the move chosen is in the teacher's class loss (by its
-/// own line, or, outside the lines, by the teacher's last line) and no item of theirs stood in its column with chance above 0 in the list taken against us.
-pub fn compare<G: Game>(corpus: &Corpus<G>, kit: &Kit<G>, log: &Path, teacher: &dyn ByText, l: &Limits, tag: &str) -> Result<CompareCount, String> {
+/// The move of the facts alone at a logged decision: the column of the greatest win + draw / 2 by `facts_alone` (a model with no columns of what stands)
+/// over the kept facts that mark each move; a tie to the earlier column. `fact_column[f]`: the model's column of the log's fact `f`.
+fn facts_alone_move(facts_alone: &SpaceModel, fact_column: &[Option<usize>], columns: &[LoggedColumn]) -> Option<usize> {
+    let mut best: Option<(usize, f64)> = None;
+    for (j, c) in columns.iter().enumerate() {
+        let x: Vec<(usize, f64)> = c.holds.iter().filter_map(|f| fact_column.get(*f).copied().flatten()).map(|k| (k, 1.0)).collect();
+        let v = expected(&facts_alone.spread(&x));
+        if best.is_none_or(|b| v > b.1) { best = Some((j, v)); }
+    }
+    best.map(|b| b.0)
+}
+
+/// STAGE COMPARE. Each logged decision beside the teacher; counts, each with its denominator, PRINTED TWICE: once for the games numbered below `fit_games`
+/// (the games the fit reads) and once for the rest (held out of the fit). ACCEPTED: the move chosen is one the corpus's labels accept (the decision of that
+/// game and ply). Then, at a position the teacher's memory holds: A MISS OF THE OPPORTUNITY SIDE, the teacher's best move (its first line) is in its class win
+/// and no item of ours has it as its first move; A MISS OF THE THREAT SIDE, the move chosen is in the teacher's class loss (by its own line, or, outside the
+/// lines, by the teacher's last line) and no item of theirs stood in its column with chance above 0 in the list taken against us.
+/// PLAN 88 stage S1, THE EXPECTED SCORE GIVEN UP: every legal move labelled by `move_label` (the rules where the game is over after it, else the teacher at the
+/// position after it); at a decision where every legal move is labelled, the expected score for the mover of the best of them less that of the move chosen,
+/// and less that of THE MOVE OF THE FACTS ALONE (`facts_alone`, an estimate fitted with no columns of what stands, read over the log's columns of kept facts;
+/// no new decision is made); how many of each are in the class loss; the counts of the stops. `facts_alone` with columns of what stands is refused.
+#[allow(clippy::too_many_arguments)]
+pub fn compare<G: Game>(corpus: &Corpus<G>, kit: &Kit<G>, log: &Path, teacher: &dyn ByText, facts_alone: &SpaceModel, fit_games: usize, l: &Limits, tag: &str) -> Result<[CompareCount; 2], String> {
     let t0 = Instant::now();
-    let mut c = CompareCount::default();
+    if !facts_alone.goals.is_empty() { return Err("the estimate of the facts alone has columns of what stands".into()); }
+    let mut parts_of = [CompareCount::default(); 2];
     for d in read_log(log)? {
+        let c = &mut parts_of[if d.game < fit_games { 0 } else { 1 }];
         c.decisions += 1;
+        c.stops[d.stop] += 1;
+        // the expected score given up (plan 88 stage S1)
+        let labels: Vec<Option<(usize, f64)>> = d.columns.iter().map(|x| move_label(&x.after, teacher, l)).collect();
+        let fact_column: Vec<Option<usize>> = d.facts.iter().map(|t| facts_alone.facts.iter().position(|x| x == t).map(|k| 1 + k)).collect();
+        let chosen = d.columns.iter().position(|x| x.mv == d.chosen);
+        let alone = facts_alone_move(facts_alone, &fact_column, &d.columns);
+        match (labels.iter().all(|x| x.is_some()), chosen, alone) {
+            (true, Some(jc), Some(jf)) => {
+                let e = |j: usize| labels[j].map_or(0.0, |x| x.1);
+                let best = (0..labels.len()).map(e).fold(f64::NEG_INFINITY, f64::max);
+                c.measured += 1;
+                c.given_up_chosen += best - e(jc);
+                c.given_up_facts += best - e(jf);
+                if labels[jc].is_some_and(|x| x.0 == CLASS_LOSS) { c.chosen_loss += 1; }
+                if labels[jf].is_some_and(|x| x.0 == CLASS_LOSS) { c.facts_loss += 1; }
+                if jc == jf { c.same_move += 1; }
+            }
+            _ => c.labels_missing += 1,
+        }
         let labelled = corpus.games.get(d.game).and_then(|sp| corpus.decisions[sp.from..sp.to].iter().find(|x| x.ply == d.ply)).filter(|x| x.labelled());
         if let Some(dec) = labelled {
             c.labelled += 1;
@@ -620,25 +900,51 @@ pub fn compare<G: Game>(corpus: &Corpus<G>, kit: &Kit<G>, log: &Path, teacher: &
             None => c.class_unknown += 1,
             Some((CLASS_LOSS, by_bound)) => {
                 if by_bound { c.loses_by_bound += 1 } else { c.loses_by_line += 1 }
-                let threatened = d.columns.iter().find(|x| x.mv == d.chosen).is_some_and(|x| x.against.iter().any(|st| !st.ours && st.chance > 0.0));
+                let threatened = d.columns.iter().find(|x| x.mv == d.chosen).is_some_and(|x| x.lists.against.iter().any(|st| !st.ours && st.chance > 0.0));
                 if !threatened { c.threat_missed += 1; }
             }
             Some(_) => {}
         }
     }
-    c.seconds = t0.elapsed().as_secs_f64();
-    println!("OBS 88 {tag} compare: {} decisions in the log; the move chosen is one the teacher's labels accept at {} of the {} decisions with a label; {} decisions at a position the teacher's memory does not hold (skipped below); {:.2} s",
-        c.decisions, c.accepted, c.labelled, c.not_held, c.seconds);
-    println!("OBS 88 {tag} compare: misses of the opportunity side: {} of the {} decisions where the teacher's best move is in its class win (expected score at or above {}) and no item of ours has it as its first move",
-        c.opportunity_missed, c.best_wins, l.space_win_at);
-    println!("OBS 88 {tag} compare: misses of the threat side: {} of the {} decisions where the move chosen is in the teacher's class loss (expected score at or below {}; {} by the move's own line, {} by the teacher's last line, the move being outside its lines) and no item of theirs stood in its column with chance above 0 (the list taken against us); the class of the move chosen is not known at {} decisions (outside the teacher's lines, its last line not in the class loss)",
-        c.threat_missed, c.loses_by_line + c.loses_by_bound, l.space_loss_at, c.loses_by_line, c.loses_by_bound, c.class_unknown);
-    Ok(c)
+    let seconds = t0.elapsed().as_secs_f64();
+    for c in parts_of.iter_mut() { c.seconds = seconds; }
+    let names = [format!("THE FITTED GAMES (games numbered below {fit_games}, the games the fit reads)"), format!("THE HELD-OUT GAMES (games numbered {fit_games} and on, not read by the fit)")];
+    for (c, part) in parts_of.iter().zip(&names) { print_compare(tag, part, c, l); }
+    Ok(parts_of)
 }
 
-/// What a fit counted (`seed`, `fit`).
+fn print_compare(tag: &str, part: &str, c: &CompareCount, l: &Limits) {
+    println!("OBS 88 {tag} compare, {part}: {} decisions in the log; the move chosen is one the teacher's labels accept at {} of the {} decisions with a label; {} decisions at a position the teacher's memory does not hold (skipped in the two lines of misses); {:.2} s for the whole stage",
+        c.decisions, c.accepted, c.labelled, c.not_held, c.seconds);
+    println!("OBS 88 {tag} compare, {part}: misses of the opportunity side: {} of the {} decisions where the teacher's best move is in its class win (expected score at or above {}) and no item of ours has it as its first move",
+        c.opportunity_missed, c.best_wins, l.space_win_at);
+    println!("OBS 88 {tag} compare, {part}: misses of the threat side: {} of the {} decisions where the move chosen is in the teacher's class loss (expected score at or below {}; {} by the move's own line, {} by the teacher's last line, the move being outside its lines) and no item of theirs stood in its column with chance above 0 (the list taken against us); the class of the move chosen is not known at {} decisions (outside the teacher's lines, its last line not in the class loss)",
+        c.threat_missed, c.loses_by_line + c.loses_by_bound, l.space_loss_at, c.loses_by_line, c.loses_by_bound, c.class_unknown);
+    let mean = |x: f64| if c.measured == 0 { "none (no decision measured)".to_string() } else { format!("{:.4}", x / c.measured as f64) };
+    println!("OBS 88 {tag} compare, {part}: THE EXPECTED SCORE GIVEN UP a decision (the teacher's expected score for the mover of the best of all legal moves less that of the move, every move labelled by the position after it): the controller's move {}, the move of the facts alone (the greatest win + draw/2 by the estimate fitted with no columns of what stands) {}; over {} decisions with every legal move labelled ({} not measured: a move's label not held); a move in the class loss (expected score at or below {}): the controller's at {} decisions, the facts alone's at {}; the two moves are the same at {}",
+        mean(c.given_up_chosen), mean(c.given_up_facts), c.measured, c.labels_missing, l.space_loss_at, c.chosen_loss, c.facts_loss, c.same_move);
+    println!("OBS 88 {tag} compare, {part}: the controller stopped: one move {}, separated {}, nothing left {}, time {} (of {} decisions)", c.stops[0], c.stops[1], c.stops[2], c.stops[3], c.decisions);
+}
+
+/// What a fit counted (`seed`, `fit`): the positions read and, of them, those where no move got a class (`not_held`); the logged decisions of games held out
+/// of the fit (`held_out`, not read); the moves with no row because the teacher did not hold what the target asks (`moves_not_held`) or because the target
+/// does not score them (`not_scored`); the rows, by class; the columns; the steps of Newton's method and the final loss; the seconds.
 #[derive(Debug, Default, Clone, Copy)]
-pub struct FitCount { pub positions: usize, pub not_held: usize, pub rows: usize, pub by_class: [usize; 3], pub columns: usize, pub steps: usize, pub loss: f64, pub seconds: f64 }
+pub struct FitCount { pub positions: usize, pub not_held: usize, pub held_out: usize, pub moves_not_held: usize, pub not_scored: usize, pub rows: usize, pub by_class: [usize; 3], pub columns: usize, pub steps: usize, pub loss: f64, pub seconds: f64 }
+
+/// The rows of one position: for each legal move the target gives a class, its columns other than always (`x_of(the move's index)`) and the class; the
+/// moves without one counted.
+fn rows_of(labels: &[Label], x_of: impl Fn(usize) -> Result<Vec<(usize, f64)>, String>, rows: &mut Vec<Row>, c: &mut FitCount) -> Result<(), String> {
+    if !labels.iter().any(|x| matches!(x, Label::Class(_))) { c.not_held += 1; }
+    for (i, lab) in labels.iter().enumerate() {
+        match lab {
+            Label::Class(k) => rows.push((x_of(i)?, *k)),
+            Label::NotHeld => c.moves_not_held += 1,
+            Label::NotScored => c.not_scored += 1,
+        }
+    }
+    Ok(())
+}
 
 /// A row of the fit: the columns other than always as (column, value), and the class.
 type Row = (Vec<(usize, f64)>, usize);
@@ -714,66 +1020,72 @@ fn fit_and_write(mut skeleton: SpaceModel, rows: &[Row], out: &Path, l: &Limits,
     Ok(skeleton)
 }
 
-fn print_fit(tag: &str, stage: &str, m: &SpaceModel, c: &FitCount, l: &Limits, also: &str, out: &Path) {
-    println!("OBS 88 {tag} {stage}: {} positions ({} not held by the teacher's memory, skipped); {} rows, a row a move the teacher scored ({} win, {} draw, {} loss by the thresholds {} and {} on its expected score); {} columns ({} kept facts, {} goals by {} columns of what stands, and always); {} steps of Newton's method; final loss {:.4} nats a row (the mean negative log likelihood); {:.2} s{also}; written {}",
-        c.positions, c.not_held, c.rows, c.by_class[CLASS_WIN], c.by_class[CLASS_DRAW], c.by_class[CLASS_LOSS], l.space_win_at, l.space_loss_at, c.columns, m.facts.len(), m.goals.len(), m.how_read().columns().len(), c.steps, c.loss, c.seconds, out.display());
+#[allow(clippy::too_many_arguments)]
+fn print_fit(tag: &str, stage: &str, m: &SpaceModel, c: &FitCount, l: &Limits, target: &str, list: &str, also: &str, out: &Path) {
+    println!("OBS 88 {tag} {stage}: {} positions read ({} with no move labelled; {} logged decisions of games held out, not read); the target `{target}`: {} rows ({} win, {} draw, {} loss by the thresholds {} and {} on the expected score for the mover); {} moves with no row for want of the teacher's answer, {} moves the target does not score; the columns of what stands from the list `{list}`; {} columns ({} kept facts, {} goals by {} columns of what stands read by `{}`, and always); {} steps of Newton's method; final loss {:.4} nats a row (the mean negative log likelihood); {:.2} s{also}; written {}",
+        c.positions, c.not_held, c.held_out, c.rows, c.by_class[CLASS_WIN], c.by_class[CLASS_DRAW], c.by_class[CLASS_LOSS], l.space_win_at, l.space_loss_at, c.moves_not_held, c.not_scored, c.columns, m.facts.len(), m.goals.len(), m.how_read().columns().len(), m.reading, c.steps, c.loss, c.seconds, out.display());
 }
 
-/// STAGE FIT. The estimate fitted again on a log: for each logged decision at a position the teacher's memory holds, a row for each move the teacher scored
-/// that is a column of the decision: the kept facts that mark it and the columns of what stood in its column (the list taken against us), its class by the
-/// teacher (see THE TARGET OF THE FIT). The columns: always, the log's kept facts, the four columns of each goal of `GOALS`. Written to `out`.
-pub fn fit(log: &Path, teacher: &dyn ByText, reading: &'static dyn ColumnReading, out: &Path, l: &Limits, tag: &str) -> Result<(SpaceModel, FitCount), String> {
+/// STAGE FIT. The estimate fitted again on a log: for each logged decision of a game numbered below `fit_games` (the others are HELD OUT, not read, and
+/// counted), a row for each legal move the target `kinds.target` gives a class (see THE TARGET OF THE FIT): the kept facts that mark it and the columns of
+/// what stood in its column (the list `kinds.list` picks, read by `kinds.reading`), its class. The columns: always, the log's kept facts, the columns of each
+/// goal of `GOALS`. Written to `out`.
+#[allow(clippy::too_many_arguments)]
+pub fn fit(log: &Path, teacher: &dyn ByText, kinds: &FitKinds, fit_games: usize, out: &Path, l: &Limits, tag: &str) -> Result<(SpaceModel, FitCount), String> {
     let t0 = Instant::now();
     let logged = read_log(log)?;
     let facts = logged.first().map(|d| d.facts.clone()).unwrap_or_default();
     if let Some(d) = logged.iter().find(|d| d.facts != facts) { return Err(format!("the log names two lists of kept facts (game {}, ply {})", d.game, d.ply)); }
-    let skeleton = SpaceModel::nothing_read(facts.clone(), GOALS.iter().map(|g| g.to_string()).collect(), reading);
+    let skeleton = SpaceModel::nothing_read(facts.clone(), GOALS.iter().map(|g| g.to_string()).collect(), kinds.reading);
     let mut c = FitCount::default();
     let mut rows: Vec<Row> = vec![];
     for d in &logged {
+        if d.game >= fit_games { c.held_out += 1; continue; }
         c.positions += 1;
-        let Some(lines) = teacher.told(&d.position).filter(|x| !x.is_empty()) else { c.not_held += 1; continue };
-        for t in &lines {
-            let Some(col) = d.columns.iter().find(|x| x.mv == t.mv) else { continue };
+        let moves: Vec<After> = d.columns.iter().map(|x| x.after.clone()).collect();
+        let labels = kinds.target.labels(&d.position, &moves, teacher, l);
+        rows_of(&labels, |i| {
+            let col = &d.columns[i];
             if let Some(f) = col.holds.iter().find(|f| **f >= facts.len()) { return Err(format!("the log marks a fact {f} of {} (game {}, ply {})", facts.len(), d.game, d.ply)); }
             let mut x: Vec<(usize, f64)> = col.holds.iter().map(|f| (1 + f, 1.0)).collect();
-            x.extend(skeleton.standing_x(&col.against));
-            rows.push((x, class_of(t.expected, l)));
-        }
+            x.extend(skeleton.standing_x(kinds.list.pick(&col.lists)));
+            Ok(x)
+        }, &mut rows, &mut c)?;
     }
     let model = fit_and_write(skeleton, &rows, out, l, &mut c)?;
     c.seconds = t0.elapsed().as_secs_f64();
-    print_fit(tag, "fit", &model, &c, l, "", out);
+    print_fit(tag, "fit", &model, &c, l, kinds.target.name(), kinds.list.name(), "", out);
     Ok((model, c))
 }
 
-/// STAGE SEED. The first estimate, before any log: for each labelled position of the first `games` games of the corpus that the teacher's memory holds, a row
-/// for each move the teacher scored: the kept facts that mark it, its class by the teacher. No columns of what stands. The facts are read on `threads` threads.
+/// STAGE SEED. The first estimate, before any log: for EVERY position the corpus holds of the first `games` games (as `play` decides at them; plan 88 stage
+/// S1: the seed is the estimate of the facts alone that `compare` sets beside the controller, so it reads the positions the fit reads), a row for each legal
+/// move the target gives a class: the kept facts that mark it, its class. No columns of what stands. The facts and the positions after the moves are read on
+/// `threads` threads; the teacher is asked through `teacher` (the caller asks it on all cores first, `asks_of_corpus`).
 #[allow(clippy::too_many_arguments)]
-pub fn seed<G>(corpus: &Corpus<G>, make: &MakeKit<G>, kept: &KeptFacts, teacher: &dyn ByText, games: usize, out: &Path, l: &Limits, threads: usize, tag: &str) -> Result<(SpaceModel, FitCount), String>
+pub fn seed<G>(corpus: &Corpus<G>, make: &MakeKit<G>, kept: &KeptFacts, teacher: &dyn ByText, target: &dyn Target, games: usize, out: &Path, l: &Limits, threads: usize, tag: &str) -> Result<(SpaceModel, FitCount), String>
 where G: Game + Placed + StateText + 'static, G::State: Send + Sync, G::Move: Send + Sync {
     let t0 = Instant::now();
     let n = games.min(corpus.games.len());
-    let ids: Vec<usize> = corpus.games[..n].iter().flat_map(|sp| sp.from..sp.to).filter(|d| corpus.decisions[*d].labelled()).collect();
-    let read: Vec<(String, Vec<String>, Vec<Vec<u16>>)> = spread_over(make, ids.len(), threads, |i, kit| {
+    let ids: Vec<usize> = corpus.games[..n].iter().flat_map(|sp| sp.from..sp.to).collect();
+    let read: Vec<(String, Vec<After>, Vec<Vec<u16>>)> = spread_over(make, ids.len(), threads, |i, kit| {
         let d = &corpus.decisions[ids[i]];
         let at = read_marks(kit, kept, &d.state);
-        (kit.game.state_text(&d.state), at.moves.iter().map(|m| kit.game.move_name(&d.state, m)).collect(), at.marks)
+        (kit.game.state_text(&d.state), afters(&kit.game, &d.state), at.marks)
     });
     let s_read = t0.elapsed().as_secs_f64();
     let skeleton = SpaceModel::nothing(kept.texts.clone(), vec![]);
     let mut c = FitCount::default();
     let mut rows: Vec<Row> = vec![];
-    for (text, names, marks) in &read {
+    for (text, moves, marks) in &read {
+        if moves.len() != marks.len() { return Err(format!("the marks of a position name {} moves, its legal moves are {}", marks.len(), moves.len())); }
         c.positions += 1;
-        let Some(lines) = teacher.told(text).filter(|x| !x.is_empty()) else { c.not_held += 1; continue };
-        for t in &lines {
-            if let Some(i) = names.iter().position(|x| *x == t.mv) { rows.push((marks[i].iter().map(|f| (1 + *f as usize, 1.0)).collect(), class_of(t.expected, l))); }
-        }
+        let labels = target.labels(text, moves, teacher, l);
+        rows_of(&labels, |i| Ok(marks[i].iter().map(|f| (1 + *f as usize, 1.0)).collect()), &mut rows, &mut c)?;
     }
     let model = fit_and_write(skeleton, &rows, out, l, &mut c)?;
     c.seconds = t0.elapsed().as_secs_f64();
-    print_fit(tag, "seed", &model, &c, l, &format!(" ({s_read:.2} s reading the facts of {} games on {threads} threads)", n), out);
+    print_fit(tag, "seed", &model, &c, l, target.name(), "-", &format!(" ({s_read:.2} s reading the facts and the positions after the moves of {} games on {threads} threads)", n), out);
     Ok((model, c))
 }
 
