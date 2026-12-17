@@ -780,7 +780,8 @@ fn under_the_kind_kept_a_decision_is_the_build_befores() {
         ("B.A.AB..A.B", 1, 2000, 750, false, "0-1", Stop::TimeRisk, 0, 0, 1, 0),
     ];
     for (row, deciding, step, left, with_ends, played, stop, spent, items, trace, asked) in before {
-        let l = Limits { producer_step: step, ..Limits::default() };
+        // the build before: a slice too dear stops the decision at once (plan 88 stage S18, the kind kept of `Limits::slice_fits`)
+        let l = Limits { producer_step: step, slice_fits: false, ..Limits::default() };
         let s = if deciding == 1 { g.pass(&at(row)).unwrap() } else { at(row) };
         let mut p = Parts { unread: Box::new(NothingUnread), ..parts(&l, &est, &facts) };
         if with_ends {
@@ -918,7 +919,8 @@ impl Producer<Row> for SlowOurs {
 /// raised, and the decision stops by separation at once with every column unread. Two runs, one decision.
 #[test]
 fn our_own_unread_keeps_the_high_up() {
-    let (g, l, est, facts, s) = (ROW, Limits::default(), Linear, Units, p1());
+    // the clock is made to stop it after the round by the kind kept of `Limits::slice_fits` (plan 88 stage S18): this test is about what stands for the unread
+    let (g, l, est, facts, s) = (ROW, Limits { slice_fits: false, ..Limits::default() }, Linear, Units, p1());
     let with = |unread: Box<dyn Unread<Row>>, time: &Time| { let mut p = Parts { producers: vec![Box::new(SlowOurs { moves: vec![], read: vec![] })], unread, ..parts(&l, &est, &facts) }; decide(&g, &s, 0, &mut p, time, &l) };
     // the clock stops it after the round: the ranges as the round left them
     let short = Time { left: l.producer_step + 1, spent: 0, played: 0 };
@@ -973,4 +975,21 @@ fn the_assembly_by_levels_decides_the_same_twice() {
     assert!(!da.trace.iter().any(|x| matches!(x, Did::Asked { .. })), "an item found under a move is never asked: {r}");
     assert!(da.unread.iter().all(|u| u.is_empty()), "{r}");
     assert!(r.contains("theirs goal level after from levels after:second under 2-3 line 4x3 stake -1.000"), "{r}");
+}
+
+/// PLAN 88 stage S18, THE SLICE FITS THE SHARE: with a share of positions below one slice of the producers, the kind used still reads (the slice halved until
+/// the clock allows it), where the kind kept reads nothing and stops by the clock at once.
+#[test]
+fn a_share_below_one_slice_is_still_read() {
+    let (g, est, facts, s) = (ROW, Linear, Units, p1());
+    let run = |fits: bool| {
+        let l = Limits { producer_step: 64, slice_fits: fits, ..Limits::default() };
+        let mut p = parts(&l, &est, &facts);
+        // the share: what is left over the moves to go; here 10 positions, below the slice of 64
+        let time = Time { left: 10 * l.moves_to_go as u64, spent: 0, played: 0 };
+        decide(&g, &s, 0, &mut p, &time, &l)
+    };
+    let (kept, used) = (run(false), run(true));
+    assert_eq!((kept.stop, kept.spent), (Stop::TimeRisk, 0), "{}", record(&g, &s, &kept));
+    assert!(used.spent > 0 && used.spent <= 10, "{}", record(&g, &s, &used));
 }

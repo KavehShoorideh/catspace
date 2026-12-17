@@ -16,8 +16,14 @@ pub struct Limits {
     pub moves_to_go: u32,
     /// the items the table may hold in one decision
     pub items: usize,
+    /// THE SLICE FITS THE SHARE (plan 88 stage S18; ledger row 165), a kind, not a number. True, the kind used: where a slice of `producer_step` is too dear
+    /// for the clock, the controller asks for half of it, and half again, down to one position, and stops the decision only where one position is too dear.
+    /// False, the kind kept: a slice too dear stops the decision at once. WHY NOT: with a share of positions below one slice nothing was read at all and the
+    /// move was chosen blind (read 2026-12-17, 200 games against an outside program held to a strength, a share of 1000 positions a decision: 0 positions read,
+    /// 197 games lost; a share of 3000: one slice read, the clock stopping 93 decisions in 100).
+    pub slice_fits: bool,
 }
 
 impl Default for Limits {
-    fn default() -> Self { Limits { producer_step: 2_000, ask_step: 500, ask_grow: 4, line_moves: 2, moves_to_go: 30, items: 64 } }
+    fn default() -> Self { Limits { producer_step: 2_000, ask_step: 500, ask_grow: 4, line_moves: 2, moves_to_go: 30, items: 64, slice_fits: true } }
 }

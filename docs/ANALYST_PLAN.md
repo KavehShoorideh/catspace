@@ -23111,3 +23111,16 @@ WHAT EACH PIECE EARNS, at the point of 4400 (share 30000, lines of two moves), e
 
 The standard error of a score here is about 0.035, so of a difference about 0.05. The last row does not agree with stage S14, where the two estimates both scored 0.420 at a share of 100000: one of the two readings is chance, and the pair is to be played again before the goals of the leader are said to earn anything in play. The pieces do not add up (each is measured with the others in place).
 
+### 88 S18: THE SLICE FITS THE SHARE (2026-12-17; SYSTEM_SPEC 11, the block of that name; ledger row 165; ONE RUN EACH, guides)
+
+The defect of S16 at the small end, repaired: `controller::slice_for` halves a slice the clock refuses. Test `a_share_below_one_slice_is_still_read`; 32 tests of the working space, 26 of the loop. 200 games each against the outside program held to 1320, lines of two moves:
+
+| share | positions read a decision, before | score, before | positions read a decision, now | the clock stopped, in 100, now | score, now |
+|---|---|---|---|---|---|
+| 1000 | 0 | 0.007 | 921 | 77.2 | 0.128 |
+| 3000 | 2016 | 0.133 | 2603 | 54.5 | 0.158 |
+| 10000 | 4108 | 0.278 | 3992 | 5.7 | 0.333 |
+| 30000 | 4489 | 0.430 | 4445 | 0.7 | 0.383 |
+
+The last row reads the same positions as before and differs by one standard error of a difference: chance. OWED at the small end: which producer reads first when the share does not cover them all (now the parts' order, our own lines before the other side's).
+

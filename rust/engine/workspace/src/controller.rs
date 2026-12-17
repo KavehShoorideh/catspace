@@ -130,6 +130,17 @@ fn too_dear<G: Game>(g: &G, s: &G::State, parts: &Parts<G>, time: &Time, spent: 
     parts.clock.risk(g, s, &now, slice) >= could_gain
 }
 
+/// The slice the controller may ask of a producer now (plan 88 stage S18; `Limits::slice_fits`): `l.producer_step` where that is not too dear; else, where the
+/// slice fits the share, the largest of its halvings (down to one position) that is not too dear; None where none is (the decision stops by the clock).
+fn slice_for<G: Game>(g: &G, s: &G::State, parts: &Parts<G>, time: &Time, spent: u64, could_gain: Score, l: &Limits) -> Option<u64> {
+    let mut slice = l.producer_step;
+    loop {
+        if !too_dear(g, s, parts, time, spent, slice, could_gain) { return Some(slice); }
+        if !l.slice_fits || slice <= 1 { return None; }
+        slice /= 2;
+    }
+}
+
 /// The stake of an item and its facts, filled where the producer left them. WHO CALLS IT: the controller, for each item that enters the table; and (plan 88 stage
 /// S2c) the learning's finishing of the producers after a decision (`cs_learn::cycle::space::finish`), so an item it adds is filled by this one function. PLAN 88
 /// stage S8: a stake the producer set (a level of worth proven, `kinds::levels`) is kept; only a stake left None is asked of the door `Stake`.
@@ -197,12 +208,12 @@ pub fn decide<G: Game>(g: &G, s: &G::State, deciding: Role, parts: &mut Parts<G>
             for i in 0..parts.producers.len() {
                 if done[i] { continue; }
                 let could_gain = if first { WHOLE_SCALE } else { gap(&st.ranges, st.held.unwrap_or(0)) };
-                if too_dear(g, s, parts, time, spent, l.producer_step, could_gain) {
+                let Some(slice) = slice_for(g, s, parts, time, spent, could_gain, l) else {
                     table::order(&mut t);
                     refresh(g, s, deciding, parts, &t, &mut st, spent);
                     break 'decide Stop::TimeRisk;
-                }
-                let step = parts.producers[i].step(g, s, l.producer_step);
+                };
+                let step = parts.producers[i].step(g, s, slice);
                 spent = spent.saturating_add(step.spent);
                 let posted = step.items.len();
                 let added = post(g, s, deciding, parts, &mut t, step.items, &now, l);
@@ -239,8 +250,8 @@ pub fn decide<G: Game>(g: &G, s: &G::State, deciding: Role, parts: &mut Parts<G>
         let Some((i, j, _, cost)) = best else {
             // (g) a column worth reading under: the held one (prove the best), else the contender of the greatest high (disprove the rest)
             if let Some((p, j)) = to_read(&st, held, &closed_reads) {
-                if too_dear(g, s, parts, time, spent, l.producer_step, gap(&st.ranges, held)) { break 'decide Stop::TimeRisk; }
-                let step = parts.producers[p].step_under(g, s, &t.moves[j], l.producer_step);
+                let Some(slice) = slice_for(g, s, parts, time, spent, gap(&st.ranges, held), l) else { break 'decide Stop::TimeRisk };
+                let step = parts.producers[p].step_under(g, s, &t.moves[j], slice);
                 spent = spent.saturating_add(step.spent);
                 let (posted, read) = (step.items.len(), step.spent);
                 let added = post(g, s, deciding, parts, &mut t, step.items, &now, l);
