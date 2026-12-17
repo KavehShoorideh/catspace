@@ -22864,3 +22864,26 @@ THE DIAGNOSIS, from the log alone, no build (script in the session's scratch; it
 | the human's own move | 0.0655 |
 READ. (1) THE WAY OF FITTING IS A FAULT: on the same columns a fit WITHIN the position gives 0.1005 where the estimate as built (a class of the position after the move, fitted across positions) gives 0.1270. (2) THE TABLE DOES CARRY SOMETHING: beside the facts of the board it takes 0.1913 to 0.1243, and the far goals take 0.1913 to 0.1494. (3) BUT 7 OF THE 13 KEPT FACTS ARE THEMSELVES ANSWERS OF A SEARCH OR OF THE RULES (plan 84: `can_keep`, `can_force`, `threatens`, `can_win`, `one_reply`): the same knowledge as the table by an older road, and they do it better (0.0979 against 0.1169). So by the letter of what "works" was taken to mean (the table against the facts alone) the table does not help, and the reason is that the facts already hold the table's knowledge. (4) All of this is 0.03 to 0.06 above the human's own move.
 
+### 88 S2c AND S3 BUILT; WHAT "WORKS" COMES TO, CRITERION BY CRITERION (2026-12-16; SYSTEM_SPEC 11, the blocks on the working space; ledger rows 145 to 150; ONE RUN each, guides and not verdicts)
+
+S2c (builder, commit 860d1d1b, merged): the door `Fitting` with `ScoreWithinPosition` (used: the within, or fixed-effects, least-squares estimator; a weight w written as the row [3w, 0, -3w], the 3 derived in its head; it ranks the moves of a position and does not say how the position stands; the learner of win, draw, loss for the chosen move is OWED) and `ClassAcrossPositions` (kept); the settling first lets the producers finish (`finish`, limit `space_finish`); `compare` prints its reference points; `SP_FACTS=board` leaves the kept facts that are answers of a search or of the rules out of the estimate. Found by the builder: under the fit within the position the two readings of a far goal give the same weights (the value before the move is the same for every move); and the cap of 64 items a table (INVENTED) turned away every item the finishing could not add (9965 in its small run, 65 of 243 tables full). S3 (main agent): the harness `the_games` in `learn/tests/space_88.rs` (whole games against a move at random; one game printed with the record of every decision). 23 tests of `cs_workspace`, 18 of `space_88`; the design scan passes.
+
+THE SAME TWELVE GAMES, 289 held-out decisions (`space_88/s2c_all.log`, `s2c_board.log`, untracked; 74.3 s and 51.7 s), the expected score given up a decision, round 2:
+| what picks the move | all 13 kept facts in the estimate | the 6 facts of the board only |
+|---|---|---|
+| a move at random | 0.2957 | 0.2957 |
+| the first move in the game's order | 0.2494 | 0.2494 |
+| the estimate with no columns of what stands | 0.1002 | 0.1494 |
+| THE CONTROLLER, with the table | 0.0995 | 0.1236 |
+| the human's own move (282 of the 289) | 0.0671 | 0.0671 |
+Stops in round 2: separated 973 and time 68 (all facts); separated 964 and time 77 (board facts); of 1041.
+
+WHOLE GAMES (`space_88/games1.log`, untracked; the estimate of the run with all facts): against a move at random, 22 games, the first two plies at random: won 21, drawn 1, lost 0, all 22 ended by the rules, 46 plies a game, 11.4 s on 11 threads. One game printed with its 35 records (`space_88/games1/game_printed.txt`): 71 plies, won by the rules; every one of its 35 decisions stopped by separation.
+
+"WORKS", AS IT WAS WRITTEN DOWN BEFORE THE WORK, criterion by criterion, plainly:
+(i) THE TABLE HELPS ON HELD-OUT GAMES: NOT SHOWN. With all the kept facts, 0.0995 against 0.1002: a difference of 0.0007 on one run of 289 decisions is nothing to lean on. With the facts of the board only it does help, 0.1236 against 0.1494. The reason is the one traced: 7 of the 13 kept facts are answers of a search (plan 84), the table's knowledge by an older road.
+(ii) THE CONTROLLER DOES ITS JOB: IN PART. Questions about our own items are asked and answered; the clock ends 68 of 1041 decisions; the rest stop by separation, and in the printed game all 35 do.
+(iii) WHOLE GAMES AGAINST A MOVE AT RANDOM: MET on this run (21 won, 1 drawn of 22).
+(iv) ONE GAME PRINTED WITH ITS RECORDS: DONE.
+STILL 0.03 ABOVE THE HUMAN'S OWN MOVE on the held-out games. OWED: one home for the knowledge the table and the seven facts both hold; the cap of 64; the opportunity as Kaveh defined it (ledger row 148); the learner of win, draw, loss for the chosen move; the miner of goals.
+

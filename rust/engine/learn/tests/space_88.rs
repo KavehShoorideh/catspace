@@ -987,3 +987,85 @@ fn the_crank() {
     }
     println!("OBS 88 crank: {:.1} s in all", t_all.elapsed().as_secs_f64());
 }
+
+// ------------------------------------------------------------------------------------------------------------------------------------------ whole games (stage S3)
+
+/// The mover that plays at random (the choice settled by the salt, so a game repeats).
+struct AtRandom;
+struct AtRandomSeat;
+impl Mover<R> for AtRandom {
+    fn name(&self) -> String { "a move at random".into() }
+    fn seat<'k>(&'k self, _kit: &'k Kit<R>) -> Box<dyn cs_learn::cycle::player::Seat<R> + 'k> { Box::new(AtRandomSeat) }
+}
+fn at_random(n: usize, salt: u64) -> usize { (0..n).min_by_key(|i| cs_learn::cycle::fnv(&[salt.to_le_bytes(), (*i as u64).to_le_bytes()].concat())).unwrap_or(0) }
+impl cs_learn::cycle::player::Seat<R> for AtRandomSeat {
+    fn choose(&self, _s: &<R as Game>::State, moves: &[<R as Game>::Move], salt: u64) -> usize { at_random(moves.len(), salt) }
+}
+
+/// PLAN 88 STAGE S3 (SYSTEM_SPEC 11, the blocks on the working space; ledger row 145): WHOLE GAMES by the mover of the working space against the mover that plays
+/// at random, and ONE GAME PRINTED with the record of every decision. A look that the whole plays; one run is a guide. The environment: `SP_ESTIMATE` (the
+/// estimate's file), `SP_LEDGER` (the kept facts), `SP_OUT` (where the printed game goes), `SP_MATCH` (games, 20), `SP_PLIES` (the most plies of a game, 200).
+#[test]
+#[ignore]
+fn the_games() {
+    let t_all = Instant::now();
+    let (l, ws) = (CycleLimits::default(), WsLimits::default());
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let out = PathBuf::from(std::env::var("SP_OUT").expect("SP_OUT")); std::fs::create_dir_all(&out).unwrap();
+    let ledger = out.join("ledger_read.jsonl"); std::fs::copy(std::env::var("SP_LEDGER").expect("SP_LEDGER"), &ledger).unwrap();
+    let k = kit();
+    let kept = Arc::new(kept_of(&ledger, &l));
+    let model = Arc::new(SpaceModel::read(&PathBuf::from(std::env::var("SP_ESTIMATE").expect("SP_ESTIMATE"))).unwrap());
+    let source: Arc<dyn GoalSource<R>> = Arc::new(hand_goals(&k));
+    let space = SpaceMover::new(model.clone(), kept.clone(), source.clone(), &make(), ws, &l).unwrap();
+    let (games, most) = (env_u("SP_MATCH", 20) as usize, env_u("SP_PLIES", 200) as usize);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let t = Instant::now();
+    // (score of the working space, ended by the rules, plies)
+    let mut played: Vec<(usize, f64, bool, usize)> = std::thread::scope(|sc| {
+        let hs: Vec<_> = (0..threads.min(games.max(1))).map(|_| sc.spawn(|| {
+            let kit = kit(); let mut v = vec![];
+            loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed); if i >= games { break; }
+                let seat = i % 2;
+                let players: [&dyn Mover<R>; 2] = if seat == 0 { [&space, &AtRandom] } else { [&AtRandom, &space] };
+                let p = cs_learn::cycle::player::play(&kit, players, 88_000 + i as u64, 2, most);
+                let score = match &p.outcome { Some(o) if o[seat] > o[1 - seat] => 1.0, Some(o) if o[seat] < o[1 - seat] => 0.0, _ => 0.5 };
+                v.push((i, score, p.outcome.is_some(), p.plies));
+            }
+            v
+        })).collect();
+        hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
+    });
+    played.sort_by_key(|x| x.0);
+    let (wins, draws, losses) = (played.iter().filter(|x| x.1 == 1.0).count(), played.iter().filter(|x| x.1 == 0.5).count(), played.iter().filter(|x| x.1 == 0.0).count());
+    println!("OBS 88 games: the working space (`{}`) against a move at random: {} games, the first two plies at random, at most {most} plies; won {wins}, drawn or not ended {draws}, lost {losses}; ended by the rules {}; {:.0} plies a game; {:.1} s wall on {threads} threads",
+        Mover::<R>::name(&space), played.len(), played.iter().filter(|x| x.2).count(), played.iter().map(|x| x.3 as f64).sum::<f64>() / played.len().max(1) as f64, t.elapsed().as_secs_f64());
+
+    // ONE GAME PRINTED: the working space has the first seat; the record of every decision of ours goes to a file, the moves to an OBS line.
+    let t = Instant::now();
+    let (g, goals_kit) = (&k.game, Arc::new(kit()));
+    let marks = Marks::new(&k, &kept);
+    let est = SpaceEstimate::new(model.clone(), &marks, &*source).unwrap();
+    let facts = SpaceFacts { marks: &marks };
+    let (mut s, mut plies, mut names, mut text, mut stops) = (g.initial(), 0usize, vec![], String::new(), std::collections::BTreeMap::<String, usize>::new());
+    let mut spent = 0u64;
+    while g.outcome(&s).is_none() && plies < most {
+        let moves = g.moves(&s);
+        let salt = cs_learn::cycle::fnv(&[88_000u64.to_le_bytes(), (plies as u64).to_le_bytes()].concat());
+        let i = if plies < 2 || g.turn(&s) != 0 { at_random(moves.len(), salt) } else {
+            let mut p = parts(&goals_kit, &facts, &est, &ws, &Kinds::default());
+            let d = cs_workspace::decide(g, &s, 0, &mut p, &cs_workspace::Time { left: l.space_left, spent: 0, played: (plies / 2) as u32 }, &ws);
+            text.push_str(&format!("===== ply {plies}, the position as the corpus words it: {}\n{}\n", g.state_text(&s), cs_workspace::record::record(g, &s, &d)));
+            *stops.entry(format!("{:?}", d.stop)).or_default() += 1; spent += d.spent;
+            moves.iter().position(|x| *x == d.played).unwrap_or(0)
+        };
+        names.push(g.move_name(&s, &moves[i]));
+        s = g.apply(&s, &moves[i]); plies += 1;
+    }
+    let file = out.join("game_printed.txt");
+    std::fs::write(&file, &text).unwrap();
+    println!("OBS 88 games, one game printed (ours the first seat, the other side at random): {plies} plies; the outcome by the rules {:?}; our stops {stops:?}; positions read by our decisions {spent}; {:.1} s; the records in {}", g.outcome(&s), t.elapsed().as_secs_f64(), file.display());
+    println!("OBS 88 games, the moves: {}", names.join(" "));
+    println!("OBS 88 games: {:.1} s in all", t_all.elapsed().as_secs_f64());
+}
