@@ -983,7 +983,8 @@ fn kinds_of_env() -> Kinds {
 #[ignore]
 fn the_crank() {
     let t_all = Instant::now();
-    let l = CycleLimits::default();
+    // `SP_LEFT`: the positions a side has for a game (the cycle's limit `space_left`, INVENTED; its default where not given)
+    let l = CycleLimits { space_left: env_u("SP_LEFT", CycleLimits::default().space_left), ..CycleLimits::default() };
     // `SP_ITEMS`: the items a table may hold; `SP_LINE_MOVES`: the own moves of a line (the working space's limits `items` and `line_moves`, INVENTED; their defaults where not given)
     let ws = WsLimits { items: env_u("SP_ITEMS", WsLimits::default().items as u64) as usize, line_moves: env_u("SP_LINE_MOVES", WsLimits::default().line_moves as u64) as u32, ..WsLimits::default() };
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
@@ -1234,7 +1235,8 @@ impl Opponent {
 #[ignore]
 fn the_games() {
     let t_all = Instant::now();
-    let l = CycleLimits::default();
+    // `SP_LEFT`: the positions a side has for a game (the cycle's limit `space_left`, INVENTED; its default where not given)
+    let l = CycleLimits { space_left: env_u("SP_LEFT", CycleLimits::default().space_left), ..CycleLimits::default() };
     // `SP_ITEMS`: the items a table may hold; `SP_LINE_MOVES`: the own moves of a line (the working space's limits `items` and `line_moves`, INVENTED; their defaults where not given)
     let ws = WsLimits { items: env_u("SP_ITEMS", WsLimits::default().items as u64) as usize, line_moves: env_u("SP_LINE_MOVES", WsLimits::default().line_moves as u64) as u32, ..WsLimits::default() };
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
@@ -1256,7 +1258,7 @@ fn the_games() {
     let next = std::sync::atomic::AtomicUsize::new(0);
     let t = Instant::now();
     // (the game's number, score of the working space, ended by the rules, plies); our seat is the number's parity
-    let mut played: Vec<(usize, f64, bool, usize)> = std::thread::scope(|sc| {
+    let mut played: Vec<(usize, f64, bool, usize, usize, String)> = std::thread::scope(|sc| {
         let hs: Vec<_> = (0..threads.min(games.max(1))).map(|_| sc.spawn(|| {
             // each thread its own kit and its own opponent (for the outside program, its own child process, killed when the thread is done)
             let kit = kit(); let other = opponent.make(); let mut v = vec![];
@@ -1266,13 +1268,16 @@ fn the_games() {
                 let players: [&dyn Mover<R>; 2] = if seat == 0 { [&space, &*other] } else { [&*other, &space] };
                 let p = cs_learn::cycle::player::play(&kit, players, 88_000 + i as u64, 2, most);
                 let score = match &p.outcome { Some(o) if o[seat] > o[1 - seat] => 1.0, Some(o) if o[seat] < o[1 - seat] => 0.0, _ => 0.5 };
-                v.push((i, score, p.outcome.is_some(), p.plies));
+                let texts: Vec<String> = p.met.iter().chain(std::iter::once(&p.last)).map(|x| kit.game.state_text(x)).collect();
+                v.push((i, score, p.outcome.is_some(), p.plies, seat, texts.join("|")));
             }
             v
         })).collect();
         hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
     });
     played.sort_by_key(|x| x.0);
+    // every game of the match, for reading afterwards: its number, our seat, our score, and the positions at which a side chose and the last, as the corpus words them
+    std::fs::write(out.join("games.tsv"), played.iter().map(|x| format!("{}\t{}\t{}\t{}\n", x.0, x.4, x.1, x.5)).collect::<String>()).unwrap();
     // won, drawn or not ended, lost, and the score (a win 1, a draw or a game not ended 1/2) as a fraction of the games, of the games where our seat is `seat`
     // (None: all)
     let tally = |seat: Option<usize>| {
