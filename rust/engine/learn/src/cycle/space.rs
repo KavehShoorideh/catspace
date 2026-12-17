@@ -18,7 +18,7 @@
 //!   `parts(goal kit, facts, estimate, limits) -> Parts`  THE ASSEMBLY, written in this one place.
 //!   `SpaceMover::new(model, kept, source of goals, make, limits, cycle limits)`  A KIND OF THE BONE `player::Mover`: at a position, `cs_workspace::decide` over `parts`.
 //!   THE LOOP, four stages, each usable alone, each printing lines `OBS 88 <tag> ...` with its own seconds and its counts:
-//!     `seed(corpus, make, kept, source, teacher, target, ..)`  the first estimate, before any log exists: the fit with no columns of what stands, from
+//!     `seed(corpus, make, kept, source, teacher, target, far reading, ..)`  the first estimate, before any log exists: the fit with no columns of what stands, from
 //!                     every position the corpus holds of the first games (the games the fit reads).
 //!     `play(corpus, make, kept, source, model, games, ..)`  the working space decides at every position of the first games, in the order of play; then the
 //!                     cells of the decision's table are SETTLED (below); a line of JSON a decision.
@@ -43,6 +43,17 @@
 //!   `far_of_moves(kit, source, position)`  for each legal move, for each goal, the change the move makes in the mover's count less the others' (THE FAR COLUMNS).
 //!   `goal_lines(source, kit, position, side)`  the print for a person: each goal's name and count.
 //!   The stages `seed`, `play`, the estimate and the mover are handed the source; `play` logs the far values of every column; `seed`, `fit` and `compare` read them.
+//!   PLAN 88 stage S2b, THE POSITION AS IT STANDS AND THE THREATS A MOVE MAKES (SYSTEM_SPEC 11, the blocks on the working space; ledger rows 147 and 150):
+//!   THE DOOR `FarReading` (`name`, `read(before, after)`): how a far goal is read for a move, from its value at the position before the move and at the position after
+//!                     it (each the mover's count less the others'). Kinds `LevelAfter` (used: the value after the move, a column that says how the position stands) and
+//!                     `ChangeMade` (kept: after less before, the build of stage S2). The kind is named in the estimate's file (`# far reading: `); a file with no
+//!                     such line reads as `ChangeMade`. `far_levels(kit, source, position) -> FarLevels` the value before and the value after each legal move; `play`
+//!                     logs both (`far_before` once a decision, `far_after` a column), so either kind is fitted from one log; `FitKinds::far` and `seed` name the kind.
+//!   THE COUNT KIND `worth_of_units`: the sum of the worths of the side's units by the kit's table (every unit one where the kit has none); a goal of the hand
+//!                     list reads it (its first), so its level after a move is the balance of worth after the move.
+//!   WHERE THE OTHER SIDE'S THREATS ARE LOOKED FOR, a choice by name in the assembly (`Kinds::threats`, `THREATS`): kind used "at the root and after each move" (the
+//!                     two producers by order as before, and `cs_workspace::kinds::after_each::AfterEachMove` for each side, whose items, found under one first move,
+//!                     take part only in its column and have the goals `GOAL_KEEPS_AFTER` or `GOAL_TAKES_AFTER`); kind kept "at the root" (its why-not at `THREATS`).
 //!
 //! THE ESTIMATE. A multinomial logistic regression over three classes, win, draw and loss for the side that moves (Theil 1969, "A multinomial extension of the
 //! linear logit model"), fitted by maximum likelihood with a ridge (le Cessie and van Houwelingen 1992, "Ridge estimators in logistic regression") by Newton's
@@ -51,8 +62,9 @@
 //! is the cycle's own (`student::solve`). The class draw is the reference (its weights are 0). THE COLUMNS: always (1); each kept fact (1 where it marks the
 //! move, else 0); and from what stands in the move's column of the table, for each goal of the assembly (`GOALS`), of ours and of theirs, the greatest chance
 //! among the standing items of that goal and side, and their count. THE FAR COLUMNS (plan 88 stage S2), after the fact columns and before the columns of what
-//! stands, one a far goal of the model (`SpaceModel::far`, column kind `far goal`): for a move, the CHANGE it makes in (the mover's count less the other sides'
-//! counts), the value at the position after the move less the value at the position before; the counts come from the source of goals the estimate is handed,
+//! stands, one a far goal of the model (`SpaceModel::far`, column kind `far goal`): for a move, the value of (the mover's count less the other sides' counts) at the
+//! position after the move and at the position before it, read by the model's kind of the door `FarReading` (plan 88 stage S2b: the kind used, `LevelAfter`, the value
+//! after the move; the kind kept, `ChangeMade`, after less before, the build of stage S2); the counts come from the source of goals the estimate is handed,
 //! each position's moves counted once a decision (a memory inside the estimate by the key of the position). `of_move` is that model for the side that
 //! moves; asked for another side, win and loss are exchanged. `of_state(s)`: at an ended position the rules' class for the deciding side (its entry above
 //! every other side's: win; below one: loss; else draw), with all its weight; else the side to move plays its best move by the model with nothing standing
@@ -92,12 +104,13 @@ use cs_rep::lemma::Lit;
 use cs_rep::matcher::FactIndex;
 use cs_workspace::aim::ToWin;
 use cs_workspace::clock::EvenShare;
+use cs_workspace::kinds::after_each::AfterEachMove;
 use cs_workspace::kinds::by_order::{ByOrderCalculator, ByOrderProducer, Goal};
 use cs_workspace::kinds::ends::{EndsCalculator, EndsProducer};
 use cs_workspace::kinds::Both;
 use cs_workspace::record::line_names;
 use cs_workspace::table::{answered, chance, standing_rows, takes_part};
-use cs_workspace::{decide, Answer, Calculator, Estimate, Facts, How, Parts, Producer, Standing, Stop, Table, Time, Wdl};
+use cs_workspace::{decide, Answer, Calculator, Did, Estimate, Facts, How, Parts, Producer, Standing, Stop, Table, Time, Wdl};
 use serde_json::{json, Value};
 
 use super::corpus::{Corpus, Decision, Kit, MakeKit};
@@ -118,10 +131,16 @@ pub const ENDS_SECOND: &str = "ends for the second side";
 pub const GOAL_TAKES: &str = "takes a unit";
 pub const GOAL_WON: &str = "won";
 pub const GOAL_SHARED: &str = "shared";
-/// The goals of the assembly, in the order of the estimate's columns of what stands.
 /// The goal "takes a unit and keeps it" (the kind used of the near goal of the producers by order; see `near_goal`).
 pub const GOAL_KEEPS: &str = "takes a unit and keeps it";
-pub const GOALS: [&str; 4] = [GOAL_KEEPS, GOAL_TAKES, GOAL_WON, GOAL_SHARED];
+/// PLAN 88 stage S2b: the names of the producers of the other side's threats after each first move of the deciding side (`AfterEachMove`), one for each side, and
+/// the goals of their items: the near goal, found after our move, a goal name of its own so that the estimate weighs these items apart from the root's.
+pub const AFTER_FIRST: &str = "after each move for the first side";
+pub const AFTER_SECOND: &str = "after each move for the second side";
+pub const GOAL_KEEPS_AFTER: &str = "takes a unit and keeps it, after our move";
+pub const GOAL_TAKES_AFTER: &str = "takes a unit, after our move";
+/// The goals of the assembly, in the order of the estimate's columns of what stands.
+pub const GOALS: [&str; 6] = [GOAL_KEEPS, GOAL_TAKES, GOAL_WON, GOAL_SHARED, GOAL_KEEPS_AFTER, GOAL_TAKES_AFTER];
 
 /// The classes, in the order of a `Wdl` and of a row of weights.
 pub const CLASS_WIN: usize = 0;
@@ -301,8 +320,8 @@ impl<G: Game + Placed> Facts<G> for SpaceFacts<'_, G> {
 
 /// THE DOOR OF THE SOURCE OF THE FAR GOALS (plan 88 stage S2; SYSTEM_SPEC 11, the block "The goals come through a door"; ledger rows 150 and 147). A source names
 /// the far goals the working space works toward, in order (`goals`), and gives, for a position and a side, one count a goal in that order (`counts`): a number
-/// about the whole position, read by the estimate as the change a move makes in it (THE FAR COLUMNS, see THE ESTIMATE); it adds a column, never an item.
-/// WHO CALLS IT: `far_of_moves` (for the estimate, its memory, and the stages `seed` and `play`) and the print `goal_lines`.
+/// about the whole position, read by the estimate for a move through the door `FarReading` (THE FAR COLUMNS, see THE ESTIMATE); it adds a column, never an item.
+/// WHO CALLS IT: `far_levels` (for the estimate, its memory, and the stages `seed` and `play`) and the print `goal_lines`.
 /// KIND USED, `HandGoals`: goals set by hand from what players commonly know, read from a goals file held with the game's given data (Kaveh 2026-12-16: "set
 /// some goals in terms of regular hand knowledge ... for now, and then later replace it with things that are mined"). KIND KEPT, `NoGoals` (why not in its
 /// head). KIND OWED: goals MINED from the long course of games; the miner is owed and no design of it exists.
@@ -327,11 +346,12 @@ impl<G: Game> GoalSource<G> for NoGoals {
 /// THE COUNT KINDS a goal of the hand list names by its field `count` (plan 88 stage S2; SYSTEM_SPEC 11, the block "The goals come through a door"; ledger row
 /// 150): generic counts of a position for a side, written once over the door `Placed` and the kit, each a small function below with a line saying what it
 /// counts; the names of kinds of unit and of places they read come from the goals file, never from this code.
+/// PLAN 88 stage S2b (ledger rows 147, 150): `WorthOfUnits`, the balance of worth as a far goal (read as a level, it is the balance after the move).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CountKind { UnitsOffTheirStart, BearsOn, MayMove, BearsNearTheOtherLeader, FewerUnitsWhenAhead }
+pub enum CountKind { UnitsOffTheirStart, BearsOn, MayMove, BearsNearTheOtherLeader, FewerUnitsWhenAhead, WorthOfUnits }
 
 /// The count kinds, in the order of their names below.
-pub const COUNT_KINDS: [CountKind; 5] = [CountKind::UnitsOffTheirStart, CountKind::BearsOn, CountKind::MayMove, CountKind::BearsNearTheOtherLeader, CountKind::FewerUnitsWhenAhead];
+pub const COUNT_KINDS: [CountKind; 6] = [CountKind::UnitsOffTheirStart, CountKind::BearsOn, CountKind::MayMove, CountKind::BearsNearTheOtherLeader, CountKind::FewerUnitsWhenAhead, CountKind::WorthOfUnits];
 
 impl CountKind {
     /// Its name in a goals file.
@@ -342,12 +362,13 @@ impl CountKind {
             CountKind::MayMove => "may_move",
             CountKind::BearsNearTheOtherLeader => "bears_near_the_other_leader",
             CountKind::FewerUnitsWhenAhead => "fewer_units_when_ahead",
+            CountKind::WorthOfUnits => "worth_of_units",
         }
     }
     /// The count kind of a name; None where no kind has it.
     pub fn of_name(name: &str) -> Option<CountKind> { COUNT_KINDS.into_iter().find(|k| k.name() == name) }
     /// Whether it reads a list of kinds of unit (`kinds`).
-    fn reads_kinds(self) -> bool { self != CountKind::FewerUnitsWhenAhead }
+    fn reads_kinds(self) -> bool { !matches!(self, CountKind::FewerUnitsWhenAhead | CountKind::WorthOfUnits) }
     /// Whether it reads a list of places (`places`), and must be given one.
     fn reads_places(self) -> bool { self == CountKind::BearsOn }
 }
@@ -388,6 +409,13 @@ fn bears_near_the_other_leader<G: Game + Placed>(kit: &Kit<G>, s: &G::State, sid
 /// (every side's).
 fn fewer_units_when_ahead<G: Game + Placed>(kit: &Kit<G>, s: &G::State, side: Role) -> f64 {
     if balance(kit, s, side) > 0.0 { -(kit.game.cells(s).len() as f64) } else { 0.0 }
+}
+
+/// COUNT `worth_of_units` (plan 88 stage S2b): the sum of the worths of the side's units by the kit's table of worths (`worth_of`: a kind the table does not name
+/// counts nothing; with no table every unit counts one). Read as ours less theirs it is the balance of worth (`balance`).
+fn worth_of_units<G: Game + Placed>(kit: &Kit<G>, s: &G::State, side: Role) -> f64 {
+    let names = kit.game.kind_names();
+    kit.game.cells(s).into_iter().filter(|(o, _, _)| *o == side).map(|(_, k, _)| worth_of(kit, &names, k as usize)).sum()
 }
 
 /// One goal of the hand list: its name, its count kind, the kinds of unit it reads (None: every kind) and the places (by number).
@@ -456,6 +484,7 @@ impl<G: Game + Placed> GoalSource<G> for HandGoals {
             CountKind::MayMove => may_move(g, s, side, &x.kinds),
             CountKind::BearsNearTheOtherLeader => bears_near_the_other_leader(kit, s, side, &x.kinds),
             CountKind::FewerUnitsWhenAhead => fewer_units_when_ahead(kit, s, side),
+            CountKind::WorthOfUnits => worth_of_units(kit, s, side),
         }).collect()
     }
 }
@@ -469,17 +498,58 @@ fn far_value<G: Game>(kit: &Kit<G>, source: &dyn GoalSource<G>, s: &G::State, si
     v
 }
 
-/// THE FAR VALUES OF THE MOVES OF A POSITION (plan 88 stage S2; see THE ESTIMATE): for each legal move of `s` in the game's order (none at an ended position), for
-/// each goal of `source` in its order, the change the move makes for the side that moves: the value (`far_value`) at the position after the move less the value at
-/// `s`. With no goal, a list of empty lists and nothing counted.
-pub fn far_of_moves<G: Game>(kit: &Kit<G>, source: &dyn GoalSource<G>, s: &G::State) -> Vec<Vec<f64>> {
+/// THE DOOR OF HOW A FAR GOAL IS READ FOR A MOVE (plan 88 stage S2b; SYSTEM_SPEC 11, the blocks on the working space; ledger rows 147 and 150). `read` is handed a
+/// far goal's value (the mover's count less the other sides', `far_value`) at the position before the move and at the position after it, and gives the value of the
+/// move's far column. The kind is named in the estimate's file (as the kind of `ColumnReading` is), so a file is read by the kind it was fitted with; a file with no
+/// such line was written before the door and reads as the kind kept. WHO CALLS IT: the estimate (`SpaceEstimate`), and the stages `seed`, `fit` (told the kind)
+/// and `compare` (the kind of the estimate of the facts alone).
+pub trait FarReading: Send + Sync {
+    fn name(&self) -> &'static str;
+    fn read(&self, before: f64, after: f64) -> f64;
+}
+/// KIND OF `FarReading`, THE ONE USED (plan 88 stage S2b; SYSTEM_SPEC 11, the blocks on the working space; ledger rows 147 and 150): THE LEVEL AFTER THE MOVE, the
+/// value at the position after it: a column that says how the position stands after the move (with a goal of the count `worth_of_units`, the balance of worth after it), so that the
+/// estimate's columns of a move need not be fitted to tell positions apart.
+pub struct LevelAfter;
+/// KIND OF `FarReading`, KEPT AND NOT USED (plan 88 stage S2; SYSTEM_SPEC 11, the blocks on the working space; ledger rows 147 and 150): THE CHANGE THE MOVE MAKES,
+/// the value after less the value before. WHY NOT: read 2026-12-16, one run on twelve games, the held-out expected score given up a decision was 0.1347 with the
+/// far goals read so, against 0.1000 without them; the goal of the count `units_off_their_start` was fitted to -0.94 for win and -0.61 for loss, telling positions apart and not
+/// moves (the estimate had no column of how the position stands, so its columns of a move were fitted to stand in for one).
+pub struct ChangeMade;
+impl FarReading for LevelAfter {
+    fn name(&self) -> &'static str { "level after" }
+    fn read(&self, _before: f64, after: f64) -> f64 { after }
+}
+impl FarReading for ChangeMade {
+    fn name(&self) -> &'static str { "change made" }
+    fn read(&self, before: f64, after: f64) -> f64 { after - before }
+}
+/// The kinds of far reading, the one used first.
+pub fn far_readings() -> [&'static dyn FarReading; 2] { [&LevelAfter, &ChangeMade] }
+/// The kind of far reading of a name; None where no kind has it.
+pub fn far_reading_of(name: &str) -> Option<&'static dyn FarReading> { far_readings().into_iter().find(|r| r.name() == name) }
+/// The far columns' values of one move by `reading`, from the values before it and after it, goal by goal in their order.
+pub fn far_values(reading: &dyn FarReading, before: &[f64], after: &[f64]) -> Vec<f64> { before.iter().zip(after).map(|(b, a)| reading.read(*b, *a)).collect() }
+
+/// THE FAR LEVELS OF A POSITION (plan 88 stage S2b): `before`, for each goal of the source in its order, the value (`far_value`) at the position for the side to
+/// move; `after`, for each legal move in the game's order, the value at the position after the move for the same side (the side that moved). What a kind of
+/// `FarReading` reads.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FarLevels { pub before: Vec<f64>, pub after: Vec<Vec<f64>> }
+impl FarLevels {
+    /// The far columns' values of the legal move numbered `i` by `reading` (none where there is no such move).
+    pub fn of_move(&self, i: usize, reading: &dyn FarReading) -> Vec<f64> { self.after.get(i).map(|a| far_values(reading, &self.before, a)).unwrap_or_default() }
+}
+
+/// THE FAR LEVELS OF THE MOVES OF A POSITION (plan 88 stage S2b; see THE ESTIMATE and `FarLevels`): none at an ended position; with no goal, an empty `before` and an
+/// empty list a legal move, nothing counted.
+pub fn far_levels<G: Game>(kit: &Kit<G>, source: &dyn GoalSource<G>, s: &G::State) -> FarLevels {
     let g = &kit.game;
-    if g.outcome(s).is_some() { return vec![]; }
+    if g.outcome(s).is_some() { return FarLevels::default(); }
     let moves = g.moves(s);
-    if source.goals().is_empty() { return vec![vec![]; moves.len()]; }
+    if source.goals().is_empty() { return FarLevels { before: vec![], after: vec![vec![]; moves.len()] }; }
     let side = g.turn(s);
-    let before = far_value(kit, source, s, side);
-    moves.iter().map(|m| far_value(kit, source, &g.apply(s, m), side).into_iter().zip(&before).map(|(a, b)| a - b).collect()).collect()
+    FarLevels { before: far_value(kit, source, s, side), after: moves.iter().map(|m| far_value(kit, source, &g.apply(s, m), side)).collect() }
 }
 
 /// THE PRINT FOR A PERSON (plan 88 stage S2): for a position and a side, a line a goal, "name: count", so that a hand list can be checked by eye.
@@ -491,15 +561,18 @@ pub fn goal_lines<G: Game>(source: &dyn GoalSource<G>, kit: &Kit<G>, s: &G::Stat
 
 /// THE FITTED WEIGHTS (see THE ESTIMATE): `facts` the texts of the fact columns, `far` the names of the far goals of the far columns (plan 88 stage S2; none: no
 /// such columns), `goals` the goals of the items of the columns of what stands (none: no such columns), `w` a row a column in the order of `columns()`, an
-/// entry a class.
+/// entry a class. `reading`: the name of the kind of `ColumnReading` of the columns of what stands; `far_reading` (plan 88 stage S2b): the name of the kind of
+/// `FarReading` of the far columns.
 #[derive(Clone, Debug, PartialEq)]
-pub struct SpaceModel { pub facts: Vec<String>, pub far: Vec<String>, pub goals: Vec<String>, pub w: Vec<[f64; 3]>, pub reading: &'static str }
+pub struct SpaceModel { pub facts: Vec<String>, pub far: Vec<String>, pub goals: Vec<String>, pub w: Vec<[f64; 3]>, pub reading: &'static str, pub far_reading: &'static str }
 
 const ALWAYS: &str = "always";
 const FACT: &str = "fact";
 /// The kind of a far column in the estimate's file (plan 88 stage S2).
 const FAR: &str = "far goal";
 const READING: &str = "# reading: ";
+/// The line of the estimate's file that names its kind of `FarReading` (plan 88 stage S2b).
+const FAR_READING: &str = "# far reading: ";
 
 /// THE DOOR OF HOW A COLUMN OF THE TABLE IS READ BY THE ESTIMATE (Kaveh 2026-12-16: "this should be an abstract class"; "As should all modifications of this sort").
 /// What stands in a move's column, for one goal, becomes a few named numbers of the model. `columns` names them in order; `read` is handed the standing items of
@@ -572,10 +645,11 @@ pub fn fitted_lists() -> [&'static dyn FittedList; 2] { [&ReadSettled, &ReadAgai
 /// The kind of list of a name; None where no kind has it.
 pub fn fitted_list_of(name: &str) -> Option<&'static dyn FittedList> { fitted_lists().into_iter().find(|t| t.name() == name) }
 
-/// The kinds the stage `fit` is told (plan 88 stage S1; ledger row 147): how a column of what stands is read, the target, the list of a logged column. The default is the kind used of each.
+/// The kinds the stage `fit` is told (plan 88 stage S1; ledger row 147): how a column of what stands is read, the target, the list of a logged column, and (plan
+/// 88 stage S2b) how a far goal is read for a move. The default is the kind used of each.
 #[derive(Clone, Copy)]
-pub struct FitKinds { pub reading: &'static dyn ColumnReading, pub target: &'static dyn Target, pub list: &'static dyn FittedList }
-impl Default for FitKinds { fn default() -> Self { FitKinds { reading: readings()[0], target: targets()[0], list: fitted_lists()[0] } } }
+pub struct FitKinds { pub reading: &'static dyn ColumnReading, pub target: &'static dyn Target, pub list: &'static dyn FittedList, pub far: &'static dyn FarReading }
+impl Default for FitKinds { fn default() -> Self { FitKinds { reading: readings()[0], target: targets()[0], list: fitted_lists()[0], far: far_readings()[0] } } }
 const HEAD: &str = "# space estimate v1: a multinomial logit over win, draw, loss for the side that moves (draw the reference); a line a column: kind, name, weight win, weight draw, weight loss, a tab between";
 
 impl SpaceModel {
@@ -583,10 +657,15 @@ impl SpaceModel {
     pub fn nothing(facts: Vec<String>, goals: Vec<String>) -> SpaceModel { SpaceModel::nothing_read(facts, goals, readings()[0]) }
     /// Every weight 0, with the columns of what stands read by the kind `reading`. No far column.
     pub fn nothing_read(facts: Vec<String>, goals: Vec<String>, reading: &'static dyn ColumnReading) -> SpaceModel { SpaceModel::nothing_with(facts, vec![], goals, reading) }
-    /// Every weight 0, with the far columns of the goals `far` (plan 88 stage S2) and the columns of what stands read by the kind `reading`.
-    pub fn nothing_with(facts: Vec<String>, far: Vec<String>, goals: Vec<String>, reading: &'static dyn ColumnReading) -> SpaceModel { let mut m = SpaceModel { facts, far, goals, w: vec![], reading: reading.name() }; m.w = vec![[0.0; 3]; m.width()]; m }
+    /// Every weight 0, with the far columns of the goals `far` (plan 88 stage S2) read by the kind of far reading used (stage S2b; see `far_read_by`) and the
+    /// columns of what stands read by the kind `reading`.
+    pub fn nothing_with(facts: Vec<String>, far: Vec<String>, goals: Vec<String>, reading: &'static dyn ColumnReading) -> SpaceModel { let mut m = SpaceModel { facts, far, goals, w: vec![], reading: reading.name(), far_reading: far_readings()[0].name() }; m.w = vec![[0.0; 3]; m.width()]; m }
+    /// The same model with its far columns read by the kind `far` (plan 88 stage S2b).
+    pub fn far_read_by(self, far: &dyn FarReading) -> SpaceModel { SpaceModel { far_reading: far.name(), ..self } }
     /// The kind that reads this model's columns of what stands.
     pub fn how_read(&self) -> &'static dyn ColumnReading { reading_of(self.reading).expect("a model is made only with the name of a kind") }
+    /// The kind that reads this model's far columns (plan 88 stage S2b).
+    pub fn how_far(&self) -> &'static dyn FarReading { far_reading_of(self.far_reading).expect("a model is made only with the name of a kind") }
     pub fn width(&self) -> usize { 1 + self.facts.len() + self.far.len() + self.how_read().columns().len() * self.goals.len() }
     /// The column of the far goal numbered `k` in `far`.
     pub fn far_column(&self, k: usize) -> usize { 1 + self.facts.len() + k }
@@ -617,9 +696,9 @@ impl SpaceModel {
         }
         x
     }
-    /// The text of the file: a head line, then a line a column.
+    /// The text of the file: a head line, the names of the kinds of reading, then a line a column.
     pub fn text(&self) -> String {
-        let mut out = format!("{HEAD}\n{READING}{}\n", self.reading);
+        let mut out = format!("{HEAD}\n{READING}{}\n{FAR_READING}{}\n", self.reading, self.far_reading);
         for ((kind, name), w) in self.columns().iter().zip(&self.w) { out.push_str(&format!("{kind}\t{name}\t{}\t{}\t{}\n", w[0], w[1], w[2])); }
         out
     }
@@ -629,6 +708,9 @@ impl SpaceModel {
         // a file with no line of the reading is one of the first build: the kind it was fitted with
         let named = text.lines().find_map(|l| l.strip_prefix(READING)).unwrap_or(MostAndCount.name());
         let how = reading_of(named.trim()).ok_or_else(|| format!("the estimate names a reading `{named}` that no kind has"))?;
+        // a file with no line of the far reading (written before plan 88 stage S2b) is read as the kind it was fitted with, the kind kept
+        let far_named = text.lines().find_map(|l| l.strip_prefix(FAR_READING)).unwrap_or(ChangeMade.name());
+        let how_far = far_reading_of(far_named.trim()).ok_or_else(|| format!("the estimate names a far reading `{far_named}` that no kind has"))?;
         for (n, line) in text.lines().enumerate() {
             if line.is_empty() || line.starts_with('#') { continue; }
             let f: Vec<&str> = line.split('\t').collect();
@@ -641,7 +723,7 @@ impl SpaceModel {
             if f[0] == how.columns()[0] { goals.push(f[1].to_string()); }
             kinds.push((f[0].to_string(), f[1].to_string()));
         }
-        let m = SpaceModel { facts, far, goals, w, reading: how.name() };
+        let m = SpaceModel { facts, far, goals, w, reading: how.name(), far_reading: how_far.name() };
         let want: Vec<(String, String)> = m.columns().into_iter().map(|(k, n)| (k.to_string(), n)).collect();
         if want != kinds { return Err("the estimate's columns are not in their order (always, the facts, the far goals, then the columns of each goal of what stands)".into()); }
         Ok(m)
@@ -672,9 +754,10 @@ pub fn far_map<G: Game>(model: &SpaceModel, source: &dyn GoalSource<G>) -> Resul
     model.far.iter().map(|f| names.iter().position(|x| x == f).ok_or_else(|| format!("the estimate has a column for the far goal `{f}`, which the source of goals `{}` does not name", source.name()))).collect()
 }
 
-/// THE KIND `SpaceEstimate` OF THE DOOR `Estimate` (see THE ESTIMATE). `source`: the source of the far goals (plan 88 stage S2); `far`: the far values of the
-/// moves of each position met (`far_of_moves`), held by the key of the position, so each position's moves are counted once a decision.
-pub struct SpaceEstimate<'a, G: Game> { pub model: Arc<SpaceModel>, marks: &'a Marks<'a, G>, column: Vec<Option<usize>>, source: &'a dyn GoalSource<G>, far_index: Vec<usize>, far: Mutex<HashMap<u64, Arc<Vec<Vec<f64>>>>> }
+/// THE KIND `SpaceEstimate` OF THE DOOR `Estimate` (see THE ESTIMATE). `source`: the source of the far goals (plan 88 stage S2); `far`: the far levels of the
+/// moves of each position met (`far_levels`, plan 88 stage S2b), held by the key of the position, so each position's moves are counted once a decision; they are
+/// read by the model's kind of `FarReading`.
+pub struct SpaceEstimate<'a, G: Game> { pub model: Arc<SpaceModel>, marks: &'a Marks<'a, G>, column: Vec<Option<usize>>, source: &'a dyn GoalSource<G>, far_index: Vec<usize>, far: Mutex<HashMap<u64, Arc<FarLevels>>> }
 
 impl<'a, G: Game + Placed> SpaceEstimate<'a, G> {
     /// Err where a fact column of the model is not among the kept facts the marks read, or a far column of it is not a goal of `source`.
@@ -684,20 +767,25 @@ impl<'a, G: Game + Placed> SpaceEstimate<'a, G> {
         Ok(SpaceEstimate { model, marks, column, source, far_index, far: Mutex::new(HashMap::new()) })
     }
     fn facts_x(&self, marks: &[u16]) -> Vec<(usize, f64)> { marks.iter().filter_map(|f| self.column[*f as usize]).map(|c| (c, 1.0)).collect() }
-    /// The far values of the legal moves of `s`, in the game's order, a value for each goal of the source (`far_of_moves`), from the memory where held.
-    pub fn far_of(&self, s: &G::State) -> Arc<Vec<Vec<f64>>> {
+    /// The far levels of `s` and of its legal moves, in the game's order, a value for each goal of the source (`far_levels`), from the memory where held.
+    pub fn far_of(&self, s: &G::State) -> Arc<FarLevels> {
         let key = self.marks.kit.game.key(s);
         if let Some(v) = self.far.lock().unwrap().get(&key) { return v.clone(); }
-        let v = Arc::new(far_of_moves(self.marks.kit, self.source, s));
+        let v = Arc::new(far_levels(self.marks.kit, self.source, s));
         self.far.lock().unwrap().insert(key, v.clone());
         v
     }
-    /// The model's far columns of the legal move numbered `i` of `s` (a column whose value is 0 is left out); nothing is counted where the model has none.
+    /// The model's far columns of the legal move numbered `i` of `s`, read by the model's kind of `FarReading` (a column whose value is 0 is left out); nothing is
+    /// counted where the model has none.
     fn far_x(&self, s: &G::State, i: usize) -> Vec<(usize, f64)> {
         if self.far_index.is_empty() { return vec![]; }
-        let all = self.far_of(s);
-        let Some(v) = all.get(i) else { return vec![] };
-        self.far_index.iter().enumerate().filter_map(|(k, src)| v.get(*src).copied().filter(|x| *x != 0.0).map(|x| (self.model.far_column(k), x))).collect()
+        let levels = self.far_of(s);
+        let Some(after) = levels.after.get(i) else { return vec![] };
+        let how = self.model.how_far();
+        self.far_index.iter().enumerate().filter_map(|(k, src)| {
+            let (b, a) = (levels.before.get(*src)?, after.get(*src)?);
+            Some(how.read(*b, *a)).filter(|x| *x != 0.0).map(|x| (self.model.far_column(k), x))
+        }).collect()
     }
     pub fn write(&self, path: &Path) -> Result<(), String> { self.model.write(path) }
     pub fn lines(&self) -> Vec<String> { self.model.lines() }
@@ -763,10 +851,22 @@ pub fn near_goal<G: Game + Placed + 'static>(kit: &Arc<Kit<G>>, name: &str) -> G
     Box::new(move |s: &G::State, m: &G::Move| how.reached(&k, s, m))
 }
 
-/// The kinds the assembly is made of where there is a choice, each by its name; the default is the kind used of each.
+/// The kinds the assembly is made of where there is a choice, each by its name; the default is the kind used of each. `threats` (plan 88 stage S2b): where the
+/// other side's threats are looked for, a name of `THREATS`.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Kinds { pub stake: String, pub goal: String }
-impl Default for Kinds { fn default() -> Self { Kinds { stake: STAKES[0].into(), goal: GOAL_KEEPS.into() } } }
+pub struct Kinds { pub stake: String, pub goal: String, pub threats: String }
+impl Default for Kinds { fn default() -> Self { Kinds { stake: STAKES[0].into(), goal: GOAL_KEEPS.into(), threats: THREATS[0].into() } } }
+
+/// WHERE THE OTHER SIDE'S THREATS ARE LOOKED FOR, A CHOICE BY NAME IN THE ASSEMBLY (plan 88 stage S2b; SYSTEM_SPEC 11, the blocks on the working space; ledger rows
+/// 147 and 150), the one used first.
+/// KIND USED, "at the root and after each move": the two producers by order at the position as it stands (as before), and the producer
+/// `cs_workspace::kinds::after_each::AfterEachMove` for each side (the one of the deciding side posts nothing), which finds the other side's lines to the near goal at
+/// the position after each first move of the deciding side, an item under that move only, its goal `GOAL_KEEPS_AFTER` (or `GOAL_TAKES_AFTER` with the near goal
+/// `GOAL_TAKES`). So a threat that our own move makes, and the size of what it loses, stand in that move's column.
+/// KIND KEPT AND NOT USED, "at the root": the producers by order and of ends at the position as it stands only (the build before stage S2b). WHY NOT: read
+/// 2026-12-16, one run on twelve games: at 34 of the 82 held-out decisions whose move was in the teacher's class loss no item of theirs stood in the move's column,
+/// and an item found at the root still stands after nearly every move, so its column cannot tell moves apart.
+pub const THREATS: [&str; 2] = ["at the root and after each move", "at the root"];
 
 /// The names of the kinds of stake the assembly can make, the one used first (`cs_workspace::stake`): `ByBalanceAndEnd` (plan 88 stage S1, ledger row 149),
 /// `ByBalance` and `ByEstimate` (kept, their why-not in their heads).
@@ -787,12 +887,20 @@ pub fn top_worth<G: Game + Placed>(kit: &Kit<G>) -> f64 {
     1.0 + kit.game.cells(&kit.game.initial()).into_iter().map(|(_, kind, _)| worth_of(kit, &names, kind as usize)).sum::<f64>()
 }
 
-/// THE ASSEMBLY: two producers by order (one for each side) whose goal is the near goal of `kinds.goal`, two producers of ends, the calculator `Both` routing
-/// each item to the calculator of its kind, the facts and the estimate handed in, the stake of `kinds.stake`, no senses, the clock `EvenShare`, the aim
-/// `ToWin`. `goals`: the kit the goal doors and the stake read the game through.
+/// THE ASSEMBLY: two producers by order (one for each side) whose goal is the near goal of `kinds.goal`, two producers of ends, and where `kinds.threats` is the
+/// kind used of `THREATS` (plan 88 stage S2b) two producers after each move (one for each side, the same near goal, made last so that the producers at the root are
+/// stepped first in each round); the calculator `Both` routing each item to the calculator of its kind (an item found under a move is asked of none); the facts
+/// and the estimate handed in, the stake of `kinds.stake`, no senses, the clock `EvenShare`, the aim `ToWin`. `goals`: the kit the goal doors and the stake read
+/// the game through.
 pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn Facts<G>, estimate: &'a dyn Estimate<G>, l: &WsLimits, kinds: &Kinds) -> Parts<'a, G> where Kit<G>: Send + Sync {
     let (stake, goal) = (kinds.stake.as_str(), kinds.goal.as_str());
     let goal_name: &str = if goal == GOAL_TAKES { GOAL_TAKES } else { GOAL_KEEPS };
+    let after_name: &str = if goal == GOAL_TAKES { GOAL_TAKES_AFTER } else { GOAL_KEEPS_AFTER };
+    let after_each = match kinds.threats.as_str() {
+        x if x == THREATS[0] => true,
+        x if x == THREATS[1] => false,
+        x => panic!("no kind of where the threats are looked for `{x}`"),
+    };
     let k = goals.clone();
     let by_balance: Box<dyn Fn(&G::State, Role) -> f64 + 'a> = Box::new(move |s, side| balance(&k, s, side));
     let how: Box<dyn cs_workspace::Stake<G> + 'a> = match stake {
@@ -809,6 +917,10 @@ pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn
     producers.push(Box::new(ByOrderProducer::new(BY_ORDER_SECOND, goal_name, near_goal(goals, goal), 1, l)));
     producers.push(Box::new(EndsProducer::new(ENDS_FIRST, GOAL_WON, GOAL_SHARED, 0, l)));
     producers.push(Box::new(EndsProducer::new(ENDS_SECOND, GOAL_WON, GOAL_SHARED, 1, l)));
+    if after_each {
+        producers.push(Box::new(AfterEachMove::new(AFTER_FIRST, after_name, near_goal(goals, goal), 0, l)));
+        producers.push(Box::new(AfterEachMove::new(AFTER_SECOND, after_name, near_goal(goals, goal), 1, l)));
+    }
     Parts {
         producers,
         calculator: Box::new(Both { routes }),
@@ -882,15 +994,17 @@ fn stop_index(s: Stop) -> usize { match s { Stop::OneMove => 0, Stop::Separated 
 fn stop_word(s: Stop) -> &'static str { STOP_WORDS[stop_index(s)] }
 
 /// The line of the log for one decision (see `play`). `settled` holds the cells of the decision's table after the settling (`settle`), row for row. `far`: the
-/// names of the far goals, and for each legal move in the game's order (the order of the table's columns) its far values (plan 88 stage S2).
+/// names of the far goals, and their levels (plan 88 stage S2b: the value at the position, and for each legal move in the game's order, the order of the table's
+/// columns, the value after it).
 #[allow(clippy::too_many_arguments)]
-fn decision_line<G: Game + StateText>(g: &G, gi: usize, d: &Decision<G>, dd: &cs_workspace::Decision<G>, settled: &[Vec<Answer>], at: &At<G>, facts: &[String], far: (&[String], &[Vec<f64>])) -> String {
+fn decision_line<G: Game + StateText>(g: &G, gi: usize, d: &Decision<G>, dd: &cs_workspace::Decision<G>, settled: &[Vec<Answer>], at: &At<G>, facts: &[String], far: (&[String], &FarLevels)) -> String {
     let s = &d.state;
     let deciding = g.turn(s);
     let t = &dd.table;
     let names: Vec<String> = t.moves.iter().map(|m| g.move_name(s, m)).collect();
     let items: Vec<Value> = t.items.iter().map(|it| json!({
         "id": it.id, "side": if it.side == deciding { "ours" } else { "theirs" }, "goal": it.goal, "from": it.from,
+        "under": it.under.as_ref().map(|u| g.move_name(s, u)),
         "line": line_names(g, s, it).split(' ').filter(|x| !x.is_empty()).collect::<Vec<_>>(), "stake": it.stake,
     })).collect();
     let columns: Vec<Value> = (0..t.moves.len()).map(|j| {
@@ -902,12 +1016,12 @@ fn decision_line<G: Game + StateText>(g: &G, gi: usize, d: &Decision<G>, dd: &cs
         let spread: Vec<f64> = dd.spreads.get(j).map(|w| vec![w.win, w.draw, w.loss]).unwrap_or_default();
         let holds: Vec<u16> = at.moves.iter().position(|m| *m == t.moves[j]).map(|i| at.marks[i].clone()).unwrap_or_default();
         let after = after_of(g, s, &t.moves[j]);
-        let far_values: &[f64] = far.1.get(j).map(|v| v.as_slice()).unwrap_or(&[]);
-        json!({ "move": names[j], "after": after.text, "over": after.over.map(class_word), "range": range, "spread": spread, "against": list(true), "for": list(false), "settled": settled_list, "holds": holds, "far": far_values })
+        let far_after: &[f64] = far.1.after.get(j).map(|v| v.as_slice()).unwrap_or(&[]);
+        json!({ "move": names[j], "after": after.text, "over": after.over.map(class_word), "range": range, "spread": spread, "against": list(true), "for": list(false), "settled": settled_list, "holds": holds, "far_after": far_after })
     }).collect();
     json!({
         "game": gi, "ply": d.ply, "position": g.state_text(s), "moves": names, "chosen": g.move_name(s, &dd.played), "stop": stop_word(dd.stop),
-        "spent": dd.spent, "facts": facts, "far": far.0, "items": items, "columns": columns,
+        "spent": dd.spent, "facts": facts, "far": far.0, "far_before": far.1.before, "items": items, "columns": columns,
     }).to_string()
 }
 
@@ -951,12 +1065,14 @@ pub fn settle<G: Game, C: Calculator<G> + ?Sized>(g: &G, s: &G::State, t: &Table
     (cells, c)
 }
 
-/// What `play` counted. `settle` and `settle_seconds` are the settling's, apart from the decisions' own.
+/// What `play` counted. `settle` and `settle_seconds` are the settling's, apart from the decisions' own. Plan 88 stage S2b: `posted` the items the producers
+/// posted (those not in the tables were the same as one held, or came past the cap `items` of the working space's limits), `under` the items in the tables found
+/// under a first move, `full` the decisions whose table reached the cap.
 #[derive(Debug, Default, Clone, Copy)]
-pub struct PlayCount { pub games: usize, pub decisions: usize, pub positions: u64, pub items: usize, pub stops: [usize; 4], pub seconds: f64, pub decision_seconds: f64, pub settle: SettleCount, pub settle_seconds: f64 }
+pub struct PlayCount { pub games: usize, pub decisions: usize, pub positions: u64, pub items: usize, pub stops: [usize; 4], pub seconds: f64, pub decision_seconds: f64, pub settle: SettleCount, pub settle_seconds: f64, pub posted: usize, pub under: usize, pub full: usize }
 
 /// One decision of `play`, as a thread hands it back.
-struct Played { game: usize, line: String, spent: u64, stop: Stop, items: usize, seconds: f64, settle: SettleCount, settle_seconds: f64 }
+struct Played { game: usize, line: String, spent: u64, stop: Stop, items: usize, posted: usize, under: usize, seconds: f64, settle: SettleCount, settle_seconds: f64 }
 
 /// STAGE PLAY. For the first `games` games of the corpus, at EVERY position of the game in the order of play (both sides), `cs_workspace::decide` for the side to move over `parts` with the estimate
 /// of `model`, `Time { left: l.space_left, spent: 0, played: the ply over the count of sides }`. THEN THE SETTLING (plan 88 stage S1): with the decision made
@@ -965,8 +1081,10 @@ struct Played { game: usize, line: String, spent: u64, stop: Stop, items: usize,
 /// corpus words it, the legal moves by name, the move chosen, why it stopped, the positions spent (the decision's), the kept facts' texts, the items (side ours
 /// or theirs, goal, producer, line by move names, stake) and for every column its move, the position after it as the corpus words it and the class of the
 /// outcome for the mover where the game is over there (`over`, else null), its range, its spread, its standing lists taken against us, for us, and settled,
-/// and the kept facts (by index) that mark that move. PLAN 88 stage S2: the names of the far goals of `source` once a decision (`far`), and for every column
-/// its far values in their order (`far`: the change the move makes, `far_of_moves`), whatever far columns the model has. The decisions run on `threads`
+/// and the kept facts (by index) that mark that move. PLAN 88 stage S2: the names of the far goals of `source` once a decision (`far`); stage S2b: their values
+/// at the position once a decision (`far_before`) and, for every column, their values at the position after its move (`far_after`) (`far_levels`), whatever far
+/// columns the model has and however it reads them, so that either kind of `FarReading` is fitted from one log; for an item, the move it was found under (`under`,
+/// null for one found at the position). The decisions run on `threads`
 /// threads, each with its own kit, the parts and the marks made afresh for each; the lines in the order of the games and plies.
 #[allow(clippy::too_many_arguments)]
 pub fn play<G>(corpus: &Corpus<G>, make: &MakeKit<G>, kept: &KeptFacts, source: &dyn GoalSource<G>, model: &Arc<SpaceModel>, games: usize, log: &Path, l: &Limits, ws: &WsLimits, kinds: &Kinds, threads: usize, tag: &str) -> Result<PlayCount, String>
@@ -997,7 +1115,9 @@ where G: Game + Placed + StateText + 'static, Kit<G>: Send + Sync, G::State: Sen
         let settle_seconds = t.elapsed().as_secs_f64();
         let at = marks.at(&d.state);
         let far = est.far_of(&d.state);
-        Played { game: gi, line: decision_line(g, gi, d, &dd, &settled, &at, &kept.texts, (&far_names, &far)), spent: dd.spent, stop: dd.stop, items: dd.table.items.len(), seconds, settle: sc, settle_seconds }
+        let posted = dd.trace.iter().map(|x| if let Did::Produced { items, .. } = x { *items } else { 0 }).sum();
+        let under = dd.table.items.iter().filter(|x| x.under.is_some()).count();
+        Played { game: gi, line: decision_line(g, gi, d, &dd, &settled, &at, &kept.texts, (&far_names, &far)), spent: dd.spent, stop: dd.stop, items: dd.table.items.len(), posted, under, seconds, settle: sc, settle_seconds }
     });
     let mut c = PlayCount::default();
     let mut text = String::new();
@@ -1009,6 +1129,9 @@ where G: Game + Placed + StateText + 'static, Kit<G>: Send + Sync, G::State: Sen
         c.decisions += 1;
         c.positions += x.spent;
         c.items += x.items;
+        c.posted += x.posted;
+        c.under += x.under;
+        if x.items >= ws.items { c.full += 1; }
         c.stops[stop_index(x.stop)] += 1;
         c.decision_seconds += x.seconds;
         c.settle.add(&x.settle);
@@ -1017,19 +1140,20 @@ where G: Game + Placed + StateText + 'static, Kit<G>: Send + Sync, G::State: Sen
     std::fs::write(log, text).map_err(|e| format!("{}: {e}", log.display()))?;
     c.seconds = t0.elapsed().as_secs_f64();
     let per = |x: f64| x / c.decisions.max(1) as f64;
-    println!("OBS 88 {tag} play: {} games, {} decisions at every position of the games in the order of play; positions spent {} in all ({:.0} a decision); items in the tables {} in all ({:.1} a decision); stopped: one move {}, separated {}, nothing left {}, time {}; {:.1} s wall on {threads} threads (the settling included), {:.1} s of decisions summed over the threads ({:.2} s a decision); the far goals of the source `{}` logged for every column: {} goals, of them {} read by the estimate's far columns; the log {}",
-        c.games, c.decisions, c.positions, per(c.positions as f64), c.items, per(c.items as f64), c.stops[0], c.stops[1], c.stops[2], c.stops[3], c.seconds, c.decision_seconds, per(c.decision_seconds), source.name(), far_names.len(), model.far.len(), log.display());
+    println!("OBS 88 {tag} play: {} games, {} decisions at every position of the games in the order of play; positions spent {} in all ({:.0} a decision); items in the tables {} in all ({:.1} a decision), of them {} found under a first move of ours ({:.1} a decision; where the threats are looked for: `{}`); items posted by the producers {} (the rest were the same as one held or came past the cap of {} items a table; {} decisions reached the cap); stopped: one move {}, separated {}, nothing left {}, time {}; {:.1} s wall on {threads} threads (the settling included), {:.1} s of decisions summed over the threads ({:.2} s a decision); the far goals of the source `{}` logged for every column (the level before and after the move): {} goals, of them {} read by the estimate's far columns as `{}`; the log {}",
+        c.games, c.decisions, c.positions, per(c.positions as f64), c.items, per(c.items as f64), c.under, per(c.under as f64), kinds.threats, c.posted, ws.items, c.full, c.stops[0], c.stops[1], c.stops[2], c.stops[3], c.seconds, c.decision_seconds, per(c.decision_seconds), source.name(), far_names.len(), model.far.len(), model.far_reading, log.display());
     let s = &c.settle;
     println!("OBS 88 {tag} settle: after each decision, apart from it, the cells of its table that take part and were not answered for good asked again of the calculator with {} positions each: {} cells asked; settled {} (ours: {} true, {} false; theirs: {} true, {} false); still unknown {} (their chance in the list `settled` is the one taken against us); {} positions read ({:.0} a decision); {:.1} s summed over the threads ({:.2} s a decision), apart from the decisions' own {:.1} s",
         l.space_settle, s.asked, s.settled(), s.ours_true, s.ours_false, s.theirs_true, s.theirs_false, s.unknown, s.positions, per(s.positions as f64), c.settle_seconds, per(c.settle_seconds), c.decision_seconds);
     Ok(c)
 }
 
-/// One column of a logged decision, as `compare` and `fit` read it. `far`: its far values, in the order of the decision's `far` (plan 88 stage S2).
-struct LoggedColumn { mv: String, after: After, lists: ColumnLists, holds: Vec<usize>, far: Vec<f64> }
+/// One column of a logged decision, as `compare` and `fit` read it. `far_after`: the far goals' values at the position after its move, in the order of the
+/// decision's `far` (plan 88 stage S2b).
+struct LoggedColumn { mv: String, after: After, lists: ColumnLists, holds: Vec<usize>, far_after: Vec<f64> }
 /// One logged decision, as `compare` and `fit` read it. `ours_first`: the first move of each item of ours. `far`: the names of the far goals (a log written
-/// before plan 88 stage S2 has none).
-struct Logged { game: usize, ply: u32, position: String, moves: Vec<String>, chosen: String, stop: usize, facts: Vec<String>, far: Vec<String>, ours_first: Vec<String>, columns: Vec<LoggedColumn> }
+/// before plan 88 stage S2 has none); `far_before`: their values at the position (plan 88 stage S2b).
+struct Logged { game: usize, ply: u32, position: String, moves: Vec<String>, chosen: String, stop: usize, facts: Vec<String>, far: Vec<String>, far_before: Vec<f64>, ours_first: Vec<String>, columns: Vec<LoggedColumn> }
 
 fn logged(line: &str, n: usize) -> Result<Logged, String> {
     let v: Value = serde_json::from_str(line).map_err(|e| format!("log line {n}: {e}"))?;
@@ -1045,23 +1169,26 @@ fn logged(line: &str, n: usize) -> Result<Logged, String> {
             chance: e["chance"].as_f64().ok_or_else(|| bad("chance"))?, how: how_of(e["how"].as_str().unwrap_or("")),
         }) }).collect()
     };
-    // the far goals (plan 88 stage S2): a log written before has none
+    // the far goals (plan 88 stage S2): a log written before has none; their levels (stage S2b): a log with far goals written before has none and is refused
     let far = match &v["far"] { Value::Null => vec![], x => texts(x, "far")? };
+    let numbers = |x: &Value, what: &str| -> Result<Vec<f64>, String> { x.as_array().ok_or_else(|| bad(what))?.iter().map(|y| y.as_f64().ok_or_else(|| bad(what))).collect() };
+    let far_before = match &v["far_before"] { Value::Null if far.is_empty() => vec![], Value::Null => return Err(bad("far_before (a log written before plan 88 stage S2b)")), x => numbers(x, "far_before")? };
+    if far_before.len() != far.len() { return Err(format!("log line {n}: {} values before for {} far goals", far_before.len(), far.len())); }
     let mut columns = vec![];
     for c in v["columns"].as_array().ok_or_else(|| bad("columns"))? {
         let holds = c["holds"].as_array().ok_or_else(|| bad("holds"))?.iter().map(|x| x.as_u64().map(|u| u as usize).ok_or_else(|| bad("holds"))).collect::<Result<Vec<_>, String>>()?;
         let over = match &c["over"] { Value::Null => None, x => Some(x.as_str().and_then(class_of_word).ok_or_else(|| bad("class of `over`"))?) };
         let mv = text(&c["move"], "move")?;
         let after = After { name: mv.clone(), text: text(&c["after"], "after (a log written before plan 88 stage S1)")?, over };
-        let far_values: Vec<f64> = match &c["far"] { Value::Null => vec![], x => x.as_array().ok_or_else(|| bad("far of a column"))?.iter().map(|y| y.as_f64().ok_or_else(|| bad("far value"))).collect::<Result<Vec<_>, String>>()? };
-        if far_values.len() != far.len() { return Err(format!("log line {n}: the column `{mv}` has {} far values for {} far goals", far_values.len(), far.len())); }
-        columns.push(LoggedColumn { mv, after, lists: ColumnLists { against: list(c, "against")?, settled: list(c, "settled")? }, holds, far: far_values });
+        let far_after: Vec<f64> = match &c["far_after"] { Value::Null if far.is_empty() => vec![], Value::Null => return Err(bad("far_after of a column (a log written before plan 88 stage S2b)")), x => numbers(x, "far_after of a column")? };
+        if far_after.len() != far.len() { return Err(format!("log line {n}: the column `{mv}` has {} far values for {} far goals", far_after.len(), far.len())); }
+        columns.push(LoggedColumn { mv, after, lists: ColumnLists { against: list(c, "against")?, settled: list(c, "settled")? }, holds, far_after });
     }
     let stop = v["stop"].as_str().and_then(|w| STOP_WORDS.iter().position(|x| *x == w)).ok_or_else(|| bad("stop"))?;
     Ok(Logged {
         game: v["game"].as_u64().ok_or_else(|| bad("game"))? as usize, ply: v["ply"].as_u64().ok_or_else(|| bad("ply"))? as u32,
         position: text(&v["position"], "position")?, moves: texts(&v["moves"], "moves")?, chosen: text(&v["chosen"], "chosen")?, stop,
-        facts: texts(&v["facts"], "facts")?, far, ours_first, columns,
+        facts: texts(&v["facts"], "facts")?, far, far_before, ours_first, columns,
     })
 }
 
@@ -1085,13 +1212,14 @@ pub struct CompareCount {
 
 /// The move of the facts alone at a logged decision: the column of the greatest win + draw / 2 by `facts_alone` (a model with no columns of what stands)
 /// over the kept facts that mark each move and, where the model has far columns (plan 88 stage S2: then it is the move of the facts and the far goals alone),
-/// the logged far values; a tie to the earlier column. `fact_column[f]`: the model's column of the log's fact `f`; `far_column[k]`: the model's column of the
-/// log's far goal `k`.
-fn facts_alone_move(facts_alone: &SpaceModel, fact_column: &[Option<usize>], far_column: &[Option<usize>], columns: &[LoggedColumn]) -> Option<usize> {
+/// the logged far levels read by the model's own kind of `FarReading` (plan 88 stage S2b); a tie to the earlier column. `fact_column[f]`: the model's column of
+/// the log's fact `f`; `far_column[k]`: the model's column of the log's far goal `k`; `far_before`: the log's far values at the position.
+fn facts_alone_move(facts_alone: &SpaceModel, fact_column: &[Option<usize>], far_column: &[Option<usize>], far_before: &[f64], columns: &[LoggedColumn]) -> Option<usize> {
     let mut best: Option<(usize, f64)> = None;
+    let how = facts_alone.how_far();
     for (j, c) in columns.iter().enumerate() {
         let mut x: Vec<(usize, f64)> = c.holds.iter().filter_map(|f| fact_column.get(*f).copied().flatten()).map(|k| (k, 1.0)).collect();
-        x.extend(c.far.iter().zip(far_column).filter_map(|(v, k)| k.filter(|_| *v != 0.0).map(|k| (k, *v))));
+        x.extend(far_values(how, far_before, &c.far_after).into_iter().zip(far_column).filter_map(|(v, k)| k.filter(|_| v != 0.0).map(|k| (k, v))));
         let v = expected(&facts_alone.spread(&x));
         if best.is_none_or(|b| v > b.1) { best = Some((j, v)); }
     }
@@ -1107,8 +1235,9 @@ fn facts_alone_move(facts_alone: &SpaceModel, fact_column: &[Option<usize>], far
 /// position after it); at a decision where every legal move is labelled, the expected score for the mover of the best of them less that of the move chosen,
 /// and less that of THE MOVE OF THE FACTS ALONE (`facts_alone`, an estimate fitted with no columns of what stands, read over the log's columns of kept facts;
 /// no new decision is made); how many of each are in the class loss; the counts of the stops. `facts_alone` with columns of what stands is refused. PLAN 88
-/// stage S2: `facts_alone` may have far columns, read from the log's far values; it is then THE MOVE OF THE FACTS AND THE FAR GOALS ALONE, and the lines say
-/// which; a far column of it that the log does not hold is refused.
+/// stage S2: `facts_alone` may have far columns, read from the log's far values (stage S2b: the log's levels before and after each move, read by the kind of
+/// `FarReading` its file names); it is then THE MOVE OF THE FACTS AND THE FAR GOALS ALONE, and the lines say which; a far column of it that the log does not
+/// hold is refused.
 #[allow(clippy::too_many_arguments)]
 pub fn compare<G: Game>(corpus: &Corpus<G>, kit: &Kit<G>, log: &Path, teacher: &dyn ByText, facts_alone: &SpaceModel, fit_games: usize, l: &Limits, tag: &str) -> Result<[CompareCount; 2], String> {
     let t0 = Instant::now();
@@ -1124,7 +1253,7 @@ pub fn compare<G: Game>(corpus: &Corpus<G>, kit: &Kit<G>, log: &Path, teacher: &
         let labels: Vec<Option<(usize, f64)>> = d.columns.iter().map(|x| move_label(&x.after, teacher, l)).collect();
         let fact_column: Vec<Option<usize>> = d.facts.iter().map(|t| facts_alone.facts.iter().position(|x| x == t).map(|k| 1 + k)).collect();
         let chosen = d.columns.iter().position(|x| x.mv == d.chosen);
-        let alone = facts_alone_move(facts_alone, &fact_column, &far_column, &d.columns);
+        let alone = facts_alone_move(facts_alone, &fact_column, &far_column, &d.far_before, &d.columns);
         match (labels.iter().all(|x| x.is_some()), chosen, alone) {
             (true, Some(jc), Some(jf)) => {
                 let e = |j: usize| labels[j].map_or(0.0, |x| x.1);
@@ -1169,7 +1298,7 @@ pub fn compare<G: Game>(corpus: &Corpus<G>, kit: &Kit<G>, log: &Path, teacher: &
     let seconds = t0.elapsed().as_secs_f64();
     for c in parts_of.iter_mut() { c.seconds = seconds; }
     let names = [format!("THE FITTED GAMES (games numbered below {fit_games}, the games the fit reads)"), format!("THE HELD-OUT GAMES (games numbered {fit_games} and on, not read by the fit)")];
-    let alone = if facts_alone.far.is_empty() { "the move of the facts alone".to_string() } else { format!("the move of the facts and the far goals alone ({} far columns)", facts_alone.far.len()) };
+    let alone = if facts_alone.far.is_empty() { "the move of the facts alone".to_string() } else { format!("the move of the facts and the far goals alone ({} far columns read as `{}`)", facts_alone.far.len(), facts_alone.far_reading) };
     for (c, part) in parts_of.iter().zip(&names) { print_compare(tag, part, c, l, &alone); }
     Ok(parts_of)
 }
@@ -1283,20 +1412,20 @@ fn fit_and_write(mut skeleton: SpaceModel, rows: &[Row], out: &Path, l: &Limits,
 
 #[allow(clippy::too_many_arguments)]
 fn print_fit(tag: &str, stage: &str, m: &SpaceModel, c: &FitCount, l: &Limits, target: &str, list: &str, also: &str, out: &Path) {
-    println!("OBS 88 {tag} {stage}: {} positions read ({} with no move labelled; {} logged decisions of games held out, not read); the target `{target}`: {} rows ({} win, {} draw, {} loss by the thresholds {} and {} on the expected score for the mover); {} moves with no row for want of the teacher's answer, {} moves the target does not score; the columns of what stands from the list `{list}`; {} columns ({} kept facts, {} far goals, {} goals by {} columns of what stands read by `{}`, and always); {} steps of Newton's method; final loss {:.4} nats a row (the mean negative log likelihood); {:.2} s{also}; written {}",
-        c.positions, c.not_held, c.held_out, c.rows, c.by_class[CLASS_WIN], c.by_class[CLASS_DRAW], c.by_class[CLASS_LOSS], l.space_win_at, l.space_loss_at, c.moves_not_held, c.not_scored, c.columns, m.facts.len(), m.far.len(), m.goals.len(), m.how_read().columns().len(), m.reading, c.steps, c.loss, c.seconds, out.display());
+    println!("OBS 88 {tag} {stage}: {} positions read ({} with no move labelled; {} logged decisions of games held out, not read); the target `{target}`: {} rows ({} win, {} draw, {} loss by the thresholds {} and {} on the expected score for the mover); {} moves with no row for want of the teacher's answer, {} moves the target does not score; the columns of what stands from the list `{list}`; {} columns ({} kept facts, {} far goals read as `{}`, {} goals by {} columns of what stands read by `{}`, and always); {} steps of Newton's method; final loss {:.4} nats a row (the mean negative log likelihood); {:.2} s{also}; written {}",
+        c.positions, c.not_held, c.held_out, c.rows, c.by_class[CLASS_WIN], c.by_class[CLASS_DRAW], c.by_class[CLASS_LOSS], l.space_win_at, l.space_loss_at, c.moves_not_held, c.not_scored, c.columns, m.facts.len(), m.far.len(), m.far_reading, m.goals.len(), m.how_read().columns().len(), m.reading, c.steps, c.loss, c.seconds, out.display());
 }
 
-/// The far columns of one move as a row of the fit reads them: its far values (in the order of `far` of the model) at the model's far columns, a value of 0
-/// left out.
+/// The far columns of one move as a row of the fit reads them: its far values (in the order of `far` of the model, already read by the model's kind of
+/// `FarReading`) at the model's far columns, a value of 0 left out.
 fn far_row(m: &SpaceModel, values: &[f64]) -> Vec<(usize, f64)> {
     values.iter().enumerate().filter(|(_, v)| **v != 0.0).map(|(k, v)| (m.far_column(k), *v)).collect()
 }
 
 /// STAGE FIT. The estimate fitted again on a log: for each logged decision of a game numbered below `fit_games` (the others are HELD OUT, not read, and
-/// counted), a row for each legal move the target `kinds.target` gives a class (see THE TARGET OF THE FIT): the kept facts that mark it, its logged far values
-/// (plan 88 stage S2) and the columns of what stood in its column (the list `kinds.list` picks, read by `kinds.reading`), its class. The columns: always, the
-/// log's kept facts, the log's far goals, the columns of each goal of `GOALS`. Written to `out`.
+/// counted), a row for each legal move the target `kinds.target` gives a class (see THE TARGET OF THE FIT): the kept facts that mark it, its logged far levels
+/// read by `kinds.far` (plan 88 stages S2, S2b) and the columns of what stood in its column (the list `kinds.list` picks, read by `kinds.reading`), its class.
+/// The columns: always, the log's kept facts, the log's far goals, the columns of each goal of `GOALS`. Written to `out`, with the names of its kinds of reading.
 #[allow(clippy::too_many_arguments)]
 pub fn fit(log: &Path, teacher: &dyn ByText, kinds: &FitKinds, fit_games: usize, out: &Path, l: &Limits, tag: &str) -> Result<(SpaceModel, FitCount), String> {
     let t0 = Instant::now();
@@ -1305,7 +1434,7 @@ pub fn fit(log: &Path, teacher: &dyn ByText, kinds: &FitKinds, fit_games: usize,
     if let Some(d) = logged.iter().find(|d| d.facts != facts) { return Err(format!("the log names two lists of kept facts (game {}, ply {})", d.game, d.ply)); }
     let far = logged.first().map(|d| d.far.clone()).unwrap_or_default();
     if let Some(d) = logged.iter().find(|d| d.far != far) { return Err(format!("the log names two lists of far goals (game {}, ply {})", d.game, d.ply)); }
-    let skeleton = SpaceModel::nothing_with(facts.clone(), far, GOALS.iter().map(|g| g.to_string()).collect(), kinds.reading);
+    let skeleton = SpaceModel::nothing_with(facts.clone(), far, GOALS.iter().map(|g| g.to_string()).collect(), kinds.reading).far_read_by(kinds.far);
     let mut c = FitCount::default();
     let mut rows: Vec<Row> = vec![];
     for d in &logged {
@@ -1317,7 +1446,7 @@ pub fn fit(log: &Path, teacher: &dyn ByText, kinds: &FitKinds, fit_games: usize,
             let col = &d.columns[i];
             if let Some(f) = col.holds.iter().find(|f| **f >= facts.len()) { return Err(format!("the log marks a fact {f} of {} (game {}, ply {})", facts.len(), d.game, d.ply)); }
             let mut x: Vec<(usize, f64)> = col.holds.iter().map(|f| (1 + f, 1.0)).collect();
-            x.extend(far_row(&skeleton, &col.far));
+            x.extend(far_row(&skeleton, &far_values(kinds.far, &d.far_before, &col.far_after)));
             x.extend(skeleton.standing_x(kinds.list.pick(&col.lists)));
             Ok(x)
         }, &mut rows, &mut c)?;
@@ -1330,34 +1459,34 @@ pub fn fit(log: &Path, teacher: &dyn ByText, kinds: &FitKinds, fit_games: usize,
 
 /// STAGE SEED. The first estimate, before any log: for EVERY position the corpus holds of the first `games` games (as `play` decides at them; plan 88 stage
 /// S1: the seed is the estimate of the facts alone that `compare` sets beside the controller, so it reads the positions the fit reads), a row for each legal
-/// move the target gives a class: the kept facts that mark it, its far values by `source` (plan 88 stage S2: `far_of_moves`; with `NoGoals`, none), its
-/// class. No columns of what stands. The facts, the far values and the positions after the moves are read on `threads` threads; the teacher is asked through
-/// `teacher` (the caller asks it on all cores first, `asks_of_corpus`).
+/// move the target gives a class: the kept facts that mark it, its far levels by `source` read by the kind `far` (plan 88 stages S2, S2b: `far_levels`; with
+/// `NoGoals`, none), its class. No columns of what stands. The facts, the far levels and the positions after the moves are read on `threads` threads; the teacher
+/// is asked through `teacher` (the caller asks it on all cores first, `asks_of_corpus`).
 #[allow(clippy::too_many_arguments)]
-pub fn seed<G>(corpus: &Corpus<G>, make: &MakeKit<G>, kept: &KeptFacts, source: &dyn GoalSource<G>, teacher: &dyn ByText, target: &dyn Target, games: usize, out: &Path, l: &Limits, threads: usize, tag: &str) -> Result<(SpaceModel, FitCount), String>
+pub fn seed<G>(corpus: &Corpus<G>, make: &MakeKit<G>, kept: &KeptFacts, source: &dyn GoalSource<G>, teacher: &dyn ByText, target: &dyn Target, far: &dyn FarReading, games: usize, out: &Path, l: &Limits, threads: usize, tag: &str) -> Result<(SpaceModel, FitCount), String>
 where G: Game + Placed + StateText + 'static, G::State: Send + Sync, G::Move: Send + Sync {
     let t0 = Instant::now();
     let n = games.min(corpus.games.len());
     let ids: Vec<usize> = corpus.games[..n].iter().flat_map(|sp| sp.from..sp.to).collect();
-    let read: Vec<(String, Vec<After>, Vec<Vec<u16>>, Vec<Vec<f64>>)> = spread_over(make, ids.len(), threads, |i, kit| {
+    let read: Vec<(String, Vec<After>, Vec<Vec<u16>>, FarLevels)> = spread_over(make, ids.len(), threads, |i, kit| {
         let d = &corpus.decisions[ids[i]];
         let at = read_marks(kit, kept, &d.state);
-        (kit.game.state_text(&d.state), afters(&kit.game, &d.state), at.marks, far_of_moves(kit, source, &d.state))
+        (kit.game.state_text(&d.state), afters(&kit.game, &d.state), at.marks, far_levels(kit, source, &d.state))
     });
     let s_read = t0.elapsed().as_secs_f64();
-    let skeleton = SpaceModel::nothing_with(kept.texts.clone(), source.goals(), vec![], readings()[0]);
+    let skeleton = SpaceModel::nothing_with(kept.texts.clone(), source.goals(), vec![], readings()[0]).far_read_by(far);
     let mut c = FitCount::default();
     let mut rows: Vec<Row> = vec![];
-    for (text, moves, marks, far) in &read {
+    for (text, moves, marks, levels) in &read {
         if moves.len() != marks.len() { return Err(format!("the marks of a position name {} moves, its legal moves are {}", marks.len(), moves.len())); }
-        if moves.len() != far.len() { return Err(format!("the far values of a position name {} moves, its legal moves are {}", far.len(), moves.len())); }
+        if moves.len() != levels.after.len() { return Err(format!("the far values of a position name {} moves, its legal moves are {}", levels.after.len(), moves.len())); }
         c.positions += 1;
         let labels = target.labels(text, moves, teacher, l);
-        rows_of(&labels, |i| { let mut x: Vec<(usize, f64)> = marks[i].iter().map(|f| (1 + *f as usize, 1.0)).collect(); x.extend(far_row(&skeleton, &far[i])); Ok(x) }, &mut rows, &mut c)?;
+        rows_of(&labels, |i| { let mut x: Vec<(usize, f64)> = marks[i].iter().map(|f| (1 + *f as usize, 1.0)).collect(); x.extend(far_row(&skeleton, &levels.of_move(i, far))); Ok(x) }, &mut rows, &mut c)?;
     }
     let model = fit_and_write(skeleton, &rows, out, l, &mut c)?;
     c.seconds = t0.elapsed().as_secs_f64();
-    print_fit(tag, "seed", &model, &c, l, target.name(), "-", &format!(" ({s_read:.2} s reading the facts, the far values by the source `{}` and the positions after the moves of {} games on {threads} threads)", source.name(), n), out);
+    print_fit(tag, "seed", &model, &c, l, target.name(), "-", &format!(" ({s_read:.2} s reading the facts, the far levels by the source `{}` and the positions after the moves of {} games on {threads} threads)", source.name(), n), out);
     Ok((model, c))
 }
 

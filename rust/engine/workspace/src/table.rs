@@ -4,6 +4,9 @@
 //! A CELL THAT TAKES NO PART (the calculator does not ask it: an opportunity under a first move that is not its own) is held IN the table, without changing `Answer`, as
 //! `NO_PART = Answer { low: 0, high: 0, how: NotAsked, spent: 0 }`: "the item does not come true under this move, and nothing was asked". No asked cell can look like it (an answer not yet
 //! known is 0 and 1; a calculated one says `Calculated`), so `takes_part` reads it off the cell alone. A cell not yet asked is `UNASKED = { 0, 1, NotAsked, 0 }`.
+//! AN ITEM FOUND UNDER ONE FIRST MOVE (`Item::under`, plan 88 stage S2b; ledger rows 147 and 150): it was found at the position after that move, so it takes part only in that move's
+//! column, where its cell is `CAME_TRUE = { 1, 1, Calculated, 0 }` from the start (its producer read it there; nothing is spent in the table), and `NO_PART` elsewhere; the calculator's
+//! `asks` is not consulted for it, and an item under a move that is not a column is dropped.
 //! It does NOT decide anything, read any position beyond the legal moves, or call the estimate.
 use crate::doors::{Answer, Calculator, How, Item, Standing, Table};
 use crate::limits::Limits;
@@ -14,6 +17,8 @@ use std::cmp::Ordering;
 pub const UNASKED: Answer = Answer { low: 0.0, high: 1.0, how: How::NotAsked, spent: 0 };
 /// A cell that takes no part in its column (see the head comment).
 pub const NO_PART: Answer = Answer { low: 0.0, high: 0.0, how: How::NotAsked, spent: 0 };
+/// The cell of an item found under one first move, in that move's column (see the head comment): it comes true, as its producer calculated.
+pub const CAME_TRUE: Answer = Answer { low: 1.0, high: 1.0, how: How::Calculated, spent: 0 };
 
 /// Does the cell take part in its column (it is not `NO_PART`).
 pub fn takes_part(a: &Answer) -> bool { !(a.how == How::NotAsked && a.high == 0.0) }
@@ -23,13 +28,20 @@ pub fn answered(a: &Answer) -> bool { a.low == a.high }
 /// An empty table for the legal moves of the side to move at `s` (the deciding side).
 pub fn empty<G: Game>(g: &G, s: &G::State) -> Table<G> { Table { items: vec![], moves: g.moves(s), cells: vec![] } }
 
-/// Add an item: dropped (None) where an item of the same position key, side and line is held already, or where the table holds `limits.items`; else it gets the next id and a row of
-/// cells, `UNASKED` where the calculator `asks` the question of it under that move and `NO_PART` elsewhere. Returns the row it was given.
+/// Add an item: dropped (None) where an item of the same position key, side, line and first move it was found under (`under`) is held already, or where the table holds `limits.items`,
+/// or where it was found under a move that is not a column; else it gets the next id and a row of cells: for an item found under a first move, `CAME_TRUE` in that move's column and
+/// `NO_PART` elsewhere; for any other, `UNASKED` where the calculator `asks` the question of it under that move and `NO_PART` elsewhere. Returns the row it was given.
 pub fn add<G: Game>(g: &G, s: &G::State, t: &mut Table<G>, mut item: Item<G>, calc: &dyn Calculator<G>, l: &Limits) -> Option<usize> {
     if t.items.len() >= l.items { return None; }
-    if t.items.iter().any(|x| x.at == item.at && x.side == item.side && x.line == item.line) { return None; }
+    if t.items.iter().any(|x| x.at == item.at && x.side == item.side && x.line == item.line && x.under == item.under) { return None; }
+    let row: Vec<Answer> = match &item.under {
+        Some(u) => {
+            if !t.moves.contains(u) { return None; }
+            t.moves.iter().map(|m| if m == u { CAME_TRUE } else { NO_PART }).collect()
+        }
+        None => t.moves.iter().map(|m| if calc.asks(g, s, &item, m) { UNASKED } else { NO_PART }).collect(),
+    };
     item.id = t.items.len() as u32;
-    let row: Vec<Answer> = t.moves.iter().map(|m| if calc.asks(g, s, &item, m) { UNASKED } else { NO_PART }).collect();
     t.items.push(item);
     t.cells.push(row);
     Some(t.items.len() - 1)

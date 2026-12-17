@@ -4,7 +4,8 @@
 //! The deciding side is the side to move at `s` (as `decide` requires). A line is named as the doors word it, in order of play from `s`: the other side passes before the first move
 //! where the item is theirs; between moves, where the next move of the line is a legal move of the side to move, it is played there (a line that holds the other side's replies, as the
 //! kind `ends` posts since plan 88 stage S2), else the side to move passes before it (a line of the item's side's own moves only, as a search by order posts it); where the game gives
-//! no pass, the moves are named where they stand. It reads no position beyond those of the lines and decides nothing.
+//! no pass, the moves are named where they stand. An item found under one first move (`Item::under`, plan 88 stage S2b) is named from the position after that move, and its record
+//! line says "under" that move. It reads no position beyond those of the lines and decides nothing.
 use crate::doors::{Decision, Did, Item};
 use crate::table;
 use cs_game::Game;
@@ -13,7 +14,8 @@ use std::fmt::Write;
 /// The names of an item's line (see the head comment), joined by a space. Public for the learning's log of decisions (plan 88 stage L).
 pub fn line_names<G: Game>(g: &G, s: &G::State, it: &Item<G>) -> String {
     let to_side = |x: G::State| -> G::State { if g.outcome(&x).is_none() && g.turn(&x) != it.side { g.pass(&x).unwrap_or(x) } else { x } };
-    let mut cur = to_side(s.clone());
+    // an item found under one first move is played from the position after it (plan 88 stage S2b)
+    let mut cur = to_side(match &it.under { Some(u) => g.apply(s, u), None => s.clone() });
     let mut names = vec![];
     for (k, m) in it.line.iter().enumerate() {
         names.push(g.move_name(&cur, m));
@@ -37,7 +39,8 @@ pub fn record<G: Game>(g: &G, s: &G::State, d: &Decision<G>) -> String {
     for it in &t.items {
         let side = if it.side == deciding { "ours" } else { "theirs" };
         let stake = it.stake.map_or("-".to_string(), |x| format!("{x:+.3}"));
-        let _ = writeln!(out, "  #{} {} goal {} from {} line {} stake {}", it.id, side, it.goal, it.from, line_names(g, s, it), stake);
+        let under = it.under.as_ref().map_or(String::new(), |u| format!(" under {}", g.move_name(s, u)));
+        let _ = writeln!(out, "  #{} {} goal {} from {}{} line {} stake {}", it.id, side, it.goal, it.from, under, line_names(g, s, it), stake);
     }
     let _ = writeln!(out, "moves: {}", t.moves.len());
     for j in 0..t.moves.len() {

@@ -151,7 +151,7 @@ impl<G: Game> Producer<G> for EndsProducer<G> {
                 },
             };
             if let Some((goal, line, end)) = found {
-                items.push(Item { id: 0, at: g.key(s), side: self.side, line, end, goal: goal.clone(), now: vec![], then: vec![], stake: None, from: self.name });
+                items.push(Item { id: 0, at: g.key(s), side: self.side, line, end, goal: goal.clone(), now: vec![], then: vec![], stake: None, from: self.name, under: None });
             }
             self.next += 1;
         }

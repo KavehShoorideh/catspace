@@ -2,11 +2,14 @@
 //!   `by_order`  a producer and a calculator over lambda search's trees as published (Thomsen 2000), orders 0 and 1 by default (`Limits::line_moves` own moves), the goal a door of one move.
 //!   `ends`      a producer of the ends the rules give within `Limits::line_moves` own moves, a shared end included, and its own small calculator (the trees of `by_order` read an end only
 //!               as an own move that ends the game won, not "every reply leaves a won end one move away" nor a shared end, so they cannot answer its items).
+//!   `after_each` (plan 88 stage S2b) a producer of the other side's threats AFTER EACH FIRST MOVE of the deciding side, by the same scan as `by_order` (shared, not copied);
+//!               its items are found under one first move (`Item::under`), take part only in that move's column and come true there, so no calculator answers them.
 //!   `Both`      a calculator that routes an item to the calculator of the producer named in `item.from` (the assembly hands it the two).
 //!   `Grow`      the allowance of a cell (`Calculator::cost`): `limits.ask_step`, times `limits.ask_grow` for each time the cell came back not yet known (df-pn's growing thresholds in
 //!               their plainest form).
 //! Who is the deciding side is read off the position the calculator is asked at (`Game::turn`): an item of that side is an opportunity, asked only under its own first move; an item of
 //! another side is a threat, asked under every move. Nothing here names an object of any game.
+pub mod after_each;
 pub mod by_order;
 pub mod ends;
 
