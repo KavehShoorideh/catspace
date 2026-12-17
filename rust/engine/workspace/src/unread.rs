@@ -31,7 +31,11 @@ use crate::doors::{How, Score, Standing, Unread};
 /// whose stake is the greatest worth the deciding side could take from another side: the greatest `worst(g, s, r)` over the other sides `r`, `+` that. So a move
 /// whose own lines are not read yet keeps a high above its low, and the decision cannot separate before our own producer is read there or the clock stops it.
 /// In both the goal is the one the producer's items carry (`Producer::unread`), so the estimate reads it in the same columns as those items; `How::NotAsked`.
-pub struct WorstUnread<'a, G: Game> { pub worst: Box<dyn Fn(&G, &G::State, Role) -> Score + 'a> }
+/// `at_the_clock` (plan 88 stage S10): false in the kind used. What stands for the unread is there to say what is still worth reading (B*); when the clock stops
+/// the decision before that reading is done, the move is chosen by what is KNOWN, the lows read without it. WHY NOT true (the kind kept, "the worst stands, also
+/// at the clock"): with every column still unread each low is the same worst, so the move was chosen by the estimate alone, whatever was already known to be lost
+/// under it (read 2026-12-16, one match of 200 games with lines of three moves: 14 of 46 stops of the printed game by the clock, score 0.040 against 0.292).
+pub struct WorstUnread<'a, G: Game> { pub worst: Box<dyn Fn(&G, &G::State, Role) -> Score + 'a>, pub at_the_clock: bool }
 
 /// KIND, KEPT AND NOT USED: NOTHING STANDS. An unread column holds nothing (the build before this door: the controller added nothing for what was not read). WHY NOT:
 /// an unread column looked clean, its range had no width, and it was chosen (read 2026-12-16, one printed game: the most valuable unit moved where a step of the
@@ -39,7 +43,8 @@ pub struct WorstUnread<'a, G: Game> { pub worst: Box<dyn Fn(&G, &G::State, Role)
 pub struct NothingUnread;
 
 impl<G: Game> Unread<G> for WorstUnread<'_, G> {
-    fn name(&self) -> &'static str { "the worst stands" }
+    fn name(&self) -> &'static str { if self.at_the_clock { "the worst stands, also at the clock" } else { "the worst stands" } }
+    fn at_the_clock(&self) -> bool { self.at_the_clock }
     fn stands(&self, g: &G, s: &G::State, deciding: Role, side: Role, goal: &str) -> Option<Standing> {
         if side == deciding {
             // (2) an unread opportunity of our own: the most we could take from another side, for us

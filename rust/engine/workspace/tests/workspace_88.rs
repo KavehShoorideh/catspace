@@ -150,7 +150,7 @@ fn parts<'a>(l: &Limits, est: &'a Linear, facts: &'a Units) -> Parts<'a, Row> {
 }
 
 /// The kind used of the door `Unread` for THE ROW: the greatest worth the other side could take is one unit, each unit worth one.
-fn worst_unread<'a>() -> Box<dyn Unread<Row> + 'a> { Box::new(WorstUnread::<Row> { worst: Box::new(|_g: &Row, _s: &S, _side: Role| 1.0) }) }
+fn worst_unread<'a>() -> Box<dyn Unread<Row> + 'a> { Box::new(WorstUnread::<Row> { worst: Box::new(|_g: &Row, _s: &S, _side: Role| 1.0), at_the_clock: false }) }
 
 fn plenty() -> Time { Time { left: 1_000_000, spent: 0, played: 0 } }
 

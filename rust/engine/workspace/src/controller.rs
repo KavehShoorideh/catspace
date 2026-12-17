@@ -271,7 +271,15 @@ pub fn decide<G: Game>(g: &G, s: &G::State, deciding: Role, parts: &mut Parts<G>
         refresh(g, s, deciding, parts, &t, &mut st, spent);
     };
 
-    let held = st.held.unwrap_or(0);
+    let mut held = st.held.unwrap_or(0);
+    // (h, plan 88 stage S10) stopped by the clock: where the door says so, the move is chosen by what is KNOWN, the greatest low read with nothing standing for
+    // the unread (a tie to the earlier column); the ranges handed back stay as they were read, the unread counted
+    if stop == Stop::TimeRisk && !parts.unread.at_the_clock() {
+        let senses = st.senses.clone().unwrap_or_default();
+        let known: Vec<Range> = (0..t.moves.len()).map(|j| range_of(g, s, deciding, parts, &t, j, &senses, None, &[]).0).collect();
+        let h = held_of(&known);
+        if h != held { held = h; st.trace.push(Did::Held { column: h, at: spent }); }
+    }
     let (ranges, spreads) = (std::mem::take(&mut st.ranges), std::mem::take(&mut st.spreads));
     // what was left unread under each move at the stop, whatever the door made of it
     let unread: Vec<Vec<&'static str>> = t.moves.iter().map(|m| parts.producers.iter().filter(|p| p.unread(m).is_some()).map(|p| p.name()).collect()).collect();

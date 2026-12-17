@@ -176,6 +176,9 @@ pub trait Levels<G: Game> {
 pub trait Unread<G: Game> {
     fn name(&self) -> &'static str;
     fn stands(&self, g: &G, s: &G::State, deciding: Role, side: Role, goal: &str) -> Option<Standing>;
+    /// PLAN 88 stage S10 (SYSTEM_SPEC 11, the block "At the clock the move is chosen by what is known"; ledger row 157): when the CLOCK stops the decision, is
+    /// the move still chosen with what stands for the unread counted (true: the build before, the default), or by what is known alone (false).
+    fn at_the_clock(&self) -> bool { true }
 }
 
 /// A move's score lies between `low` and `high`: the estimate read with every unanswered cell of its column taken against us, and with every one taken for us. Where

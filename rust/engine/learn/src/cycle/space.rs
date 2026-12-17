@@ -1104,7 +1104,9 @@ impl Default for Kinds { fn default() -> Self { Kinds { stake: STAKES[0].into(),
 /// separation after one step of the producer after each move (2000 positions, 37 items under other moves, none under the move played, 8720 positions in all); the
 /// column of the move played had not been read, so it looked clean, and the deciding side's most valuable unit went to a place where a step of one of the other
 /// side's least units cut it off.
-pub const UNREAD: [&str; 2] = ["the worst stands", "nothing stands"];
+/// PLAN 88 stage S10 (ledger row 157): the third name is the kind kept in which what stands for the unread still counts when the clock stops the decision
+/// (its why-not at `cs_workspace::unread::WorstUnread`).
+pub const UNREAD: [&str; 3] = ["the worst stands", "nothing stands", "the worst stands, also at the clock"];
 
 /// WHERE THE OTHER SIDE'S THREATS ARE LOOKED FOR, A CHOICE BY NAME IN THE ASSEMBLY (plan 88 stage S2b; SYSTEM_SPEC 11, the blocks on the working space; ledger rows
 /// 147 and 150), the one used first.
@@ -1240,8 +1242,8 @@ pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn
     let unread: Box<dyn Unread<G> + 'a> = match kinds.unread.as_str() {
         // where the producers read by levels of worth (the kind used of `THREATS`) the worst that an unread column could hold is the top level, the won end
         // (`top_worth`): a bound below it let a decision separate with a won end of the other side still unread (found by the builder of plan 88 stage S9)
-        x if x == UNREAD[0] && kinds.threats == THREATS[0] => { let top = top_worth(goals); Box::new(WorstUnread::<G> { worst: Box::new(move |_g: &G, _s: &G::State, _side: Role| top) }) }
-        x if x == UNREAD[0] => Box::new(WorstUnread::<G> { worst: Box::new(move |_g: &G, s: &G::State, side: Role| top_unit_worth(&k, s, side)) }),
+        x if (x == UNREAD[0] || x == UNREAD[2]) && kinds.threats == THREATS[0] => { let top = top_worth(goals); Box::new(WorstUnread::<G> { worst: Box::new(move |_g: &G, _s: &G::State, _side: Role| top), at_the_clock: x == UNREAD[2] }) }
+        x if x == UNREAD[0] || x == UNREAD[2] => Box::new(WorstUnread::<G> { worst: Box::new(move |_g: &G, s: &G::State, side: Role| top_unit_worth(&k, s, side)), at_the_clock: x == UNREAD[2] }),
         x if x == UNREAD[1] => Box::new(NothingUnread),
         x => panic!("no kind of what an unread column holds `{x}`"),
     };

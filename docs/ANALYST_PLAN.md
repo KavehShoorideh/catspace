@@ -22969,3 +22969,20 @@ WHAT THE COSTLY MOVES ARE (the 200 games; each of our 8769 moves graded by the o
 Moves dropping 350 or more: 2.2 a game. A mate in one after our move is missed because the other side's ends are looked for at the root after a pass, not after each of our moves.
 
 NEXT, DECIDED (builder at work): A STAKE IS PROVEN BY A GOAL THAT NAMES IT. Lambda search stays; the goal of a level w is "the balance stands at least w above today's and is kept by the exchange, or the game is won"; one tree for each level, from the won end down through the worths of the table; the item's stake is the level proven. For the other side after each of our moves (the won end included, so a mate after our move is an item under it) and for our own lines at the root; our own unread lines keep a move's high up. No minimax over the balance (Kaveh 2026-12-09: each side's goals are read; negamax is a benchmark only).
+
+### 88 S9 AND S10: THE LEVELS OF WORTH BUILT; THE MATCH AT 0.29; LINES OF THREE MOVES COST TOO MUCH (2026-12-16; SYSTEM_SPEC 11, the blocks "A stake is proven by a goal that names it" and "At the clock the move is chosen by what is known"; ledger rows 156, 157; ONE RUN each, guides and not verdicts)
+
+BUILT (builder, commits f58e4168 and 254424bc, merged): the door `Levels`, `LevelsOfWorth`, `AfterEachMoveByLevels`, `ByOrderByLevels`, `fill` keeps a producer's stake, our own unread keeps the high up, the kind of `THREATS` by levels; 31 tests of `cs_workspace`, 24 of `space_88`, among them a mate in one after our move found as an item under it, a line of two moves of the other side, one of ours, and a check that a unit won back in between is netted. FOUND BY THE BUILDER: the line e5e4 of its test nets +2 for the other side and is proven at level 1, not 3 (a gain between levels is rounded down); the unread's worst of 9 let a decision separate with a won end unread (the main agent set it to the top level).
+CORRECTED BY THE MAIN AGENT, a fault of its own formula: in the calculated balance a proven line of ours stood above the other side's items under the same move. Traced: 9 mates in one against us in 200 games, each after a taking of ours whose own item, the taking itself, stood above the won end against us. Now only a won end of ours stands whatever else.
+
+MEASURED (the 36 games; 200 games against the outside program held to 1320, 50 ms a move, 3000000 positions a game for us):
+| what | S7 and S8 | the levels | and the correction |
+|---|---|---|---|
+| held out, the controller's score given up a decision | 0.0906 | 0.0867 | not run again |
+| 200 games: won, drawn, lost | 20, 20, 160 | 26, 32, 142 | 41, 35, 124 |
+| the score | 0.150 | 0.210 | 0.292 |
+| mates in one against us, of the moves dropping 350 or more | 19 of 432 | 9 of 449 | 1 of 447 |
+Wall: the crank 187.5 s; the matches 148.4 s and 156.3 s on 11 threads. The decisions of the printed game read about 3800 positions each of the 100000 they may.
+THE COSTLY MOVES AFTER THE CORRECTION (447 dropping 350 or more in 200 games, 2.2 a game): worth lost within the other side's three moves 173; no worth lost in the line 118; within its two moves 69; a longer forced mate 54; its first move takes 32; mate in one 1.
+
+LINES OF THREE OWN MOVES (`SP_LINE_MOVES=3`, the same match; `games11_sf1320_lines3.log`; 181.3 s): won 3, drawn 10, lost 187, score 0.040. The printed game: 14 of 46 decisions stopped by the clock, 73000 positions a decision. With every column still unread each low was the same worst, so at the clock the estimate alone chose. THE RULE DECIDED AND BUILT (S10): at the clock the move is chosen by what is known (`Unread::at_the_clock`). Being measured with lines of two and of three.
