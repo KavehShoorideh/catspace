@@ -22887,3 +22887,31 @@ WHOLE GAMES (`space_88/games1.log`, untracked; the estimate of the run with all 
 (iv) ONE GAME PRINTED WITH ITS RECORDS: DONE.
 STILL 0.03 ABOVE THE HUMAN'S OWN MOVE on the held-out games. OWED: one home for the knowledge the table and the seven facts both hold; the cap of 64; the opportunity as Kaveh defined it (ledger row 148); the learner of win, draw, loss for the chosen move; the miner of goals.
 
+
+### 88 S4: ONE HOME FOR THE KNOWLEDGE; THE TABLE READ BY THE MOST, THE SUM AND THE NUMBER (2026-12-16; main agent under "Keep going until it works"; SYSTEM_SPEC 11, the block "The reading used since plan 88 stage S4"; ledger rows 147, 151; ONE RUN each, guides and not verdicts)
+
+TRACED BEFORE BUILDING (scripts in the session's scratch, lines "OBS 88 diag3", "diag4", "diag5", read from `space_88/s2c_all/log_2.jsonl`, 289 held-out decisions, a least-squares fit within the position): of the seven kept facts that are answers of a search, `can_force(them)` and `can_keep(them)` carry what the table lacked (each holds after more than half of all moves); the reading `StakeByChance` hands the estimate only a sum of stakes, and the same columns read as the NUMBER of items standing gave 0.1042 where the sum gave 0.1119 and the most with the number 0.0866. Also from the log of that run: the cap of 64 items a table (INVENTED) turned away 92058 of 103038 items posted.
+
+BUILT (main agent): the kind `MostSumAndNumber` of the door `ColumnReading`, used; `StakeByChance` kept with its why-not; `SP_ITEMS` in the harness sets the limit of items. 18 fast tests of `space_88` pass.
+
+THE SAME TWELVE GAMES, 289 held-out decisions, the expected score given up a decision, round 2 (`space_88/s4_*.log`, untracked):
+| what picks the move | all 13 kept facts | the 6 facts of the board only |
+|---|---|---|
+| the estimate with no columns of what stands | 0.1002 | 0.1494 |
+| the controller, the reading before (S2c) | 0.0995 | 0.1236 |
+| the controller, the new reading, cap 64 | 0.0955 | 0.1069 |
+| the controller, the new reading, cap lifted (`SP_ITEMS=100000`) | 0.0976 | 0.1000 |
+Wall: 82.8 s and 62.0 s with the cap; 210.6 s and 134.9 s with it lifted.
+
+THIRTY-SIX GAMES NOT READ BEFORE (lines 2001 to 2036 of `cycle_81/labels_main.tsv`, every ply; 24 fitted, 12 held out, 787 held-out decisions; cap lifted; `space_88/s4_new36_board.log`, `s4_new36_all.log`, untracked; 1278.8 s of which 662.3 s the teacher on demand for 53160 positions, and 458.9 s):
+| what picks the move | all 13 kept facts | the 6 facts of the board only |
+|---|---|---|
+| a move at random | 0.2922 | 0.2922 |
+| the first move in the game's order | 0.2128 | 0.2128 |
+| the estimate with no columns of what stands | 0.1041 | 0.1290 |
+| THE CONTROLLER, with the table | 0.1064 | 0.1051 |
+| the human's own move (769 of the 787) | 0.0775 | 0.0775 |
+Stops in round 2: separated 717, time 69, nothing left 1 (board facts); separated 746, time 41 (all facts); of 787.
+
+READ. (1) With the facts of the board only the table takes 0.1290 to 0.1051, on games no choice of mine was made on. (2) That is level with all 13 kept facts and no table (0.1041): the table now holds what the seven search facts held. (3) Having both adds nothing (0.1064): they are one knowledge, and it needs one home. (4) Still 0.03 above the human's own move. NOTE ON METHOD: the reading was picked among several on the twelve games' held-out decisions, which is why the 36 new games were run; those are one run.
+OWED: drop the seven search facts from the estimate of the working space (one home: the table); a principled bound in place of the cap of items; the opportunity as Kaveh defined it (row 148); the learner of win, draw, loss for the chosen move; the miner of goals.

@@ -41,7 +41,7 @@ use cs_learn::cycle::limits::Limits as CycleLimits;
 use cs_learn::cycle::pattern::Definition;
 use cs_learn::cycle::player::Mover;
 use cs_learn::cycle::propose::parse_body;
-use cs_learn::cycle::space::{Kinds, GOAL_KEEPS, STAKES, reading_of, readings, ColumnReading, MostAndCount, StakeByChance, compare, fit, of_outcome, play, seed, KeptFacts, Marks, SpaceEstimate, SpaceModel, SpaceMover, WsLimits, GOALS, GOAL_TAKES, GOAL_WON};
+use cs_learn::cycle::space::{Kinds, GOAL_KEEPS, STAKES, reading_of, readings, ColumnReading, MostAndCount, MostSumAndNumber, StakeByChance, compare, fit, of_outcome, play, seed, KeptFacts, Marks, SpaceEstimate, SpaceModel, SpaceMover, WsLimits, GOALS, GOAL_TAKES, GOAL_WON};
 use cs_learn::cycle::space::{afters, asks_of_corpus, asks_of_log, fitted_list_of, fitted_lists, move_label, target_of, targets, to_ask, After, EveryMove, FitKinds, Label, ReadAgainst, Target, TeachersLines, CLASS_DRAW, CLASS_LOSS, CLASS_WIN};
 use cs_learn::cycle::space::{far_levels, goal_lines, CountKind, GoalSource, HandGoals, NoGoals, COUNT_KINDS};
 use cs_learn::cycle::space::{far_reading_of, far_readings, far_values, ChangeMade, FarReading, LevelAfter, GOAL_KEEPS_AFTER, THREATS};
@@ -167,6 +167,11 @@ fn one_answer_moves_the_reading_by_the_stake_and_the_file_names_its_kind() {
     let (open, answered) = (by(&StakeByChance, &[&a, &b]), by(&StakeByChance, &[&a, &b0]));
     assert!((open[1] - -0.4).abs() < 1e-12 && (answered[1] - -0.3).abs() < 1e-12, "the item answered false takes its own stake out");
     assert_eq!(by(&MostAndCount, &[&a, &b]), by(&MostAndCount, &[&a, &b0]), "the kind kept and not used: one answer moves nothing while another item stands");
+    // the kind used (plan 88 stage S4): the most, the sum, the number for theirs; one answer takes the item's stake from the sum and 1 from the number
+    let (open, answered) = (by(&MostSumAndNumber, &[&a, &b]), by(&MostSumAndNumber, &[&a, &b0]));
+    assert!((open[3] - -0.3).abs() < 1e-12 && (open[4] - -0.4).abs() < 1e-12 && (open[5] - 2.0).abs() < 1e-12, "the most, the sum and the number of two standing items");
+    assert!((answered[3] - -0.3).abs() < 1e-12 && (answered[4] - -0.3).abs() < 1e-12 && (answered[5] - 1.0).abs() < 1e-12, "the item answered false leaves the sum and the number");
+    assert_eq!(&open[..3], &[0.0, 0.0, 0.0], "no item of ours, nothing for ours");
     for r in readings() {
         let m = SpaceModel::nothing_read(vec!["f".into()], vec!["g".into()], r);
         let back = SpaceModel::of_text(&m.text()).unwrap();
@@ -300,7 +305,7 @@ fn the_four_stages_hand_each_other_what_they_need() {
     let (m1, c1) = fit(&log, &by_moves, &FitKinds::default(), 1, &e1, &l, "test").unwrap();
     assert_eq!((c1.positions, c1.not_held, c1.rows, c1.by_class, c1.moves_not_held, c1.held_out), (2, 0, 6, [2, 2, 2], not_held, 0));
     assert_eq!(m1.goals, goals());
-    assert!(m1.far.is_empty() && c1.columns == 1 + kept.texts.len() + 2 * GOALS.len(), "the columns of before: always, the facts, two columns of each goal of what stands");
+    assert!(m1.far.is_empty() && c1.columns == 1 + kept.texts.len() + readings()[0].columns().len() * GOALS.len(), "the columns of before: always, the facts, the columns of each goal of what stands by the reading used");
     assert!(c1.steps >= 1 && c1.loss.is_finite());
     assert_eq!(SpaceModel::read(&e1).unwrap(), m1);
     // the kinds kept: the teacher's lines at the position, the list taken against us
@@ -382,7 +387,7 @@ fn the_fit_reads_settled_and_the_kind_kept_reads_against() {
     let (kept, c_kept) = fit(&log, &teacher, &FitKinds { list: &ReadAgainst, ..FitKinds::default() }, 1, &dir.join("kept.txt"), &l, "test").unwrap();
     assert_eq!((c_used.rows, c_used.by_class, c_used.held_out), (2, [1, 0, 1], 1));
     assert_eq!((c_kept.rows, c_kept.by_class), (2, [1, 0, 1]));
-    let col = used.columns().iter().position(|(kind, name)| *kind == "stake by chance ours" && name == GOAL_KEEPS).unwrap();
+    let col = used.columns().iter().position(|(kind, name)| *kind == readings()[0].columns()[0] && name == GOAL_KEEPS).unwrap();
     assert!(used.w[col][CLASS_WIN] > 0.0 && used.w[col][CLASS_WIN] > used.w[col][CLASS_LOSS], "{:?}", used.lines());
     assert_eq!(kept.w[col], [0.0; 3], "{:?}", kept.lines());
     // compare: the controller's move b gives up 0.8 and is in the class loss; the facts alone (every weight 0) tie, so the earlier move a, which gives up nothing
@@ -564,10 +569,10 @@ fn an_unknown_name_in_a_goals_file_is_an_error() {
 fn a_model_with_far_columns_survives_a_write_and_a_read() {
     let mut m = SpaceModel::nothing_with(vec!["f".into()], vec!["far one".into(), "far two".into()], goals(), readings()[0]);
     for (j, w) in m.w.iter_mut().enumerate() { *w = [0.25 * j as f64 - 1.0, 0.0, 0.5 - 0.125 * j as f64]; }
-    assert_eq!(m.width(), 1 + 1 + 2 + 2 * GOALS.len());
+    assert_eq!(m.width(), 1 + 1 + 2 + readings()[0].columns().len() * GOALS.len());
     assert_eq!((m.far_column(0), m.far_column(1)), (2, 3));
     let cols = m.columns();
-    assert_eq!((cols[2].0, cols[2].1.as_str(), cols[4].0), ("far goal", "far one", "stake by chance ours"));
+    assert_eq!((cols[2].0, cols[2].1.as_str(), cols[4].0), ("far goal", "far one", readings()[0].columns()[0]));
     let path = scratch("far_write_read").join("estimate.txt");
     m.write(&path).unwrap();
     assert_eq!(SpaceModel::read(&path).unwrap(), m);
@@ -714,7 +719,7 @@ fn the_far_goals_go_through_the_stages() {
     play(&corpus, &make(), &kept, &hand, &Arc::new(m0.clone()), 1, &log, &l, &ws, &Kinds::default(), 2, "test").unwrap();
     let (m1, c1) = fit(&log, &by_moves, &FitKinds::default(), 1, &e1, &l, "test").unwrap();
     assert_eq!((m1.far.clone(), m1.goals.clone()), (names.clone(), goals()));
-    assert_eq!(c1.columns, 1 + kept.texts.len() + names.len() + 2 * GOALS.len());
+    assert_eq!(c1.columns, 1 + kept.texts.len() + names.len() + readings()[0].columns().len() * GOALS.len());
     assert_eq!(SpaceModel::read(&e1).unwrap(), m1);
     let [cc, _] = compare(&corpus, &k, &log, &by_moves, &m0, &[], 1, &l, "test").unwrap();
     assert_eq!(cc.decisions, 2);
@@ -867,7 +872,8 @@ fn board_facts(kept: &KeptFacts) -> KeptFacts {
 fn the_crank() {
     let t_all = Instant::now();
     let l = CycleLimits::default();
-    let ws = WsLimits::default();
+    // `SP_ITEMS`: the items a table may hold (the working space's limit `items`, INVENTED; its default where not given)
+    let ws = WsLimits { items: env_u("SP_ITEMS", WsLimits::default().items as u64) as usize, ..WsLimits::default() };
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     let labels = PathBuf::from(std::env::var("SP_LABELS").expect("SP_LABELS"));
     let games = env_u("SP_GAMES", 5) as usize;

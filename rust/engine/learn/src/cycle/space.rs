@@ -603,10 +603,16 @@ pub trait ColumnReading: Send + Sync {
     fn read(&self, ours: &[&Standing], theirs: &[&Standing]) -> Vec<f64>;
 }
 
-/// KIND, THE ONE USED: each item counts on its own, as its stake times the chance that it comes true, added up over the items of the goal for each side. So the
-/// answer to ONE question moves the number by that item's stake, and the controller's worth of a question (the width its answer could take from a move's range)
-/// follows the stake: the table ordered by stake, as Kaveh laid it out. An item whose stake was not asked counts nothing. The stake is itself read from the
-/// estimate of the round before (the score at the line's end less the score today), so this column leans on the last turn of the crank.
+/// KIND, THE ONE USED (plan 88 stage S4; SYSTEM_SPEC 11, the block "How the estimate reads a column"; ledger row 151): three numbers for each side of a goal.
+/// THE MOST: the stake times the chance of the one item where that is greatest in size (a side carries out one line, so the largest is what it stands to get).
+/// THE SUM: the stake times the chance added over the items (the reading of `StakeByChance`). THE NUMBER: the chances added over the items, how many of them are
+/// expected to come true whatever their stakes. The answer to one question moves the sum by that item's stake and the number by 1, so the controller's worth of
+/// a question still follows the stake. An item whose stake was not asked counts in the number only.
+pub struct MostSumAndNumber;
+/// KIND, KEPT AND NOT USED (the one used from the review of the labels to plan 88 stage S4): each item counts on its own, as its stake times the chance that it
+/// comes true, added up over the items of the goal for each side. WHY NOT: the sum alone counts ten standing lines of the other side as though all ten came
+/// true, and does not say how many stand; read from the log of one run (plan 88 stage S4, lines "OBS 88 diag5", 289 held-out decisions) the number that stand
+/// carried more than the sum of their stakes.
 pub struct StakeByChance;
 /// KIND, KEPT AND NOT USED: the greatest chance among the items of the goal and how many there are, for each side (the first build of plan 88). WHY NOT: with
 /// several items standing, the answer to one question changes neither number, so the controller's rule finds no question worth asking and calculates almost
@@ -621,6 +627,17 @@ impl ColumnReading for StakeByChance {
         vec![sum(ours), sum(theirs)]
     }
 }
+impl ColumnReading for MostSumAndNumber {
+    fn name(&self) -> &'static str { "most, sum and number" }
+    fn columns(&self) -> &'static [&'static str] { &["most at stake ours", "stake by chance ours", "number ours", "most at stake theirs", "stake by chance theirs", "number theirs"] }
+    fn read(&self, ours: &[&Standing], theirs: &[&Standing]) -> Vec<f64> {
+        let at = |s: &Standing| s.stake.unwrap_or(0.0) * s.chance;
+        let most = |v: &[&Standing]| v.iter().map(|s| at(s)).fold(0.0, |m: f64, x| if x.abs() > m.abs() { x } else { m });
+        let sum = |v: &[&Standing]| v.iter().map(|s| at(s)).sum::<f64>();
+        let number = |v: &[&Standing]| v.iter().map(|s| s.chance).sum::<f64>();
+        vec![most(ours), sum(ours), number(ours), most(theirs), sum(theirs), number(theirs)]
+    }
+}
 impl ColumnReading for MostAndCount {
     fn name(&self) -> &'static str { "most and count" }
     fn columns(&self) -> &'static [&'static str] { &["most chance ours", "count ours", "most chance theirs", "count theirs"] }
@@ -630,7 +647,7 @@ impl ColumnReading for MostAndCount {
     }
 }
 /// The kinds, the one used first.
-pub fn readings() -> [&'static dyn ColumnReading; 2] { [&StakeByChance, &MostAndCount] }
+pub fn readings() -> [&'static dyn ColumnReading; 3] { [&MostSumAndNumber, &StakeByChance, &MostAndCount] }
 /// The kind of a name; None where no kind has it.
 pub fn reading_of(name: &str) -> Option<&'static dyn ColumnReading> { readings().into_iter().find(|r| r.name() == name) }
 
