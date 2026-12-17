@@ -22843,3 +22843,24 @@ READ ONCE on the same twelve games as the baseline (`artifacts/experiments/space
 
 THE MAIN AGENT'S READING, not yet checked against the code: the class of a move is the class of the position after it, which differs far more from position to position than among the moves of one position; the estimate has no column that says how the position stands (not even the balance of worth); so a move-level column is fitted to tell POSITIONS apart (a developing move is common while the game is level, so it leans to draw, away from both win and loss) and then misjudges MOVES. Stage S2b, in building: the far goals read as the LEVEL after the move (the change kept as the kind not used), the balance of worth as the first far goal, and the other side's threats looked for after each of our moves.
 
+### 88 S2b BUILT, STILL WORSE THAN THE BASELINE, AND A DIAGNOSIS FROM THE LOG BEFORE ANY MORE BUILDING (2026-12-16; SYSTEM_SPEC 11, the blocks on the working space; ledger rows 147, 150; ONE RUN each, guides and not verdicts)
+
+S2b (builder, commit f8ce042a, merged): the door `FarReading` (`LevelAfter` used, `ChangeMade` kept); the count `worth_of_units` and "material" first in the hand list; `Item::under`, the producer `AfterEachMove` (the other side's lines after each of our moves, the search shared with `ByOrderProducer`), the choice `Kinds::threats`. 23 tests of `cs_workspace` and 14 of `space_88` pass after the merge. The builder found, against the main agent's reading: a root item's cell asks "does that side still have the goal by ANY tree after our move", not "does this item's line still work", which is why a root item stands after nearly every move.
+
+THE SAME TWELVE GAMES (`artifacts/experiments/space_88/s2b.log`, untracked; 48.7 s): held out, the controller 0.1270, the facts and the far goals alone 0.1310 (the baseline: 0.1000 and 0.1001). STILL WORSE than before the far goals.
+
+THE DIAGNOSIS, from the log alone, no build (script in the session's scratch; its lines "OBS 88 diag", run on `space_88/s2b/log_2.jsonl`; 289 held-out decisions; a least-squares fit of the teacher's expected score on the columns, both taken as their difference from the mean over the moves of the position, fitted on the 8 games, read on the 4):
+| what picks the move | expected score given up a decision, held out |
+|---|---|
+| a move at random | 0.2957 |
+| the first move in the list | 0.2494 |
+| the 6 kept facts of the board alone | 0.1913 |
+| those and the far goals | 0.1494 |
+| those and the table | 0.1243 |
+| those, the far goals and the table | 0.1169 |
+| all 13 kept facts | 0.0979 |
+| all 13, the far goals and the table | 0.1005 |
+| the controller as built | 0.1270 |
+| the human's own move | 0.0655 |
+READ. (1) THE WAY OF FITTING IS A FAULT: on the same columns a fit WITHIN the position gives 0.1005 where the estimate as built (a class of the position after the move, fitted across positions) gives 0.1270. (2) THE TABLE DOES CARRY SOMETHING: beside the facts of the board it takes 0.1913 to 0.1243, and the far goals take 0.1913 to 0.1494. (3) BUT 7 OF THE 13 KEPT FACTS ARE THEMSELVES ANSWERS OF A SEARCH OR OF THE RULES (plan 84: `can_keep`, `can_force`, `threatens`, `can_win`, `one_reply`): the same knowledge as the table by an older road, and they do it better (0.0979 against 0.1169). So by the letter of what "works" was taken to mean (the table against the facts alone) the table does not help, and the reason is that the facts already hold the table's knowledge. (4) All of this is 0.03 to 0.06 above the human's own move.
+
