@@ -424,6 +424,39 @@ fn both_kinds_assembled_decide() {
     assert!(d.trace.iter().filter(|x| matches!(x, Did::Produced { .. })).count() >= 4);
 }
 
+/// The balance of worth of THE ROW for a side: its units less the other side's, each unit worth one.
+fn row_balance(s: &S, side: Role) -> f64 { s.cells.iter().filter(|c| **c >= 0).map(|c| if *c as Role == side { 1.0 } else { -1.0 }).sum() }
+
+/// PLAN 88 stage S1, the kind of stake used (`ByBalanceAndEnd`, ledger row 149): `+top` at an end won for the deciding side, `-top` at an end lost, 0 at a
+/// shared end, and the balance at the end less the balance today elsewhere; the kind kept (`ByBalance`) gives a won end only its balance.
+#[test]
+fn stake_by_balance_and_end() {
+    use cs_workspace::stake::{ByBalance, ByBalanceAndEnd};
+    let (g, est) = (ROW, Linear);
+    // a worth above all the units of the start position together
+    let top = 1.0 + g.initial().cells.iter().filter(|c| **c >= 0).count() as f64;
+    let kind = ByBalanceAndEnd::<Row> { balance: Box::new(row_balance), top };
+    let kept = ByBalance::<Row> { balance: Box::new(row_balance) };
+    let of = |k: &dyn Stake<Row>, now: &S, m: M, deciding: Role| k.of(&g, now, &g.apply(now, &m), deciding, &est, &ToWin).unwrap();
+    // won: the last unit of the other side is taken
+    let won = at("AB");
+    assert!(g.outcome(&g.apply(&won, &mv(0, 1))).is_some());
+    assert_eq!(of(&kind, &won, mv(0, 1), 0), top);
+    assert_eq!(of(&kind, &won, mv(0, 1), 1), -top, "the same end is lost for the other side");
+    assert_eq!(of(&kept, &won, mv(0, 1), 0), 1.0, "the kind kept: only the unit taken");
+    // shared: the count of plies ends the game
+    let shared = at_ply("A..B", 99);
+    assert_eq!(g.outcome(&g.apply(&shared, &mv(0, 1))), Some(vec![50, 50]));
+    assert_eq!(of(&kind, &shared, mv(0, 1), 0), 0.0);
+    // not over: the balance at the end less the balance today, as the kind kept
+    let s = p1();
+    assert!(g.outcome(&g.apply(&s, &mv(3, 2))).is_none());
+    assert_eq!(of(&kind, &s, mv(3, 2), 0), 1.0);
+    assert_eq!(of(&kind, &s, mv(3, 2), 0), of(&kept, &s, mv(3, 2), 0));
+    assert_eq!(of(&kind, &s, mv(0, 1), 0), 0.0);
+    assert_eq!((Stake::<Row>::name(&kind), Stake::<Row>::unit(&kind)), ("by balance and end", "points of worth"));
+}
+
 #[test]
 fn record_prints_the_decision() {
     let (g, l, est, facts) = (ROW, Limits::default(), Linear, Units);

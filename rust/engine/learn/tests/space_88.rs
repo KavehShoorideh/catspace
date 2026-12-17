@@ -1,12 +1,17 @@
 //! PLAN 88 stage L (SYSTEM_SPEC 11, the blocks on the working space; SYSTEM_SPEC 9, THE WHOLE CYCLE; ledger row 145). THE TESTS OF THE LEARNING SIDE OF THE
 //! WORKING SPACE AND OF ITS LOOP (`cs_learn::cycle::space`): each stage runs and hands the next what it needs. Nothing here asks how well anything plays.
-//! THE FAST TESTS (not ignored), on two short records written here and a teacher's memory made here for their labelled positions: the estimate's spread sums to
-//! one and survives a write and a read; an ended position gives the rules' class; the mover returns a legal move; `seed`, then `play` on two positions writes
-//! two lines that `compare` and `fit` read, and the fitted file is read by `play` again; two runs of `play` write the same bytes.
+//! THE FAST TESTS (not ignored), on two short records written here and a teacher's memory made here for their labelled positions and for some of the
+//! positions after their moves: the estimate's spread sums to one and survives a write and a read; an ended position gives the rules' class; the mover
+//! returns a legal move; `seed`, then `play` on two positions writes two lines that `compare` and `fit` read, and the fitted file is read by `play` again; two
+//! runs of `play` write the same bytes, the settled lists among them. PLAN 88 stage S1 (ledger rows 146, 147): the class of a move from the teacher by a
+//! memory made here and from the rules at an ended position; the fit reads the list `settled` (an item of ours the calculator answered true counts) where
+//! the kind kept reads the list taken against us (it counts nothing), on a log written here, which `compare` also reads, the fitted games apart from the rest.
 //! THE HARNESS (ignored), `the_crank`, driven by the environment: `SP_LABELS` the labelled games, `SP_LEDGER` the ledger whose kept facts are read (from a copy
 //! in `SP_OUT`), `SP_MEMORY` the teacher's memory (default `line_memory_depth<the cycle's teacher depth>.tsv` beside `SP_LABELS`, as `the_lines` of
-//! `tests/cycle_81.rs` is handed it), `SP_GAMES` (5), `SP_STAGES` (a comma list of `seed,play,compare,fit`, all four by default), `SP_OUT` (default the
-//! repository's `artifacts/experiments/space_88/`, found from this crate's own folder), `SP_ROUNDS` (1). Every stage prints its lines `OBS 88`.
+//! `tests/cycle_81.rs` is handed it), `SP_GAMES` (5), `SP_FIT_GAMES` (the first so many games are read by `seed` and `fit`; the rest of `SP_GAMES` are HELD
+//! OUT; default all of `SP_GAMES`), `SP_STAGES` (a comma list of `seed,play,compare,fit`, all four by default), `SP_OUT` (default the repository's
+//! `artifacts/experiments/space_88/`, found from this crate's own folder), `SP_ROUNDS` (1); the kinds by name: `SP_STAKE`, `SP_GOAL` (the assembly's),
+//! `SP_READING`, `SP_TARGET`, `SP_LIST` (the fit's); `SP_TEACHER=memory` never asks the outside program. Every stage prints its lines `OBS 88`.
 //! The game is named once, in `kit`, to open it; nothing here names an object of it.
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -21,6 +26,7 @@ use cs_learn::cycle::pattern::Definition;
 use cs_learn::cycle::player::Mover;
 use cs_learn::cycle::propose::parse_body;
 use cs_learn::cycle::space::{Kinds, GOAL_KEEPS, STAKES, reading_of, readings, ColumnReading, MostAndCount, StakeByChance, compare, fit, of_outcome, play, seed, KeptFacts, Marks, SpaceEstimate, SpaceModel, SpaceMover, WsLimits, GOALS, GOAL_TAKES, GOAL_WON};
+use cs_learn::cycle::space::{afters, asks_of_corpus, asks_of_log, fitted_list_of, fitted_lists, move_label, target_of, targets, to_ask, After, EveryMove, FitKinds, Label, ReadAgainst, Target, TeachersLines, CLASS_DRAW, CLASS_LOSS, CLASS_WIN};
 use cs_learn::cycle::teach::{ask_all, ByText, OutsideEngine, Remembered};
 use cs_learn::gate::ledger::Ledger;
 use cs_learn::gate::{Row, Verdict};
@@ -101,6 +107,20 @@ fn small() -> (Kit<R>, Corpus<R>, Remembered) {
     assert_eq!((n.games, n.decisions, n.moves_not_found, n.label_not_legal), (2, 4, 0, 0), "{n:?}");
     let memory: String = corpus.decisions.iter().zip(LINES).map(|(d, l)| format!("{}\t{l}\n", k.game.state_text(&d.state))).collect();
     (k, corpus, Remembered::of_text(&memory))
+}
+/// The memory of `small` and, for the first three legal moves of each of its positions (in the game's order), the position after the move with one line whose
+/// expected score for the side to move there is 0.2, 0.5, 0.8: for the mover 0.8, 0.5, 0.2, a win, a draw and a loss by the default thresholds. The other moves'
+/// positions are not held. Also the count of moves not held in the first `games` games.
+fn small_with_afters(k: &Kit<R>, corpus: &Corpus<R>, games: usize) -> (Remembered, usize) {
+    let mut memory: String = corpus.decisions.iter().zip(LINES).map(|(d, l)| format!("{}\t{l}\n", k.game.state_text(&d.state))).collect();
+    let mut not_held = 0;
+    for (i, d) in corpus.decisions.iter().enumerate() {
+        let a = afters(&k.game, &d.state);
+        assert!(a.iter().all(|x| x.over.is_none()) && a.len() > 3);
+        for (x, e) in a.iter().zip([0.2, 0.5, 0.8]) { memory.push_str(&format!("{}\tz0z0 0 {e}\n", x.text)); }
+        if corpus.games[..games].iter().any(|g| (g.from..g.to).contains(&i)) { not_held += a.len() - 3; }
+    }
+    (Remembered::of_text(&memory), not_held)
 }
 /// Two kept facts that ask no search: the move takes a unit; after it the other side has one legal move.
 fn small_kept() -> KeptFacts {
@@ -208,18 +228,26 @@ fn the_four_stages_hand_each_other_what_they_need() {
     let kept = small_kept();
     let dir = scratch("stages");
     let (e0, log, e1) = (dir.join("estimate_0.txt"), dir.join("log_1.jsonl"), dir.join("estimate_1.txt"));
-    // seed: the scored moves of the first game's two positions, no columns of what stands
-    let (m0, c0) = seed(&corpus, &make(), &kept, &teacher, 1, &e0, &l, 2, "test").unwrap();
-    assert_eq!((c0.positions, c0.not_held, c0.rows, c0.by_class, c0.columns), (2, 0, 6, [2, 2, 2], 1 + kept.texts.len()));
+    // the kind of target kept: the moves the teacher scored at the first game's two positions, no columns of what stands
+    let (m0, c0) = seed(&corpus, &make(), &kept, &teacher, &TeachersLines, 1, &e0, &l, 2, "test").unwrap();
+    assert_eq!((c0.positions, c0.not_held, c0.rows, c0.by_class, c0.columns, c0.moves_not_held), (2, 0, 6, [2, 2, 2], 1 + kept.texts.len(), 0));
     assert!(m0.goals.is_empty() && SpaceModel::read(&e0).unwrap() == m0);
     // on both games the fact "takes a unit" marks one scored move, of the class win (the second game's last position): the fit moves its weight toward win
-    let (m2, c2) = seed(&corpus, &make(), &kept, &teacher, 2, &dir.join("estimate_both.txt"), &l, 2, "test").unwrap();
+    let (m2, c2) = seed(&corpus, &make(), &kept, &teacher, &TeachersLines, 2, &dir.join("estimate_both.txt"), &l, 2, "test").unwrap();
     assert_eq!((c2.rows, c2.by_class), (12, [4, 4, 4]));
     assert!(c2.steps > 1 && c2.loss < (3f64).ln(), "{c2:?}");
     assert!(m2.w[1][0] > m2.w[1][2], "{:?}", m2.lines());
+    // the kind of target used: every legal move by the position after it; the memory holds three of them a position, the others are counted
+    let (by_moves, not_held) = small_with_afters(&k, &corpus, 1);
+    let asked = asks_of_corpus(&corpus, &make(), 1, 2);
+    let first: usize = corpus.decisions[..2].iter().map(|d| 1 + afters(&k.game, &d.state).len()).sum();
+    assert_eq!(asked.len(), first, "each position and the position after each of its moves, once each");
+    let (_, cm) = seed(&corpus, &make(), &kept, &by_moves, &EveryMove, 1, &dir.join("estimate_moves.txt"), &l, 2, "test").unwrap();
+    assert_eq!((cm.positions, cm.not_held, cm.rows, cm.by_class, cm.moves_not_held, cm.not_scored), (2, 0, 6, [2, 2, 2], not_held, 0));
     // play on two positions: two lines
-    let pc = play(&corpus, &make(), &kept, &Arc::new(m0), 1, &log, &l, &ws, &Kinds::default(), 2, "test").unwrap();
+    let pc = play(&corpus, &make(), &kept, &Arc::new(m0.clone()), 1, &log, &l, &ws, &Kinds::default(), 2, "test").unwrap();
     assert_eq!((pc.games, pc.decisions), (1, 2));
+    assert_eq!(pc.settle.asked, pc.settle.settled() + pc.settle.unknown);
     let text = std::fs::read_to_string(&log).unwrap();
     assert_eq!(text.lines().count(), 2);
     for line in text.lines() {
@@ -229,22 +257,108 @@ fn the_four_stages_hand_each_other_what_they_need() {
         assert_eq!(v["columns"].as_array().unwrap().len(), moves.len());
         assert_eq!(v["facts"].as_array().unwrap().len(), kept.texts.len());
     }
-    // compare reads the log beside the labels and the teacher
-    let cc = compare(&corpus, &k, &log, &teacher, &l, "test").unwrap();
+    assert_eq!(asks_of_log(&log).unwrap().len(), first, "the log asks what the corpus asked");
+    // compare reads the log beside the labels and the teacher; the game read is the one fitted, none is held out
+    let [cc, held] = compare(&corpus, &k, &log, &by_moves, &m0, 1, &l, "test").unwrap();
     assert_eq!((cc.decisions, cc.labelled, cc.not_held, cc.best_wins), (2, 2, 0, 2));
     assert!(cc.accepted <= 2 && cc.opportunity_missed <= 2 && cc.threat_missed <= cc.loses_by_line + cc.loses_by_bound);
-    // fit reads the log: a row for each scored move, the columns of what stands now in
-    let (m1, c1) = fit(&log, &teacher, readings()[0], &e1, &l, "test").unwrap();
-    assert_eq!((c1.positions, c1.not_held, c1.rows, c1.by_class), (2, 0, 6, [2, 2, 2]));
+    assert_eq!((cc.measured, cc.labels_missing, cc.stops.iter().sum::<usize>()), (0, 2, 2), "the memory holds three moves' positions a position");
+    assert_eq!(held.decisions, 0);
+    // fit reads the log: a row for each move labelled, the columns of what stands now in
+    let (m1, c1) = fit(&log, &by_moves, &FitKinds::default(), 1, &e1, &l, "test").unwrap();
+    assert_eq!((c1.positions, c1.not_held, c1.rows, c1.by_class, c1.moves_not_held, c1.held_out), (2, 0, 6, [2, 2, 2], not_held, 0));
     assert_eq!(m1.goals, goals());
     assert!(c1.steps >= 1 && c1.loss.is_finite());
     assert_eq!(SpaceModel::read(&e1).unwrap(), m1);
+    // the kinds kept: the teacher's lines at the position, the list taken against us
+    let kept_kinds = FitKinds { target: &TeachersLines, list: &ReadAgainst, ..FitKinds::default() };
+    let (_, ck) = fit(&log, &teacher, &kept_kinds, 1, &dir.join("estimate_kept.txt"), &l, "test").unwrap();
+    assert_eq!((ck.positions, ck.not_held, ck.rows, ck.by_class), (2, 0, 6, [2, 2, 2]));
     // and play reads the fitted file again: the crank turns
     let pc2 = play(&corpus, &make(), &kept, &Arc::new(SpaceModel::read(&e1).unwrap()), 1, &dir.join("log_2.jsonl"), &l, &ws, &Kinds::default(), 2, "test").unwrap();
     assert_eq!(pc2.decisions, 2);
-    // a log of positions the teacher does not hold: skipped and counted
-    let (_, c3) = fit(&log, &Remembered::of_text(""), readings()[0], &dir.join("estimate_none.txt"), &l, "test").unwrap();
+    // a log of positions the teacher does not hold: skipped and counted; a game held out is not read
+    let (_, c3) = fit(&log, &Remembered::of_text(""), &FitKinds::default(), 1, &dir.join("estimate_none.txt"), &l, "test").unwrap();
     assert_eq!((c3.not_held, c3.rows), (2, 0));
+    let (_, c4) = fit(&log, &by_moves, &FitKinds::default(), 0, &dir.join("estimate_held.txt"), &l, "test").unwrap();
+    assert_eq!((c4.positions, c4.held_out, c4.rows), (0, 2, 0));
+}
+
+/// PLAN 88 stage S1 (ledger row 146): the class and the expected score of a move for its mover, from the teacher at the position after it (1 less the
+/// expected score of the teacher's first line there) by a memory made here, and from the rules where the game is over after the move.
+#[test]
+fn the_class_of_a_move_from_the_teacher_and_from_the_rules() {
+    let l = CycleLimits::default();
+    let teacher = Remembered::of_text("after one\ta1 10 0.2;b1 5 0.1\nafter two\ta1 0 0.5\nafter three\ta1 -40 0.9\n");
+    let at = |text: &str| After { name: "m".into(), text: text.into(), over: None };
+    for (text, class, e) in [("after one", CLASS_WIN, 0.8), ("after two", CLASS_DRAW, 0.5), ("after three", CLASS_LOSS, 0.1)] {
+        let (k, got) = move_label(&at(text), &teacher, &l).unwrap();
+        assert!(k == class && (got - e).abs() < 1e-12, "{text}: {k} {got}");
+    }
+    assert_eq!(move_label(&at("not held"), &teacher, &l), None);
+    // the kinds of target on the same: every move, or only the moves among the teacher's lines at the position
+    let moves = [After { name: "x".into(), ..at("after one") }, After { name: "y".into(), ..at("not held") }];
+    assert_eq!(EveryMove.labels("here", &moves, &teacher, &l), vec![Label::Class(CLASS_WIN), Label::NotHeld]);
+    let lines = Remembered::of_text("here\tx 10 0.9\n");
+    assert_eq!(TeachersLines.labels("here", &moves, &lines, &l), vec![Label::Class(CLASS_WIN), Label::NotScored]);
+    assert_eq!(TeachersLines.labels("elsewhere", &moves, &lines, &l), vec![Label::NotHeld, Label::NotHeld]);
+    for t in targets() { assert!(target_of(t.name()).is_some()); }
+    for f in fitted_lists() { assert!(fitted_list_of(f.name()).is_some()); }
+    // from the rules: the move after which the game is over, won by its mover; no teacher is asked, and it is not among what is asked
+    let k = kit();
+    let g = &k.game;
+    let mut s = g.initial();
+    for name in "e2e4 e7e5 d1h5 b8c6 f1c4 g8f6".split(' ') { s = g.apply(&s, &g.find_move(&s, name).unwrap()); }
+    let a = afters(g, &s);
+    let ends: Vec<&After> = a.iter().filter(|x| x.over.is_some()).collect();
+    assert_eq!(ends.len(), 1);
+    assert_eq!((ends[0].name.as_str(), ends[0].over), ("h5f7", Some(CLASS_WIN)));
+    assert_eq!(move_label(ends[0], &Remembered::of_text(""), &l), Some((CLASS_WIN, 1.0)));
+    let asked = to_ask(&g.state_text(&s), &a);
+    assert_eq!(asked.len(), a.len(), "the position itself and every move's position after it but the one where the game is over");
+    assert!(!asked.contains(&ends[0].text));
+}
+
+/// A log written here: one decision of game 0 and the same of game 1, two columns; under the first move an item of ours of the goal `GOAL_KEEPS`, stake 3,
+/// unanswered in the decision (chance 0 taken against us) and answered true by the settling.
+fn hand_log() -> String {
+    let st = |chance: f64, how: &str| serde_json::json!([{ "item": 0, "goal": GOAL_KEEPS, "ours": true, "chance": chance, "how": how }]);
+    (0..2).map(|game| serde_json::json!({
+        "game": game, "ply": 0, "position": "the position", "moves": ["a", "b"], "chosen": "b", "stop": "separated", "spent": 0, "facts": [],
+        "items": [{ "id": 0, "side": "ours", "goal": GOAL_KEEPS, "from": "made here", "line": ["a"], "stake": 3.0 }],
+        "columns": [
+            { "move": "a", "after": "after a", "over": null, "range": [0.5, 0.5], "spread": [0.3, 0.4, 0.3], "against": st(0.0, "not asked"), "for": st(1.0, "not asked"), "settled": st(1.0, "calculated"), "holds": [] },
+            { "move": "b", "after": "after b", "over": null, "range": [0.5, 0.5], "spread": [0.3, 0.4, 0.3], "against": [], "for": [], "settled": [], "holds": [] },
+        ],
+    }).to_string() + "\n").collect()
+}
+
+/// PLAN 88 stage S1 (ledger row 147): the kind of list used reads `settled`, so the column of an item of ours the calculator answered 1 is not 0 and its weight
+/// is fitted; the kind kept reads the list taken against us, where that column is 0 in every row and its weight stays 0. `compare` reads the same log: the
+/// expected score given up, and the game fitted apart from the game held out.
+#[test]
+fn the_fit_reads_settled_and_the_kind_kept_reads_against() {
+    let (k, l) = (kit(), CycleLimits::default());
+    let dir = scratch("settled");
+    let log = dir.join("log.jsonl");
+    std::fs::write(&log, hand_log()).unwrap();
+    // the mover's expected score: 0.9 after a (a win), 0.1 after b (a loss)
+    let teacher = Remembered::of_text("after a\tz0z0 0 0.1\nafter b\tz0z0 0 0.9\n");
+    let (used, c_used) = fit(&log, &teacher, &FitKinds::default(), 1, &dir.join("used.txt"), &l, "test").unwrap();
+    let (kept, c_kept) = fit(&log, &teacher, &FitKinds { list: &ReadAgainst, ..FitKinds::default() }, 1, &dir.join("kept.txt"), &l, "test").unwrap();
+    assert_eq!((c_used.rows, c_used.by_class, c_used.held_out), (2, [1, 0, 1], 1));
+    assert_eq!((c_kept.rows, c_kept.by_class), (2, [1, 0, 1]));
+    let col = used.columns().iter().position(|(kind, name)| *kind == "stake by chance ours" && name == GOAL_KEEPS).unwrap();
+    assert!(used.w[col][CLASS_WIN] > 0.0 && used.w[col][CLASS_WIN] > used.w[col][CLASS_LOSS], "{:?}", used.lines());
+    assert_eq!(kept.w[col], [0.0; 3], "{:?}", kept.lines());
+    // compare: the controller's move b gives up 0.8 and is in the class loss; the facts alone (every weight 0) tie, so the earlier move a, which gives up nothing
+    let corpus = Corpus::read(&k.game, "").0;
+    let [fitted, held] = compare(&corpus, &k, &log, &teacher, &SpaceModel::nothing(vec![], vec![]), 1, &l, "test").unwrap();
+    for c in [fitted, held] {
+        assert_eq!((c.decisions, c.measured, c.chosen_loss, c.facts_loss, c.same_move, c.stops[1]), (1, 1, 1, 0, 0, 1));
+        assert!((c.given_up_chosen - 0.8).abs() < 1e-12 && c.given_up_facts.abs() < 1e-12, "{c:?}");
+    }
+    assert!(compare(&corpus, &k, &log, &teacher, &used, 1, &l, "test").is_err(), "an estimate with columns of what stands is not the facts alone");
 }
 
 #[test]
@@ -255,11 +369,28 @@ fn two_runs_of_play_write_the_same_bytes() {
     let dir = scratch("same_bytes");
     let model = Arc::new(SpaceModel::nothing(kept.texts.clone(), goals()));
     let (a, b) = (dir.join("a.jsonl"), dir.join("b.jsonl"));
-    play(&corpus, &make(), &kept, &model, 2, &a, &l, &ws, &Kinds::default(), 2, "test a").unwrap();
-    play(&corpus, &make(), &kept, &model, 2, &b, &l, &ws, &Kinds::default(), 3, "test b").unwrap();
+    let pa = play(&corpus, &make(), &kept, &model, 2, &a, &l, &ws, &Kinds::default(), 2, "test a").unwrap();
+    let pb = play(&corpus, &make(), &kept, &model, 2, &b, &l, &ws, &Kinds::default(), 3, "test b").unwrap();
     let (x, y) = (std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap());
     assert_eq!(String::from_utf8_lossy(&x).lines().count(), 4);
     assert!(x == y, "two runs of play on the same input wrote different bytes");
+    assert_eq!(pa.settle, pb.settle);
+    // PLAN 88 stage S1: every column carries the position after its move, whether the game is over there, and the list `settled`, the same items as the list
+    // taken against us; a cell the settling answered gives 0 or 1, one it did not keeps its value taken against us
+    let mut answered = 0;
+    for line in String::from_utf8_lossy(&x).lines() {
+        let v: serde_json::Value = serde_json::from_str(line).unwrap();
+        for c in v["columns"].as_array().unwrap() {
+            assert!(c["after"].is_string() && c.get("over").is_some(), "{c}");
+            let (against, settled) = (c["against"].as_array().unwrap(), c["settled"].as_array().unwrap());
+            assert_eq!(against.len(), settled.len());
+            for (x, s) in against.iter().zip(settled) {
+                assert_eq!(x["item"], s["item"]);
+                if s["how"] == "calculated" { answered += 1; assert!(s["chance"] == 0.0 || s["chance"] == 1.0, "{s}"); } else { assert_eq!(x["chance"], s["chance"]); }
+            }
+        }
+    }
+    assert!(answered >= pa.settle.settled() && pa.settle.asked == pa.settle.settled() + pa.settle.unknown, "{answered} {:?}", pa.settle);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------- the harness
@@ -275,6 +406,8 @@ fn the_crank() {
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     let labels = PathBuf::from(std::env::var("SP_LABELS").expect("SP_LABELS"));
     let games = env_u("SP_GAMES", 5) as usize;
+    // the first `fit_games` games are read by `seed` and `fit`; the rest of `games` are held out of the fit, and `compare` prints them apart
+    let fit_games = env_u("SP_FIT_GAMES", games as u64) as usize;
     let rounds = env_u("SP_ROUNDS", 1) as usize;
     let stages: Vec<String> = std::env::var("SP_STAGES").unwrap_or_else(|_| "seed,play,compare,fit".into()).split(',').map(|x| x.trim().to_string()).collect();
     for s in &stages { assert!(["seed", "play", "compare", "fit"].contains(&s.as_str()), "SP_STAGES: no stage `{s}`"); }
@@ -298,39 +431,56 @@ fn the_crank() {
     let engine; let read_only;
     let teacher: &dyn ByText = if std::env::var("SP_TEACHER").map(|x| x == "memory").unwrap_or(false) { read_only = Remembered::open(&own).unwrap(); &read_only }
         else { engine = OutsideEngine::open("stockfish", &own, l.line_teacher_depth, l.line_teacher_lines, l.line_end_score); &*engine };
-    println!("OBS 88 crank: {} games read, {} labelled positions; {} kept facts; the teacher's memory holds {} positions; stages {}; rounds {rounds}; {threads} threads; read in {:.1} s",
+    println!("OBS 88 crank: {} games read, {} positions of them in the corpus; {} kept facts; the teacher's memory holds {} positions; stages {}; rounds {rounds}; {threads} threads; read in {:.1} s",
         n.games, n.decisions, kept.texts.len(), teacher.held(), stages.join(","), t.elapsed().as_secs_f64());
+    println!("OBS 88 crank: the games numbered below {fit_games} are read by the seed and the fit; the games numbered {fit_games} to {} are held out of the fit", n.games.saturating_sub(1));
     for (i, f) in kept.texts.iter().enumerate() { println!("OBS 88 crank: kept fact {}: `{f}`", i + 1); }
+    // the kinds of the fit, by name (the ones used by default)
+    let by_name = |var: &str, used: &str| std::env::var(var).unwrap_or_else(|_| used.to_string());
+    let fit_kinds = FitKinds {
+        reading: { let x = by_name("SP_READING", readings()[0].name()); reading_of(&x).unwrap_or_else(|| panic!("SP_READING: no kind `{x}`")) },
+        target: { let x = by_name("SP_TARGET", targets()[0].name()); target_of(&x).unwrap_or_else(|| panic!("SP_TARGET: no kind `{x}`")) },
+        list: { let x = by_name("SP_LIST", fitted_lists()[0].name()); fitted_list_of(&x).unwrap_or_else(|| panic!("SP_LIST: no kind `{x}`")) },
+    };
+    println!("OBS 88 crank: the fit's kinds: the target `{}`, the list `{}`, the reading of a column `{}`", fit_kinds.target.name(), fit_kinds.list.name(), fit_kinds.reading.name());
+    // the estimate of the facts alone, which `compare` sets beside the controller's move: the seed's
+    let facts_alone_file = out.join("estimate_0.txt");
 
     for r in 1..=rounds {
         let tag = format!("crank round {r}");
         let (before, log, after) = (out.join(format!("estimate_{}.txt", r - 1)), out.join(format!("log_{r}.jsonl")), out.join(format!("estimate_{r}.txt")));
         if has("seed") && r == 1 {
-            let texts: Vec<String> = corpus.decisions.iter().map(|d| k.game.state_text(&d.state)).collect();
+            // every position of the games the seed reads, and the position after each of their moves, asked on all cores before the seed reads the answers
+            let t = Instant::now();
+            let texts = asks_of_corpus(&corpus, &make(), fit_games, threads);
+            let made = t.elapsed().as_secs_f64();
             let (n, sec) = ask_all(teacher, &texts, threads);
-            println!("OBS 88 {tag} the teacher on demand before the seed: {n} positions asked, its memory now holds {}; {sec:.1} s wall on {threads} threads", teacher.held());
-            let (m, _) = seed(&corpus, &make(), &kept, teacher, games, &before, &l, threads, &tag).unwrap();
+            println!("OBS 88 {tag} the teacher on demand before the seed: {n} positions asked (each position of the games read and the position after each of its moves, once each; made in {made:.1} s), its memory now holds {}; {sec:.1} s wall on {threads} threads", teacher.held());
+            let (m, _) = seed(&corpus, &make(), &kept, teacher, fit_kinds.target, fit_games, &before, &l, threads, &tag).unwrap();
             for x in m.lines() { println!("OBS 88 {tag} the seed's estimate: {x}"); }
         }
         if has("play") {
             let model = Arc::new(SpaceModel::read(&before).unwrap());
             let stake = std::env::var("SP_STAKE").unwrap_or_else(|_| STAKES[0].to_string());
-            println!("OBS 88 {tag} the stake of an item is got by the kind `{stake}`; the worths of the kinds of unit: {:?}", { let mut w: Vec<_> = k.worth.as_ref().map(|t| t.iter().map(|(a, b)| format!("{a} {b}")).collect()).unwrap_or_default(); w.sort(); w });
+            println!("OBS 88 {tag} the stake of an item is got by the kind `{stake}`; an end of the game is worth {} there (`top`: 1 and every unit of the start position); the worths of the kinds of unit: {:?}", cs_learn::cycle::space::top_worth(&k), { let mut w: Vec<_> = k.worth.as_ref().map(|t| t.iter().map(|(a, b)| format!("{a} {b}")).collect()).unwrap_or_default(); w.sort(); w });
             let kinds = Kinds { stake: stake.clone(), goal: std::env::var("SP_GOAL").unwrap_or_else(|_| GOAL_KEEPS.to_string()) };
             println!("OBS 88 {tag} the near goal of the producers by order is the kind `{}`", kinds.goal);
             play(&corpus, &make(), &kept, &model, games, &log, &l, &ws, &kinds, threads, &tag).unwrap();
         }
         if has("compare") || has("fit") {
-            let texts = cs_learn::cycle::space::positions_of(&log).unwrap();
+            // every logged position and the position after each of its moves (LABELS FOR EVERY MOVE, ON DEMAND), asked on all cores before `compare` and `fit`
+            let texts = asks_of_log(&log).unwrap();
             let (n, sec) = ask_all(teacher, &texts, threads);
-            println!("OBS 88 {tag} the teacher on demand for the log: {n} positions asked, its memory now holds {}; {sec:.1} s wall on {threads} threads", teacher.held());
+            println!("OBS 88 {tag} the teacher on demand for the log: {n} positions asked (each logged position and the position after each of its moves, once each), its memory now holds {}; {sec:.1} s wall on {threads} threads", teacher.held());
         }
-        if has("compare") { compare(&corpus, &k, &log, teacher, &l, &tag).unwrap(); }
+        if has("compare") {
+            let facts_alone = SpaceModel::read(&facts_alone_file).unwrap();
+            println!("OBS 88 {tag} compare: the move of the facts alone is read by the estimate {}", facts_alone_file.display());
+            compare(&corpus, &k, &log, teacher, &facts_alone, fit_games, &l, &tag).unwrap();
+        }
         if has("fit") {
-            let named = std::env::var("SP_READING").unwrap_or_else(|_| readings()[0].name().to_string());
-            let reading = reading_of(&named).unwrap_or_else(|| panic!("SP_READING: no kind `{named}`"));
-            println!("OBS 88 {tag} the columns of what stands are read by the kind `{}`", reading.name());
-            let (m, _) = fit(&log, teacher, reading, &after, &l, &tag).unwrap();
+            println!("OBS 88 {tag} the columns of what stands are read by the kind `{}` from the list `{}`; the target `{}`", fit_kinds.reading.name(), fit_kinds.list.name(), fit_kinds.target.name());
+            let (m, _) = fit(&log, teacher, &fit_kinds, fit_games, &after, &l, &tag).unwrap();
             for x in m.lines() { println!("OBS 88 {tag} the fitted estimate: {x}"); }
         }
     }
