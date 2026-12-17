@@ -14,6 +14,10 @@
 //! (g) THE UNREAD COLUMN. A move's range: the low and the high as the cells give them, as before; then, for every producer `p` of a side it names (`Producer::side`) with
 //! `p.unread(m)` = Some(goal) and the door's `stands(.., side, goal)` = Some(st), `st` is added to the column's list taken AGAINST us, and the estimate read with that list lowers the low where
 //! it is below it; the high is not touched (so where a fitted estimate reads the list against us above the list for us, the swap of before stands and the standing does not reach the high).
+//! PLAN 88 stage S8, THE UNREAD OF OUR OWN SIDE: a standing the door gives for a producer of the DECIDING side (`st.ours`) is added instead to the column's list
+//! taken FOR us, and the estimate read with that list raises the high where it is above it; the low is not touched. So a column where our own producer has not
+//! finished reading keeps a high above its low (B*'s optimistic bound of a node not yet expanded), and the stop by separation is not reached through what our own
+//! side was not read to have. The reading under a column below treats every standing alike, ours and another side's.
 //! Where no cell is worth asking, a COLUMN WORTH READING UNDER is looked for first: the held column where a producer's standing stands in it (prove the best); else, among the other columns
 //! whose high is above the held low, one where a producer's standing stands, of the greatest high, a tie to the earlier column (disprove the rest). The first such producer in the parts'
 //! order is stepped under that column's move (`Producer::step_under`) with `limits.producer_step`, its items added and filled as a round adds them (its trace entry, `Did::Produced`,
@@ -46,7 +50,8 @@ const WHOLE_SCALE: Score = 1.0;
 type Unreads = Vec<(usize, Standing)>;
 
 /// The range and the spread (the one behind the low) of column `j`, the cell at row `fix.0` taken at chance `fix.1` where given; `unread`: what stands in the column for
-/// the producers not finished under its move (rule (g)), added to the list taken against us, which lowers the low where it reads below it.
+/// the producers not finished under its move (rule (g)): a standing of another side's added to the list taken against us, which lowers the low where it reads below
+/// it; (plan 88 stage S8) a standing of the deciding side's added to the list taken for us, which raises the high where it reads above it.
 #[allow(clippy::too_many_arguments)]
 fn range_of<G: Game>(g: &G, s: &G::State, deciding: Role, parts: &Parts<G>, t: &Table<G>, j: usize, senses: &[(&'static str, f64)], fix: Option<(usize, f64)>, unread: &[(usize, Standing)]) -> (Range, Wdl) {
     let list = |against: bool| -> Vec<Standing> {
@@ -57,13 +62,22 @@ fn range_of<G: Game>(g: &G, s: &G::State, deciding: Role, parts: &Parts<G>, t: &
     let (low, high) = (parts.aim.worth(&wl), parts.aim.worth(&wh));
     // a fitted estimate need not be monotone in the chances: where the reading against us scores above the reading for us, the two are swapped and the decision goes on
     let (mut range, mut spread) = if low > high { (Range { low: high, high: low }, wh) } else { (Range { low, high }, wl) };
-    // (g) what stands for the producers not finished under this move, taken against us: it may lower the low, never the high
-    if !unread.is_empty() {
+    // (g) what stands for the producers not finished under this move: another side's taken against us, it may lower the low, never the high
+    let theirs: Vec<Standing> = unread.iter().filter(|(_, st)| !st.ours).map(|(_, st)| st.clone()).collect();
+    if !theirs.is_empty() {
         let mut against = list(true);
-        against.extend(unread.iter().map(|(_, st)| st.clone()));
+        against.extend(theirs);
         let wu = parts.estimate.of_move(g, s, deciding, &t.moves[j], &against, senses);
         let u = parts.aim.worth(&wu);
         if u < range.low { range.low = u; spread = wu; }
+    }
+    // (g, plan 88 stage S8) the deciding side's taken for us: it may raise the high, never the low
+    let ours: Vec<Standing> = unread.iter().filter(|(_, st)| st.ours).map(|(_, st)| st.clone()).collect();
+    if !ours.is_empty() {
+        let mut for_us = list(false);
+        for_us.extend(ours);
+        let u = parts.aim.worth(&parts.estimate.of_move(g, s, deciding, &t.moves[j], &for_us, senses));
+        if u > range.high { range.high = u; }
     }
     (range, spread)
 }
@@ -117,9 +131,10 @@ fn too_dear<G: Game>(g: &G, s: &G::State, parts: &Parts<G>, time: &Time, spent: 
 }
 
 /// The stake of an item and its facts, filled where the producer left them. WHO CALLS IT: the controller, for each item that enters the table; and (plan 88 stage
-/// S2c) the learning's finishing of the producers after a decision (`cs_learn::cycle::space::finish`), so an item it adds is filled by this one function.
+/// S2c) the learning's finishing of the producers after a decision (`cs_learn::cycle::space::finish`), so an item it adds is filled by this one function. PLAN 88
+/// stage S8: a stake the producer set (a level of worth proven, `kinds::levels`) is kept; only a stake left None is asked of the door `Stake`.
 pub fn fill<G: Game>(g: &G, s: &G::State, deciding: Role, parts: &Parts<G>, item: &mut Item<G>, now: &[String]) {
-    item.stake = parts.stake.of(g, s, &item.end, deciding, parts.estimate, &*parts.aim);
+    if item.stake.is_none() { item.stake = parts.stake.of(g, s, &item.end, deciding, parts.estimate, &*parts.aim); }
     if item.now.is_empty() { item.now = now.to_vec(); }
     if item.then.is_empty() { item.then = parts.facts.of(g, &item.end, deciding); }
 }

@@ -72,6 +72,17 @@
 //!                     side's producer after each move has not finished reading under a move, its column is taken against us to hold the loss of the deciding
 //!                     side's most valuable unit); kind kept "nothing stands" (`NothingUnread`, its why-not in its head). `SpaceMover::with_kinds` sets the kinds a
 //!                     mover's decisions are assembled with (the default kinds otherwise).
+//!   PLAN 88 stage S8, A STAKE IS PROVEN BY A GOAL THAT NAMES IT (SYSTEM_SPEC 11, the blocks on the working space):
+//!   `LevelsOfWorth::new(kit)`  THE KIND OF THE DOOR `cs_workspace::Levels` the assembly uses: for a root and a side, the won end and each worth of the kit's table,
+//!                     each a goal of one move ("the balance stands at least w above today's, net of the exchange on the place the move ends on"), read by lambda
+//!                     search's trees once for each level.
+//!   WHERE THE THREATS ARE LOOKED FOR, the kind used is now "by levels of worth, after each move and at the root for ourselves" (`THREATS`): the producers
+//!                     `cs_workspace::kinds::levels::{ByOrderByLevels, AfterEachMoveByLevels}` (goals `GOAL_LEVEL`, `GOAL_LEVEL_AFTER`, added to `GOALS`), whose
+//!                     items carry the stake of the level proven; the ends at the root in each side's own decision. The four kinds before are kept by name.
+//!   `CalculatedFirst` reads our own proven lines (the levels and the won end) beside the other side's worst: max(the move's own change or the other side's
+//!                     worst where less, our best proven level).
+//!   The unread of our own side (`cs_workspace::unread::WorstUnread`, its second half): while our own producer has not read under a move, that move's high holds
+//!                     the worth of the other side's most valuable unit, for us.
 //!
 //! THE ESTIMATE. A multinomial logistic regression over three classes, win, draw and loss for the side that moves (Theil 1969, "A multinomial extension of the
 //! linear logit model"), fitted by maximum likelihood with a ridge (le Cessie and van Houwelingen 1992, "Ridge estimators in logistic regression") by Newton's
@@ -127,7 +138,9 @@ use cs_workspace::clock::EvenShare;
 use cs_workspace::kinds::after_each::AfterEachMove;
 use cs_workspace::kinds::by_order::{ByOrderCalculator, ByOrderProducer, Goal};
 use cs_workspace::kinds::ends::{EndsCalculator, EndsProducer};
-use cs_workspace::kinds::Both;
+use cs_workspace::kinds::levels::{AfterEachMoveByLevels, ByOrderByLevels};
+use cs_workspace::kinds::{won, Both, InItsOwnDecision};
+use cs_workspace::{Level, Levels};
 use cs_workspace::record::line_names;
 use cs_workspace::table::{answered, chance, standing_rows, takes_part};
 use cs_workspace::unread::{NothingUnread, WorstUnread};
@@ -160,8 +173,18 @@ pub const AFTER_FIRST: &str = "after each move for the first side";
 pub const AFTER_SECOND: &str = "after each move for the second side";
 pub const GOAL_KEEPS_AFTER: &str = "takes a unit and keeps it, after our move";
 pub const GOAL_TAKES_AFTER: &str = "takes a unit, after our move";
-/// The goals of the assembly, in the order of the estimate's columns of what stands.
-pub const GOALS: [&str; 6] = [GOAL_KEEPS, GOAL_TAKES, GOAL_WON, GOAL_SHARED, GOAL_KEEPS_AFTER, GOAL_TAKES_AFTER];
+/// PLAN 88 stage S8: the names of the producers BY LEVELS OF WORTH (`cs_workspace::kinds::levels`), at the root for the side to move (`ByOrderByLevels`) and after
+/// each move of the deciding side (`AfterEachMoveByLevels`), one of each for each side, and the goals of their items: a level of worth proven, at the root and
+/// after our move. Each item carries the stake of its level.
+pub const LEVELS_FIRST: &str = "by levels of worth for the first side";
+pub const LEVELS_SECOND: &str = "by levels of worth for the second side";
+pub const LEVELS_AFTER_FIRST: &str = "by levels of worth after each move for the first side";
+pub const LEVELS_AFTER_SECOND: &str = "by levels of worth after each move for the second side";
+pub const GOAL_LEVEL: &str = "a level of worth proven";
+pub const GOAL_LEVEL_AFTER: &str = "a level of worth proven, after our move";
+/// The goals of the assembly, in the order of the estimate's columns of what stands. Plan 88 stage S8 added the last two; an estimate's file written before names
+/// six and is read as it was written (a goal it has no column for is not read: `SpaceModel::standing_x`).
+pub const GOALS: [&str; 8] = [GOAL_KEEPS, GOAL_TAKES, GOAL_WON, GOAL_SHARED, GOAL_KEEPS_AFTER, GOAL_TAKES_AFTER, GOAL_LEVEL, GOAL_LEVEL_AFTER];
 
 /// The classes, in the order of a `Wdl` and of a row of weights.
 pub const CLASS_WIN: usize = 0;
@@ -981,16 +1004,22 @@ impl<G: Game + Placed> Estimate<G> for SpaceEstimate<'_, G> {
 
 /// THE CALCULATED BALANCE COMES FIRST (plan 88 stage S7; SYSTEM_SPEC 11, the block "The calculated balance comes first"; ledger row 154). A KIND OF THE DOOR
 /// `cs_workspace::Estimate` that wraps another: the score of a move is first what was CALCULATED of it, in points of worth, and only among moves equal in that the
-/// estimate it wraps (Kaveh 2026-11-19: calculate what is near, estimate what is far; the result first). THE CALCULATED BALANCE of a move: the change it makes in
-/// the balance of worth (`balance`), or, where less, the least stake times chance among the other side's items standing in its column (a stake is the balance at
-/// the end of the item's line less today, so it counts our move too; an unread column's worst is in the list taken against us); plus the greatest stake times
-/// chance of an item of ours whose goal is the won end. THE ESTIMATE WITHIN IT: the wrapped estimate's expected score less one half, times the LEAST WORTH of a
-/// unit (`least_worth`): balances differ by at least that, and the estimate moves the sum by less than half of it either way, so it never turns two calculated
-/// balances round (DERIVED, exact where every worth is a whole multiple of the least). The sum is mapped onto the scale of the score by a straight line over twice
-/// `top_worth` either way, so it stays inside 0 and 1; the spread handed back is that score as win and the rest as loss, NOT a spread of win, draw, loss (the
-/// learner of win, draw, loss for the move chosen is owed, as before). `of_state` is the wrapped estimate's.
-/// It does NOT count an item of ours that is not a won end (a taking of ours is in the move's own change of balance; a line of two moves of ours has no proven
-/// stake yet, see `THREATS`), and it does not read a line of more than one move of the other side unless the assembly's kind of `THREATS` posts them.
+/// estimate it wraps (Kaveh 2026-11-19: calculate what is near, estimate what is far; the result first). THE CALCULATED BALANCE of a move (plan 88 stage S8, a
+/// stake is proven by a goal that names it), from three numbers: OWN, the change the move makes in the balance of worth (`balance`); THEIRS, the least stake
+/// times chance among the other side's items standing in its column (0 where none; a stake is measured against today, so it counts our move too; an unread
+/// column's worst is in the list taken against us); OURS, the greatest stake times chance among OUR items in the column whose goal is a proven kind: a level of
+/// worth (`GOAL_LEVEL`, `GOAL_LEVEL_AFTER`) or the won end (`GOAL_WON`) (0 where none; our own producer's unread best is in the list taken for us). Calculated =
+/// max(first, OURS) where OURS > 0, else first, with first = min(OWN, THEIRS) where THEIRS < 0, else OWN. WHY THE MAX: a line of ours proven at level w already
+/// holds against every reply of the other side, its takings included (the level is measured against today, net of what the other side takes in between and of
+/// the exchange on the place of our last move), so the other side's lines under that move do not lower it below w; where no such line stands, the other side's
+/// worst line lowers what the move itself makes. (Stage S7 added the won end to the first number instead of taking the max; a won end outweighs every count of
+/// units either way.) THE ESTIMATE WITHIN IT: the wrapped estimate's expected score less one half, times the LEAST WORTH of a unit (`least_worth`): balances
+/// differ by at least that, and the estimate moves the sum by less than half of it either way, so it never turns two calculated balances round (DERIVED, exact
+/// where every worth is a whole multiple of the least). The sum is mapped onto the scale of the score by a straight line over twice `top_worth` either way, so it
+/// stays inside 0 and 1; the spread handed back is that score as win and the rest as loss, NOT a spread of win, draw, loss (the learner of win, draw, loss for the
+/// move chosen is owed, as before). `of_state` is the wrapped estimate's.
+/// It does NOT count an item of ours of a goal that is not proven at a level (a taking of ours by the near goal is in the move's own change of balance), and it
+/// reads the other side's lines of two moves only where the assembly's kind of `THREATS` posts them.
 pub struct CalculatedFirst<'a, G: Game> { pub inner: &'a dyn Estimate<G>, kit: Arc<Kit<G>>, top: f64, least: f64 }
 /// The least worth above 0 of a kind of unit by the kit's table (1 with no table).
 pub fn least_worth<G: Game>(kit: &Kit<G>) -> f64 {
@@ -1003,8 +1032,10 @@ impl<'a, G: Game + Placed> CalculatedFirst<'a, G> {
         let own = balance(&self.kit, &g.apply(s, m), deciding) - balance(&self.kit, s, deciding);
         let at = |x: &Standing| x.stake.unwrap_or(0.0) * x.chance;
         let theirs = standing.iter().filter(|x| !x.ours).map(at).fold(0.0, f64::min);
-        let won = standing.iter().filter(|x| x.ours && x.goal == GOAL_WON).map(at).fold(0.0, f64::max);
-        (if theirs < 0.0 { own.min(theirs) } else { own }) + won
+        let proven = |goal: &str| goal == GOAL_LEVEL || goal == GOAL_LEVEL_AFTER || goal == GOAL_WON;
+        let ours = standing.iter().filter(|x| x.ours && proven(&x.goal)).map(at).fold(0.0, f64::max);
+        let first = if theirs < 0.0 { own.min(theirs) } else { own };
+        if ours > 0.0 { first.max(ours) } else { first }
     }
 }
 impl<G: Game + Placed> Estimate<G> for CalculatedFirst<'_, G> {
@@ -1087,7 +1118,15 @@ pub const UNREAD: [&str; 2] = ["the worst stands", "nothing stands"];
 /// has SOME line that has the goal", and is given the stake of the line played against a pass; what is left after our best reply is often a far smaller taking, so
 /// the stake is not what was proven (read from one log, lines "OBS 88 diag9": under the teacher's best move such an item of stake below -3 stood at 295 of 2563
 /// decisions). A line of two moves needs a stake that is proven (a tree for each level of worth); OWED.
-pub const THREATS: [&str; 4] = ["after each move, one move deep", "after each move", "at the root and after each move", "at the root"];
+/// PLAN 88 stage S8 (a stake is proven by a goal that names it): the kind used is now "by levels of worth, after each move and at the root for ourselves": under
+/// each of our moves the other side's lines of orders 0 and 1 (`WsLimits::line_moves`) read once for each level of worth (`LevelsOfWorth`: the won end, then
+/// each worth of the kit's table), each item carrying the stake of the level proven (`AfterEachMoveByLevels`, goal `GOAL_LEVEL_AFTER`); our own lines at the root
+/// read the same way, each item under its first move with the stake of its level (`ByOrderByLevels`, goal `GOAL_LEVEL`, in our own decision only); the ends the
+/// rules give at the root, the shared end with them, in each side's own decision only (the other side's won ends come as the top level after each move). The
+/// producers by order and after each move are not made. WHY NOT "after each move, one move deep": a line of two moves was not counted at all (the measure that
+/// moved this: of 432 moves of ours dropping 3.5 pawns or more in 200 games against an outside program held to a strength, 137 lost worth within the other
+/// side's next two moves, and 19 allowed a mate in one, the other side's ends being looked for at the root after a pass).
+pub const THREATS: [&str; 5] = ["by levels of worth, after each move and at the root for ourselves", "after each move, one move deep", "after each move", "at the root and after each move", "at the root"];
 /// WHAT COMES FIRST IN THE SCORE OF A MOVE, A CHOICE BY NAME IN THE ASSEMBLY (plan 88 stage S7; SYSTEM_SPEC 11, the block "The calculated balance comes first";
 /// ledger row 154; Kaveh 2026-11-19: calculate what is near, estimate what is far). Kind used, "the calculated balance first" (`CalculatedFirst`). Kind kept,
 /// "the estimate alone": the fitted estimate over every column, the build before. WHY NOT: fitted by least squares to the teacher's score, a point of worth lost
@@ -1103,9 +1142,56 @@ fn worth_of<G: Game>(kit: &Kit<G>, names: &[String], kind: usize) -> f64 {
     match &kit.worth { Some(t) => t.get(&names[kind]).copied().unwrap_or(0) as f64, None => 1.0 }
 }
 /// The balance of worth of a position for a side: the worth of its units less the worth of the others', by the kit's table of worths (`worth_of`).
-pub fn balance<G: Game + Placed>(kit: &Kit<G>, s: &G::State, side: Role) -> f64 {
-    let names = kit.game.kind_names();
-    kit.game.cells(s).into_iter().map(|(owner, kind, _)| { let w = worth_of(kit, &names, kind as usize); if owner == side { w } else { -w } }).sum()
+pub fn balance<G: Game + Placed>(kit: &Kit<G>, s: &G::State, side: Role) -> f64 { balance_by(&kind_worths(kit), &kit.game, s, side) }
+/// The worth of each kind of unit by the kit's table, in the order of the game's kinds (`worth_of`; plan 88 stage S8: made once, for a reading asked of many positions).
+fn kind_worths<G: Game + Placed>(kit: &Kit<G>) -> Vec<f64> { let names = kit.game.kind_names(); (0..names.len()).map(|k| worth_of(kit, &names, k)).collect() }
+/// The balance of `side` at `s` by the worths of the kinds `worths` (`kind_worths`): the one sum `balance` makes.
+fn balance_by<G: Game + Placed>(worths: &[f64], g: &G, s: &G::State, side: Role) -> f64 {
+    g.cells(s).into_iter().map(|(owner, kind, _)| { let w = worths.get(kind as usize).copied().unwrap_or(0.0); if owner == side { w } else { -w } }).sum()
+}
+
+/// THE LEVELS OF WORTH, THE KIND OF THE DOOR `cs_workspace::Levels` THE ASSEMBLY USES (plan 88 stage S8: a stake is proven by a goal that names it; SYSTEM_SPEC 11,
+/// the blocks on the working space). For a root R (the decision's position, today) and a side A, the levels in falling order of stake: THE WON END (stake
+/// `top_worth`), then each distinct positive worth of a kind of unit by the kit's table, the greatest first (every unit one where the kit has no table: the one
+/// level 1). THE GOAL OF A LEVEL w, a goal of one move (the boolean goal lambda search reads, Thomsen 2000): a move x of A at a position q has it where the position
+/// after x is over and won for A (at every level); or, the game not over there and w not the won end, where the balance of worth after x for A (`balance`), less
+/// what the other side then wins back by the exchange on the place x ends on (`line::TakesAUnitAndKeepsIt::won_back`, the exchange and the table the near goal
+/// reads, shared), is at least the balance at R for A plus w. A position over and not won for A has no level (CHOICE MADE HERE: a shared end is not a level of
+/// worth, whatever the balance stands at). So a quiet move has a level once the balance already stands w above today's and the move does not give it back on its
+/// own place; a taking has it where it brings the balance there and keeps it; and since the balance is measured against TODAY, what the other side took in
+/// between is netted. A goal of a level holds for its root only: the producers ask the door again at each decision.
+pub struct LevelsOfWorth<G: Game> { kit: Arc<Kit<G>>, keeps: Arc<super::line::TakesAUnitAndKeepsIt>, worths_of_kinds: Arc<Vec<f64>>, top: f64, levels: Vec<f64> }
+
+impl<G: Game + Placed + 'static> LevelsOfWorth<G> where Kit<G>: Send + Sync {
+    pub fn new(kit: &Arc<Kit<G>>) -> Self {
+        let mut levels: Vec<f64> = match &kit.worth { Some(t) => t.values().map(|w| *w as f64).filter(|w| *w > 0.0).collect(), None => vec![1.0] };
+        levels.sort_by(|a, b| b.total_cmp(a));
+        levels.dedup();
+        LevelsOfWorth { kit: kit.clone(), keeps: Arc::new(super::line::TakesAUnitAndKeepsIt::by_worth(kit.worth.clone())), worths_of_kinds: Arc::new(kind_worths(kit)), top: top_worth(kit), levels }
+    }
+    /// The stakes of the levels below the won end, in falling order.
+    pub fn worths(&self) -> &[f64] { &self.levels }
+}
+
+impl<G: Game + Placed + 'static> Levels<G> for LevelsOfWorth<G> where Kit<G>: Send + Sync {
+    fn name(&self) -> &'static str { "levels of worth" }
+    fn of(&self, _g: &G, root: &G::State, side: Role) -> Vec<Level<G>> {
+        let today = balance_by(&self.worths_of_kinds, &self.kit.game, root, side);
+        let k = self.kit.clone();
+        let mut out = vec![Level { stake: self.top, goal: Box::new(move |q: &G::State, x: &G::Move| k.game.outcome(&k.game.apply(q, x)).is_some_and(|o| won(&o, side))) as cs_workspace::Goal<G> }];
+        for &w in &self.levels {
+            let (k, keeps, worths, at_least) = (self.kit.clone(), self.keeps.clone(), self.worths_of_kinds.clone(), today + w);
+            out.push(Level { stake: w, goal: Box::new(move |q: &G::State, x: &G::Move| {
+                let g = &k.game;
+                let after = g.apply(q, x);
+                if let Some(o) = g.outcome(&after) { return won(&o, side); }
+                // the exchange can only take from the balance, so it is read only where the balance after the move reaches the level
+                let b = balance_by(&worths, g, &after, side);
+                b >= at_least && b - keeps.won_back(&k, q, x, &after) as f64 >= at_least
+            }) });
+        }
+        out
+    }
 }
 /// A worth above all the units of the start position together, the `top` of the kind of stake used (`ByBalanceAndEnd`): 1 plus the sum of the worths of every
 /// unit of the initial position by the kit's table (`worth_of`).
@@ -1122,21 +1208,21 @@ pub fn top_unit_worth<G: Game + Placed>(kit: &Kit<G>, s: &G::State, side: Role) 
     kit.game.cells(s).into_iter().filter(|(o, k, _)| *o == side && Some(*k as usize) != leader).map(|(_, k, _)| worth_of(kit, &names, k as usize)).fold(0.0, f64::max)
 }
 
-/// THE ASSEMBLY: two producers by order (one for each side) whose goal is the near goal of `kinds.goal`, two producers of ends, and where `kinds.threats` is the
-/// kind used of `THREATS` (plan 88 stage S2b) two producers after each move (one for each side, the same near goal, made last so that the producers at the root are
-/// stepped first in each round); the calculator `Both` routing each item to the calculator of its kind (an item found under a move is asked of none); the facts
-/// and the estimate handed in, the stake of `kinds.stake`, no senses, the clock `EvenShare`, the aim `ToWin`, and what an unread column holds by `kinds.unread`
-/// (plan 88, the repair of the unread column: the kind used is handed `top_unit_worth`). `goals`: the kit the goal doors, the stake and the unread kind read the
-/// game through.
+/// THE ASSEMBLY. The producers by `kinds.threats` (`THREATS`): THE KIND USED (plan 88 stage S8), by levels of worth: for each side a producer of its own lines at
+/// the root by levels (`ByOrderByLevels`, goal `GOAL_LEVEL`, in its own decision only), then for each side a producer of its lines after each move of the deciding
+/// side by levels (`AfterEachMoveByLevels`, goal `GOAL_LEVEL_AFTER`; the one of the deciding side posts nothing), both handed one `LevelsOfWorth` over the kit,
+/// then for each side a producer of ends (in its own decision only); the near goal `kinds.goal` is not read there. THE KINDS KEPT: two producers by order (one
+/// for each side, in their own decisions only where the kind says so) whose goal is the near goal of `kinds.goal`, two producers of ends, and where the kind reads
+/// after each move (plan 88 stage S2b) two producers after each move (one for each side, the same near goal, made last so that the producers at the root are
+/// stepped first in each round). The calculator `Both` routing each item to the calculator of its kind (an item found under a move is asked of none); the facts
+/// and the estimate handed in, the stake of `kinds.stake` (asked only for an item whose producer set no stake), no senses, the clock `EvenShare`, the aim `ToWin`,
+/// and what an unread column holds by `kinds.unread` (plan 88, the repair of the unread column: the kind used is handed `top_unit_worth`). `goals`: the kit the
+/// goal doors, the levels, the stake and the unread kind read the game through.
 pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn Facts<G>, estimate: &'a dyn Estimate<G>, l: &WsLimits, kinds: &Kinds) -> Parts<'a, G> where Kit<G>: Send + Sync {
     let (stake, goal) = (kinds.stake.as_str(), kinds.goal.as_str());
     let goal_name: &str = if goal == GOAL_TAKES { GOAL_TAKES } else { GOAL_KEEPS };
     let after_name: &str = if goal == GOAL_TAKES { GOAL_TAKES_AFTER } else { GOAL_KEEPS_AFTER };
-    let after_each = match kinds.threats.as_str() {
-        x if x == THREATS[0] || x == THREATS[1] || x == THREATS[2] => true,
-        x if x == THREATS[3] => false,
-        x => panic!("no kind of where the threats are looked for `{x}`"),
-    };
+    let threats = THREATS.iter().position(|x| *x == kinds.threats).unwrap_or_else(|| panic!("no kind of where the threats are looked for `{}`", kinds.threats));
     let k = goals.clone();
     let by_balance: Box<dyn Fn(&G::State, Role) -> f64 + 'a> = Box::new(move |s, side| balance(&k, s, side));
     let how: Box<dyn cs_workspace::Stake<G> + 'a> = match stake {
@@ -1155,20 +1241,33 @@ pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn
     routes.push((vec![BY_ORDER_FIRST, BY_ORDER_SECOND], Box::new(ByOrderCalculator::new(near_goal(goals, goal), l))));
     routes.push((vec![ENDS_FIRST, ENDS_SECOND], Box::new(EndsCalculator::new(GOAL_SHARED, l))));
     let mut producers: Vec<Box<dyn Producer<G> + 'a>> = vec![];
-    if kinds.threats == THREATS[0] || kinds.threats == THREATS[1] {
-        producers.push(Box::new(cs_workspace::kinds::InItsOwnDecision::new(ByOrderProducer::new(BY_ORDER_FIRST, goal_name, near_goal(goals, goal), 0, l), 0)));
-        producers.push(Box::new(cs_workspace::kinds::InItsOwnDecision::new(ByOrderProducer::new(BY_ORDER_SECOND, goal_name, near_goal(goals, goal), 1, l), 1)));
+    if threats == 0 {
+        // the kind used (see `THREATS`): every line read by levels of worth, each item with the stake of its level; the levels made once for the parts
+        let levels: Arc<dyn Levels<G> + 'a> = Arc::new(LevelsOfWorth::new(goals));
+        producers.push(Box::new(InItsOwnDecision::new(ByOrderByLevels::new(LEVELS_FIRST, GOAL_LEVEL, levels.clone(), 0, l), 0)));
+        producers.push(Box::new(InItsOwnDecision::new(ByOrderByLevels::new(LEVELS_SECOND, GOAL_LEVEL, levels.clone(), 1, l), 1)));
+        producers.push(Box::new(AfterEachMoveByLevels::new(LEVELS_AFTER_FIRST, GOAL_LEVEL_AFTER, levels.clone(), 0, l)));
+        producers.push(Box::new(AfterEachMoveByLevels::new(LEVELS_AFTER_SECOND, GOAL_LEVEL_AFTER, levels, 1, l)));
+        producers.push(Box::new(InItsOwnDecision::new(EndsProducer::new(ENDS_FIRST, GOAL_WON, GOAL_SHARED, 0, l), 0)));
+        producers.push(Box::new(InItsOwnDecision::new(EndsProducer::new(ENDS_SECOND, GOAL_WON, GOAL_SHARED, 1, l), 1)));
     } else {
-        producers.push(Box::new(ByOrderProducer::new(BY_ORDER_FIRST, goal_name, near_goal(goals, goal), 0, l)));
-        producers.push(Box::new(ByOrderProducer::new(BY_ORDER_SECOND, goal_name, near_goal(goals, goal), 1, l)));
-    }
-    producers.push(Box::new(EndsProducer::new(ENDS_FIRST, GOAL_WON, GOAL_SHARED, 0, l)));
-    producers.push(Box::new(EndsProducer::new(ENDS_SECOND, GOAL_WON, GOAL_SHARED, 1, l)));
-    if after_each {
-        // the kind used reads under each move the other side's lines of one move only (see `THREATS`)
-        let deep = WsLimits { line_moves: if kinds.threats == THREATS[0] { 1 } else { l.line_moves }, ..*l };
-        producers.push(Box::new(AfterEachMove::new(AFTER_FIRST, after_name, near_goal(goals, goal), 0, &deep)));
-        producers.push(Box::new(AfterEachMove::new(AFTER_SECOND, after_name, near_goal(goals, goal), 1, &deep)));
+        // the kinds kept: "after each move, one move deep", "after each move", "at the root and after each move", "at the root"
+        let (own_decision_only, after_each) = (threats == 1 || threats == 2, threats <= 3);
+        if own_decision_only {
+            producers.push(Box::new(InItsOwnDecision::new(ByOrderProducer::new(BY_ORDER_FIRST, goal_name, near_goal(goals, goal), 0, l), 0)));
+            producers.push(Box::new(InItsOwnDecision::new(ByOrderProducer::new(BY_ORDER_SECOND, goal_name, near_goal(goals, goal), 1, l), 1)));
+        } else {
+            producers.push(Box::new(ByOrderProducer::new(BY_ORDER_FIRST, goal_name, near_goal(goals, goal), 0, l)));
+            producers.push(Box::new(ByOrderProducer::new(BY_ORDER_SECOND, goal_name, near_goal(goals, goal), 1, l)));
+        }
+        producers.push(Box::new(EndsProducer::new(ENDS_FIRST, GOAL_WON, GOAL_SHARED, 0, l)));
+        producers.push(Box::new(EndsProducer::new(ENDS_SECOND, GOAL_WON, GOAL_SHARED, 1, l)));
+        if after_each {
+            // "after each move, one move deep" reads under each move the other side's lines of one move only (see `THREATS`)
+            let deep = WsLimits { line_moves: if threats == 1 { 1 } else { l.line_moves }, ..*l };
+            producers.push(Box::new(AfterEachMove::new(AFTER_FIRST, after_name, near_goal(goals, goal), 0, &deep)));
+            producers.push(Box::new(AfterEachMove::new(AFTER_SECOND, after_name, near_goal(goals, goal), 1, &deep)));
+        }
     }
     Parts {
         producers,

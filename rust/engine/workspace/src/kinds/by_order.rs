@@ -27,6 +27,10 @@
 //! across askings and decisions. `cost` is the cell's allowance (`kinds::Grow`).
 //! It does NOT read the relevance zone, the paper's other orders' pruning, or a game of more than two sides where the item's side is not to move after `m` (such a cell answers "not yet
 //! known" having read nothing, and the controller closes it).
+//! THE PRODUCER IS A KIND KEPT (plan 88 stage S8): its line is found with one boolean goal ("after every reply the side still has SOME move that has the goal") and
+//! its stake is left to the door `Stake`, which prices the line played against a pass: WHY NOT, its stake is priced by the line against a pass, not by what was
+//! proven. The kind used is `levels::ByOrderByLevels` (the same trees, one for each level of worth, the stake the level proven). The calculator is still the one
+//! used for the items of this producer, and the `Scan` and `Reader` here are shared by the kinds by levels.
 use super::{answer, asks, won, Grow};
 use crate::doors::{Answer, Calculator, Item, Producer, Step};
 use crate::limits::Limits;
@@ -34,8 +38,8 @@ use cs_game::{Game, Role};
 use cs_tactics::reacher::{Known, OneMove, Trees};
 use std::collections::HashMap;
 
-/// The goal: does this move of the side to move at the state have it.
-pub type Goal<G> = Box<dyn Fn(&<G as Game>::State, &<G as Game>::Move) -> bool + Send + Sync>;
+/// The goal: does this move of the side to move at the state have it (the door's type, `doors::Goal`; named here as well).
+pub use crate::doors::Goal;
 
 /// The plies a tree of order `n` is read to: n + 1 own moves with the n replies between them.
 fn plies(n: u32) -> u32 { 2 * n + 1 }
@@ -95,17 +99,23 @@ pub(crate) struct Scan<G: Game> { root: G::State, firsts: Vec<G::Move>, next: us
 
 impl<G: Game> Scan<G> {
     /// A scan of every first move of `root`, from the first.
-    pub(crate) fn new(g: &G, root: G::State) -> Self { let firsts = g.moves(&root); Scan { root, firsts, next: 0, found: None } }
+    pub(crate) fn new(g: &G, root: G::State) -> Self { let firsts = g.moves(&root); Scan::over(root, firsts) }
+    /// A scan of the first moves `firsts` of `root` only, from the first (plan 88 stage S8: the producer by levels at the root reads one first move at a time).
+    pub(crate) fn over(root: G::State, firsts: Vec<G::Move>) -> Self { Scan { root, firsts, next: 0, found: None } }
     /// Every first move was read.
     pub(crate) fn done(&self) -> bool { self.next >= self.firsts.len() }
     /// Read on from the first move it stopped at, each for an order from `least` to below `orders` (`order_of`), and write, for each found, its line and the position at the end
     /// of it into `out`: the first move and, for an order of 1 or more where the game gives a pass, the move that has the goal once the other side passes (found by the goal door
     /// alone); the end after the line (the other side passing between). It stops where the reader's fuse runs out, keeping what it had found of the move it stopped at.
-    pub(crate) fn run(&mut self, r: &mut Reader<G>, least: u32, orders: u32, out: &mut Vec<(Vec<G::Move>, G::State)>) {
+    pub(crate) fn run(&mut self, r: &mut Reader<G>, least: u32, orders: u32, out: &mut Vec<(Vec<G::Move>, G::State)>) { self.run_but(r, least, orders, &|_| false, out) }
+    /// `run`, passing over every first move `skip` names without reading it (plan 88 stage S8: the producers by levels pass over a first move already posted at
+    /// this level or a higher one, whose answer at this level is known).
+    pub(crate) fn run_but(&mut self, r: &mut Reader<G>, least: u32, orders: u32, skip: &dyn Fn(&G::Move) -> bool, out: &mut Vec<(Vec<G::Move>, G::State)>) {
         let g = r.g;
         while self.next < self.firsts.len() {
             let m = &self.firsts[self.next];
             if self.found.is_none() {
+                if skip(m) { self.next += 1; continue; }
                 match order_of(r, &self.root, m, least, orders) {
                     None => break,
                     Some(None) => { self.next += 1; continue; }

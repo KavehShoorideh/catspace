@@ -115,18 +115,29 @@ pub struct EndsProducer<G: Game> {
     root: Option<G::State>,
     firsts: Vec<G::Move>,
     next: usize,
+    /// the deciding side of the decision it was started for (plan 88 stage S8)
+    deciding: Option<Role>,
 }
 
 impl<G: Game> EndsProducer<G> {
     /// `name`: the producer's name (an item's `from`); `goal`: the goal of an item that ends won; `shared`: the goal of an item that ends shared; `side`: the side it works for.
     pub fn new(name: &'static str, goal: &str, shared: &str, side: Role, l: &Limits) -> Self {
-        EndsProducer { name, goal: goal.to_string(), shared: shared.to_string(), side, own_moves: l.line_moves, held: Held::new(), root: None, firsts: vec![], next: 0 }
+        EndsProducer { name, goal: goal.to_string(), shared: shared.to_string(), side, own_moves: l.line_moves, held: Held::new(), root: None, firsts: vec![], next: 0, deciding: None }
     }
 }
 
 impl<G: Game> Producer<G> for EndsProducer<G> {
     fn name(&self) -> &'static str { self.name }
-    fn start(&mut self, g: &G, s: &G::State, _deciding: Role) {
+    fn side(&self) -> Option<Role> { Some(self.side) }
+    /// PLAN 88 stage S8 (SYSTEM_SPEC 11, the block "A column not yet read under is not a clean column"; ledger row 155): while this producer works for a side
+    /// other than the deciding one and has not gone over every first move of its side, a won end of that side may yet be found, and an item it posts takes part
+    /// in every column; so every column is unread for it until it is done. (Traced in one printed game: stopped by separation with this producer not done after one
+    /// step of 2000 positions, and the move played left an end in two moves.)
+    fn unread(&self, _m: &G::Move) -> Option<&str> {
+        if self.deciding.is_some_and(|d| d != self.side) && self.root.is_some() && self.next < self.firsts.len() { Some(&self.goal) } else { None }
+    }
+    fn start(&mut self, g: &G, s: &G::State, deciding: Role) {
+        self.deciding = Some(deciding);
         self.root = root_for(g, s, self.side);
         self.firsts = self.root.as_ref().map(|r| g.moves(r)).unwrap_or_default();
         self.next = 0;

@@ -4,6 +4,11 @@
 //!               as an own move that ends the game won, not "every reply leaves a won end one move away" nor a shared end, so they cannot answer its items).
 //!   `after_each` (plan 88 stage S2b) a producer of the other side's threats AFTER EACH FIRST MOVE of the deciding side, by the same scan as `by_order` (shared, not copied);
 //!               its items are found under one first move (`Item::under`), take part only in that move's column and come true there, so no calculator answers them.
+//!   `levels`    (plan 88 stage S8) the producers BY LEVELS OF WORTH: the same trees and the same scan, read once for each level the door `Levels` gives, each item
+//!               carrying the stake of the level it was proven at (set by the producer): `AfterEachMoveByLevels`, the other side's lines after each first move of the
+//!               deciding side; `ByOrderByLevels`, the deciding side's own lines at the root, each under its first move. Kinds kept: `by_order` and `after_each`, whose
+//!               items are priced by the line played against a pass, not by what was proven.
+//!   `InItsOwnDecision` a producer made for one side that works only in that side's decisions (plan 88 stage S6).
 //!   `Both`      a calculator that routes an item to the calculator of the producer named in `item.from` (the assembly hands it the two).
 //!   `Grow`      the allowance of a cell (`Calculator::cost`): `limits.ask_step`, times `limits.ask_grow` for each time the cell came back not yet known (df-pn's growing thresholds in
 //!               their plainest form).
@@ -12,6 +17,7 @@
 pub mod after_each;
 pub mod by_order;
 pub mod ends;
+pub mod levels;
 
 use crate::doors::{Answer, Calculator, How, Item, Producer, Step};
 use crate::limits::Limits;
@@ -79,6 +85,9 @@ impl<'a, G: Game> Calculator<G> for Both<'a, G> {
 /// it posts nothing and is done at once. WHY: an item of the other side found at the root takes part in every column with the stake of ITS line, while what the
 /// other side has after one of our moves is another line with another stake (traced in one printed game: a root item of stake -9 stood under the move that saved
 /// the unit, so giving the unit up for 1 read as the better move). The other side's lines are read after each move by `after_each`, each with its own stake.
+/// PLAN 88 stage S8: where it is on, it says what the producer it wraps says of its side, of what it has not finished reading (`unread`) and reads under one move
+/// as that producer does (`step_under`); where it is off, nothing is unread and a step under a move posts nothing. (The build before said none of the three: the
+/// producers it wrapped then said nothing of them either, so their decisions are unchanged.)
 pub struct InItsOwnDecision<P> { pub inner: P, pub side: Role, on: bool }
 impl<P> InItsOwnDecision<P> {
     pub fn new(inner: P, side: Role) -> Self { InItsOwnDecision { inner, side, on: false } }
@@ -88,5 +97,10 @@ impl<G: Game, P: Producer<G>> Producer<G> for InItsOwnDecision<P> {
     fn start(&mut self, g: &G, s: &G::State, deciding: Role) { self.on = deciding == self.side; if self.on { self.inner.start(g, s, deciding); } }
     fn step(&mut self, g: &G, s: &G::State, allowance: u64) -> Step<G> {
         if self.on { self.inner.step(g, s, allowance) } else { Step { items: vec![], spent: 0, done: true } }
+    }
+    fn side(&self) -> Option<Role> { self.inner.side() }
+    fn unread(&self, m: &G::Move) -> Option<&str> { if self.on { self.inner.unread(m) } else { None } }
+    fn step_under(&mut self, g: &G, s: &G::State, m: &G::Move, allowance: u64) -> Step<G> {
+        if self.on { self.inner.step_under(g, s, m, allowance) } else { Step { items: vec![], spent: 0, done: true } }
     }
 }
