@@ -1339,17 +1339,24 @@ pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn
 /// played: the choices this seat made before }`. The parts are made afresh for each choice, of the mover's `kinds` (the default kinds unless `with_kinds` set
 /// others; plan 88, the repair of the unread column). The goal doors read the game through a kit of the mover's own (made once by `make`), for the door of a goal
 /// must own what it reads; the facts are read through the kit the seat is given.
-pub struct SpaceMover<G: Game> { pub model: Arc<SpaceModel>, pub kept: Arc<KeptFacts>, pub source: Arc<dyn GoalSource<G>>, goals: Arc<Kit<G>>, ws: WsLimits, left: u64, kinds: Kinds }
+/// WHAT ITS DECISIONS READ (plan 88 stage S16; Kaveh 2026-12-17: the engine is measured at a fixed, small number of positions a decision): `read` counts, over
+/// every choice of every seat of this mover, the decisions, the positions they read (`Decision::spent`) and the decisions the clock stopped (`Stop::TimeRisk`);
+/// `read_counts` hands them back. A decision's share of positions is `left` over the working space's `moves_to_go`, the same at every move.
+pub struct SpaceMover<G: Game> { pub model: Arc<SpaceModel>, pub kept: Arc<KeptFacts>, pub source: Arc<dyn GoalSource<G>>, goals: Arc<Kit<G>>, ws: WsLimits, left: u64, kinds: Kinds, read: Arc<[std::sync::atomic::AtomicU64; 3]> }
 
 impl<G: Game + Placed + 'static> SpaceMover<G> where Kit<G>: Send + Sync {
     /// Err where a fact column of the model is not among the kept facts, or a far column of it is not a goal of `source`.
     pub fn new(model: Arc<SpaceModel>, kept: Arc<KeptFacts>, source: Arc<dyn GoalSource<G>>, make: &MakeKit<G>, ws: WsLimits, l: &Limits) -> Result<Self, String> {
         column_map(&model, &kept)?;
         far_map(&model, &*source)?;
-        Ok(SpaceMover { model, kept, source, goals: Arc::new(make()), ws, left: l.space_left, kinds: Kinds::default() })
+        Ok(SpaceMover { model, kept, source, goals: Arc::new(make()), ws, left: l.space_left, kinds: Kinds::default(), read: Arc::new([0, 0, 0].map(std::sync::atomic::AtomicU64::new)) })
     }
     /// The same mover, its decisions assembled of `kinds`.
     pub fn with_kinds(self, kinds: Kinds) -> Self { SpaceMover { kinds, ..self } }
+    /// The decisions made so far, the positions they read, and the decisions the clock stopped (see the head).
+    pub fn read_counts(&self) -> (u64, u64, u64) { let o = std::sync::atomic::Ordering::Relaxed; (self.read[0].load(o), self.read[1].load(o), self.read[2].load(o)) }
+    /// The positions one decision may read before the clock weighs in: `left` over `moves_to_go`.
+    pub fn share(&self) -> u64 { self.left / (self.ws.moves_to_go.max(1) as u64) }
 }
 
 impl<G: Game + Placed + 'static> Mover<G> for SpaceMover<G> where Kit<G>: Send + Sync {
@@ -1371,6 +1378,10 @@ impl<G: Game + Placed + 'static> Seat<G> for SpaceSeat<'_, G> where Kit<G>: Send
         let time = Time { left: m.left, spent: 0, played: self.played.get() };
         self.played.set(self.played.get() + 1);
         let d = decide(g, state, g.turn(state), &mut p, &time, &m.ws);
+        let o = std::sync::atomic::Ordering::Relaxed;
+        m.read[0].fetch_add(1, o);
+        m.read[1].fetch_add(d.spent, o);
+        if d.stop == cs_workspace::Stop::TimeRisk { m.read[2].fetch_add(1, o); }
         moves.iter().position(|x| *x == d.played).unwrap_or(0)
     }
 }

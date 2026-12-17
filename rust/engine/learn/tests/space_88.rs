@@ -1534,6 +1534,11 @@ fn the_games() {
     let by_seat = |seat: usize, word: &str| { let (n, w, d, lo, s) = tally(Some(seat)); format!("ours {word}: {n} games, won {w}, drawn or not ended {d}, lost {lo}, score {s:.3}") };
     println!("OBS 88 games, the score: {score:.3} = (won {wins} + drawn or not ended {draws} / 2) / {n} games (a game not ended within {most} plies counts a half); by seat: {}; {}",
         by_seat(0, "first"), by_seat(1, "second"));
+    // PLAN 88 stage S16 (Kaveh 2026-12-17: measured at a fixed, small number of positions a decision): what our decisions read over the whole match, and the kinds
+    let (decisions, positions, clock) = space.read_counts();
+    let se = (score * (1.0 - score) / n.max(1) as f64).sqrt();
+    println!("OBS 88 games, the reading: a decision's share {} positions (SP_LEFT {} over {} moves); {decisions} decisions of ours read {positions} positions, {:.0} a decision; the clock stopped {clock} of them ({:.1} in 100); the score {score:.3}, its standard error as a share of games {se:.3}; the kinds: first `{}`, order of levels `{}`, set of levels `{}`, unread `{}`, threats `{}`; lines of {} moves",
+        space.share(), l.space_left, ws.moves_to_go, positions as f64 / decisions.max(1) as f64, 100.0 * clock as f64 / decisions.max(1) as f64, kinds.first, kinds.level_order, kinds.level_set, kinds.unread, kinds.threats, ws.line_moves);
 
     // ONE GAME PRINTED: the working space has the first seat, the other side is the opponent of the match; the record of every decision of ours goes to a file, the
     // moves to an OBS line.
