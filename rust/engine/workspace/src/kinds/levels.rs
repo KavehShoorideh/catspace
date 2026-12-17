@@ -154,7 +154,9 @@ impl<'a, G: Game> ByLevels<'a, G> {
                 let Some(x) = line.first().cloned() else { continue };
                 match p.posted[k].iter_mut().find(|(y, _)| *y == x) { Some(e) => e.1 = e.1.min(li), None => p.posted[k].push((x, li)) }
                 // after each move: the line from the position after `m`; at the root: the line after its first move, which is `m` itself
-                let soon = line.len() as u32;
+                // how soon: a first move of a tree of order n reaches the goal in n + 1 moves of the side. NOT the length of the line written, which names at most
+                // two moves whatever the order (traced 2026-12-17: a won end three moves off stood as one move off, above a won end in two, turn after turn)
+                let soon = order + 1;
                 let line = match root { Root::AfterEach => line, Root::AtTheRoot => line[1..].to_vec() };
                 items.push(Item { id: 0, at: g.key(s), side: *side, line, end, goal: goal_name.clone(), now: vec![], then: vec![], stake: Some(stake), from: *name, under: Some(m.clone()), soon });
             }

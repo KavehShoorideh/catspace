@@ -23053,3 +23053,23 @@ MEASURED, 200 games against the outside program held to 1320, lines of two moves
 
 The behaviour changed as meant; the score did not move in one run. The estimate used by the harnesses from here on is `artifacts/experiments/space_88/s14_new36_board/estimate_2.txt`.
 
+### 88 S15: HOW SOON IS THE ORDER OF THE TREE PLUS ONE; DEEPER READING IS THE LEVER (2026-12-17; SYSTEM_SPEC 11, the block "A won end sooner stands above one later"; ledger row 161; ONE RUN EACH, guides)
+
+THE QUESTION. Does reading three moves deep help when it is given the positions? 200 games against the outside program held to 1320, lines of three moves, the estimate of S14, 15000000 positions a game where 3000000: score 0.505 (won 72, not ended 58, lost 70). The lost games fell from 102 to 70, and 36 of the 58 not ended stood ahead by 5 or more.
+
+TRACED. In one of those games two positions came back to the limit of plies, ours with the greatest unit, a unit of 3 and two pawns against the leader alone. The record at `8/8/1PB5/4K3/2P5/3Q4/8/6k1 w`: d3f3 stands at 0.991 (a won end in two, true: then f3g2) and d3f5 at 0.994 (a won end in one, false). The item under d3f5 is the first move of a tree of order 2, a won end three moves off; its `soon` was the length of the line written, 1. The line: `levels.rs`, `let soon = line.len() as u32`. So with lines of three moves the engine played the move that kept a won end three moves off above the one that had it in two, every turn. (S11 set `soon` so; with lines of two moves the length and the order agree, which is why it did not show there.)
+
+BUILT. `soon = order + 1` in the producers by levels; `table::add` takes the count of moves and the end of the proof it raises an item to. The producers kept still set the length of their line (right for orders 0 and 1; said in `Item::soon`). Test `a_won_end_in_two_is_played_before_one_in_three`. Also repaired: the test of the count kinds, which stage S14 broke by adding two goals (it was committed without the loop tests run; they are run before every commit from here).
+
+MEASURED, 200 games each, lines of three moves, the estimate of S14:
+
+| positions a game | won | drawn or not ended | lost | score | seconds for the 200 games |
+|---|---|---|---|---|---|
+| 15000000, before the repair | 72 | 58 | 70 | 0.505 | 360.9 |
+| 15000000 | 103 | 34 | 63 | 0.600 | 316.2 |
+| 3000000 | 68 | 24 | 108 | 0.400 | 248.1 |
+
+Of the 34 not ended at 15000000: 3 ahead by 5 or more, 17 behind by 5 or more, 14 within 5 (a scratch script, a guide). The won games take 86 plies by the median.
+
+WHAT IT SAYS. The positions a decision may read are the lever: the same engine scores 0.400 with 3000000 a game and 0.600 with 15000000. Two runs made by mistake with the default limits (300000 a game, lines of two moves) scored 0.285 and 0.300 where 3000000 gives 0.420. A decision's share is the game's positions over 30 at every move (`Time::left` is handed whole to each decision, it is not a pool that runs down). In wall time the 15000000 match is about 14 seconds of ours a game against about 3 of the outside program's at 50 ms a move, so the engine takes some four to five times its time. OWED, in this order: the time of a position (the goal of a level asks the rules whether the game is over after every move; half the time of a decision); the level found by halving; a learned clock in place of the even share.
+

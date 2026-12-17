@@ -40,7 +40,7 @@ pub fn empty<G: Game>(g: &G, s: &G::State) -> Table<G> { Table { items: vec![], 
 pub fn add<G: Game>(g: &G, s: &G::State, t: &mut Table<G>, mut item: Item<G>, calc: &dyn Calculator<G>, l: &Limits) -> Option<usize> {
     if t.items.len() >= l.items { return None; }
     if let Some(x) = t.items.iter_mut().find(|x| x.at == item.at && x.side == item.side && x.line == item.line && x.under == item.under) {
-        if let (Some(new), Some(held)) = (item.stake, x.stake) { if new.abs() > held.abs() { x.stake = Some(new); } }
+        if let (Some(new), Some(held)) = (item.stake, x.stake) { if new.abs() > held.abs() { x.stake = Some(new); x.soon = item.soon; x.end = item.end; } }
         return None;
     }
     let row: Vec<Answer> = match &item.under {

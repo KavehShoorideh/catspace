@@ -52,7 +52,8 @@ pub struct Item<G: Game> {
     pub from: &'static str,
     pub under: Option<G::Move>,
     /// HOW SOON (plan 88 stage S11; ledger row 158): the moves of the item's own side until its goal comes true, the move it stands under counted where that
-    /// move is its side's. Set by the producer, which alone knows what its `line` holds.
+    /// move is its side's. Set by the producer, which alone knows what its `line` holds: the producers by levels set the order of the tree plus one; the
+    /// producers kept (`by_order`, `after_each`) set the length of the line they write, which is right for orders 0 and 1 only.
     pub soon: u32,
 }
 

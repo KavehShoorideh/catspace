@@ -518,14 +518,26 @@ fn each_count_kind_gives_the_count_a_person_makes() {
     let k = kit();
     let hand = hand_goals(&k);
     let names = GoalSource::<R>::goals(&hand);
-    assert_eq!(names.len(), 7, "{names:?}");
+    assert_eq!(names.len(), 9, "{names:?}");
     // the count kind of each goal of the hand list, in its order (read from the file itself, so that a change of the file is seen here)
     let text = std::fs::read_to_string(given("goals_hand.json")).unwrap();
     let v: serde_json::Value = serde_json::from_str(&text).unwrap();
     let kinds: Vec<CountKind> = v["goals"].as_array().unwrap().iter().map(|x| CountKind::of_name(x["count"].as_str().unwrap()).unwrap()).collect();
     use CountKind::*;
-    assert_eq!(kinds, vec![WorthOfUnits, UnitsOffTheirStart, BearsOn, MayMove, BearsNearTheOtherLeader, MayMove, FewerUnitsWhenAhead]);
-    let count = |s: &<R as Game>::State, side: usize| GoalSource::<R>::counts(&hand, &k, s, side);
+    assert_eq!(kinds, vec![WorthOfUnits, UnitsOffTheirStart, BearsOn, MayMove, BearsNearTheOtherLeader, MayMove, FewerUnitsWhenAhead, UnitsOffTheirStart, UnitsOffTheirStart]);
+    // the seven goals this test was written for, checked by hand below; the two of plan 88 stage S14 (the leader and the rooks off their start) after them
+    let all = |s: &<R as Game>::State, side: usize| GoalSource::<R>::counts(&hand, &k, s, side);
+    let count = |s: &<R as Game>::State, side: usize| all(s, side)[..7].to_vec();
+    {
+        let g = &k.game;
+        let start = g.initial();
+        assert_eq!(all(&start, 0)[7..], [0.0, 0.0]);
+        // the first side's leader steps (e2e4 e7e5 e1e2): it is off its start, its rooks are not; then with a rook (e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1): both
+        let stepped = after_record(&k, "e2e4 e7e5 e1e2");
+        assert_eq!((all(&stepped, 0)[7..].to_vec(), all(&stepped, 1)[7..].to_vec()), (vec![1.0, 0.0], vec![0.0, 0.0]));
+        let with_rook = after_record(&k, "e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1");
+        assert_eq!(all(&with_rook, 0)[7..], [1.0, 1.0]);
+    }
     // THE START. For each side: THE WORTH OF ITS UNITS (plan 88 stage S2b, `worth_of_units`) by the given table (the game's worth file, as the kit holds it:
     // five kinds of unit of worth 1, 3, 3, 5 and 9; the leader has none there). The start has, for each side, 8 units of the kind of worth 1 (the front row),
     // 2 of each kind of worth 3, 2 of the kind of worth 5, 1 of the kind of worth 9, and its leader: BY HAND 8 x 1 + 2 x 3 + 2 x 3 + 2 x 5 + 1 x 9 = 39 (both
@@ -562,7 +574,7 @@ fn each_count_kind_gives_the_count_a_person_makes() {
     assert_eq!((count(&s, 0)[6], count(&s, 1)[6]), (-31.0, 0.0), "three plies in, after a take: by hand -31 and 0");
     // the print for a person: a line a goal, its name and count
     let lines = goal_lines(&hand, &k, &start, 0);
-    assert_eq!(lines.len(), 7);
+    assert_eq!(lines.len(), 9);
     assert_eq!(lines[3], format!("{}: 20", names[3]));
     // the source kept has no goal and no count
     assert!(GoalSource::<R>::goals(&NoGoals).is_empty() && GoalSource::<R>::counts(&NoGoals, &k, &start, 0).is_empty());
@@ -1045,6 +1057,23 @@ fn a_won_end_in_one_move_is_played_before_one_in_two() {
     let before = estimate_of(&est, &goals_kit, &Kinds { first: FIRSTS[1].into(), ..Kinds::default() });
     let b = |x: Standing| expected(&before.of_move(g, &r.s, g.turn(&r.s), &quiet, &[x], &[]));
     assert_eq!(b(stands(true, r.top, 1)), b(stands(true, r.top, 2)), "the kind kept: every won end the same");
+}
+
+/// PLAN 88 stage S15, HOW SOON IS THE ORDER OF THE TREE PLUS ONE: at `8/8/1PB5/4K3/2P5/3Q4/8/6k1 w - - 17 121` (traced in a game of 200 with lines of three
+/// moves, where the same two positions came back to the limit of plies) d3f3 wins in two moves (then f3g2) and d3f5 in three at the soonest. With lines of three
+/// moves the decision plays a move that wins in two, and no item of ours under d3f5 says one move.
+#[test]
+fn a_won_end_in_two_is_played_before_one_in_three() {
+    let ws = WsLimits { line_moves: 3, items: 100_000, ..WsLimits::default() };
+    let r = decide_by_levels_with("8/8/1PB5/4K3/2P5/3Q4/8/6k1 w - - 17 121", 15_000_000, ws);
+    let k = kit();
+    let g = &k.game;
+    let played = g.move_name(&r.s, &r.d.played);
+    let f5 = g.find_move(&r.s, "d3f5").unwrap();
+    assert!(r.d.table.items.iter().filter(|it| it.under.as_ref() == Some(&f5) && it.stake == Some(r.top)).all(|it| it.soon >= 3), "{}", r.record);
+    let after = g.apply(&r.s, &r.d.played);
+    let mates_next = g.moves(&after).iter().all(|reply| { let q = g.apply(&after, reply); g.moves(&q).iter().any(|x| g.outcome(&g.apply(&q, x)).is_some_and(|o| o[0] > o[1])) });
+    assert!(mates_next, "after {played} every reply leaves a move that ends the game\n{}", r.record);
 }
 
 /// A TOOL FOR TRACING (plan 88 stage S11): one decision at each position of `SP_FEN` (several parted by `;`), the default kinds over an estimate of every weight
