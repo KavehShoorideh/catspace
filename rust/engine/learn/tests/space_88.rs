@@ -6,13 +6,18 @@
 //! runs of `play` write the same bytes, the settled lists among them. PLAN 88 stage S1 (ledger rows 146, 147): the class of a move from the teacher by a
 //! memory made here and from the rules at an ended position; the fit reads the list `settled` (an item of ours the calculator answered true counts) where
 //! the kind kept reads the list taken against us (it counts nothing), on a log written here, which `compare` also reads, the fitted games apart from the rest.
+//! PLAN 88 stage S2 (ledger rows 150, 147): each count kind of the hand list of far goals gives the count a person makes by hand on the start and a position a
+//! few moves in; an unknown name in a goals file is an error; a model with far columns survives a write and a read; `of_move` reads the far columns; the far
+//! goals go through the stages; the source kept (`NoGoals`) gives the columns of before. The worths of the kinds of unit are read from the game's given data.
 //! THE HARNESS (ignored), `the_crank`, driven by the environment: `SP_LABELS` the labelled games, `SP_LEDGER` the ledger whose kept facts are read (from a copy
 //! in `SP_OUT`), `SP_MEMORY` the teacher's memory (default `line_memory_depth<the cycle's teacher depth>.tsv` beside `SP_LABELS`, as `the_lines` of
 //! `tests/cycle_81.rs` is handed it), `SP_GAMES` (5), `SP_FIT_GAMES` (the first so many games are read by `seed` and `fit`; the rest of `SP_GAMES` are HELD
 //! OUT; default all of `SP_GAMES`), `SP_STAGES` (a comma list of `seed,play,compare,fit`, all four by default), `SP_OUT` (default the repository's
 //! `artifacts/experiments/space_88/`, found from this crate's own folder), `SP_ROUNDS` (1); the kinds by name: `SP_STAKE`, `SP_GOAL` (the assembly's),
-//! `SP_READING`, `SP_TARGET`, `SP_LIST` (the fit's); `SP_TEACHER=memory` never asks the outside program. Every stage prints its lines `OBS 88`.
-//! The game is named once, in `kit`, to open it; nothing here names an object of it.
+//! `SP_READING`, `SP_TARGET`, `SP_LIST` (the fit's); `SP_TEACHER=memory` never asks the outside program; `SP_GOALS` (plan 88 stage S2) a goals file (default
+//! the hand list of the game's given data, `goals_hand.json`) or `none` for the source kept. Every stage prints its lines `OBS 88`.
+//! The game is named once, in `GAME`, to open it and to find its given data; its records of moves and, in the comments of the counts made by hand, its
+//! places are written where a test plays or counts them.
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -27,6 +32,7 @@ use cs_learn::cycle::player::Mover;
 use cs_learn::cycle::propose::parse_body;
 use cs_learn::cycle::space::{Kinds, GOAL_KEEPS, STAKES, reading_of, readings, ColumnReading, MostAndCount, StakeByChance, compare, fit, of_outcome, play, seed, KeptFacts, Marks, SpaceEstimate, SpaceModel, SpaceMover, WsLimits, GOALS, GOAL_TAKES, GOAL_WON};
 use cs_learn::cycle::space::{afters, asks_of_corpus, asks_of_log, fitted_list_of, fitted_lists, move_label, target_of, targets, to_ask, After, EveryMove, FitKinds, Label, ReadAgainst, Target, TeachersLines, CLASS_DRAW, CLASS_LOSS, CLASS_WIN};
+use cs_learn::cycle::space::{far_of_moves, goal_lines, CountKind, GoalSource, HandGoals, NoGoals, COUNT_KINDS};
 use cs_learn::cycle::teach::{ask_all, ByText, OutsideEngine, Remembered};
 use cs_learn::gate::ledger::Ledger;
 use cs_learn::gate::{Row, Verdict};
@@ -35,28 +41,32 @@ use cs_workspace::{Estimate, How, Standing, Wdl};
 type R = Ruled<KernelGame>;
 
 fn rules_root() -> PathBuf { PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../rules") }
-/// The game and its board as the cycle's harnesses make them (`tests/cycle_81.rs`, `kit`): the kind of the unit its goal is about read from its description,
-/// the worth of a kind of unit from layer 3's stored table (as thousandths of the log odds of a win against a loss one unit moves).
+/// The one place the game is named: to open it, and to find its given data.
+const GAME: &str = "chess";
+/// A file of the game's given data (`rules/given/<game>/`).
+fn given(file: &str) -> PathBuf { rules_root().join("given").join(GAME).join(file) }
+/// The game and its board as the cycle's harnesses make them (`tests/cycle_81.rs`, `kit`): the kind of the unit its goal is about read from its description;
+/// the worths of the kinds of unit read from the game's given data.
 fn kit() -> Kit<R> {
-    // the one place the game is named: to open it
-    let game = Ruled::open(KernelGame::new("chess", 518).unwrap(), "chess", &rules_root(), "learned/chess/graph_vocabulary.json").unwrap();
+    let game = Ruled::open(KernelGame::new(GAME, 518).unwrap(), GAME, &rules_root(), &format!("learned/{GAME}/graph_vocabulary.json")).unwrap();
     let st = game.board().unwrap();
     let leader = cs_game::goal_target::goal_target(game.description()).ok().map(|t| cs_game::Sym::of(&t.kind));
-    // THE STANDARD WORTHS OF THE KINDS OF UNIT (Kaveh 2026-12-16: "use the standard piece values"), by the game's own names of its units; the leader has none.
-    // (The first build read a fitted table from layer 3's fixture here.)
-    let by_unit_name: std::collections::HashMap<String, i64> = [("p", 1), ("n", 3), ("b", 3), ("r", 5), ("q", 9)].into_iter().map(|(k, w)| (k.to_string(), w)).collect();
-    // the table names a kind as the game's list of units does, the exchange as the board does: a unit taken off the start position says which is which
+    // THE STANDARD WORTHS OF THE KINDS OF UNIT (Kaveh 2026-12-16: "use the standard piece values"), READ FROM THE GAME'S GIVEN DATA (plan 88 stage S2): the field
+    // `heads.odds_effect.kind_values` of the given worth file (given by Kaveh, November), which names a kind by the game's own word for it, the word the kit's
+    // table is keyed by (`Placed::kind_names`); a name the game does not have is an error. The leader has none there. (The first build of plan 88 read a fitted
+    // table from layer 3's fixture here; stage S1 held its own copy of the standard worths here.)
     use cs_game::placed::Placed;
-    let (start, names) = (game.initial(), game.kind_names());
-    let mut table = std::collections::HashMap::new();
-    for (_, kind, place) in game.cells(&start) {
-        let Some(less) = game.without(&start, place) else { continue };
-        let mut left = game.units(&less);
-        let gone = game.units(&start).into_iter().find(|u| match left.iter().position(|x| x == u) { Some(i) => { left.swap_remove(i); false } None => true });
-        if let Some((_, unit_name)) = gone { if let Some(w) = by_unit_name.get(&unit_name) { table.insert(names[kind as usize].clone(), *w); } }
-    }
+    let text = std::fs::read_to_string(given("worth.json")).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let names = game.kind_names();
+    let table: std::collections::HashMap<String, i64> = v["heads"]["odds_effect"]["kind_values"].as_object().expect("the given worths have `heads.odds_effect.kind_values`").iter().map(|(n, w)| {
+        assert!(names.contains(n), "the given worths name a kind `{n}` the game does not have");
+        (n.clone(), w.as_i64().expect("a given worth is a whole number"))
+    }).collect();
     Kit { game, st, leader, worth: Some(Arc::new(table)) }
 }
+/// The far goals set by hand, from the game's given data (plan 88 stage S2).
+fn hand_goals(k: &Kit<R>) -> HandGoals { HandGoals::read(&given("goals_hand.json"), &k.game).unwrap() }
 fn make() -> MakeKit<R> { Arc::new(kit) }
 fn env_u(k: &str, d: u64) -> u64 { std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d) }
 
@@ -193,7 +203,7 @@ fn of_state_at_an_ended_position_gives_the_rules_class_and_a_spread_elsewhere() 
     let o = g.outcome(&s).expect("the record ends by the rules");
     let kept = small_kept();
     let marks = Marks::new(&k, &kept);
-    let est = SpaceEstimate::new(Arc::new(SpaceModel::nothing(kept.texts.clone(), goals())), &marks).unwrap();
+    let est = SpaceEstimate::new(Arc::new(SpaceModel::nothing(kept.texts.clone(), goals())), &marks, &NoGoals).unwrap();
     send_sync(&est);
     let (win, loss) = (Wdl { win: 1.0, draw: 0.0, loss: 0.0 }, Wdl { win: 0.0, draw: 0.0, loss: 1.0 });
     assert_eq!((est.of_state(g, &s, 0), est.of_state(g, &s, 1)), (win, loss));
@@ -203,7 +213,7 @@ fn of_state_at_an_ended_position_gives_the_rules_class_and_a_spread_elsewhere() 
     let p = before.last().unwrap();
     for side in [0, 1] { assert!(sums_to_one(&est.of_state(g, p, side))); }
     // a model with a fact column that is not kept is refused
-    assert!(SpaceEstimate::new(Arc::new(SpaceModel::nothing(vec!["not kept".into()], vec![])), &marks).is_err());
+    assert!(SpaceEstimate::new(Arc::new(SpaceModel::nothing(vec!["not kept".into()], vec![])), &marks, &NoGoals).is_err());
 }
 
 #[test]
@@ -211,14 +221,14 @@ fn the_mover_returns_a_legal_move() {
     let (k, corpus, _) = small();
     let (l, ws) = quick();
     let kept = Arc::new(small_kept());
-    let mover = SpaceMover::new(Arc::new(SpaceModel::nothing(kept.texts.clone(), goals())), kept.clone(), &make(), ws, &l).unwrap();
+    let mover = SpaceMover::new(Arc::new(SpaceModel::nothing(kept.texts.clone(), goals())), kept.clone(), Arc::new(NoGoals), &make(), ws, &l).unwrap();
     let seat = Mover::<R>::seat(&mover, &k);
     for d in &corpus.decisions {
         let moves = k.game.moves(&d.state);
         let i = seat.choose(&d.state, &moves, 0);
         assert!(i < moves.len() && k.game.moves(&d.state).contains(&moves[i]));
     }
-    assert!(SpaceMover::new(Arc::new(SpaceModel::nothing(vec!["not kept".into()], vec![])), kept, &make(), ws, &l).is_err());
+    assert!(SpaceMover::new(Arc::new(SpaceModel::nothing(vec!["not kept".into()], vec![])), kept, Arc::new(NoGoals), &make(), ws, &l).is_err());
 }
 
 #[test]
@@ -228,12 +238,13 @@ fn the_four_stages_hand_each_other_what_they_need() {
     let kept = small_kept();
     let dir = scratch("stages");
     let (e0, log, e1) = (dir.join("estimate_0.txt"), dir.join("log_1.jsonl"), dir.join("estimate_1.txt"));
-    // the kind of target kept: the moves the teacher scored at the first game's two positions, no columns of what stands
-    let (m0, c0) = seed(&corpus, &make(), &kept, &teacher, &TeachersLines, 1, &e0, &l, 2, "test").unwrap();
+    // the kind of target kept: the moves the teacher scored at the first game's two positions, no columns of what stands; the source of far goals kept
+    // (`NoGoals`, plan 88 stage S2) gives the columns of before: no far column in the seed, the log or the fit
+    let (m0, c0) = seed(&corpus, &make(), &kept, &NoGoals, &teacher, &TeachersLines, 1, &e0, &l, 2, "test").unwrap();
     assert_eq!((c0.positions, c0.not_held, c0.rows, c0.by_class, c0.columns, c0.moves_not_held), (2, 0, 6, [2, 2, 2], 1 + kept.texts.len(), 0));
-    assert!(m0.goals.is_empty() && SpaceModel::read(&e0).unwrap() == m0);
+    assert!(m0.goals.is_empty() && m0.far.is_empty() && SpaceModel::read(&e0).unwrap() == m0);
     // on both games the fact "takes a unit" marks one scored move, of the class win (the second game's last position): the fit moves its weight toward win
-    let (m2, c2) = seed(&corpus, &make(), &kept, &teacher, &TeachersLines, 2, &dir.join("estimate_both.txt"), &l, 2, "test").unwrap();
+    let (m2, c2) = seed(&corpus, &make(), &kept, &NoGoals, &teacher, &TeachersLines, 2, &dir.join("estimate_both.txt"), &l, 2, "test").unwrap();
     assert_eq!((c2.rows, c2.by_class), (12, [4, 4, 4]));
     assert!(c2.steps > 1 && c2.loss < (3f64).ln(), "{c2:?}");
     assert!(m2.w[1][0] > m2.w[1][2], "{:?}", m2.lines());
@@ -242,10 +253,10 @@ fn the_four_stages_hand_each_other_what_they_need() {
     let asked = asks_of_corpus(&corpus, &make(), 1, 2);
     let first: usize = corpus.decisions[..2].iter().map(|d| 1 + afters(&k.game, &d.state).len()).sum();
     assert_eq!(asked.len(), first, "each position and the position after each of its moves, once each");
-    let (_, cm) = seed(&corpus, &make(), &kept, &by_moves, &EveryMove, 1, &dir.join("estimate_moves.txt"), &l, 2, "test").unwrap();
+    let (_, cm) = seed(&corpus, &make(), &kept, &NoGoals, &by_moves, &EveryMove, 1, &dir.join("estimate_moves.txt"), &l, 2, "test").unwrap();
     assert_eq!((cm.positions, cm.not_held, cm.rows, cm.by_class, cm.moves_not_held, cm.not_scored), (2, 0, 6, [2, 2, 2], not_held, 0));
     // play on two positions: two lines
-    let pc = play(&corpus, &make(), &kept, &Arc::new(m0.clone()), 1, &log, &l, &ws, &Kinds::default(), 2, "test").unwrap();
+    let pc = play(&corpus, &make(), &kept, &NoGoals, &Arc::new(m0.clone()), 1, &log, &l, &ws, &Kinds::default(), 2, "test").unwrap();
     assert_eq!((pc.games, pc.decisions), (1, 2));
     assert_eq!(pc.settle.asked, pc.settle.settled() + pc.settle.unknown);
     let text = std::fs::read_to_string(&log).unwrap();
@@ -256,6 +267,7 @@ fn the_four_stages_hand_each_other_what_they_need() {
         assert!(moves.iter().any(|m| *m == v["chosen"]), "the move chosen is a legal move");
         assert_eq!(v["columns"].as_array().unwrap().len(), moves.len());
         assert_eq!(v["facts"].as_array().unwrap().len(), kept.texts.len());
+        assert!(v["far"].as_array().unwrap().is_empty() && v["columns"].as_array().unwrap().iter().all(|c| c["far"].as_array().unwrap().is_empty()));
     }
     assert_eq!(asks_of_log(&log).unwrap().len(), first, "the log asks what the corpus asked");
     // compare reads the log beside the labels and the teacher; the game read is the one fitted, none is held out
@@ -268,6 +280,7 @@ fn the_four_stages_hand_each_other_what_they_need() {
     let (m1, c1) = fit(&log, &by_moves, &FitKinds::default(), 1, &e1, &l, "test").unwrap();
     assert_eq!((c1.positions, c1.not_held, c1.rows, c1.by_class, c1.moves_not_held, c1.held_out), (2, 0, 6, [2, 2, 2], not_held, 0));
     assert_eq!(m1.goals, goals());
+    assert!(m1.far.is_empty() && c1.columns == 1 + kept.texts.len() + 2 * GOALS.len(), "the columns of before: always, the facts, two columns of each goal of what stands");
     assert!(c1.steps >= 1 && c1.loss.is_finite());
     assert_eq!(SpaceModel::read(&e1).unwrap(), m1);
     // the kinds kept: the teacher's lines at the position, the list taken against us
@@ -275,7 +288,7 @@ fn the_four_stages_hand_each_other_what_they_need() {
     let (_, ck) = fit(&log, &teacher, &kept_kinds, 1, &dir.join("estimate_kept.txt"), &l, "test").unwrap();
     assert_eq!((ck.positions, ck.not_held, ck.rows, ck.by_class), (2, 0, 6, [2, 2, 2]));
     // and play reads the fitted file again: the crank turns
-    let pc2 = play(&corpus, &make(), &kept, &Arc::new(SpaceModel::read(&e1).unwrap()), 1, &dir.join("log_2.jsonl"), &l, &ws, &Kinds::default(), 2, "test").unwrap();
+    let pc2 = play(&corpus, &make(), &kept, &NoGoals, &Arc::new(SpaceModel::read(&e1).unwrap()), 1, &dir.join("log_2.jsonl"), &l, &ws, &Kinds::default(), 2, "test").unwrap();
     assert_eq!(pc2.decisions, 2);
     // a log of positions the teacher does not hold: skipped and counted; a game held out is not read
     let (_, c3) = fit(&log, &Remembered::of_text(""), &FitKinds::default(), 1, &dir.join("estimate_none.txt"), &l, "test").unwrap();
@@ -363,24 +376,32 @@ fn the_fit_reads_settled_and_the_kind_kept_reads_against() {
 
 #[test]
 fn two_runs_of_play_write_the_same_bytes() {
-    let (_, corpus, _) = small();
+    let (k, corpus, _) = small();
     let (l, ws) = quick();
     let kept = small_kept();
     let dir = scratch("same_bytes");
-    let model = Arc::new(SpaceModel::nothing(kept.texts.clone(), goals()));
+    // PLAN 88 stage S2: the far goals set by hand, read by the estimate's far columns with weights not 0
+    let hand = hand_goals(&k);
+    let names = GoalSource::<R>::goals(&hand);
+    let mut m = SpaceModel::nothing_with(kept.texts.clone(), names.clone(), goals(), readings()[0]);
+    for (i, _) in names.iter().enumerate() { let c = m.far_column(i); m.w[c] = [0.01 * (i as f64 + 1.0), 0.0, -0.01]; }
+    let model = Arc::new(m);
     let (a, b) = (dir.join("a.jsonl"), dir.join("b.jsonl"));
-    let pa = play(&corpus, &make(), &kept, &model, 2, &a, &l, &ws, &Kinds::default(), 2, "test a").unwrap();
-    let pb = play(&corpus, &make(), &kept, &model, 2, &b, &l, &ws, &Kinds::default(), 3, "test b").unwrap();
+    let pa = play(&corpus, &make(), &kept, &hand, &model, 2, &a, &l, &ws, &Kinds::default(), 2, "test a").unwrap();
+    let pb = play(&corpus, &make(), &kept, &hand, &model, 2, &b, &l, &ws, &Kinds::default(), 3, "test b").unwrap();
     let (x, y) = (std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap());
     assert_eq!(String::from_utf8_lossy(&x).lines().count(), 4);
     assert!(x == y, "two runs of play on the same input wrote different bytes");
     assert_eq!(pa.settle, pb.settle);
     // PLAN 88 stage S1: every column carries the position after its move, whether the game is over there, and the list `settled`, the same items as the list
-    // taken against us; a cell the settling answered gives 0 or 1, one it did not keeps its value taken against us
+    // taken against us; a cell the settling answered gives 0 or 1, one it did not keeps its value taken against us. Stage S2: the far goals' names once a
+    // decision, and a far value a goal for every column
     let mut answered = 0;
     for line in String::from_utf8_lossy(&x).lines() {
         let v: serde_json::Value = serde_json::from_str(line).unwrap();
+        assert_eq!(v["far"].as_array().unwrap().iter().map(|n| n.as_str().unwrap().to_string()).collect::<Vec<_>>(), names);
         for c in v["columns"].as_array().unwrap() {
+            assert_eq!(c["far"].as_array().unwrap().len(), names.len(), "{c}");
             assert!(c["after"].is_string() && c.get("over").is_some(), "{c}");
             let (against, settled) = (c["against"].as_array().unwrap(), c["settled"].as_array().unwrap());
             assert_eq!(against.len(), settled.len());
@@ -391,6 +412,164 @@ fn two_runs_of_play_write_the_same_bytes() {
         }
     }
     assert!(answered >= pa.settle.settled() && pa.settle.asked == pa.settle.settled() + pa.settle.unknown, "{answered} {:?}", pa.settle);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------- the far goals (plan 88 stage S2)
+
+/// The state after the moves of a record, by their names.
+fn after_record(k: &Kit<R>, record: &str) -> <R as Game>::State {
+    let g = &k.game;
+    record.split(' ').fold(g.initial(), |s, name| { let m = g.find_move(&s, name).unwrap(); g.apply(&s, &m) })
+}
+
+/// PLAN 88 stage S2 (ledger row 150): each count kind of the hand list gives, on the start position and on a position a few moves in, the number a person counts
+/// by hand from the rules. The goals are read in the order of the hand list held with the game's given data; each goal is named here only by its count kind.
+#[test]
+fn each_count_kind_gives_the_count_a_person_makes() {
+    let k = kit();
+    let hand = hand_goals(&k);
+    let names = GoalSource::<R>::goals(&hand);
+    assert_eq!(names.len(), 6, "{names:?}");
+    // the count kind of each goal of the hand list, in its order (read from the file itself, so that a change of the file is seen here)
+    let text = std::fs::read_to_string(given("goals_hand.json")).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let kinds: Vec<CountKind> = v["goals"].as_array().unwrap().iter().map(|x| CountKind::of_name(x["count"].as_str().unwrap()).unwrap()).collect();
+    use CountKind::*;
+    assert_eq!(kinds, vec![UnitsOffTheirStart, BearsOn, MayMove, BearsNearTheOtherLeader, MayMove, FewerUnitsWhenAhead]);
+    let count = |s: &<R as Game>::State, side: usize| GoalSource::<R>::counts(&hand, &k, s, side);
+    // THE START. For each side: no unit of the two listed kinds off its start; no unit bears on the four listed places (every unit bears on its own two front
+    // rows at most); 20 places reached (the 8 units of the front row two each, the 2 units that jump two each); no unit bears on a place the other leader
+    // bears on; the units of the one listed kind reach nothing; the balance is 0, so the last count is 0.
+    let start = k.game.initial();
+    for side in [0, 1] { assert_eq!(count(&start, side), vec![0.0, 0.0, 20.0, 0.0, 0.0, 0.0], "the start, side {side}: by hand 0, 0, 20, 0, 0, 0"); }
+    // SIX PLIES IN (the record below; the first side to move). THE FIRST SIDE: one unit of the listed kinds off its start (the one on c4); the four places
+    // borne on 3 times (e4 on d5, h5 on e5, c4 on d5); places reached 43 (the front row 13: a2 2, b2 2, c2 1, d2 2, e4 0, f2 2, g2 2, h2 2; b1 2; g1 3; c1 0;
+    // c4 9; h5 13; e1 3; the two of the corners 0); the places the other leader bears on (d7, d8, e7, f7, f8) borne on twice (h5 and c4, both on f7); the one
+    // listed kind reaches nothing; balance 0.
+    let s = after_record(&k, "e2e4 e7e5 d1h5 b8c6 f1c4 g8f6");
+    assert_eq!(count(&s, 0), vec![1.0, 3.0, 43.0, 2.0, 0.0, 0.0], "six plies in, the first side: by hand 1, 3, 43, 2, 0, 0");
+    // THE SECOND SIDE: two units of the listed kinds off their start (c6, f6); the four places borne on 5 times (e5 on d4, c6 on d4 and e5, f6 on d5 and
+    // e4); places reached 28 (the front row 9: a7 2, b7 2, c7 0, d7 2, e5 0, f7 0, g7 2, h7 1; c6 5; f6 5; f8 5; c8 0; d8 1; e8 1; a8 1; h8 1); no unit bears
+    // on a place the first side's leader bears on (d1, d2, e2, f1, f2); the one listed kind reaches 2 (a8 to b8, h8 to g8); balance 0.
+    assert_eq!(count(&s, 1), vec![2.0, 5.0, 28.0, 0.0, 2.0, 0.0], "six plies in, the second side: by hand 2, 5, 28, 0, 2, 0");
+    // AHEAD: three plies in, the first side has taken one unit of worth 1: its balance is +1, so the last count is minus the 31 units on the board; the
+    // second side is behind, so 0.
+    let s = after_record(&k, "e2e4 d7d5 e4d5");
+    assert_eq!((count(&s, 0)[5], count(&s, 1)[5]), (-31.0, 0.0), "three plies in, after a take: by hand -31 and 0");
+    // the print for a person: a line a goal, its name and count
+    let lines = goal_lines(&hand, &k, &start, 0);
+    assert_eq!(lines.len(), 6);
+    assert_eq!(lines[2], format!("{}: 20", names[2]));
+    // the source kept has no goal and no count
+    assert!(GoalSource::<R>::goals(&NoGoals).is_empty() && GoalSource::<R>::counts(&NoGoals, &k, &start, 0).is_empty());
+    for c in COUNT_KINDS { assert_eq!(CountKind::of_name(c.name()), Some(c)); }
+}
+
+/// PLAN 88 stage S2: an unknown count kind, an unknown place name, an unknown kind name, a count of places with none listed and a field a count does not read
+/// are errors at reading the goals file, never a silent 0.
+#[test]
+fn an_unknown_name_in_a_goals_file_is_an_error() {
+    let k = kit();
+    let goal = |body: &str| format!("{{\"goals\": [{{\"name\": \"a goal\", {body}}}]}}");
+    let err = |body: &str| HandGoals::of_text(&goal(body), &k.game).expect_err(body);
+    assert!(err("\"count\": \"no_such_count\"").contains("no count kind `no_such_count`"));
+    assert!(err("\"count\": \"bears_on\", \"places\": [\"nowhere\"]").contains("no place `nowhere`"));
+    assert!(err("\"count\": \"may_move\", \"kinds\": [\"nothing\"]").contains("no kind of unit `nothing`"));
+    assert!(err("\"count\": \"bears_on\"").contains("needs `places`"));
+    assert!(err("\"count\": \"may_move\", \"places\": []").contains("reads no places"));
+    assert!(HandGoals::of_text("{\"goals\": [{\"name\": \"x\", \"count\": \"may_move\"}, {\"name\": \"x\", \"count\": \"may_move\"}]}", &k.game).is_err(), "two goals of one name");
+    assert!(HandGoals::of_text("not a goals file", &k.game).is_err());
+    assert!(HandGoals::of_text(&goal("\"count\": \"may_move\""), &k.game).is_ok());
+}
+
+/// PLAN 88 stage S2: a model with far columns survives a write and a read (the far columns after the facts, before the columns of what stands); a file with no
+/// far line reads as having none; a far column of a goal the source does not name is refused.
+#[test]
+fn a_model_with_far_columns_survives_a_write_and_a_read() {
+    let mut m = SpaceModel::nothing_with(vec!["f".into()], vec!["far one".into(), "far two".into()], goals(), readings()[0]);
+    for (j, w) in m.w.iter_mut().enumerate() { *w = [0.25 * j as f64 - 1.0, 0.0, 0.5 - 0.125 * j as f64]; }
+    assert_eq!(m.width(), 1 + 1 + 2 + 2 * GOALS.len());
+    assert_eq!((m.far_column(0), m.far_column(1)), (2, 3));
+    let cols = m.columns();
+    assert_eq!((cols[2].0, cols[2].1.as_str(), cols[4].0), ("far goal", "far one", "stake by chance ours"));
+    let path = scratch("far_write_read").join("estimate.txt");
+    m.write(&path).unwrap();
+    assert_eq!(SpaceModel::read(&path).unwrap(), m);
+    assert!(m.lines()[2].starts_with("far goal `far one`, "), "{:?}", m.lines());
+    let before = SpaceModel::nothing(vec!["f".into()], goals());
+    let back = SpaceModel::of_text(&before.text()).unwrap();
+    assert!(back.far.is_empty() && back == before, "a file with no far line reads as having none");
+    // the far lines out of their place are refused
+    let text = m.text();
+    let mut lines: Vec<&str> = text.lines().collect();
+    lines.swap(3, 5);
+    assert!(SpaceModel::of_text(&lines.join("\n")).is_err());
+    // the estimate and the mover refuse a far goal the source does not name
+    let k = kit();
+    let kept = KeptFacts::new(vec![], vec![], CycleLimits::default().match_fuse);
+    let marks = Marks::new(&k, &kept);
+    let far_only = SpaceModel::nothing_with(vec![], vec!["far one".into()], vec![], readings()[0]);
+    assert!(SpaceEstimate::new(Arc::new(far_only.clone()), &marks, &NoGoals).is_err());
+    assert!(SpaceEstimate::new(Arc::new(far_only), &marks, &hand_goals(&k)).is_err());
+}
+
+/// PLAN 88 stage S2: `of_move` reads the far columns: two moves of one position that differ only in a far column (no kept fact, nothing standing) get different
+/// spreads when that column's weight is not 0, and the same spread when it is 0; the far values of a move are the change it makes in the mover's count less the
+/// other side's.
+#[test]
+fn of_move_reads_the_far_columns() {
+    let k = kit();
+    let g = &k.game;
+    let hand = hand_goals(&k);
+    let names = GoalSource::<R>::goals(&hand);
+    let kept = KeptFacts::new(vec![], vec![], CycleLimits::default().match_fuse);
+    let marks = Marks::new(&k, &kept);
+    let s = g.initial();
+    let far = far_of_moves(&k, &hand, &s);
+    let moves = g.moves(&s);
+    assert_eq!(far.len(), moves.len());
+    // the change a move makes, by its definition: the value after less the value before, the value the mover's count less the other side's
+    let value = |x: &<R as Game>::State| -> Vec<f64> { GoalSource::<R>::counts(&hand, &k, x, 0).iter().zip(GoalSource::<R>::counts(&hand, &k, x, 1)).map(|(a, b)| a - b).collect() };
+    let v0 = value(&s);
+    for (m, f) in moves.iter().zip(&far) { assert_eq!(*f, value(&g.apply(&s, m)).iter().zip(&v0).map(|(a, b)| a - b).collect::<Vec<_>>()); }
+    // a goal and two moves that differ in it
+    let (gk, j) = (0..names.len()).find_map(|gk| (1..moves.len()).find(|j| far[*j][gk] != far[0][gk]).map(|j| (gk, j))).expect("two moves of the start differ in a far goal");
+    for (weight, differ) in [([0.3, 0.0, -0.2], true), ([0.0, 0.0, 0.0], false)] {
+        let mut m = SpaceModel::nothing_with(vec![], vec![names[gk].clone()], vec![], readings()[0]);
+        let c = m.far_column(0); m.w[c] = weight;
+        let est = SpaceEstimate::new(Arc::new(m), &marks, &hand).unwrap();
+        let (a, b) = (est.of_move(g, &s, 0, &moves[0], &[], &[]), est.of_move(g, &s, 0, &moves[j], &[], &[]));
+        assert!(sums_to_one(&a) && sums_to_one(&b));
+        assert_eq!(a != b, differ, "weight {weight:?}: {a:?} {b:?}");
+    }
+}
+
+/// PLAN 88 stage S2: the far goals go through the stages: the seed reads them as columns (always, the facts, a far column a goal); `play` logs them; `fit` reads
+/// them back as columns; `compare` reads the seed as the move of the facts and the far goals alone, and refuses a far goal the log does not hold.
+#[test]
+fn the_far_goals_go_through_the_stages() {
+    let (k, corpus, _) = small();
+    let (l, ws) = quick();
+    let kept = small_kept();
+    let hand = hand_goals(&k);
+    let names = GoalSource::<R>::goals(&hand);
+    let dir = scratch("far_stages");
+    let (e0, log, e1) = (dir.join("estimate_0.txt"), dir.join("log_1.jsonl"), dir.join("estimate_1.txt"));
+    let (by_moves, _) = small_with_afters(&k, &corpus, 1);
+    let (m0, c0) = seed(&corpus, &make(), &kept, &hand, &by_moves, &EveryMove, 1, &e0, &l, 2, "test").unwrap();
+    assert_eq!((m0.far.clone(), c0.columns), (names.clone(), 1 + kept.texts.len() + names.len()));
+    assert!(m0.goals.is_empty() && SpaceModel::read(&e0).unwrap() == m0);
+    play(&corpus, &make(), &kept, &hand, &Arc::new(m0.clone()), 1, &log, &l, &ws, &Kinds::default(), 2, "test").unwrap();
+    let (m1, c1) = fit(&log, &by_moves, &FitKinds::default(), 1, &e1, &l, "test").unwrap();
+    assert_eq!((m1.far.clone(), m1.goals.clone()), (names.clone(), goals()));
+    assert_eq!(c1.columns, 1 + kept.texts.len() + names.len() + 2 * GOALS.len());
+    assert_eq!(SpaceModel::read(&e1).unwrap(), m1);
+    let [cc, _] = compare(&corpus, &k, &log, &by_moves, &m0, 1, &l, "test").unwrap();
+    assert_eq!(cc.decisions, 2);
+    let stranger = SpaceModel::nothing_with(vec![], vec!["a goal the log does not hold".into()], vec![], readings()[0]);
+    assert!(compare(&corpus, &k, &log, &by_moves, &stranger, 1, &l, "test").is_err());
+    // and play reads the fitted file again with the same source
+    assert_eq!(play(&corpus, &make(), &kept, &hand, &Arc::new(m1), 1, &dir.join("log_2.jsonl"), &l, &ws, &Kinds::default(), 2, "test").unwrap().decisions, 2);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------- the harness
@@ -443,7 +622,18 @@ fn the_crank() {
         list: { let x = by_name("SP_LIST", fitted_lists()[0].name()); fitted_list_of(&x).unwrap_or_else(|| panic!("SP_LIST: no kind `{x}`")) },
     };
     println!("OBS 88 crank: the fit's kinds: the target `{}`, the list `{}`, the reading of a column `{}`", fit_kinds.target.name(), fit_kinds.list.name(), fit_kinds.reading.name());
-    // the estimate of the facts alone, which `compare` sets beside the controller's move: the seed's
+    // THE FAR GOALS (plan 88 stage S2): `SP_GOALS` a goals file (by default the hand list of the game's given data), or `none` for the kind kept
+    let goals_file = std::env::var("SP_GOALS").unwrap_or_else(|_| given("goals_hand.json").display().to_string());
+    let source: Arc<dyn GoalSource<R>> = if goals_file == "none" { Arc::new(NoGoals) } else { Arc::new(HandGoals::read(Path::new(&goals_file), &k.game).unwrap()) };
+    let far_names = source.goals();
+    println!("OBS 88 crank: the far goals by the kind `{}` (SP_GOALS {goals_file}): {} goals: {}", source.name(), far_names.len(), far_names.iter().map(|x| format!("`{x}`")).collect::<Vec<_>>().join(", "));
+    if let Some(first) = corpus.games.first().map(|sp| &corpus.decisions[sp.from].state) {
+        let roles = k.game.roles();
+        for side in 0..roles.len() {
+            for x in goal_lines(&*source, &k, first, side) { println!("OBS 88 crank: the far goals at the first position of the first game (ply {}), for the side {side} ({}): {x}", corpus.decisions[corpus.games[0].from].ply, roles[side]); }
+        }
+    }
+    // the estimate of the facts alone, which `compare` sets beside the controller's move: the seed's (with the far columns where the source has goals)
     let facts_alone_file = out.join("estimate_0.txt");
 
     for r in 1..=rounds {
@@ -456,7 +646,7 @@ fn the_crank() {
             let made = t.elapsed().as_secs_f64();
             let (n, sec) = ask_all(teacher, &texts, threads);
             println!("OBS 88 {tag} the teacher on demand before the seed: {n} positions asked (each position of the games read and the position after each of its moves, once each; made in {made:.1} s), its memory now holds {}; {sec:.1} s wall on {threads} threads", teacher.held());
-            let (m, _) = seed(&corpus, &make(), &kept, teacher, fit_kinds.target, fit_games, &before, &l, threads, &tag).unwrap();
+            let (m, _) = seed(&corpus, &make(), &kept, &*source, teacher, fit_kinds.target, fit_games, &before, &l, threads, &tag).unwrap();
             for x in m.lines() { println!("OBS 88 {tag} the seed's estimate: {x}"); }
         }
         if has("play") {
@@ -465,7 +655,7 @@ fn the_crank() {
             println!("OBS 88 {tag} the stake of an item is got by the kind `{stake}`; an end of the game is worth {} there (`top`: 1 and every unit of the start position); the worths of the kinds of unit: {:?}", cs_learn::cycle::space::top_worth(&k), { let mut w: Vec<_> = k.worth.as_ref().map(|t| t.iter().map(|(a, b)| format!("{a} {b}")).collect()).unwrap_or_default(); w.sort(); w });
             let kinds = Kinds { stake: stake.clone(), goal: std::env::var("SP_GOAL").unwrap_or_else(|_| GOAL_KEEPS.to_string()) };
             println!("OBS 88 {tag} the near goal of the producers by order is the kind `{}`", kinds.goal);
-            play(&corpus, &make(), &kept, &model, games, &log, &l, &ws, &kinds, threads, &tag).unwrap();
+            play(&corpus, &make(), &kept, &*source, &model, games, &log, &l, &ws, &kinds, threads, &tag).unwrap();
         }
         if has("compare") || has("fit") {
             // every logged position and the position after each of its moves (LABELS FOR EVERY MOVE, ON DEMAND), asked on all cores before `compare` and `fit`
@@ -475,7 +665,7 @@ fn the_crank() {
         }
         if has("compare") {
             let facts_alone = SpaceModel::read(&facts_alone_file).unwrap();
-            println!("OBS 88 {tag} compare: the move of the facts alone is read by the estimate {}", facts_alone_file.display());
+            println!("OBS 88 {tag} compare: {} is read by the estimate {}", if facts_alone.far.is_empty() { "the move of the facts alone" } else { "the move of the facts and the far goals alone" }, facts_alone_file.display());
             compare(&corpus, &k, &log, teacher, &facts_alone, fit_games, &l, &tag).unwrap();
         }
         if has("fit") {

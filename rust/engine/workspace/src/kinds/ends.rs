@@ -6,8 +6,14 @@
 //! PRODUCER. At the position, its side to move (after a pass of the other side where its side is not the one to move; where the game gives no pass it posts nothing and is done), each
 //! first move in the game's order: an item of goal `goal` (the name for a won end) where the position after it is a won end for the side, or not ended and every reply leaves either a
 //! won end or (within the own moves left) a position where the side again has such a first move; an item of goal `shared` (the name for a shared end) where the position after it is a
-//! shared end. `line` = the first move only (what follows depends on the reply); `end` = the position after it. Stepped by allowance like `by_order`: the positions it makes are counted
-//! against the allowance; what a search answered is held by (position, own moves left) across steps and decisions; a later step goes on from the first move it stopped at.
+//! shared end. THE LINE OF AN ITEM REACHES ITS END (plan 88 stage S2, a repair of a label; ledger row 149): where the first move ends the game, `line` = the first move and `end` = the
+//! position after it; where it does not (an end forced within more own moves), `line` = one whole line in order of play that reaches the end: the first move, then the other side's reply
+//! that comes FIRST IN THE GAME'S ORDER OF MOVES (the proof holds for every reply, so the first is taken), then the own move that comes first in the game's order for which the proof holds
+//! after that reply (an end won at once, or every reply leaves one within the own moves left), and so on until the game is over; `end` = that ended position. (The build before posted
+//! the first move only and the position after it, where the game is not over, so the stake kind that sees the end gave such an item 0: read 2026-12-16, one run, 11 items whose goal
+//! is an end won, all at stake 0.) The calculator reads only an item's side, goal and first move, so its answers do not change. Stepped by allowance like `by_order`: the positions it
+//! makes, those of the whole line included, are counted against the allowance; what a search answered is held by (position, own moves left) across steps and decisions; a later step
+//! goes on from the first move it stopped at.
 //!
 //! CALCULATOR (its own: the trees of `by_order` cannot answer these items, see `kinds/mod.rs`; the assembly routes by `kinds::Both`). A threat under every move `m`: after `m`, a won
 //! end for the item's side (the game ended so: 1; ended otherwise: 0) or, that side to move, a first move as the producer finds (1, else 0); a shared threat: after `m` the game ended
@@ -62,6 +68,31 @@ impl<'r, G: Game> Reading<'r, G> {
         }
         Some(true)
     }
+    /// THE WHOLE LINE OF A FIRST MOVE PROVED WON (see the head comment): `c` is the position after `first`, for which `after_first(c, k)` said true. Hands back the
+    /// line from `first` to an ended position, and that position: the other side's first reply in the game's order, then the first own move in the game's order
+    /// for which `after_first` holds with the own moves left, until the game is over. None: the fuse.
+    fn to_the_end(&mut self, first: &G::Move, c: &G::State, k: u32) -> Option<(Vec<G::Move>, G::State)> {
+        let g = self.g;
+        let (mut line, mut cur, mut k) = (vec![first.clone()], c.clone(), k);
+        while g.outcome(&cur).is_none() {
+            // the proof holds for every reply: the first in the game's order is taken (a position with no reply and not over ends the line where it stands)
+            let Some(r) = g.moves(&cur).into_iter().next() else { break };
+            let q = self.make(&cur, &r)?;
+            line.push(r);
+            if g.outcome(&q).is_some() || k <= 1 { cur = q; break; }
+            k -= 1;
+            let mut next = None;
+            for m in g.moves(&q) {
+                let after_own = self.make(&q, &m)?;
+                if self.after_first(&after_own, k)? { next = Some((m, after_own)); break; }
+            }
+            // the proof says such an own move exists; were none found the line would end at the reply
+            let Some((m, after_own)) = next else { cur = q; break };
+            line.push(m);
+            cur = after_own;
+        }
+        Some((line, cur))
+    }
     /// The side, to move at `s`, has a move to a shared end. None: the fuse.
     fn shares_at_once(&mut self, s: &G::State) -> Option<bool> {
         let g = self.g;
@@ -108,14 +139,19 @@ impl<G: Game> Producer<G> for EndsProducer<G> {
             if self.own_moves == 0 { self.next = self.firsts.len(); break; }
             let m = &self.firsts[self.next];
             let Some(c) = r.make(&root, m) else { break };
-            let goal = match g.outcome(&c) {
-                Some(o) if won(&o, self.side) => Some(&self.goal),
-                Some(o) if shared(&o) => Some(&self.shared),
+            let found = match g.outcome(&c) {
+                Some(o) if won(&o, self.side) => Some((&self.goal, vec![m.clone()], c)),
+                Some(o) if shared(&o) => Some((&self.shared, vec![m.clone()], c)),
                 Some(_) => None,
-                None => match r.after_first(&c, self.own_moves) { None => break, Some(true) => Some(&self.goal), Some(false) => None },
+                None => match r.after_first(&c, self.own_moves) {
+                    None => break,
+                    Some(false) => None,
+                    // the whole line to the end (plan 88 stage S2): where the fuse breaks in it, this first move is gone over again at the next step
+                    Some(true) => match r.to_the_end(m, &c, self.own_moves) { None => break, Some((line, end)) => Some((&self.goal, line, end)) },
+                },
             };
-            if let Some(goal) = goal {
-                items.push(Item { id: 0, at: g.key(s), side: self.side, line: vec![m.clone()], end: c, goal: goal.clone(), now: vec![], then: vec![], stake: None, from: self.name });
+            if let Some((goal, line, end)) = found {
+                items.push(Item { id: 0, at: g.key(s), side: self.side, line, end, goal: goal.clone(), now: vec![], then: vec![], stake: None, from: self.name });
             }
             self.next += 1;
         }

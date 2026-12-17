@@ -6,6 +6,7 @@ use cs_workspace::clock::EvenShare;
 use cs_workspace::kinds::by_order::{ByOrderCalculator, ByOrderProducer, Goal};
 use cs_workspace::kinds::ends::{EndsCalculator, EndsProducer};
 use cs_workspace::kinds::Both;
+use cs_workspace::record;
 use cs_workspace::record::record;
 use cs_workspace::table;
 use cs_workspace::*;
@@ -371,11 +372,42 @@ fn ends_producer_won_shared_and_won_in_two() {
     assert_eq!(run(&mut ours, &at("AB")), vec![(vec![mv(0, 1)], "won".to_string())]);
     // shared: the count of plies ends the game
     assert_eq!(run(&mut ours, &at_ply("A..B", 99)), vec![(vec![mv(0, 1)], "shared".to_string())]);
-    // won in two: a quiet move after which the only reply leaves a take of the last unit
-    assert_eq!(run(&mut ours, &at("..AA.B")), vec![(vec![mv(2, 1)], "won".to_string())]);
-    // the other side, after a pass: a waiting move that leaves the first side one step into a take
+    // won in two: a quiet move after which the only reply leaves a take of the last unit; the line goes on to the end (plan 88 stage S2): the reply, then the take
+    assert_eq!(run(&mut ours, &at("..AA.B")), vec![(vec![mv(2, 1), mv(5, 4), mv(3, 4)], "won".to_string())]);
+    // the other side, after a pass: a waiting move that leaves the first side one step into a take; the first side's only reply, then the take
     let mut theirs = EndsProducer::new("ends:second", "won", "shared", 1, &l);
-    assert_eq!(run(&mut theirs, &at("A.B.B")), vec![(vec![mv(4, 3)], "won".to_string())]);
+    assert_eq!(run(&mut theirs, &at("A.B.B")), vec![(vec![mv(4, 3), mv(0, 1), mv(2, 1)], "won".to_string())]);
+}
+
+/// PLAN 88 stage S2, A REPAIR OF A LABEL (ledger row 149): an item of an end forced in two own moves carries one whole line that reaches the end (the first move, the other side's first
+/// reply in the game's order, the own move that ends the game), and its `end` is over by the rules; so the stake kind used, `ByBalanceAndEnd`, gives it `+top` where it is the deciding
+/// side's and `-top` where it is the other side's (the build before gave such an item 0). The calculator's answer on it is the one it gave the first move alone; the record names the
+/// line in order of play.
+#[test]
+fn an_item_of_an_end_reaches_its_end() {
+    use cs_workspace::stake::ByBalanceAndEnd;
+    let (g, l, est) = (ROW, Limits::default(), Linear);
+    let top = 1.0 + g.initial().cells.iter().filter(|c| **c >= 0).count() as f64;
+    let kind = ByBalanceAndEnd::<Row> { balance: Box::new(row_balance), top };
+    let first = |p: &mut EndsProducer<Row>, s: &S| -> Item<Row> { Producer::<Row>::start(p, &g, s, 0); let st = p.step(&g, s, 10_000); assert!(st.done); st.items.into_iter().next().expect("an item") };
+    // ours: the deciding side (the first) is to move
+    let s = at("..AA.B");
+    let it = first(&mut EndsProducer::new("ends:first", "won", "shared", 0, &l), &s);
+    assert_eq!(it.line.len(), 3);
+    assert_eq!(g.outcome(&it.end), Some(vec![100, 0]), "the end of the line is over by the rules, won by the first side");
+    assert_eq!(it.end, it.line.iter().fold(s.clone(), |x, m| g.apply(&x, m)), "the end is where the line goes");
+    assert_eq!(kind.of(&g, &s, &it.end, 0, &est, &ToWin), Some(top));
+    assert_eq!(record::line_names(&g, &s, &it), "2-1 5-4 3x4");
+    let mut c = EndsCalculator::new("shared", &l);
+    let one = Item { line: vec![mv(2, 1)], end: g.apply(&s, &mv(2, 1)), ..it.clone() };
+    assert_eq!(c.ask(&g, &s, &it, &mv(2, 1), 1000), EndsCalculator::new("shared", &l).ask(&g, &s, &one, &mv(2, 1), 1000), "the calculator reads the first move only");
+    // theirs: the second side's end, the first side deciding
+    let s = at("A.B.B");
+    let it = first(&mut EndsProducer::new("ends:second", "won", "shared", 1, &l), &s);
+    assert_eq!(it.line.len(), 3);
+    assert_eq!(g.outcome(&it.end), Some(vec![0, 100]), "the end of the line is over by the rules, won by the second side");
+    assert_eq!(kind.of(&g, &s, &it.end, 0, &est, &ToWin), Some(-top));
+    assert_eq!(record::line_names(&g, &s, &it), "4-3 0-1 2x1");
 }
 
 #[test]
