@@ -155,7 +155,7 @@ fn worst_unread<'a>() -> Box<dyn Unread<Row> + 'a> { Box::new(WorstUnread::<Row>
 fn plenty() -> Time { Time { left: 1_000_000, spent: 0, played: 0 } }
 
 fn item(side: Role, line: Vec<M>, end: S, from: &'static str) -> Item<Row> {
-    Item { id: 0, at: 7, side, line, end, goal: "takes".into(), now: vec![], then: vec![], stake: None, from, under: None }
+    Item { id: 0, at: 7, side, line, end, goal: "takes".into(), now: vec![], then: vec![], stake: None, from, under: None, soon: 1 }
 }
 
 /// The held move has no lower low than any other move.
@@ -685,7 +685,7 @@ impl Producer<Row> for Slow {
         self.read.push(m.clone());
         let items = self.lines.iter().filter(|(u, _)| u == m).map(|(u, x)| {
             let after = g.apply(s, u);
-            Item { id: 0, at: g.key(s), side: 1, line: vec![x.clone()], end: g.apply(&after, x), goal: "takes after".into(), now: vec![], then: vec![], stake: None, from: "slow", under: Some(u.clone()) }
+            Item { id: 0, at: g.key(s), side: 1, line: vec![x.clone()], end: g.apply(&after, x), goal: "takes after".into(), now: vec![], then: vec![], stake: None, from: "slow", under: Some(u.clone()), soon: 1 }
         }).collect();
         Step { items, spent: 1, done: self.moves.iter().all(|x| self.read.contains(x)) }
     }

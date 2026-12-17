@@ -182,7 +182,7 @@ fn send_sync<T: Send + Sync>(_: &T) {}
 #[test]
 fn one_answer_moves_the_reading_by_the_stake_and_the_file_names_its_kind() {
     use cs_workspace::{How, Standing};
-    let item = |stake: f64, chance: f64| Standing { goal: "g".into(), ours: false, stake: Some(stake), chance, how: How::NotAsked };
+    let item = |stake: f64, chance: f64| Standing { goal: "g".into(), ours: false, stake: Some(stake), chance, how: How::NotAsked, soon: 1 };
     let (a, b, b0) = (item(-0.3, 1.0), item(-0.1, 1.0), item(-0.1, 0.0));
     let by = |r: &dyn ColumnReading, v: &[&Standing]| r.read(&[], v);
     let (open, answered) = (by(&StakeByChance, &[&a, &b]), by(&StakeByChance, &[&a, &b0]));
@@ -208,10 +208,10 @@ fn the_estimate_spread_sums_to_one_and_survives_a_write_and_a_read() {
     assert_eq!(m.width(), 1 + 2 + 4 * GOALS.len());
     for (j, w) in m.w.iter_mut().enumerate() { *w = [0.1 * j as f64 - 0.7, (j as f64).sqrt() / 3.0, -1.0 / (1.0 + j as f64)]; }
     let standing = [
-        Standing { goal: GOAL_TAKES.into(), ours: false, stake: None, chance: 1.0, how: How::NotAsked },
-        Standing { goal: GOAL_TAKES.into(), ours: false, stake: None, chance: 0.0, how: How::Calculated },
-        Standing { goal: GOAL_WON.into(), ours: true, stake: Some(0.4), chance: 1.0, how: How::Calculated },
-        Standing { goal: "a goal of no column".into(), ours: true, stake: None, chance: 1.0, how: How::Calculated },
+        Standing { goal: GOAL_TAKES.into(), ours: false, stake: None, chance: 1.0, how: How::NotAsked, soon: 1 },
+        Standing { goal: GOAL_TAKES.into(), ours: false, stake: None, chance: 0.0, how: How::Calculated, soon: 1 },
+        Standing { goal: GOAL_WON.into(), ours: true, stake: Some(0.4), chance: 1.0, how: How::Calculated, soon: 1 },
+        Standing { goal: "a goal of no column".into(), ours: true, stake: None, chance: 1.0, how: How::Calculated, soon: 1 },
     ];
     let mut x = vec![(1, 1.0)];
     x.extend(m.standing_x(&standing));
@@ -892,7 +892,7 @@ fn an_unread_column_is_not_taken_as_clean() {
     let j = d.table.moves.iter().position(|x| *x == d.played).unwrap();
     if d.stop == cs_workspace::Stop::Separated && !d.unread[j].is_empty() {
         let mut against = cs_workspace::table::standing(&d.table, deciding, j, true);
-        against.push(Standing { goal: GOAL_KEEPS_AFTER.into(), ours: false, stake: Some(-top_unit_worth(&k, &s, deciding)), chance: 1.0, how: How::NotAsked });
+        against.push(Standing { goal: GOAL_KEEPS_AFTER.into(), ours: false, stake: Some(-top_unit_worth(&k, &s, deciding)), chance: 1.0, how: How::NotAsked, soon: 1 });
         let worst = cs_workspace::aim::ToWin.worth(&est.of_move(g, &s, deciding, &d.played, &against, &[]));
         println!("OBS 88 unread: stopped by separation with {:?} unread under the move played; its low {:.4}, the reading with the worst standing {worst:.4}, the greatest other high {:.4}",
             d.unread[j], d.ranges[j].low, d.ranges.iter().enumerate().filter(|(i, _)| *i != j).map(|(_, x)| x.high).fold(f64::MIN, f64::max));
@@ -1013,6 +1013,23 @@ fn our_fork_at_the_root_is_proven_at_its_level_and_played() {
     assert_eq!(r.d.played, fork, "{}", r.record);
 }
 
+/// PLAN 88 stage S11, A WON END SOONER STANDS ABOVE ONE LATER (ledger row 158): at `7k/1BQ5/4P3/2P5/8/1PK2R1P/PP3P1P/3R4 w - - 47 119` (the position traced in
+/// the printed game) two moves end the game at once (d1d8 and f3f8: the leader on h8 has no place, the unit on c7 holds the seventh line) and many more keep the
+/// end two moves off. The kind used plays one of the two; in its own table an item of ours of one move stands at one move and one of two at two.
+#[test]
+fn a_won_end_in_one_move_is_played_before_one_in_two() {
+    let r = decide_by_levels("7k/1BQ5/4P3/2P5/8/1PK2R1P/PP3P1P/3R4 w - - 47 119", 3_000_000);
+    let k = kit();
+    let g = &k.game;
+    let played = g.move_name(&r.s, &r.d.played);
+    println!("{}", r.record);
+    assert!(played == "d1d8" || played == "f3f8", "played {played}\n{}", r.record);
+    assert!(g.outcome(&g.apply(&r.s, &r.d.played)).is_some(), "the move played ends the game");
+    let deciding = g.turn(&r.s);
+    let soon: Vec<u32> = r.d.table.items.iter().filter(|it| it.side == deciding && it.goal == GOAL_WON).map(|it| it.soon).collect();
+    assert!(soon.contains(&1) && soon.contains(&2), "{soon:?}");
+}
+
 /// PLAN 88 stage S8, (iv) THE NETTING, A DESPERADO: at `6k1/1p5p/2np4/4N3/8/8/P6P/6K1 w - - 0 1` our knight on e5 is attacked by the pawn on d6 and the knight on
 /// c6. Our knight takes on c6 (e5c6) and is taken back (b7c6): the other side's balance then stands where it stood today (3 taken, 3 lost): NO level under e5c6,
 /// for the level is measured against today. Beside it, a move that leaves the knight (a2a3): the other side takes it and keeps it, its balance 3 above today's:
@@ -1054,7 +1071,7 @@ fn an_estimate_of_six_goals_is_still_read() {
     for w in m.w.iter_mut() { *w = [0.1, 0.0, -0.1]; }
     let back = SpaceModel::of_text(&m.text()).unwrap();
     assert_eq!(back.goals.len(), 6);
-    let level = Standing { goal: GOAL_LEVEL_AFTER.into(), ours: false, stake: Some(-3.0), chance: 1.0, how: How::Calculated };
+    let level = Standing { goal: GOAL_LEVEL_AFTER.into(), ours: false, stake: Some(-3.0), chance: 1.0, how: How::Calculated, soon: 1 };
     assert!(back.standing_x(&[level]).is_empty());
     let k = kit();
     let marks = Marks::new(&k, &kept);

@@ -79,7 +79,7 @@ pub fn standing_rows<G: Game>(t: &Table<G>, deciding: Role, column: usize, again
         let a = &t.cells[i][column];
         if !takes_part(a) { continue; }
         let ours = it.side == deciding;
-        out.push((i, Standing { goal: it.goal.clone(), ours, stake: it.stake, chance: chance(a, ours, against), how: a.how }));
+        out.push((i, Standing { goal: it.goal.clone(), ours, stake: it.stake, chance: chance(a, ours, against), how: a.how, soon: it.soon }));
     }
     out
 }

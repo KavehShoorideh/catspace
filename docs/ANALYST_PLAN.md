@@ -23000,3 +23000,19 @@ AGAINST A MOVE AT RANDOM (`games13_random.log`; 17.5 s): 44 games, won 36, not e
 A WON GAME IS NOT CLOSED OUT (read from the last position of every game, script in the session's scratch, lines "OBS 88 ends"): of the 34 games drawn or not ended against the program, in 16 we stood ahead by 5 points of worth or more; all 8 not ended against the move at random likewise. The printed game: ahead by a unit of worth 9 and two of 5 against a lone leader, the same two moves played back and forth to the limit of plies. THE CAUSE, as far as traced: among moves of the same calculated balance the fitted estimate chooses, and it was fitted to the teacher's score, which is the same for every move of a position already won; no goal says "bring the won game to its end", and an end more than two own moves away is not calculated. OWED, and it is the same work as the far goals of quiet positions (IDEAS, 2026-12-16): goals fitted to the result and to how soon it comes.
 
 WHERE IT STANDS. The loop runs end to end: seed, play over every position of the games, finish, settle, compare against the teacher, fit; the estimate it writes is read by the next round and by whole games. On 787 decisions held out the controller gives up 0.0867 a decision where the human's own move gives up 0.0775 and a move at random 0.2922. Against the outside program held to 1320 it scores 0.28 to 0.29 of 200 games; that program's 1320 is its own scale.
+
+### 88 S11: A WON END SOONER STANDS ABOVE ONE LATER (2026-12-17; SYSTEM_SPEC 11, the block of that name; ledger row 158; ONE RUN, a guide)
+
+TRACED. The printed game of S10 (ours first, 240 plies, not ended): from ply 216 on the position `7k/1BQ5/4P3/2P5/8/1PK2R1P/PP3P1P/3R4 w` came back every other move. In the record at ply 236 two moves end the game at once (d1d8, f3f8), 26 more keep a won end two moves off, and all 28 stand at the same range [0.750, 0.750]; c3c4 was played. The line: `CalculatedFirst::calculated`, `if ours >= self.top { return ours; }`, every won end the same number whatever its length. So "a won game is not closed out" (S10) was not the estimate's flat score in the first place; the calculated part itself did not tell a move that ends the game from one that keeps the end near.
+
+BUILT. `Item::soon`, the moves of the item's side until its goal comes, set by each producer; `Standing::soon`; in `CalculatedFirst` a won end of either side counts as twice the top less the least worth for each move until it comes (the usual score of a forced end, its worth less its distance). A new kind, first in `FIRSTS`; the kind before kept with its why-not. Test `a_won_end_in_one_move_is_played_before_one_in_two` on the traced position. 31 tests of the working space and 25 of the loop pass.
+
+MEASURED (OBS lines of `the_games`, 200 games against the outside program held to 1320, 50 ms a move, the estimate of S9, lines of two moves, 180.4 s):
+
+| kind of what comes first | won | drawn or not ended | lost | score |
+|---|---|---|---|---|
+| every won end the same (S10) | 39 | 34 | 127 | 0.280 |
+| a won end sooner above one later | 59 | 30 | 111 | 0.370 |
+
+Of the 30 games not won or lost now (counted from `games.tsv` by a scratch script, not an OBS line, so a guide only): 4 stand ahead by 5 or more where 16 did; 13 stand behind by 5 or more, the outside program not ending them within 240 plies. The 4 still ahead hold no won end within two moves of ours and move to and fro to the limit: that is the far goal, still owed.
+

@@ -138,8 +138,9 @@ impl<'a, G: Game> ByLevels<'a, G> {
                 let Some(x) = line.first().cloned() else { continue };
                 match p.posted[k].iter_mut().find(|(y, _)| *y == x) { Some(e) => e.1 = li, None => p.posted[k].push((x, li)) }
                 // after each move: the line from the position after `m`; at the root: the line after its first move, which is `m` itself
+                let soon = line.len() as u32;
                 let line = match root { Root::AfterEach => line, Root::AtTheRoot => line[1..].to_vec() };
-                items.push(Item { id: 0, at: g.key(s), side: *side, line, end, goal: goal_name.clone(), now: vec![], then: vec![], stake: Some(stake), from: *name, under: Some(m.clone()) });
+                items.push(Item { id: 0, at: g.key(s), side: *side, line, end, goal: goal_name.clone(), now: vec![], then: vec![], stake: Some(stake), from: *name, under: Some(m.clone()), soon });
             }
             if !scan.done() { break 'read false; }
             p.scans[k] = None;

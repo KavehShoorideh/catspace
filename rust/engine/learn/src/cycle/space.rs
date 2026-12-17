@@ -1020,17 +1020,31 @@ impl<G: Game + Placed> Estimate<G> for SpaceEstimate<'_, G> {
 /// move chosen is owed, as before). `of_state` is the wrapped estimate's.
 /// It does NOT count an item of ours of a goal that is not proven at a level (a taking of ours by the near goal is in the move's own change of balance), and it
 /// reads the other side's lines of two moves only where the assembly's kind of `THREATS` posts them.
-pub struct CalculatedFirst<'a, G: Game> { pub inner: &'a dyn Estimate<G>, kit: Arc<Kit<G>>, top: f64, least: f64 }
+///
+/// A WON END SOONER STANDS ABOVE ONE LATER (plan 88 stage S11; ledger row 158; `sooner`, the kind used). An item of either side whose stake times chance reaches
+/// the top worth, the won end, counts as TWICE THE TOP LESS THE LEAST WORTH FOR EACH MOVE of its side until it comes (`Standing::soon`), with its sign. This is
+/// the usual score of a forced end in a search of games, the end's worth less its distance. Two won ends a move apart differ by the least worth, so the estimate
+/// does not turn them round; a won end stays above every balance while its moves times the least worth are below the top. The other side's won end against us
+/// reads the same way, so one that comes later is the lesser loss. WHY NOT THE KIND BEFORE (`sooner` false, kept under its name in `FIRSTS`): every won end
+/// counted the same whatever its length, so a move that kept a won end two moves off scored with the move that ended the game, the estimate chose among them,
+/// and the game was not ended (traced 2026-12-17 in the printed game of 200 against an outside program: at ply 236 two moves ended the game at once, 26 more
+/// kept the end two moves off, all at 0.750, and the leader stepped to and fro for 100 moves; 16 of 34 games not ended stood ahead by 5 or more).
+pub struct CalculatedFirst<'a, G: Game> { pub inner: &'a dyn Estimate<G>, kit: Arc<Kit<G>>, top: f64, least: f64, sooner: bool }
 /// The least worth above 0 of a kind of unit by the kit's table (1 with no table).
 pub fn least_worth<G: Game>(kit: &Kit<G>) -> f64 {
     match &kit.worth { Some(t) => t.values().map(|w| *w as f64).filter(|w| *w > 0.0).fold(f64::INFINITY, f64::min), None => 1.0 }
 }
 impl<'a, G: Game + Placed> CalculatedFirst<'a, G> {
-    pub fn new(inner: &'a dyn Estimate<G>, kit: &Arc<Kit<G>>) -> Self { let least = least_worth(kit); CalculatedFirst { inner, kit: kit.clone(), top: top_worth(kit), least: if least.is_finite() { least } else { 1.0 } } }
+    pub fn new(inner: &'a dyn Estimate<G>, kit: &Arc<Kit<G>>, sooner: bool) -> Self { let least = least_worth(kit); CalculatedFirst { inner, kit: kit.clone(), top: top_worth(kit), least: if least.is_finite() { least } else { 1.0 }, sooner } }
     /// The calculated balance of `m` (see the head), in points of worth.
     pub fn calculated(&self, g: &G, s: &G::State, deciding: Role, m: &G::Move, standing: &[Standing]) -> f64 {
         let own = balance(&self.kit, &g.apply(s, m), deciding) - balance(&self.kit, s, deciding);
-        let at = |x: &Standing| x.stake.unwrap_or(0.0) * x.chance;
+        let (top, least, sooner) = (self.top, self.least, self.sooner);
+        let at = |x: &Standing| {
+            let v = x.stake.unwrap_or(0.0) * x.chance;
+            // a won end, of either side: twice the top less the least worth for each move until it comes
+            if sooner && v.abs() >= top { v.signum() * (2.0 * top - least * x.soon.max(1) as f64).max(top) } else { v }
+        };
         let theirs = standing.iter().filter(|x| !x.ours).map(at).fold(0.0, f64::min);
         let proven = |goal: &str| goal == GOAL_LEVEL || goal == GOAL_LEVEL_AFTER || goal == GOAL_WON;
         let ours = standing.iter().filter(|x| x.ours && proven(&x.goal)).map(at).fold(0.0, f64::max);
@@ -1044,7 +1058,7 @@ impl<'a, G: Game + Placed> CalculatedFirst<'a, G> {
     }
 }
 impl<G: Game + Placed> Estimate<G> for CalculatedFirst<'_, G> {
-    fn name(&self) -> &'static str { "the calculated balance first" }
+    fn name(&self) -> &'static str { if self.sooner { FIRSTS[0] } else { FIRSTS[1] } }
     fn of_move(&self, g: &G, s: &G::State, deciding: Role, m: &G::Move, standing: &[Standing], senses: &[(&'static str, f64)]) -> Wdl {
         let v = self.calculated(g, s, deciding, m, standing) + self.least * (expected(&self.inner.of_move(g, s, deciding, m, standing, senses)) - 0.5);
         let p = (0.5 + v / (4.0 * self.top + 2.0)).clamp(0.0, 1.0);
@@ -1055,8 +1069,9 @@ impl<G: Game + Placed> Estimate<G> for CalculatedFirst<'_, G> {
 /// The estimate the assembly decides by: `inner` under the kind of `FIRSTS` named in `kinds.first`.
 pub fn estimate_of<'a, G: Game + Placed>(inner: &'a dyn Estimate<G>, kit: &Arc<Kit<G>>, kinds: &Kinds) -> Box<dyn Estimate<G> + 'a> {
     match kinds.first.as_str() {
-        x if x == FIRSTS[0] => Box::new(CalculatedFirst::new(inner, kit)),
-        x if x == FIRSTS[1] => Box::new(Passed { inner }),
+        x if x == FIRSTS[0] => Box::new(CalculatedFirst::new(inner, kit, true)),
+        x if x == FIRSTS[1] => Box::new(CalculatedFirst::new(inner, kit, false)),
+        x if x == FIRSTS[2] => Box::new(Passed { inner }),
         x => panic!("no kind of what comes first `{x}`"),
     }
 }
@@ -1139,7 +1154,9 @@ pub const THREATS: [&str; 5] = ["by levels of worth, after each move and at the 
 /// "the estimate alone": the fitted estimate over every column, the build before. WHY NOT: fitted by least squares to the teacher's score, a point of worth lost
 /// to a proven taking weighed 0.005 of a game, so a unit was given away for a small gain elsewhere (traced in two printed games and in the log, lines "OBS 88
 /// diag11": the same weights with the calculated balance put first gave up 0.083 a decision held out where the fit alone gave up 0.100, one run).
-pub const FIRSTS: [&str; 2] = ["the calculated balance first", "the estimate alone"];
+/// PLAN 88 stage S11 (ledger row 158): the kind used is now "the calculated balance first, a won end sooner above one later"; "the calculated balance first",
+/// where every won end counted the same, is kept (its why-not in the head of `CalculatedFirst`).
+pub const FIRSTS: [&str; 3] = ["the calculated balance first, a won end sooner above one later", "the calculated balance first", "the estimate alone"];
 
 /// The names of the kinds of stake the assembly can make, the one used first (`cs_workspace::stake`): `ByBalanceAndEnd` (plan 88 stage S1, ledger row 149),
 /// `ByBalance` and `ByEstimate` (kept, their why-not in their heads).
@@ -1372,7 +1389,7 @@ fn decision_line<G: Game + StateText>(g: &G, gi: usize, d: &Decision<G>, dd: &cs
     let items: Vec<Value> = ft.items.iter().map(|it| json!({
         "id": it.id, "side": if it.side == deciding { "ours" } else { "theirs" }, "goal": it.goal, "from": it.from,
         "under": it.under.as_ref().map(|u| g.move_name(s, u)),
-        "line": line_names(g, s, it).split(' ').filter(|x| !x.is_empty()).collect::<Vec<_>>(), "stake": it.stake,
+        "line": line_names(g, s, it).split(' ').filter(|x| !x.is_empty()).collect::<Vec<_>>(), "stake": it.stake, "soon": it.soon,
         "finished": it.id as usize >= t.items.len(),
     })).collect();
     let columns: Vec<Value> = (0..t.moves.len()).map(|j| {
@@ -1616,9 +1633,11 @@ fn logged(line: &str, n: usize) -> Result<Logged, String> {
     // the first moves of the decision's own items of ours (plan 88 stage S2c: an item the finishing added is not the decision's; a log written before has none)
     let ours_first = items.iter().filter(|it| it["side"] == "ours" && !it["finished"].as_bool().unwrap_or(false)).filter_map(|it| it["line"].get(0).and_then(|x| x.as_str()).map(str::to_string)).collect();
     let list = |c: &Value, key: &str| -> Result<Vec<Standing>, String> {
-        c[key].as_array().ok_or_else(|| bad(key))?.iter().map(|e| -> Result<Standing, String> { Ok(Standing {
+        c[key].as_array().ok_or_else(|| bad(key))?.iter().map(|e| -> Result<Standing, String> { let item = e["item"].as_u64().and_then(|id| items.iter().find(|it| it["id"].as_u64() == Some(id))); Ok(Standing {
             goal: text(&e["goal"], "goal")?, ours: e["ours"].as_bool().ok_or_else(|| bad("ours"))?,
-            stake: e["item"].as_u64().and_then(|id| items.iter().find(|it| it["id"].as_u64() == Some(id))).and_then(|it| it["stake"].as_f64()),
+            stake: item.and_then(|it| it["stake"].as_f64()),
+            // how soon (plan 88 stage S11): a log written before has none, read as one move
+            soon: item.and_then(|it| it["soon"].as_u64()).unwrap_or(1) as u32,
             chance: e["chance"].as_f64().ok_or_else(|| bad("chance"))?, how: how_of(e["how"].as_str().unwrap_or("")),
         }) }).collect()
     };

@@ -75,7 +75,7 @@ impl<G: Game> Progress<G> {
         scan.run(r, order, order + 1, &mut found);
         let m = &self.moves[k];
         items.extend(found.into_iter().map(|(line, end)| Item {
-            id: 0, at: g.key(s), side: r.attacker, line, end, goal: goal.to_string(), now: vec![], then: vec![], stake: None, from: name, under: Some(m.clone()),
+            id: 0, at: g.key(s), side: r.attacker, soon: line.len() as u32, line, end, goal: goal.to_string(), now: vec![], then: vec![], stake: None, from: name, under: Some(m.clone()),
         }));
         if !scan.done() { return false; }
         self.scans[k] = None;

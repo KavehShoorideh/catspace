@@ -49,10 +49,10 @@ impl<G: Game> Unread<G> for WorstUnread<'_, G> {
         if side == deciding {
             // (2) an unread opportunity of our own: the most we could take from another side, for us
             let best = (0..g.roles().len()).filter(|r| *r != deciding).map(|r| (self.worst)(g, s, r)).fold(0.0, f64::max);
-            return Some(Standing { goal: goal.to_string(), ours: true, stake: Some(best), chance: 1.0, how: How::NotAsked });
+            return Some(Standing { goal: goal.to_string(), ours: true, stake: Some(best), chance: 1.0, how: How::NotAsked, soon: 1 });
         }
         // (1) an unread threat of another side: the most it could take from us, against us
-        Some(Standing { goal: goal.to_string(), ours: false, stake: Some(-(self.worst)(g, s, deciding)), chance: 1.0, how: How::NotAsked })
+        Some(Standing { goal: goal.to_string(), ours: false, stake: Some(-(self.worst)(g, s, deciding)), chance: 1.0, how: How::NotAsked, soon: 1 })
     }
 }
 

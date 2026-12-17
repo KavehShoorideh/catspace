@@ -180,7 +180,7 @@ impl<G: Game> Producer<G> for ByOrderProducer<G> {
         let mut r = Reader { g, goal, attacker: self.side, left: allowance, made: 0, known: std::mem::take(&mut self.known) };
         let mut found = vec![];
         scan.run(&mut r, 0, self.orders, &mut found);
-        let items = found.into_iter().map(|(line, end)| Item { id: 0, at: g.key(s), side: self.side, line, end, goal: self.goal_name.clone(), now: vec![], then: vec![], stake: None, from: self.name, under: None }).collect();
+        let items = found.into_iter().map(|(line, end)| Item { id: 0, at: g.key(s), side: self.side, soon: line.len() as u32, line, end, goal: self.goal_name.clone(), now: vec![], then: vec![], stake: None, from: self.name, under: None }).collect();
         let done = scan.done();
         self.known = std::mem::take(&mut r.known);
         Step { items, spent: r.made, done }

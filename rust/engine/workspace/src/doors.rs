@@ -51,6 +51,9 @@ pub struct Item<G: Game> {
     pub stake: Option<Score>,
     pub from: &'static str,
     pub under: Option<G::Move>,
+    /// HOW SOON (plan 88 stage S11; ledger row 158): the moves of the item's own side until its goal comes true, the move it stands under counted where that
+    /// move is its side's. Set by the producer, which alone knows what its `line` holds.
+    pub soon: u32,
 }
 
 /// THE TABLE: the items down the side, the deciding side's candidate first moves across; `cells[i][j]` answers "if we play `moves[j]`, does `items[i]` come true?".
@@ -60,7 +63,7 @@ pub struct Table<G: Game> { pub items: Vec<Item<G>>, pub moves: Vec<G::Move>, pu
 // the game itself to be `Clone`, where only its positions and moves are copied (and `Game` already asks those to be).
 impl<G: Game> Clone for Item<G> {
     fn clone(&self) -> Self {
-        Item { id: self.id, at: self.at, side: self.side, line: self.line.clone(), end: self.end.clone(), goal: self.goal.clone(), now: self.now.clone(), then: self.then.clone(), stake: self.stake, from: self.from, under: self.under.clone() }
+        Item { id: self.id, at: self.at, side: self.side, line: self.line.clone(), end: self.end.clone(), goal: self.goal.clone(), now: self.now.clone(), then: self.then.clone(), stake: self.stake, from: self.from, under: self.under.clone(), soon: self.soon }
     }
 }
 impl<G: Game> Clone for Table<G> {
@@ -106,7 +109,7 @@ pub trait Facts<G: Game> {
 
 /// What stands in one move's column, handed to the estimate: an item's goal, whether it is the deciding side's, its stake if asked, and the chance it comes true under that move.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Standing { pub goal: String, pub ours: bool, pub stake: Option<Score>, pub chance: f64, pub how: How }
+pub struct Standing { pub goal: String, pub ours: bool, pub stake: Option<Score>, pub chance: f64, pub how: How, pub soon: u32 }
 
 /// THE DOOR OF A SENSE: one named number about the whole position, with its unit. Senses plug in; the gate of section 9 decides by a printed table which earn a place.
 pub trait Sense<G: Game> {
