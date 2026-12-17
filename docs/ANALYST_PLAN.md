@@ -23016,3 +23016,25 @@ MEASURED (OBS lines of `the_games`, 200 games against the outside program held t
 
 Of the 30 games not won or lost now (counted from `games.tsv` by a scratch script, not an OBS line, so a guide only): 4 stand ahead by 5 or more where 16 did; 13 stand behind by 5 or more, the outside program not ending them within 240 plies. The 4 still ahead hold no won end within two moves of ours and move to and fro to the limit: that is the far goal, still owed.
 
+### 88 S12, S13: THE LEVELS READ LOWEST FIRST; WHICH LEVELS (2026-12-17; SYSTEM_SPEC 11, the two blocks of those names; ledger rows 159, 160; ONE RUN EACH, guides)
+
+WHERE THE COSTLY MOVES ARE NOW. Every move of ours in the 200 games of S11 graded by the outside program at depth 10 (a scratch script; lines "OBS 88 blunders"): 11802 moves, 491 dropping 350 centipawns or more. By the teacher's line at depth 12: 162 lost within three moves of the other side, 119 with no worth lost in the line, 94 within two moves, 80 a forced mate, 36 at the first move. The 130 of the last two groups were each decided again by the tracing tool (`the_position`, new, ignored): in 70 another move is played, in 28 the same move is played and the table holds a loss under it, in 32 the same move with nothing under it. Read one by one, the ones looked at are lines of three moves or more, or a gain between two levels; none was a line of two moves the table missed. So the reading of two moves does its work, and what is lost is lost deeper.
+
+WHERE THE TIME GOES. A sample of the process over those 130 decisions: of the time in a decision 65 in 100 is the goal of a level, and 49 in 100 is asking the rules whether the position after a move is over. The rules themselves are fast. Every first move was read once for each level, five times.
+
+S12 BUILT. The lowest level first, a higher one only where the one below holds (exact: the goals are nested). `table::add` raises the stake of the item held where the same line comes at a higher level (before, a row for each level filled the default cap of 64 items; found when a test lost a line it had held).
+
+| measure | highest first | lowest first |
+|---|---|---|
+| positions read in the 130 decisions | 1204592 | 727742 |
+| seconds for the 130 with their finishing | 32.1 | 18.0 |
+| the same move played | | 129 of 130 |
+| 200 games held to 1320, lines of two moves: score | 0.370 | 0.420 |
+| 200 games held to 1320, lines of three moves: score | 0.195 (S10) | 0.427 |
+
+The two scores at lines of two are one run each and about one and a half standard errors apart; the reading is the same to the end, so no gain in play is claimed from it. Lines of three no longer lose to lines of two; they still stop by the clock (10 of 43 decisions in the printed game) and read 2478688 positions in that one game.
+
+S13 BUILT, THE KIND KEPT. A level at every whole point: 0.405 with lines of two, 0.302 with lines of three (53 games not ended). Not used; its why-not is in `LEVEL_SETS`.
+
+OWED. (1) The level a line reaches by halving the range. (2) The answers of the rules and the balance after a move remembered across the levels of one decision (they are asked again for each level). (3) Lines of three under the held move within the clock. (4) `tests/test_plan78.py` fails two checks on this branch, both before today: the word `Uci` in `learn/src/cycle/teach.rs` (since plan 85) and a certificate that is stale. (5) The far goal for a won game with no end within two moves (4 of 30 games not ended in S11).
+

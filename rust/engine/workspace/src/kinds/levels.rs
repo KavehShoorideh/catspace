@@ -28,6 +28,13 @@
 //! `step_under(m)` reads under `m` only, stage after stage. A tree of order 0 makes no position (its goal is asked of each move) and is not counted against the
 //! allowance; the positions after the first moves, the replies and those the trees make are. `unread(m)`: Some(the goal name the items carry) while some stage is
 //! not read under `m`; `done`: every stage read under every move.
+//! THE ORDER OF THE LEVELS WITHIN AN ORDER, A KIND (plan 88 stage S12; ledger row 159). KIND USED, THE LOWEST LEVEL FIRST: within an order the levels are read
+//! from the lowest stake up, and a first move is read at a level only where it holds the level below within the orders read so far. This is exact: the goals of
+//! the levels are nested (the door gives them so: a move that has the goal of a level has that of every lower one, the won end being inside them all), and a tree
+//! over a smaller goal set that has value 1 has it over a larger one, so a first move that fails the lowest level fails every level and is read once. The items
+//! found read to the end are the same; a first move that holds several levels is posted once for each, lowest first. KIND KEPT, THE HIGHEST LEVEL FIRST
+//! (`highest_first()` on either producer; the paragraph above describes it): WHY NOT, every first move was read once for each level, and most hold none (read
+//! 2026-12-17, 130 positions, one decision each: the positions read are printed by the test `the_position`).
 //! WHAT IS KEPT, AND FOR HOW LONG: a level's goal is made from today (the decision's position), so what its trees answered holds for that decision only: the
 //! answers (`Known`, one a level) are CLEARED at each `start`, and nothing carries from one decision to the next (the kinds before keep their `Known` across
 //! decisions, their goal reading no root).
@@ -80,11 +87,13 @@ struct ByLevels<'a, G: Game> {
     known: Vec<Known>,
     deciding: Role,
     progress: Progress<G>,
+    /// the kind of the order of the levels within an order (see the head)
+    lowest_first: bool,
 }
 
 impl<'a, G: Game> ByLevels<'a, G> {
     fn new(name: &'static str, goal_name: &str, door: Arc<dyn Levels<G> + 'a>, side: Role, root: Root, l: &Limits) -> Self {
-        ByLevels { name, goal_name: goal_name.to_string(), side, orders: l.line_moves, root, door, levels: vec![], known: vec![], deciding: side, progress: Progress::empty() }
+        ByLevels { name, goal_name: goal_name.to_string(), side, orders: l.line_moves, root, door, levels: vec![], known: vec![], deciding: side, progress: Progress::empty(), lowest_first: true }
     }
 
     fn start(&mut self, g: &G, s: &G::State, deciding: Role) {
@@ -101,10 +110,13 @@ impl<'a, G: Game> ByLevels<'a, G> {
     /// Read the next stage under `moves[k]` with at most `left` positions, each item found written into `items`. Hands back whether that stage was finished under
     /// it (its next stage moved on; false where the allowance ran out first, the scan in progress kept) and the positions read.
     fn read_one(&mut self, g: &G, s: &G::State, k: usize, left: u64, items: &mut Vec<Item<G>>) -> (bool, u64) {
-        let ByLevels { name, goal_name, side, root, levels, known, deciding, progress: p, .. } = self;
+        let ByLevels { name, goal_name, side, root, levels, known, deciding, progress: p, lowest_first, .. } = self;
+        let lowest_first = *lowest_first;
         let n = levels.len() as u32;
         let stage = p.next[k];
-        let (order, li) = (stage / n, (stage % n) as usize);
+        // the levels are held in falling order of stake: the lowest first reads the last index first
+        let (order, li) = (stage / n, if lowest_first { (n - 1 - stage % n) as usize } else { (stage % n) as usize });
+        let last = levels.len() - 1;
         let level = &levels[li];
         let goal: &OneMove<G> = &*level.goal;
         let mut r = Reader { g, goal, attacker: *side, left, made: 0, known: std::mem::take(&mut known[li]) };
@@ -129,14 +141,18 @@ impl<'a, G: Game> ByLevels<'a, G> {
             let Some(scan) = p.scans[k].as_mut() else { break 'read false };
             let posted = &p.posted[k];
             // a first move posted at this level or a higher one under this move: its answer here is known, it is not read again
-            let skip = |x: &G::Move| posted.iter().any(|(y, at)| y == x && *at <= li);
+            // the lowest first: above the lowest level, a first move not posted at the level below (within the orders read so far) cannot hold this one
+            let skip = |x: &G::Move| {
+                let at = posted.iter().find(|(y, _)| y == x).map(|(_, at)| *at);
+                at.is_some_and(|at| at <= li) || (lowest_first && li < last && !at.is_some_and(|at| at <= li + 1))
+            };
             let mut found = vec![];
             scan.run_but(&mut r, order, order + 1, &skip, &mut found);
             let stake: Score = if *side == *deciding { level.stake } else { -level.stake };
             let m = &p.moves[k];
             for (line, end) in found {
                 let Some(x) = line.first().cloned() else { continue };
-                match p.posted[k].iter_mut().find(|(y, _)| *y == x) { Some(e) => e.1 = li, None => p.posted[k].push((x, li)) }
+                match p.posted[k].iter_mut().find(|(y, _)| *y == x) { Some(e) => e.1 = e.1.min(li), None => p.posted[k].push((x, li)) }
                 // after each move: the line from the position after `m`; at the root: the line after its first move, which is `m` itself
                 let soon = line.len() as u32;
                 let line = match root { Root::AfterEach => line, Root::AtTheRoot => line[1..].to_vec() };
@@ -180,6 +196,8 @@ impl<'a, G: Game> AfterEachMoveByLevels<'a, G> {
     /// `name`: the producer's name (an item's `from`); `goal_name`: the item's `goal`; `levels`: the door of the levels; `side`: the side it works for (not the
     /// deciding side, else it posts nothing).
     pub fn new(name: &'static str, goal_name: &str, levels: Arc<dyn Levels<G> + 'a>, side: Role, l: &Limits) -> Self { AfterEachMoveByLevels(ByLevels::new(name, goal_name, levels, side, Root::AfterEach, l)) }
+    /// The kind kept of the order of the levels (see the head).
+    pub fn highest_first(mut self) -> Self { self.0.lowest_first = false; self }
 }
 
 impl<G: Game> Producer<G> for AfterEachMoveByLevels<'_, G> {
@@ -200,6 +218,8 @@ impl<'a, G: Game> ByOrderByLevels<'a, G> {
     /// `name`: the producer's name (an item's `from`); `goal_name`: the item's `goal`; `levels`: the door of the levels; `side`: the side it works for (the deciding
     /// side, else it posts nothing).
     pub fn new(name: &'static str, goal_name: &str, levels: Arc<dyn Levels<G> + 'a>, side: Role, l: &Limits) -> Self { ByOrderByLevels(ByLevels::new(name, goal_name, levels, side, Root::AtTheRoot, l)) }
+    /// The kind kept of the order of the levels (see the head).
+    pub fn highest_first(mut self) -> Self { self.0.lowest_first = false; self }
 }
 
 impl<G: Game> Producer<G> for ByOrderByLevels<'_, G> {

@@ -919,7 +919,9 @@ fn an_unread_column_is_not_taken_as_clean() {
 /// calculated orders the moves), `left` positions for the game, the default limits of the working space; then the finishing of its producers. What a test reads.
 struct ByLevelsAt { s: <R as Game>::State, d: cs_workspace::Decision<R>, finished: cs_workspace::Table<R>, record: String, top: f64 }
 
-fn decide_by_levels(fen: &str, left: u64) -> ByLevelsAt {
+fn decide_by_levels(fen: &str, left: u64) -> ByLevelsAt { decide_by_levels_with(fen, left, WsLimits::default()) }
+fn decide_by_levels_with(fen: &str, left: u64, ws: WsLimits) -> ByLevelsAt { decide_by_levels_of(fen, left, ws, Kinds::default()) }
+fn decide_by_levels_of(fen: &str, left: u64, ws: WsLimits, kinds: Kinds) -> ByLevelsAt {
     let k = kit();
     let g = &k.game;
     let s = g.read_state_text(fen).unwrap();
@@ -928,9 +930,7 @@ fn decide_by_levels(fen: &str, left: u64) -> ByLevelsAt {
     let marks = Marks::new(&k, &kept);
     let est = SpaceEstimate::new(Arc::new(SpaceModel::nothing(kept.texts.clone(), goals())), &marks, &NoGoals).unwrap();
     let facts = SpaceFacts { marks: &marks };
-    let kinds = Kinds::default();
     let first = estimate_of(&est, &goals_kit, &kinds);
-    let ws = WsLimits::default();
     let mut p = parts(&goals_kit, &facts, &*first, &ws, &kinds);
     let t = Instant::now();
     let d = cs_workspace::decide(g, &s, g.turn(&s), &mut p, &cs_workspace::Time { left, spent: 0, played: 0 }, &ws);
@@ -985,6 +985,9 @@ fn a_fork_after_our_move_is_proven_at_the_level_it_nets() {
     let under: Vec<(String, Option<f64>)> = r.finished.items.iter().filter(|it| it.under.as_ref() == Some(&castle) && it.side != deciding).map(|it| (cs_workspace::record::line_names(g, &r.s, it), it.stake)).collect();
     println!("OBS 88 levels: the other side's items under e1g1 in the finished table: {under:?}");
     assert!(under.iter().any(|(line, stake)| line.starts_with("e5e4") && *stake == Some(-1.0)), "{under:?}\n{}", r.record);
+    // plan 88 stage S13: the kind kept of `LEVEL_SETS`, a level at every whole point, proves the line at what it nets, 2
+    let fine = decide_by_levels_of("r1bqkbnr/ppp3pp/2n5/3ppp2/8/2NBPN2/PPPP1PPP/R1BQK2R w KQkq - 0 5", 3_000_000, WsLimits::default(), Kinds { level_set: cs_learn::cycle::space::LEVEL_SETS[1].into(), ..Kinds::default() });
+    assert!(fine.finished.items.iter().any(|it| it.under.as_ref() == Some(&castle) && it.side != deciding && it.stake == Some(-2.0)), "{}", fine.record);
     assert!(under.iter().all(|(_, stake)| stake.is_some_and(|x| x > -3.0)), "nothing is proven at 3 or more under e1g1: {under:?}");
     assert_ne!(r.d.played, castle, "{}", r.record);
     // two runs, one decision (the trace and the record), and one finished table
@@ -1025,9 +1028,44 @@ fn a_won_end_in_one_move_is_played_before_one_in_two() {
     println!("{}", r.record);
     assert!(played == "d1d8" || played == "f3f8", "played {played}\n{}", r.record);
     assert!(g.outcome(&g.apply(&r.s, &r.d.played)).is_some(), "the move played ends the game");
-    let deciding = g.turn(&r.s);
-    let soon: Vec<u32> = r.d.table.items.iter().filter(|it| it.side == deciding && it.goal == GOAL_WON).map(|it| it.soon).collect();
-    assert!(soon.contains(&1) && soon.contains(&2), "{soon:?}");
+    // the rule itself, on what stands in two columns: a won end of ours one move off scores above one two moves off, and both above a taking of the greatest unit;
+    // the other side's won end two moves off scores above (is the lesser loss than) one a move off
+    let kept = small_kept();
+    let marks = Marks::new(&k, &kept);
+    let est = SpaceEstimate::new(Arc::new(SpaceModel::nothing(kept.texts.clone(), goals())), &marks, &NoGoals).unwrap();
+    let goals_kit = Arc::new(kit());
+    let first = estimate_of(&est, &goals_kit, &Kinds::default());
+    let quiet = g.find_move(&r.s, "a2a3").unwrap();
+    let expected = |w: &Wdl| w.win + w.draw / 2.0;
+    let stands = |ours: bool, stake: f64, soon: u32| Standing { goal: GOAL_WON.into(), ours, stake: Some(stake), chance: 1.0, how: How::Calculated, soon };
+    let score = |x: Standing| expected(&first.of_move(g, &r.s, g.turn(&r.s), &quiet, &[x], &[]));
+    let (one, two, nine) = (score(stands(true, r.top, 1)), score(stands(true, r.top, 2)), score(Standing { goal: GOAL_LEVEL.into(), ..stands(true, 9.0, 1) }));
+    assert!(one > two && two > nine, "{one} {two} {nine}");
+    assert!(score(stands(false, -r.top, 2)) > score(stands(false, -r.top, 1)));
+    let before = estimate_of(&est, &goals_kit, &Kinds { first: FIRSTS[1].into(), ..Kinds::default() });
+    let b = |x: Standing| expected(&before.of_move(g, &r.s, g.turn(&r.s), &quiet, &[x], &[]));
+    assert_eq!(b(stands(true, r.top, 1)), b(stands(true, r.top, 2)), "the kind kept: every won end the same");
+}
+
+/// A TOOL FOR TRACING (plan 88 stage S11): one decision at each position of `SP_FEN` (several parted by `;`), the default kinds over an estimate of every weight
+/// 0, so only what was calculated orders the moves; `SP_LEFT` positions (3000000), `SP_ITEMS` and `SP_LINE_MOVES` as the harnesses read them. It prints the record.
+#[test]
+#[ignore]
+fn the_position() {
+    let fens = std::env::var("SP_FEN").expect("SP_FEN");
+    let d = WsLimits::default();
+    for fen in fens.split(';') {
+        let ws = WsLimits { items: env_u("SP_ITEMS", d.items as u64) as usize, line_moves: env_u("SP_LINE_MOVES", d.line_moves as u64) as u32, producer_step: env_u("SP_STEP", d.producer_step), ..WsLimits::default() };
+        // `fen@move`: only what stands under that move is printed, beside the move played
+        let (fen, asked) = match fen.split_once('@') { Some((f, m)) => (f.trim(), Some(m.trim())), None => (fen.trim(), None) };
+        let r = decide_by_levels_of(fen, env_u("SP_LEFT", 3_000_000), ws, kinds_of_env());
+        let Some(asked) = asked else { println!("{}", r.record); continue };
+        let k = kit();
+        let g = &k.game;
+        let row = |m: &str| r.record.lines().find(|l| l.trim_start().starts_with(&format!("{m} range"))).map(|l| l.split(" cells:").next().unwrap_or("").trim().to_string() + if l.contains("unread:") { " UNREAD" } else { "" }).unwrap_or_default();
+        let under: Vec<String> = r.finished.items.iter().filter(|it| it.under.as_ref().is_some_and(|u| g.move_name(&r.s, u) == asked)).map(|it| format!("{}:{}:{:?}", if it.side == g.turn(&r.s) { "ours" } else { "theirs" }, cs_workspace::record::line_names(g, &r.s, it), it.stake.unwrap_or(0.0))).collect();
+        println!("OBS 88 position `{fen}`: asked {} | played {} | stop {:?} spent {} | finished under the asked: {}", row(asked), row(&g.move_name(&r.s, &r.d.played)), r.d.stop, r.d.spent, under.join(" "));
+    }
 }
 
 /// PLAN 88 stage S8, (iv) THE NETTING, A DESPERADO: at `6k1/1p5p/2np4/4N3/8/8/P6P/6K1 w - - 0 1` our knight on e5 is attacked by the pawn on d6 and the knight on
@@ -1057,7 +1095,8 @@ fn a_taking_answered_by_a_taking_of_equal_worth_is_no_level() {
     let (left, n2) = read_under("a2a3");
     println!("OBS 88 levels: under e5c6 {desperado:?} ({n1} positions); under a2a3 {left:?} ({n2} positions)");
     assert!(desperado.is_empty(), "the taking answered by a taking of equal worth is no level: {desperado:?}");
-    assert!(left.iter().any(|(_, st)| *st == Some(-3.0)) && left.iter().all(|(_, st)| *st == Some(-3.0)), "{left:?}");
+    // plan 88 stage S12: the lowest level first posts a first move once for each level it holds (here 1, then 3); the greatest is 3
+    assert!(left.iter().any(|(_, st)| *st == Some(-3.0)) && left.iter().all(|(_, st)| st.is_some_and(|x| x >= -3.0 && x < 0.0)), "{left:?}");
 }
 
 /// PLAN 88 stage S8: AN ESTIMATE WRITTEN BEFORE THE TWO GOALS OF THE LEVELS (six goals) IS STILL READ: it loads, its estimate is made, and an item of a level goal,
@@ -1146,6 +1185,8 @@ fn kinds_of_env() -> Kinds {
         threats: by_name("SP_THREATS", &used.threats, &THREATS),
         unread: by_name("SP_UNREAD", &used.unread, &UNREAD),
         first: by_name("SP_FIRST", &used.first, &FIRSTS),
+        level_order: by_name("SP_LEVEL_ORDER", &used.level_order, &cs_learn::cycle::space::LEVEL_ORDERS),
+        level_set: by_name("SP_LEVEL_SET", &used.level_set, &cs_learn::cycle::space::LEVEL_SETS),
     }
 }
 

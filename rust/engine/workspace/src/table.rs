@@ -28,15 +28,21 @@ pub fn answered(a: &Answer) -> bool { a.low == a.high }
 /// An empty table for the legal moves of the side to move at `s` (the deciding side).
 pub fn empty<G: Game>(g: &G, s: &G::State) -> Table<G> { Table { items: vec![], moves: g.moves(s), cells: vec![] } }
 
-/// Add an item: dropped (None) where an item of the same position key, side, line and first move it was found under (`under`) is held already (plan 88 stage S8:
-/// and, where the producer set the new item's stake, of the same stake: a line proven at a higher level is another item than the same line at a lower one), or where
+/// Add an item: dropped (None) where an item of the same position key, side, line and first move it was found under (`under`) is held already. PLAN 88 stage S12:
+/// where the producer set the new item's stake and it is greater in size than the held item's, THE HELD ITEM'S STAKE IS RAISED TO IT and the new one dropped
+/// (None): the same line proven at a higher level stands for the lower one too (the goals of the levels are nested), so one row holds it. (Stage S8 kept it as
+/// another item; WHY NOT: read lowest level first, a line was posted once for each level it holds and the table filled to its cap, read 2026-12-17 in one
+/// position: 64 items, the line under the move asked about not among them.) Also dropped where
 /// the table holds `limits.items`, or where it was found under a move that is not a column; else it gets the next id and a row of cells: for an item found under a first
 /// move, `CAME_TRUE` in that move's column and `NO_PART` elsewhere; for any other, `UNASKED` where the calculator `asks` the question of it under that move and `NO_PART`
 /// elsewhere. An item found under a first move is treated alike whatever its side: of the deciding side (an opportunity proven under that move) or of another.
 /// Returns the row it was given.
 pub fn add<G: Game>(g: &G, s: &G::State, t: &mut Table<G>, mut item: Item<G>, calc: &dyn Calculator<G>, l: &Limits) -> Option<usize> {
     if t.items.len() >= l.items { return None; }
-    if t.items.iter().any(|x| x.at == item.at && x.side == item.side && x.line == item.line && x.under == item.under && (item.stake.is_none() || x.stake == item.stake)) { return None; }
+    if let Some(x) = t.items.iter_mut().find(|x| x.at == item.at && x.side == item.side && x.line == item.line && x.under == item.under) {
+        if let (Some(new), Some(held)) = (item.stake, x.stake) { if new.abs() > held.abs() { x.stake = Some(new); } }
+        return None;
+    }
     let row: Vec<Answer> = match &item.under {
         Some(u) => {
             if !t.moves.contains(u) { return None; }

@@ -1106,8 +1106,18 @@ pub fn near_goal<G: Game + Placed + 'static>(kit: &Arc<Kit<G>>, name: &str) -> G
 /// other side's threats are looked for, a name of `THREATS`. `unread` (plan 88, the repair of the unread column): what a column holds while a producer has not
 /// finished reading under its move, a name of `UNREAD`.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Kinds { pub stake: String, pub goal: String, pub threats: String, pub unread: String, pub first: String }
-impl Default for Kinds { fn default() -> Self { Kinds { stake: STAKES[0].into(), goal: GOAL_KEEPS.into(), threats: THREATS[0].into(), unread: UNREAD[0].into(), first: FIRSTS[0].into() } } }
+pub struct Kinds { pub stake: String, pub goal: String, pub threats: String, pub unread: String, pub first: String, pub level_order: String, pub level_set: String }
+impl Default for Kinds { fn default() -> Self { Kinds { stake: STAKES[0].into(), goal: GOAL_KEEPS.into(), threats: THREATS[0].into(), unread: UNREAD[0].into(), first: FIRSTS[0].into(), level_order: LEVEL_ORDERS[0].into(), level_set: LEVEL_SETS[0].into() } } }
+/// WHICH LEVELS OF WORTH THE PRODUCERS BY LEVELS READ, A CHOICE BY NAME (plan 88 stage S13; ledger row 160): the kind used, one level for each distinct worth
+/// of a kind of unit (`LevelsOfWorth::new`); the kind kept, every whole multiple of the least worth up to the greatest (`LevelsOfWorth::every_point`), which
+/// proves a gain between two worths at what it is. WHY NOT the kind kept, though it is the more exact: read one level after the other it costs a reading more
+/// for each point a line gains, and it did not score higher (read 2026-12-17, 200 games against an outside program held to a strength, one run each: with lines
+/// of two moves 0.405 against 0.420, with lines of three 0.302 against 0.427, 53 games not ended where 23). OWED: the level a line reaches found by halving the
+/// range of levels, not one after the other; then this kind is measured again.
+pub const LEVEL_SETS: [&str; 2] = ["the worths of the kinds of unit", "every whole point up to the greatest worth"];
+/// THE ORDER THE PRODUCERS BY LEVELS READ THE LEVELS IN WITHIN AN ORDER, A CHOICE BY NAME (plan 88 stage S12; ledger row 159; the head of
+/// `cs_workspace::kinds::levels`): the kind used first, the kind kept after it with its why-not there.
+pub const LEVEL_ORDERS: [&str; 2] = ["the lowest level first", "the highest level first"];
 
 /// WHAT AN UNREAD COLUMN HOLDS, A CHOICE BY NAME IN THE ASSEMBLY (plan 88, the repair of the unread column; SYSTEM_SPEC 11, the blocks on the working space), the
 /// kinds of the door `cs_workspace::Unread`, the one used first.
@@ -1193,6 +1203,19 @@ impl<G: Game + Placed + 'static> LevelsOfWorth<G> where Kit<G>: Send + Sync {
         levels.dedup();
         LevelsOfWorth { kit: kit.clone(), keeps: Arc::new(super::line::TakesAUnitAndKeepsIt::by_worth(kit.worth.clone())), worths_of_kinds: Arc::new(kind_worths(kit)), top: top_worth(kit), levels }
     }
+    /// THE KIND KEPT OF `LEVEL_SETS`, its why-not there (plan 88 stage S13; ledger row 160): EVERY WHOLE MULTIPLE OF THE LEAST WORTH UP TO THE GREATEST WORTH of a kind of unit (by
+    /// the given table 1, 2, ... 9), so a gain that falls between two worths of units is proven at what it is (a unit of 3 for one of 1 is 2, a unit of 5 for
+    /// one of 3 is 2, a unit of 5 for one of 1 is 4), where `new` rounds it down to the worth below. Read lowest first, a first move is read at a level only
+    /// where it holds the one below, so the added levels are read only for first moves that already gain.
+    pub fn every_point(kit: &Arc<Kit<G>>) -> Self {
+        let mut x = Self::new(kit);
+        let least = least_worth(kit);
+        if let (Some(most), true) = (x.levels.first().copied(), least.is_finite() && least > 0.0) {
+            let n = (most / least).round() as u32;
+            x.levels = (1..=n).rev().map(|i| i as f64 * least).collect();
+        }
+        x
+    }
     /// The stakes of the levels below the won end, in falling order.
     pub fn worths(&self) -> &[f64] { &self.levels }
 }
@@ -1270,11 +1293,14 @@ pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn
     let mut producers: Vec<Box<dyn Producer<G> + 'a>> = vec![];
     if threats == 0 {
         // the kind used (see `THREATS`): every line read by levels of worth, each item with the stake of its level; the levels made once for the parts
-        let levels: Arc<dyn Levels<G> + 'a> = Arc::new(LevelsOfWorth::new(goals));
-        producers.push(Box::new(InItsOwnDecision::new(ByOrderByLevels::new(LEVELS_FIRST, GOAL_LEVEL, levels.clone(), 0, l), 0)));
-        producers.push(Box::new(InItsOwnDecision::new(ByOrderByLevels::new(LEVELS_SECOND, GOAL_LEVEL, levels.clone(), 1, l), 1)));
-        producers.push(Box::new(AfterEachMoveByLevels::new(LEVELS_AFTER_FIRST, GOAL_LEVEL_AFTER, levels.clone(), 0, l)));
-        producers.push(Box::new(AfterEachMoveByLevels::new(LEVELS_AFTER_SECOND, GOAL_LEVEL_AFTER, levels, 1, l)));
+        let levels: Arc<dyn Levels<G> + 'a> = Arc::new(match kinds.level_set.as_str() { x if x == LEVEL_SETS[0] => LevelsOfWorth::new(goals), x if x == LEVEL_SETS[1] => LevelsOfWorth::every_point(goals), x => panic!("no kind of the set of levels `{x}`") });
+        let lowest = match kinds.level_order.as_str() { x if x == LEVEL_ORDERS[0] => true, x if x == LEVEL_ORDERS[1] => false, x => panic!("no kind of the order of the levels `{x}`") };
+        let at_root = |name: &'static str, side: Role| { let p = ByOrderByLevels::new(name, GOAL_LEVEL, levels.clone(), side, l); if lowest { p } else { p.highest_first() } };
+        let after = |name: &'static str, side: Role| { let p = AfterEachMoveByLevels::new(name, GOAL_LEVEL_AFTER, levels.clone(), side, l); if lowest { p } else { p.highest_first() } };
+        producers.push(Box::new(InItsOwnDecision::new(at_root(LEVELS_FIRST, 0), 0)));
+        producers.push(Box::new(InItsOwnDecision::new(at_root(LEVELS_SECOND, 1), 1)));
+        producers.push(Box::new(after(LEVELS_AFTER_FIRST, 0)));
+        producers.push(Box::new(after(LEVELS_AFTER_SECOND, 1)));
         producers.push(Box::new(InItsOwnDecision::new(EndsProducer::new(ENDS_FIRST, GOAL_WON, GOAL_SHARED, 0, l), 0)));
         producers.push(Box::new(InItsOwnDecision::new(EndsProducer::new(ENDS_SECOND, GOAL_WON, GOAL_SHARED, 1, l), 1)));
     } else {

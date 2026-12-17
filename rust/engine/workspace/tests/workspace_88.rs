@@ -843,10 +843,18 @@ fn posted(p: &mut dyn Producer<Row>, s: &S, deciding: Role) -> Vec<(Option<M>, V
 /// The deciding side's own lines at the root ("AB.B": 0x1 takes a unit and keeps it): one item under 0x1 itself at level 1, stake +1, its line empty (the line
 /// after its first move). Made for the deciding side, the producer after each move posts nothing; made for the other side, the producer at the root posts
 /// nothing; each says nothing unread once done.
+/// PLAN 88 stage S12: this is THE KIND KEPT of the order of the levels, the highest first (`highest_first()`). THE KIND USED, the lowest first, reads a first
+/// move at a level only where it holds the level below, and posts it once for each level it holds, lowest first: at "A.B" the take 2x1 under 0-1 at 1, at 2 and
+/// at the won end, three items, the greatest stake the same as the kind kept posts; at "A.A.B" and "AB.B" the one item at level 1 as before.
 #[test]
 fn the_producers_by_levels_post_the_highest_level_only() {
     let l = Limits::default();
-    let after = |side: Role| AfterEachMoveByLevels::new("levels after", "level after", row_levels(), side, &l);
+    let used = |side: Role| AfterEachMoveByLevels::new("levels after", "level after", row_levels(), side, &l);
+    let at_all: Vec<Option<f64>> = posted(&mut used(1), &at("A.B"), 0).into_iter().map(|(under, line, stake)| { assert_eq!((under, line), (Some(mv(0, 1)), vec![mv(2, 1)])); stake }).collect();
+    assert_eq!(at_all, vec![Some(-1.0), Some(-2.0), Some(-row_top())]);
+    assert_eq!(posted(&mut used(1), &at("A.A.B"), 0), vec![(Some(mv(2, 3)), vec![mv(4, 3)], Some(-1.0))]);
+    assert_eq!(posted(&mut ByOrderByLevels::new("levels", "level", row_levels(), 0, &l), &at("AB.B"), 0), vec![(Some(mv(0, 1)), vec![], Some(1.0))]);
+    let after = |side: Role| AfterEachMoveByLevels::new("levels after", "level after", row_levels(), side, &l).highest_first();
     assert_eq!(posted(&mut after(1), &at("A.B"), 0), vec![(Some(mv(0, 1)), vec![mv(2, 1)], Some(-row_top()))]);
     let s = at("A.A.B");
     assert_eq!(g_moves(&s), vec![mv(0, 1), mv(2, 1), mv(2, 3)]);
@@ -854,7 +862,7 @@ fn the_producers_by_levels_post_the_highest_level_only() {
     assert_eq!(posted(&mut p, &s, 0), vec![(Some(mv(2, 3)), vec![mv(4, 3)], Some(-1.0))]);
     assert!(g_moves(&s).iter().all(|m| p.unread(m).is_none()) && p.side() == Some(1));
     assert!(posted(&mut after(0), &s, 0).is_empty(), "made for the deciding side");
-    let root = |side: Role| ByOrderByLevels::new("levels", "level", row_levels(), side, &l);
+    let root = |side: Role| ByOrderByLevels::new("levels", "level", row_levels(), side, &l).highest_first();
     let s = at("AB.B");
     let mut ours = root(0);
     assert_eq!(posted(&mut ours, &s, 0), vec![(Some(mv(0, 1)), vec![], Some(1.0))]);
@@ -876,14 +884,16 @@ fn a_stake_set_by_the_producer_survives_fill() {
     fill(&g, &s, 0, &p, &mut left, &[]);
     assert_eq!(left.stake, p.stake.of(&g, &s, &left.end, 0, &est, &ToWin));
     assert!(left.stake.is_some() && left.stake != Some(-1.0));
-    // the table: the same line under the same move proven at two levels is two items; at one level, one; an item whose stake the door fills is the same item as
-    // one held of the same line, whatever the stake that one was filled with (the build before)
+    // the table (plan 88 stage S12): the same line under the same move proven at a higher level raises the stake of the item held, one row; a lower level or the
+    // same level again changes nothing; an item whose stake the door fills is the same item as one held of the same line, whatever that one's stake
     let mut t = table::empty(&g, &s);
     let under = |stake: Option<f64>| Item { under: Some(mv(0, 1)), stake, ..item(1, vec![mv(2, 1)], s.clone(), "levels after") };
     assert_eq!(table::add(&g, &s, &mut t, under(Some(-1.0)), &Mute, &l), Some(0));
-    assert_eq!(table::add(&g, &s, &mut t, under(Some(-2.0)), &Mute, &l), Some(1), "a higher level of the same line");
-    assert_eq!(table::add(&g, &s, &mut t, under(Some(-1.0)), &Mute, &l), None, "the same level again");
+    assert_eq!(table::add(&g, &s, &mut t, under(Some(-2.0)), &Mute, &l), None, "a higher level of the same line");
+    assert_eq!((t.items.len(), t.items[0].stake), (1, Some(-2.0)), "the stake held is raised");
+    assert_eq!(table::add(&g, &s, &mut t, under(Some(-1.0)), &Mute, &l), None, "a lower level");
     assert_eq!(table::add(&g, &s, &mut t, under(None), &Mute, &l), None, "a stake left to the door: the same line is the same item");
+    assert_eq!((t.items.len(), t.items[0].stake), (1, Some(-2.0)));
 }
 
 /// A made producer of the FIRST side (the deciding side at p1) that reads slowly and finds nothing: an undirected step reads one position; a step under a move
