@@ -17,6 +17,10 @@
 //! attacker), and goes on from the first move it stopped at (a first move whose order was found keeps it, and the position after it, until its line is written). A step whose allowance is
 //! below what the top of one first move's tree reads (the move and its replies: what is below them is held in the `Known`) makes no progress; the controller's clock then ends it.
 //!
+//! THE SCAN OF A ROOT'S FIRST MOVES (`Scan`, plan 88 stage S2b) is the part of the producer that is shared: the first moves of one root in the game's order, each read for its least
+//! order with the reading above and written as a line and an end, stepped and resumable. `ByOrderProducer` scans the position (its side to move); the producer `after_each::AfterEachMove`
+//! scans the position after each first move of the deciding side, through the same `Scan` and `Reader`; nothing of the search is copied there.
+//!
 //! CALCULATOR. `asks`: a threat under every move, an opportunity under its own first move only. `ask(item, m)`: a threat (the item's side is not the side to move): after `m`, does that
 //! side still have the goal by a tree of an order below `line_moves` (yes 1, no 0; the game ended under `m`: 0, as the trees read an ended position); an opportunity under its first
 //! move: is that move still a first move of order 0 or more (the producer's question, now with the allowance given). One `Known` per attacker (the calculator holds one goal) is kept
@@ -36,11 +40,12 @@ pub type Goal<G> = Box<dyn Fn(&<G as Game>::State, &<G as Game>::Move) -> bool +
 /// The plies a tree of order `n` is read to: n + 1 own moves with the n replies between them.
 fn plies(n: u32) -> u32 { 2 * n + 1 }
 
-/// One reading over the trees, with one fuse across every tree it asks and every position it makes itself.
-struct Reader<'r, G: Game> { g: &'r G, goal: &'r OneMove<'r, G>, attacker: Role, left: u64, made: u64, known: Known }
+/// One reading over the trees, with one fuse across every tree it asks and every position it makes itself. Shared with `after_each` (plan 88 stage S2b).
+pub(crate) struct Reader<'r, G: Game> { pub(crate) g: &'r G, pub(crate) goal: &'r OneMove<'r, G>, pub(crate) attacker: Role, pub(crate) left: u64, pub(crate) made: u64, pub(crate) known: Known }
 
 impl<'r, G: Game> Reader<'r, G> {
-    fn make(&mut self, s: &G::State, m: &G::Move) -> Option<G::State> {
+    /// The position after `m` at `s`, counted against the fuse; None where the fuse is spent.
+    pub(crate) fn make(&mut self, s: &G::State, m: &G::Move) -> Option<G::State> {
         if self.left == 0 { return None; }
         self.left -= 1;
         self.made += 1;
@@ -73,14 +78,59 @@ fn after_first<G: Game>(r: &mut Reader<G>, c: &G::State, n: u32) -> Option<bool>
 }
 
 /// The least order (below `orders`) of which `m` is a first move at `root` (the attacker to move), with the position after `m` where it was made (an order of 1 or more); None where
-/// it is of none. Outer None: the fuse.
-fn order_of<G: Game>(r: &mut Reader<G>, root: &G::State, m: &G::Move, orders: u32) -> Option<Option<(u32, Option<G::State>)>> {
-    if orders == 0 { return Some(None); }
-    if (r.goal)(root, m) { return Some(Some((0, None))); }
+/// it is of none, or where its least order is below `least` (plan 88 stage S2b: a scan that reads the orders in rising order over every first move asks each order once; the
+/// producer by order asks from 0). Outer None: the fuse.
+fn order_of<G: Game>(r: &mut Reader<G>, root: &G::State, m: &G::Move, least: u32, orders: u32) -> Option<Option<(u32, Option<G::State>)>> {
+    if orders == 0 || least >= orders { return Some(None); }
+    if (r.goal)(root, m) { return Some(if least == 0 { Some((0, None)) } else { None }); }
     if orders == 1 { return Some(None); }
     let c = r.make(root, m)?;
-    for n in 1..orders { if after_first(r, &c, n)? { return Some(Some((n, Some(c)))); } }
+    for n in 1..orders { if after_first(r, &c, n)? { return Some(if n >= least { Some((n, Some(c))) } else { None }); } }
     Some(None)
+}
+
+/// THE SCAN OF THE FIRST MOVES OF ONE ROOT (see the head comment; plan 88 stage S2b, shared by `ByOrderProducer` and `after_each::AfterEachMove`): the root (its attacker to move),
+/// its first moves in the game's order, the next one to read, and what was found of it before a step ran out while writing its line (its order and the position after it).
+pub(crate) struct Scan<G: Game> { root: G::State, firsts: Vec<G::Move>, next: usize, found: Option<(u32, Option<G::State>)> }
+
+impl<G: Game> Scan<G> {
+    /// A scan of every first move of `root`, from the first.
+    pub(crate) fn new(g: &G, root: G::State) -> Self { let firsts = g.moves(&root); Scan { root, firsts, next: 0, found: None } }
+    /// Every first move was read.
+    pub(crate) fn done(&self) -> bool { self.next >= self.firsts.len() }
+    /// Read on from the first move it stopped at, each for an order from `least` to below `orders` (`order_of`), and write, for each found, its line and the position at the end
+    /// of it into `out`: the first move and, for an order of 1 or more where the game gives a pass, the move that has the goal once the other side passes (found by the goal door
+    /// alone); the end after the line (the other side passing between). It stops where the reader's fuse runs out, keeping what it had found of the move it stopped at.
+    pub(crate) fn run(&mut self, r: &mut Reader<G>, least: u32, orders: u32, out: &mut Vec<(Vec<G::Move>, G::State)>) {
+        let g = r.g;
+        while self.next < self.firsts.len() {
+            let m = &self.firsts[self.next];
+            if self.found.is_none() {
+                match order_of(r, &self.root, m, least, orders) {
+                    None => break,
+                    Some(None) => { self.next += 1; continue; }
+                    Some(found) => self.found = found,
+                }
+            }
+            // the line: the first move, and for an order of 1 or more the move that has the goal once the other side passes; the end after it
+            let Some((n, after)) = self.found.as_mut() else { break };
+            let c = match after.take() { Some(c) => c, None => match r.make(&self.root, m) { Some(c) => c, None => break } };
+            let mut line = vec![m.clone()];
+            let mut end = c.clone();
+            if *n >= 1 {
+                if let Some(p) = g.pass(&c).filter(|p| g.outcome(p).is_none()) {
+                    if let Some(m2) = g.moves(&p).into_iter().find(|x| (r.goal)(&p, x)) {
+                        let Some(e) = r.make(&p, &m2) else { *after = Some(c); break };
+                        line.push(m2);
+                        end = e;
+                    }
+                }
+            }
+            out.push((line, end));
+            self.found = None;
+            self.next += 1;
+        }
+    }
 }
 
 /// The position where `side` is to move: `s` itself, or `s` after a pass of the side to move; None where neither (the game is over, or gives no pass).
@@ -98,62 +148,32 @@ pub struct ByOrderProducer<G: Game> {
     side: Role,
     orders: u32,
     known: Known,
-    root: Option<G::State>,
-    firsts: Vec<G::Move>,
-    next: usize,
-    /// what was found of the first move at `next` before a step ran out while writing its line: its order and the position after it
-    found: Option<(u32, Option<G::State>)>,
+    /// the scan of the root's first moves (see `Scan`); None where the side has no root at the position
+    scan: Option<Scan<G>>,
 }
 
 impl<G: Game> ByOrderProducer<G> {
     /// `name`: the producer's name (an item's `from`); `goal_name`: the item's `goal`; `goal`: the door of one move; `side`: the side it works for.
     pub fn new(name: &'static str, goal_name: &str, goal: Goal<G>, side: Role, l: &Limits) -> Self {
-        ByOrderProducer { name, goal_name: goal_name.to_string(), goal, side, orders: l.line_moves, known: Known::new(), root: None, firsts: vec![], next: 0, found: None }
+        ByOrderProducer { name, goal_name: goal_name.to_string(), goal, side, orders: l.line_moves, known: Known::new(), scan: None }
     }
 }
 
 impl<G: Game> Producer<G> for ByOrderProducer<G> {
     fn name(&self) -> &'static str { self.name }
     fn start(&mut self, g: &G, s: &G::State, _deciding: Role) {
-        self.root = root_for(g, s, self.side);
-        self.firsts = self.root.as_ref().map(|r| g.moves(r)).unwrap_or_default();
-        self.next = 0;
-        self.found = None;
+        self.scan = root_for(g, s, self.side).map(|root| Scan::new(g, root));
     }
     fn step(&mut self, g: &G, s: &G::State, allowance: u64) -> Step<G> {
-        let Some(root) = self.root.clone() else { return Step { items: vec![], spent: 0, done: true } };
+        let Some(scan) = self.scan.as_mut() else { return Step { items: vec![], spent: 0, done: true } };
         let goal: &OneMove<G> = &*self.goal;
         let mut r = Reader { g, goal, attacker: self.side, left: allowance, made: 0, known: std::mem::take(&mut self.known) };
-        let mut items = vec![];
-        while self.next < self.firsts.len() {
-            let m = &self.firsts[self.next];
-            if self.found.is_none() {
-                match order_of(&mut r, &root, m, self.orders) {
-                    None => break,
-                    Some(None) => { self.next += 1; continue; }
-                    Some(found) => self.found = found,
-                }
-            }
-            // the line: the first move, and for an order of 1 or more the move that has the goal once the other side passes; the end after it
-            let Some((n, after)) = self.found.as_mut() else { break };
-            let c = match after.take() { Some(c) => c, None => match r.make(&root, m) { Some(c) => c, None => break } };
-            let mut line = vec![m.clone()];
-            let mut end = c.clone();
-            if *n >= 1 {
-                if let Some(p) = g.pass(&c).filter(|p| g.outcome(p).is_none()) {
-                    if let Some(m2) = g.moves(&p).into_iter().find(|x| goal(&p, x)) {
-                        let Some(e) = r.make(&p, &m2) else { *after = Some(c); break };
-                        line.push(m2);
-                        end = e;
-                    }
-                }
-            }
-            items.push(Item { id: 0, at: g.key(s), side: self.side, line, end, goal: self.goal_name.clone(), now: vec![], then: vec![], stake: None, from: self.name });
-            self.found = None;
-            self.next += 1;
-        }
+        let mut found = vec![];
+        scan.run(&mut r, 0, self.orders, &mut found);
+        let items = found.into_iter().map(|(line, end)| Item { id: 0, at: g.key(s), side: self.side, line, end, goal: self.goal_name.clone(), now: vec![], then: vec![], stake: None, from: self.name, under: None }).collect();
+        let done = scan.done();
         self.known = std::mem::take(&mut r.known);
-        Step { items, spent: r.made, done: self.next >= self.firsts.len() }
+        Step { items, spent: r.made, done }
     }
 }
 
@@ -173,7 +193,7 @@ impl<G: Game> Calculator<G> for ByOrderCalculator<G> {
         let known = self.known.remove(&item.side).unwrap_or_default();
         let mut r = Reader { g, goal, attacker: item.side, left: allowance, made: 0, known };
         let v: Option<bool> = if item.side == g.turn(s) {
-            order_of(&mut r, s, m, self.orders).map(|o| o.is_some())
+            order_of(&mut r, s, m, 0, self.orders).map(|o| o.is_some())
         } else {
             match r.make(s, m) {
                 None => None,

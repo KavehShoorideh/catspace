@@ -33,6 +33,9 @@ pub struct Answer { pub low: f64, pub high: f64, pub how: How, pub spent: u64 }
 /// moves (the other side passing between, as a search by order reads it) or the other side's replies as well (the kind `ends` since plan 88 stage S2). `end` is the position the line reaches.
 /// `now` and `then` are the facts that hold today and at the end, as the door `Facts` words them. `stake` is how much the item changes the game for the deciding side, filled by the
 /// controller through the door `Stake` in that kind's unit (None until asked); the table is ordered by its size.
+/// `under` (plan 88 stage S2b; SYSTEM_SPEC 11, the blocks on the working space; ledger rows 147 and 150): None for an item found at the position as it stands;
+/// Some(m) for an item FOUND UNDER THIS FIRST MOVE `m` OF THE DECIDING SIDE: its `line` is played from the position after `m`, the item takes part only in
+/// `m`'s column, and its answer there is already calculated (it comes true), so no calculator is asked of it.
 #[derive(Clone)]
 pub struct Item<G: Game> {
     pub id: u32,
@@ -45,6 +48,7 @@ pub struct Item<G: Game> {
     pub then: Vec<String>,
     pub stake: Option<Score>,
     pub from: &'static str,
+    pub under: Option<G::Move>,
 }
 
 /// THE TABLE: the items down the side, the deciding side's candidate first moves across; `cells[i][j]` answers "if we play `moves[j]`, does `items[i]` come true?".
@@ -63,7 +67,7 @@ pub trait Producer<G: Game> {
 }
 
 /// THE DOOR OF THE CALCULATOR. It answers one cell: if the deciding side plays `m` at `s`, does `item` come true? `asks` says whether the question has any sense for that move (an opportunity is
-/// asked only under its own first move). `cost` is the positions the next asking is expected to read. An asking that runs out of `allowance` answers 0 and 1 and may be asked again with more;
+/// asked only under its own first move; an item found under one first move, `Item::under`, is never asked: the table holds its answer from the start). `cost` is the positions the next asking is expected to read. An asking that runs out of `allowance` answers 0 and 1 and may be asked again with more;
 /// what it learned is kept by the calculator, keyed by the position, so nothing is read twice.
 pub trait Calculator<G: Game> {
     fn name(&self) -> &'static str;

@@ -1,8 +1,12 @@
 //! PLAN 88 stage W (SYSTEM_SPEC 11, the blocks on the working space; ledger row 145). THE TESTS OF EACH PART of the working space: each part does what its door says, on small made positions
 //! of a tiny game written here (THE ROW), with made kinds of `Estimate` and `Facts`. Nothing here asks whether the whole plays well: no match, no puzzle set, no corpus.
+//! PLAN 88 stage S2b (ledger rows 147, 150): the producer `AfterEachMove` posts, under a move that leaves a unit to be taken, an item whose stake by the balance is below 0, and
+//! nothing under a move that leaves nothing; stepped small it posts what it posts in one step; an item found under a move takes part only in that move's column, calculated 1
+//! there; the assembly with it decides the same twice and never asks a calculator of such an item.
 use cs_game::{Game, Role};
 use cs_workspace::aim::ToWin;
 use cs_workspace::clock::EvenShare;
+use cs_workspace::kinds::after_each::AfterEachMove;
 use cs_workspace::kinds::by_order::{ByOrderCalculator, ByOrderProducer, Goal};
 use cs_workspace::kinds::ends::{EndsCalculator, EndsProducer};
 use cs_workspace::kinds::Both;
@@ -134,7 +138,7 @@ fn parts<'a>(l: &Limits, est: &'a Linear, facts: &'a Units) -> Parts<'a, Row> {
 fn plenty() -> Time { Time { left: 1_000_000, spent: 0, played: 0 } }
 
 fn item(side: Role, line: Vec<M>, end: S, from: &'static str) -> Item<Row> {
-    Item { id: 0, at: 7, side, line, end, goal: "takes".into(), now: vec![], then: vec![], stake: None, from }
+    Item { id: 0, at: 7, side, line, end, goal: "takes".into(), now: vec![], then: vec![], stake: None, from, under: None }
 }
 
 /// The held move has no lower low than any other move.
@@ -502,4 +506,98 @@ fn record_prints_the_decision() {
     assert!(r.contains("theirs goal takes from by_order:second line 2x3 stake -0.100"), "{r}");
     assert!(r.contains("  3x2 range ["), "{r}");
     assert!(r.contains("produced by by_order:first") && r.contains("asked #") && r.contains("held 3x2"), "{r}");
+}
+
+/// The items `AfterEachMove` posts at `s` (the first side deciding) in one step of plenty, with the step's `done`.
+fn after_each_items(side: Role, s: &S, l: &Limits) -> (Vec<Item<Row>>, bool) {
+    let mut p = AfterEachMove::new("after:theirs", "takes after", takes(), side, l);
+    Producer::<Row>::start(&mut p, &ROW, s, 0);
+    let st = p.step(&ROW, s, 1_000_000);
+    (st.items, st.done)
+}
+
+/// PLAN 88 stage S2b (ledger rows 147, 150): at p1 the first side decides. Its move 0-1 steps next to the second side's unit on 2, which can then take it (2x1) as well as the unit on 3
+/// (2x3): the producer posts items under 0-1, each of the second side, each played from the position after 0-1, each with a stake by the balance below 0 (the deciding side loses a
+/// unit at the line's end). Its move 3x2 takes that unit and leaves nothing to be taken: no item under it. The producer made for the deciding side posts nothing.
+#[test]
+fn after_each_move_posts_what_a_move_leaves_to_be_taken() {
+    use cs_workspace::stake::ByBalanceAndEnd;
+    let (g, l, s, est) = (ROW, Limits::default(), p1(), Linear);
+    let (items, done) = after_each_items(1, &s, &l);
+    assert!(done);
+    let under = |m: M| -> Vec<&Item<Row>> { items.iter().filter(|x| x.under == Some(m.clone())).collect() };
+    let lines: Vec<Vec<M>> = under(mv(0, 1)).iter().map(|x| x.line.clone()).collect();
+    assert!(lines.contains(&vec![mv(2, 1)]) && lines.contains(&vec![mv(2, 3)]), "{lines:?}");
+    assert!(under(mv(3, 2)).is_empty(), "the move that takes the unit on 2 leaves nothing to be taken");
+    assert!(under(mv(3, 4)).iter().any(|x| x.line == vec![mv(5, 4)]), "3-4 steps next to the unit on 5");
+    let top = 1.0 + g.initial().cells.iter().filter(|c| **c >= 0).count() as f64;
+    let stake = ByBalanceAndEnd::<Row> { balance: Box::new(row_balance), top };
+    let after = g.apply(&s, &mv(0, 1));
+    for it in under(mv(0, 1)) {
+        assert_eq!((it.side, it.from, it.goal.as_str(), it.at), (1, "after:theirs", "takes after", g.key(&s)));
+        assert_eq!(it.end, g.apply(&after, &it.line[0]), "an order-0 line is one move from the position after the first move");
+        assert!(stake.of(&g, &s, &it.end, 0, &est, &ToWin).unwrap() < 0.0, "the stake by the balance says a unit is lost");
+    }
+    assert_eq!(record::line_names(&g, &s, under(mv(0, 1))[0]), "2x1", "the line is named from the position after the move it is under");
+    // made for the deciding side: nothing, done at once
+    let (mine, done) = after_each_items(0, &s, &l);
+    assert!(mine.is_empty() && done);
+    // stepped small (an allowance above what the top of one first move's tree reads here: the move and its replies), it goes on where it stopped and posts what one step of
+    // plenty posts
+    let small_step = 10;
+    let mut p = AfterEachMove::new("after:theirs", "takes after", takes(), 1, &l);
+    Producer::<Row>::start(&mut p, &g, &s, 0);
+    let (mut small, mut steps) = (vec![], 0);
+    loop {
+        let st = p.step(&g, &s, small_step);
+        assert!(st.spent <= small_step);
+        small.extend(st.items.into_iter().map(|x| (x.under, x.line)));
+        steps += 1;
+        if st.done { break; }
+        assert!(steps < 1000, "the stepped producer does not finish");
+    }
+    assert!(steps > 1);
+    assert_eq!(small, items.iter().map(|x| (x.under.clone(), x.line.clone())).collect::<Vec<_>>());
+}
+
+/// PLAN 88 stage S2b: an item found under a first move takes part only in that move's column, calculated 1 there from the start, whatever the calculator would ask; the same line
+/// under another move, or at the root, is another item; an item under a move that is not a column is dropped.
+#[test]
+fn an_item_found_under_a_move_takes_part_only_in_its_column() {
+    let (g, s, l) = (ROW, p1(), Limits::default());
+    let mut t = table::empty(&g, &s);
+    let under = |m: M| Item { under: Some(m), ..item(1, vec![mv(2, 1)], s.clone(), "after:theirs") };
+    assert_eq!(table::add(&g, &s, &mut t, under(mv(0, 1)), &Mute, &l), Some(0));
+    assert_eq!(t.cells[0][0], table::CAME_TRUE);
+    assert_eq!((t.cells[0][0].low, t.cells[0][0].high, t.cells[0][0].how), (1.0, 1.0, How::Calculated));
+    assert!(!table::takes_part(&t.cells[0][1]) && !table::takes_part(&t.cells[0][2]), "the calculator `Mute` asks every cell, and is not consulted");
+    for against in [true, false] {
+        assert_eq!(table::standing(&t, 0, 0, against).iter().map(|x| (x.ours, x.chance, x.how)).collect::<Vec<_>>(), vec![(false, 1.0, How::Calculated)]);
+        assert!(table::standing(&t, 0, 1, against).is_empty() && table::standing(&t, 0, 2, against).is_empty());
+    }
+    assert_eq!(table::add(&g, &s, &mut t, under(mv(0, 1)), &Mute, &l), None, "the same item under the same move");
+    assert_eq!(table::add(&g, &s, &mut t, under(mv(3, 4)), &Mute, &l), Some(1), "the same line under another move");
+    assert_eq!(table::add(&g, &s, &mut t, item(1, vec![mv(2, 1)], s.clone(), "after:theirs"), &Mute, &l), Some(2), "the same line at the root");
+    assert!(t.cells[2].iter().all(|a| *a == table::UNASKED));
+    assert_eq!(table::add(&g, &s, &mut t, under(mv(4, 5)), &Mute, &l), None, "under a move that is not a column");
+}
+
+/// PLAN 88 stage S2b: the assembly with the producer `AfterEachMove` for each side decides the same twice (equal traces and records); its items stand in the table, and no
+/// calculator is asked of them.
+#[test]
+fn after_each_assembled_decides_the_same_twice() {
+    let (g, l, est, facts) = (ROW, Limits::default(), Linear, Units);
+    let s = p1();
+    let with_after = || { let mut p = parts(&l, &est, &facts); p.producers.push(Box::new(AfterEachMove::new("after:first", "takes after", takes(), 0, &l))); p.producers.push(Box::new(AfterEachMove::new("after:second", "takes after", takes(), 1, &l))); p };
+    let (mut a, mut b) = (with_after(), with_after());
+    let (da, db) = (decide(&g, &s, 0, &mut a, &plenty(), &l), decide(&g, &s, 0, &mut b, &plenty(), &l));
+    assert_eq!(da.trace, db.trace);
+    assert_eq!(record(&g, &s, &da), record(&g, &s, &db));
+    assert_eq!((da.played.clone(), da.stop, da.spent), (db.played.clone(), db.stop, db.spent));
+    let under: Vec<u32> = da.table.items.iter().filter(|x| x.under.is_some()).map(|x| x.id).collect();
+    assert!(!under.is_empty(), "{}", record(&g, &s, &da));
+    assert!(da.table.items.iter().all(|x| x.under.is_none() || x.from == "after:second"), "the producer of the deciding side posts nothing");
+    assert!(!da.trace.iter().any(|x| matches!(x, Did::Asked { item, .. } if under.contains(item))), "an item found under a move is never asked");
+    let r = record(&g, &s, &da);
+    assert!(r.contains("from after:second under 0-1 line 2x1"), "{r}");
 }
