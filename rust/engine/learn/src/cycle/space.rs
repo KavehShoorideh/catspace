@@ -1034,8 +1034,13 @@ impl<'a, G: Game + Placed> CalculatedFirst<'a, G> {
         let theirs = standing.iter().filter(|x| !x.ours).map(at).fold(0.0, f64::min);
         let proven = |goal: &str| goal == GOAL_LEVEL || goal == GOAL_LEVEL_AFTER || goal == GOAL_WON;
         let ours = standing.iter().filter(|x| x.ours && proven(&x.goal)).map(at).fold(0.0, f64::max);
-        let first = if theirs < 0.0 { own.min(theirs) } else { own };
-        if ours > 0.0 { first.max(ours) } else { first }
+        // PLAN 88 stage S9, CORRECTED (ledger row 156): a proven line of ours short of the won end does NOT set the other side's items under the move aside. Its
+        // proof says that after every reply we still have a move that reaches the level; it does not say the other side has no won end or greater taking of its
+        // own meanwhile (traced: 9 mates in one against us in 200 games, each after a taking of ours whose own item, the taking itself, stood above the other
+        // side's won end). Only a won end of ours stands whatever the other side has: it holds against every reply and ends the game.
+        if ours >= self.top { return ours; }
+        let best = own.max(ours);
+        if theirs < 0.0 { best.min(theirs) } else { best }
     }
 }
 impl<G: Game + Placed> Estimate<G> for CalculatedFirst<'_, G> {
