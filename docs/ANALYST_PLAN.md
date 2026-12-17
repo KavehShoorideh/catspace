@@ -23124,3 +23124,21 @@ The defect of S16 at the small end, repaired: `controller::slice_for` halves a s
 
 The last row reads the same positions as before and differs by one standard error of a difference: chance. OWED at the small end: which producer reads first when the share does not cover them all (now the parts' order, our own lines before the other side's).
 
+### 88 S17: THE FINDER OF FAR GOALS BUILT AND RUN ONCE (2026-12-17; SYSTEM_SPEC 11, the block "The finder of far goals"; ledger row 164; ONE RUN, a guide)
+
+BUILT by a builder on `exp/finder-of-goals`, merged (ff5bfaa4): `candidate_goals` (23 candidates on this game: each count kind that reads no places, alone and with each one kind of unit), `LogRows` (`read`, `fit_on` a subset of the far columns, `given_up` by the estimate's own order, the fitted and the held-out games apart), `find_goals` (forward selection, the stop on the held-out games), `found_goals_file`; the harness `the_finder`. 28 fast tests of the loop. Where it left the written interface: the held-out measure reads the columns of what stands as well (the estimate has them); one more stop (the best candidate does not lower the fitted loss); it runs from its own harness, not from the crank.
+
+RUN on the 36 games (24 fitted, 12 held out), started from the balance of worth alone, 68.4 s in all (play 65.8 s, the selection 0.24 s):
+
+| step | the candidate that most lowers the fitted loss | fitted loss | held-out expected score given up a decision | kept |
+|---|---|---|---|---|
+| start | the balance of worth | 0.03731251 | 0.1183 | |
+| 1 | `units_off_their_start king` | 0.03717427 | 0.1228 | no; the selection ends |
+
+READ. Of 22 candidates the finder's first is the leader off its start: the goal found by hand in stage S14 from the engine's own lost games. It is not kept, because on the 12 held-out games of people the order by the estimate alone gets worse by 0.0045 a decision, so nothing is found. Three things are wrong with the stop, each a debt, none a reason to doubt the pick:
+1. THE MEASURE IS NOT THE ENGINE'S. It orders the moves by the estimate alone; the engine puts the calculated balance first and reads the estimate only among moves equal in it (0.118 here against the controller's 0.084 on the same decisions).
+2. THE GAMES ARE NOT THE ENGINE'S. The weakness showed in our own games (the leader stepped off in 56 of 200), not in games of people, where the leader leaves its start mostly together with a rook, and rightly.
+3. THE DIFFERENCE IS NOT TESTED. One number against another on 787 decisions, with no error; the gate of section 9 owns "does this earn its place" and is not asked.
+
+NEXT (the spec's own next pieces): the finder reads the engine's own games, graded by the teacher, for where its moves cost most; the keep is asked of the gate, on the engine's own order of moves.
+
