@@ -27,11 +27,19 @@
 //! far goal, `level after` or `change made`), `SP_THREATS` (the assembly's: where the other side's threats are looked for); plan 88 stage S2c: `SP_FITTING` (the
 //! seed's and the fit's way of fitting, `score within the position` or `class across positions`), `SP_FACTS` (`all`, the default, or `board`: the kept facts of the
 //! board alone, those whose text holds none of `ANSWERS_OF_SEARCH_OR_RULES`). Every stage prints its lines `OBS 88`.
+//! THE GAMES (ignored), `the_games` (plan 88 stage S3): whole games of our mover against another, driven by the environment: `SP_ESTIMATE` the estimate's file,
+//! `SP_LEDGER`, `SP_OUT` (no default there), `SP_MATCH` (20 games), `SP_PLIES` (200, the most plies of a game), `SP_FACTS` as the crank reads it, `SP_ITEMS` and
+//! `SP_LINE_MOVES` (the working space's limits `items` and `line_moves`, read alike by both harnesses); `SP_OPPONENT` the other side: `random` (the default, a
+//! move at random) or `stockfish:<elo>:<movetime ms>` (the outside program `stockfish`, found on PATH, limited in strength to that Elo and given that many ms a
+//! move; MEASUREMENT ONLY: nothing of our decision asks it).
 //! The game is named once, in `GAME`, to open it and to find its given data; its records of moves and, in the comments of the counts made by hand, its
 //! places are written where a test plays or counts them.
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::Instant;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use cs_game::kernel::KernelGame;
 use cs_game::rules::{Ruled, StateText};
@@ -39,7 +47,7 @@ use cs_game::Game;
 use cs_learn::cycle::corpus::{Corpus, Kit, MakeKit};
 use cs_learn::cycle::limits::Limits as CycleLimits;
 use cs_learn::cycle::pattern::Definition;
-use cs_learn::cycle::player::Mover;
+use cs_learn::cycle::player::{Mover, Seat};
 use cs_learn::cycle::propose::parse_body;
 use cs_learn::cycle::space::{Kinds, GOAL_KEEPS, STAKES, reading_of, readings, ColumnReading, MostAndCount, MostSumAndNumber, StakeByChance, compare, fit, of_outcome, play, seed, KeptFacts, Marks, SpaceEstimate, SpaceModel, SpaceMover, WsLimits, GOALS, GOAL_TAKES, GOAL_WON};
 use cs_learn::cycle::space::{afters, asks_of_corpus, asks_of_log, fitted_list_of, fitted_lists, move_label, target_of, targets, to_ask, After, EveryMove, FitKinds, Label, ReadAgainst, Target, TeachersLines, CLASS_DRAW, CLASS_LOSS, CLASS_WIN};
@@ -872,8 +880,8 @@ fn board_facts(kept: &KeptFacts) -> KeptFacts {
 fn the_crank() {
     let t_all = Instant::now();
     let l = CycleLimits::default();
-    // `SP_ITEMS`: the items a table may hold (the working space's limit `items`, INVENTED; its default where not given)
-    let ws = WsLimits { items: env_u("SP_ITEMS", WsLimits::default().items as u64) as usize, ..WsLimits::default() };
+    // `SP_ITEMS`: the items a table may hold; `SP_LINE_MOVES`: the own moves of a line (the working space's limits `items` and `line_moves`, INVENTED; their defaults where not given)
+    let ws = WsLimits { items: env_u("SP_ITEMS", WsLimits::default().items as u64) as usize, line_moves: env_u("SP_LINE_MOVES", WsLimits::default().line_moves as u64) as u32, ..WsLimits::default() };
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     let labels = PathBuf::from(std::env::var("SP_LABELS").expect("SP_LABELS"));
     let games = env_u("SP_GAMES", 5) as usize;
@@ -1008,33 +1016,150 @@ impl cs_learn::cycle::player::Seat<R> for AtRandomSeat {
     fn choose(&self, _s: &<R as Game>::State, moves: &[<R as Game>::Move], salt: u64) -> usize { at_random(moves.len(), salt) }
 }
 
-/// PLAN 88 STAGE S3 (SYSTEM_SPEC 11, the blocks on the working space; ledger row 145): WHOLE GAMES by the mover of the working space against the mover that plays
-/// at random, and ONE GAME PRINTED with the record of every decision. A look that the whole plays; one run is a guide. The environment: `SP_ESTIMATE` (the
-/// estimate's file), `SP_LEDGER` (the kept facts), `SP_OUT` (where the printed game goes), `SP_MATCH` (games, 20), `SP_PLIES` (the most plies of a game, 200).
+/// The outside program of `OutsideMover`, found on PATH.
+const OUTSIDE_PROGRAM: &str = "stockfish";
+/// How long the outside program may take over one answer (its start, a new game, a move) before the harness gives up with a panic, in milliseconds. INVENTED:
+/// far above the move times a measurement asks for (tens of ms), so that it fires only where the program hangs.
+const OUTSIDE_DEADLINE_MS: u64 = 10_000;
+
+/// THE OUTSIDE PROGRAM LIMITED IN STRENGTH, AS AN OPPONENT. MEASUREMENT ONLY: it plays the other seat of `the_games`; nothing of our engine's decision asks it.
+/// One child process of `OUTSIDE_PROGRAM`, spoken to by the chess engines' protocol (UCI) over its pipes, behind a Mutex: started with one thread and its
+/// strength limited to `elo` (an Elo the program does not allow is refused here, for the program ignores it without a word); told a new game when a seat is made
+/// (`play` makes the seats at the start of each game), never before a move; at each move given the position as the corpus words it (`position fen`) and
+/// `movetime_ms` to think. Its answer is mapped back to the legal move of the same name (`move_name`, the protocol's own words, a promotion with its kind). Every
+/// read waits at most `OUTSIDE_DEADLINE_MS`; the child is killed when the mover is dropped. Not `cs_learn::outside::Uci`: its reads wait with no deadline and
+/// its child cannot be reached to kill it.
+struct OutsideMover { elo: u32, movetime_ms: u64, pipe: Mutex<OutsidePipe> }
+/// The child's pipes. Its output is read line by line by a thread of its own into a channel, so that a read can wait with a deadline; that thread ends when the
+/// child's output closes, which killing the child does.
+struct OutsidePipe { child: Child, input: ChildStdin, lines: Receiver<String> }
+
+impl OutsidePipe {
+    fn send(&mut self, s: &str) { writeln!(self.input, "{s}").and_then(|_| self.input.flush()).unwrap_or_else(|e| panic!("the outside program `{OUTSIDE_PROGRAM}`: writing `{s}`: {e}")); }
+    /// The lines the program says until one that begins with `word`, that one last. Panics where none comes within `OUTSIDE_DEADLINE_MS` of the call or the
+    /// program closes its output; `asked` names what was asked, for the message.
+    fn until(&mut self, word: &str, asked: &str) -> Vec<String> {
+        let end = Instant::now() + Duration::from_millis(OUTSIDE_DEADLINE_MS);
+        let mut said = vec![];
+        loop {
+            match self.lines.recv_timeout(end.saturating_duration_since(Instant::now())) {
+                Ok(l) => { let done = l.starts_with(word); said.push(l); if done { return said; } }
+                Err(RecvTimeoutError::Timeout) => panic!("the outside program `{OUTSIDE_PROGRAM}` said no `{word}` within {OUTSIDE_DEADLINE_MS} ms after `{asked}` (it said: {said:?})"),
+                Err(RecvTimeoutError::Disconnected) => panic!("the outside program `{OUTSIDE_PROGRAM}` closed its output before `{word}`, after `{asked}` (it said: {said:?})"),
+            }
+        }
+    }
+}
+impl Drop for OutsidePipe {
+    fn drop(&mut self) { let _ = writeln!(self.input, "quit"); let _ = self.input.flush(); let _ = self.child.kill(); let _ = self.child.wait(); }
+}
+
+impl OutsideMover {
+    fn card(elo: u32, movetime_ms: u64) -> String { format!("the outside program `{OUTSIDE_PROGRAM}` limited in strength (UCI_LimitStrength, UCI_Elo {elo}), {movetime_ms} ms a move, one thread, told the position alone") }
+    fn start(elo: u32, movetime_ms: u64) -> OutsideMover {
+        let mut child = Command::new(OUTSIDE_PROGRAM).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
+            .unwrap_or_else(|e| panic!("the outside program `{OUTSIDE_PROGRAM}` does not start (is it on PATH?): {e}"));
+        let (input, output) = (child.stdin.take().unwrap(), BufReader::new(child.stdout.take().unwrap()));
+        let (tx, lines) = std::sync::mpsc::channel();
+        std::thread::spawn(move || { for l in output.lines() { let Ok(l) = l else { break }; if tx.send(l).is_err() { break; } } });
+        // from here the pipe owns the child: a panic below drops it, which kills the child
+        let mut pipe = OutsidePipe { child, input, lines };
+        pipe.send("uci");
+        let said = pipe.until("uciok", "uci");
+        let option = said.iter().find(|l| l.starts_with("option name UCI_Elo ")).unwrap_or_else(|| panic!("the outside program `{OUTSIDE_PROGRAM}` has no option UCI_Elo"));
+        let w: Vec<&str> = option.split_whitespace().collect();
+        let of = |k: &str| w.iter().position(|x| *x == k).and_then(|i| w.get(i + 1)).and_then(|x| x.parse::<u32>().ok());
+        let (Some(lo), Some(hi)) = (of("min"), of("max")) else { panic!("the outside program's option UCI_Elo has no range: `{option}`") };
+        assert!((lo..=hi).contains(&elo), "SP_OPPONENT: the outside program `{OUTSIDE_PROGRAM}` allows UCI_Elo {lo} to {hi}, not {elo}");
+        for o in ["setoption name Threads value 1".to_string(), "setoption name UCI_LimitStrength value true".into(), format!("setoption name UCI_Elo value {elo}")] { pipe.send(&o); }
+        pipe.send("isready");
+        pipe.until("readyok", "isready after the options");
+        OutsideMover { elo, movetime_ms, pipe: Mutex::new(pipe) }
+    }
+    /// The pipe, also where a panic of another seat left the Mutex poisoned.
+    fn pipe(&self) -> std::sync::MutexGuard<'_, OutsidePipe> { self.pipe.lock().unwrap_or_else(|e| e.into_inner()) }
+}
+impl Mover<R> for OutsideMover {
+    fn name(&self) -> String { OutsideMover::card(self.elo, self.movetime_ms) }
+    fn seat<'k>(&'k self, kit: &'k Kit<R>) -> Box<dyn Seat<R> + 'k> {
+        let mut p = self.pipe();
+        p.send("ucinewgame"); p.send("isready");
+        p.until("readyok", "ucinewgame");
+        Box::new(OutsideSeat { mover: self, kit })
+    }
+}
+struct OutsideSeat<'k> { mover: &'k OutsideMover, kit: &'k Kit<R> }
+impl Seat<R> for OutsideSeat<'_> {
+    fn choose(&self, s: &<R as Game>::State, moves: &[<R as Game>::Move], _salt: u64) -> usize {
+        let g = &self.kit.game;
+        let fen = g.state_text(s);
+        let go = format!("go movetime {}", self.mover.movetime_ms);
+        let said = { let mut p = self.mover.pipe(); p.send(&format!("position fen {fen}")); p.send(&go); p.until("bestmove", &go) };
+        let best = said.last().and_then(|l| l.split_whitespace().nth(1)).unwrap_or("").to_string();
+        moves.iter().position(|m| g.move_name(s, m) == best).unwrap_or_else(|| panic!("the outside program's move `{best}` at `{fen}` is none of the {} legal moves: {}",
+            moves.len(), moves.iter().map(|m| g.move_name(s, m)).collect::<Vec<_>>().join(" ")))
+    }
+}
+
+/// The other side of `the_games`, by `SP_OPPONENT`: `random` (the mover at random) or `stockfish:<elo>:<movetime ms>` (`OutsideMover`).
+#[derive(Clone, Copy)]
+enum Opponent { Random, Outside { elo: u32, movetime_ms: u64 } }
+impl Opponent {
+    fn of_env() -> Opponent {
+        let x = std::env::var("SP_OPPONENT").unwrap_or_else(|_| "random".into());
+        if x == "random" { return Opponent::Random; }
+        let w: Vec<&str> = x.split(':').collect();
+        match w[..] {
+            [p, elo, ms] if p == OUTSIDE_PROGRAM => match (elo.parse(), ms.parse()) {
+                (Ok(elo), Ok(movetime_ms)) => Opponent::Outside { elo, movetime_ms },
+                _ => panic!("SP_OPPONENT: `{x}`: the Elo and the move time are whole numbers"),
+            },
+            _ => panic!("SP_OPPONENT: `random` or `{OUTSIDE_PROGRAM}:<elo>:<movetime ms>`, not `{x}`"),
+        }
+    }
+    fn card(&self) -> String { match *self { Opponent::Random => Mover::<R>::name(&AtRandom), Opponent::Outside { elo, movetime_ms } => OutsideMover::card(elo, movetime_ms) } }
+    /// A mover of this kind; each thread makes its own (the outside program is one child process a mover).
+    fn make(&self) -> Box<dyn Mover<R>> { match *self { Opponent::Random => Box::new(AtRandom), Opponent::Outside { elo, movetime_ms } => Box::new(OutsideMover::start(elo, movetime_ms)) } }
+}
+
+/// PLAN 88 STAGE S3 (SYSTEM_SPEC 11, the blocks on the working space; ledger row 145): WHOLE GAMES by the mover of the working space against another mover, and
+/// ONE GAME PRINTED with the record of every decision. A look that the whole plays; one run is a guide. The environment: `SP_ESTIMATE` (the estimate's file),
+/// `SP_LEDGER` (the kept facts), `SP_FACTS` (`all` or `board`, as the crank reads it: the kept facts must agree with the estimate's fact columns), `SP_OUT`
+/// (where the printed game goes), `SP_MATCH` (games, 20), `SP_PLIES` (the most plies of a game, 200), `SP_ITEMS` and `SP_LINE_MOVES` (as the crank reads them),
+/// `SP_OPPONENT` (the other side, `random` by default, or `stockfish:<elo>:<movetime ms>`, see `Opponent`). Our mover has the first seat in the games of even
+/// number, the second in the others; the first two plies of a game are at random whatever the opponent, so that the games differ.
 #[test]
 #[ignore]
 fn the_games() {
     let t_all = Instant::now();
-    let (l, ws) = (CycleLimits::default(), WsLimits::default());
+    let l = CycleLimits::default();
+    // `SP_ITEMS`: the items a table may hold; `SP_LINE_MOVES`: the own moves of a line (the working space's limits `items` and `line_moves`, INVENTED; their defaults where not given)
+    let ws = WsLimits { items: env_u("SP_ITEMS", WsLimits::default().items as u64) as usize, line_moves: env_u("SP_LINE_MOVES", WsLimits::default().line_moves as u64) as u32, ..WsLimits::default() };
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     let out = PathBuf::from(std::env::var("SP_OUT").expect("SP_OUT")); std::fs::create_dir_all(&out).unwrap();
     let ledger = out.join("ledger_read.jsonl"); std::fs::copy(std::env::var("SP_LEDGER").expect("SP_LEDGER"), &ledger).unwrap();
     let k = kit();
-    let kept = Arc::new(kept_of(&ledger, &l));
+    // `SP_FACTS=all|board`, as the crank reads it: with `board` our mover reads only the kept facts of the board, so that they agree with an estimate fitted on them
+    let which_facts = std::env::var("SP_FACTS").unwrap_or_else(|_| "all".into());
+    assert!(["all", "board"].contains(&which_facts.as_str()), "SP_FACTS: `all` or `board`, not `{which_facts}`");
+    let kept_all = kept_of(&ledger, &l);
+    let kept = Arc::new(if which_facts == "board" { board_facts(&kept_all) } else { kept_all });
     let model = Arc::new(SpaceModel::read(&PathBuf::from(std::env::var("SP_ESTIMATE").expect("SP_ESTIMATE"))).unwrap());
     let source: Arc<dyn GoalSource<R>> = Arc::new(hand_goals(&k));
     let space = SpaceMover::new(model.clone(), kept.clone(), source.clone(), &make(), ws, &l).unwrap();
+    let opponent = Opponent::of_env();
     let (games, most) = (env_u("SP_MATCH", 20) as usize, env_u("SP_PLIES", 200) as usize);
     let next = std::sync::atomic::AtomicUsize::new(0);
     let t = Instant::now();
-    // (score of the working space, ended by the rules, plies)
+    // (the game's number, score of the working space, ended by the rules, plies); our seat is the number's parity
     let mut played: Vec<(usize, f64, bool, usize)> = std::thread::scope(|sc| {
         let hs: Vec<_> = (0..threads.min(games.max(1))).map(|_| sc.spawn(|| {
-            let kit = kit(); let mut v = vec![];
+            // each thread its own kit and its own opponent (for the outside program, its own child process, killed when the thread is done)
+            let kit = kit(); let other = opponent.make(); let mut v = vec![];
             loop {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed); if i >= games { break; }
                 let seat = i % 2;
-                let players: [&dyn Mover<R>; 2] = if seat == 0 { [&space, &AtRandom] } else { [&AtRandom, &space] };
+                let players: [&dyn Mover<R>; 2] = if seat == 0 { [&space, &*other] } else { [&*other, &space] };
                 let p = cs_learn::cycle::player::play(&kit, players, 88_000 + i as u64, 2, most);
                 let score = match &p.outcome { Some(o) if o[seat] > o[1 - seat] => 1.0, Some(o) if o[seat] < o[1 - seat] => 0.0, _ => 0.5 };
                 v.push((i, score, p.outcome.is_some(), p.plies));
@@ -1044,22 +1169,35 @@ fn the_games() {
         hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
     });
     played.sort_by_key(|x| x.0);
-    let (wins, draws, losses) = (played.iter().filter(|x| x.1 == 1.0).count(), played.iter().filter(|x| x.1 == 0.5).count(), played.iter().filter(|x| x.1 == 0.0).count());
-    println!("OBS 88 games: the working space (`{}`) against a move at random: {} games, the first two plies at random, at most {most} plies; won {wins}, drawn or not ended {draws}, lost {losses}; ended by the rules {}; {:.0} plies a game; {:.1} s wall on {threads} threads",
-        Mover::<R>::name(&space), played.len(), played.iter().filter(|x| x.2).count(), played.iter().map(|x| x.3 as f64).sum::<f64>() / played.len().max(1) as f64, t.elapsed().as_secs_f64());
+    // won, drawn or not ended, lost, and the score (a win 1, a draw or a game not ended 1/2) as a fraction of the games, of the games where our seat is `seat`
+    // (None: all)
+    let tally = |seat: Option<usize>| {
+        let v: Vec<f64> = played.iter().filter(|x| seat.is_none_or(|s| x.0 % 2 == s)).map(|x| x.1).collect();
+        let (w, d, lo) = (v.iter().filter(|x| **x == 1.0).count(), v.iter().filter(|x| **x == 0.5).count(), v.iter().filter(|x| **x == 0.0).count());
+        (v.len(), w, d, lo, if v.is_empty() { f64::NAN } else { (w as f64 + d as f64 / 2.0) / v.len() as f64 })
+    };
+    let (n, wins, draws, losses, score) = tally(None);
+    println!("OBS 88 games: the working space (`{}`; SP_FACTS={which_facts}, {} kept facts; the limits items {}, line_moves {}) against {}: {n} games, the first two plies at random, at most {most} plies; won {wins}, drawn or not ended {draws}, lost {losses}; ended by the rules {}; {:.0} plies a game; {:.1} s wall on {threads} threads",
+        Mover::<R>::name(&space), kept.texts.len(), ws.items, ws.line_moves, opponent.card(), played.iter().filter(|x| x.2).count(), played.iter().map(|x| x.3 as f64).sum::<f64>() / played.len().max(1) as f64, t.elapsed().as_secs_f64());
+    let by_seat = |seat: usize, word: &str| { let (n, w, d, lo, s) = tally(Some(seat)); format!("ours {word}: {n} games, won {w}, drawn or not ended {d}, lost {lo}, score {s:.3}") };
+    println!("OBS 88 games, the score: {score:.3} = (won {wins} + drawn or not ended {draws} / 2) / {n} games (a game not ended within {most} plies counts a half); by seat: {}; {}",
+        by_seat(0, "first"), by_seat(1, "second"));
 
-    // ONE GAME PRINTED: the working space has the first seat; the record of every decision of ours goes to a file, the moves to an OBS line.
+    // ONE GAME PRINTED: the working space has the first seat, the other side is the opponent of the match; the record of every decision of ours goes to a file, the
+    // moves to an OBS line.
     let t = Instant::now();
     let (g, goals_kit) = (&k.game, Arc::new(kit()));
     let marks = Marks::new(&k, &kept);
     let est = SpaceEstimate::new(model.clone(), &marks, &*source).unwrap();
     let facts = SpaceFacts { marks: &marks };
+    let other = opponent.make();
+    let other_seat = other.seat(&k);
     let (mut s, mut plies, mut names, mut text, mut stops) = (g.initial(), 0usize, vec![], String::new(), std::collections::BTreeMap::<String, usize>::new());
     let mut spent = 0u64;
     while g.outcome(&s).is_none() && plies < most {
         let moves = g.moves(&s);
         let salt = cs_learn::cycle::fnv(&[88_000u64.to_le_bytes(), (plies as u64).to_le_bytes()].concat());
-        let i = if plies < 2 || g.turn(&s) != 0 { at_random(moves.len(), salt) } else {
+        let i = if plies < 2 { at_random(moves.len(), salt) } else if g.turn(&s) != 0 { other_seat.choose(&s, &moves, salt) } else {
             let mut p = parts(&goals_kit, &facts, &est, &ws, &Kinds::default());
             let d = cs_workspace::decide(g, &s, 0, &mut p, &cs_workspace::Time { left: l.space_left, spent: 0, played: (plies / 2) as u32 }, &ws);
             text.push_str(&format!("===== ply {plies}, the position as the corpus words it: {}\n{}\n", g.state_text(&s), cs_workspace::record::record(g, &s, &d)));
@@ -1071,7 +1209,7 @@ fn the_games() {
     }
     let file = out.join("game_printed.txt");
     std::fs::write(&file, &text).unwrap();
-    println!("OBS 88 games, one game printed (ours the first seat, the other side at random): {plies} plies; the outcome by the rules {:?}; our stops {stops:?}; positions read by our decisions {spent}; {:.1} s; the records in {}", g.outcome(&s), t.elapsed().as_secs_f64(), file.display());
+    println!("OBS 88 games, one game printed (ours the first seat, the other side {}): {plies} plies; the outcome by the rules {:?}; our stops {stops:?}; positions read by our decisions {spent}; {:.1} s; the records in {}", opponent.card(), g.outcome(&s), t.elapsed().as_secs_f64(), file.display());
     println!("OBS 88 games, the moves: {}", names.join(" "));
     println!("OBS 88 games: {:.1} s in all", t_all.elapsed().as_secs_f64());
 }
