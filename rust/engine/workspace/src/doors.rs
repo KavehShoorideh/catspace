@@ -7,7 +7,8 @@
 //! TIME is counted in positions read, never in seconds, so that two runs of one position give the same lines; the driver of a real game turns its clock into positions by a measured rate.
 //!
 //! WHO CALLS WHAT: the controller (`controller::decide`) steps the producers, which post items; it asks the calculator about a cell; it asks the estimate for the spread of a move given what stands
-//! in that move's column; it asks the clock what the next slice of thought risks; it reads the aim to turn a spread into a score. A producer, a calculator, an estimate, a sense, a clock and an aim
+//! in that move's column; it asks the clock what the next slice of thought risks; it reads the aim to turn a spread into a score; it asks the door `Unread` what stands in a column
+//! a producer has not finished reading under (plan 88, the repair of the unread column). A producer, a calculator, an estimate, a sense, a clock, an aim and a kind of `Unread`
 //! never call one another.
 
 use cs_game::{Game, Role};
@@ -69,10 +70,21 @@ pub struct Step<G: Game> { pub items: Vec<Item<G>>, pub spent: u64, pub done: bo
 
 /// THE DOOR OF A PRODUCER. A producer finds items at a position. It is a task that is stepped: `start` is called once for a decision, then `step` as often as the controller chooses, each time with
 /// an allowance of positions. The same reasoning is asked for every side (2026-12-07): a producer is made for a side, and the assembly makes one for each.
+/// WHAT IS NOT YET READ UNDER A MOVE (plan 88, the repair of the unread column; SYSTEM_SPEC 11, the blocks on the working space): a producer that finds items UNDER
+/// one first move of the deciding side (`Item::under`) says, through `unread`, under which moves it has not finished reading, and can be stepped under one move
+/// first (`step_under`), so that the controller can read where an answer could change the move held. A producer that says nothing of the sort keeps the three
+/// defaults: it works for no side it names, nothing is unread, and a step under a move is its ordinary step.
 pub trait Producer<G: Game> {
     fn name(&self) -> &'static str;
     fn start(&mut self, g: &G, s: &G::State, deciding: Role);
     fn step(&mut self, g: &G, s: &G::State, allowance: u64) -> Step<G>;
+    /// The side whose items it posts (the side it was made for); None where it does not say.
+    fn side(&self) -> Option<Role> { None }
+    /// Some(the goal name its items carry) where a further step could still post an item UNDER the deciding side's first move `m` (it has not finished reading under
+    /// `m`); None otherwise. Asked after `start`.
+    fn unread(&self, _m: &G::Move) -> Option<&str> { None }
+    /// A step that reads under the deciding side's first move `m` first, with at most `allowance` positions.
+    fn step_under(&mut self, g: &G, s: &G::State, _m: &G::Move, allowance: u64) -> Step<G> { self.step(g, s, allowance) }
 }
 
 /// THE DOOR OF THE CALCULATOR. It answers one cell: if the deciding side plays `m` at `s`, does `item` come true? `asks` says whether the question has any sense for that move (an opportunity is
@@ -134,7 +146,18 @@ pub trait Stake<G: Game> {
     fn of(&self, g: &G, now: &G::State, end: &G::State, deciding: Role, estimate: &dyn Estimate<G>, aim: &dyn Aim) -> Option<f64>;
 }
 
-/// A move's score lies between `low` and `high`: the estimate read with every unanswered cell of its column taken against us, and with every one taken for us.
+/// THE DOOR OF WHAT AN UNREAD COLUMN HOLDS (plan 88, the repair of the unread column; SYSTEM_SPEC 11, the blocks on the working space; Kaveh 2026-12-16: a change
+/// of how a piece does its job is a kind behind a door): what the controller takes a move's column to hold while a producer has not finished reading under that
+/// move. `stands` is asked for a producer of side `side` whose `Producer::unread(m)` is Some(`goal`): Some(the standing the controller adds to the column's list
+/// taken AGAINST us, the list behind the low), or None (nothing is added). WHO CALLS IT: the controller, for each column and each producer unread under its move,
+/// each time it reads the ranges. The kinds: `crate::unread`.
+pub trait Unread<G: Game> {
+    fn name(&self) -> &'static str;
+    fn stands(&self, g: &G, s: &G::State, deciding: Role, side: Role, goal: &str) -> Option<Standing>;
+}
+
+/// A move's score lies between `low` and `high`: the estimate read with every unanswered cell of its column taken against us, and with every one taken for us. Where
+/// a producer has not finished reading under the move, the low is also read with what the door `Unread` says stands there taken against us (see `controller`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Range { pub low: Score, pub high: Score }
 
@@ -142,14 +165,18 @@ pub struct Range { pub low: Score, pub high: Score }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stop { OneMove, Separated, NothingLeft, TimeRisk }
 
-/// One thing the controller did, in order: the record a decision can be explained from.
+/// One thing the controller did, in order: the record a decision can be explained from. `Produced::under` (plan 88, the repair of the unread column): the column a
+/// producer was stepped under (`Producer::step_under`), None for a step of a round.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Did { Produced { who: &'static str, items: usize, spent: u64 }, Asked { item: u32, column: usize, answer: Answer }, Held { column: usize, at: u64 } }
+pub enum Did { Produced { who: &'static str, items: usize, spent: u64, under: Option<usize> }, Asked { item: u32, column: usize, answer: Answer }, Held { column: usize, at: u64 } }
 
 /// WHAT A DECISION HANDS BACK: the move, the table as it stood, each move's range, each move's spread as last estimated, why it stopped, what it did in order, and the positions it spent.
-pub struct Decision<G: Game> { pub played: G::Move, pub table: Table<G>, pub ranges: Vec<Range>, pub spreads: Vec<Wdl>, pub stop: Stop, pub trace: Vec<Did>, pub spent: u64 }
+/// `unread` (plan 88, the repair of the unread column): for each column, the names of the producers that had not finished reading under its move when the decision
+/// stopped (`Producer::unread`), in the parts' order, whatever the door `Unread` made of them; empty where every producer had.
+pub struct Decision<G: Game> { pub played: G::Move, pub table: Table<G>, pub ranges: Vec<Range>, pub spreads: Vec<Wdl>, pub stop: Stop, pub trace: Vec<Did>, pub spent: u64, pub unread: Vec<Vec<&'static str>> }
 
-/// The parts a controller is assembled from.
+/// The parts a controller is assembled from. `unread` (plan 88, the repair of the unread column): what a column holds while a producer has not finished reading under
+/// its move.
 pub struct Parts<'a, G: Game> {
     pub producers: Vec<Box<dyn Producer<G> + 'a>>,
     pub calculator: Box<dyn Calculator<G> + 'a>,
@@ -159,4 +186,5 @@ pub struct Parts<'a, G: Game> {
     pub senses: Vec<Box<dyn Sense<G> + 'a>>,
     pub clock: Box<dyn Clock<G> + 'a>,
     pub aim: Box<dyn Aim + 'a>,
+    pub unread: Box<dyn Unread<G> + 'a>,
 }

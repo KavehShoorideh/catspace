@@ -5,7 +5,9 @@
 //! where the item is theirs; between moves, where the next move of the line is a legal move of the side to move, it is played there (a line that holds the other side's replies, as the
 //! kind `ends` posts since plan 88 stage S2), else the side to move passes before it (a line of the item's side's own moves only, as a search by order posts it); where the game gives
 //! no pass, the moves are named where they stand. An item found under one first move (`Item::under`, plan 88 stage S2b) is named from the position after that move, and its record
-//! line says "under" that move. It reads no position beyond those of the lines and decides nothing.
+//! line says "under" that move. A move under which a producer had not finished reading when the decision stopped (`Decision::unread`; plan 88, the repair of the unread
+//! column) ends its line with " ; unread: " and those producers' names; a step of a producer under one move says "under" that move in the trace. It reads no position
+//! beyond those of the lines and decides nothing.
 use crate::doors::{Decision, Did, Item};
 use crate::table;
 use cs_game::Game;
@@ -49,12 +51,14 @@ pub fn record<G: Game>(g: &G, s: &G::State, d: &Decision<G>) -> String {
         let spread = w.map_or("-".to_string(), |w| format!("win {:.3} draw {:.3} loss {:.3}", w.win, w.draw, w.loss));
         let cells: Vec<String> = t.items.iter().enumerate().filter(|(i, _)| table::takes_part(&t.cells[*i][j]))
             .map(|(i, it)| { let a = &t.cells[i][j]; format!("#{} [{:.0}, {:.0}] {:?} {}", it.id, a.low, a.high, a.how, a.spent) }).collect();
-        let _ = writeln!(out, "  {} range {} spread {} cells: {}", name_of(j), range, spread, if cells.is_empty() { "-".to_string() } else { cells.join("; ") });
+        // the producers not finished reading under this move when the decision stopped (plan 88, the repair of the unread column), where there are any
+        let unread = d.unread.get(j).filter(|u| !u.is_empty()).map_or(String::new(), |u| format!(" ; unread: {}", u.join(", ")));
+        let _ = writeln!(out, "  {} range {} spread {} cells: {}{}", name_of(j), range, spread, if cells.is_empty() { "-".to_string() } else { cells.join("; ") }, unread);
     }
     let _ = writeln!(out, "trace: {}", d.trace.len());
     for did in &d.trace {
         let line = match did {
-            Did::Produced { who, items, spent } => format!("produced by {who}: {items} items, {spent} positions"),
+            Did::Produced { who, items, spent, under } => format!("produced by {who}{}: {items} items, {spent} positions", under.map_or(String::new(), |j| format!(" under {}", name_of(j)))),
             Did::Asked { item, column, answer } => format!("asked #{item} under {}: [{:.0}, {:.0}] {:?}, {} positions", name_of(*column), answer.low, answer.high, answer.how, answer.spent),
             Did::Held { column, at } => format!("held {} at {} positions", name_of(*column), at),
         };

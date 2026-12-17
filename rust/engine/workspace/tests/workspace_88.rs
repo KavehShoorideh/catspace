@@ -3,6 +3,11 @@
 //! PLAN 88 stage S2b (ledger rows 147, 150): the producer `AfterEachMove` posts, under a move that leaves a unit to be taken, an item whose stake by the balance is below 0, and
 //! nothing under a move that leaves nothing; stepped small it posts what it posts in one step; an item found under a move takes part only in that move's column, calculated 1
 //! there; the assembly with it decides the same twice and never asks a calculator of such an item.
+//! PLAN 88, THE REPAIR OF THE UNREAD COLUMN (SYSTEM_SPEC 11, the blocks on the working space): `AfterEachMove` read under one move posts what the undirected reading
+//! posts there, and the rest afterwards, nothing twice; with a made slow producer, the kind kept of the door `Unread` stops on a column it never read (the defect),
+//! the kind used reads under the held move, then under the contender, and stops on a column read; the same with `AfterEachMove` itself; each decides the same
+//! twice; under the kind kept a decision is the build before's (its move, stop, positions, items, trace and askings on twelve decisions as that build printed them).
+//! The helper `parts` hands the kind used (`WorstUnread`, a unit of the row worth one); a test that asserts the build before's behaviour names the kind kept.
 use cs_game::{Game, Role};
 use cs_workspace::aim::ToWin;
 use cs_workspace::clock::EvenShare;
@@ -13,6 +18,7 @@ use cs_workspace::kinds::Both;
 use cs_workspace::record;
 use cs_workspace::record::record;
 use cs_workspace::table;
+use cs_workspace::unread::{NothingUnread, WorstUnread};
 use cs_workspace::*;
 use std::cell::Cell;
 
@@ -132,8 +138,12 @@ fn parts<'a>(l: &Limits, est: &'a Linear, facts: &'a Units) -> Parts<'a, Row> {
         senses: vec![],
         clock: Box::new(EvenShare::new(l)),
         aim: Box::new(ToWin),
+        unread: worst_unread(),
     }
 }
+
+/// The kind used of the door `Unread` for THE ROW: the greatest worth the other side could take is one unit, each unit worth one.
+fn worst_unread<'a>() -> Box<dyn Unread<Row> + 'a> { Box::new(WorstUnread::<Row> { worst: Box::new(|_g: &Row, _s: &S, _side: Role| 1.0) }) }
 
 fn plenty() -> Time { Time { left: 1_000_000, spent: 0, played: 0 } }
 
@@ -600,4 +610,186 @@ fn after_each_assembled_decides_the_same_twice() {
     assert!(!da.trace.iter().any(|x| matches!(x, Did::Asked { item, .. } if under.contains(item))), "an item found under a move is never asked");
     let r = record(&g, &s, &da);
     assert!(r.contains("from after:second under 0-1 line 2x1"), "{r}");
+}
+
+// ------------------------------------------------------------------------------------------------ the repair of the unread column (plan 88)
+
+/// The items `AfterEachMove` of the second side posts at `s` (the first side deciding) read to the end by undirected steps of `step` positions, as (under, line).
+fn after_each_undirected(s: &S, l: &Limits, step: u64) -> Vec<(Option<M>, Vec<M>)> {
+    let mut p = AfterEachMove::new("after:second", "takes after", takes(), 1, l);
+    p.start(&ROW, s, 0);
+    let mut out = vec![];
+    for _ in 0..10_000 { let st = p.step(&ROW, s, step); out.extend(st.items.into_iter().map(|x| (x.under, x.line))); if st.done { return out; } }
+    panic!("the undirected reading does not end");
+}
+
+/// PLAN 88, THE REPAIR OF THE UNREAD COLUMN: `AfterEachMove` keeps what it has read under each move. Read under one move (`step_under`), in one step of plenty or in
+/// small steps, it posts exactly the items the undirected reading posts under that move, in the same order, and says that move read (`unread` None) while the
+/// others are not; an undirected reading to the end afterwards posts the rest, in the undirected order, nothing twice. The producer of the deciding side says
+/// nothing is unread; a move that is not one posts nothing.
+#[test]
+fn after_each_move_read_under_one_move_posts_what_the_undirected_reading_posts_there() {
+    let (g, l) = (ROW, Limits::default());
+    let s = at("A.B.A..B.A");
+    let all = after_each_undirected(&s, &l, 1_000_000);
+    assert_eq!(all, after_each_undirected(&s, &l, 10), "small undirected steps post what one step of plenty posts");
+    let moves = g.moves(&s);
+    // the position is worth the test: items under at least two moves, and a line of order 1 among them
+    assert!(moves.iter().filter(|m| all.iter().any(|(u, _)| u.as_ref() == Some(*m))).count() >= 2 && all.iter().any(|(_, line)| line.len() == 2), "{all:?}");
+    for m in &moves {
+        let want_m: Vec<_> = all.iter().filter(|(u, _)| u.as_ref() == Some(m)).cloned().collect();
+        let want_rest: Vec<_> = all.iter().filter(|(u, _)| u.as_ref() != Some(m)).cloned().collect();
+        for step in [1_000_000u64, 10] {
+            let mut p = AfterEachMove::new("after:second", "takes after", takes(), 1, &l);
+            p.start(&g, &s, 0);
+            assert_eq!((p.side(), p.unread(m)), (Some(1), Some("takes after")));
+            let mut got = vec![];
+            for _ in 0..10_000 { if p.unread(m).is_none() { break; } let st = p.step_under(&g, &s, m, step); assert!(st.spent <= step); got.extend(st.items.into_iter().map(|x| (x.under, x.line))); }
+            assert_eq!(got, want_m, "under {m:?}, steps of {step}");
+            assert!(p.unread(m).is_none() && moves.iter().all(|x| x == m || p.unread(x).is_some()), "only {m:?} is read");
+            let mut rest = vec![];
+            for _ in 0..10_000 { let st = p.step(&g, &s, step); rest.extend(st.items.into_iter().map(|x| (x.under, x.line))); if st.done { break; } }
+            assert_eq!(rest, want_rest, "the rest after {m:?}, steps of {step}");
+            assert!(moves.iter().all(|x| p.unread(x).is_none()));
+        }
+    }
+    // the producer of the deciding side: nothing unread, done at once; a move that is not one: nothing read
+    let mut mine = AfterEachMove::new("after:first", "takes after", takes(), 0, &l);
+    mine.start(&g, &s, 0);
+    assert!(moves.iter().all(|m| mine.unread(m).is_none()));
+    let st = mine.step_under(&g, &s, &moves[0], 1000);
+    assert!(st.items.is_empty() && st.spent == 0 && st.done);
+    let mut p = AfterEachMove::new("after:second", "takes after", takes(), 1, &l);
+    p.start(&g, &s, 0);
+    let st = p.step_under(&g, &s, &mv(5, 6), 1000);
+    assert!(st.items.is_empty() && st.spent == 0 && !st.done);
+}
+
+/// A made producer of the second side that reads slowly: an undirected step reads one position and has found nothing yet; a step under a move reads that move to
+/// the end at once (one position) and posts the lines written for it here (one move each, from the position after that move).
+struct Slow { lines: Vec<(M, M)>, moves: Vec<M>, read: Vec<M> }
+impl Producer<Row> for Slow {
+    fn name(&self) -> &'static str { "slow" }
+    fn start(&mut self, g: &Row, s: &S, _deciding: Role) { self.moves = g.moves(s); self.read.clear(); }
+    fn step(&mut self, _g: &Row, _s: &S, _allowance: u64) -> Step<Row> { Step { items: vec![], spent: 1, done: false } }
+    fn side(&self) -> Option<Role> { Some(1) }
+    fn unread(&self, m: &M) -> Option<&str> { (self.moves.contains(m) && !self.read.contains(m)).then_some("takes after") }
+    fn step_under(&mut self, g: &Row, s: &S, m: &M, _allowance: u64) -> Step<Row> {
+        self.read.push(m.clone());
+        let items = self.lines.iter().filter(|(u, _)| u == m).map(|(u, x)| {
+            let after = g.apply(s, u);
+            Item { id: 0, at: g.key(s), side: 1, line: vec![x.clone()], end: g.apply(&after, x), goal: "takes after".into(), now: vec![], then: vec![], stake: None, from: "slow", under: Some(u.clone()) }
+        }).collect();
+        Step { items, spent: 1, done: self.moves.iter().all(|x| self.read.contains(x)) }
+    }
+}
+
+/// The parts with the slow producer alone, a calculator that is never asked (an item found under a move is not), and the kind of `Unread` handed in.
+fn slow_parts<'a>(l: &Limits, est: &'a Linear, facts: &'a Units, unread: Box<dyn Unread<Row> + 'a>) -> Parts<'a, Row> {
+    // at p1 the move 0-1 steps next to the second side's unit on 2, which takes it: written here as the one line under 0-1
+    Parts { producers: vec![Box::new(Slow { lines: vec![(mv(0, 1), mv(2, 1))], moves: vec![], read: vec![] })], unread, ..parts(l, est, facts) }
+}
+
+/// PLAN 88, THE REPAIR OF THE UNREAD COLUMN, THE DEFECT AND THE TWO STRATEGIES, with the slow producer at p1 (the estimate reads each threat as minus a twentieth).
+/// THE KIND KEPT ("nothing stands"): after one round nothing was read under any move, every column looks clean and level, and the decision stops by separation on
+/// the first column, 0-1, the move that leaves a unit to be taken, with that column unread (the trace of the printed game in small). THE KIND USED ("the worst
+/// stands"): every unread column has its low taken as holding a threat; the producer is stepped under the held move first (prove the best: 0-1, where the threat
+/// is found), then under the contender of the greatest high (disprove the rest: 3x2, clean), and the decision stops by separation on 3x2, read; 3-4 is left
+/// unread, for its best is not above 3x2's worst.
+#[test]
+fn an_unread_column_is_read_before_the_stop() {
+    let (g, l, est, facts, s) = (ROW, Limits::default(), Linear, Units, p1());
+    let kept = decide(&g, &s, 0, &mut slow_parts(&l, &est, &facts, Box::new(NothingUnread)), &plenty(), &l);
+    let rk = record(&g, &s, &kept);
+    assert_eq!((kept.played.clone(), kept.stop), (mv(0, 1), Stop::Separated), "{rk}");
+    assert_eq!(kept.unread[0], vec!["slow"], "the column played was never read: {rk}");
+    assert!(!kept.trace.iter().any(|x| matches!(x, Did::Produced { under: Some(_), .. })), "{rk}");
+    assert!(rk.contains("  0-1 range [0.500, 0.500] spread win 0.500 draw 0.000 loss 0.500 cells: - ; unread: slow"), "{rk}");
+
+    let used = decide(&g, &s, 0, &mut slow_parts(&l, &est, &facts, worst_unread()), &plenty(), &l);
+    let ru = record(&g, &s, &used);
+    println!("{ru}");
+    assert_eq!((used.played.clone(), used.stop), (mv(3, 2), Stop::Separated), "{ru}");
+    let directed: Vec<usize> = used.trace.iter().filter_map(|x| if let Did::Produced { under: Some(j), .. } = x { Some(*j) } else { None }).collect();
+    assert_eq!(directed, vec![0, 1], "first under the held move 0-1, then under the contender 3x2: {ru}");
+    assert!(used.unread[0].is_empty() && used.unread[1].is_empty() && used.unread[2] == vec!["slow"], "{ru}");
+    assert!(used.table.items.iter().any(|x| x.under == Some(mv(0, 1)) && x.line == vec![mv(2, 1)]), "the threat under 0-1 was found: {ru}");
+    assert!(used.ranges[1].low >= used.ranges[2].high && used.ranges[2].low < used.ranges[2].high, "3-4 stays unread: its best is not above 3x2's worst: {ru}");
+    assert!(ru.contains("produced by slow under 0-1: 1 items, 1 positions") && ru.contains("produced by slow under 3x2: 0 items, 1 positions"), "{ru}");
+    // two runs, one decision
+    let again = decide(&g, &s, 0, &mut slow_parts(&l, &est, &facts, worst_unread()), &plenty(), &l);
+    assert_eq!((again.played, again.stop, again.spent, again.trace), (used.played, used.stop, used.spent, used.trace));
+}
+
+/// PLAN 88, THE REPAIR OF THE UNREAD COLUMN, with the producers after each move of both sides as they are built (`AfterEachMove`) at p1, steps of 3 positions.
+/// THE KIND KEPT: after the round the producer has not read under the held move 3x2, and the decision stops by separation there anyway. THE KIND USED: it reads
+/// under 3x2 first (prove the best) and stops by separation with 3x2 read. Each kind decides the same twice.
+#[test]
+fn the_producer_after_each_move_is_read_under_the_held_move() {
+    let (g, est, facts, s) = (ROW, Linear, Units, p1());
+    let l = Limits { producer_step: 3, ..Limits::default() };
+    let with_after = |unread: Box<dyn Unread<Row>>| {
+        let mut p = Parts { unread, ..parts(&l, &est, &facts) };
+        p.producers.push(Box::new(AfterEachMove::new("after:first", "takes after", takes(), 0, &l)));
+        p.producers.push(Box::new(AfterEachMove::new("after:second", "takes after", takes(), 1, &l)));
+        decide(&g, &s, 0, &mut p, &plenty(), &l)
+    };
+    let j = 1; // the column of 3x2
+    let kept = with_after(Box::new(NothingUnread));
+    let rk = record(&g, &s, &kept);
+    assert_eq!((kept.played.clone(), kept.stop, kept.unread[j].clone()), (mv(3, 2), Stop::Separated, vec!["after:second"]), "{rk}");
+    let used = with_after(worst_unread());
+    let ru = record(&g, &s, &used);
+    assert_eq!((used.played.clone(), used.stop), (mv(3, 2), Stop::Separated), "{ru}");
+    assert!(used.unread[j].is_empty(), "{ru}");
+    assert!(used.trace.iter().any(|x| matches!(x, Did::Produced { who: "after:second", under: Some(1), .. })), "{ru}");
+    for (a, b) in [(with_after(Box::new(NothingUnread)), kept), (with_after(worst_unread()), used)] {
+        assert_eq!(record(&g, &s, &a), record(&g, &s, &b));
+        assert_eq!((a.played, a.stop, a.spent, a.trace), (b.played, b.stop, b.spent, b.trace));
+    }
+}
+
+/// PLAN 88, THE REPAIR OF THE UNREAD COLUMN: UNDER THE KIND KEPT ("nothing stands") A DECISION IS THE BUILD BEFORE'S. The move played, the stop, the positions spent,
+/// the items, the length of the trace and the askings of decisions with the producers by order and after each move of both sides (and those of ends where said),
+/// as the build before this repair printed them (commit 423da882, read 2026-12-16; over 240 such decisions the records of the two builds were compared and were the
+/// same byte for byte, the note of what was left unread aside). Each row: the row, the deciding side, the producer's step, what is left for the game, with ends,
+/// then the move played, the stop, the positions, the items, the trace, the askings.
+#[test]
+fn under_the_kind_kept_a_decision_is_the_build_befores() {
+    let (g, est, facts) = (ROW, Linear, Units);
+    #[allow(clippy::type_complexity)]
+    let before: [(&str, Role, u64, u64, bool, &str, Stop, u64, usize, usize, usize); 12] = [
+        ("A.BA.B", 0, 3, 1000000, false, "3x2", Stop::Separated, 9, 2, 5, 0),
+        ("A.BA.B", 0, 10, 1000000, false, "3x2", Stop::Separated, 29, 5, 5, 0),
+        ("A.BA.B", 1, 40, 1800, true, "2-1", Stop::TimeRisk, 33, 2, 4, 0),
+        ("A.B.A..B.A", 0, 40, 1000000, true, "4-5", Stop::Separated, 123, 4, 7, 0),
+        ("A.B.A..B.A", 1, 2000, 1000000, false, "7-6", Stop::Separated, 114, 7, 5, 0),
+        ("AA.B..BA.B", 0, 10, 750, true, "1-2", Stop::TimeRisk, 20, 3, 3, 0),
+        ("AA.B..BA.B", 1, 40, 1000000, false, "6x7", Stop::Separated, 81, 10, 9, 3),
+        ("A..BA.B.B", 0, 2000, 1000000, true, "4x3", Stop::Separated, 127, 5, 7, 0),
+        ("A..BA.B.B", 1, 10, 1800, false, "3-2", Stop::TimeRisk, 30, 6, 5, 0),
+        ("B.A.AB..A.B", 0, 10, 1000000, false, "4-3", Stop::Separated, 60, 7, 11, 6),
+        ("B.A.AB..A.B", 0, 40, 1800, true, "2-1", Stop::TimeRisk, 29, 3, 2, 0),
+        ("B.A.AB..A.B", 1, 2000, 750, false, "0-1", Stop::TimeRisk, 0, 0, 1, 0),
+    ];
+    for (row, deciding, step, left, with_ends, played, stop, spent, items, trace, asked) in before {
+        let l = Limits { producer_step: step, ..Limits::default() };
+        let s = if deciding == 1 { g.pass(&at(row)).unwrap() } else { at(row) };
+        let mut p = Parts { unread: Box::new(NothingUnread), ..parts(&l, &est, &facts) };
+        if with_ends {
+            p.producers.push(Box::new(EndsProducer::new("ends:first", "won", "shared", 0, &l)));
+            p.producers.push(Box::new(EndsProducer::new("ends:second", "won", "shared", 1, &l)));
+            p.calculator = Box::new(Both { routes: vec![
+                (vec!["by_order:first", "by_order:second"], Box::new(ByOrderCalculator::new(takes(), &l))),
+                (vec!["ends:first", "ends:second"], Box::new(EndsCalculator::new("shared", &l))),
+            ] });
+        }
+        p.producers.push(Box::new(AfterEachMove::new("after:first", "takes after", takes(), 0, &l)));
+        p.producers.push(Box::new(AfterEachMove::new("after:second", "takes after", takes(), 1, &l)));
+        let d = decide(&g, &s, deciding, &mut p, &Time { left, spent: 0, played: 0 }, &l);
+        let n_asked = d.trace.iter().filter(|x| matches!(x, Did::Asked { .. })).count();
+        assert_eq!((g.move_name(&s, &d.played).as_str(), d.stop, d.spent, d.table.items.len(), d.trace.len(), n_asked), (played, stop, spent, items, trace, asked),
+            "{row} deciding {deciding} step {step} left {left} ends {with_ends}:\n{}", record(&g, &s, &d));
+        assert!(!d.trace.iter().any(|x| matches!(x, Did::Produced { under: Some(_), .. })), "the kind kept reads under no column");
+    }
 }

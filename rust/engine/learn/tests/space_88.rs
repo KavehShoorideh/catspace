@@ -17,6 +17,9 @@
 //! class across positions) is thrown off, and gives the level and the change of a far goal the same weights; a model it fits is read back as its kind and its
 //! spread is a half with no column; the finishing of the producers adds lines under moves the decision did not reach; `compare`'s reference points (at random,
 //! the first move, the human's own move, an estimate handed in) on a record labelled at two plies in a row; two runs of `play` finish the same.
+//! PLAN 88, THE REPAIR OF THE UNREAD COLUMN (SYSTEM_SPEC 11): at the position of the printed game where the move `f4h4` was played, the producer after each move read under
+//! `f4h4` finds the push and the take on h4 (a line of order 2, read at three own moves a line), and the decision with the kind used of `UNREAD` does not take an
+//! unread column for clean.
 //! THE HARNESS (ignored), `the_crank`, driven by the environment: `SP_LABELS` the labelled games, `SP_LEDGER` the ledger whose kept facts are read (from a copy
 //! in `SP_OUT`), `SP_MEMORY` the teacher's memory (default `line_memory_depth<the cycle's teacher depth>.tsv` beside `SP_LABELS`, as `the_lines` of
 //! `tests/cycle_81.rs` is handed it), `SP_GAMES` (5), `SP_FIT_GAMES` (the first so many games are read by `seed` and `fit`; the rest of `SP_GAMES` are HELD
@@ -24,12 +27,15 @@
 //! `artifacts/experiments/space_88/`, found from this crate's own folder), `SP_ROUNDS` (1); the kinds by name: `SP_STAKE`, `SP_GOAL` (the assembly's),
 //! `SP_READING`, `SP_TARGET`, `SP_LIST` (the fit's); `SP_TEACHER=memory` never asks the outside program; `SP_GOALS` (plan 88 stage S2) a goals file (default
 //! the hand list of the game's given data, `goals_hand.json`) or `none` for the source kept; plan 88 stage S2b: `SP_FAR` (the seed's and the fit's reading of a
-//! far goal, `level after` or `change made`), `SP_THREATS` (the assembly's: where the other side's threats are looked for); plan 88 stage S2c: `SP_FITTING` (the
+//! far goal, `level after` or `change made`), `SP_THREATS` (the assembly's: where the other side's threats are looked for); plan 88, the repair of the unread
+//! column: `SP_UNREAD` (the assembly's: what a column holds while a producer has not finished reading under its move, a name of `UNREAD`; the assembly's kinds
+//! `SP_STAKE`, `SP_GOAL`, `SP_THREATS`, `SP_UNREAD` are read by one helper, `kinds_of_env`, for both harnesses); plan 88 stage S2c: `SP_FITTING` (the
 //! seed's and the fit's way of fitting, `score within the position` or `class across positions`), `SP_FACTS` (`all`, the default, or `board`: the kept facts of the
 //! board alone, those whose text holds none of `ANSWERS_OF_SEARCH_OR_RULES`). Every stage prints its lines `OBS 88`.
 //! THE GAMES (ignored), `the_games` (plan 88 stage S3): whole games of our mover against another, driven by the environment: `SP_ESTIMATE` the estimate's file,
 //! `SP_LEDGER`, `SP_OUT` (no default there), `SP_MATCH` (20 games), `SP_PLIES` (200, the most plies of a game), `SP_FACTS` as the crank reads it, `SP_ITEMS` and
-//! `SP_LINE_MOVES` (the working space's limits `items` and `line_moves`, read alike by both harnesses); `SP_OPPONENT` the other side: `random` (the default, a
+//! `SP_LINE_MOVES` (the working space's limits `items` and `line_moves`, read alike by both harnesses), the kinds `SP_STAKE`, `SP_GOAL`, `SP_THREATS`, `SP_UNREAD`
+//! as the crank reads them (the match's mover and the printed game alike); `SP_OPPONENT` the other side: `random` (the default, a
 //! move at random) or `stockfish:<elo>:<movetime ms>` (the outside program `stockfish`, found on PATH, limited in strength to that Elo and given that many ms a
 //! move; MEASUREMENT ONLY: nothing of our decision asks it).
 //! The game is named once, in `GAME`, to open it and to find its given data; its records of moves and, in the comments of the counts made by hand, its
@@ -54,6 +60,7 @@ use cs_learn::cycle::space::{afters, asks_of_corpus, asks_of_log, fitted_list_of
 use cs_learn::cycle::space::{far_levels, goal_lines, CountKind, GoalSource, HandGoals, NoGoals, COUNT_KINDS};
 use cs_learn::cycle::space::{far_reading_of, far_readings, far_values, ChangeMade, FarReading, LevelAfter, GOAL_KEEPS_AFTER, THREATS};
 use cs_learn::cycle::space::{finish, fitting_of, fittings, parts, ClassAcrossPositions, Fitting, Row as FitRow, ScoreWithinPosition, SpaceFacts, SCORE_TO_LOGIT};
+use cs_learn::cycle::space::{top_unit_worth, UNREAD};
 use cs_learn::cycle::teach::{ask_all, ByText, OutsideEngine, Remembered};
 use cs_learn::gate::ledger::Ledger;
 use cs_learn::gate::{Row, Verdict};
@@ -820,6 +827,81 @@ fn the_finishing_adds_the_lines_under_late_moves_the_decision_did_not_reach() {
     assert!(added > 0 && later > 0, "added {added}, positions with a later line of two moves {later}");
 }
 
+/// PLAN 88, THE REPAIR OF THE UNREAD COLUMN, on the position of the printed game where the deciding side's most valuable unit moved where a step of the other side
+/// cut it off (the move `f4h4`, then the other side's `g6g5` and the take on h4). The lines are read to three own moves of a line (`line_moves` 3, orders 0 to 2, as
+/// the harnesses' `SP_LINE_MOVES=3`): at the default of two, the producer read to the end under `f4h4` posts nothing there (read 2026-12-16, one run), so the line
+/// is of order 2 (found at three own moves a line and not at two). First the producer alone: read under `f4h4` to the end (`step_under`), it posts the line
+/// `g6g5 g5h4`, so the column of `f4h4` is not clean once it is read. Then the decision: an estimate made here that reads the stakes of what stands (the sum of
+/// stake by chance, ours and theirs, of every goal, one weight; nothing else), the default kinds (the kind used of `UNREAD`, "the worst stands"), and a share of
+/// `SHARE` positions for the decision. Asserted: the table holds the other side's line under `f4h4` that takes on h4, or `f4h4` is not the move played; where the
+/// decision stops by separation with a producer unread under the move played, that move's low is no higher than the estimate read with its column's list taken
+/// against us AND the standing of the kind used (an item of the other side, sure, of the stake minus the worth of the deciding side's most valuable unit), and it
+/// is not below any other move's high: the unread column was taken as the worst it could hold, and that worst still beats every other move's best (B*'s stop);
+/// two runs decide the same. The kind kept ("nothing stands") is decided beside it and printed, not asserted. The worth handed to the kind used is that of the
+/// deciding side's most valuable unit (9 by the given table).
+#[test]
+fn an_unread_column_is_not_taken_as_clean() {
+    use cs_learn::cycle::space::{near_goal, AFTER_SECOND};
+    use cs_workspace::kinds::after_each::AfterEachMove;
+    use cs_workspace::{Aim, Producer};
+    /// The positions the decision may read. INVENTED for this test: ten times the share the default limits of the cycle give a decision (`space_left` over
+    /// `moves_to_go`), so that the decision at three own moves a line ends before the clock stops it (read 2026-12-16, one run: by separation, at 38615 positions).
+    const SHARE: u64 = 100_000;
+    let k = kit();
+    let g = &k.game;
+    let s = g.read_state_text("rnbqk2r/pp4b1/2pp1npp/5p2/2BPpQ2/2N1P2N/PPP2PPP/R1B2RK1 w kq - 0 10").unwrap();
+    let deciding = g.turn(&s);
+    assert_eq!(top_unit_worth(&k, &s, deciding), 9.0, "the most valuable unit of the side to move, by the given worths");
+    let goals_kit = Arc::new(kit());
+    let qh4 = g.find_move(&s, "f4h4").unwrap();
+    let ws = WsLimits { line_moves: 3, ..WsLimits::default() };
+    // the producer alone, read under f4h4 to the end: the push g6g5 and the take on h4 stand under it
+    let mut after = AfterEachMove::new(AFTER_SECOND, GOAL_KEEPS_AFTER, near_goal(&goals_kit, GOAL_KEEPS), 1 - deciding, &ws);
+    after.start(g, &s, deciding);
+    assert_eq!(after.unread(&qh4), Some(GOAL_KEEPS_AFTER));
+    let mut under = vec![];
+    for _ in 0..1000 { if after.unread(&qh4).is_none() { break; } under.extend(after.step_under(g, &s, &qh4, ws.producer_step).items); }
+    assert!(after.unread(&qh4).is_none(), "the reading under f4h4 ends");
+    let names: Vec<String> = under.iter().map(|it| cs_workspace::record::line_names(g, &s, it)).collect();
+    println!("OBS 88 unread: the other side's lines under f4h4, read to the end: {names:?}");
+    assert!(under.iter().all(|it| it.under.as_ref() == Some(&qh4)) && names.iter().any(|n| n == "g6g5 g5h4"), "{names:?}");
+    let kept = small_kept();
+    let marks = Marks::new(&k, &kept);
+    // the estimate: one weight on the sum of stake by chance, ours and theirs, of every goal (a point of worth for us moves the logit of a win up and of a loss down)
+    let mut m = SpaceModel::nothing(kept.texts.clone(), goals());
+    let cols = m.columns();
+    for (j, (kind, _)) in cols.iter().enumerate() { if *kind == "stake by chance ours" || *kind == "stake by chance theirs" { m.w[j] = [0.2, 0.0, -0.2]; } }
+    let est = SpaceEstimate::new(Arc::new(m), &marks, &NoGoals).unwrap();
+    let facts = SpaceFacts { marks: &marks };
+    let time = cs_workspace::Time { left: SHARE * ws.moves_to_go as u64, spent: 0, played: 9 };
+    let decide_by = |kinds: &Kinds| { let mut p = parts(&goals_kit, &facts, &est, &ws, kinds); cs_workspace::decide(g, &s, deciding, &mut p, &time, &ws) };
+    let d = decide_by(&Kinds::default());
+    let r = cs_workspace::record::record(g, &s, &d);
+    println!("THE KIND USED:\n{r}");
+    let j = d.table.moves.iter().position(|x| *x == d.played).unwrap();
+    if d.stop == cs_workspace::Stop::Separated && !d.unread[j].is_empty() {
+        let mut against = cs_workspace::table::standing(&d.table, deciding, j, true);
+        against.push(Standing { goal: GOAL_KEEPS_AFTER.into(), ours: false, stake: Some(-top_unit_worth(&k, &s, deciding)), chance: 1.0, how: How::NotAsked });
+        let worst = cs_workspace::aim::ToWin.worth(&est.of_move(g, &s, deciding, &d.played, &against, &[]));
+        println!("OBS 88 unread: stopped by separation with {:?} unread under the move played; its low {:.4}, the reading with the worst standing {worst:.4}, the greatest other high {:.4}",
+            d.unread[j], d.ranges[j].low, d.ranges.iter().enumerate().filter(|(i, _)| *i != j).map(|(_, x)| x.high).fold(f64::MIN, f64::max));
+        assert!(d.ranges[j].low <= worst + 1e-12, "the unread column of the move played was not taken as the worst it could hold: {r}");
+        assert!(d.ranges.iter().enumerate().all(|(i, x)| i == j || d.ranges[j].low >= x.high), "{r}");
+    }
+    let jq = d.table.moves.iter().position(|x| *x == qh4).unwrap();
+    let takes_on_h4 = d.table.items.iter().any(|it| it.under.as_ref() == Some(&qh4) && it.side != deciding && it.line.len() == 2
+        && cs_workspace::record::line_names(g, &s, it).ends_with("h4"));
+    println!("OBS 88 unread: the kind used plays {} (stop {:?}, {} positions); under f4h4: the other side's take on h4 {}, unread {:?}", g.move_name(&s, &d.played), d.stop, d.spent, if takes_on_h4 { "found" } else { "not found" }, d.unread[jq]);
+    assert!(takes_on_h4 || d.played != qh4, "f4h4 is played with no take on h4 found under it: {r}");
+    // two runs, one decision
+    let again = decide_by(&Kinds::default());
+    assert_eq!((again.played.clone(), again.stop, again.spent, &again.trace), (d.played.clone(), d.stop, d.spent, &d.trace));
+    // the kind kept, printed beside it
+    let kept_kind = decide_by(&Kinds { unread: UNREAD[1].into(), ..Kinds::default() });
+    let jk = kept_kind.table.moves.iter().position(|x| *x == kept_kind.played).unwrap();
+    println!("OBS 88 unread: the kind kept plays {} (stop {:?}, {} positions; producers unread under it: {:?})", g.move_name(&s, &kept_kind.played), kept_kind.stop, kept_kind.spent, kept_kind.unread[jk]);
+}
+
 /// PLAN 88 stage S2c: THE REFERENCE POINTS of `compare`, on a record labelled at two plies in a row, every legal move's position after it held by a memory made here
 /// with an expected score of its own: a move at random gives up the mean, the first move in the game's order its own, an estimate handed in with every weight 0
 /// the first move's (a tie); the human's own move is found at the first ply (the corpus holds the position after it, the next ply's) and not at the second.
@@ -870,6 +952,24 @@ fn of_the_board(text: &str) -> bool { !ANSWERS_OF_SEARCH_OR_RULES.iter().any(|r|
 fn board_facts(kept: &KeptFacts) -> KeptFacts {
     let bodies = kept.bodies.iter().zip(&kept.texts).filter(|(_, t)| of_the_board(t)).map(|(b, _)| b.clone()).collect();
     KeptFacts::new(bodies, kept.defs.clone(), kept.fuse)
+}
+
+/// THE KINDS OF THE ASSEMBLY BY NAME FROM THE ENVIRONMENT, read alike by `the_crank` and `the_games`: `SP_STAKE` (a name of `STAKES`), `SP_GOAL` (the near goal,
+/// `GOAL_KEEPS` or `GOAL_TAKES`), `SP_THREATS` (a name of `THREATS`), `SP_UNREAD` (a name of `UNREAD`, plan 88, the repair of the unread column); the kind used
+/// of each where not given. A name that is no kind is refused here, before anything runs.
+fn kinds_of_env() -> Kinds {
+    let used = Kinds::default();
+    let by_name = |var: &str, used: &str, names: &[&str]| -> String {
+        let x = std::env::var(var).unwrap_or_else(|_| used.to_string());
+        assert!(names.contains(&x.as_str()), "{var}: no kind `{x}` (the kinds: {names:?})");
+        x
+    };
+    Kinds {
+        stake: by_name("SP_STAKE", &used.stake, &STAKES),
+        goal: by_name("SP_GOAL", &used.goal, &[GOAL_KEEPS, GOAL_TAKES]),
+        threats: by_name("SP_THREATS", &used.threats, &THREATS),
+        unread: by_name("SP_UNREAD", &used.unread, &UNREAD),
+    }
 }
 
 /// THE CRANK (see the head of this file): seed (in the first round), then play, compare, fit, round after round, each round reading the estimate the one
@@ -972,11 +1072,9 @@ fn the_crank() {
         }
         if has("play") {
             let model = Arc::new(SpaceModel::read(&before).unwrap());
-            let stake = std::env::var("SP_STAKE").unwrap_or_else(|_| STAKES[0].to_string());
-            println!("OBS 88 {tag} the stake of an item is got by the kind `{stake}`; an end of the game is worth {} there (`top`: 1 and every unit of the start position); the worths of the kinds of unit: {:?}", cs_learn::cycle::space::top_worth(&k), { let mut w: Vec<_> = k.worth.as_ref().map(|t| t.iter().map(|(a, b)| format!("{a} {b}")).collect()).unwrap_or_default(); w.sort(); w });
-            let kinds = Kinds { stake: stake.clone(), goal: std::env::var("SP_GOAL").unwrap_or_else(|_| GOAL_KEEPS.to_string()), threats: std::env::var("SP_THREATS").unwrap_or_else(|_| THREATS[0].to_string()) };
-            assert!(THREATS.contains(&kinds.threats.as_str()), "SP_THREATS: no kind `{}` (the kinds: {THREATS:?})", kinds.threats);
-            println!("OBS 88 {tag} the near goal of the producers by order is the kind `{}`; the other side's threats are looked for by the kind `{}` (SP_THREATS); the estimate read by play reads its far goals as `{}`", kinds.goal, kinds.threats, model.far_reading);
+            let kinds = kinds_of_env();
+            println!("OBS 88 {tag} the stake of an item is got by the kind `{}`; an end of the game is worth {} there (`top`: 1 and every unit of the start position); the worths of the kinds of unit: {:?}", kinds.stake, cs_learn::cycle::space::top_worth(&k), { let mut w: Vec<_> = k.worth.as_ref().map(|t| t.iter().map(|(a, b)| format!("{a} {b}")).collect()).unwrap_or_default(); w.sort(); w });
+            println!("OBS 88 {tag} the near goal of the producers by order is the kind `{}`; the other side's threats are looked for by the kind `{}` (SP_THREATS); an unread column holds by the kind `{}` (SP_UNREAD); the estimate read by play reads its far goals as `{}`", kinds.goal, kinds.threats, kinds.unread, model.far_reading);
             play(&corpus, &make(), &kept, &*source, &model, games, &log, &l, &ws, &kinds, threads, &tag).unwrap();
         }
         if has("compare") || has("fit") {
@@ -1126,7 +1224,7 @@ impl Opponent {
 /// ONE GAME PRINTED with the record of every decision. A look that the whole plays; one run is a guide. The environment: `SP_ESTIMATE` (the estimate's file),
 /// `SP_LEDGER` (the kept facts), `SP_FACTS` (`all` or `board`, as the crank reads it: the kept facts must agree with the estimate's fact columns), `SP_OUT`
 /// (where the printed game goes), `SP_MATCH` (games, 20), `SP_PLIES` (the most plies of a game, 200), `SP_ITEMS` and `SP_LINE_MOVES` (as the crank reads them),
-/// `SP_OPPONENT` (the other side, `random` by default, or `stockfish:<elo>:<movetime ms>`, see `Opponent`). Our mover has the first seat in the games of even
+/// the kinds of the assembly `SP_STAKE`, `SP_GOAL`, `SP_THREATS`, `SP_UNREAD` (`kinds_of_env`, as the crank reads them), `SP_OPPONENT` (the other side, `random` by default, or `stockfish:<elo>:<movetime ms>`, see `Opponent`). Our mover has the first seat in the games of even
 /// number, the second in the others; the first two plies of a game are at random whatever the opponent, so that the games differ.
 #[test]
 #[ignore]
@@ -1146,7 +1244,9 @@ fn the_games() {
     let kept = Arc::new(if which_facts == "board" { board_facts(&kept_all) } else { kept_all });
     let model = Arc::new(SpaceModel::read(&PathBuf::from(std::env::var("SP_ESTIMATE").expect("SP_ESTIMATE"))).unwrap());
     let source: Arc<dyn GoalSource<R>> = Arc::new(hand_goals(&k));
-    let space = SpaceMover::new(model.clone(), kept.clone(), source.clone(), &make(), ws, &l).unwrap();
+    // the kinds of the assembly, as the crank reads them (`SP_STAKE`, `SP_GOAL`, `SP_THREATS`, `SP_UNREAD`): the match and the printed game alike
+    let kinds = kinds_of_env();
+    let space = SpaceMover::new(model.clone(), kept.clone(), source.clone(), &make(), ws, &l).unwrap().with_kinds(kinds.clone());
     let opponent = Opponent::of_env();
     let (games, most) = (env_u("SP_MATCH", 20) as usize, env_u("SP_PLIES", 200) as usize);
     let next = std::sync::atomic::AtomicUsize::new(0);
@@ -1177,8 +1277,8 @@ fn the_games() {
         (v.len(), w, d, lo, if v.is_empty() { f64::NAN } else { (w as f64 + d as f64 / 2.0) / v.len() as f64 })
     };
     let (n, wins, draws, losses, score) = tally(None);
-    println!("OBS 88 games: the working space (`{}`; SP_FACTS={which_facts}, {} kept facts; the limits items {}, line_moves {}) against {}: {n} games, the first two plies at random, at most {most} plies; won {wins}, drawn or not ended {draws}, lost {losses}; ended by the rules {}; {:.0} plies a game; {:.1} s wall on {threads} threads",
-        Mover::<R>::name(&space), kept.texts.len(), ws.items, ws.line_moves, opponent.card(), played.iter().filter(|x| x.2).count(), played.iter().map(|x| x.3 as f64).sum::<f64>() / played.len().max(1) as f64, t.elapsed().as_secs_f64());
+    println!("OBS 88 games: the working space (`{}`; SP_FACTS={which_facts}, {} kept facts; the limits items {}, line_moves {}; the kinds: stake `{}`, near goal `{}`, threats `{}`, unread `{}`) against {}: {n} games, the first two plies at random, at most {most} plies; won {wins}, drawn or not ended {draws}, lost {losses}; ended by the rules {}; {:.0} plies a game; {:.1} s wall on {threads} threads",
+        Mover::<R>::name(&space), kept.texts.len(), ws.items, ws.line_moves, kinds.stake, kinds.goal, kinds.threats, kinds.unread, opponent.card(), played.iter().filter(|x| x.2).count(), played.iter().map(|x| x.3 as f64).sum::<f64>() / played.len().max(1) as f64, t.elapsed().as_secs_f64());
     let by_seat = |seat: usize, word: &str| { let (n, w, d, lo, s) = tally(Some(seat)); format!("ours {word}: {n} games, won {w}, drawn or not ended {d}, lost {lo}, score {s:.3}") };
     println!("OBS 88 games, the score: {score:.3} = (won {wins} + drawn or not ended {draws} / 2) / {n} games (a game not ended within {most} plies counts a half); by seat: {}; {}",
         by_seat(0, "first"), by_seat(1, "second"));
@@ -1198,7 +1298,7 @@ fn the_games() {
         let moves = g.moves(&s);
         let salt = cs_learn::cycle::fnv(&[88_000u64.to_le_bytes(), (plies as u64).to_le_bytes()].concat());
         let i = if plies < 2 { at_random(moves.len(), salt) } else if g.turn(&s) != 0 { other_seat.choose(&s, &moves, salt) } else {
-            let mut p = parts(&goals_kit, &facts, &est, &ws, &Kinds::default());
+            let mut p = parts(&goals_kit, &facts, &est, &ws, &kinds);
             let d = cs_workspace::decide(g, &s, 0, &mut p, &cs_workspace::Time { left: l.space_left, spent: 0, played: (plies / 2) as u32 }, &ws);
             text.push_str(&format!("===== ply {plies}, the position as the corpus words it: {}\n{}\n", g.state_text(&s), cs_workspace::record::record(g, &s, &d)));
             *stops.entry(format!("{:?}", d.stop)).or_default() += 1; spent += d.spent;
