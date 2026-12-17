@@ -5,6 +5,9 @@
 //! Stage S2c (ledger row 147): `controller::fill` is public, so that the learning, which steps the producers on after a decision (`decide` takes `&mut Parts`
 //! and leaves them usable), fills an item it adds by the controller's own function; `Item` and `Table` are copied by impls written out (the derive asked the game
 //! itself to be `Clone`), so the learning can finish a copy of a decision's table.
+//! The repair of the unread column (plan 88; SYSTEM_SPEC 11): the door `Unread` and its kinds (`unread::{WorstUnread, NothingUnread}`); a producer says under which
+//! moves it has not finished reading (`Producer::unread`) and is stepped under one move (`Producer::step_under`); the controller reads under the held move and the
+//! contenders (B*'s two strategies) before it may stop by separation; `Decision::unread` and the record say what was left unread.
 pub mod aim;
 pub mod clock;
 pub mod controller;
@@ -14,6 +17,7 @@ pub mod kinds;
 pub mod limits;
 pub mod record;
 pub mod table;
+pub mod unread;
 pub use controller::{decide, fill};
 pub use doors::*;
 pub use limits::Limits;

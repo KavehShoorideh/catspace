@@ -67,6 +67,11 @@
 //!   `compare` also prints THE REFERENCE POINTS, each the expected score given up a decision over the same decisions: a move at random (the mean over the legal
 //!                     moves), the first move in the game's order, the human's own move (the move played next, where the corpus holds the position after it), and the
 //!                     move of each estimate handed in (`others`, each with no columns of what stands, read as the estimate of the facts alone is read).
+//!   PLAN 88, THE REPAIR OF THE UNREAD COLUMN (SYSTEM_SPEC 11, the blocks on the working space): WHAT AN UNREAD COLUMN HOLDS, a choice by name in the assembly
+//!                     (`Kinds::unread`, `UNREAD`): kind used "the worst stands" (`cs_workspace::unread::WorstUnread`, handed `top_unit_worth`: while the other
+//!                     side's producer after each move has not finished reading under a move, its column is taken against us to hold the loss of the deciding
+//!                     side's most valuable unit); kind kept "nothing stands" (`NothingUnread`, its why-not in its head). `SpaceMover::with_kinds` sets the kinds a
+//!                     mover's decisions are assembled with (the default kinds otherwise).
 //!
 //! THE ESTIMATE. A multinomial logistic regression over three classes, win, draw and loss for the side that moves (Theil 1969, "A multinomial extension of the
 //! linear logit model"), fitted by maximum likelihood with a ridge (le Cessie and van Houwelingen 1992, "Ridge estimators in logistic regression") by Newton's
@@ -125,7 +130,8 @@ use cs_workspace::kinds::ends::{EndsCalculator, EndsProducer};
 use cs_workspace::kinds::Both;
 use cs_workspace::record::line_names;
 use cs_workspace::table::{answered, chance, standing_rows, takes_part};
-use cs_workspace::{decide, Answer, Calculator, Did, Estimate, Facts, How, Parts, Producer, Standing, Stop, Table, Time, Wdl};
+use cs_workspace::unread::{NothingUnread, WorstUnread};
+use cs_workspace::{decide, Answer, Calculator, Did, Estimate, Facts, How, Parts, Producer, Standing, Stop, Table, Time, Unread, Wdl};
 use serde_json::{json, Value};
 
 use super::corpus::{Corpus, Decision, Kit, MakeKit};
@@ -993,10 +999,23 @@ pub fn near_goal<G: Game + Placed + 'static>(kit: &Arc<Kit<G>>, name: &str) -> G
 }
 
 /// The kinds the assembly is made of where there is a choice, each by its name; the default is the kind used of each. `threats` (plan 88 stage S2b): where the
-/// other side's threats are looked for, a name of `THREATS`.
+/// other side's threats are looked for, a name of `THREATS`. `unread` (plan 88, the repair of the unread column): what a column holds while a producer has not
+/// finished reading under its move, a name of `UNREAD`.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Kinds { pub stake: String, pub goal: String, pub threats: String }
-impl Default for Kinds { fn default() -> Self { Kinds { stake: STAKES[0].into(), goal: GOAL_KEEPS.into(), threats: THREATS[0].into() } } }
+pub struct Kinds { pub stake: String, pub goal: String, pub threats: String, pub unread: String }
+impl Default for Kinds { fn default() -> Self { Kinds { stake: STAKES[0].into(), goal: GOAL_KEEPS.into(), threats: THREATS[0].into(), unread: UNREAD[0].into() } } }
+
+/// WHAT AN UNREAD COLUMN HOLDS, A CHOICE BY NAME IN THE ASSEMBLY (plan 88, the repair of the unread column; SYSTEM_SPEC 11, the blocks on the working space), the
+/// kinds of the door `cs_workspace::Unread`, the one used first.
+/// KIND USED, "the worst stands" (`cs_workspace::unread::WorstUnread`): while a producer of the other side has not finished reading under a move, the controller
+/// takes that column, against us, to hold one item of that side sure to come true whose stake is minus the standard worth of the deciding side's most valuable
+/// unit on the board (`top_unit_worth`; the leader has no worth), so that a column not yet read cannot look clean; the controller reads under the held move and
+/// the contenders before it may stop by separation.
+/// KIND KEPT AND NOT USED, "nothing stands" (`NothingUnread`): an unread column holds nothing. WHY NOT: read 2026-12-16, one printed game: the controller stopped by
+/// separation after one step of the producer after each move (2000 positions, 37 items under other moves, none under the move played, 8720 positions in all); the
+/// column of the move played had not been read, so it looked clean, and the deciding side's most valuable unit went to a place where a step of one of the other
+/// side's least units cut it off.
+pub const UNREAD: [&str; 2] = ["the worst stands", "nothing stands"];
 
 /// WHERE THE OTHER SIDE'S THREATS ARE LOOKED FOR, A CHOICE BY NAME IN THE ASSEMBLY (plan 88 stage S2b; SYSTEM_SPEC 11, the blocks on the working space; ledger rows
 /// 147 and 150), the one used first.
@@ -1027,12 +1046,21 @@ pub fn top_worth<G: Game + Placed>(kit: &Kit<G>) -> f64 {
     let names = kit.game.kind_names();
     1.0 + kit.game.cells(&kit.game.initial()).into_iter().map(|(_, kind, _)| worth_of(kit, &names, kind as usize)).sum::<f64>()
 }
+/// The worth of `side`'s most valuable unit on the board at `s`, by the kit's table (`worth_of`), the leader (the kit's `leader` kind) left out: it has no worth;
+/// 0 where the side has no other unit. Handed to the kind used of `UNREAD` as the greatest worth the other side could take from `side` (plan 88, the repair of the
+/// unread column), in the unit of the stakes of the kind used of `STAKES` (points of worth).
+pub fn top_unit_worth<G: Game + Placed>(kit: &Kit<G>, s: &G::State, side: Role) -> f64 {
+    let names = kit.game.kind_names();
+    let leader = kit.leader.and_then(|l| names.iter().position(|n| n == l.text()));
+    kit.game.cells(s).into_iter().filter(|(o, k, _)| *o == side && Some(*k as usize) != leader).map(|(_, k, _)| worth_of(kit, &names, k as usize)).fold(0.0, f64::max)
+}
 
 /// THE ASSEMBLY: two producers by order (one for each side) whose goal is the near goal of `kinds.goal`, two producers of ends, and where `kinds.threats` is the
 /// kind used of `THREATS` (plan 88 stage S2b) two producers after each move (one for each side, the same near goal, made last so that the producers at the root are
 /// stepped first in each round); the calculator `Both` routing each item to the calculator of its kind (an item found under a move is asked of none); the facts
-/// and the estimate handed in, the stake of `kinds.stake`, no senses, the clock `EvenShare`, the aim `ToWin`. `goals`: the kit the goal doors and the stake read
-/// the game through.
+/// and the estimate handed in, the stake of `kinds.stake`, no senses, the clock `EvenShare`, the aim `ToWin`, and what an unread column holds by `kinds.unread`
+/// (plan 88, the repair of the unread column: the kind used is handed `top_unit_worth`). `goals`: the kit the goal doors, the stake and the unread kind read the
+/// game through.
 pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn Facts<G>, estimate: &'a dyn Estimate<G>, l: &WsLimits, kinds: &Kinds) -> Parts<'a, G> where Kit<G>: Send + Sync {
     let (stake, goal) = (kinds.stake.as_str(), kinds.goal.as_str());
     let goal_name: &str = if goal == GOAL_TAKES { GOAL_TAKES } else { GOAL_KEEPS };
@@ -1049,6 +1077,12 @@ pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn
         x if x == STAKES[1] => Box::new(cs_workspace::stake::ByBalance { balance: by_balance }),
         x if x == STAKES[2] => Box::new(cs_workspace::stake::ByEstimate),
         _ => panic!("no kind of stake `{stake}`"),
+    };
+    let k = goals.clone();
+    let unread: Box<dyn Unread<G> + 'a> = match kinds.unread.as_str() {
+        x if x == UNREAD[0] => Box::new(WorstUnread::<G> { worst: Box::new(move |_g: &G, s: &G::State, side: Role| top_unit_worth(&k, s, side)) }),
+        x if x == UNREAD[1] => Box::new(NothingUnread),
+        x => panic!("no kind of what an unread column holds `{x}`"),
     };
     let mut routes: Vec<(Vec<&'static str>, Box<dyn Calculator<G> + 'a>)> = vec![];
     routes.push((vec![BY_ORDER_FIRST, BY_ORDER_SECOND], Box::new(ByOrderCalculator::new(near_goal(goals, goal), l))));
@@ -1071,21 +1105,25 @@ pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn
         senses: vec![],
         clock: Box::new(EvenShare::new(l)),
         aim: Box::new(ToWin),
+        unread,
     }
 }
 
 /// THE KIND `SpaceMover` OF THE BONE `Mover`: at each position, `cs_workspace::decide` for the side to move over `parts`, with `Time { left: space_left, spent: 0,
-/// played: the choices this seat made before }`. The parts are made afresh for each choice. The goal doors read the game through a kit of the mover's own
-/// (made once by `make`), for the door of a goal must own what it reads; the facts are read through the kit the seat is given.
-pub struct SpaceMover<G: Game> { pub model: Arc<SpaceModel>, pub kept: Arc<KeptFacts>, pub source: Arc<dyn GoalSource<G>>, goals: Arc<Kit<G>>, ws: WsLimits, left: u64 }
+/// played: the choices this seat made before }`. The parts are made afresh for each choice, of the mover's `kinds` (the default kinds unless `with_kinds` set
+/// others; plan 88, the repair of the unread column). The goal doors read the game through a kit of the mover's own (made once by `make`), for the door of a goal
+/// must own what it reads; the facts are read through the kit the seat is given.
+pub struct SpaceMover<G: Game> { pub model: Arc<SpaceModel>, pub kept: Arc<KeptFacts>, pub source: Arc<dyn GoalSource<G>>, goals: Arc<Kit<G>>, ws: WsLimits, left: u64, kinds: Kinds }
 
 impl<G: Game + Placed + 'static> SpaceMover<G> where Kit<G>: Send + Sync {
     /// Err where a fact column of the model is not among the kept facts, or a far column of it is not a goal of `source`.
     pub fn new(model: Arc<SpaceModel>, kept: Arc<KeptFacts>, source: Arc<dyn GoalSource<G>>, make: &MakeKit<G>, ws: WsLimits, l: &Limits) -> Result<Self, String> {
         column_map(&model, &kept)?;
         far_map(&model, &*source)?;
-        Ok(SpaceMover { model, kept, source, goals: Arc::new(make()), ws, left: l.space_left })
+        Ok(SpaceMover { model, kept, source, goals: Arc::new(make()), ws, left: l.space_left, kinds: Kinds::default() })
     }
+    /// The same mover, its decisions assembled of `kinds`.
+    pub fn with_kinds(self, kinds: Kinds) -> Self { SpaceMover { kinds, ..self } }
 }
 
 impl<G: Game + Placed + 'static> Mover<G> for SpaceMover<G> where Kit<G>: Send + Sync {
@@ -1101,7 +1139,7 @@ impl<G: Game + Placed + 'static> Seat<G> for SpaceSeat<'_, G> where Kit<G>: Send
         // the columns were matched when the mover was made
         let Ok(est) = SpaceEstimate::new(m.model.clone(), &self.marks, &*m.source) else { return 0 };
         let facts = SpaceFacts { marks: &self.marks };
-        let mut p = parts(&m.goals, &facts, &est, &m.ws, &Kinds::default());
+        let mut p = parts(&m.goals, &facts, &est, &m.ws, &m.kinds);
         let g = &self.marks.kit.game;
         let time = Time { left: m.left, spent: 0, played: self.played.get() };
         self.played.set(self.played.get() + 1);
