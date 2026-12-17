@@ -23038,3 +23038,18 @@ S13 BUILT, THE KIND KEPT. A level at every whole point: 0.405 with lines of two,
 
 OWED. (1) The level a line reaches by halving the range. (2) The answers of the rules and the balance after a move remembered across the levels of one decision (they are asked again for each level). (3) Lines of three under the held move within the clock. (4) `tests/test_plan78.py` fails two checks on this branch, both before today: the word `Uci` in `learn/src/cycle/teach.rs` (since plan 85) and a certificate that is stale. (5) The far goal for a won game with no end within two moves (4 of 30 games not ended in S11).
 
+### 88 S14: TWO HAND GOALS FOR THE LEADER LEAVING ITS START (2026-12-17; SYSTEM_SPEC 11, the block "The goals come through a door"; ledger row 150, the hand kind; ONE RUN, a guide)
+
+WHERE GAMES ARE LOST. In the 111 lost games of S11 the move after which the standing stayed below minus 300 centipawns comes at ply 24 by the median (quartiles 16 and 46): 48 such moves drop 150 to 350, 42 drop 350 or more, 21 less than 150. In 46 of the 200 games the leader stepped off its start before ply 40 while it still had its move together with a rook, at a mean drop of 148 centipawns (scratch scripts over the graded moves, guides). No goal of the hand list saw it.
+
+BUILT. Two goals added to `rules/given/chess/goals_hand.json`, both of the count kind `units_off_their_start`: the leader off its start, the rooks off their start. No code. The crank on the 36 games, two rounds: the fitted weight of the first is -0.266, the largest of the far goals; of the second +0.010. Held out, 787 decisions: the controller gives up 0.0838 a decision (0.0867 at S9, with the kinds of then).
+
+MEASURED, 200 games against the outside program held to 1320, lines of two moves:
+
+| estimate | score | games where the leader stepped off before ply 40 | games where it made its move with a rook |
+|---|---|---|---|
+| S9 (seven far goals) | 0.420 | 56 | 139 |
+| S14 (nine far goals) | 0.420 | 13 | 153 |
+
+The behaviour changed as meant; the score did not move in one run. The estimate used by the harnesses from here on is `artifacts/experiments/space_88/s14_new36_board/estimate_2.txt`.
+

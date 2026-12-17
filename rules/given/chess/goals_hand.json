@@ -7,7 +7,9 @@
     { "name": "room to move", "count": "may_move", "says": "how many moves our units have" },
     { "name": "pressure near their leader", "count": "bears_near_the_other_leader", "says": "how many times our units bear on the places next to the other side's leader; read as ours less theirs it is also the safety of our own" },
     { "name": "rooks with room", "count": "may_move", "kinds": ["rook"], "says": "how many moves our rooks have (open lines)" },
-    { "name": "fewer units when ahead", "count": "fewer_units_when_ahead", "says": "while our balance of worth is above theirs, the fewer units stand on the board the better" }
+    { "name": "fewer units when ahead", "count": "fewer_units_when_ahead", "says": "while our balance of worth is above theirs, the fewer units stand on the board the better" },
+    { "name": "leader off its start", "count": "units_off_their_start", "kinds": ["king"], "says": "the leader has left the place it began on (PLAN 88 stage S14: by a step of its own or by the move it makes together with a rook; the fit gives the sign)" },
+    { "name": "rooks off their start", "count": "units_off_their_start", "kinds": ["rook"], "says": "the rooks that have left the place they began on (PLAN 88 stage S14: with the goal before it tells the leader's move together with a rook from a step of the leader alone)" }
   ],
-  "not_here": "a passed pawn and how far it has gone (it needs the notion of a file and of the way forward, which no generic count has yet); the leader behind its own units (castled)"
+  "not_here": "a passed pawn and how far it has gone (it needs the notion of a file and of the way forward, which no generic count has yet); the leader behind its own units, read directly (stage S14 reads it through the two goals of leaving the start)"
 }
