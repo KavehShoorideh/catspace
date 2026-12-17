@@ -64,10 +64,15 @@ pub struct Limits {
     /// settling, one cell at a time; a cell that runs past it stays unknown and is counted. Its value is the cycle's fuse for one question of a threat by
     /// order (`line_order_fuse`), forty times the first allowance of a cell in a decision (`cs_workspace::Limits::ask_step`).
     pub space_settle: u64,
+    /// INVENTED (plan 88 stage S2c): the positions THE FINISHING of the stage `play` may read for one decision, where, after the decision is logged, every
+    /// producer not done is stepped on (in slices of `cs_workspace::Limits::producer_step`, the producers in turn as the controller steps them) until it is done or
+    /// this is spent (in the learning there is no clock). A decision cut by it is counted. Its value is twenty times the share of one decision of the positions
+    /// the side is taken to have left (`space_left` over `cs_workspace::Limits::moves_to_go`, 10_000), with no reason beyond being well above it.
+    pub space_finish: u64,
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { share_propose: 1, share_fit: 2, share_choosing: 5, share_sealed: 2, student_ridge: 1.0, student_steps: 30, student_still: 1e-6, propose_decisions: 400, propose_write_decisions: 44, propose_per_cycle: 8, propose_shortlist: 200, propose_negated: 60, match_fuse: 200_000, line_most_plies: 40, line_teacher_depth: 12, line_teacher_lines: 3, line_end_score: 10_000.0, line_order_fuse: 20_000, trees_depth: 2, trees_rounds: 40, trees_rate: 0.3, bound_least: 30, bound_most: 16, space_win_at: 0.75, space_loss_at: 0.25, space_left: 300_000, space_halvings: 20, space_settle: 20_000 }
+        Limits { share_propose: 1, share_fit: 2, share_choosing: 5, share_sealed: 2, student_ridge: 1.0, student_steps: 30, student_still: 1e-6, propose_decisions: 400, propose_write_decisions: 44, propose_per_cycle: 8, propose_shortlist: 200, propose_negated: 60, match_fuse: 200_000, line_most_plies: 40, line_teacher_depth: 12, line_teacher_lines: 3, line_end_score: 10_000.0, line_order_fuse: 20_000, trees_depth: 2, trees_rounds: 40, trees_rate: 0.3, bound_least: 30, bound_most: 16, space_win_at: 0.75, space_loss_at: 0.25, space_left: 300_000, space_halvings: 20, space_settle: 20_000, space_finish: 200_000 }
     }
 }

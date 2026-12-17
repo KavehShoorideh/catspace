@@ -36,7 +36,6 @@ pub struct Answer { pub low: f64, pub high: f64, pub how: How, pub spent: u64 }
 /// `under` (plan 88 stage S2b; SYSTEM_SPEC 11, the blocks on the working space; ledger rows 147 and 150): None for an item found at the position as it stands;
 /// Some(m) for an item FOUND UNDER THIS FIRST MOVE `m` OF THE DECIDING SIDE: its `line` is played from the position after `m`, the item takes part only in
 /// `m`'s column, and its answer there is already calculated (it comes true), so no calculator is asked of it.
-#[derive(Clone)]
 pub struct Item<G: Game> {
     pub id: u32,
     pub at: u64,
@@ -52,8 +51,18 @@ pub struct Item<G: Game> {
 }
 
 /// THE TABLE: the items down the side, the deciding side's candidate first moves across; `cells[i][j]` answers "if we play `moves[j]`, does `items[i]` come true?".
-#[derive(Clone)]
 pub struct Table<G: Game> { pub items: Vec<Item<G>>, pub moves: Vec<G::Move>, pub cells: Vec<Vec<Answer>> }
+
+// A copy of an item and of a table (plan 88 stage S2c: the learning finishes a copy of a decision's table). Written out rather than derived: the derive would ask
+// the game itself to be `Clone`, where only its positions and moves are copied (and `Game` already asks those to be).
+impl<G: Game> Clone for Item<G> {
+    fn clone(&self) -> Self {
+        Item { id: self.id, at: self.at, side: self.side, line: self.line.clone(), end: self.end.clone(), goal: self.goal.clone(), now: self.now.clone(), then: self.then.clone(), stake: self.stake, from: self.from, under: self.under.clone() }
+    }
+}
+impl<G: Game> Clone for Table<G> {
+    fn clone(&self) -> Self { Table { items: self.items.clone(), moves: self.moves.clone(), cells: self.cells.clone() } }
+}
 
 /// What one step of a producer hands back: the items it found, the positions it read, and whether it has nothing more to look for at this position.
 pub struct Step<G: Game> { pub items: Vec<Item<G>>, pub spent: u64, pub done: bool }

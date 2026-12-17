@@ -75,8 +75,9 @@ fn too_dear<G: Game>(g: &G, s: &G::State, parts: &Parts<G>, time: &Time, spent: 
     parts.clock.risk(g, s, &now, slice) >= could_gain
 }
 
-/// The stake of an item and its facts, filled where the producer left them.
-fn fill<G: Game>(g: &G, s: &G::State, deciding: Role, parts: &Parts<G>, item: &mut Item<G>, now: &[String]) {
+/// The stake of an item and its facts, filled where the producer left them. WHO CALLS IT: the controller, for each item that enters the table; and (plan 88 stage
+/// S2c) the learning's finishing of the producers after a decision (`cs_learn::cycle::space::finish`), so an item it adds is filled by this one function.
+pub fn fill<G: Game>(g: &G, s: &G::State, deciding: Role, parts: &Parts<G>, item: &mut Item<G>, now: &[String]) {
     item.stake = parts.stake.of(g, s, &item.end, deciding, parts.estimate, &*parts.aim);
     if item.now.is_empty() { item.now = now.to_vec(); }
     if item.then.is_empty() { item.then = parts.facts.of(g, &item.end, deciding); }
