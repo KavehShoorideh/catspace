@@ -23073,3 +23073,41 @@ Of the 34 not ended at 15000000: 3 ahead by 5 or more, 17 behind by 5 or more, 1
 
 WHAT IT SAYS. The positions a decision may read are the lever: the same engine scores 0.400 with 3000000 a game and 0.600 with 15000000. Two runs made by mistake with the default limits (300000 a game, lines of two moves) scored 0.285 and 0.300 where 3000000 gives 0.420. A decision's share is the game's positions over 30 at every move (`Time::left` is handed whole to each decision, it is not a pool that runs down). In wall time the 15000000 match is about 14 seconds of ours a game against about 3 of the outside program's at 50 ms a move, so the engine takes some four to five times its time. OWED, in this order: the time of a position (the goal of a level asks the rules whether the game is over after every move; half the time of a decision); the level found by halving; a learned clock in place of the even share.
 
+### 88 S16: THE MEASURE AT A FIXED SMALL BUDGET; WHAT EACH PIECE EARNS (2026-12-17; SYSTEM_SPEC 11, the block "The engine is measured at a fixed, small number of positions a decision"; ledger rows 162, 163; ONE RUN EACH, guides)
+
+KAVEH 2026-12-17. Asked whether I held the aims, I said the day's gain was bought with positions (0.40 to 0.60 by five times the reading), against the north star, and that I had reported win rates. He answered yes to two things: the measure is the fixed small budget, not equal wall time; the loop finding its own weaknesses comes before mined goals. And he corrected my words "no minimax": inside a goal the other side's best replies are considered; there is no one value of the game; no hope chess.
+
+BUILT. `SpaceMover::read_counts` and the OBS line "the reading" of `the_games`: the share, the positions read a decision, the decisions the clock stopped, the standard error.
+
+THE LADDER (200 games each against the outside program held to 1320, the estimate of S14; a decision's share is SP_LEFT over 30):
+
+| lines of | share | positions read a decision | the clock stopped, in 100 | won | not ended | lost | score |
+|---|---|---|---|---|---|---|---|
+| 2 | 1000 | 0 | 96.7 | 0 | 3 | 197 | 0.007 |
+| 2 | 3000 | 2016 | 93.2 | 23 | 7 | 170 | 0.133 |
+| 2 | 10000 | 4108 | 9.0 | 48 | 15 | 137 | 0.278 |
+| 2 | 30000 | 4489 | 0.9 | 75 | 22 | 103 | 0.430 |
+| 2 | 100000 | 4580 | 0.0 | 65 | 30 | 105 | 0.400 |
+| 2 | 300000 | 4364 | 0.0 | 69 | 34 | 97 | 0.430 |
+| 3 | 1000 | 0 | 97.1 | 0 | 4 | 196 | 0.010 |
+| 3 | 3000 | 1950 | 95.6 | 1 | 9 | 190 | 0.028 |
+| 3 | 10000 | 8028 | 87.8 | 45 | 11 | 144 | 0.253 |
+| 3 | 30000 | 23576 | 65.2 | 49 | 13 | 138 | 0.278 |
+| 3 | 100000 | 51623 | 25.2 | 62 | 25 | 113 | 0.372 |
+| 3 | 300000 | 73833 | 4.9 | 94 | 29 | 77 | 0.542 |
+
+READ. Lines of two moves are read out at about 4400 positions a decision and score about 0.42; more share adds nothing. Lines of three need about 74000 for 0.54. Below about 4000 the engine falls apart: the producers read in slices of 2000 (`producer_step`) and the even share refuses a slice larger than what is left of the share, so at a share of 1000 nothing is read and the move is chosen blind. That is hope chess at the small end, a DEFECT OWED: the slice must fit the share, and the cheapest reading (what the other side takes at once) must come first. A position counted is one made on the board; a goal asked of a move is not counted.
+
+WHAT EACH PIECE EARNS, at the point of 4400 (share 30000, lines of two moves), each match with one piece put back to the kind before:
+
+| the piece put back | positions read a decision | won | not ended | lost | score | less than all pieces |
+|---|---|---|---|---|---|---|
+| none (all pieces, again) | 4621 | 72 | 25 | 103 | 0.422 | |
+| a won end sooner above one later (S11) | 4543 | 57 | 27 | 116 | 0.352 | 0.070 |
+| the calculated balance first (S7) | 4440 | 5 | 20 | 175 | 0.075 | 0.347 |
+| an unread column is not clean (S5) | 2887 | 37 | 14 | 149 | 0.220 | 0.202 |
+| the other side's lines of two moves by levels (S8) | 2690 | 4 | 20 | 176 | 0.070 | 0.352 |
+| the two goals of the leader (S14), the estimate of seven goals | 4504 | 51 | 22 | 127 | 0.310 | 0.112 |
+
+The standard error of a score here is about 0.035, so of a difference about 0.05. The last row does not agree with stage S14, where the two estimates both scored 0.420 at a share of 100000: one of the two readings is chance, and the pair is to be played again before the goals of the leader are said to earn anything in play. The pieces do not add up (each is measured with the others in place).
+
