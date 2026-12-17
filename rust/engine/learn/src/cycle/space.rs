@@ -1233,6 +1233,9 @@ pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn
     };
     let k = goals.clone();
     let unread: Box<dyn Unread<G> + 'a> = match kinds.unread.as_str() {
+        // where the producers read by levels of worth (the kind used of `THREATS`) the worst that an unread column could hold is the top level, the won end
+        // (`top_worth`): a bound below it let a decision separate with a won end of the other side still unread (found by the builder of plan 88 stage S9)
+        x if x == UNREAD[0] && kinds.threats == THREATS[0] => { let top = top_worth(goals); Box::new(WorstUnread::<G> { worst: Box::new(move |_g: &G, _s: &G::State, _side: Role| top) }) }
         x if x == UNREAD[0] => Box::new(WorstUnread::<G> { worst: Box::new(move |_g: &G, s: &G::State, side: Role| top_unit_worth(&k, s, side)) }),
         x if x == UNREAD[1] => Box::new(NothingUnread),
         x => panic!("no kind of what an unread column holds `{x}`"),
