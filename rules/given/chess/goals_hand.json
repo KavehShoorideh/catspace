@@ -1,0 +1,12 @@
+{
+  "what": "PLAN 88 stage S2 (SYSTEM_SPEC 11, the block 'The goals come through a door'; ledger row 150). THE FAR GOALS OF THIS GAME, SET BY HAND from what players commonly know (Kaveh 2026-12-16: 'set some goals in terms of regular hand knowledge of chess for now, and then later replace it with things that are mined'). A list of this kind is the HAND kind of the source of goals; a mined kind replaces it later. Each goal is a named count of a position for a side; the engine reads, for a move, the change it makes in our count less theirs. The counts are generic kinds the engine knows (named in 'count'); only the names of kinds of unit and of places below are this game's. Not on main in this form.",
+  "goals": [
+    { "name": "pieces developed", "count": "units_off_their_start", "kinds": ["knight", "bishop"], "says": "the knights and bishops that have left the place they began on" },
+    { "name": "centre held", "count": "bears_on", "places": ["d4", "e4", "d5", "e5"], "says": "how many times our units bear on the four middle places" },
+    { "name": "room to move", "count": "may_move", "says": "how many moves our units have" },
+    { "name": "pressure near their leader", "count": "bears_near_the_other_leader", "says": "how many times our units bear on the places next to the other side's leader; read as ours less theirs it is also the safety of our own" },
+    { "name": "rooks with room", "count": "may_move", "kinds": ["rook"], "says": "how many moves our rooks have (open lines)" },
+    { "name": "fewer units when ahead", "count": "fewer_units_when_ahead", "says": "while our balance of worth is above theirs, the fewer units stand on the board the better" }
+  ],
+  "not_here": "a passed pawn and how far it has gone (it needs the notion of a file and of the way forward, which no generic count has yet); the leader behind its own units (castled)"
+}
