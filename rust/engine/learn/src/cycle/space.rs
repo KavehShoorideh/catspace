@@ -1026,7 +1026,10 @@ pub const UNREAD: [&str; 2] = ["the worst stands", "nothing stands"];
 /// KIND KEPT AND NOT USED, "at the root": the producers by order and of ends at the position as it stands only (the build before stage S2b). WHY NOT: read
 /// 2026-12-16, one run on twelve games: at 34 of the 82 held-out decisions whose move was in the teacher's class loss no item of theirs stood in the move's column,
 /// and an item found at the root still stands after nearly every move, so its column cannot tell moves apart.
-pub const THREATS: [&str; 2] = ["at the root and after each move", "at the root"];
+/// PLAN 88 stage S6 (ledger row 153): the kind used is now "after each move": the other side's lines are read after each of our moves only, each with its own
+/// stake; the producer by order of the other side posts nothing in our decision (`cs_workspace::kinds::InItsOwnDecision`). WHY NOT "at the root and after each
+/// move": a root item of the other side stood in a column with the stake of its own line where another, smaller line was what was left (its why-not at the wrapper).
+pub const THREATS: [&str; 3] = ["after each move", "at the root and after each move", "at the root"];
 
 /// The names of the kinds of stake the assembly can make, the one used first (`cs_workspace::stake`): `ByBalanceAndEnd` (plan 88 stage S1, ledger row 149),
 /// `ByBalance` and `ByEstimate` (kept, their why-not in their heads).
@@ -1066,8 +1069,8 @@ pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn
     let goal_name: &str = if goal == GOAL_TAKES { GOAL_TAKES } else { GOAL_KEEPS };
     let after_name: &str = if goal == GOAL_TAKES { GOAL_TAKES_AFTER } else { GOAL_KEEPS_AFTER };
     let after_each = match kinds.threats.as_str() {
-        x if x == THREATS[0] => true,
-        x if x == THREATS[1] => false,
+        x if x == THREATS[0] || x == THREATS[1] => true,
+        x if x == THREATS[2] => false,
         x => panic!("no kind of where the threats are looked for `{x}`"),
     };
     let k = goals.clone();
@@ -1088,8 +1091,13 @@ pub fn parts<'a, G: Game + Placed + 'static>(goals: &Arc<Kit<G>>, facts: &'a dyn
     routes.push((vec![BY_ORDER_FIRST, BY_ORDER_SECOND], Box::new(ByOrderCalculator::new(near_goal(goals, goal), l))));
     routes.push((vec![ENDS_FIRST, ENDS_SECOND], Box::new(EndsCalculator::new(GOAL_SHARED, l))));
     let mut producers: Vec<Box<dyn Producer<G> + 'a>> = vec![];
-    producers.push(Box::new(ByOrderProducer::new(BY_ORDER_FIRST, goal_name, near_goal(goals, goal), 0, l)));
-    producers.push(Box::new(ByOrderProducer::new(BY_ORDER_SECOND, goal_name, near_goal(goals, goal), 1, l)));
+    if kinds.threats == THREATS[0] {
+        producers.push(Box::new(cs_workspace::kinds::InItsOwnDecision::new(ByOrderProducer::new(BY_ORDER_FIRST, goal_name, near_goal(goals, goal), 0, l), 0)));
+        producers.push(Box::new(cs_workspace::kinds::InItsOwnDecision::new(ByOrderProducer::new(BY_ORDER_SECOND, goal_name, near_goal(goals, goal), 1, l), 1)));
+    } else {
+        producers.push(Box::new(ByOrderProducer::new(BY_ORDER_FIRST, goal_name, near_goal(goals, goal), 0, l)));
+        producers.push(Box::new(ByOrderProducer::new(BY_ORDER_SECOND, goal_name, near_goal(goals, goal), 1, l)));
+    }
     producers.push(Box::new(EndsProducer::new(ENDS_FIRST, GOAL_WON, GOAL_SHARED, 0, l)));
     producers.push(Box::new(EndsProducer::new(ENDS_SECOND, GOAL_WON, GOAL_SHARED, 1, l)));
     if after_each {

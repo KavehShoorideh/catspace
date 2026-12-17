@@ -489,7 +489,7 @@ fn two_runs_of_play_write_the_same_bytes() {
     assert!(under > 0 && under == pa.under, "the four positions have moves of ours that leave a unit to be taken and kept: {under} {}", pa.under);
     assert_eq!((finished, under_finished), (pa.finish.added, pa.finish.under), "the items marked finished are those the finishing added");
     // the kind kept of where the threats are looked for: at the root only, no item found under a move
-    let root_only = Kinds { threats: THREATS[1].into(), ..Kinds::default() };
+    let root_only = Kinds { threats: THREATS[2].into(), ..Kinds::default() };
     let pk = play(&corpus, &make(), &kept, &hand, &model, 2, &dir.join("root_only.jsonl"), &l, &ws, &root_only, 2, "test root").unwrap();
     assert_eq!(pk.under, 0);
     assert!(!std::fs::read_to_string(dir.join("root_only.jsonl")).unwrap().lines().any(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["items"].as_array().unwrap().iter().any(|it| !it["under"].is_null())));

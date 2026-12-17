@@ -13,7 +13,7 @@ pub mod after_each;
 pub mod by_order;
 pub mod ends;
 
-use crate::doors::{Answer, Calculator, How, Item};
+use crate::doors::{Answer, Calculator, How, Item, Producer, Step};
 use crate::limits::Limits;
 use cs_game::{Game, Role};
 use std::collections::HashMap;
@@ -71,5 +71,22 @@ impl<'a, G: Game> Calculator<G> for Both<'a, G> {
     fn cost(&self, g: &G, s: &G::State, item: &Item<G>, m: &G::Move) -> u64 { self.route(item).map_or(0, |r| self.routes[r].1.cost(g, s, item, m)) }
     fn ask(&mut self, g: &G, s: &G::State, item: &Item<G>, m: &G::Move, allowance: u64) -> Answer {
         match self.route(item) { Some(r) => self.routes[r].1.ask(g, s, item, m, allowance), None => answer(None, 0) }
+    }
+}
+
+/// A PRODUCER THAT WORKS ONLY IN ITS OWN SIDE'S DECISIONS (plan 88 stage S6; SYSTEM_SPEC 11, the block "The other side's threats are read after each move, not at
+/// the root"; ledger row 153). It wraps a producer made for one side: where that side is the deciding one it is the producer itself; in another side's decision
+/// it posts nothing and is done at once. WHY: an item of the other side found at the root takes part in every column with the stake of ITS line, while what the
+/// other side has after one of our moves is another line with another stake (traced in one printed game: a root item of stake -9 stood under the move that saved
+/// the unit, so giving the unit up for 1 read as the better move). The other side's lines are read after each move by `after_each`, each with its own stake.
+pub struct InItsOwnDecision<P> { pub inner: P, pub side: Role, on: bool }
+impl<P> InItsOwnDecision<P> {
+    pub fn new(inner: P, side: Role) -> Self { InItsOwnDecision { inner, side, on: false } }
+}
+impl<G: Game, P: Producer<G>> Producer<G> for InItsOwnDecision<P> {
+    fn name(&self) -> &'static str { self.inner.name() }
+    fn start(&mut self, g: &G, s: &G::State, deciding: Role) { self.on = deciding == self.side; if self.on { self.inner.start(g, s, deciding); } }
+    fn step(&mut self, g: &G, s: &G::State, allowance: u64) -> Step<G> {
+        if self.on { self.inner.step(g, s, allowance) } else { Step { items: vec![], spent: 0, done: true } }
     }
 }
