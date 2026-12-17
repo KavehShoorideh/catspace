@@ -22935,3 +22935,37 @@ BUILT (builder, commit 54465298, merged): `Producer::side`, `unread`, `step_unde
 
 CORRECTION OF THE TRACE OF S5 (found by the builder, checked by the main agent in the same printed game). At ply 18 the line g6g5 then g5h4 under f4h4 is of ORDER 2: it is found with lines of three own moves, not of two. So reading under f4h4 would not have shown it. The unread column was a real defect (a column with nothing read under it did read as clean) but it was not what lost that unit. WHAT DID, ply 20 of the same game (`...b1/2pp1n1p/5pp1/2BPp2Q/...`, the record in `space_88/games2_sf1320/game_printed.txt`): played h4g5, giving the unit of worth 9 for one of worth 1. The record: the item of the other side found AT THE ROOT (g5h4, stake -9) takes part in every column; its cell asks whether that side still has the goal by ANY tree after our move; under h4g3, the move that saves the unit, it was calculated TRUE (some other, smaller taking is left), and counted with its own stake of -9. Under h4g5 stood the item found after the move (h6g5, stake -8). So giving the unit up read as the better move by 1. THE LINE: `by_order.rs`, the cell of a root item of the other side, read with the stake of the root line.
 THE FIX, ONE GENERAL RULE: the other side's lines are read after each of our moves only, each with its own stake (the producer `AfterEachMove`, which exists); the producer by order of the other side posts nothing in our decision (`cs_workspace::kinds::InItsOwnDecision`, a wrapper). A new kind of `THREATS`, "after each move", used; "at the root and after each move" kept with its why-not. Built by the main agent; the tests pass.
+
+### 88 S7 AND S8: THE CALCULATED BALANCE FIRST; THE MATCH FROM 0 TO 0.15; WHAT THE COSTLY MOVES ARE (2026-12-16; SYSTEM_SPEC 11, the block "The calculated balance comes first"; ledger rows 154, 155; ONE RUN each, guides and not verdicts)
+
+THE MATCH AFTER S6 (the unread column, the threats after each move): 44 games against the outside program held to 1320, won 0, drawn 3, lost 41 (`space_88/games3_sf1320.log`); the 36 games held out, the controller 0.1126 (`s6_new36_board.log`; 233.2 s). No better.
+
+TRACED IN THE FITTED FILE AND THE LOG (`s6_new36_board/estimate_2.txt`; scripts in the session's scratch, lines "OBS 88 diag8" to "diag12", 787 held-out decisions):
+- The weight of "most at stake theirs, after our move" was 0.0176 of logit a point: a unit of worth 9 lost read as about 0.05 of a game. The weight of the balance of worth after the move, 0.048.
+- Under the teacher's BEST move the finished table held an item of the other side of stake below -3 at 295 of 2563 decisions: the lines of two moves are priced by the line against a pass, not by what is left after our best reply (`by_order.rs`, `after_first`, the reading "after every reply the side still has SOME move that has the goal").
+- The lines of ONE move are sound: in positions not yet decided, a move with a one-move taking of stake -2 or -3 standing under it is more than 0.2 below the teacher's best at 96% of 6037 moves; of stake below -3 at 97% of 4447.
+- The move of the greatest calculated balance (the change of balance by the move, or the least one-move stake standing under it), ties by the fitted score: 0.0829 held out, where the least-squares fit on the same columns gave 0.0999, a fit of the choice among the moves (conditional logit) 0.1225 to 0.1250, and a fit to the score given up itself 0.0918 to 0.1003.
+
+BUILT (main agent): `CalculatedFirst`, a kind of `Estimate` that wraps the fitted one (the calculated balance first; the fitted estimate scaled below half the least worth of a unit, derived); `FIRSTS`, `SP_FIRST`; the kind "after each move, one move deep" of `THREATS`; `EndsProducer::unread` (every column unread for the other side's ends until it is done; ledger row 155); `SP_LEFT`; the match writes every game (`games.tsv`). 27 tests of `cs_workspace`, 19 of `space_88`.
+
+MEASURED:
+| what | before S7 | after |
+|---|---|---|
+| the 36 games, held out, the controller's score given up a decision | 0.1126 | 0.0906 |
+| the crank on the 36 games, wall | 233.2 s | 48.1 s |
+| 44 games against the program held to 1320: won, drawn, lost | 0, 3, 41 | 4, 3, 37 |
+The human's own move on the same held-out decisions: 0.0775.
+WITH THE ENDS UNREAD AND MORE TO READ (`games5_*`, `games6_sf1320_200.log`): 44 games at 300000 positions a game, score 0.114; 44 games at 3000000, score 0.159; 200 GAMES at 3000000: won 20, drawn 20, lost 160, SCORE 0.150; 105.6 s wall on 11 threads.
+
+WHAT THE COSTLY MOVES ARE (the 200 games; each of our 8769 moves graded by the outside program at depth 10, then the 432 moves dropping 350 centipawns or more read along its line at depth 12; scripts in the session's scratch, lines "OBS 88 blunders"; MEASUREMENT only):
+| the costly move | how many of 432 |
+|---|---|
+| worth lost within the other side's next two moves | 137 |
+| worth lost within its next three moves | 123 |
+| no worth lost in the line (position, or deeper) | 62 |
+| a forced mate against us follows (longer than one) | 56 |
+| the other side's first move takes and it is not won back at once | 35 |
+| mate in one against us | 19 |
+Moves dropping 350 or more: 2.2 a game. A mate in one after our move is missed because the other side's ends are looked for at the root after a pass, not after each of our moves.
+
+NEXT, DECIDED (builder at work): A STAKE IS PROVEN BY A GOAL THAT NAMES IT. Lambda search stays; the goal of a level w is "the balance stands at least w above today's and is kept by the exchange, or the game is won"; one tree for each level, from the won end down through the worths of the table; the item's stake is the level proven. For the other side after each of our moves (the won end included, so a mate after our move is an item under it) and for our own lines at the root; our own unread lines keep a move's high up. No minimax over the balance (Kaveh 2026-12-09: each side's goals are read; negamax is a benchmark only).
