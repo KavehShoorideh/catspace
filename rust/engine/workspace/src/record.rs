@@ -1,8 +1,10 @@
 //! PLAN 88 stage W (SYSTEM_SPEC 11, the blocks on the working space; ledger row 145). THE STANDARD PRINTED RECORD OF A DECISION, plain lines: the move played and why it stopped, the
 //! positions spent, each item (its side as "ours" or "theirs", its goal, its producer, its line by `Game::move_name`, its stake), each move with its range, its spread and the cells of its
 //! column that take part, and the trace in order. No published method: a record.
-//! The deciding side is the side to move at `s` (as `decide` requires). A line is named as the doors word it: the item's side's own moves from `s`, the other side passing before the
-//! first where the item is theirs and between moves (where the game gives no pass, the moves are named where they stand). It reads no position beyond those of the lines and decides nothing.
+//! The deciding side is the side to move at `s` (as `decide` requires). A line is named as the doors word it, in order of play from `s`: the other side passes before the first move
+//! where the item is theirs; between moves, where the next move of the line is a legal move of the side to move, it is played there (a line that holds the other side's replies, as the
+//! kind `ends` posts since plan 88 stage S2), else the side to move passes before it (a line of the item's side's own moves only, as a search by order posts it); where the game gives
+//! no pass, the moves are named where they stand. It reads no position beyond those of the lines and decides nothing.
 use crate::doors::{Decision, Did, Item};
 use crate::table;
 use cs_game::Game;
@@ -15,7 +17,11 @@ pub fn line_names<G: Game>(g: &G, s: &G::State, it: &Item<G>) -> String {
     let mut names = vec![];
     for (k, m) in it.line.iter().enumerate() {
         names.push(g.move_name(&cur, m));
-        if k + 1 < it.line.len() { cur = to_side(g.apply(&cur, m)); }
+        if let Some(next) = it.line.get(k + 1) {
+            let x = g.apply(&cur, m);
+            // the next move played where it stands where it is legal there (a reply of the other side), else after a pass (plan 88 stage S2)
+            cur = if g.moves(&x).contains(next) { x } else { to_side(x) };
+        }
     }
     names.join(" ")
 }

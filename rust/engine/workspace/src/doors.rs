@@ -29,7 +29,8 @@ pub enum How { Calculated, Estimated, NotAsked }
 pub struct Answer { pub low: f64, pub high: f64, pub how: How, pub spent: u64 }
 
 /// AN ITEM: a line that one side can play toward a goal, found at one position. `side` is the side that gains if it comes true: an item of the deciding side is an opportunity, an item of another
-/// side is a threat. `line` is in order of play from the position `at`, for a threat as it would go if the deciding side passed or played beside the point. `end` is the position the line reaches.
+/// side is a threat. `line` is in order of play from the position `at`, for a threat as it would go if the deciding side passed or played beside the point; it may hold only the item's side's
+/// moves (the other side passing between, as a search by order reads it) or the other side's replies as well (the kind `ends` since plan 88 stage S2). `end` is the position the line reaches.
 /// `now` and `then` are the facts that hold today and at the end, as the door `Facts` words them. `stake` is how much the item changes the game for the deciding side, filled by the
 /// controller through the door `Stake` in that kind's unit (None until asked); the table is ordered by its size.
 #[derive(Clone)]
