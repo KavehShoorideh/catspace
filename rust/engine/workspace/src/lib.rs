@@ -8,6 +8,10 @@
 //! The repair of the unread column (plan 88; SYSTEM_SPEC 11): the door `Unread` and its kinds (`unread::{WorstUnread, NothingUnread}`); a producer says under which
 //! moves it has not finished reading (`Producer::unread`) and is stepped under one move (`Producer::step_under`); the controller reads under the held move and the
 //! contenders (B*'s two strategies) before it may stop by separation; `Decision::unread` and the record say what was left unread.
+//! Stage S8 (a stake is proven by a goal that names it): the door `Levels` (`Level`, and the goal door `Goal` moved to `doors`); the producers by levels
+//! `kinds::levels::{AfterEachMoveByLevels, ByOrderByLevels}`, whose items carry the stake of the level proven; `fill` keeps a stake the producer set; the kind
+//! `WorstUnread` also gives, for our own producer unread, a standing for us behind the high; `InItsOwnDecision` says what the producer it wraps says of its side,
+//! its unread moves and its reading under one move.
 pub mod aim;
 pub mod clock;
 pub mod controller;

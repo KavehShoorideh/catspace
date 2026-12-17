@@ -9,7 +9,8 @@
 //! WHO CALLS WHAT: the controller (`controller::decide`) steps the producers, which post items; it asks the calculator about a cell; it asks the estimate for the spread of a move given what stands
 //! in that move's column; it asks the clock what the next slice of thought risks; it reads the aim to turn a spread into a score; it asks the door `Unread` what stands in a column
 //! a producer has not finished reading under (plan 88, the repair of the unread column). A producer, a calculator, an estimate, a sense, a clock, an aim and a kind of `Unread`
-//! never call one another.
+//! never call one another. PLAN 88 stage S8 (a stake is proven by a goal that names it): the door `Levels` gives, for a position and a side, the goals of each level
+//! of worth with the stake each proves; the assembly makes a kind of it and hands it to the producers by levels, which ask it once at the start of a decision.
 
 use cs_game::{Game, Role};
 
@@ -33,7 +34,8 @@ pub struct Answer { pub low: f64, pub high: f64, pub how: How, pub spent: u64 }
 /// side is a threat. `line` is in order of play from the position `at`, for a threat as it would go if the deciding side passed or played beside the point; it may hold only the item's side's
 /// moves (the other side passing between, as a search by order reads it) or the other side's replies as well (the kind `ends` since plan 88 stage S2). `end` is the position the line reaches.
 /// `now` and `then` are the facts that hold today and at the end, as the door `Facts` words them. `stake` is how much the item changes the game for the deciding side, filled by the
-/// controller through the door `Stake` in that kind's unit (None until asked); the table is ordered by its size.
+/// controller through the door `Stake` in that kind's unit (None until asked); the table is ordered by its size. PLAN 88 stage S8: a producer may set it itself
+/// (the producers by levels set the stake of the level proven, in the unit of the stakes); the controller then keeps it (`controller::fill`).
 /// `under` (plan 88 stage S2b; SYSTEM_SPEC 11, the blocks on the working space; ledger rows 147 and 150): None for an item found at the position as it stands;
 /// Some(m) for an item FOUND UNDER THIS FIRST MOVE `m` OF THE DECIDING SIDE: its `line` is played from the position after `m`, the item takes part only in
 /// `m`'s column, and its answer there is already calculated (it comes true), so no calculator is asked of it.
@@ -146,18 +148,39 @@ pub trait Stake<G: Game> {
     fn of(&self, g: &G, now: &G::State, end: &G::State, deciding: Role, estimate: &dyn Estimate<G>, aim: &dyn Aim) -> Option<f64>;
 }
 
+/// THE GOAL OF ONE MOVE (the goal door of lambda search's trees, Thomsen 2000): does this move of the side to move at the state have the goal. It owns what it
+/// reads (Send and Sync), so a producer may hold it across steps. (Plan 88 stage S8: moved here from `kinds::by_order`, which still names it, because the door
+/// `Levels` hands one out.)
+pub type Goal<G> = Box<dyn Fn(&<G as Game>::State, &<G as Game>::Move) -> bool + Send + Sync>;
+
+/// ONE LEVEL OF WORTH (plan 88 stage S8; SYSTEM_SPEC 11, the blocks on the working space): `goal` is a goal of one move that a side has where its line reaches
+/// the level, and `stake` is what reaching it is worth, in the unit of the stakes of the items (positive; the top level's is the assembly's top worth, above
+/// every count of units). A tree of lambda search over `goal` that has value 1 proves the stake.
+pub struct Level<G: Game> { pub stake: Score, pub goal: Goal<G> }
+
+/// THE DOOR OF THE LEVELS OF WORTH (plan 88 stage S8: a stake is proven by a goal that names it; SYSTEM_SPEC 11, the blocks on the working space). `of` is asked
+/// for a position `root` (the decision's position, today) and a side: the levels of that side, in falling order of stake, each a goal of one move made for
+/// that root and that side (a goal may read what stands at the root, so the levels of one root are not the levels of another). WHO CALLS IT: the producers by
+/// levels (`kinds::levels`), once at the start of each decision. The kinds: in the learning, which knows the game's table of worths.
+pub trait Levels<G: Game> {
+    fn name(&self) -> &'static str;
+    fn of(&self, g: &G, root: &G::State, side: Role) -> Vec<Level<G>>;
+}
+
 /// THE DOOR OF WHAT AN UNREAD COLUMN HOLDS (plan 88, the repair of the unread column; SYSTEM_SPEC 11, the blocks on the working space; Kaveh 2026-12-16: a change
 /// of how a piece does its job is a kind behind a door): what the controller takes a move's column to hold while a producer has not finished reading under that
-/// move. `stands` is asked for a producer of side `side` whose `Producer::unread(m)` is Some(`goal`): Some(the standing the controller adds to the column's list
-/// taken AGAINST us, the list behind the low), or None (nothing is added). WHO CALLS IT: the controller, for each column and each producer unread under its move,
-/// each time it reads the ranges. The kinds: `crate::unread`.
+/// move. `stands` is asked for a producer of side `side` whose `Producer::unread(m)` is Some(`goal`): Some(a standing), or None (nothing is added). A standing of
+/// another side's (`ours` false) is added to the column's list taken AGAINST us, the list behind the low; plan 88 stage S8: a standing of the deciding side's
+/// (`ours` true) is added to the list taken FOR us, the list behind the high. WHO CALLS IT: the controller, for each column and each producer unread under its
+/// move, each time it reads the ranges. The kinds: `crate::unread`.
 pub trait Unread<G: Game> {
     fn name(&self) -> &'static str;
     fn stands(&self, g: &G, s: &G::State, deciding: Role, side: Role, goal: &str) -> Option<Standing>;
 }
 
 /// A move's score lies between `low` and `high`: the estimate read with every unanswered cell of its column taken against us, and with every one taken for us. Where
-/// a producer has not finished reading under the move, the low is also read with what the door `Unread` says stands there taken against us (see `controller`).
+/// a producer has not finished reading under the move, the low is also read with what the door `Unread` says stands there for another side taken against us, and
+/// (plan 88 stage S8) the high with what it says stands there for the deciding side taken for us (see `controller`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Range { pub low: Score, pub high: Score }
 

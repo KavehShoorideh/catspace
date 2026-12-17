@@ -26,6 +26,9 @@
 //! again at each order). No order is read twice under a move; `done` is every move read at every order.
 //! THE KIND BEFORE IT: none of its own; the assembly's choice between looking for the other side's threats at the root only and at the root and after each move is named in the
 //! learning (`cs_learn::cycle::space`, `THREATS`), with the why-not of the kind kept there.
+//! A KIND KEPT (plan 88 stage S8): WHY NOT, a line of two moves is found with one boolean goal ("after every reply of ours the side still has SOME move that has the
+//! goal") and its stake is left to the door `Stake`: it is priced by the line against a pass, not by what was proven. The kind used is
+//! `levels::AfterEachMoveByLevels` (the same reading, one tree for each level of worth, the stake the level proven).
 //! It does NOT read the deciding side's own goals after its move, a reply of the deciding side after the line, or a line of order `limits.line_moves` or more.
 use super::by_order::{Goal, Reader, Scan};
 use crate::doors::{Item, Producer, Step};

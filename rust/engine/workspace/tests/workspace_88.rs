@@ -8,19 +8,26 @@
 //! the kind used reads under the held move, then under the contender, and stops on a column read; the same with `AfterEachMove` itself; each decides the same
 //! twice; under the kind kept a decision is the build before's (its move, stop, positions, items, trace and askings on twelve decisions as that build printed them).
 //! The helper `parts` hands the kind used (`WorstUnread`, a unit of the row worth one); a test that asserts the build before's behaviour names the kind kept.
+//! PLAN 88 stage S8 (a stake is proven by a goal that names it): with a made kind of the door `Levels` for the row (`RowLevels`: the won end, then 2 and 1, each
+//! unit worth one, the exchange read as one take back), the producers by levels post each first move at its highest level only, with the stake of that level,
+//! ours under the first move itself; a stake the producer set survives `fill`; our own producer unread keeps a column's high above its low (the kind used of
+//! `Unread`) and is read under the held move and the contenders before the stop, where the kind kept stops at once; the assembly by levels decides the same
+//! twice and does not play the move that leaves a unit to be taken.
 use cs_game::{Game, Role};
 use cs_workspace::aim::ToWin;
 use cs_workspace::clock::EvenShare;
 use cs_workspace::kinds::after_each::AfterEachMove;
 use cs_workspace::kinds::by_order::{ByOrderCalculator, ByOrderProducer, Goal};
 use cs_workspace::kinds::ends::{EndsCalculator, EndsProducer};
-use cs_workspace::kinds::Both;
+use cs_workspace::kinds::levels::{AfterEachMoveByLevels, ByOrderByLevels};
+use cs_workspace::kinds::{Both, InItsOwnDecision};
 use cs_workspace::record;
 use cs_workspace::record::record;
 use cs_workspace::table;
 use cs_workspace::unread::{NothingUnread, WorstUnread};
 use cs_workspace::*;
 use std::cell::Cell;
+use std::sync::Arc;
 
 /// THE ROW: units of two sides on a short row. A unit steps one cell left or right, onto an empty cell or onto a unit of the other side, which it takes. A side with no unit has lost;
 /// a side to move with no step, or the count of plies reaching `limit`, ends the game shared. A side may pass (the count of plies does not move).
@@ -792,4 +799,168 @@ fn under_the_kind_kept_a_decision_is_the_build_befores() {
             "{row} deciding {deciding} step {step} left {left} ends {with_ends}:\n{}", record(&g, &s, &d));
         assert!(!d.trace.iter().any(|x| matches!(x, Did::Produced { under: Some(_), .. })), "the kind kept reads under no column");
     }
+}
+
+// ------------------------------------------------------------------------------------------------ a stake is proven by a goal that names it (plan 88 stage S8)
+
+/// A MADE KIND OF THE DOOR `Levels` FOR THE ROW: each unit worth one; the levels of a side at a root, highest first: the won end (stake `top`, above all the units
+/// of the start together), then 2, then 1. The goal of level w: the move ends the game won for the side (every level); or, the game going on, the side's balance
+/// after the move (`row_balance`) less one where the other side has a unit next to the cell the move ends on (it can take back there: the exchange of the row in
+/// its plainest form) is at least the balance at the root plus w.
+struct RowLevels;
+fn row_top() -> f64 { 1.0 + ROW.initial().cells.iter().filter(|c| **c >= 0).count() as f64 }
+impl Levels<Row> for RowLevels {
+    fn name(&self) -> &'static str { "levels of the row" }
+    fn of(&self, _g: &Row, root: &S, side: Role) -> Vec<Level<Row>> {
+        let today = row_balance(root, side);
+        let won = move |o: &[i64]| o[side] > o[1 - side];
+        let mut v = vec![Level { stake: row_top(), goal: Box::new(move |q: &S, x: &M| ROW.outcome(&ROW.apply(q, x)).is_some_and(|o| won(&o))) as Goal<Row> }];
+        for w in [2.0, 1.0] {
+            v.push(Level { stake: w, goal: Box::new(move |q: &S, x: &M| {
+                let after = ROW.apply(q, x);
+                if let Some(o) = ROW.outcome(&after) { return won(&o); }
+                let back = [x.to.wrapping_sub(1), x.to + 1].iter().any(|c| *c < after.cells.len() && after.cells[*c] == (1 - side) as i8);
+                row_balance(&after, side) - if back { 1.0 } else { 0.0 } >= today + w
+            }) });
+        }
+        v
+    }
+}
+fn row_levels() -> Arc<dyn Levels<Row>> { Arc::new(RowLevels) }
+
+/// The items a producer posts at `s` (the first side deciding) in one step of plenty, as (under, line, stake); the step must be done.
+fn posted(p: &mut dyn Producer<Row>, s: &S, deciding: Role) -> Vec<(Option<M>, Vec<M>, Option<f64>)> {
+    p.start(&ROW, s, deciding);
+    let st = p.step(&ROW, s, 1_000_000);
+    assert!(st.done);
+    st.items.into_iter().map(|x| (x.under, x.line, x.stake)).collect()
+}
+
+/// PLAN 88 stage S8: THE PRODUCERS BY LEVELS POST THE HIGHEST LEVEL ONLY, with the stake of that level set by the producer. At "A.B" the first side's only move
+/// 0-1 steps next to the second side's unit, which takes the first side's last unit (2x1): one item under 0-1 at the won end, stake minus the top, not again at 2
+/// or 1 (where it also holds). At "A.A.B": under 2-3 the take 4x3, kept (no unit of the first side is next to cell 3 after it): one item at level 1, stake -1 (the
+/// balance stands one above today's, not two); under 0-1 the second side's step 4-3 threatens 3x2, which the unit on 1 takes back: no level; under 2-1 nothing.
+/// The deciding side's own lines at the root ("AB.B": 0x1 takes a unit and keeps it): one item under 0x1 itself at level 1, stake +1, its line empty (the line
+/// after its first move). Made for the deciding side, the producer after each move posts nothing; made for the other side, the producer at the root posts
+/// nothing; each says nothing unread once done.
+#[test]
+fn the_producers_by_levels_post_the_highest_level_only() {
+    let l = Limits::default();
+    let after = |side: Role| AfterEachMoveByLevels::new("levels after", "level after", row_levels(), side, &l);
+    assert_eq!(posted(&mut after(1), &at("A.B"), 0), vec![(Some(mv(0, 1)), vec![mv(2, 1)], Some(-row_top()))]);
+    let s = at("A.A.B");
+    assert_eq!(g_moves(&s), vec![mv(0, 1), mv(2, 1), mv(2, 3)]);
+    let mut p = after(1);
+    assert_eq!(posted(&mut p, &s, 0), vec![(Some(mv(2, 3)), vec![mv(4, 3)], Some(-1.0))]);
+    assert!(g_moves(&s).iter().all(|m| p.unread(m).is_none()) && p.side() == Some(1));
+    assert!(posted(&mut after(0), &s, 0).is_empty(), "made for the deciding side");
+    let root = |side: Role| ByOrderByLevels::new("levels", "level", row_levels(), side, &l);
+    let s = at("AB.B");
+    let mut ours = root(0);
+    assert_eq!(posted(&mut ours, &s, 0), vec![(Some(mv(0, 1)), vec![], Some(1.0))]);
+    assert!(ours.unread(&mv(0, 1)).is_none() && ours.side() == Some(0));
+    assert!(posted(&mut root(1), &s, 0).is_empty(), "made for a side that is not deciding");
+}
+fn g_moves(s: &S) -> Vec<M> { ROW.moves(s) }
+
+/// PLAN 88 stage S8: A STAKE THE PRODUCER SET SURVIVES `fill`; a stake left None is asked of the door `Stake` (here the kind by the estimate).
+#[test]
+fn a_stake_set_by_the_producer_survives_fill() {
+    let (g, l, est, facts, s) = (ROW, Limits::default(), Linear, Units, p1());
+    let p = parts(&l, &est, &facts);
+    let mut set = Item { stake: Some(-1.0), ..item(1, vec![mv(2, 1)], g.apply(&s, &mv(2, 1)), "levels after") };
+    fill(&g, &s, 0, &p, &mut set, &["now".to_string()]);
+    assert_eq!(set.stake, Some(-1.0));
+    assert!(!set.then.is_empty() && set.now == vec!["now".to_string()]);
+    let mut left = item(1, vec![mv(2, 1)], g.apply(&s, &mv(2, 1)), "by_order:second");
+    fill(&g, &s, 0, &p, &mut left, &[]);
+    assert_eq!(left.stake, p.stake.of(&g, &s, &left.end, 0, &est, &ToWin));
+    assert!(left.stake.is_some() && left.stake != Some(-1.0));
+    // the table: the same line under the same move proven at two levels is two items; at one level, one; an item whose stake the door fills is the same item as
+    // one held of the same line, whatever the stake that one was filled with (the build before)
+    let mut t = table::empty(&g, &s);
+    let under = |stake: Option<f64>| Item { under: Some(mv(0, 1)), stake, ..item(1, vec![mv(2, 1)], s.clone(), "levels after") };
+    assert_eq!(table::add(&g, &s, &mut t, under(Some(-1.0)), &Mute, &l), Some(0));
+    assert_eq!(table::add(&g, &s, &mut t, under(Some(-2.0)), &Mute, &l), Some(1), "a higher level of the same line");
+    assert_eq!(table::add(&g, &s, &mut t, under(Some(-1.0)), &Mute, &l), None, "the same level again");
+    assert_eq!(table::add(&g, &s, &mut t, under(None), &Mute, &l), None, "a stake left to the door: the same line is the same item");
+}
+
+/// A made producer of the FIRST side (the deciding side at p1) that reads slowly and finds nothing: an undirected step reads one position; a step under a move
+/// reads that move at once (one position).
+struct SlowOurs { moves: Vec<M>, read: Vec<M> }
+impl Producer<Row> for SlowOurs {
+    fn name(&self) -> &'static str { "slow ours" }
+    fn start(&mut self, g: &Row, s: &S, _deciding: Role) { self.moves = g.moves(s); self.read.clear(); }
+    fn step(&mut self, _g: &Row, _s: &S, _allowance: u64) -> Step<Row> { Step { items: vec![], spent: 1, done: false } }
+    fn side(&self) -> Option<Role> { Some(0) }
+    fn unread(&self, m: &M) -> Option<&str> { (self.moves.contains(m) && !self.read.contains(m)).then_some("level") }
+    fn step_under(&mut self, _g: &Row, _s: &S, m: &M, _allowance: u64) -> Step<Row> {
+        self.read.push(m.clone());
+        Step { items: vec![], spent: 1, done: self.moves.iter().all(|x| self.read.contains(x)) }
+    }
+}
+
+/// PLAN 88 stage S8, THE UNREAD OF OUR OWN SIDE: with the slow producer of the deciding side at p1, every column is unread for it. THE KIND USED ("the worst
+/// stands", its second half): an unread column's high is read with a standing of ours, sure, taken for us, so it stands above its low (the estimate reads each
+/// item of ours as plus a twentieth): stopped by the clock after the round, every high is above its low; with time, the producer is read under the held move
+/// (0-1) and then under each contender (3x2, 3-4) before the decision stops by separation, every column read. THE KIND KEPT ("nothing stands"): no high is
+/// raised, and the decision stops by separation at once with every column unread. Two runs, one decision.
+#[test]
+fn our_own_unread_keeps_the_high_up() {
+    let (g, l, est, facts, s) = (ROW, Limits::default(), Linear, Units, p1());
+    let with = |unread: Box<dyn Unread<Row>>, time: &Time| { let mut p = Parts { producers: vec![Box::new(SlowOurs { moves: vec![], read: vec![] })], unread, ..parts(&l, &est, &facts) }; decide(&g, &s, 0, &mut p, time, &l) };
+    // the clock stops it after the round: the ranges as the round left them
+    let short = Time { left: l.producer_step + 1, spent: 0, played: 0 };
+    let d = with(worst_unread(), &short);
+    let r = record(&g, &s, &d);
+    assert_eq!(d.stop, Stop::TimeRisk, "{r}");
+    assert!(d.ranges.iter().all(|x| x.high > x.low) && d.unread.iter().all(|u| *u == vec!["slow ours"]), "{r}");
+    let d = with(Box::new(NothingUnread), &short);
+    assert!(d.ranges.iter().all(|x| x.high == x.low), "{}", record(&g, &s, &d));
+    // with time
+    let used = with(worst_unread(), &plenty());
+    let ru = record(&g, &s, &used);
+    println!("{ru}");
+    assert_eq!(used.stop, Stop::Separated, "{ru}");
+    let directed: Vec<usize> = used.trace.iter().filter_map(|x| if let Did::Produced { under: Some(j), .. } = x { Some(*j) } else { None }).collect();
+    assert_eq!(directed, vec![0, 1, 2], "the held move first, then the contenders: {ru}");
+    assert!(used.unread.iter().all(|u| u.is_empty()), "{ru}");
+    let kept = with(Box::new(NothingUnread), &plenty());
+    let rk = record(&g, &s, &kept);
+    assert_eq!(kept.stop, Stop::Separated, "{rk}");
+    assert!(!kept.trace.iter().any(|x| matches!(x, Did::Produced { under: Some(_), .. })) && kept.unread.iter().all(|u| *u == vec!["slow ours"]), "{rk}");
+    let again = with(worst_unread(), &plenty());
+    assert_eq!((again.played, again.stop, again.spent, again.trace), (used.played, used.stop, used.spent, used.trace));
+}
+
+/// PLAN 88 stage S8: THE ASSEMBLY BY LEVELS on the row: the producers at the root by levels for each side (each in its own decision), after each move by levels for
+/// each side, the kind used of `Unread`. At "A.A.B" the first side decides: the table holds the second side's take under 2-3 at level 1 (stake -1, calculated 1
+/// in that column only, never asked), the decision does not play 2-3, every column is read at the stop, and two runs decide the same (equal traces and records).
+#[test]
+fn the_assembly_by_levels_decides_the_same_twice() {
+    let (g, l, est, facts) = (ROW, Limits::default(), Linear, Units);
+    let s = at("A.A.B");
+    let by_levels = || {
+        let mut p = parts(&l, &est, &facts);
+        p.producers = vec![
+            Box::new(InItsOwnDecision::new(ByOrderByLevels::new("levels:first", "level", row_levels(), 0, &l), 0)),
+            Box::new(InItsOwnDecision::new(ByOrderByLevels::new("levels:second", "level", row_levels(), 1, &l), 1)),
+            Box::new(AfterEachMoveByLevels::new("levels after:first", "level after", row_levels(), 0, &l)),
+            Box::new(AfterEachMoveByLevels::new("levels after:second", "level after", row_levels(), 1, &l)),
+        ];
+        decide(&g, &s, 0, &mut p, &plenty(), &l)
+    };
+    let (da, db) = (by_levels(), by_levels());
+    let r = record(&g, &s, &da);
+    println!("{r}");
+    assert_eq!(da.trace, db.trace);
+    assert_eq!(r, record(&g, &s, &db));
+    assert_ne!(da.played, mv(2, 3), "{r}");
+    let j = da.table.moves.iter().position(|m| *m == mv(2, 3)).unwrap();
+    let i = da.table.items.iter().position(|x| x.under == Some(mv(2, 3)) && x.line == vec![mv(4, 3)]).unwrap_or_else(|| panic!("{r}"));
+    assert_eq!((da.table.items[i].stake, da.table.items[i].side, da.table.cells[i][j]), (Some(-1.0), 1, table::CAME_TRUE), "{r}");
+    assert!(!da.trace.iter().any(|x| matches!(x, Did::Asked { .. })), "an item found under a move is never asked: {r}");
+    assert!(da.unread.iter().all(|u| u.is_empty()), "{r}");
+    assert!(r.contains("theirs goal level after from levels after:second under 2-3 line 4x3 stake -1.000"), "{r}");
 }

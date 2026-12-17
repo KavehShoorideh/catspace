@@ -20,6 +20,11 @@
 //! PLAN 88, THE REPAIR OF THE UNREAD COLUMN (SYSTEM_SPEC 11): at the position of the printed game where the move `f4h4` was played, the producer after each move read under
 //! `f4h4` finds the push and the take on h4 (a line of order 2, read at three own moves a line), and the decision with the kind used of `UNREAD` does not take an
 //! unread column for clean.
+//! PLAN 88 stage S8 (a stake is proven by a goal that names it): with the default kinds (by levels of worth, the calculated balance first) and an estimate of every
+//! weight 0: (i) a mate in one after our move stands under it at the top level and the move is not played; (ii) the other side's fork after our move stands under it
+//! at the level it nets (1: a piece for the pawn), and the move is not played; (iii) our own fork at the root stands under its first move at level 5 and is
+//! played; (iv) a taking answered by a taking of equal worth is no level, a unit left to be taken is level 3; an estimate of the six goals before is still read.
+//! The tests that assert the behaviour of a kind before name it (`THREATS[2]`, "after each move"; `THREATS[4]`, "at the root").
 //! THE HARNESS (ignored), `the_crank`, driven by the environment: `SP_LABELS` the labelled games, `SP_LEDGER` the ledger whose kept facts are read (from a copy
 //! in `SP_OUT`), `SP_MEMORY` the teacher's memory (default `line_memory_depth<the cycle's teacher depth>.tsv` beside `SP_LABELS`, as `the_lines` of
 //! `tests/cycle_81.rs` is handed it), `SP_GAMES` (5), `SP_FIT_GAMES` (the first so many games are read by `seed` and `fit`; the rest of `SP_GAMES` are HELD
@@ -61,6 +66,7 @@ use cs_learn::cycle::space::{far_levels, goal_lines, CountKind, GoalSource, Hand
 use cs_learn::cycle::space::{far_reading_of, far_readings, far_values, ChangeMade, FarReading, LevelAfter, GOAL_KEEPS_AFTER, THREATS, FIRSTS};
 use cs_learn::cycle::space::{finish, fitting_of, fittings, parts, ClassAcrossPositions, Fitting, Row as FitRow, ScoreWithinPosition, SpaceFacts, SCORE_TO_LOGIT};
 use cs_learn::cycle::space::{top_unit_worth, UNREAD};
+use cs_learn::cycle::space::{estimate_of, LevelsOfWorth, GOAL_LEVEL, GOAL_LEVEL_AFTER, LEVELS_AFTER_SECOND};
 use cs_learn::cycle::teach::{ask_all, ByText, OutsideEngine, Remembered};
 use cs_learn::gate::ledger::Ledger;
 use cs_learn::gate::{Row, Verdict};
@@ -435,7 +441,7 @@ fn two_runs_of_play_write_the_same_bytes() {
     let model = Arc::new(m);
     let (a, b) = (dir.join("a.jsonl"), dir.join("b.jsonl"));
     // the kind kept of where the threats are looked for (lines of two moves under each move), so that the finishing has items to add (plan 88 stage S7)
-    let deep = Kinds { threats: THREATS[1].into(), ..Kinds::default() };
+    let deep = Kinds { threats: THREATS[2].into(), ..Kinds::default() };
     let pa = play(&corpus, &make(), &kept, &hand, &model, 2, &a, &l, &ws, &deep, 2, "test a").unwrap();
     let pb = play(&corpus, &make(), &kept, &hand, &model, 2, &b, &l, &ws, &deep, 3, "test b").unwrap();
     let (x, y) = (std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap());
@@ -491,7 +497,7 @@ fn two_runs_of_play_write_the_same_bytes() {
     assert!(under > 0 && under == pa.under, "the four positions have moves of ours that leave a unit to be taken and kept: {under} {}", pa.under);
     assert_eq!((finished, under_finished), (pa.finish.added, pa.finish.under), "the items marked finished are those the finishing added");
     // the kind kept of where the threats are looked for: at the root only, no item found under a move
-    let root_only = Kinds { threats: THREATS[3].into(), ..Kinds::default() };
+    let root_only = Kinds { threats: THREATS[4].into(), ..Kinds::default() };
     let pk = play(&corpus, &make(), &kept, &hand, &model, 2, &dir.join("root_only.jsonl"), &l, &ws, &root_only, 2, "test root").unwrap();
     assert_eq!(pk.under, 0);
     assert!(!std::fs::read_to_string(dir.join("root_only.jsonl")).unwrap().lines().any(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["items"].as_array().unwrap().iter().any(|it| !it["under"].is_null())));
@@ -814,7 +820,7 @@ fn the_finishing_adds_the_lines_under_late_moves_the_decision_did_not_reach() {
     let (mut later, mut added) = (0, 0);
     for d in &corpus.decisions {
         // the kind kept of where the threats are looked for: lines of two moves under each move (plan 88 stage S7)
-        let mut p = parts(&goals_kit, &facts, &est, &ws, &Kinds { threats: THREATS[1].into(), ..Kinds::default() });
+        let mut p = parts(&goals_kit, &facts, &est, &ws, &Kinds { threats: THREATS[2].into(), ..Kinds::default() });
         let dd = cs_workspace::decide(g, &d.state, g.turn(&d.state), &mut p, &cs_workspace::Time { left: l.space_left, spent: 0, played: 0 }, &ws);
         let (ft, fc) = finish(g, &d.state, &dd.table, &mut p, l.space_finish, &ws);
         assert_eq!(fc.cut, 0, "the limit is not reached here: {fc:?}");
@@ -841,7 +847,8 @@ fn the_finishing_adds_the_lines_under_late_moves_the_decision_did_not_reach() {
 /// against us AND the standing of the kind used (an item of the other side, sure, of the stake minus the worth of the deciding side's most valuable unit), and it
 /// is not below any other move's high: the unread column was taken as the worst it could hold, and that worst still beats every other move's best (B*'s stop);
 /// two runs decide the same. The kind kept ("nothing stands") is decided beside it and printed, not asserted. The worth handed to the kind used is that of the
-/// deciding side's most valuable unit (9 by the given table).
+/// deciding side's most valuable unit (9 by the given table). PLAN 88 stage S8: the decision is assembled with the kind of `THREATS` this test was written
+/// against, "after each move" (now a kind kept; the other kinds the default), for it asserts what that producer posts; the kind by levels has its own tests below.
 #[test]
 fn an_unread_column_is_not_taken_as_clean() {
     use cs_learn::cycle::space::{near_goal, AFTER_SECOND};
@@ -877,8 +884,9 @@ fn an_unread_column_is_not_taken_as_clean() {
     let est = SpaceEstimate::new(Arc::new(m), &marks, &NoGoals).unwrap();
     let facts = SpaceFacts { marks: &marks };
     let time = cs_workspace::Time { left: SHARE * ws.moves_to_go as u64, spent: 0, played: 9 };
+    let written_for = Kinds { threats: THREATS[2].into(), ..Kinds::default() };
     let decide_by = |kinds: &Kinds| { let mut p = parts(&goals_kit, &facts, &est, &ws, kinds); cs_workspace::decide(g, &s, deciding, &mut p, &time, &ws) };
-    let d = decide_by(&Kinds::default());
+    let d = decide_by(&written_for);
     let r = cs_workspace::record::record(g, &s, &d);
     println!("THE KIND USED:\n{r}");
     let j = d.table.moves.iter().position(|x| *x == d.played).unwrap();
@@ -897,12 +905,160 @@ fn an_unread_column_is_not_taken_as_clean() {
     println!("OBS 88 unread: the kind used plays {} (stop {:?}, {} positions); under f4h4: the other side's take on h4 {}, unread {:?}", g.move_name(&s, &d.played), d.stop, d.spent, if takes_on_h4 { "found" } else { "not found" }, d.unread[jq]);
     assert!(takes_on_h4 || d.played != qh4, "f4h4 is played with no take on h4 found under it: {r}");
     // two runs, one decision
-    let again = decide_by(&Kinds::default());
+    let again = decide_by(&written_for);
     assert_eq!((again.played.clone(), again.stop, again.spent, &again.trace), (d.played.clone(), d.stop, d.spent, &d.trace));
     // the kind kept, printed beside it
-    let kept_kind = decide_by(&Kinds { unread: UNREAD[1].into(), ..Kinds::default() });
+    let kept_kind = decide_by(&Kinds { unread: UNREAD[1].into(), ..written_for.clone() });
     let jk = kept_kind.table.moves.iter().position(|x| *x == kept_kind.played).unwrap();
     println!("OBS 88 unread: the kind kept plays {} (stop {:?}, {} positions; producers unread under it: {:?})", g.move_name(&s, &kept_kind.played), kept_kind.stop, kept_kind.spent, kept_kind.unread[jk]);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------- a stake proven by a level (plan 88 stage S8)
+
+/// One decision at a position, with the default kinds (by levels of worth; the calculated balance first) over an estimate of every weight 0 (so only what was
+/// calculated orders the moves), `left` positions for the game, the default limits of the working space; then the finishing of its producers. What a test reads.
+struct ByLevelsAt { s: <R as Game>::State, d: cs_workspace::Decision<R>, finished: cs_workspace::Table<R>, record: String, top: f64 }
+
+fn decide_by_levels(fen: &str, left: u64) -> ByLevelsAt {
+    let k = kit();
+    let g = &k.game;
+    let s = g.read_state_text(fen).unwrap();
+    let goals_kit = Arc::new(kit());
+    let kept = small_kept();
+    let marks = Marks::new(&k, &kept);
+    let est = SpaceEstimate::new(Arc::new(SpaceModel::nothing(kept.texts.clone(), goals())), &marks, &NoGoals).unwrap();
+    let facts = SpaceFacts { marks: &marks };
+    let kinds = Kinds::default();
+    let first = estimate_of(&est, &goals_kit, &kinds);
+    let ws = WsLimits::default();
+    let mut p = parts(&goals_kit, &facts, &*first, &ws, &kinds);
+    let t = Instant::now();
+    let d = cs_workspace::decide(g, &s, g.turn(&s), &mut p, &cs_workspace::Time { left, spent: 0, played: 0 }, &ws);
+    let seconds = t.elapsed().as_secs_f64();
+    let (finished, fc) = finish(g, &s, &d.table, &mut p, CycleLimits::default().space_finish, &ws);
+    let record = cs_workspace::record::record(g, &s, &d);
+    // the positions each producer read in the decision (its steps of a round and under a column)
+    let mut by: Vec<(&str, u64, usize)> = vec![];
+    for x in &d.trace {
+        if let cs_workspace::Did::Produced { who, spent, .. } = x {
+            match by.iter_mut().find(|(w, _, _)| w == who) { Some(e) => { e.1 += spent; e.2 += 1; } None => by.push((who, *spent, 1)) }
+        }
+    }
+    println!("OBS 88 levels at `{fen}`: played {} (stop {:?}), {} positions in the decision ({seconds:.2} s), {} items; by producer: {}; the finishing after it: {} positions, {} items added, cut {}",
+        g.move_name(&s, &d.played), d.stop, d.spent, d.table.items.len(), by.iter().map(|(w, n, k)| format!("`{w}` {n} positions in {k} steps")).collect::<Vec<_>>().join(", "), fc.positions, fc.added, fc.cut);
+    ByLevelsAt { s, d, finished, record, top: cs_learn::cycle::space::top_worth(&k) }
+}
+
+/// PLAN 88 stage S8, (i) A MATE IN ONE AFTER OUR MOVE: at `8/1R2p3/6pk/P1P2p2/2B2K1q/Q7/2P4P/3R4 w - - 8 42` (the side to move in check by the other side's most
+/// valuable unit on h4), after the king's step f4e5 the other side mates in one (h4e4: the king has no place left, e7 and f5 guard what the unit on e4 does not).
+/// The producer of the other side's lines after each move reads the won end first under every move, so it finds the mate as the top level: the finished table
+/// holds an item of the other side under f4e5, its stake minus the top worth, its line h4e4; and the decision does not play f4e5.
+#[test]
+fn a_mate_in_one_after_our_move_is_the_top_level_under_it() {
+    let r = decide_by_levels("8/1R2p3/6pk/P1P2p2/2B2K1q/Q7/2P4P/3R4 w - - 8 42", 3_000_000);
+    let k = kit();
+    let g = &k.game;
+    let e5 = g.find_move(&r.s, "f4e5").unwrap();
+    let deciding = g.turn(&r.s);
+    println!("{}", r.record);
+    let mate = r.finished.items.iter().find(|it| it.under.as_ref() == Some(&e5) && it.side != deciding && it.stake == Some(-r.top));
+    let mate = mate.unwrap_or_else(|| panic!("no item at the top level under f4e5: {}", r.record));
+    assert_eq!((mate.goal.as_str(), cs_workspace::record::line_names(g, &r.s, mate).as_str()), (GOAL_LEVEL_AFTER, "h4e4"), "{}", r.record);
+    assert!(r.d.table.items.iter().any(|it| it.under.as_ref() == Some(&e5) && it.stake == Some(-r.top)), "the decision's own table holds it: {}", r.record);
+    assert_ne!(r.d.played, e5, "{}", r.record);
+}
+
+/// PLAN 88 stage S8, (ii) A LINE OF TWO MOVES OF THE OTHER SIDE AFTER OUR MOVE: at `r1bqkbnr/ppp3pp/2n5/3ppp2/8/2NBPN2/PPPP1PPP/R1BQK2R w KQkq - 0 5`, after
+/// e1g1 the push e5e4 attacks the units on d3 and f3, worth 3 each, and after every reply one of them is taken. WHAT IS PROVEN, BY HAND: the pawn that takes is
+/// taken back on its place (c2xd3, or a unit or a pawn on f3), so the balance of the other side then stands 3 - 1 = 2 above today's: the level 1 holds after every
+/// reply, the level 3 does not (2 is not 3). So the item is at level 1, STAKE -1, not -3 (-3 is what the line played against a pass is priced at by the kind before,
+/// the pawn's own loss not counted). Asserted: an item of the other side under e1g1, line beginning e5e4, stake -1; no item under e1g1 at -3 or below; and the
+/// decision does not play e1g1.
+#[test]
+fn a_fork_after_our_move_is_proven_at_the_level_it_nets() {
+    let r = decide_by_levels("r1bqkbnr/ppp3pp/2n5/3ppp2/8/2NBPN2/PPPP1PPP/R1BQK2R w KQkq - 0 5", 3_000_000);
+    let k = kit();
+    let g = &k.game;
+    let castle = g.find_move(&r.s, "e1g1").unwrap();
+    let deciding = g.turn(&r.s);
+    println!("{}", r.record);
+    let under: Vec<(String, Option<f64>)> = r.finished.items.iter().filter(|it| it.under.as_ref() == Some(&castle) && it.side != deciding).map(|it| (cs_workspace::record::line_names(g, &r.s, it), it.stake)).collect();
+    println!("OBS 88 levels: the other side's items under e1g1 in the finished table: {under:?}");
+    assert!(under.iter().any(|(line, stake)| line.starts_with("e5e4") && *stake == Some(-1.0)), "{under:?}\n{}", r.record);
+    assert!(under.iter().all(|(_, stake)| stake.is_some_and(|x| x > -3.0)), "nothing is proven at 3 or more under e1g1: {under:?}");
+    assert_ne!(r.d.played, castle, "{}", r.record);
+    // two runs, one decision (the trace and the record), and one finished table
+    let again = decide_by_levels("r1bqkbnr/ppp3pp/2n5/3ppp2/8/2NBPN2/PPPP1PPP/R1BQK2R w KQkq - 0 5", 3_000_000);
+    assert_eq!((&again.d.played, again.d.stop, again.d.spent, &again.d.trace, &again.record), (&r.d.played, r.d.stop, r.d.spent, &r.d.trace, &r.record));
+    let lines = |t: &cs_workspace::Table<R>| t.items.iter().map(|it| (it.under.clone(), it.line.clone(), it.stake)).collect::<Vec<_>>();
+    assert_eq!(lines(&again.finished), lines(&r.finished));
+}
+
+/// PLAN 88 stage S8, (iii) OUR OWN LINE OF TWO MOVES AT THE ROOT: at `r3k3/5ppp/8/1N6/8/8/5PPP/6K1 w - - 0 1` the knight's step b5c7 gives check and attacks the
+/// rook on a8. CHECKED BY HAND: the other side must step its king (d7, d8, e7, f8; no unit of it reaches c7, nothing can be put between), and after every such step
+/// the knight takes on a8 and nothing of the other side reaches a8 (the king on d7 or d8 is three files away): the balance stands 5 above today's, net of the
+/// exchange on a8 (0). So b5c7 is a first move of order 1 at level 5 (not 9: no unit of 9 to take). Asserted: an item of ours under b5c7, stake +5, goal
+/// `GOAL_LEVEL`; and the decision plays b5c7.
+#[test]
+fn our_fork_at_the_root_is_proven_at_its_level_and_played() {
+    let r = decide_by_levels("r3k3/5ppp/8/1N6/8/8/5PPP/6K1 w - - 0 1", 3_000_000);
+    let k = kit();
+    let g = &k.game;
+    let fork = g.find_move(&r.s, "b5c7").unwrap();
+    let deciding = g.turn(&r.s);
+    println!("{}", r.record);
+    let ours: Vec<(Option<f64>, String)> = r.d.table.items.iter().filter(|it| it.under.as_ref() == Some(&fork) && it.side == deciding).map(|it| (it.stake, it.goal.clone())).collect();
+    assert!(ours.contains(&(Some(5.0), GOAL_LEVEL.to_string())), "{ours:?}\n{}", r.record);
+    assert!(ours.iter().all(|(st, _)| *st <= Some(5.0)), "{ours:?}");
+    assert_eq!(r.d.played, fork, "{}", r.record);
+}
+
+/// PLAN 88 stage S8, (iv) THE NETTING, A DESPERADO: at `6k1/1p5p/2np4/4N3/8/8/P6P/6K1 w - - 0 1` our knight on e5 is attacked by the pawn on d6 and the knight on
+/// c6. Our knight takes on c6 (e5c6) and is taken back (b7c6): the other side's balance then stands where it stood today (3 taken, 3 lost): NO level under e5c6,
+/// for the level is measured against today. Beside it, a move that leaves the knight (a2a3): the other side takes it and keeps it, its balance 3 above today's:
+/// an item at level 3 (stake -3) under a2a3. Read by the producer of the other side's lines after each move alone, under these two moves to the end.
+#[test]
+fn a_taking_answered_by_a_taking_of_equal_worth_is_no_level() {
+    use cs_workspace::Producer;
+    let k = kit();
+    let g = &k.game;
+    let s = g.read_state_text("6k1/1p5p/2np4/4N3/8/8/P6P/6K1 w - - 0 1").unwrap();
+    let deciding = g.turn(&s);
+    let goals_kit = Arc::new(kit());
+    let levels: Arc<dyn cs_workspace::Levels<R>> = Arc::new(LevelsOfWorth::new(&goals_kit));
+    let ws = WsLimits::default();
+    let mut p = cs_workspace::kinds::levels::AfterEachMoveByLevels::new(LEVELS_AFTER_SECOND, GOAL_LEVEL_AFTER, levels, 1 - deciding, &ws);
+    p.start(g, &s, deciding);
+    let mut read_under = |name: &str| -> (Vec<(String, Option<f64>)>, u64) {
+        let m = g.find_move(&s, name).unwrap();
+        let (mut items, mut spent) = (vec![], 0);
+        for _ in 0..1000 { if p.unread(&m).is_none() { break; } let st = p.step_under(g, &s, &m, ws.producer_step); spent += st.spent; items.extend(st.items); }
+        assert!(p.unread(&m).is_none(), "the reading under {name} ends");
+        (items.iter().map(|it| (cs_workspace::record::line_names(g, &s, it), it.stake)).collect(), spent)
+    };
+    let (desperado, n1) = read_under("e5c6");
+    let (left, n2) = read_under("a2a3");
+    println!("OBS 88 levels: under e5c6 {desperado:?} ({n1} positions); under a2a3 {left:?} ({n2} positions)");
+    assert!(desperado.is_empty(), "the taking answered by a taking of equal worth is no level: {desperado:?}");
+    assert!(left.iter().any(|(_, st)| *st == Some(-3.0)) && left.iter().all(|(_, st)| *st == Some(-3.0)), "{left:?}");
+}
+
+/// PLAN 88 stage S8: AN ESTIMATE WRITTEN BEFORE THE TWO GOALS OF THE LEVELS (six goals) IS STILL READ: it loads, its estimate is made, and an item of a level goal,
+/// which it has no column for, is not read (it weighs 0).
+#[test]
+fn an_estimate_of_six_goals_is_still_read() {
+    let kept = small_kept();
+    let six: Vec<String> = GOALS[..6].iter().map(|x| x.to_string()).collect();
+    assert!(!six.contains(&GOAL_LEVEL.to_string()) && !six.contains(&GOAL_LEVEL_AFTER.to_string()));
+    let mut m = SpaceModel::nothing(kept.texts.clone(), six);
+    for w in m.w.iter_mut() { *w = [0.1, 0.0, -0.1]; }
+    let back = SpaceModel::of_text(&m.text()).unwrap();
+    assert_eq!(back.goals.len(), 6);
+    let level = Standing { goal: GOAL_LEVEL_AFTER.into(), ours: false, stake: Some(-3.0), chance: 1.0, how: How::Calculated };
+    assert!(back.standing_x(&[level]).is_empty());
+    let k = kit();
+    let marks = Marks::new(&k, &kept);
+    assert!(SpaceEstimate::new(Arc::new(back), &marks, &NoGoals).is_ok());
 }
 
 /// PLAN 88 stage S2c: THE REFERENCE POINTS of `compare`, on a record labelled at two plies in a row, every legal move's position after it held by a memory made here
