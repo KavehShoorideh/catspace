@@ -22986,3 +22986,17 @@ Wall: the crank 187.5 s; the matches 148.4 s and 156.3 s on 11 threads. The deci
 THE COSTLY MOVES AFTER THE CORRECTION (447 dropping 350 or more in 200 games, 2.2 a game): worth lost within the other side's three moves 173; no worth lost in the line 118; within its two moves 69; a longer forced mate 54; its first move takes 32; mate in one 1.
 
 LINES OF THREE OWN MOVES (`SP_LINE_MOVES=3`, the same match; `games11_sf1320_lines3.log`; 181.3 s): won 3, drawn 10, lost 187, score 0.040. The printed game: 14 of 46 decisions stopped by the clock, 73000 positions a decision. With every column still unread each low was the same worst, so at the clock the estimate alone chose. THE RULE DECIDED AND BUILT (S10): at the clock the move is chosen by what is known (`Unread::at_the_clock`). Being measured with lines of two and of three.
+
+### 88 S10 MEASURED; WHERE THE ENGINE STANDS (2026-12-16; SYSTEM_SPEC 11, the blocks on the working space; ledger rows 151 to 157; ONE RUN each, guides and not verdicts)
+
+AT THE CLOCK BY WHAT IS KNOWN, 200 games each against the outside program held to 1320 (`space_88/games12_sf1320_lines2.log`, `games12_sf1320_lines3.log`):
+| lines of | won, drawn or not ended, lost | score | stops of the printed game | wall |
+|---|---|---|---|---|
+| two own moves | 39, 34, 127 | 0.280 | separated 119 | 165.8 s |
+| three own moves | 13, 52, 135 | 0.195 | separated 7, the clock 26 | 286.9 s |
+Lines of three before this rule: 0.040. Lines stay at two: three cost more than the allowance gives, even chosen by what is known.
+AGAINST A MOVE AT RANDOM (`games13_random.log`; 17.5 s): 44 games, won 36, not ended within 240 plies 8, lost 0.
+
+A WON GAME IS NOT CLOSED OUT (read from the last position of every game, script in the session's scratch, lines "OBS 88 ends"): of the 34 games drawn or not ended against the program, in 16 we stood ahead by 5 points of worth or more; all 8 not ended against the move at random likewise. The printed game: ahead by a unit of worth 9 and two of 5 against a lone leader, the same two moves played back and forth to the limit of plies. THE CAUSE, as far as traced: among moves of the same calculated balance the fitted estimate chooses, and it was fitted to the teacher's score, which is the same for every move of a position already won; no goal says "bring the won game to its end", and an end more than two own moves away is not calculated. OWED, and it is the same work as the far goals of quiet positions (IDEAS, 2026-12-16): goals fitted to the result and to how soon it comes.
+
+WHERE IT STANDS. The loop runs end to end: seed, play over every position of the games, finish, settle, compare against the teacher, fit; the estimate it writes is read by the next round and by whole games. On 787 decisions held out the controller gives up 0.0867 a decision where the human's own move gives up 0.0775 and a move at random 0.2922. Against the outside program held to 1320 it scores 0.28 to 0.29 of 200 games; that program's 1320 is its own scale.
