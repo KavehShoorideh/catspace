@@ -90,9 +90,19 @@
 //!   `LogRows::read(log, teacher, fit kinds, fit games, ..)`  a log read once with every label asked; `fit_on(far)` THE STAGE FIT WITH ONLY THE FAR GOALS
 //!                     NUMBERED IN `far` (nothing written; `fit` is unchanged and gives the same weights with all of them); `given_up(model)` the expected score
 //!                     given up a decision by the estimate's own order of the moves, the fitted games and the held-out games apart (`GivenUp`).
-//!   `find_goals(rows, start, ..) -> Found`  THE SELECTION: forward selection on the fitted loss, the stop decided on the held-out games; prints `OBS 88 finder`.
+//!   `find_goals(rows, start, ..) -> Found`  THE SELECTION: forward selection on the fitted loss, the stop decided on the held-out games (since plan 88 stage
+//!                     S19 by the door `Keep`, that rule its kind `TheHeldOutFalls`); prints `OBS 88 finder`.
 //!   `found_goals_file(candidates, found) -> goals file`  the goals found, in the order found, in the hand file's form. The harness: `tests/space_88.rs`,
 //!                     `the_finder`.
+//!   PLAN 88 stage S19, THE KEEP OF A FAR GOAL IS THE GATE'S, ON THE ENGINE'S OWN GAMES (SYSTEM_SPEC 11, the block of that name; pieces 2, 3 (a), the candidate and
+//!   the door `Keep`; the door and its kinds, the candidate and the measure are in `cycle::keep`):
+//!   `first_value(calculated, least, expected)`  THE ONE FORMULA by which the calculated balance comes first and the estimate orders among equals, read by
+//!                     `CalculatedFirst::of_move` and by the engine's own order read from a log. `least_of(kit)` the least worth it reads.
+//!   `play` logs for every column `calculated` (the calculated balance of its move as the decision read it) and once a decision `first` and `least`.
+//!   `LogRows::given_up_by_engine(model)`  for each decision, the expected score given up by the move THE ENGINE puts first under `model` (`first_by_engine`,
+//!                     its column), read from the log; a log written before this stage is read for the fit as before and refused here only. `decision_games`,
+//!                     `far_levels`, `labelled`, `log_key`.
+//!   `find_goals(rows, start, keep, ..)`  the stop is the door `Keep`'s; `FinderStep::said` is what it answered, in words.
 //!
 //! THE ESTIMATE. A multinomial logistic regression over three classes, win, draw and loss for the side that moves (Theil 1969, "A multinomial extension of the
 //! linear logit model"), fitted by maximum likelihood with a ridge (le Cessie and van Houwelingen 1992, "Ridge estimators in logistic regression") by Newton's
@@ -158,6 +168,7 @@ use cs_workspace::{decide, Answer, Calculator, Did, Estimate, Facts, How, Parts,
 use serde_json::{json, Value};
 
 use super::corpus::{Corpus, Decision, Kit, MakeKit};
+use super::keep::{Keep, KeepAsked};
 use super::limits::Limits;
 use super::pattern::{holds, text_of, Definition, RowMaker};
 use super::player::{Mover, Seat};
@@ -407,6 +418,9 @@ pub enum CountKind { UnitsOffTheirStart, BearsOn, MayMove, BearsNearTheOtherLead
 
 /// The count kinds, in the order of their names below.
 pub const COUNT_KINDS: [CountKind; 6] = [CountKind::UnitsOffTheirStart, CountKind::BearsOn, CountKind::MayMove, CountKind::BearsNearTheOtherLeader, CountKind::FewerUnitsWhenAhead, CountKind::WorthOfUnits];
+/// THE SOURCE TEXT OF THE COUNT KINDS (plan 88 stage S19): the text of the file that owns `CountKind` and the functions that count, which the key of a far goal
+/// as a candidate of the gate rests on (`cycle::keep::FarGoal`). No narrower text owns them, so any change of this file expires the verdicts on far goals.
+pub const COUNT_KINDS_SOURCE: &str = include_str!("space.rs");
 
 impl CountKind {
     /// Its name in a goals file.
@@ -1098,8 +1112,32 @@ pub struct CalculatedFirst<'a, G: Game> { pub inner: &'a dyn Estimate<G>, kit: A
 pub fn least_worth<G: Game>(kit: &Kit<G>) -> f64 {
     match &kit.worth { Some(t) => t.values().map(|w| *w as f64).filter(|w| *w > 0.0).fold(f64::INFINITY, f64::min), None => 1.0 }
 }
+/// THE LEAST WORTH `CalculatedFirst` READS (plan 88 stage S19: one owner, read by it and logged by `play`): `least_worth`, or 1 where the kit's table has no
+/// worth above 0.
+pub fn least_of<G: Game>(kit: &Kit<G>) -> f64 { let least = least_worth(kit); if least.is_finite() { least } else { 1.0 } }
+/// THE ONE FORMULA BY WHICH THE CALCULATED BALANCE COMES FIRST AND THE ESTIMATE ORDERS AMONG EQUALS (plan 88 stage S7; made one function in plan 88 stage S19,
+/// SYSTEM_SPEC 11, the block "The keep of a far goal is the gate's, on the engine's own games", piece 3 (a): one owner, `first_value`). TAKES the calculated
+/// balance of a move in points of worth (`CalculatedFirst::calculated`; 0 where the kind of `FIRSTS` in force is the estimate alone), the least worth
+/// (`least_of`) and the expected score the estimate gives the move (win + draw / 2, in [0, 1]). RETURNS the calculated balance plus the least worth times the
+/// expected score less one half: the estimate moves it by less than half the least worth either way (see `CalculatedFirst`). The greater value is the move put
+/// first. WHO CALLS IT: `CalculatedFirst::of_move` (the decision) and `LogRows::given_up_by_engine` (the order the engine puts the moves of a logged decision in).
+/// It does NOT map the value onto the scale of the score; that is `of_move`'s, and it keeps the order but where it clamps.
+pub fn first_value(calculated: f64, least: f64, expected: f64) -> f64 { calculated + least * (expected - 0.5) }
+/// Whether the kind of `FIRSTS` named `first` reads the calculated balance, and whether a won end sooner stands above one later: Some(true) for the kind used,
+/// Some(false) for the calculated balance with every won end alike, None for the estimate alone; a name of no kind panics. The one place a name of `FIRSTS`
+/// becomes a kind (plan 88 stage S19: `estimate_of` and `play`'s log read it).
+fn sooner_of(first: &str) -> Option<bool> {
+    match first {
+        x if x == FIRSTS[0] => Some(true),
+        x if x == FIRSTS[1] => Some(false),
+        x if x == FIRSTS[2] => None,
+        x => panic!("no kind of what comes first `{x}`"),
+    }
+}
 impl<'a, G: Game + Placed> CalculatedFirst<'a, G> {
-    pub fn new(inner: &'a dyn Estimate<G>, kit: &Arc<Kit<G>>, sooner: bool) -> Self { let least = least_worth(kit); CalculatedFirst { inner, kit: kit.clone(), top: top_worth(kit), least: if least.is_finite() { least } else { 1.0 }, sooner } }
+    pub fn new(inner: &'a dyn Estimate<G>, kit: &Arc<Kit<G>>, sooner: bool) -> Self { CalculatedFirst { inner, kit: kit.clone(), top: top_worth(kit), least: least_of(kit), sooner } }
+    /// The least worth it reads (`least_of`).
+    pub fn least(&self) -> f64 { self.least }
     /// The calculated balance of `m` (see the head), in points of worth.
     pub fn calculated(&self, g: &G, s: &G::State, deciding: Role, m: &G::Move, standing: &[Standing]) -> f64 {
         let own = balance(&self.kit, &g.apply(s, m), deciding) - balance(&self.kit, s, deciding);
@@ -1124,7 +1162,7 @@ impl<'a, G: Game + Placed> CalculatedFirst<'a, G> {
 impl<G: Game + Placed> Estimate<G> for CalculatedFirst<'_, G> {
     fn name(&self) -> &'static str { if self.sooner { FIRSTS[0] } else { FIRSTS[1] } }
     fn of_move(&self, g: &G, s: &G::State, deciding: Role, m: &G::Move, standing: &[Standing], senses: &[(&'static str, f64)]) -> Wdl {
-        let v = self.calculated(g, s, deciding, m, standing) + self.least * (expected(&self.inner.of_move(g, s, deciding, m, standing, senses)) - 0.5);
+        let v = first_value(self.calculated(g, s, deciding, m, standing), self.least, expected(&self.inner.of_move(g, s, deciding, m, standing, senses)));
         let p = (0.5 + v / (4.0 * self.top + 2.0)).clamp(0.0, 1.0);
         Wdl { win: p, draw: 0.0, loss: 1.0 - p }
     }
@@ -1132,11 +1170,9 @@ impl<G: Game + Placed> Estimate<G> for CalculatedFirst<'_, G> {
 }
 /// The estimate the assembly decides by: `inner` under the kind of `FIRSTS` named in `kinds.first`.
 pub fn estimate_of<'a, G: Game + Placed>(inner: &'a dyn Estimate<G>, kit: &Arc<Kit<G>>, kinds: &Kinds) -> Box<dyn Estimate<G> + 'a> {
-    match kinds.first.as_str() {
-        x if x == FIRSTS[0] => Box::new(CalculatedFirst::new(inner, kit, true)),
-        x if x == FIRSTS[1] => Box::new(CalculatedFirst::new(inner, kit, false)),
-        x if x == FIRSTS[2] => Box::new(Passed { inner }),
-        x => panic!("no kind of what comes first `{x}`"),
+    match sooner_of(&kinds.first) {
+        Some(sooner) => Box::new(CalculatedFirst::new(inner, kit, sooner)),
+        None => Box::new(Passed { inner }),
     }
 }
 /// The wrapped estimate as it is (the kind kept of `FIRSTS`).
@@ -1484,12 +1520,15 @@ fn stop_word(s: Stop) -> &'static str { STOP_WORDS[stop_index(s)] }
 /// row for row: the items logged are the finished table's (each marked `finished` where the finishing added it), and so is the list `settled`; the lists taken
 /// against us and for us, the move chosen, the stop, the positions spent, the ranges and the spreads are the decision's own. `far`: the names of the far goals,
 /// and their levels (plan 88 stage S2b: the value at the position, and for each legal move in the game's order, the order of the table's columns, the value
-/// after it).
+/// after it). `first` (plan 88 stage S19): the name of the kind of `FIRSTS` in force, the least worth it reads (`least_of`) and, where that kind reads the
+/// calculated balance, the `CalculatedFirst` the decision was made by; each column logs `calculated`, the calculated balance of its move with the list the
+/// decision read for its low (the list taken against us, as logged), 0 where the kind is the estimate alone.
 #[allow(clippy::too_many_arguments)]
-fn decision_line<G: Game + StateText>(g: &G, gi: usize, d: &Decision<G>, dd: &cs_workspace::Decision<G>, finished: (&Table<G>, &[Vec<Answer>]), at: &At<G>, facts: &[String], far: (&[String], &FarLevels)) -> String {
+fn decision_line<G: Game + Placed + StateText>(g: &G, gi: usize, d: &Decision<G>, dd: &cs_workspace::Decision<G>, finished: (&Table<G>, &[Vec<Answer>]), at: &At<G>, facts: &[String], far: (&[String], &FarLevels), first: (&str, f64, Option<&CalculatedFirst<G>>)) -> String {
     let s = &d.state;
     let deciding = g.turn(s);
     let t = &dd.table;
+    let (first_name, least, calculator) = first;
     let (ft, settled) = finished;
     let names: Vec<String> = t.moves.iter().map(|m| g.move_name(s, m)).collect();
     // the items of the decision keep their ids in the finished table; an item the finishing added has an id past them
@@ -1510,11 +1549,13 @@ fn decision_line<G: Game + StateText>(g: &G, gi: usize, d: &Decision<G>, dd: &cs
         let holds: Vec<u16> = at.moves.iter().position(|m| *m == t.moves[j]).map(|i| at.marks[i].clone()).unwrap_or_default();
         let after = after_of(g, s, &t.moves[j]);
         let far_after: &[f64] = far.1.after.get(j).map(|v| v.as_slice()).unwrap_or(&[]);
-        json!({ "move": names[j], "after": after.text, "over": after.over.map(class_word), "range": range, "spread": spread, "against": list(true), "for": list(false), "settled": settled_list, "holds": holds, "far_after": far_after })
+        // the calculated balance of the move as the decision read it (plan 88 stage S19): the list taken against us, the one behind the column's low
+        let calculated = calculator.map_or(0.0, |c| c.calculated(g, s, deciding, &t.moves[j], &cs_workspace::table::standing(t, deciding, j, true)));
+        json!({ "move": names[j], "after": after.text, "over": after.over.map(class_word), "range": range, "spread": spread, "against": list(true), "for": list(false), "settled": settled_list, "holds": holds, "far_after": far_after, "calculated": calculated })
     }).collect();
     json!({
         "game": gi, "ply": d.ply, "position": g.state_text(s), "moves": names, "chosen": g.move_name(s, &dd.played), "stop": stop_word(dd.stop),
-        "spent": dd.spent, "facts": facts, "far": far.0, "far_before": far.1.before, "items": items, "columns": columns,
+        "spent": dd.spent, "facts": facts, "far": far.0, "far_before": far.1.before, "first": first_name, "least": least, "items": items, "columns": columns,
     }).to_string()
 }
 
@@ -1645,7 +1686,10 @@ fn columns_under_two<G: Game>(t: &Table<G>) -> usize { t.moves.iter().filter(|m|
 /// and the kept facts (by index) that mark that move. PLAN 88 stage S2: the names of the far goals of `source` once a decision (`far`); stage S2b: their values
 /// at the position once a decision (`far_before`) and, for every column, their values at the position after its move (`far_after`) (`far_levels`), whatever far
 /// columns the model has and however it reads them, so that either kind of `FarReading` is fitted from one log; for an item, the move it was found under (`under`,
-/// null for one found at the position). The decisions run on `threads`
+/// null for one found at the position). PLAN 88 stage S19 (SYSTEM_SPEC 11, the block "The keep of a far goal is the gate's, on the engine's own games", piece 3
+/// (a)): for every column the calculated balance of its move as the decision read it (`calculated`: `CalculatedFirst::calculated` with the list taken against
+/// us, the list logged as `against`; 0 where `kinds.first` is the estimate alone), and once a decision the kind of `FIRSTS` in force (`first`) and the least
+/// worth it reads (`least`, `least_of`), so that the order the engine puts the moves in is read from the log (`LogRows::given_up_by_engine`). The decisions run on `threads`
 /// threads, each with its own kit, the parts and the marks made afresh for each; the lines in the order of the games and plies.
 #[allow(clippy::too_many_arguments)]
 pub fn play<G>(corpus: &Corpus<G>, make: &MakeKit<G>, kept: &KeptFacts, source: &dyn GoalSource<G>, model: &Arc<SpaceModel>, games: usize, log: &Path, l: &Limits, ws: &WsLimits, kinds: &Kinds, threads: usize, tag: &str) -> Result<PlayCount, String>
@@ -1685,7 +1729,10 @@ where G: Game + Placed + StateText + 'static, Kit<G>: Send + Sync, G::State: Sen
         let under = dd.table.items.iter().filter(|x| x.under.is_some()).count();
         let under_two = dd.table.items.iter().filter(|x| x.under.is_some() && x.line.len() >= 2).count();
         let cols_two = [columns_under_two(&dd.table), columns_under_two(&finished)];
-        Played { game: gi, line: decision_line(g, gi, d, &dd, (&finished, &settled), &at, &kept.texts, (&far_names, &far)), spent: dd.spent, stop: dd.stop, items: dd.table.items.len(), posted, under, seconds, settle: sc, settle_seconds, finish: fc, finish_seconds, columns: dd.table.moves.len(), cols_two, under_two }
+        // what comes first, as the decision read it (plan 88 stage S19): the kind's name, the least worth, and the calculated balance where the kind reads it
+        let calculator = sooner_of(&kinds.first).map(|sooner| CalculatedFirst::new(&est, kit, sooner));
+        let first_of = (kinds.first.as_str(), least_of(kit), calculator.as_ref());
+        Played { game: gi, line: decision_line(g, gi, d, &dd, (&finished, &settled), &at, &kept.texts, (&far_names, &far), first_of), spent: dd.spent, stop: dd.stop, items: dd.table.items.len(), posted, under, seconds, settle: sc, settle_seconds, finish: fc, finish_seconds, columns: dd.table.moves.len(), cols_two, under_two }
     });
     let mut c = PlayCount::default();
     let mut text = String::new();
@@ -1725,11 +1772,13 @@ where G: Game + Placed + StateText + 'static, Kit<G>: Send + Sync, G::State: Sen
 }
 
 /// One column of a logged decision, as `compare` and `fit` read it. `far_after`: the far goals' values at the position after its move, in the order of the
-/// decision's `far` (plan 88 stage S2b).
-struct LoggedColumn { mv: String, after: After, lists: ColumnLists, holds: Vec<usize>, far_after: Vec<f64> }
+/// decision's `far` (plan 88 stage S2b). `calculated`: the calculated balance of its move as the decision read it (plan 88 stage S19; None in a log written
+/// before, which the fit reads as before).
+struct LoggedColumn { mv: String, after: After, lists: ColumnLists, holds: Vec<usize>, far_after: Vec<f64>, calculated: Option<f64> }
 /// One logged decision, as `compare` and `fit` read it. `ours_first`: the first move of each item of ours of the decision's own table. `far`: the names of the far goals (a log written
-/// before plan 88 stage S2 has none); `far_before`: their values at the position (plan 88 stage S2b).
-struct Logged { game: usize, ply: u32, position: String, moves: Vec<String>, chosen: String, stop: usize, facts: Vec<String>, far: Vec<String>, far_before: Vec<f64>, ours_first: Vec<String>, columns: Vec<LoggedColumn> }
+/// before plan 88 stage S2 has none); `far_before`: their values at the position (plan 88 stage S2b). `first`, `least`: the kind of `FIRSTS` in force and the least
+/// worth it reads (plan 88 stage S19; None in a log written before).
+struct Logged { game: usize, ply: u32, position: String, moves: Vec<String>, chosen: String, stop: usize, facts: Vec<String>, far: Vec<String>, far_before: Vec<f64>, first: Option<String>, least: Option<f64>, ours_first: Vec<String>, columns: Vec<LoggedColumn> }
 
 fn logged(line: &str, n: usize) -> Result<Logged, String> {
     let v: Value = serde_json::from_str(line).map_err(|e| format!("log line {n}: {e}"))?;
@@ -1761,19 +1810,27 @@ fn logged(line: &str, n: usize) -> Result<Logged, String> {
         let after = After { name: mv.clone(), text: text(&c["after"], "after (a log written before plan 88 stage S1)")?, over };
         let far_after: Vec<f64> = match &c["far_after"] { Value::Null if far.is_empty() => vec![], Value::Null => return Err(bad("far_after of a column (a log written before plan 88 stage S2b)")), x => numbers(x, "far_after of a column")? };
         if far_after.len() != far.len() { return Err(format!("log line {n}: the column `{mv}` has {} far values for {} far goals", far_after.len(), far.len())); }
-        columns.push(LoggedColumn { mv, after, lists: ColumnLists { against: list(c, "against")?, settled: list(c, "settled")? }, holds, far_after });
+        // the calculated balance (plan 88 stage S19): a log written before has none
+        let calculated = match &c["calculated"] { Value::Null => None, x => Some(x.as_f64().ok_or_else(|| bad("calculated of a column as a number"))?) };
+        columns.push(LoggedColumn { mv, after, lists: ColumnLists { against: list(c, "against")?, settled: list(c, "settled")? }, holds, far_after, calculated });
     }
     let stop = v["stop"].as_str().and_then(|w| STOP_WORDS.iter().position(|x| *x == w)).ok_or_else(|| bad("stop"))?;
+    // what came first and the least worth (plan 88 stage S19): a log written before has neither
+    let first = match &v["first"] { Value::Null => None, x => Some(text(x, "first as a name")?) };
+    let least = match &v["least"] { Value::Null => None, x => Some(x.as_f64().ok_or_else(|| bad("least as a number"))?) };
     Ok(Logged {
         game: v["game"].as_u64().ok_or_else(|| bad("game"))? as usize, ply: v["ply"].as_u64().ok_or_else(|| bad("ply"))? as u32,
         position: text(&v["position"], "position")?, moves: texts(&v["moves"], "moves")?, chosen: text(&v["chosen"], "chosen")?, stop,
-        facts: texts(&v["facts"], "facts")?, far, far_before, ours_first, columns,
+        facts: texts(&v["facts"], "facts")?, far, far_before, first, least, ours_first, columns,
     })
 }
 
-fn read_log(path: &Path) -> Result<Vec<Logged>, String> {
+fn read_log(path: &Path) -> Result<Vec<Logged>, String> { read_log_text(path).map(|x| x.1) }
+/// The text of a log and its decisions (plan 88 stage S19: `LogRows` keeps the hash of the text, the key the gate's measure of a far goal rests on).
+fn read_log_text(path: &Path) -> Result<(String, Vec<Logged>), String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    text.lines().enumerate().filter(|(_, l)| !l.is_empty()).map(|(i, l)| logged(l, i + 1)).collect()
+    let logged = text.lines().enumerate().filter(|(_, l)| !l.is_empty()).map(|(i, l)| logged(l, i + 1)).collect::<Result<Vec<_>, String>>()?;
+    Ok((text, logged))
 }
 
 /// What `compare` counted for one part of the games (see `compare`). The first build's counts, then (plan 88 stage S1) the expected score given up: `measured`
@@ -2092,12 +2149,15 @@ pub fn fit(log: &Path, teacher: &dyn ByText, kinds: &FitKinds, fit_games: usize,
 // ------------------------------------------------------------------------------------------------------------------------------------------ the finder of far goals: fits on a subset
 
 /// One logged column as the fits on a subset read it (plan 88 stage S17): the kept facts that mark its move, the values of every far goal of the log at the
-/// position after its move (in the log's order), and the list of what stood in it that the fit reads (`FitKinds::list`).
-struct ReadColumn { holds: Vec<usize>, far_after: Vec<f64>, standing: Vec<Standing> }
+/// position after its move (in the log's order), and the list of what stood in it that the fit reads (`FitKinds::list`). Plan 88 stage S19: the list the
+/// decision read for its low (`against`, whatever list the fit reads) and the calculated balance of its move as the decision read it (None in a log written
+/// before).
+struct ReadColumn { holds: Vec<usize>, far_after: Vec<f64>, standing: Vec<Standing>, against: Vec<Standing>, calculated: Option<f64> }
 /// One logged decision as the fits on a subset read it (plan 88 stage S17): its game; the far values at the position; its columns; the target's label of each
 /// move (`FitKinds::target`, for the rows of a fit); and the expected score of each move for its mover by `move_label` where every move has one (None where one
-/// has none), as `compare` reads it.
-struct ReadDecision { game: usize, far_before: Vec<f64>, columns: Vec<ReadColumn>, labels: Vec<Label>, expected: Option<Vec<f64>> }
+/// has none), as `compare` reads it. Plan 88 stage S19: its ply, the kind of `FIRSTS` it was made by and the least worth that kind read (None in a log written
+/// before).
+struct ReadDecision { game: usize, ply: u32, far_before: Vec<f64>, columns: Vec<ReadColumn>, labels: Vec<Label>, expected: Option<Vec<f64>>, first: Option<String>, least: Option<f64> }
 
 /// A LOG READ ONCE, FOR FITS ON A SUBSET OF ITS FAR GOALS (plan 88 stage S17; SYSTEM_SPEC 11, the block "The finder of far goals"). TAKES a log of `play`, the
 /// teacher, the kinds of the fit and the split of the games (`fit_games`: the games numbered below it are the fitted games, the rest HELD OUT). `read` asks the
@@ -2107,7 +2167,15 @@ struct ReadDecision { game: usize, far_before: Vec<f64>, columns: Vec<ReadColumn
 /// every far goal in the log's order it gives the weights `fit` gives (a fast test holds it). `given_up(model)` is the expected score given up a decision by
 /// the estimate's own order of the moves (see `GivenUp`). WHO CALLS IT: the finder (`find_goals`) and the harness that hands it the log. IT DOES NOT: change
 /// `fit`, which reads the log as it did; write a file; read a far goal the log does not hold.
-pub struct LogRows { pub facts: Vec<String>, pub far: Vec<String>, kinds: FitKinds, fit_games: usize, decisions: Vec<ReadDecision>, pub held_out: usize, pub seconds: f64 }
+/// PLAN 88 stage S19 (SYSTEM_SPEC 11, the block "The keep of a far goal is the gate's, on the engine's own games", piece 3 (a)): THE ENGINE'S OWN ORDER.
+/// `given_up_by_engine(model)`, for each decision in the log's order, the expected score given up by the move THE ENGINE puts first under `model`: the column of
+/// the greatest `first_value(calculated, least, expected score of model's spread)`, the spread read over the columns the decision reads (the kept facts, the
+/// model's far columns, and the columns of what stands from the list taken against us, `against`, whatever list the fit reads), a tie to the earlier column;
+/// None where a move's label is missing. A log written before this stage has no `calculated`: it is read for the fit as before, and only this order refuses it
+/// (`engine_order_readable`). Beside it, for the gate's pieces over the log (`cycle::keep`): `log_key` (the sha256 of the log's text), `fit_games`,
+/// `kinds`, `decision_games` (the game of each decision, so a caller groups decisions by game), `far_levels(k)` (the level of far goal `k` at each decision,
+/// from `far_before`), `labelled` (whether every move of each decision has a label), `firsts` (the kinds of `FIRSTS` the decisions were made by).
+pub struct LogRows { pub facts: Vec<String>, pub far: Vec<String>, kinds: FitKinds, fit_games: usize, decisions: Vec<ReadDecision>, pub held_out: usize, pub seconds: f64, pub log_key: String }
 
 /// THE EXPECTED SCORE GIVEN UP A DECISION BY AN ESTIMATE'S OWN ORDER OF THE MOVES, over one part of the games (plan 88 stage S17): `measured` the decisions
 /// where every legal move has a label (`move_label`), `missing` the others, `sum` over the measured of the teacher's expected score for the mover of the best
@@ -2126,7 +2194,9 @@ impl LogRows {
     /// marks a fact the log does not name.
     pub fn read(log: &Path, teacher: &dyn ByText, kinds: &FitKinds, fit_games: usize, l: &Limits) -> Result<LogRows, String> {
         let t0 = Instant::now();
-        let logged = read_log(log)?;
+        let (text, logged) = read_log_text(log)?;
+        let log_key = cs_rep::sha::sha256_hex(text.as_bytes());
+        drop(text);
         let facts = logged.first().map(|d| d.facts.clone()).unwrap_or_default();
         if let Some(d) = logged.iter().find(|d| d.facts != facts) { return Err(format!("the log names two lists of kept facts (game {}, ply {})", d.game, d.ply)); }
         let far = logged.first().map(|d| d.far.clone()).unwrap_or_default();
@@ -2141,24 +2211,107 @@ impl LogRows {
             let mut columns = vec![];
             for c in d.columns {
                 if let Some(f) = c.holds.iter().find(|f| **f >= facts.len()) { return Err(format!("the log marks a fact {f} of {} (game {}, ply {})", facts.len(), d.game, d.ply)); }
-                columns.push(ReadColumn { standing: kinds.list.pick(&c.lists).to_vec(), holds: c.holds, far_after: c.far_after });
+                columns.push(ReadColumn { standing: kinds.list.pick(&c.lists).to_vec(), against: c.lists.against, holds: c.holds, far_after: c.far_after, calculated: c.calculated });
             }
-            decisions.push(ReadDecision { game: d.game, far_before: d.far_before, columns, labels, expected });
+            decisions.push(ReadDecision { game: d.game, ply: d.ply, far_before: d.far_before, columns, labels, expected, first: d.first, least: d.least });
         }
-        Ok(LogRows { facts, far, kinds: *kinds, fit_games, decisions, held_out, seconds: t0.elapsed().as_secs_f64() })
+        Ok(LogRows { facts, far, kinds: *kinds, fit_games, decisions, held_out, seconds: t0.elapsed().as_secs_f64(), log_key })
     }
 
     /// The columns other than always of the move numbered `i` of `d` in `m`: the kept facts (`fact_column[f]`, the model's column of the log's fact `f`), the far
-    /// goals (`far_index[k]`, the log's far goal of the model's far column `k`, read by the model's own kind of `FarReading`), and what stood in the column (read
-    /// by the model's own kind of `ColumnReading`); a value of 0 left out.
-    fn x_of(m: &SpaceModel, fact_column: &[Option<usize>], far_index: &[usize], d: &ReadDecision, i: usize) -> Vec<(usize, f64)> {
+    /// goals (`far_index[k]`, the log's far goal of the model's far column `k`, read by the model's own kind of `FarReading`), and what stood in the column, the
+    /// list `standing` (the fit's list, or for the engine's own order the list taken against us), read by the model's own kind of `ColumnReading`; a value of 0
+    /// left out.
+    fn x_of(m: &SpaceModel, fact_column: &[Option<usize>], far_index: &[usize], d: &ReadDecision, i: usize, standing: &[Standing]) -> Vec<(usize, f64)> {
         let col = &d.columns[i];
         let how = m.how_far();
         let mut x: Vec<(usize, f64)> = col.holds.iter().filter_map(|f| fact_column[*f]).map(|k| (k, 1.0)).collect();
         x.extend(far_row(m, &far_index.iter().map(|k| how.read(d.far_before[*k], col.far_after[*k])).collect::<Vec<_>>()));
-        x.extend(m.standing_x(&col.standing));
+        x.extend(m.standing_x(standing));
         x
     }
+
+    /// The model's columns of the log's kept facts and the log's far goal of each of the model's far columns, matched by name; Err where the model reads a fact
+    /// or a far goal the log does not hold.
+    fn columns_of(&self, model: &SpaceModel) -> Result<(Vec<Option<usize>>, Vec<usize>), String> {
+        if let Some(f) = model.facts.iter().find(|f| !self.facts.contains(f)) { return Err(format!("the estimate reads the fact `{f}`, which the log does not hold")); }
+        let far_index = model.far.iter().map(|f| self.far.iter().position(|x| x == f).ok_or_else(|| format!("the estimate reads the far goal `{f}`, which the log does not hold"))).collect::<Result<Vec<usize>, String>>()?;
+        let fact_column: Vec<Option<usize>> = self.facts.iter().map(|t| model.facts.iter().position(|x| x == t).map(|k| 1 + k)).collect();
+        Ok((fact_column, far_index))
+    }
+
+    /// WHETHER THE ENGINE'S OWN ORDER CAN BE READ FROM THIS LOG (plan 88 stage S19): every decision logs the kind of `FIRSTS` it was made by and its least worth,
+    /// and every column its `calculated` balance (a log of `play` since this stage). Err naming the first decision that does not, and why.
+    pub fn engine_order_readable(&self) -> Result<(), String> {
+        for (i, d) in self.decisions.iter().enumerate() {
+            let mut lacks: Vec<&str> = vec![];
+            if d.columns.iter().any(|c| c.calculated.is_none()) { lacks.push("the calculated balance of a column (`calculated`)"); }
+            if d.first.is_none() { lacks.push("the kind of what comes first (`first`)"); }
+            if d.least.is_none() { lacks.push("the least worth (`least`)"); }
+            if !lacks.is_empty() {
+                return Err(format!("the engine's own order cannot be read from this log: its decision {i} (game {}, ply {}) has no {}; the log was written by `play` before plan 88 stage S19, play the games again", d.game, d.ply, lacks.join(", no ")));
+            }
+        }
+        Ok(())
+    }
+
+    /// The column the engine puts first at `d` under `m` (see `LogRows`): the greatest `first_value` of a column, a tie to the earlier column; None where the
+    /// decision has no column or lacks what the order reads (`engine_order_readable` says which).
+    fn engine_first(m: &SpaceModel, fact_column: &[Option<usize>], far_index: &[usize], d: &ReadDecision) -> Option<usize> {
+        let least = d.least?;
+        let mut first: Option<(usize, f64)> = None;
+        for (j, c) in d.columns.iter().enumerate() {
+            let v = first_value(c.calculated?, least, expected(&m.spread(&Self::x_of(m, fact_column, far_index, d, j, &c.against))));
+            if first.is_none_or(|b| v > b.1) { first = Some((j, v)); }
+        }
+        first.map(|b| b.0)
+    }
+
+    /// THE EXPECTED SCORE GIVEN UP BY THE MOVE THE ENGINE PUTS FIRST under `model` (see `LogRows`), a decision a number, in the log's order: the teacher's expected
+    /// score for the mover of the best move less that of the move put first, in [0, 1]; None where a move's label is missing. `model`'s kept facts and far goals
+    /// are matched to the log's by name. Err where the log cannot give the engine's order (`engine_order_readable`), or `model` reads a fact or a far goal the
+    /// log does not hold. WHO CALLS IT: the measure `cycle::keep::OwnOrderOnTheLog`. IT DOES NOT: decide again (what stands is what the decision read, under the
+    /// estimate it was played with; a goal changes what is read only through the order of reading, which is not replayed).
+    pub fn given_up_by_engine(&self, model: &SpaceModel) -> Result<Vec<Option<f64>>, String> {
+        let first = self.first_by_engine(model)?;
+        Ok(self.decisions.iter().zip(first).map(|(d, j)| {
+            let e = d.expected.as_ref().filter(|e| !e.is_empty())?;
+            let best = e.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+            Some(best - e[j?])
+        }).collect())
+    }
+
+    /// THE ENGINE'S OWN ORDER (see `LogRows`): for each decision in the log's order, the index of the column (the legal move, in the game's order) the engine puts
+    /// first under `model`; None only where a decision has no column. Err as `given_up_by_engine`.
+    pub fn first_by_engine(&self, model: &SpaceModel) -> Result<Vec<Option<usize>>, String> {
+        self.engine_order_readable()?;
+        let (fact_column, far_index) = self.columns_of(model)?;
+        Ok(self.decisions.iter().map(|d| Self::engine_first(model, &fact_column, &far_index, d)).collect())
+    }
+
+    /// The game of each decision, in the log's order (plan 88 stage S19), so that a caller groups the decisions by game.
+    pub fn decision_games(&self) -> Vec<usize> { self.decisions.iter().map(|d| d.game).collect() }
+    /// The games numbered below this are the fitted games; the rest are held out.
+    pub fn fit_games(&self) -> usize { self.fit_games }
+    /// The kinds the fits on this log are made with.
+    pub fn kinds(&self) -> FitKinds { self.kinds }
+    /// The level of the log's far goal numbered `k` at each decision, in the log's order (its `far_before`: the mover's count less the others' at the position);
+    /// Err where the log has no far goal `k` (plan 88 stage S19, read by `cycle::keep::FarGoal`).
+    pub fn far_levels(&self, k: usize) -> Result<Vec<f64>, String> {
+        if k >= self.far.len() { return Err(format!("no far goal numbered {k} in a log of {}", self.far.len())); }
+        Ok(self.decisions.iter().map(|d| d.far_before[k]).collect())
+    }
+    /// Whether every legal move of each decision has a label (`move_label`), in the log's order (plan 88 stage S19).
+    pub fn labelled(&self) -> Vec<bool> { self.decisions.iter().map(|d| d.expected.as_ref().is_some_and(|e| !e.is_empty())).collect() }
+    /// The sha256 of every label the log was read with, decision by decision (the target's labels and the expected scores), so that a measure over this log
+    /// rests on its labels as well as on its text (plan 88 stage S19).
+    pub fn labels_key(&self) -> String {
+        let mut text = String::new();
+        for d in &self.decisions { text.push_str(&format!("{:?}|{:?}\n", d.labels, d.expected)); }
+        cs_rep::sha::sha256_hex(text.as_bytes())
+    }
+    /// The kinds of `FIRSTS` the decisions were made by, each once, in the order first met; a decision of a log written before plan 88 stage S19 names none.
+    pub fn firsts(&self) -> Vec<String> { let mut v: Vec<String> = vec![]; for f in self.decisions.iter().filter_map(|d| d.first.as_ref()) { if !v.contains(f) { v.push(f.clone()); } } v }
 
     /// THE STAGE FIT ON A SUBSET OF THE FAR GOALS (see `LogRows`): the model whose far columns are the log's far goals numbered in `far`, in that order, fitted on
     /// the fitted games, and its counts (as `fit` counts; the seconds of this fit). Err where a number of `far` is not a far goal of the log.
@@ -2173,7 +2326,7 @@ impl LogRows {
         for d in self.decisions.iter().filter(|d| d.game < self.fit_games) {
             let position = c.positions;
             c.positions += 1;
-            rows_of(&d.labels, |i| Ok(Self::x_of(&skeleton, &fact_column, far, d, i)), position, &mut rows, &mut c)?;
+            rows_of(&d.labels, |i| Ok(Self::x_of(&skeleton, &fact_column, far, d, i, &d.columns[i].standing)), position, &mut rows, &mut c)?;
         }
         let model = fit_rows(skeleton, &rows, l, &mut c);
         c.seconds = t0.elapsed().as_secs_f64();
@@ -2183,9 +2336,7 @@ impl LogRows {
     /// The expected score given up a decision by `model`'s own order of the moves (see `GivenUp`), [the fitted games, the held-out games]. `model`'s kept facts
     /// and far goals are matched to the log's by name; Err where it reads a fact or a far goal the log does not hold.
     pub fn given_up(&self, model: &SpaceModel) -> Result<[GivenUp; 2], String> {
-        if let Some(f) = model.facts.iter().find(|f| !self.facts.contains(f)) { return Err(format!("the estimate reads the fact `{f}`, which the log does not hold")); }
-        let far_index = model.far.iter().map(|f| self.far.iter().position(|x| x == f).ok_or_else(|| format!("the estimate reads the far goal `{f}`, which the log does not hold"))).collect::<Result<Vec<usize>, String>>()?;
-        let fact_column: Vec<Option<usize>> = self.facts.iter().map(|t| model.facts.iter().position(|x| x == t).map(|k| 1 + k)).collect();
+        let (fact_column, far_index) = self.columns_of(model)?;
         let mut parts = [GivenUp::default(); 2];
         for d in &self.decisions {
             let p = &mut parts[if d.game < self.fit_games { 0 } else { 1 }];
@@ -2193,7 +2344,7 @@ impl LogRows {
             // the move the estimate puts first, a tie to the earlier column
             let mut first: Option<(usize, f64)> = None;
             for j in 0..d.columns.len() {
-                let v = expected(&model.spread(&Self::x_of(model, &fact_column, &far_index, d, j)));
+                let v = expected(&model.spread(&Self::x_of(model, &fact_column, &far_index, d, j, &d.columns[j].standing)));
                 if first.is_none_or(|b| v > b.1) { first = Some((j, v)); }
             }
             let best = e.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
@@ -2207,9 +2358,11 @@ impl LogRows {
 // ------------------------------------------------------------------------------------------------------------------------------------------ the finder of far goals: the selection
 
 /// One step of the finder (plan 88 stage S17): the candidate that most lowered the fitted loss among `candidates` tried, the fitted loss and the held-out
-/// expected score given up a decision before it and with it, whether it was kept, and the seconds of the step (its fits and its evaluation).
+/// expected score given up a decision before it and with it, whether it was kept, and the seconds of the step (its fits and its evaluation). `said` (plan 88
+/// stage S19): what the finder's keep answered, in words (`cycle::keep::KeepAnswer::words`: kept; not kept, with what refused it and the reason; not decided,
+/// with why), the words of the printed line.
 #[derive(Debug, Clone, PartialEq)]
-pub struct FinderStep { pub goal: String, pub candidates: usize, pub loss_before: f64, pub loss_after: f64, pub held_before: f64, pub held_after: f64, pub kept: bool, pub seconds: f64 }
+pub struct FinderStep { pub goal: String, pub candidates: usize, pub loss_before: f64, pub loss_after: f64, pub held_before: f64, pub held_after: f64, pub kept: bool, pub said: String, pub seconds: f64 }
 
 /// What the finder returns (plan 88 stage S17): the goals held at the end, the start first, then the goals kept in the order found; its steps; the model fitted
 /// with the goals held; the seconds of the whole selection.
@@ -2225,14 +2378,18 @@ pub struct Found { pub goals: Vec<String>, pub steps: Vec<FinderStep>, pub model
 /// the fitting kind's own, with its ridge): from the goals held, every candidate not yet held is fitted with them (`fit_on`: the
 /// kept facts, the columns of what stands and the far columns of the goals held plus that one; the fitting `FitKinds::fitting`, by default
 /// `ScoreWithinPosition`) on the fitted games, the fits spread over `threads`; the candidate whose fit has the least loss is taken (a tie to the earlier in the
-/// log's order); THE STOP IS DECIDED ON THE HELD-OUT GAMES: it is kept where the expected score given up a decision by the estimate's own order of the moves
-/// (`given_up`) falls there, and the selection ends at the first candidate taken that does not lower it (or that does not lower the fitted loss), or when no
-/// candidate is left. PRINTS a line `OBS 88 finder start` (the goals held, their fitted loss and held-out given up), a line `OBS 88 finder step` a step (the
-/// goal, the fitted loss before and after, the held-out given up before and after, kept or not, the seconds), and a line `OBS 88 finder found` (the goals in
-/// the order found). Err where a goal of `start` is not a far goal of the log, or no held-out decision has every move labelled (the stop cannot be decided).
+/// log's order); THE STOP IS THE KEEP'S (plan 88 stage S19; SYSTEM_SPEC 11, the block "The keep of a far goal is the gate's, on the engine's own games": the door
+/// `cycle::keep::Keep`, handed in as `keep`): the keep is asked once a step, of the candidate taken, with the goals held, the fitted loss before and with it
+/// and the held-out expected score given up a decision by the estimate's own order of the moves (`given_up`) before and with it; the candidate is held where
+/// the keep answers kept, and the selection ends at the first candidate it does not keep (refused or not decided), or when no candidate is left. With the kind
+/// `TheHeldOutFalls` (the rule of stage S17: kept where the fitted loss and the held-out given up both fall) the lines and the result are those of before.
+/// PRINTS a line `OBS 88 finder start` (the goals held, their fitted loss and held-out given up), a line `OBS 88 finder step` a step (the goal, the fitted loss
+/// before and after, the held-out given up before and after, what the keep answered in words, the seconds), and a line `OBS 88 finder found` (the goals in the
+/// order found). Err where a goal of `start` is not a far goal of the log, no held-out decision has every move labelled, or the keep errs (it could not ask, or
+/// not write what it said).
 /// WHO CALLS IT: the harness of the finder (`the_finder`); the crank later, between `play` and `fit`. IT DOES NOT: read the engine's own lost games, propose a
-/// count kind that does not exist, try a goal again once it was passed over, or take out a goal once held (no backward step).
-pub fn find_goals(rows: &LogRows, start: &[String], l: &Limits, threads: usize) -> Result<Found, String> {
+/// count kind that does not exist, try a goal again once it was passed over, take out a goal once held (no backward step), or decide the stop itself.
+pub fn find_goals(rows: &LogRows, start: &[String], keep: &mut dyn Keep, l: &Limits, threads: usize) -> Result<Found, String> {
     let t0 = Instant::now();
     let names = |ks: &[usize]| ks.iter().map(|k| format!("`{}`", rows.far[*k])).collect::<Vec<_>>().join(", ");
     let mut held = start.iter().map(|n| rows.far.iter().position(|x| x == n).ok_or_else(|| format!("the goal `{n}` held at the start is not a far goal of the log"))).collect::<Result<Vec<usize>, String>>()?;
@@ -2254,12 +2411,12 @@ pub fn find_goals(rows: &LogRows, start: &[String], l: &Limits, threads: usize) 
         }
         let (i, m, c) = taken.expect("a candidate is left");
         let after = rows.given_up(&m)?[1].mean().expect("the held-out decisions measured do not depend on the estimate");
-        let lowers = c.loss < count.loss;
-        let kept = lowers && after < held_given;
-        let step = FinderStep { goal: rows.far[left[i]].clone(), candidates: left.len(), loss_before: count.loss, loss_after: c.loss, held_before: held_given, held_after: after, kept, seconds: t.elapsed().as_secs_f64() };
-        let verdict = if kept { "KEPT" } else if !lowers { "NOT KEPT: it does not lower the fitted loss; the selection ends" } else { "NOT KEPT: the held-out given up does not fall; the selection ends" };
-        println!("OBS 88 finder step {}: `{}`, the most lowering of the fitted loss among {} candidates fitted with the goals held: the fitted loss {:.8} -> {:.8}; the held-out expected score given up a decision {:.4} -> {:.4}; {verdict}; {:.2} s on {threads} threads",
-            steps.len() + 1, step.goal, step.candidates, step.loss_before, step.loss_after, step.held_before, step.held_after, step.seconds);
+        // THE STOP IS THE KEEP'S (plan 88 stage S19)
+        let answer = keep.keep(&KeepAsked { rows, held: &held, start: start.len(), candidate: left[i], loss_before: count.loss, loss_after: c.loss, held_before: held_given, held_after: after })?;
+        let (kept, said) = (answer.kept(), answer.words());
+        let step = FinderStep { goal: rows.far[left[i]].clone(), candidates: left.len(), loss_before: count.loss, loss_after: c.loss, held_before: held_given, held_after: after, kept, said, seconds: t.elapsed().as_secs_f64() };
+        println!("OBS 88 finder step {}: `{}`, the most lowering of the fitted loss among {} candidates fitted with the goals held: the fitted loss {:.8} -> {:.8}; the held-out expected score given up a decision {:.4} -> {:.4}; {}; {:.2} s on {threads} threads",
+            steps.len() + 1, step.goal, step.candidates, step.loss_before, step.loss_after, step.held_before, step.held_after, step.said, step.seconds);
         steps.push(step);
         if !kept { break; }
         held.push(left[i]);

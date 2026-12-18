@@ -42,10 +42,13 @@
 //!                           method; `line::follow` reads a record's own continuation. Its interface is at the head of its file.
 //!   `space`                 PLAN 88 stage L: the kinds of `cs_workspace::Estimate` and `Facts` over the kept facts, a mover by `cs_workspace::decide`, and the loop
 //!                           around them (seed, play, compare, fit). Its interface is at the head of its file.
+//!   `keep`                  PLAN 88 stage S19: the finder's stop as a door (`Keep`, kinds `TheHeldOutFalls` and `TheGateSays`), a far goal as a candidate of the
+//!                           gate (`FarGoal`), the measure of the engine's own order on a log (`OwnOrderOnTheLog`). Its interface is at the head of its file.
 //!   `limits`                every number of these pieces, named.
 pub mod bound;
 pub mod claim;
 pub mod corpus;
+pub mod keep;
 pub mod limits;
 pub mod line;
 pub mod pattern;
