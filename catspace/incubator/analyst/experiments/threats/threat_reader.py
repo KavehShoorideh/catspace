@@ -104,16 +104,34 @@ def exchange_gain(b: chess.Board, m: chess.Move) -> int:
     return gains[0]
 
 
-def obtains(b: chess.Board, m: chess.Move) -> str | None:
-    """Whether `m` obtains the goal directly, and which: `mate`, `material`, or None."""
+MATE = 1000  # the stake of mate, above any material there is (the sum of every unit's worth is far below it)
+
+
+def stake_of(b: chess.Board, m: chess.Move) -> int:
+    """WHAT `m` OBTAINS DIRECTLY, its stake in pawns: `MATE` for mate, what the exchange on its place leaves the mover ahead by for a taking or a
+    promotion, else 0."""
     b.push(m)
     mate = b.is_checkmate()
     b.pop()
     if mate:
-        return "mate"
-    if (b.is_capture(m) or m.promotion) and exchange_gain(b, m) > 0:
-        return "material"
-    return None
+        return MATE
+    if b.is_capture(m) or m.promotion:
+        return max(0, exchange_gain(b, m))
+    return 0
+
+
+def said(stake: int) -> str:
+    return "mate" if stake >= MATE else f"material, {stake} pawns"
+
+
+def obtains(b: chess.Board, m: chess.Move, floor: int = 1) -> str | None:
+    """Whether `m` obtains directly a goal of at least `floor` pawns at stake, and which."""
+    g = stake_of(b, m)
+    return said(g) if g >= floor and g > 0 else None
+
+
+# the stakes there are, highest first: mate, then a unit's worth (a queen, a rook, a minor unit, a pawn)
+FLOORS = [MATE, 9, 5, 3, 1]
 
 
 # ------------------------------------------------------------------------------------------------------------------------ the trees
@@ -121,8 +139,9 @@ def obtains(b: chess.Board, m: chess.Move) -> str | None:
 class Trees:
     """The trees of one attacker at one root. `value(b, n, d)` -> (1 or 0, line, why the line stops)."""
 
-    def __init__(self, attacker: bool):
+    def __init__(self, attacker: bool, floor: int = 1):
         self.attacker = attacker
+        self.floor = floor
         self.memo: dict = {}
         self.made = 0
 
@@ -164,7 +183,7 @@ class Trees:
             return (0, [], "the depth is met with the attacker to move: not decided")
         moves = list(b.legal_moves)
         for m in moves:
-            g = obtains(b, m)
+            g = obtains(b, m, self.floor)
             if g:
                 return (1, [m], f"the goal is obtained: {g}")
         if n == 0:
@@ -210,10 +229,44 @@ class Trees:
         return (1, longest[0], longest[1])
 
 
-def lowest_order(b: chess.Board, attacker: bool):
-    """The lowest order at which `attacker`, to move at `b`, has a tree of value 1. -> (order or None, line, why, positions made, seconds)"""
+def most_at_stake(b: chess.Board, attacker: bool):
+    """THE MOST `attacker`, to move at `b`, can obtain by a tree of value 1 up to the highest order: the floors are asked highest first.
+    -> (floor or 0, order or None, line, why)"""
+    for floor in FLOORS:
+        n, line, why, _, _ = lowest_order(b, attacker, floor)
+        if n is not None:
+            return floor, n, line, why
+    return 0, None, [], "nothing up to the highest order"
+
+
+def safe_moves(b: chess.Board):
+    """THE SAFE MOVES of the side to move (Kaveh 2026-12-18: "what we really mean is that no safe moves left ... forcing the opponent to take a move that
+    is bad for them"). A move is SAFE when what the other side can then obtain, by a tree of value 1 up to the highest order, is not more than what the
+    move itself obtained. No pass is used: every real move is read, so a side whose every move is unsafe is seen though a pass would have saved it.
+    A NAMED LIMIT: the race is read one level deep (what a move obtains against what the reply tree obtains); inside a tree a taking is not asked whether
+    it was safe. -> rows (san, own stake, their stake, their order, their line, safe), and how the game stands if there is no legal move."""
+    rows = []
+    me = b.turn
+    for m in list(b.legal_moves):
+        own = stake_of(b, m)
+        san = b.san(m)
+        b.push(m)
+        try:
+            if b.is_game_over():
+                rows.append((san, own, 0, None, "the game ends" + ("" if own >= MATE else ": a draw"), True))
+                continue
+            theirs, n, line, _ = most_at_stake(b, not me)
+            rows.append((san, own, theirs, n, san_line(b, line), theirs <= own))
+        finally:
+            b.pop()
+    return rows
+
+
+def lowest_order(b: chess.Board, attacker: bool, floor: int = 1):
+    """The lowest order at which `attacker`, to move at `b`, has a tree of value 1 for a goal of at least `floor` pawns at stake.
+    -> (order or None, line, why, positions made, seconds)"""
     t = time.time()
-    trees = Trees(attacker)
+    trees = Trees(attacker, floor)
     why = ""
     for n in range(L.MAX_ORDER + 1):
         try:
@@ -335,6 +388,38 @@ def main() -> None:
         if "outside" in row:
             fall = f"; against the position as it is {row['outside_fall']:+.2f} pawns" if "outside_fall" in row else ""
             print(f"OBS threats {name}, the outside program with {name} to move: {row['outside']}; line {row['outside_line']}{fall}")
+    # THE SAFE MOVES of each side: the side to move as it is, and the other side were the turn handed over (zugzwang is seen there)
+    b = chess.Board(fen)
+    for handed in (False, True):
+        c = b.copy(stack=False)
+        if handed:
+            if c.is_check():
+                continue
+            c.push(chess.Move.null())
+        name = "White" if c.turn else "Black"
+        t1 = time.time()
+        rows = safe_moves(c)
+        safe = [x for x in rows if x[5]]
+        turn = "were it their move" if handed else "to move"
+        if not rows:
+            end = "mate" if c.is_check() else "a draw, no legal move"
+            print(f"OBS threats safe moves, {name} ({turn}): no legal move: {end}")
+            continue
+        print(f"OBS threats safe moves, {name} ({turn}): {len(safe)} safe of {len(rows)} legal; safe: {', '.join(x[0] for x in safe) or 'none'}; {time.time() - t1:.1f} s")
+        # WERE A PASS ALLOWED: what the other side would then obtain. It parts two cases a count of safe moves alone cannot: every move unsafe and the
+        # pass safe is ZUGZWANG (having to move is the harm); every move unsafe and the pass unsafe too is A THREAT THAT STANDS.
+        if not c.is_check():
+            q = c.copy(stack=False)
+            q.push(chess.Move.null())
+            theirs, n, line, _ = most_at_stake(q, q.turn)
+            passing = "nothing" if not theirs else f"{said(theirs)} at order {n} by {san_line(q, line)}"
+            kind = ""
+            if not safe:
+                kind = "; so: ZUGZWANG, having to move is the harm" if not theirs else "; so: a threat that stands, a pass would not help"
+            print(f"OBS threats safe moves, {name} ({turn}), were a pass allowed the other side obtains: {passing}{kind}")
+        for san, own, theirs, n, line, ok in rows:
+            if not ok:
+                print(f"OBS threats unsafe, {name}: {san} obtains {said(own) if own else 'nothing'}; then the other side obtains {said(theirs)} at order {n} by {line}")
     for row in r["moves"]:
         extra = f"; its line {row['threat_line']}; stops: {row['threat_stops']}" if "threat_line" in row else ""
         if "their_answer_order" in row:
