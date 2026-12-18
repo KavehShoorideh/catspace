@@ -1,0 +1,25 @@
+"""THE ONE LIMITS FILE of the experiment `explain` (branch `explain`, 2026-12-18). Every number is named here. INVENTED marks a number nobody derived: a
+debt, visible here, that may live only on this branch."""
+
+# THE POOL: the strong players' games (`macro_states/limits.POOLS["2500"]`), where what is not material shows most.
+POOL = "2500"
+
+# INVENTED. How many games are looked through for mistakes, and how many mistakes are kept from one game (one: the mistakes of a game are not independent).
+GAMES = 500
+MISTAKES_A_GAME = 1
+
+# INVENTED. No move before this ply is looked at (the opening is known by heart, not reasoned).
+FIRST_PLY = 10
+
+# INVENTED. The depth of the outside program's first look at every move of a game. A mistake it finds is then asked again at the setting of the branch
+# `threats` (`threats/limits.OUTSIDE_DEPTH`, `OUTSIDE_LINES`), and kept only if the fall is still there.
+SCAN_DEPTH = 10
+
+# INVENTED. The most positions one question of the reader may make here (the reader's own fuse is 400000; at this one a middlegame position costs about
+# ten seconds). What the reader does not decide within it counts as not explained.
+FUSE_POSITIONS = 30_000
+
+# How many plies of the outside program's line are read for what it wins (the kinds of mistake). INVENTED.
+LINE_PLIES = 6
+
+SEED = 20261218
