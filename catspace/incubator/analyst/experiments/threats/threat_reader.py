@@ -191,20 +191,40 @@ FLOORS = [MATE, 9, 5, 3, 1]
 class Trees:
     """The trees of one attacker at one root. `value(b, n, d)` -> (1 or 0, line, why the line stops)."""
 
-    def __init__(self, attacker: bool, floor: int = 1, goal: str = "win"):
+    def __init__(self, attacker: bool, floor: int = 1, goal: str = "win", since_root: bool = True):
         self.attacker = attacker
         self.floor = floor
         self.goal = goal   # `win`: mate or material of at least `floor`; `draw`: the draw by having no move
+        # HOW MATERIAL IS JUDGED, a door with two kinds. `since_root` (asked): a move obtains the goal when the attacker's balance of material SINCE THE
+        # ROOT of the trees, with what this move takes and keeps, is at least `floor`: the goal is a state of the game, not a deed of one move. The
+        # kind kept, `since_root=False`: the move alone is judged. WHY NOT (2026-12-18, traced on 75 of 99 untrue claims of the reader in strong
+        # players' games): a line that gave up a knight and then took a pawn was read as "material, 1 pawn"; and a defender who took a unit was read as
+        # not answering, because the attacker could still take something back.
+        self.since_root = since_root
+        self.base: int | None = None
         self.memo: dict = {}
         self.made = 0
 
+    def _balance(self, b) -> int:
+        return sum(w * (len(b.pieces(p, self.attacker)) - len(b.pieces(p, not self.attacker))) for p, w in WORTH.items())
+
     def _obtains(self, b, m):
-        return obtains(b, m, self.floor) if self.goal == "win" else draws(b, m)
+        if self.goal != "win":
+            return draws(b, m)
+        if not self.since_root:
+            return obtains(b, m, self.floor)
+        g = stake_of(b, m)
+        if g >= MATE:
+            return said(g)
+        net = self._balance(b) - self.base + g
+        return said(net) if g > 0 and net >= self.floor else None
 
     def _key(self, b, n, d):
         return (b._transposition_key(), n, d)
 
     def value(self, b: chess.Board, n: int, d: int):
+        if self.base is None:
+            self.base = self._balance(b)   # the first position asked is the root of these trees
         k = self._key(b, n, d)
         if k in self.memo:
             return self.memo[k]
@@ -305,11 +325,11 @@ class Trees:
         return (1, longest[0], longest[1])
 
 
-def most_at_stake(b: chess.Board, attacker: bool):
+def most_at_stake(b: chess.Board, attacker: bool, since_root: bool = True):
     """THE MOST `attacker`, to move at `b`, can obtain by a tree of value 1 up to the highest order: the floors are asked highest first.
     -> (floor or 0, order or None, line, why)"""
     for floor in FLOORS:
-        n, line, why, _, _ = lowest_order(b, attacker, floor)
+        n, line, why, _, _ = lowest_order(b, attacker, floor, since_root=since_root)
         if n is not None:
             return floor, n, line, why
     return 0, None, [], "nothing up to the highest order"
@@ -338,11 +358,11 @@ def safe_moves(b: chess.Board):
     return rows
 
 
-def lowest_order(b: chess.Board, attacker: bool, floor: int = 1, goal: str = "win", highest: int | None = None):
+def lowest_order(b: chess.Board, attacker: bool, floor: int = 1, goal: str = "win", highest: int | None = None, since_root: bool = True):
     """The lowest order at which `attacker`, to move at `b`, has a tree of value 1 for a goal of at least `floor` pawns at stake.
     -> (order or None, line, why, positions made, seconds)"""
     t = time.time()
-    trees = Trees(attacker, floor, goal)
+    trees = Trees(attacker, floor, goal, since_root)
     why = ""
     for n in range((L.MAX_ORDER if highest is None else highest) + 1):
         try:

@@ -148,3 +148,13 @@ def test_the_analysis_holds_the_facts_of_each_ply():
     assert len(a.store.facts) == 3 and a.store.facts[0][("no move", chess.BLACK)].missing == 1
     assert a.store.carried + a.store.read_again == 12
     assert a.store.facts[1][("mate", chess.WHITE)] is None   # Black is in check there: the turn cannot be handed to White
+
+
+def test_material_is_judged_since_the_root_of_a_line():
+    # traced 2026-12-18: White gives a knight on e4 and then takes a pawn; by the move alone that read as "material, 1 pawn" at order 1
+    from catspace.incubator.analyst.experiments.threats import threat_reader as R
+    b = chess.Board("2kr1b1r/ppp2p1p/2n1pn2/2P5/3P2p1/4BN1q/PP1NBP2/R2Q1RK1 w - - 0 13")
+    stake, _, line, _ = R.most_at_stake(b.copy(), chess.WHITE)
+    assert not (line and b.san(line[0]) == "Ne4")
+    old = R.most_at_stake(b.copy(), chess.WHITE, since_root=False)
+    assert old[0] >= 1 and b.san(old[2][0]) == "Ne4"          # the kind kept still says what it said
