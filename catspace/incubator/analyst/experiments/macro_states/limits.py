@@ -1,0 +1,33 @@
+"""THE ONE LIMITS FILE of the experiment `macro_states` (branch `macro-states`, 2026-12-18). Every number is named here. INVENTED marks a number nobody
+derived: a debt, visible here, that may live only on this branch."""
+
+# THE POOL OF PLAYERS (a choice, named: "chances against whom"): the human games of one month, the first shard as it lies, every rating and every time
+# control, the games that ended in the normal way (not by the clock, not abandoned).
+RECORDS = ("lichess_2019-01", "records_00000.parquet")
+TERMINATION = "Normal"
+
+# INVENTED. How many games are read and how many positions are taken from each (a few a game: positions of one game are not independent).
+GAMES = 4000
+POSITIONS_A_GAME = 5
+
+# INVENTED. No position is taken before this ply: the first moves are one state for every game.
+FIRST_PLY = 10
+
+# How far on the next cell of a position is read: 2 plies, the same side to move again (the least step that keeps the mover).
+FUTURE_PLIES = 2
+
+# INVENTED. The outside program for the second target: a modest fixed depth, one thread a worker (Kaveh 2026-12-18: "you don't need to be running any heavy
+# loads. Just set stockfish to some reasonable value").
+OUTSIDE_PROGRAM = "/opt/homebrew/bin/stockfish"
+OUTSIDE_DEPTH = 10
+
+# The share of the games held out, never seen by a tree. INVENTED.
+HELD_OUT = 0.3
+
+# INVENTED. The fewest positions a cell may hold: below it a cell's chances are not worth a number.
+LEAST_IN_A_CELL = 150
+
+# The folds, by game, that choose how far a tree is pruned (the standard number; the pruning itself is cost-complexity pruning, Breiman et al. 1984).
+FOLDS = 5
+
+SEED = 20261218
