@@ -2389,7 +2389,45 @@ pub struct Found { pub goals: Vec<String>, pub steps: Vec<FinderStep>, pub model
 /// not write what it said).
 /// WHO CALLS IT: the harness of the finder (`the_finder`); the crank later, between `play` and `fit`. IT DOES NOT: read the engine's own lost games, propose a
 /// count kind that does not exist, try a goal again once it was passed over, take out a goal once held (no backward step), or decide the stop itself.
-pub fn find_goals(rows: &LogRows, start: &[String], keep: &mut dyn Keep, l: &Limits, threads: usize) -> Result<Found, String> {
+pub fn find_goals(rows: &LogRows, start: &[String], keep: &mut dyn Keep, l: &Limits, threads: usize) -> Result<Found, String> { find_goals_taking(rows, start, &TheFittedLoss, keep, l, threads) }
+
+/// BY WHAT THE FINDER TAKES ITS CANDIDATE OF A STEP: a kind behind the door `Take` (plan 88 stage S19; SYSTEM_SPEC 11, the block "The keep of a far goal is
+/// the gate's, on the engine's own games", the paragraph "by what the candidate is taken"). `worth`: a number for the estimate `model` fitted with a candidate
+/// (`count` its fit's counts), THE LESS THE BETTER; the candidate of the least is taken, a tie to the earlier in the log's order. `what`: the words of the
+/// printed step. It reads the fitted games only: the held-out games are the keep's.
+pub trait Take: Send + Sync {
+    fn name(&self) -> &'static str;
+    fn what(&self) -> &'static str;
+    fn worth(&self, rows: &LogRows, model: &SpaceModel, count: &FitCount) -> Result<f64, String>;
+}
+/// THE KIND KEPT, forward selection as published: the fitted loss. WHY NOT (one run, 60 of the engine's own games, 2026-12-17): it ranks by the mean fit over
+/// every legal move of every position, while the engine reads the estimate only among the moves its calculation leaves equal; its first pick there was not
+/// among the candidates that most lowered the score the engine's own order gives up.
+pub struct TheFittedLoss;
+impl Take for TheFittedLoss {
+    fn name(&self) -> &'static str { "the fitted loss" }
+    fn what(&self) -> &'static str { "the most lowering of the fitted loss" }
+    fn worth(&self, _: &LogRows, _: &SpaceModel, count: &FitCount) -> Result<f64, String> { Ok(count.loss) }
+}
+/// The mean expected score given up a decision by THE ENGINE'S OWN ORDER (`LogRows::given_up_by_engine`) on the fitted games: where the engine's own moves cost
+/// most, by the teacher's grades. Err where the log cannot give the engine's order or no fitted decision is labelled.
+pub struct TheEnginesOrder;
+impl Take for TheEnginesOrder {
+    fn name(&self) -> &'static str { "the engine's own order" }
+    fn what(&self) -> &'static str { "the most lowering of the expected score the engine's own order gives up on the fitted games" }
+    fn worth(&self, rows: &LogRows, model: &SpaceModel, _: &FitCount) -> Result<f64, String> {
+        let (mut sum, mut n) = (0.0, 0usize);
+        for (g, x) in rows.decision_games().iter().zip(rows.given_up_by_engine(model)?) { if *g < rows.fit_games() { if let Some(x) = x { sum += x; n += 1; } } }
+        if n == 0 { return Err("no decision of the fitted games has every legal move labelled".into()); }
+        Ok(sum / n as f64)
+    }
+}
+pub fn kinds_of_take() -> [&'static dyn Take; 2] { [&TheFittedLoss, &TheEnginesOrder] }
+pub fn take_of(name: &str) -> Option<&'static dyn Take> { kinds_of_take().into_iter().find(|t| t.name() == name) }
+
+/// `find_goals` with the kind of `Take` named (see `find_goals`, which is this with `TheFittedLoss`; the fitted loss printed and handed to the keep is the
+/// fit's whatever the kind).
+pub fn find_goals_taking(rows: &LogRows, start: &[String], take: &dyn Take, keep: &mut dyn Keep, l: &Limits, threads: usize) -> Result<Found, String> {
     let t0 = Instant::now();
     let names = |ks: &[usize]| ks.iter().map(|k| format!("`{}`", rows.far[*k])).collect::<Vec<_>>().join(", ");
     let mut held = start.iter().map(|n| rows.far.iter().position(|x| x == n).ok_or_else(|| format!("the goal `{n}` held at the start is not a far goal of the log"))).collect::<Result<Vec<usize>, String>>()?;
@@ -2404,19 +2442,20 @@ pub fn find_goals(rows: &LogRows, start: &[String], keep: &mut dyn Keep, l: &Lim
         let left: Vec<usize> = (0..rows.far.len()).filter(|k| !held.contains(k)).collect();
         if left.is_empty() { println!("OBS 88 finder step {}: no candidate left", steps.len() + 1); break; }
         let fits = spread_with(left.len(), threads, || (), |i, _| { let mut with = held.clone(); with.push(left[i]); rows.fit_on(&with, l) });
-        let mut taken: Option<(usize, SpaceModel, FitCount)> = None;
+        let mut taken: Option<(usize, SpaceModel, FitCount, f64)> = None;
         for (i, f) in fits.into_iter().enumerate() {
             let (m, c) = f?;
-            if taken.as_ref().is_none_or(|b| c.loss < b.2.loss) { taken = Some((i, m, c)); }
+            let w = take.worth(rows, &m, &c)?;
+            if taken.as_ref().is_none_or(|b| w < b.3) { taken = Some((i, m, c, w)); }
         }
-        let (i, m, c) = taken.expect("a candidate is left");
+        let (i, m, c, _) = taken.expect("a candidate is left");
         let after = rows.given_up(&m)?[1].mean().expect("the held-out decisions measured do not depend on the estimate");
         // THE STOP IS THE KEEP'S (plan 88 stage S19)
         let answer = keep.keep(&KeepAsked { rows, held: &held, start: start.len(), candidate: left[i], loss_before: count.loss, loss_after: c.loss, held_before: held_given, held_after: after })?;
         let (kept, said) = (answer.kept(), answer.words());
         let step = FinderStep { goal: rows.far[left[i]].clone(), candidates: left.len(), loss_before: count.loss, loss_after: c.loss, held_before: held_given, held_after: after, kept, said, seconds: t.elapsed().as_secs_f64() };
-        println!("OBS 88 finder step {}: `{}`, the most lowering of the fitted loss among {} candidates fitted with the goals held: the fitted loss {:.8} -> {:.8}; the held-out expected score given up a decision {:.4} -> {:.4}; {}; {:.2} s on {threads} threads",
-            steps.len() + 1, step.goal, step.candidates, step.loss_before, step.loss_after, step.held_before, step.held_after, step.said, step.seconds);
+        println!("OBS 88 finder step {}: `{}`, {} among {} candidates fitted with the goals held: the fitted loss {:.8} -> {:.8}; the held-out expected score given up a decision {:.4} -> {:.4}; {}; {:.2} s on {threads} threads",
+            steps.len() + 1, step.goal, take.what(), step.candidates, step.loss_before, step.loss_after, step.held_before, step.held_after, step.said, step.seconds);
         steps.push(step);
         if !kept { break; }
         held.push(left[i]);
@@ -2428,6 +2467,49 @@ pub fn find_goals(rows: &LogRows, start: &[String], keep: &mut dyn Keep, l: &Lim
     println!("OBS 88 finder found: {} goals in the order found (the goal held at the start first): {}; the held-out expected score given up a decision {:.4}; {} steps; {:.2} s for the selection",
         held.len(), names(&held), held_given, steps.len(), seconds);
     Ok(Found { goals: held.iter().map(|k| rows.far[*k].clone()).collect(), steps, model, seconds })
+}
+
+/// One candidate of the finder set beside the goals held (plan 88 stage S19): the fitted loss with it; the mean expected score given up a decision by THE
+/// ENGINE'S OWN ORDER under the estimate fitted with it, on the fitted games and on the held-out games (None where the log cannot give the engine's order or
+/// no decision there is labelled); and the same by the estimate's own order, held out.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ranked { pub goal: String, pub loss: f64, pub engine_fitted: Option<f64>, pub engine_held: Option<f64>, pub estimate_held: Option<f64> }
+
+/// THE TABLE OF EVERY CANDIDATE (plan 88 stage S19; SYSTEM_SPEC 11, the block "The keep of a far goal is the gate's, on the engine's own games"). TAKES a log
+/// read once, the goals held, the limits of the fit, the threads. For the goals held alone (the first row, its goal named `(the goals held)`) and for each
+/// candidate not held fitted with them (`fit_on`), the numbers of `Ranked`. PRINTS a line `OBS 88 finder table` a row, in the log's order of the goals.
+/// RETURNS the rows. WHO CALLS IT: the harness of the finder, before the selection, so that a reader sees where each candidate stands by the fitted loss the
+/// selection takes by and by the score the engine's own order gives up. IT DOES NOT: select, keep, or ask the gate; its held-out numbers are read by a person
+/// and by no stop.
+pub fn rank_candidates(rows: &LogRows, held: &[String], l: &Limits, threads: usize) -> Result<Vec<Ranked>, String> {
+    let held_at = held.iter().map(|n| rows.far.iter().position(|x| x == n).ok_or_else(|| format!("the goal `{n}` held is not a far goal of the log"))).collect::<Result<Vec<usize>, String>>()?;
+    let left: Vec<usize> = (0..rows.far.len()).filter(|k| !held_at.contains(k)).collect();
+    let by_engine = rows.engine_order_readable().is_ok();
+    let games = rows.decision_games();
+    let one = |with: Option<usize>| -> Result<Ranked, String> {
+        let mut far = held_at.clone();
+        far.extend(with);
+        let (m, c) = rows.fit_on(&far, l)?;
+        let (mut fitted, mut out) = ((0.0, 0usize), (0.0, 0usize));
+        if by_engine {
+            for (g, x) in games.iter().zip(rows.given_up_by_engine(&m)?) {
+                let Some(x) = x else { continue };
+                let p = if *g < rows.fit_games() { &mut fitted } else { &mut out };
+                p.0 += x;
+                p.1 += 1;
+            }
+        }
+        let mean = |p: (f64, usize)| (p.1 > 0).then(|| p.0 / p.1 as f64);
+        Ok(Ranked { goal: with.map_or("(the goals held)".to_string(), |k| rows.far[k].clone()), loss: c.loss, engine_fitted: mean(fitted), engine_held: mean(out), estimate_held: rows.given_up(&m)?[1].mean() })
+    };
+    let mut table = vec![one(None)?];
+    for r in spread_with(left.len(), threads, || (), |i, _| one(Some(left[i]))) { table.push(r?); }
+    let show = |x: Option<f64>| x.map_or("none".to_string(), |v| format!("{v:.5}"));
+    for r in &table {
+        println!("OBS 88 finder table: `{}`: the fitted loss {:.8}; the expected score given up a decision by the engine's own order: fitted games {}, held-out games {}; by the estimate's own order, held-out games {}",
+            r.goal, r.loss, show(r.engine_fitted), show(r.engine_held), show(r.estimate_held));
+    }
+    Ok(table)
 }
 
 /// STAGE SEED. The first estimate, before any log: for EVERY position the corpus holds of the first `games` games (as `play` decides at them; plan 88 stage

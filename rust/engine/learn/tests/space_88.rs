@@ -1697,6 +1697,13 @@ fn the_finder() {
     let rows = LogRows::read(&log, teacher, &FitKinds::default(), fit_games, &l).unwrap();
     println!("OBS 88 finder the log read once: {} far goals, {} kept facts, {} logged decisions held out; {:.2} s for the stage", rows.far.len(), rows.facts.len(), rows.held_out, t.elapsed().as_secs_f64());
     let start = vec![candidate_name(FINDER_START, None)];
+    // PLAN 88 stage S19: by what a step takes its candidate, `SP_TAKE` (a name of `kinds_of_take()`; the fitted loss, the kind kept, by default)
+    let take = match std::env::var("SP_TAKE") { Ok(n) => cs_learn::cycle::space::take_of(&n).unwrap_or_else(|| panic!("SP_TAKE: no kind `{n}`")), Err(_) => cs_learn::cycle::space::kinds_of_take()[0] };
+    println!("OBS 88 finder the take: `{}`", take.name());
+    // PLAN 88 stage S19: the table of every candidate, by the fitted loss the selection takes by and by the score the engine's own order gives up
+    let t = Instant::now();
+    cs_learn::cycle::space::rank_candidates(&rows, &start, &l, threads).unwrap();
+    println!("OBS 88 finder table: {:.2} s", t.elapsed().as_secs_f64());
     let found = if which_keep == "gate" {
         // THE GATE'S KEEP (plan 88 stage S19): the profile `core`, the gate's default limits, the measure of the engine's own order on this log
         let t = Instant::now();
@@ -1707,7 +1714,7 @@ fn the_finder() {
         let choosing = keep.choosing();
         println!("OBS 88 finder the keep: the gate's, under the profile `core`, by the measure of the engine's own order on the log (the kinds of what comes first in the log: {:?}); its choosing set: {} held-out games, {} decisions, of them {} with a move with no label (graded 1 in both arms); the ledger {}; {:.2} s to make",
             rows.firsts(), choosing.games.len(), choosing.games.iter().map(|g| g.positions.len()).sum::<usize>(), keep.measure().missing_labels(), gate_ledger.display(), t.elapsed().as_secs_f64());
-        let found = find_goals(&rows, &start, &mut keep, &l, threads).unwrap();
+        let found = cs_learn::cycle::space::find_goals_taking(&rows, &start, take, &mut keep, &l, threads).unwrap();
         for row in keep.ledger().rows() {
             if let Row::Verdict { at, name, verdict, answers, profile, .. } = row {
                 println!("OBS 88 finder the gate: `{name}` ({at}): {verdict:?} under the profile `{profile}`");
@@ -1718,7 +1725,7 @@ fn the_finder() {
         found
     } else {
         println!("OBS 88 finder the keep: the held-out falls (the kind kept; SP_KEEP=gate for the gate's)");
-        find_goals(&rows, &start, &mut TheHeldOutFalls, &l, threads).unwrap()
+        cs_learn::cycle::space::find_goals_taking(&rows, &start, take, &mut TheHeldOutFalls, &l, threads).unwrap()
     };
     for x in found.model.lines() { println!("OBS 88 finder the estimate fitted with the goals found: {x}"); }
 
