@@ -2,29 +2,39 @@
 //! ledger row 118; piece: the sleep). THE CHECK `gain`: is the student that reads `kept` followed by the subject right more often than the student that reads
 //! `kept` alone, on the choosing set, beyond what luck gives, when GAMES and not positions are the independent cases and when MANY candidates are judged one
 //! after another against one set. The reason is our own: a sleep on 2026-11-06 kept eight lemmas on development cases and lost all eight held out.
+//! PLAN 88 stage S19 (SYSTEM_SPEC 11, the block "The keep of a far goal is the gate's, on the engine's own games", piece 2: A GRADE, NOT ONLY RIGHT OR WRONG): the
+//! check reads the measure's GRADE (`Measure::grade`), a number in [0, 1] a position, 1 the best that could be had there, so "right more often" is the special
+//! case of "graded higher": a measure that answers only right or wrong is read through the default of `grade`, right 1 and wrong 0. WHAT CHANGED AND WHAT DID
+//! NOT, said honestly: step 1's difference of a position is now the grade with the subject less the grade without, in [-1, 1], where it was +1, -1 or 0; steps 2
+//! to 4 were already stated for bounded observations (a unit's observation in [-1, 1], mapped onto [0, 1] for the betting) and are unchanged, so with grades of
+//! 0 and 1 every number the check computes is what it was (the tests of this file and of the planted world, unchanged, hold it, and a test lays the evidence
+//! through the grade beside the arithmetic of before). What a degree adds is only finer observations; what it does not add is any new assumption.
 //!
 //! INTERFACE (written before the body). `Gain` implements `Check<P>` for every `P`; `GAIN_CARD` is its card. Called by `runner::judge` through a profile, and
 //! alone when a kept key is asked a check it lacks (`Row::Asked`).
-//!   takes    the subject, `asked.kept`, `asked.choosing`, `asked.measure` (two calls of `score`, with `asked.limits.seed`), `asked.stream` and the limits of
+//!   takes    the subject, `asked.kept`, `asked.choosing`, `asked.measure` (two calls of `grade`, with `asked.limits.seed`), `asked.stream` and the limits of
 //!            "piece F". It never looks into a position; it knows no other check, no ledger file, no profile and nothing of any game.
 //!   returns  `Passed` when the e-value reaches the level of its place in the stream; `Failed { reason: "no_gain", rules_out: Nothing }` when the sum of the
 //!            units' differences is not above nothing; `NotDecided` when it is above nothing and the e-value is below the level (more games, or an earlier place
-//!            in the stream, might decide: a gap, never a refusal and never a pass), and when the limits are out of range, the measure errs, a score is not
-//!            shaped as the games, the set holds no unit with a position, or the set has fewer units than the least count with which the method could reach its
-//!            level at all. Every evidence is a small JSON object with the newly right and the newly wrong as two counts, the units helped and hurt, and, once
-//!            the e-value is reached, the e-value, the level, the place in the stream.
+//!            in the stream, might decide: a gap, never a refusal and never a pass), and when the limits are out of range, the measure errs, a grade is not
+//!            shaped as the games or holds a number outside [0, 1], the set holds no unit with a position, or the set has fewer units than the least count with
+//!            which the method could reach its level at all. Every evidence is a small JSON object with the positions BETTERED and WORSENED as two counts
+//!            (`newly_right`, `newly_wrong`: for a measure of right and wrong, the newly right and the newly wrong, as before) and BY HOW MUCH, their two sums
+//!            (`bettered_by`, `worsened_by`, each at or above 0; with grades of 0 and 1 equal to the two counts), the units helped and hurt, and, once the
+//!            e-value is reached, the e-value, the level, the place in the stream. `sum_difference` stays the count bettered less the count worsened.
 //!   THE STREAM'S DUTY (the caller's, not this check's): every asking of this check against one choosing set takes its own place `t = judged + 1`; `judged`
 //!            counts every earlier asking whatever its answer, `kept` the earlier keeps. Two askings at one place spend one weight twice, and the bound on false
 //!            keeps no longer holds.
 //!
 //! THE METHOD, step by step, each a published one, looked up 2026-12-14; every deviation is named.
-//! 1. DROP AND FIT AGAIN. `without = score(kept)`, `with = score(kept ++ [subject])` (the subject LAST); the measure fits its student again inside each call, on
+//! 1. DROP AND FIT AGAIN. `without = grade(kept)`, `with = grade(kept ++ [subject])` (the subject LAST); the measure fits its student again inside each call, on
 //!    its own fitting games. This is LOCO, leave one covariate out (Lei, G'Sell, Rinaldo, Tibshirani, Wasserman, "Distribution-free predictive inference for
 //!    regression", JASA 2018, arXiv 1604.04173, section 6: the excess prediction error Delta_j = |Y - mu_hat^(-j)(X)| - |Y - mu_hat(X)| of the model refitted
 //!    without covariate j; section 6.2: the one-sided test of H0: theta_j <= 0, theta_j = E[Delta_j | D1], on data the models were not fitted on). Matched
-//!    with the 0-1 loss of the answer chosen: per position Delta = right with - right without: +1 newly right, -1 newly wrong, 0 unchanged. DEVIATIONS: the
-//!    one left out is the subject, the rest are the kept; the positions are not taken as independent points (step 2); the z, sign or Wilcoxon test of 6.2 is
-//!    replaced by an e-value (step 3).
+//!    with the loss 1 - grade of the answer chosen: per position Delta = (1 - grade without) - (1 - grade with) = grade with - grade without, in [-1, 1]; with
+//!    grades of 0 and 1 that is the 0-1 loss of the answer chosen, +1 newly right, -1 newly wrong, 0 unchanged (plan 88 stage S19: before it, only that case was
+//!    read). DEVIATIONS: the one left out is the subject, the rest are the kept; the positions are not taken as independent points (step 2); the z, sign or
+//!    Wilcoxon test of 6.2 is replaced by an e-value (step 3).
 //! 2. PAIRED BY UNIT. The counting unit is a game joined with its twin, and a twin of a twin: the colour-reversed pair of the engine testing of Fishtest (games
 //!    in pairs, one opening, colours reversed, the pair's score one observation). A unit's observation is the sum of its positions' Delta divided by ITS OWN
 //!    count of positions, x_u in [-1, 1]. THE CHOICE, named: the unit's own count is the a priori bound of its sum (n_u terms, each in [-1, 1]), known before
@@ -58,9 +68,10 @@
 //!    alpha_t / |kept at the end| <= alpha gamma_t, and the share is at most alpha sum gamma_t E[E_t] <= alpha, as long as `kept` counts the keeps whose share
 //!    is bounded.
 //! 5. HARM COUNTED APART (SYSTEM_SPEC 9, item 7; plans 78.68, 78.78): every evidence carries the newly right and the newly wrong as two counts, and the units
-//!    helped and the units hurt, never only their difference.
+//!    helped and the units hurt, never only their difference. With a grade (plan 88 stage S19), the positions bettered and worsened as two counts and by how
+//!    much as two sums, the two never netted.
 //!
-//! THE ANSWERS, in the order given. (a) limits out of range, the measure erring, a score not shaped as the games: `NotDecided`. (b) no unit holding a
+//! THE ANSWERS, in the order given. (a) limits out of range, the measure erring, a grade not shaped as the games or outside [0, 1]: `NotDecided`. (b) no unit holding a
 //! position: `NotDecided` (nothing to compare). (c) the sum of the units' observations not above nothing: `Failed { no_gain, Nothing }` (the sign on this set,
 //! which the level does not enter). (d) fewer units than THE LEAST COUNT: `NotDecided`. The least count is worked out from the method: the first bet lambda_1
 //! is fixed before any data, every later bet is at most c/m, and X <= 1, so after n units K <= (1 + lambda_1 (1 - m)) (1 + c (1 - m) / m)^(n - 1) whatever
@@ -72,7 +83,9 @@ use std::collections::HashMap;
 use serde_json::{json, Value};
 
 use crate::gate::limits::Limits;
-use crate::gate::{units_of, Asked, Candidate, Check, CheckCard, CheckState, Cost, GameOf, Outcome, RulesOut, Score, Stream};
+#[cfg(test)]
+use crate::gate::Score;
+use crate::gate::{units_of, Asked, Candidate, Check, CheckCard, CheckState, Cost, GameOf, Grade, Outcome, RulesOut, Stream};
 
 /// the reason of a refusal: the units' differences sum to nothing or less
 pub const NO_GAIN: &str = "no_gain";
@@ -95,37 +108,49 @@ pub struct Gain;
 
 // ------------------------------------------------------------------------------------------------------------------------------ step 2: the counting units
 
-/// One counting unit's share of the two scores.
+/// One counting unit's share of the two grades.
 #[derive(Clone, Debug)]
 struct UnitSum {
     /// its games' ids, sorted, joined by a space
     id: String,
     positions: u64,
-    /// newly right less newly wrong over its positions
+    /// its positions bettered less its positions worsened, a count (with grades of 0 and 1, newly right less newly wrong); read by the tally's own test, the
+    /// check reads `graded`
+    #[cfg_attr(not(test), allow(dead_code))]
     sum: i64,
+    /// the sum over its positions of the grade with the subject less the grade without (plan 88 stage S19; with grades of 0 and 1, `sum` exactly)
+    graded: f64,
 }
 
-/// The two scores laid side by side: steps 1, 2 and 5.
+/// The two grades laid side by side: steps 1, 2 and 5.
 #[derive(Clone, Debug)]
 struct Tally {
     positions: u64,
+    /// the positions bettered (the grade with the subject above the grade without): with grades of 0 and 1, the newly right
     newly_right: u64,
+    /// the positions worsened: with grades of 0 and 1, the newly wrong
     newly_wrong: u64,
+    /// by how much the positions bettered were bettered, summed (plan 88 stage S19)
+    bettered_by: f64,
+    /// by how much the positions worsened were worsened, summed, at or above 0 (plan 88 stage S19)
+    worsened_by: f64,
     /// the units that hold a position, in the order first met
     units: Vec<UnitSum>,
 }
 
 impl Tally {
-    fn helped(&self) -> usize { self.units.iter().filter(|u| u.sum > 0).count() }
-    fn hurt(&self) -> usize { self.units.iter().filter(|u| u.sum < 0).count() }
-    /// each unit's observation x_u = sum / its own count of positions, in [-1, 1] (step 2)
-    fn observations(&self) -> Vec<f64> { self.units.iter().map(|u| u.sum as f64 / u.positions as f64).collect() }
+    fn helped(&self) -> usize { self.units.iter().filter(|u| u.graded > 0.0).count() }
+    fn hurt(&self) -> usize { self.units.iter().filter(|u| u.graded < 0.0).count() }
+    /// each unit's observation x_u = its graded sum / its own count of positions, in [-1, 1] (step 2)
+    fn observations(&self) -> Vec<f64> { self.units.iter().map(|u| u.graded / u.positions as f64).collect() }
     /// the counts of step 5, beside the units: the part of every evidence
     fn counts(&self) -> Value {
         json!({
             "positions": self.positions,
             "newly_right": self.newly_right,
             "newly_wrong": self.newly_wrong,
+            "bettered_by": self.bettered_by,
+            "worsened_by": self.worsened_by,
             "units": self.units.len(),
             "units_helped": self.helped(),
             "units_hurt": self.hurt(),
@@ -133,51 +158,67 @@ impl Tally {
     }
 }
 
-/// Whether a score is shaped as the games: one entry per game, in the order given, with the game's id and one answer per position.
-fn shaped_as<P>(score: &Score, games: &[GameOf<P>]) -> Result<(), String> {
-    if score.by_game.len() != games.len() {
-        return Err(format!("{} games scored for {} games", score.by_game.len(), games.len()));
+/// Whether a grade is shaped as the games: one entry per game, in the order given, with the game's id and one number per position, each in [0, 1].
+fn shaped_as<P>(grade: &Grade, games: &[GameOf<P>]) -> Result<(), String> {
+    if grade.by_game.len() != games.len() {
+        return Err(format!("{} games graded for {} games", grade.by_game.len(), games.len()));
     }
-    for (s, g) in score.by_game.iter().zip(games) {
-        if s.game != g.id { return Err(format!("game `{}` scored in the place of `{}`", s.game, g.id)); }
-        if s.right.len() != g.positions.len() {
-            return Err(format!("game `{}`: {} answers for {} positions", g.id, s.right.len(), g.positions.len()));
+    for (s, g) in grade.by_game.iter().zip(games) {
+        if s.game != g.id { return Err(format!("game `{}` graded in the place of `{}`", s.game, g.id)); }
+        if s.grade.len() != g.positions.len() {
+            return Err(format!("game `{}`: {} grades for {} positions", g.id, s.grade.len(), g.positions.len()));
+        }
+        if let Some((i, x)) = s.grade.iter().enumerate().find(|(_, x)| !(0.0..=1.0).contains(*x)) {
+            return Err(format!("game `{}`: the grade of position {i} is {x}, not in [0, 1]", g.id));
         }
     }
     Ok(())
 }
 
-/// THE TALLY (steps 1, 2, 5): per position the difference of `with` over `without`, newly right and newly wrong counted apart and summed per counting unit.
-fn tally<P>(games: &[GameOf<P>], without: &Score, with: &Score) -> Result<Tally, String> {
-    shaped_as(without, games).map_err(|e| format!("the score of the kept: {e}"))?;
-    shaped_as(with, games).map_err(|e| format!("the score of the kept and the subject: {e}"))?;
+/// THE TALLY of two scores of right and wrong: the tally of their grades (`Grade::of_score`). Kept for the tally's own test, which was written for scores.
+#[cfg(test)]
+fn tally<P>(games: &[GameOf<P>], without: &Score, with: &Score) -> Result<Tally, String> { tally_graded(games, &Grade::of_score(without), &Grade::of_score(with)) }
+
+/// THE TALLY (steps 1, 2, 5): per position the difference of `with` over `without`, the positions bettered and worsened counted apart (and by how much, summed
+/// apart), and per counting unit the count bettered less the count worsened and the sum of the differences.
+fn tally_graded<P>(games: &[GameOf<P>], without: &Grade, with: &Grade) -> Result<Tally, String> {
+    shaped_as(without, games).map_err(|e| format!("the grade of the kept: {e}"))?;
+    shaped_as(with, games).map_err(|e| format!("the grade of the kept and the subject: {e}"))?;
     let unit = units_of(games);
     let n_units = unit.iter().max().map_or(0, |u| u + 1);
     let mut ids: Vec<Vec<&str>> = vec![Vec::new(); n_units];
-    let mut sums = vec![(0u64, 0i64); n_units];
-    let (mut positions, mut newly_right, mut newly_wrong) = (0u64, 0u64, 0u64);
+    let mut sums = vec![(0u64, 0i64, 0.0f64); n_units];
+    let (mut positions, mut newly_right, mut newly_wrong, mut bettered_by, mut worsened_by) = (0u64, 0u64, 0u64, 0.0f64, 0.0f64);
     for (g, game) in games.iter().enumerate() {
         ids[unit[g]].push(game.id.as_str());
-        for (before, after) in without.by_game[g].right.iter().zip(&with.by_game[g].right) {
+        for (before, after) in without.by_game[g].grade.iter().zip(&with.by_game[g].grade) {
             positions += 1;
-            sums[unit[g]].0 += 1;
-            match (before, after) {
-                (false, true) => { newly_right += 1; sums[unit[g]].1 += 1; }
-                (true, false) => { newly_wrong += 1; sums[unit[g]].1 -= 1; }
-                _ => {}
+            let s = &mut sums[unit[g]];
+            s.0 += 1;
+            let d = after - before;
+            if d > 0.0 {
+                newly_right += 1;
+                bettered_by += d;
+                s.1 += 1;
+                s.2 += d;
+            } else if d < 0.0 {
+                newly_wrong += 1;
+                worsened_by -= d;
+                s.1 -= 1;
+                s.2 += d;
             }
         }
     }
     let units = ids
         .into_iter()
         .zip(sums)
-        .filter(|(_, (n, _))| *n > 0)
-        .map(|(mut members, (positions, sum))| {
+        .filter(|(_, (n, _, _))| *n > 0)
+        .map(|(mut members, (positions, sum, graded))| {
             members.sort_unstable();
-            UnitSum { id: members.join(" "), positions, sum }
+            UnitSum { id: members.join(" "), positions, sum, graded }
         })
         .collect();
-    Ok(Tally { positions, newly_right, newly_wrong, units })
+    Ok(Tally { positions, newly_right, newly_wrong, bettered_by, worsened_by, units })
 }
 
 /// THE ORDER the units are fed in (step 3): by the sha256 of the unit's id, then the id. It reads the ids only, never an outcome.
@@ -317,28 +358,29 @@ impl<P: Clone> Check<P> for Gain {
         keyed.sort();
         let budget = if l.gain_budget_units == 0 { n_units } else { (l.gain_budget_units as usize).min(n_units) };
         let mut part = if l.gain_first_units == 0 { budget } else { l.gain_first_units as usize };
-        let mut all = Tally { positions: 0, newly_right: 0, newly_wrong: 0, units: vec![] };
+        let mut all = Tally { positions: 0, newly_right: 0, newly_wrong: 0, bettered_by: 0.0, worsened_by: 0.0, units: vec![] };
         let mut read = 0;
         let mut evidence = json!({});
         let mut reached: Option<(f64, usize)> = None;
         while read < budget {
             let upto = (read + part.max(1)).min(budget);
             let chunk: Vec<GameOf<P>> = keyed[read..upto].iter().flat_map(|k| members[k.2].iter().map(|g| games[*g].clone())).collect();
-            // step 1: drop and fit again; the subject goes last
-            let without = match asked.measure.score(asked.kept, &chunk, l.seed) {
+            // step 1: drop and fit again; the subject goes last; the measure's grade (its score read as 0 and 1 where it has no grade of its own)
+            let without = match asked.measure.grade(asked.kept, &chunk, l.seed) {
                 Ok(s) => s,
                 Err(e) => return Outcome::NotDecided { why: format!("the measure erred on the kept: {e}"), evidence: json!({ "stream": stream }) },
             };
-            let with = match asked.measure.score(&with_subject, &chunk, l.seed) {
+            let with = match asked.measure.grade(&with_subject, &chunk, l.seed) {
                 Ok(s) => s,
                 Err(e) => return Outcome::NotDecided { why: format!("the measure erred on the kept and the subject: {e}"), evidence: json!({ "stream": stream }) },
             };
             // steps 2 and 5: the units, harm counted apart
-            let t = match tally(&chunk, &without, &with) {
+            let t = match tally_graded(&chunk, &without, &with) {
                 Ok(t) => t,
-                Err(e) => return Outcome::NotDecided { why: format!("a score is not shaped as the games of `{set}`: {e}"), evidence: json!({ "stream": stream }) },
+                Err(e) => return Outcome::NotDecided { why: format!("a grade is not shaped as the games of `{set}`: {e}"), evidence: json!({ "stream": stream }) },
             };
             all.positions += t.positions; all.newly_right += t.newly_right; all.newly_wrong += t.newly_wrong;
+            all.bettered_by += t.bettered_by; all.worsened_by += t.worsened_by;
             let in_order = order(&t.units);
             all.units.extend(in_order.into_iter().map(|i| t.units[i].clone()));
             read = upto;
@@ -923,5 +965,135 @@ mod tests {
         assert_eq!(t.observations(), vec![0.5, -0.5]);
         let short = Score { by_game: without.by_game[..2].to_vec() };
         assert!(tally(&games, &short, &with).is_err());
+    }
+
+    // -------------------------------------------------------------------------------------------------------------------------- plan 88 stage S19: the grade
+
+    /// PLAN 88 stage S19: A MEASURE OF RIGHT AND WRONG, READ THROUGH THE GRADE, GIVES THE EVIDENCE OF BEFORE. On two standard planted worlds, for every planted
+    /// case the measure can score, the numbers of the evidence are laid beside the arithmetic of the check as it was before the grade, made here again from the
+    /// two scores alone: the positions, the newly right and the newly wrong, the units helped and hurt, the count difference, the mean of the units' observations
+    /// and, where the check computed one, the e-value (each unit's observation its integer sum over its own count, the units fed in the order of the hash of
+    /// their ids). Equal to the bit; and the two sums of the grade equal the two counts.
+    #[test]
+    fn a_measure_of_right_and_wrong_gives_the_evidence_of_before_through_the_grade() {
+        let mut compared = 0;
+        for seed in SEEDS {
+            let w = World::standard(seed);
+            let judge = Judge::new(&w);
+            let base = w.baseline();
+            let kept: Vec<&dyn Candidate<Spot>> = base.iter().map(|c| c.as_ref()).collect();
+            let games = &judge.choosing.games;
+            let threshold = 1.0 / first_level();
+            for c in cases(&w) {
+                let o = judge.ask(&kept, c.candidate.as_ref(), Stream::default());
+                let e = evidence(&o);
+                let mut with = kept.clone();
+                with.push(c.candidate.as_ref());
+                let (Ok(before), Ok(after)) = (judge.measure.score(&kept, games, 0), judge.measure.score(&with, games, 0)) else { continue };
+                // the arithmetic of before: integer sums by unit
+                let unit = units_of(games);
+                let n_units = unit.iter().max().map_or(0, |u| u + 1);
+                let mut members: Vec<Vec<&str>> = vec![vec![]; n_units];
+                let mut sums = vec![(0u64, 0i64); n_units];
+                let (mut positions, mut up, mut down) = (0u64, 0u64, 0u64);
+                for (g, game) in games.iter().enumerate() {
+                    members[unit[g]].push(game.id.as_str());
+                    for (b, a) in before.by_game[g].right.iter().zip(&after.by_game[g].right) {
+                        positions += 1;
+                        sums[unit[g]].0 += 1;
+                        match (b, a) { (false, true) => { up += 1; sums[unit[g]].1 += 1; } (true, false) => { down += 1; sums[unit[g]].1 -= 1; } _ => {} }
+                    }
+                }
+                let mut keyed: Vec<(String, String, (u64, i64))> = members.into_iter().zip(sums).filter(|(_, (n, _))| *n > 0).map(|(mut m, s)| { m.sort_unstable(); let id = m.join(" "); (cs_rep::sha::sha256_hex(id.as_bytes()), id, s) }).collect();
+                keyed.sort();
+                let observations: Vec<f64> = keyed.iter().map(|(_, _, (n, s))| *s as f64 / *n as f64).collect();
+                let total: f64 = observations.iter().sum();
+                let name = c.candidate.name();
+                assert_eq!((e["positions"].as_u64(), e["newly_right"].as_u64(), e["newly_wrong"].as_u64()), (Some(positions), Some(up), Some(down)), "{name}");
+                assert_eq!((e["bettered_by"].as_f64(), e["worsened_by"].as_f64()), (Some(up as f64), Some(down as f64)), "{name}: with grades of 0 and 1 the sums are the counts");
+                assert_eq!(e["sum_difference"].as_i64(), Some(up as i64 - down as i64), "{name}");
+                assert_eq!(e["units"].as_u64(), Some(keyed.len() as u64), "{name}");
+                assert_eq!(e["units_helped"].as_u64(), Some(keyed.iter().filter(|k| k.2 .1 > 0).count() as u64), "{name}");
+                assert_eq!(e["units_hurt"].as_u64(), Some(keyed.iter().filter(|k| k.2 .1 < 0).count() as u64), "{name}");
+                assert_eq!(e["mean_unit_difference"].as_f64(), Some(total / observations.len() as f64), "{name}");
+                if let Some(ev) = e["e_value"].as_f64() {
+                    let (old, tau) = stopped_capital(&observations, threshold, &Limits::default());
+                    assert_eq!((ev, e["units_fed"].as_u64()), (old, Some(tau as u64)), "{name}");
+                }
+                compared += 1;
+            }
+        }
+        println!("OBS 88 S19 gain through the grade: {compared} planted cases over {} worlds give the evidence of before, to the bit", SEEDS.len());
+        assert!(compared > 10, "{compared}");
+    }
+
+    /// A position of the graded made-up world: (game, position).
+    type At = (u32, u32);
+
+    /// A candidate of the graded made-up world: known by its name alone, read as nothing (the made-up measure looks only at which are kept).
+    struct Named(&'static str);
+    impl Candidate<At> for Named {
+        fn name(&self) -> String { self.0.to_string() }
+        fn key(&self) -> String { self.0.to_string() }
+        fn rests_on(&self) -> Vec<String> { vec![] }
+        fn read(&self, _p: &At) -> Result<crate::gate::Reading, String> { Ok(crate::gate::Reading::Absent) }
+    }
+
+    /// THE GRADED MADE-UP WORLD: a grade a position from what is kept. With nothing kept, a base in [0.25, 0.65] drawn for the position; with `real` kept, the
+    /// base raised by 0.25 give or take 0.05; with `noise` kept, the base moved by a draw in [-0.2, 0.2] of mean nothing; with `outside` kept, 1.5 at every
+    /// position (a grade outside [0, 1]). Every draw is fixed by the position and the salt, so a grade is a function of its arguments.
+    struct GradedWorld { salt: u64 }
+    impl GradedWorld {
+        fn draw(&self, (g, p): At, which: u64) -> f64 { let mut m = Mix(self.salt ^ (u64::from(g) << 32) ^ (u64::from(p) << 8) ^ which); m.next(); m.unit() }
+    }
+    impl crate::gate::Measure<At> for GradedWorld {
+        fn key(&self) -> String { format!("the graded made-up world {}", self.salt) }
+        fn score(&self, kept: &[&dyn Candidate<At>], games: &[GameOf<At>], seed: u64) -> Result<Score, String> {
+            let g = self.grade(kept, games, seed)?;
+            Ok(Score { by_game: g.by_game.into_iter().map(|x| crate::gate::GameScore { game: x.game, right: x.grade.iter().map(|v| *v == 1.0).collect() }).collect() })
+        }
+        fn grade(&self, kept: &[&dyn Candidate<At>], games: &[GameOf<At>], _seed: u64) -> Result<Grade, String> {
+            let has = |n: &str| kept.iter().any(|k| k.key() == n);
+            Ok(Grade { by_game: games.iter().map(|game| crate::gate::GameGrade { game: game.id.clone(), grade: game.positions.iter().map(|at| {
+                if has("outside") { return 1.5; }
+                let mut x = 0.25 + 0.4 * self.draw(*at, 1);
+                if has("real") { x += 0.25 + 0.1 * (self.draw(*at, 2) - 0.5); }
+                if has("noise") { x += 0.4 * (self.draw(*at, 3) - 0.5); }
+                x
+            }).collect() }).collect() })
+        }
+    }
+
+    /// the games of the graded made-up world: how many, of how many positions each
+    const GRADED_GAMES: u32 = 60;
+    const GRADED_POSITIONS: u32 = 8;
+
+    /// PLAN 88 stage S19: A GRADED MEASURE, the check's own two tests for the grade. On the graded made-up world (`GRADED_GAMES` games of `GRADED_POSITIONS`
+    /// positions, each game its own unit), at the first place of a stream: a gain that is real (a quarter of the scale at every position) is passed; a change of
+    /// zero mean (a draw in [-0.2, 0.2] a position) is not passed, and its evidence counts positions bettered and worsened apart with their two sums; a measure
+    /// whose grade leaves [0, 1] is not decided.
+    #[test]
+    fn a_graded_gain_that_is_real_passes_and_graded_noise_does_not() {
+        let games: Vec<GameOf<At>> = (0..GRADED_GAMES).map(|g| GameOf { id: format!("g{g}"), twin: None, positions: (0..GRADED_POSITIONS).map(|p| (g, p)).collect() }).collect();
+        let choosing = Choosing { name: "graded".into(), key: "graded".into(), games };
+        let measure = GradedWorld { salt: 88 };
+        let limits = Limits::default();
+        let ask = |subject: &dyn Candidate<At>| Gain.ask(subject, &Asked { kept: &[], choosing: &choosing, measure: &measure, stream: Stream::default(), limits: &limits });
+        let real = ask(&Named("real"));
+        println!("OBS 88 S19 gain graded: a real gain of 0.25 a position; {}", answer_word(&real));
+        assert_eq!(kind(&real), Kind::Passed, "{}", answer_word(&real));
+        let e = evidence(&real);
+        assert!(e["bettered_by"].as_f64().unwrap() > 0.0 && e["worsened_by"].as_f64() == Some(0.0), "{e}");
+        let noise = ask(&Named("noise"));
+        println!("OBS 88 S19 gain graded: a change of zero mean; {}", answer_word(&noise));
+        assert_ne!(kind(&noise), Kind::Passed, "{}", answer_word(&noise));
+        let e = evidence(&noise);
+        let (up, down) = (e["newly_right"].as_u64().unwrap(), e["newly_wrong"].as_u64().unwrap());
+        let (by, worse) = (e["bettered_by"].as_f64().unwrap(), e["worsened_by"].as_f64().unwrap());
+        assert!(up > 0 && down > 0 && by > 0.0 && worse > 0.0, "harm counted apart: {e}");
+        assert!(by < up as f64 && worse < down as f64, "a degree, not a count: {e}");
+        let outside = ask(&Named("outside"));
+        assert_eq!(kind(&outside), Kind::NotDecided, "{}", answer_word(&outside));
+        assert!(answer_word(&outside).contains("not in [0, 1]"), "{}", answer_word(&outside));
     }
 }

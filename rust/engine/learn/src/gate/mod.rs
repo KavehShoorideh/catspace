@@ -105,11 +105,27 @@ impl<P> Sealed<P> {
 }
 
 /// What the measure says of some games: for each game, in the order given, for each of its positions, whether the student got it right. Kept by position so that
-/// what a candidate newly gets right and what it newly gets wrong are counted apart, never only their difference.
+/// what a candidate newly gets right and what it newly gets wrong are counted apart, never only their difference. (A `Grade` is the same with a degree in [0, 1].)
 #[derive(Clone, Debug, PartialEq)]
 pub struct Score { pub by_game: Vec<GameScore> }
 #[derive(Clone, Debug, PartialEq)]
 pub struct GameScore { pub game: String, pub right: Vec<bool> }
+
+/// PLAN 88 stage S19 (SYSTEM_SPEC 11, the block "The keep of a far goal is the gate's, on the engine's own games", piece 2: A GRADE, NOT ONLY RIGHT OR WRONG). What
+/// the measure grades of some games: for each game, in the order given, for each of its positions, a number in [0, 1], 1 the best that could be had there. It
+/// mirrors `Score` position by position; A SCORE IS ITS SPECIAL CASE, right read as 1 and wrong as 0 (`Grade::of_score`), which is what `Measure::grade` gives by
+/// default. Who reads it: the check `gain`. What it does not say: how a measure comes to its number; that is the measure's card, in its key.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Grade { pub by_game: Vec<GameGrade> }
+#[derive(Clone, Debug, PartialEq)]
+pub struct GameGrade { pub game: String, pub grade: Vec<f64> }
+
+impl Grade {
+    /// A score read as a grade: right 1.0, wrong 0.0, game by game and position by position in the score's order.
+    pub fn of_score(score: &Score) -> Grade {
+        Grade { by_game: score.by_game.iter().map(|g| GameGrade { game: g.game.clone(), grade: g.right.iter().map(|r| if *r { 1.0 } else { 0.0 }).collect() }).collect() }
+    }
+}
 
 /// THE FROZEN TARGET. It is fixed before a round of proposals; no proposer can write it. `score` fits the student that reads `kept` on the measure's OWN fitting games
 /// (which it holds and which are no part of any choosing or sealed set) and says, position by position, whether that student is right on `games`. Judged by the move
@@ -119,6 +135,12 @@ pub trait Measure<P> {
     /// A hash of the measure: its definition, its fitting games, its labels. A verdict records it and expires when it changes.
     fn key(&self) -> String;
     fn score(&self, kept: &[&dyn Candidate<P>], games: &[GameOf<P>], seed: u64) -> Result<Score, String>;
+    /// PLAN 88 stage S19 (SYSTEM_SPEC 11, the block "The keep of a far goal is the gate's, on the engine's own games", piece 2): THE GRADE, position by position, of
+    /// what reads `kept` on `games`, each in [0, 1] (1 the best that could be had there), under the same contract as `score` (the measure's own fitting games, the
+    /// same arguments and seed give the same grade, a subject graded as `kept` followed by the subject). Called by the check `gain`; `runner::audit` reads `score`.
+    /// THE DEFAULT is `score` read as 0 and 1 (`Grade::of_score`), so every measure written before the grade answers as it did. A measure whose positions have
+    /// a degree (how much of the best was had) writes its own, and then writes `score` as the grade being 1.
+    fn grade(&self, kept: &[&dyn Candidate<P>], games: &[GameOf<P>], seed: u64) -> Result<Grade, String> { self.score(kept, games, seed).map(|s| Grade::of_score(&s)) }
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ a check
