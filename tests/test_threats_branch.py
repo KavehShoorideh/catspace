@@ -1,0 +1,68 @@
+"""Branch `threats` (SYSTEM_SPEC 9, "WHAT A THREAT IS"): the door of a threat, what is written once over any kind, the two stores, the kind by order.
+No outside program is used here."""
+import chess
+
+from catspace.incubator.analyst.experiments.threats import threat as T
+from catspace.incubator.analyst.experiments.threats.engine import Analysis, Engine
+from catspace.incubator.analyst.experiments.threats.kinds import ByOrder
+from catspace.incubator.analyst.experiments.threats.stores import Knowledge
+
+QUEEN_SACRIFICE = "1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P6/K6N w - - 0 1"
+
+
+class Made:
+    """A made-up kind: a threat stands against a side exactly when that side's king is on its first rank; it cannot say when anyone is in check."""
+    name = "made up"
+    card = "made up for the test"
+
+    def standing(self, ctx, against):
+        if ctx.board.is_check():
+            return None
+        rank = chess.square_rank(ctx.board.king(against))
+        if rank != (0 if against else 7):
+            return []
+        return [T.Threat(against, T.Fall(2), ("x",), T.Stop.CANNOT_SAY, None, None, self.name)]
+
+
+def ctx_of(fen):
+    return T.Context(chess.Board(fen), 0, Knowledge(), None)
+
+
+def test_the_kind_by_order_sees_the_mate_and_says_the_fact():
+    found = ByOrder().standing(ctx_of(QUEEN_SACRIFICE), chess.WHITE)
+    assert len(found) == 1 and found[0].line == ("Rxh1#",) and found[0].stops is T.Stop.GOAL
+    assert found[0].because.startswith("mate") and found[0].fall.after is T.Class.LOST
+    assert found[0].answers is not None and "Qa4" not in found[0].answers and "Nf2" in found[0].answers
+
+
+def test_safe_moves_and_zugzwang_are_written_once_over_any_kind():
+    # the white king on e1 has a threat standing; a move off the first rank is safe, one along it is not
+    ctx = ctx_of("4k3/p7/8/8/8/8/7P/4K3 w - - 0 1")
+    rows = T.safe_moves(Made(), ctx)
+    kings = [r for r in rows if r.move.startswith("K")]
+    assert {r.move for r in kings if r.safe} == {"Kd2", "Ke2", "Kf2"} and {r.move for r in kings if r.safe is False} == {"Kd1", "Kf1"}
+    assert all(r.safe is False for r in rows if not r.move.startswith("K"))   # a pawn move leaves the king where the threat stands
+    assert T.zugzwang(Made(), ctx, rows) == "has a safe move"
+    assert T.hardness(T.Threat(True, T.Fall(1), (), T.Stop.GOAL, ("a", "b"), None, "k"), 8) == 0.75
+    assert T.hardness(T.Threat(True, T.Fall(1), (), T.Stop.GOAL, None, None, "k"), 8) is None
+
+
+def test_cannot_say_is_never_read_as_nothing():
+    ctx = ctx_of("4k3/8/8/8/8/8/4r3/4K3 w - - 0 1")  # White is in check
+    assert Made().standing(ctx, chess.WHITE) is None
+    a = Analysis(Engine(Knowledge(), [Made()]), "4k3/8/8/8/8/8/4r3/4K3 w - - 0 1")
+    assert (0, "made up", chess.WHITE) in a.cannot_say and a.threats(0) == []
+
+
+def test_the_analysis_is_the_one_writer_and_the_history_follows_the_line():
+    a = Analysis(Engine(Knowledge(), [ByOrder()]), QUEEN_SACRIFICE, ["Qf8+", "Rxf8"])
+    assert len(a.store.positions) == 3 and a.store.played == ["Qf8+", "Rxf8"]
+    said = {(r.ply, r.threat.against, s) for r, s in a.store.history()}
+    assert (0, chess.WHITE, "answered") in said          # the mate on h1 is answered by the check
+    assert (1, chess.WHITE, "carried out") in said       # the queen is taken
+
+
+def test_the_knowledge_store_is_asked_questions():
+    k = Knowledge()
+    assert k.class_of(1.0) is T.Class.WINNING and k.class_of(0.5) is T.Class.EQUAL and k.class_of(0.0) is T.Class.LOST
+    assert k.fall_of(1000).after is T.Class.LOST and k.fall_of(9).size() >= k.fall_of(1).size() > k.fall_of(0).size()

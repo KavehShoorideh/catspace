@@ -23,3 +23,15 @@ OUTSIDE_FALL = 1.0
 
 OUTSIDE_PROGRAM = "/opt/homebrew/bin/stockfish"
 OUTSIDE_THREADS = 8
+
+# ------------------------------------------------------------------------------------------------------------ the knowledge store of day one
+# INVENTED. The least expected score of a side for each class, highest first (below the last: lost). The classes are those people use (=, slightly better,
+# clearly better, winning, and the same for the other side); they have no agreed numbers. The learning is to replace these.
+CLASS_EDGES = [(0.90, 3), (0.75, 2), (0.60, 1), (0.40, 0), (0.25, -1), (0.10, -2)]
+
+# INVENTED. How many classes a side falls when the other side obtains material worth at least so many pawns, most first. The learning is to replace these
+# ("when they queen, I'm expected to lose this % of the time, roughly": Kaveh 2026-12-18).
+CLASSES_BY_MATERIAL = [(5, 3), (3, 2), (1, 1)]
+
+# INVENTED. The depth the outside program is asked to when every move of a side is read at once (the answers of a threat).
+OUTSIDE_DEPTH_ALL_MOVES = 14
