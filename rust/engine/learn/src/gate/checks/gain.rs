@@ -102,6 +102,27 @@ pub const GAIN_CARD: CheckCard = CheckCard {
     src: include_str!("gain.rs"),
 };
 
+/// WHAT OF A COUNTING UNIT IS THE OBSERVATION the betting is fed (plan 88 stage S20; SYSTEM_SPEC 9, the block "The gain by the sign"). The door between the two
+/// kinds of the check; everything else of the method (steps 1, 3, 4, 5, the answers) is one body, `ask_observing`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Observed {
+    /// the unit's summed difference over its own count of positions (step 2 as written above): the check `gain`, THE KIND KEPT
+    TheMeanDifference,
+    /// +1 a unit helped (its summed difference above nothing), -1 a unit hurt, 0 neither: the check `gain_by_sign` (its own file says why and what it gives up)
+    TheSign,
+}
+
+impl Observed {
+    fn name(self) -> &'static str { match self { Observed::TheMeanDifference => "the mean difference of a unit", Observed::TheSign => "the sign of a unit" } }
+    /// the observation of a unit whose positions' differences sum to `graded` over `positions` positions, in [-1, 1]
+    fn of(self, graded: f64, positions: u64) -> f64 {
+        match self {
+            Observed::TheMeanDifference => graded / positions as f64,
+            Observed::TheSign => if graded > 0.0 { 1.0 } else if graded < 0.0 { -1.0 } else { 0.0 },
+        }
+    }
+}
+
 /// THE CHECK `gain`. It holds nothing; every answer comes from the two scores of the measure, the stream and the limits.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Gain;
@@ -141,8 +162,8 @@ struct Tally {
 impl Tally {
     fn helped(&self) -> usize { self.units.iter().filter(|u| u.graded > 0.0).count() }
     fn hurt(&self) -> usize { self.units.iter().filter(|u| u.graded < 0.0).count() }
-    /// each unit's observation x_u = its graded sum / its own count of positions, in [-1, 1] (step 2)
-    fn observations(&self) -> Vec<f64> { self.units.iter().map(|u| u.graded / u.positions as f64).collect() }
+    /// each unit's observation x_u, in [-1, 1] (step 2), as `observed` names it
+    fn observations(&self, observed: Observed) -> Vec<f64> { self.units.iter().map(|u| observed.of(u.graded, u.positions)).collect() }
     /// the counts of step 5, beside the units: the part of every evidence
     fn counts(&self) -> Value {
         json!({
@@ -336,7 +357,12 @@ impl<P: Clone> Check<P> for Gain {
     /// so on, up to `gain_budget_units`. After each part the capital is fed and the check stops as soon as it can say kept, which the test allows at any time
     /// (arXiv 2010.09686). A measure that makes its labels only when asked for them so pays for no game that was not needed. With both limits at nothing (the
     /// default) every game is asked for at once, as before this plan.
-    fn ask(&self, subject: &dyn Candidate<P>, asked: &Asked<P>) -> Outcome {
+    fn ask(&self, subject: &dyn Candidate<P>, asked: &Asked<P>) -> Outcome { ask_observing(Observed::TheMeanDifference, subject, asked) }
+}
+
+/// THE ONE BODY of the check `gain` and of its kind `gain_by_sign`: the method of the head of this file, fed the observation `observed` names.
+pub(super) fn ask_observing<P: Clone>(observed: Observed, subject: &dyn Candidate<P>, asked: &Asked<P>) -> Outcome {
+    {
         let l = asked.limits;
         let games = &asked.choosing.games;
         let set = &asked.choosing.name;
@@ -390,9 +416,10 @@ impl<P: Clone> Check<P> for Gain {
             evidence["units_read"] = json!(read);
             evidence["sum_difference"] = json!(all.newly_right as i64 - all.newly_wrong as i64);
             evidence["stream"] = stream.clone();
+            evidence["observed"] = json!(observed.name());
             if all.units.is_empty() { continue; }
             // (e) the e-value by betting, fed in the fixed order, stopped at the level
-            let (e, tau) = stopped_capital(&all.observations(), threshold, l);
+            let (e, tau) = stopped_capital(&all.observations(observed), threshold, l);
             reached = Some((e, tau));
             if e >= threshold { break; }
         }
@@ -401,9 +428,10 @@ impl<P: Clone> Check<P> for Gain {
             evidence["stream"] = stream;
             return Outcome::NotDecided { why: format!("the choosing set `{set}` holds no counting unit with a position: nothing to compare"), evidence };
         }
-        let observations = all.observations();
+        let observations = all.observations(observed);
         let total: f64 = observations.iter().sum();
-        evidence["mean_unit_difference"] = json!(total / observations.len() as f64);
+        let means = all.observations(Observed::TheMeanDifference);
+        evidence["mean_unit_difference"] = json!(means.iter().sum::<f64>() / means.len() as f64);
         let (e, tau) = reached.expect("a unit was fed");
         if e >= threshold {
             evidence["least_units"] = json!(least_count(threshold, l));
@@ -962,7 +990,8 @@ mod tests {
         assert_eq!(by_id["c"], (2, -1));
         assert_eq!((t.helped(), t.hurt()), (1, 1));
         // each unit's sum over its own count of positions, the units in the order first met
-        assert_eq!(t.observations(), vec![0.5, -0.5]);
+        assert_eq!(t.observations(Observed::TheMeanDifference), vec![0.5, -0.5]);
+        assert_eq!(t.observations(Observed::TheSign), vec![1.0, -1.0]);
         let short = Score { by_game: without.by_game[..2].to_vec() };
         assert!(tally(&games, &short, &with).is_err());
     }

@@ -1707,12 +1707,14 @@ fn the_finder() {
     let found = if which_keep == "gate" {
         // THE GATE'S KEEP (plan 88 stage S19): the profile `core`, the gate's default limits, the measure of the engine's own order on this log
         let t = Instant::now();
-        let profile: Profile<Spot> = profile_of(PROFILES.iter().find(|p| p.name == "core").unwrap()).unwrap();
+        // PLAN 88 stage S20: the gate's profile, `SP_PROFILE` (`core`, the full one and the default; `core_by_sign`, the gain read by the sign of a unit)
+        let profile_name = std::env::var("SP_PROFILE").unwrap_or_else(|_| "core".into());
+        let profile: Profile<Spot> = profile_of(PROFILES.iter().find(|p| p.name == profile_name).unwrap_or_else(|| panic!("SP_PROFILE: no profile `{profile_name}`"))).unwrap();
         let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let run = format!("the finder, {since} s after 1970-01-01");
         let mut keep = TheGateSays::new(&rows, &start, &candidates, profile, GateLimits::default(), Ledger::open(&gate_ledger).unwrap(), &l, &run).unwrap();
         let choosing = keep.choosing();
-        println!("OBS 88 finder the keep: the gate's, under the profile `core`, by the measure of the engine's own order on the log (the kinds of what comes first in the log: {:?}); its choosing set: {} held-out games, {} decisions, of them {} with a move with no label (graded 1 in both arms); the ledger {}; {:.2} s to make",
+        println!("OBS 88 finder the keep: the gate's, under the profile `{profile_name}`, by the measure of the engine's own order on the log (the kinds of what comes first in the log: {:?}); its choosing set: {} held-out games, {} decisions, of them {} with a move with no label (graded 1 in both arms); the ledger {}; {:.2} s to make",
             rows.firsts(), choosing.games.len(), choosing.games.iter().map(|g| g.positions.len()).sum::<usize>(), keep.measure().missing_labels(), gate_ledger.display(), t.elapsed().as_secs_f64());
         let found = cs_learn::cycle::space::find_goals_taking(&rows, &start, take, &mut keep, &l, threads).unwrap();
         for row in keep.ledger().rows() {
@@ -1906,6 +1908,9 @@ fn the_games() {
     let space = SpaceMover::new(model.clone(), kept.clone(), source.clone(), &make(), ws, &l).unwrap().with_kinds(kinds.clone());
     let opponent = Opponent::of_env();
     let (games, most) = (env_u("SP_MATCH", 20) as usize, env_u("SP_PLIES", 200) as usize);
+    // PLAN 88 stage S20: `SP_FIRST_GAME` (0 by default) is added to every game's seed, so a second match plays other openings than the first
+    let first_game = env_u("SP_FIRST_GAME", 0) as u64;
+    println!("OBS 88 games: the seeds of the games start at {}", 88_000 + first_game);
     let next = std::sync::atomic::AtomicUsize::new(0);
     let t = Instant::now();
     // (the game's number, score of the working space, ended by the rules, plies); our seat is the number's parity
@@ -1917,7 +1922,7 @@ fn the_games() {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed); if i >= games { break; }
                 let seat = i % 2;
                 let players: [&dyn Mover<R>; 2] = if seat == 0 { [&space, &*other] } else { [&*other, &space] };
-                let p = cs_learn::cycle::player::play(&kit, players, 88_000 + i as u64, 2, most);
+                let p = cs_learn::cycle::player::play(&kit, players, 88_000 + first_game + i as u64, 2, most);
                 let score = match &p.outcome { Some(o) if o[seat] > o[1 - seat] => 1.0, Some(o) if o[seat] < o[1 - seat] => 0.0, _ => 0.5 };
                 let texts: Vec<String> = p.met.iter().chain(std::iter::once(&p.last)).map(|x| kit.game.state_text(x)).collect();
                 v.push((i, score, p.outcome.is_some(), p.plies, seat, texts.join("|")));

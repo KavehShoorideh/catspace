@@ -1,6 +1,7 @@
 //! PLAN 80 (SYSTEM_SPEC 9, "The gate and the ledger of the sleep", THE FRAMEWORK OF THE CHECKS; ledger row 118). THE CHECKS, one a file. A check is added with its
 //! card and its own two tests on the planted world: one planted case it must fail and one sound case it must pass.
 pub mod gain;
+pub mod gain_by_sign;
 pub mod not_a_repeat;
 pub mod runs;
 pub mod two_instances;
@@ -9,7 +10,7 @@ use crate::gate::registry::ProfileCard;
 use crate::gate::{Check, CheckCard, Profile};
 
 /// The card of every check there is, in the order of the table of `docs/GATES.md`. The one list the registry reads.
-pub fn cards() -> Vec<CheckCard> { vec![runs::RUNS_CARD, two_instances::TWO_INSTANCES_CARD, not_a_repeat::NOT_A_REPEAT_CARD, gain::GAIN_CARD] }
+pub fn cards() -> Vec<CheckCard> { vec![runs::RUNS_CARD, two_instances::TWO_INSTANCES_CARD, not_a_repeat::NOT_A_REPEAT_CARD, gain::GAIN_CARD, gain_by_sign::GAIN_BY_SIGN_CARD] }
 
 /// A check by its name, for any position type. `None`: no check of that name is built. THE ONE PLACE a name becomes a check.
 pub fn by_name<P: Clone + 'static>(name: &str) -> Option<Box<dyn Check<P>>> {
@@ -18,6 +19,7 @@ pub fn by_name<P: Clone + 'static>(name: &str) -> Option<Box<dyn Check<P>>> {
         "two_instances" => Some(Box::new(two_instances::TwoInstances)),
         "not_a_repeat" => Some(Box::new(not_a_repeat::NotARepeat)),
         "gain" => Some(Box::new(gain::Gain)),
+        "gain_by_sign" => Some(Box::new(gain_by_sign::GainBySign)),
         _ => None,
     }
 }

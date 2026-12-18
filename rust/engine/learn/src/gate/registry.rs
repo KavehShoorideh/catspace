@@ -46,8 +46,14 @@ pub const PROFILES: &[ProfileCard] = &[ProfileCard {
     name: "core",
     full: true,
     checks: &["runs", "two_instances", "not_a_repeat", "gain"],
-    left_out: &[("hard_claim", NOT_BUILT), ("cost_at_equal_seconds", NOT_BUILT), ("survives_another_split", NOT_BUILT), ("name_reading", NOT_BUILT)],
-    why: "the first build (SYSTEM_SPEC 9, THE BUILD): the four gating checks of the core, cheapest first; the only profile, so the full one",
+    left_out: &[("gain_by_sign", "a kind of `gain`, which this profile asks: two askings of one stream would each need their own place; and its null is how often a unit is helped, not how much"), ("hard_claim", NOT_BUILT), ("cost_at_equal_seconds", NOT_BUILT), ("survives_another_split", NOT_BUILT), ("name_reading", NOT_BUILT)],
+    why: "the first build (SYSTEM_SPEC 9, THE BUILD): the four gating checks of the core, cheapest first; the full one",
+}, ProfileCard {
+    name: "core_by_sign",
+    full: false,
+    checks: &["runs", "two_instances", "not_a_repeat", "gain_by_sign"],
+    left_out: &[("gain", "its kind `gain_by_sign` is asked in its place: on a measure that grades by degrees the mean difference of a unit is too small beside the range of the bet for `gain` to decide (plan 88 stage S19, one run)"), ("hard_claim", NOT_BUILT), ("cost_at_equal_seconds", NOT_BUILT), ("survives_another_split", NOT_BUILT), ("name_reading", NOT_BUILT)],
+    why: "the core with the gain read by the sign of a unit (plan 88 stage S20; SYSTEM_SPEC 9, the block \"The gain by the sign\"): for a measure that grades by degrees; not full, since a pass says how often a unit is helped, not how much",
 }];
 
 /// THE HASH OF A PROFILE: sha256 over its name and, in the order asked, each check's name and the hash of its card. Each part is written with its length first,
