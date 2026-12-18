@@ -612,8 +612,9 @@ pub fn found_goals_file(candidates: &Value, found: &[String]) -> Result<Value, S
     }))
 }
 
-/// The value of each goal at `s` for `side`: its count less the other sides' counts summed (with two sides: ours less theirs).
-fn far_value<G: Game>(kit: &Kit<G>, source: &dyn GoalSource<G>, s: &G::State, side: Role) -> Vec<f64> {
+/// The value of each goal at `s` for `side`: its count less the other sides' counts summed (with two sides: ours less theirs). Also the reading of a far goal at
+/// an opening for our seat (`cycle::paired::FarGoalAtOpenings`, plan 88 stage S21).
+pub fn far_value<G: Game>(kit: &Kit<G>, source: &dyn GoalSource<G>, s: &G::State, side: Role) -> Vec<f64> {
     let mut v = source.counts(kit, s, side);
     for o in (0..kit.game.roles().len()).filter(|o| *o != side) {
         for (x, c) in v.iter_mut().zip(source.counts(kit, s, o)) { *x -= c; }

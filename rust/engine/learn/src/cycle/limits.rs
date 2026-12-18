@@ -76,3 +76,16 @@ impl Default for Limits {
         Limits { share_propose: 1, share_fit: 2, share_choosing: 5, share_sealed: 2, student_ridge: 1.0, student_steps: 30, student_still: 1e-6, propose_decisions: 400, propose_write_decisions: 44, propose_per_cycle: 8, propose_shortlist: 200, propose_negated: 60, match_fuse: 200_000, line_most_plies: 40, line_teacher_depth: 12, line_teacher_lines: 3, line_end_score: 10_000.0, line_order_fuse: 20_000, trees_depth: 2, trees_rounds: 40, trees_rate: 0.3, bound_least: 30, bound_most: 16, space_win_at: 0.75, space_loss_at: 0.25, space_left: 300_000, space_halvings: 20, space_settle: 20_000, space_finish: 200_000 }
     }
 }
+
+/// PLAN 88 stage S21 (SYSTEM_SPEC 11, the block "The keep of a far goal is the gate's, on the engine's own games", piece 3 (b)): THE LIMITS OF THE MEASURE OF
+/// PAIRED GAMES (`cycle::paired`), kept apart from `Limits` so that adding them changes the key of no measure made before (`OwnOrderOnTheLog` hashes `Limits`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PairedLimits {
+    /// INVENTED (the number the match harness `the_games` has played since plan 88 stage S3, "so that the games differ"): the plies drawn at random from the
+    /// game's start by the hash of an opening's seed (`player::play`'s `random_plies`) that make an opening; every game of the measure starts there.
+    pub random_plies: usize,
+}
+
+impl Default for PairedLimits {
+    fn default() -> Self { PairedLimits { random_plies: 2 } }
+}

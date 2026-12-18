@@ -26,8 +26,9 @@
 //!                     the start and the kept candidates' goals (`LogRows::fit_on`) on the measure's own fitting games (the log's games numbered below
 //!                     `fit_games`). `choosing()` its choosing set, the rest of the log's games; `missing_labels()` the decisions of it graded 1 in both arms for a
 //!                     move with no label; `fitted()` the fits made (a fit is made once a list of goals held and read again from a memory).
-//! NOT HERE: piece 3 (b), `PairedGames` (the engine's own play of an opening, the twin with the seats changed); piece 1, the engine's own games made into a
-//! corpus (the harness's work). A goal kept is written to a goals file and read by play only after a person has seen the table (the harness's).
+//! NOT HERE: piece 3 (b), `PairedGames` (the engine's own play of an opening, the twin with the seats changed), which is `cycle::paired` (plan 88 stage S21);
+//! piece 1, the engine's own games made into a corpus (the harness's work). A goal kept is written to a goals file and read by play only after a person has
+//! seen the table (the harness's).
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
@@ -42,7 +43,8 @@ use crate::gate::runner::judge;
 use crate::gate::{Candidate, Choosing, GameGrade, GameOf, GameScore, Grade, Measure, Profile, Reading, Score, Verdict};
 
 /// The sha256 of some parts, each written with its length first, so that no two lists of parts give the same text (the form of `gate::registry::profile_hash`).
-fn hash_of(parts: &[&str]) -> String {
+/// Also the key of the measure `cycle::paired::PairedGames` and of its choosing set (plan 88 stage S21).
+pub(super) fn hash_of(parts: &[&str]) -> String {
     let mut text = String::new();
     for p in parts { text.push_str(&format!("{}:{};", p.len(), p)); }
     cs_rep::sha::sha256_hex(text.as_bytes())

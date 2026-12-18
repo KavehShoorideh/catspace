@@ -44,6 +44,9 @@
 //!                           around them (seed, play, compare, fit). Its interface is at the head of its file.
 //!   `keep`                  PLAN 88 stage S19: the finder's stop as a door (`Keep`, kinds `TheHeldOutFalls` and `TheGateSays`), a far goal as a candidate of the
 //!                           gate (`FarGoal`), the measure of the engine's own order on a log (`OwnOrderOnTheLog`). Its interface is at the head of its file.
+//!   `paired`                PLAN 88 stage S21: the measure `PairedGames` (the engine's own games from openings, each from both seats, played with and without a
+//!                           subject goal behind the door `PlaysOpenings`), its position `Opening` and a far goal read at openings (`FarGoalAtOpenings`). Its
+//!                           interface is at the head of its file.
 //!   `limits`                every number of these pieces, named.
 pub mod bound;
 pub mod claim;
@@ -51,6 +54,7 @@ pub mod corpus;
 pub mod keep;
 pub mod limits;
 pub mod line;
+pub mod paired;
 pub mod pattern;
 pub mod player;
 pub mod propose;
