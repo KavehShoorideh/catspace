@@ -52,6 +52,10 @@
 //! hands it to the gate (its ledger `gate_ledger.jsonl` in `SP_OUT`). Fast: on a log made here as `play` now writes it, the gate keeps the cause and refuses the
 //! noise for no gain, and a log written before the stage is refused by the measure only; `play` logs the calculated balance of each column, the kind of what
 //! comes first and the least worth, and the engine's own order is read from the log.
+//! PLAN 88 stage S21 (SYSTEM_SPEC 11, the same block, piece 3 (b) `PairedGames`): THE PAIRED GAMES (ignored), `the_paired_games`: an existing finder log read once,
+//! the estimate of each assembly fitted on it, the engine played with and without a subject goal from the same openings and seats against a fixed other side,
+//! judged by the gate (see its own head). Fast, with a made-up player behind the door of a match: twins are one counting unit; a subject that wins more is kept
+//! under `core` and one that changes nothing is refused by `gain`; both assemblies are played on the same openings; each assembly is played once.
 //! The game is named once, in `GAME`, to open it and to find its given data; its records of moves and, in the comments of the counts made by hand, its
 //! places are written where a test plays or counts them.
 use std::io::{BufRead, BufReader, Write};
@@ -78,13 +82,16 @@ use cs_learn::cycle::space::{top_unit_worth, UNREAD};
 use cs_learn::cycle::space::{estimate_of, LevelsOfWorth, GOAL_LEVEL, GOAL_LEVEL_AFTER, LEVELS_AFTER_SECOND};
 use cs_learn::cycle::space::{candidate_goals, candidate_name, find_goals, found_goals_file, LogRows, FINDER_START};
 use cs_learn::cycle::keep::{FarGoal, OwnOrderOnTheLog, TheGateSays, TheHeldOutFalls};
+use cs_learn::cycle::limits::PairedLimits;
+use cs_learn::cycle::paired::{score_of, FarGoalAtOpenings, MatchAsked, MatchPlayed, Opening, OpeningPlayed, PairedGames, PlaysOpenings, SEATS};
 use cs_learn::cycle::teach::{ask_all, ByText, OutsideEngine, Remembered};
 use cs_learn::cycle::Spot;
 use cs_learn::gate::checks::profile_of;
 use cs_learn::gate::ledger::Ledger;
 use cs_learn::gate::limits::Limits as GateLimits;
 use cs_learn::gate::registry::PROFILES;
-use cs_learn::gate::{Candidate, Profile, Reading, Row, Verdict};
+use cs_learn::gate::runner::judge;
+use cs_learn::gate::{units_of, Candidate, Measure, Profile, Reading, Row, Verdict};
 use cs_workspace::{Estimate, How, Standing, Wdl};
 
 type R = Ruled<KernelGame>;
@@ -1439,6 +1446,110 @@ fn the_finder_keeps_the_cause_and_not_the_noise() {
     assert!(find_goals(&none_held, &[FINDER_FAR[0].to_string()], &mut TheHeldOutFalls, &l, 2).is_err());
 }
 
+/// PLAN 88 stage S21: A MADE-UP PLAYER BEHIND THE DOOR OF A MATCH (no outside program, no game played). Our seat wins every opening where the estimate reads the
+/// far goal `wins_with`; otherwise it loses where the seed is even and the game is stopped unended where it is odd. Every asking is recorded: the estimate's far
+/// goals, the goals named in the goals file handed, the openings.
+struct MadeUpMatch { wins_with: &'static str, calls: Mutex<Vec<(Vec<String>, Vec<String>, Vec<Opening>)>> }
+impl PlaysOpenings for MadeUpMatch {
+    fn card(&self) -> String { format!("a made-up player of the fast test: our seat wins where the estimate reads `{}`; else it loses at an even seed and the game is not ended at an odd one", self.wins_with) }
+    fn play(&self, asked: &MatchAsked) -> Result<MatchPlayed, String> {
+        let names: Vec<String> = asked.goals["goals"].as_array().ok_or("the goals file has no array `goals`")?.iter().map(|g| g["name"].as_str().unwrap_or("?").to_string()).collect();
+        self.calls.lock().unwrap().push((asked.model.far.clone(), names, asked.openings.to_vec()));
+        let wins = asked.model.far.iter().any(|f| f == self.wins_with);
+        let games = asked.openings.iter().map(|o| {
+            let ours = |a: i64, b: i64| { let mut v = vec![b; SEATS]; v[o.seat] = a; Some(v) };
+            OpeningPlayed { outcome: if wins { ours(100, 0) } else if o.seed % 2 == 0 { ours(0, 100) } else { None }, plies: 40 }
+        }).collect();
+        Ok(MatchPlayed { games, decisions: 20 * asked.openings.len() as u64, positions: 1000 * asked.openings.len() as u64 })
+    }
+}
+
+/// the openings of the fast test of the paired games (each played from both seats)
+const PAIRED_OPENINGS: u64 = 30;
+
+/// PLAN 88 stage S21 (SYSTEM_SPEC 11, the block "The keep of a far goal is the gate's, on the engine's own games", piece 3 (b) `PairedGames`): THE MEASURE OF
+/// PAIRED GAMES with a made-up player behind its door (`MadeUpMatch`), on the log made for the finder (its fitting games fitted; nothing replayed). (i) The
+/// choosing set is each seed from both seats, a gate game a position, and a game and its twin are ONE counting unit; a seed named twice or none is refused. (ii)
+/// The score of a game for a seat: won 1, lost 0, drawn or not ended 1/2. (iii) A far goal read at openings keeps the log's goal's name, key and what it rests
+/// on, reads our count less theirs (the twin reads the negation), errs at an opening it was not made for, and with no random ply every opening is the start,
+/// where the count is the same for both sides. (iv) Under `core`, THE SUBJECT THAT WINS MORE (`the cause`, with which our seat wins every game) is kept, and THE
+/// SUBJECT THAT CHANGES NOTHING (`the noise`) is refused by `gain` for no gain. (v) BOTH ASSEMBLIES ARE PLAYED ON THE SAME OPENINGS, every opening of the set from
+/// both seats, each with a goals file of exactly its estimate's far goals; EACH ASSEMBLY IS PLAYED ONCE: three askings of the door for the two judgings (the
+/// assembly of the goals held alone is read from the memory the second time), none for grading again.
+#[test]
+fn paired_games_pair_the_twins_play_each_assembly_once_on_the_same_openings_and_keep_only_the_subject_that_wins_more() {
+    let (l, pl) = (CycleLimits::default(), PairedLimits::default());
+    let dir = scratch("paired");
+    let log = dir.join("log.jsonl");
+    let (text, memory) = finder_log_with(GATE_FIT_GAMES + 2, GATE_PER, true);
+    std::fs::write(&log, text).unwrap();
+    let rows = LogRows::read(&log, &Remembered::of_text(&memory), &FitKinds::default(), GATE_FIT_GAMES, &l).unwrap();
+    let start = vec![FINDER_FAR[0].to_string()];
+    let goals = finder_goals();
+    let door = MadeUpMatch { wins_with: FINDER_FAR[1], calls: Mutex::new(vec![]) };
+    let measure = PairedGames::new(&rows, &start, &goals, &door, &l, &pl).unwrap();
+    assert!(PairedGames::new(&rows, &["a goal the log does not hold".to_string()], &goals, &door, &l, &pl).is_err());
+    // (i) the choosing set: twins are one unit
+    let seeds: Vec<u64> = (0..PAIRED_OPENINGS).map(|j| 88_000 + j).collect();
+    let choosing = measure.choosing(&seeds).unwrap();
+    let n = PAIRED_OPENINGS as usize;
+    assert_eq!(choosing.games.len(), 2 * n);
+    assert!(choosing.games.iter().all(|g| g.positions.len() == 1 && g.id == g.positions[0].id()));
+    assert!(choosing.games.iter().all(|g| { let o = g.positions[0]; g.twin.as_deref() == Some(Opening { seed: o.seed, seat: 1 - o.seat }.id().as_str()) }));
+    assert_eq!(units_of(&choosing.games), (0..n).flat_map(|u| [u, u]).collect::<Vec<_>>(), "a game and its twin are one counting unit");
+    assert!(measure.choosing(&[1, 2, 1]).is_err() && measure.choosing(&[]).is_err());
+    // (ii) the score of a game for a seat
+    assert_eq!([score_of(&Some(vec![100, 0]), 0), score_of(&Some(vec![100, 0]), 1), score_of(&Some(vec![50, 50]), 1), score_of(&None, 0)].map(Result::unwrap), [1.0, 0.0, 0.5, 0.5]);
+    assert!(score_of(&Some(vec![100]), 0).is_err() && score_of(&Some(vec![100, 0]), 2).is_err());
+    // (iii) a far goal read at openings
+    let k = kit();
+    let openings: Vec<Opening> = choosing.games.iter().map(|g| g.positions[0]).collect();
+    let at = |name: &str, pl: &PairedLimits| FarGoalAtOpenings::of(&FarGoal::of(&rows, &goals, name).unwrap(), &goals, &k, &openings, pl).unwrap();
+    let (cause, noise) = (at(FINDER_FAR[1], &pl), at(FINDER_FAR[2], &pl));
+    let in_log = FarGoal::of(&rows, &goals, FINDER_FAR[1]).unwrap();
+    assert_eq!((cause.name(), cause.key(), cause.rests_on()), (Candidate::<Spot>::name(&in_log), Candidate::<Spot>::key(&in_log), Candidate::<Spot>::rests_on(&in_log)));
+    let level = |o: Opening| match cause.read(&o).unwrap() { Reading::Absent => 0, Reading::Value(v) => v };
+    assert!(seeds.iter().all(|s| level(Opening { seed: *s, seat: 0 }) == -level(Opening { seed: *s, seat: 1 })), "ours less theirs: the twin reads the negation");
+    println!("OBS 88 S21 the cause (the count `may_move`) read at the openings for the first seat: {:?}", seeds.iter().map(|s| level(Opening { seed: *s, seat: 0 })).collect::<Vec<_>>());
+    assert!(seeds.iter().filter(|s| level(Opening { seed: **s, seat: 0 }) != 0).count() > 1);
+    assert!(cause.read(&Opening { seed: 1, seat: 0 }).is_err());
+    let at_start = at(FINDER_FAR[1], &PairedLimits { random_plies: 0 });
+    assert!(openings.iter().all(|o| at_start.read(o) == Ok(Reading::Absent)), "with no random ply every opening is the start");
+    // (iv) and (v): the gate under `core`
+    let profile: Profile<Opening> = profile_of(PROFILES.iter().find(|p| p.name == "core").unwrap()).unwrap();
+    let path = dir.join("gate_ledger.jsonl");
+    let _ = std::fs::remove_file(&path);
+    let mut ledger = Ledger::open(&path).unwrap();
+    let kept = judge(&cause, &[], &choosing, &measure, &profile, &GateLimits::default(), &mut ledger, "the fast test, the cause").unwrap();
+    assert_eq!(kept, Verdict::Kept);
+    let calls = door.calls.lock().unwrap().clone();
+    assert_eq!(calls.len(), 2, "the gain grades the goals held and then the goals held with the subject, each played once");
+    assert_eq!((calls[0].0.clone(), calls[1].0.clone()), (start.clone(), vec![FINDER_FAR[0].to_string(), FINDER_FAR[1].to_string()]));
+    // the check feeds the units in its own order (by the hash of their ids), the same for both gradings
+    assert_eq!(calls[0].2, calls[1].2, "both assemblies are played on the same openings and seats, in the same order");
+    for (far, named, played) in &calls {
+        assert_eq!(far, named, "the goals file handed holds exactly the estimate's far goals");
+        let mut sorted = played.clone();
+        sorted.sort();
+        assert_eq!(sorted, openings, "every opening of the set, from both seats, once");
+    }
+    let refused = judge(&noise, &[], &choosing, &measure, &profile, &GateLimits::default(), &mut ledger, "the fast test, the noise").unwrap();
+    assert!(matches!(&refused, Verdict::Refused { check, reason, .. } if check == "gain" && reason == "no_gain"), "{refused:?}");
+    assert_eq!(door.calls.lock().unwrap().len(), 3, "the assembly of the goals held alone is read from the memory");
+    measure.grade(&[], &choosing.games, 0).unwrap();
+    measure.grade(&[&cause], &choosing.games[..4], 7).unwrap();
+    assert_eq!(door.calls.lock().unwrap().len(), 3, "grading again plays nothing");
+    let gain = ledger.rows().iter().find_map(|r| if let Row::Verdict { verdict: Verdict::Kept, answers, .. } = r { answers.iter().find(|a| a.check == "gain").cloned() } else { None }).unwrap();
+    println!("OBS 88 S21 the paired games with a made-up player: the cause, gain {}", gain.evidence);
+    assert!(gain.evidence["units"].as_u64() == Some(PAIRED_OPENINGS) && gain.evidence["newly_wrong"].as_u64() == Some(0), "{}", gain.evidence);
+    // what the measure records of each assembly: the goals held alone lose the even seeds and leave the odd ones unended; with the cause every game is won
+    let a = measure.assemblies();
+    assert_eq!(a.len(), 3);
+    assert_eq!((a[0].games, a[0].won, a[0].drawn, a[0].not_ended, a[0].lost, a[0].score, a[0].calls), (2 * n, 0, 0, n, n, 0.25, 1));
+    assert_eq!((a[1].games, a[1].won, a[1].score, a[1].goals.len(), a[1].decisions), (2 * n, 2 * n, 1.0, 2, 40 * PAIRED_OPENINGS));
+    assert_eq!((a[2].goals.clone(), a[2].score), (vec![FINDER_FAR[0].to_string(), FINDER_FAR[2].to_string()], 0.25));
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------------- the harness
 
 /// PLAN 88 stage S2c: THE RELATIONS OF THE FACT LANGUAGE THAT ARE ANSWERS OF A SEARCH OR OF THE RULES (plan 84: whether a side can keep, can force, threatens, can
@@ -1983,4 +2094,155 @@ fn the_games() {
     println!("OBS 88 games, one game printed (ours the first seat, the other side {}): {plies} plies; the outcome by the rules {:?}; our stops {stops:?}; positions read by our decisions {spent}; {:.1} s; the records in {}", opponent.card(), g.outcome(&s), t.elapsed().as_secs_f64(), file.display());
     println!("OBS 88 games, the moves: {}", names.join(" "));
     println!("OBS 88 games: {:.1} s in all", t_all.elapsed().as_secs_f64());
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------------------ the paired games (stage S21)
+
+/// PLAN 88 stage S21: THE DOOR OF A MATCH AS THE HARNESS FILLS IT (`cs_learn::cycle::paired::PlaysOpenings`). Each asking makes our mover as `the_games` makes
+/// it (`SpaceMover` over the estimate handed, the kept facts, the far goals of the goals file handed and nothing else, the working space's limits, the kinds) and
+/// plays the openings on `threads` threads, each thread its own kit and its own other side (for the outside program its own child process, killed when the
+/// thread ends): our mover at the opening's seat, `player::play` from the seed with the random plies handed, at most `most` plies. It answers each game's
+/// outcome and plies in the order asked, and the decisions of our mover over the asking with the positions they read.
+struct HarnessMatch { kept: Arc<KeptFacts>, which_facts: String, ws: WsLimits, l: CycleLimits, kinds: Kinds, opponent: Opponent, most: usize, threads: usize }
+impl PlaysOpenings for HarnessMatch {
+    fn card(&self) -> String {
+        format!("our engine: the working space's decision (SP_FACTS={}, {} kept facts: {}; the positions a side has for a game {} (SP_LEFT); the working space's limits {:?}; the kinds {:?}) against {}; at most {} plies a game",
+            self.which_facts, self.kept.texts.len(), self.kept.texts.join(" | "), self.l.space_left, self.ws, self.kinds, self.opponent.card(), self.most)
+    }
+    fn play(&self, asked: &MatchAsked) -> Result<MatchPlayed, String> {
+        let k = kit();
+        let source: Arc<dyn GoalSource<R>> = Arc::new(HandGoals::of_text(&asked.goals.to_string(), &k.game)?);
+        let space = SpaceMover::new(Arc::new(asked.model.clone()), self.kept.clone(), source, &make(), self.ws, &self.l)?.with_kinds(self.kinds.clone());
+        let n = asked.openings.len();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let mut played: Vec<(usize, OpeningPlayed)> = std::thread::scope(|sc| {
+            let hs: Vec<_> = (0..self.threads.min(n.max(1))).map(|_| sc.spawn(|| {
+                let kit = kit(); let other = self.opponent.make(); let mut v = vec![];
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed); if i >= n { break; }
+                    let o = asked.openings[i];
+                    let players: [&dyn Mover<R>; 2] = if o.seat == 0 { [&space, &*other] } else { [&*other, &space] };
+                    let p = cs_learn::cycle::player::play(&kit, players, o.seed, asked.random_plies, self.most);
+                    v.push((i, OpeningPlayed { outcome: p.outcome, plies: p.plies }));
+                }
+                v
+            })).collect();
+            hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
+        });
+        played.sort_by_key(|x| x.0);
+        let (decisions, positions, _) = space.read_counts();
+        Ok(MatchPlayed { games: played.into_iter().map(|x| x.1).collect(), decisions, positions })
+    }
+}
+
+/// What a far goal reads at the openings of a choosing set, for a person: each value with its count of positions, and the counting units in which it is not absent.
+fn readings_at(c: &dyn Candidate<Opening>, choosing: &cs_learn::gate::Choosing<Opening>) -> String {
+    let units = units_of(&choosing.games);
+    let mut values: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    let mut present = std::collections::BTreeSet::new();
+    for (g, u) in choosing.games.iter().zip(&units) {
+        for o in &g.positions {
+            let r = c.read(o);
+            if matches!(r, Ok(Reading::Value(_))) { present.insert(*u); }
+            *values.entry(match r { Ok(Reading::Absent) => "absent".to_string(), Ok(Reading::Value(v)) => v.to_string(), Err(e) => format!("error: {e}") }).or_default() += 1;
+        }
+    }
+    format!("values {values:?}; not absent in {} of {} units", present.len(), units.iter().max().map_or(0, |u| u + 1))
+}
+
+/// PLAN 88 stage S21 (SYSTEM_SPEC 11, the block "The keep of a far goal is the gate's, on the engine's own games", piece 3 (b) `PairedGames`; ignored): THE STEP
+/// "PLAY AGAIN" OF THE LOOP. Does the engine that plays with the goals held at the start, the goals `SP_KEPT` and the goal `SP_SUBJECT` score more against a
+/// fixed other side than the engine without `SP_SUBJECT`, at the same share of positions a decision? Nothing is replayed of the log: it is read once
+/// (`SP_LOG`, a `log_candidates.jsonl` of `the_finder`, with `SP_GOALS` its `goals_candidates.json`, `SP_MEMORY` the teacher's memory, read only, never the
+/// outside program; `SP_FIT_GAMES` its games numbered below that are fitted) and each assembly's estimate is fitted on it (`LogRows::fit_on`). The environment
+/// besides: `SP_KEPT` (a comma list of goal names held besides the goal held at the start, `FINDER_START`; may be empty), `SP_SUBJECT` (one goal name),
+/// `SP_MATCH` (openings, 20; each from both seats, so 2 x SP_MATCH games an assembly), `SP_FIRST_GAME` (0; the seeds are 88000 + SP_FIRST_GAME + j), `SP_PLIES`
+/// (200), `SP_OPPONENT` (as `the_games`), `SP_LEFT`, `SP_LINE_MOVES`, `SP_ITEMS`, `SP_FACTS`, `SP_LEDGER` (the kept facts our engine reads, as `the_games`;
+/// they must be the log's), the assembly's kinds (`kinds_of_env`), `SP_PROFILE` (the gate's, `core` by default), `SP_OUT` (no default; the gate ledger
+/// `gate_ledger.jsonl` there, refused where it already holds rows). It asks `gate::runner::judge` and prints `OBS 88 paired` lines: what each candidate reads at
+/// the openings; for each assembly played the games won, drawn, not ended, lost, the score, the positions read a decision and the seconds; every check's answer
+/// and evidence; every stage timed.
+#[test]
+#[ignore]
+fn the_paired_games() {
+    let t_all = Instant::now();
+    let l = CycleLimits { space_left: env_u("SP_LEFT", CycleLimits::default().space_left), ..CycleLimits::default() };
+    let ws = WsLimits { items: env_u("SP_ITEMS", WsLimits::default().items as u64) as usize, line_moves: env_u("SP_LINE_MOVES", WsLimits::default().line_moves as u64) as u32, ..WsLimits::default() };
+    let pl = PairedLimits::default();
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let out = PathBuf::from(std::env::var("SP_OUT").expect("SP_OUT"));
+    std::fs::create_dir_all(&out).unwrap();
+    // the gate does not judge a key again on the same terms (the decision is final), so a ledger left by an earlier run is refused here, before anything runs
+    let gate_ledger = out.join("gate_ledger.jsonl");
+    assert!(std::fs::metadata(&gate_ledger).map_or(true, |m| m.len() == 0), "{} holds the verdicts of an earlier run, and the gate does not judge a far goal again on the same terms (the decision is final); move it away or name another SP_OUT", gate_ledger.display());
+    let ledger = out.join("ledger_read.jsonl");
+    std::fs::copy(std::env::var("SP_LEDGER").expect("SP_LEDGER"), &ledger).unwrap();
+
+    // THE INPUTS
+    let t = Instant::now();
+    let k = kit();
+    let which_facts = std::env::var("SP_FACTS").unwrap_or_else(|_| "all".into());
+    assert!(["all", "board"].contains(&which_facts.as_str()), "SP_FACTS: `all` or `board`, not `{which_facts}`");
+    let kept_all = kept_of(&ledger, &l);
+    let kept = Arc::new(if which_facts == "board" { board_facts(&kept_all) } else { kept_all });
+    let log = PathBuf::from(std::env::var("SP_LOG").expect("SP_LOG"));
+    let goals_file = PathBuf::from(std::env::var("SP_GOALS").expect("SP_GOALS"));
+    let goals: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&goals_file).unwrap()).unwrap();
+    let teacher = Remembered::open(&PathBuf::from(std::env::var("SP_MEMORY").expect("SP_MEMORY"))).unwrap();
+    let fit_games: usize = std::env::var("SP_FIT_GAMES").expect("SP_FIT_GAMES").parse().expect("SP_FIT_GAMES is a whole number");
+    println!("OBS 88 paired inputs: SP_FACTS={which_facts}: {} kept facts; the goals file {} ({} goals); the teacher's memory holds {} positions (read only); {threads} threads; {:.2} s",
+        kept.texts.len(), goals_file.display(), goals["goals"].as_array().map_or(0, |a| a.len()), teacher.remembered(), t.elapsed().as_secs_f64());
+    let t = Instant::now();
+    let rows = LogRows::read(&log, &teacher, &FitKinds::default(), fit_games, &l).unwrap();
+    println!("OBS 88 paired the log read once: {} far goals, {} kept facts, {} decisions held out of the fit (the games numbered {fit_games} and on), {} labelled decisions in all; {:.2} s",
+        rows.far.len(), rows.facts.len(), rows.held_out, rows.labelled().iter().filter(|x| **x).count(), t.elapsed().as_secs_f64());
+    for f in &rows.facts { assert!(kept.texts.contains(f), "the log's kept fact `{f}` is not among the kept facts our engine reads (SP_LEDGER, SP_FACTS={which_facts}); the estimates fitted on the log could not be read"); }
+
+    // THE MEASURE, THE OPENINGS, THE CANDIDATES
+    let t = Instant::now();
+    let start = vec![candidate_name(FINDER_START, None)];
+    let kept_names: Vec<String> = std::env::var("SP_KEPT").unwrap_or_default().split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
+    let subject_name = std::env::var("SP_SUBJECT").expect("SP_SUBJECT");
+    assert!(!kept_names.contains(&subject_name) && !start.contains(&subject_name), "SP_SUBJECT `{subject_name}` is held already (the start {start:?}, SP_KEPT {kept_names:?})");
+    let (openings_n, most) = (env_u("SP_MATCH", 20), env_u("SP_PLIES", 200) as usize);
+    let first_game = env_u("SP_FIRST_GAME", 0);
+    let seeds: Vec<u64> = (0..openings_n).map(|j| 88_000 + first_game + j).collect();
+    let kinds = kinds_of_env();
+    let opponent = Opponent::of_env();
+    let door = HarnessMatch { kept: kept.clone(), which_facts: which_facts.clone(), ws, l, kinds: kinds.clone(), opponent, most, threads };
+    let measure = PairedGames::new(&rows, &start, &goals, &door, &l, &pl).unwrap();
+    let choosing = measure.choosing(&seeds).unwrap();
+    let openings: Vec<Opening> = choosing.games.iter().flat_map(|g| g.positions.clone()).collect();
+    let at_openings = |name: &str| FarGoalAtOpenings::of(&FarGoal::of(&rows, &goals, name).unwrap(), &goals, &k, &openings, &pl).unwrap();
+    let kept_goals: Vec<FarGoalAtOpenings> = kept_names.iter().map(|n| at_openings(n)).collect();
+    let subject = at_openings(&subject_name);
+    println!("OBS 88 paired the match: {}", door.card());
+    println!("OBS 88 paired the choosing set: {} ({} games, {} counting units); the goals held at the start {start:?}, kept {kept_names:?}, the subject `{subject_name}`; {:.2} s",
+        choosing.name, choosing.games.len(), units_of(&choosing.games).iter().max().map_or(0, |u| u + 1), t.elapsed().as_secs_f64());
+    for c in kept_goals.iter().chain(std::iter::once(&subject)) {
+        println!("OBS 88 paired the reading at the openings (the goal's level for our seat, {} plies at random from the start) of `{}`: {}", pl.random_plies, c.name(), readings_at(c, &choosing));
+    }
+
+    // THE GATE: the matches are played inside it, when the check `gain` asks the measure
+    let t = Instant::now();
+    let profile_name = std::env::var("SP_PROFILE").unwrap_or_else(|_| "core".into());
+    let profile: Profile<Opening> = profile_of(PROFILES.iter().find(|p| p.name == profile_name).unwrap_or_else(|| panic!("SP_PROFILE: no profile `{profile_name}`"))).unwrap();
+    let mut gate = Ledger::open(&gate_ledger).unwrap();
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let kept_refs: Vec<&dyn Candidate<Opening>> = kept_goals.iter().map(|g| g as &dyn Candidate<Opening>).collect();
+    let verdict = judge(&subject, &kept_refs, &choosing, &measure, &profile, &GateLimits::default(), &mut gate, &format!("the paired games, {since} s after 1970-01-01")).unwrap();
+    println!("OBS 88 paired the gate: `{subject_name}`: {verdict:?} under the profile `{profile_name}`; {:.1} s (the matches played inside it)", t.elapsed().as_secs_f64());
+    let assemblies = measure.assemblies();
+    if assemblies.is_empty() { println!("OBS 88 paired: no game was played (the gate decided before the check of the gain asked the measure)"); }
+    for a in &assemblies {
+        println!("OBS 88 paired assembly {:?}: {} games, won {}, drawn {}, not ended {}, lost {}; the score {:.3}; {} decisions of ours read {} positions, {:.0} a decision; the fit {:.2} s, the play {:.1} s ({} askings of the door)",
+            a.goals, a.games, a.won, a.drawn, a.not_ended, a.lost, a.score, a.decisions, a.positions, a.positions as f64 / a.decisions.max(1) as f64, a.fit_seconds, a.play_seconds, a.calls);
+    }
+    for row in gate.rows() {
+        if let Row::Verdict { name, verdict, answers, profile, .. } = row {
+            println!("OBS 88 paired the gate: `{name}`: {verdict:?} under the profile `{profile}`");
+            for a in answers { println!("OBS 88 paired the gate: `{name}`, the check `{}` ({:?}): {:?}; evidence {}", a.check, a.state, a.answer, a.evidence); }
+        }
+    }
+    println!("OBS 88 paired: {:.1} s in all", t_all.elapsed().as_secs_f64());
 }
