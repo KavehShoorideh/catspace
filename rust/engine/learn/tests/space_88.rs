@@ -48,6 +48,10 @@
 //! move; MEASUREMENT ONLY: nothing of our decision asks it).
 //! THE FINDER (ignored), `the_finder` (plan 88 stage S17): the candidates written, the seed and the play once with them as the source, the selection, the goals
 //! found written as `goals_found.json` in `SP_OUT`; driven by the environment as the crank is (see its own head; `SP_FIT_GAMES` must be below `SP_GAMES`).
+//! PLAN 88 stage S19 (SYSTEM_SPEC 11, the block "The keep of a far goal is the gate's, on the engine's own games"): the finder's stop is a door; `SP_KEEP=gate`
+//! hands it to the gate (its ledger `gate_ledger.jsonl` in `SP_OUT`). Fast: on a log made here as `play` now writes it, the gate keeps the cause and refuses the
+//! noise for no gain, and a log written before the stage is refused by the measure only; `play` logs the calculated balance of each column, the kind of what
+//! comes first and the least worth, and the engine's own order is read from the log.
 //! The game is named once, in `GAME`, to open it and to find its given data; its records of moves and, in the comments of the counts made by hand, its
 //! places are written where a test plays or counts them.
 use std::io::{BufRead, BufReader, Write};
@@ -73,9 +77,14 @@ use cs_learn::cycle::space::{finish, fitting_of, fittings, parts, ClassAcrossPos
 use cs_learn::cycle::space::{top_unit_worth, UNREAD};
 use cs_learn::cycle::space::{estimate_of, LevelsOfWorth, GOAL_LEVEL, GOAL_LEVEL_AFTER, LEVELS_AFTER_SECOND};
 use cs_learn::cycle::space::{candidate_goals, candidate_name, find_goals, found_goals_file, LogRows, FINDER_START};
+use cs_learn::cycle::keep::{FarGoal, OwnOrderOnTheLog, TheGateSays, TheHeldOutFalls};
 use cs_learn::cycle::teach::{ask_all, ByText, OutsideEngine, Remembered};
+use cs_learn::cycle::Spot;
+use cs_learn::gate::checks::profile_of;
 use cs_learn::gate::ledger::Ledger;
-use cs_learn::gate::{Row, Verdict};
+use cs_learn::gate::limits::Limits as GateLimits;
+use cs_learn::gate::registry::PROFILES;
+use cs_learn::gate::{Candidate, Profile, Reading, Row, Verdict};
 use cs_workspace::{Estimate, How, Standing, Wdl};
 
 type R = Ruled<KernelGame>;
@@ -1240,7 +1249,14 @@ const FINDER_FAR: [&str; 3] = ["the goal held at the start", "the cause", "the n
 /// nothing standing, the three far goals of `FINDER_FAR`. At the decision `p` of the game `g`, the level after the move numbered `j` is: of the goal held at the
 /// start (g + 2p + 3j) mod 5; of THE CAUSE (j + g + p) mod 4, four different levels in the four columns; of THE NOISE (131 g + 31 p + 17 j + 7 j^2) mod 11.
 /// The teacher's expected score of a move for its mover is 0.5 + 0.1 x the level of the cause after it, and nothing else: the cause is the whole of the target.
-fn finder_log(games: usize, per: usize) -> (String, String) {
+fn finder_log(games: usize, per: usize) -> (String, String) { finder_log_with(games, per, false) }
+
+/// `finder_log`, and with `engine` (plan 88 stage S19) a log as `play` writes it since that stage, from which the engine's own order is read: every column logs
+/// `calculated` 0 (no calculated balance tells its moves apart, so the estimate orders them), every decision `first` (the kind used of `FIRSTS`) and `least` 1;
+/// and the levels at the position (`far_before`) are not 0 everywhere but, at the decision `p` of the game `g`, of the goal held at the start (g + 2p) mod 5, of
+/// the cause (g + p) mod 4, of the noise (131 g + 31 p) mod 11, so that each far goal read as a candidate of the gate holds two values in more than one game.
+/// Without `engine` the text is `finder_log`'s, byte for byte.
+fn finder_log_with(games: usize, per: usize, engine: bool) -> (String, String) {
     let (mut log, mut memory) = (String::new(), String::new());
     for g in 0..games {
         for p in 0..per {
@@ -1248,14 +1264,139 @@ fn finder_log(games: usize, per: usize) -> (String, String) {
                 let after = format!("game {g} decision {p} after the move {j}");
                 let cause = ((j + g + p) % 4) as f64;
                 memory.push_str(&format!("{after}\tz0z0 0 {}\n", 1.0 - (0.5 + 0.1 * cause)));
-                serde_json::json!({ "move": format!("m{j}"), "after": after, "over": null, "against": [], "for": [], "settled": [], "holds": [],
-                    "far_after": [((g + 2 * p + 3 * j) % 5) as f64, cause, ((131 * g + 31 * p + 17 * j + 7 * j * j) % 11) as f64] })
+                let mut c = serde_json::json!({ "move": format!("m{j}"), "after": after, "over": null, "against": [], "for": [], "settled": [], "holds": [],
+                    "far_after": [((g + 2 * p + 3 * j) % 5) as f64, cause, ((131 * g + 31 * p + 17 * j + 7 * j * j) % 11) as f64] });
+                if engine { c["calculated"] = serde_json::json!(0.0); }
+                c
             }).collect();
-            log.push_str(&(serde_json::json!({ "game": g, "ply": p, "position": format!("game {g} decision {p}"), "moves": ["m0", "m1", "m2", "m3"], "chosen": "m0",
-                "stop": "separated", "spent": 0, "facts": [], "far": FINDER_FAR, "far_before": [0.0, 0.0, 0.0], "items": [], "columns": columns }).to_string() + "\n"));
+            let mut d = serde_json::json!({ "game": g, "ply": p, "position": format!("game {g} decision {p}"), "moves": ["m0", "m1", "m2", "m3"], "chosen": "m0",
+                "stop": "separated", "spent": 0, "facts": [], "far": FINDER_FAR, "far_before": [0.0, 0.0, 0.0], "items": [], "columns": columns });
+            if engine {
+                d["far_before"] = serde_json::json!([((g + 2 * p) % 5) as f64, ((g + p) % 4) as f64, ((131 * g + 31 * p) % 11) as f64]);
+                d["first"] = serde_json::json!(FIRSTS[0]);
+                d["least"] = serde_json::json!(1.0);
+            }
+            log.push_str(&(d.to_string() + "\n"));
         }
     }
     (log, memory)
+}
+
+/// The goals file of the far goals of the log made for the finder (plan 88 stage S19): a definition for each name of `FINDER_FAR` (made up: only its text is
+/// read, for the key of a far goal as a candidate of the gate).
+fn finder_goals() -> serde_json::Value {
+    serde_json::json!({ "goals": FINDER_FAR.iter().enumerate().map(|(i, n)| serde_json::json!({ "name": n, "count": "may_move", "says": format!("made up for the fast test, {i}") })).collect::<Vec<_>>() })
+}
+
+/// the games of the log made for the gate's keep (plan 88 stage S19): the fitted ones, those held out, and the decisions of a game
+const GATE_FIT_GAMES: usize = 8;
+const GATE_HELD_GAMES: usize = 60;
+const GATE_PER: usize = 6;
+
+/// PLAN 88 stage S19 (SYSTEM_SPEC 11, the block "The keep of a far goal is the gate's, on the engine's own games"): THE FINDER'S STOP AS THE GATE'S KEEP, on a log
+/// made here as `play` now writes it (`finder_log_with`, `GATE_FIT_GAMES` fitted games and `GATE_HELD_GAMES` held out, `GATE_PER` decisions a game). With
+/// `TheGateSays` under the profile `core`, the measure `OwnOrderOnTheLog`: the cause is the candidate of the first step and the gate keeps it (the engine's own
+/// order gives up about 0.15 a decision without it and nothing with it, over 60 games: an e-value above the level of the first place); the noise is the
+/// candidate of the second and the gate refuses it by the check `gain` for no gain; one verdict row each in the ledger of the test; the fits made are three
+/// (the memory reads the list fitted in the first step's second grade for the second step's first). The measure's choosing set is the held-out games, a game a
+/// unit; a far goal reads its level at a decision. A log written before the stage has no `calculated`: the fit and the finder read it as before, and only the
+/// measure (and the engine's own order) refuses it, saying why.
+#[test]
+fn the_gate_keeps_the_cause_and_not_the_noise() {
+    let l = CycleLimits::default();
+    let dir = scratch("finder_gate");
+    let log = dir.join("log.jsonl");
+    let (text, memory) = finder_log_with(GATE_FIT_GAMES + GATE_HELD_GAMES, GATE_PER, true);
+    std::fs::write(&log, text).unwrap();
+    let teacher = Remembered::of_text(&memory);
+    let rows = LogRows::read(&log, &teacher, &FitKinds::default(), GATE_FIT_GAMES, &l).unwrap();
+    assert!(rows.engine_order_readable().is_ok());
+    assert_eq!(rows.firsts(), vec![FIRSTS[0].to_string()]);
+    let start = vec![FINDER_FAR[0].to_string()];
+    let goals = finder_goals();
+    // a far goal as a candidate: its level at a decision, a whole decision only
+    let cause = FarGoal::of(&rows, &goals, FINDER_FAR[1]).unwrap();
+    let d = rows.decision_games().iter().position(|g| *g == 9).unwrap() + 2;
+    assert_eq!(cause.read(&Spot { decision: d as u32, option: None }), Ok(Reading::Value(((9 + 2) % 4) as i64)));
+    assert!(cause.read(&Spot { decision: d as u32, option: Some(0) }).is_err() && cause.read(&Spot { decision: 1_000_000, option: None }).is_err());
+    assert!(FarGoal::of(&rows, &goals, "a goal the log does not hold").is_err());
+    assert_ne!(cause.key(), FarGoal::of(&rows, &goals, FINDER_FAR[2]).unwrap().key());
+    // the gate's keep, its ledger a fresh file of the test
+    let path = dir.join("gate_ledger.jsonl");
+    let _ = std::fs::remove_file(&path);
+    let profile: Profile<Spot> = profile_of(PROFILES.iter().find(|p| p.name == "core").unwrap()).unwrap();
+    let mut keep = TheGateSays::new(&rows, &start, &goals, profile, GateLimits::default(), Ledger::open(&path).unwrap(), &l, "the fast test").unwrap();
+    let choosing = keep.choosing().clone();
+    assert_eq!((choosing.games.len(), choosing.games.iter().map(|g| g.positions.len()).sum::<usize>()), (GATE_HELD_GAMES, GATE_HELD_GAMES * GATE_PER));
+    assert!(choosing.games.iter().all(|g| g.twin.is_none() && g.id.starts_with("game ")));
+    assert_eq!(keep.measure().missing_labels(), 0);
+    let found = find_goals(&rows, &start, &mut keep, &l, 2).unwrap();
+    assert_eq!(found.goals, vec![FINDER_FAR[0].to_string(), FINDER_FAR[1].to_string()], "{:?}", found.steps);
+    assert_eq!(found.steps.len(), 2, "{:?}", found.steps);
+    let (s1, s2) = (&found.steps[0], &found.steps[1]);
+    assert!(s1.goal == FINDER_FAR[1] && s1.kept && s1.said == "KEPT", "{s1:?}");
+    assert!(s2.goal == FINDER_FAR[2] && !s2.kept && s2.said.contains("refused by the check `gain`") && s2.said.contains("no_gain"), "{s2:?}");
+    assert_eq!(keep.measure().fitted(), 3, "the fit of the goals held with the cause is made once and read again in the second step");
+    let verdicts: Vec<(&String, &Verdict, &Vec<cs_learn::gate::CheckAnswer>)> = keep.ledger().rows().iter().filter_map(|r| if let Row::Verdict { name, verdict, answers, .. } = r { Some((name, verdict, answers)) } else { None }).collect();
+    assert_eq!(verdicts.len(), 2);
+    assert_eq!((verdicts[0].0.as_str(), verdicts[0].1), (FINDER_FAR[1], &Verdict::Kept));
+    assert!(matches!(verdicts[1].1, Verdict::Refused { check, reason, .. } if check == "gain" && reason == "no_gain"), "{:?}", verdicts[1].1);
+    let gain = verdicts[0].2.iter().find(|a| a.check == "gain").unwrap();
+    println!("OBS 88 S19 the gate's keep on the log made here: the cause, gain {}", gain.evidence);
+    let e = &gain.evidence;
+    assert!(e["e_value"].as_f64().unwrap() >= e["stream"]["threshold"].as_f64().unwrap() && e["newly_wrong"].as_u64() == Some(0) && e["worsened_by"].as_f64() == Some(0.0), "{e}");
+    assert_eq!(e["units"].as_u64(), Some(GATE_HELD_GAMES as u64));
+    // a log written before the stage: read for the fit as before; the measure refuses it and says why
+    let old = dir.join("old_log.jsonl");
+    let (text, memory) = finder_log(12, 6);
+    std::fs::write(&old, text).unwrap();
+    let old_rows = LogRows::read(&old, &Remembered::of_text(&memory), &FitKinds::default(), 8, &l).unwrap();
+    assert!(old_rows.fit_on(&[0, 1], &l).is_ok() && find_goals(&old_rows, &start, &mut TheHeldOutFalls, &l, 2).is_ok());
+    let refused = OwnOrderOnTheLog::new(&old_rows, &start, &l).err().expect("a log with no calculated balance is refused");
+    println!("OBS 88 S19 a log written before the stage, asked of the measure: {refused}");
+    assert!(refused.contains("`calculated`") && refused.contains("before plan 88 stage S19"), "{refused}");
+    assert!(old_rows.given_up_by_engine(&found.model).is_err());
+    assert!(OwnOrderOnTheLog::new(&rows, &["a goal the log does not hold".to_string()], &l).is_err());
+}
+
+/// PLAN 88 stage S19: `play` logs for every column the calculated balance of its move as the decision read it and once a decision the kind of `FIRSTS` in force
+/// and the least worth; with the kind used the balance is the calculated one (here at least one column of the four positions is not 0: a move that takes or
+/// gives up a unit), with the estimate alone it is 0 everywhere; the log is read back and the engine's own order read from it under the estimate the decisions
+/// were made by puts first the move each decision chose.
+#[test]
+fn play_logs_the_calculated_balance_and_the_engine_order_reads_it() {
+    let (k, corpus, _) = small();
+    let (l, ws) = quick();
+    let kept = small_kept();
+    let dir = scratch("calculated");
+    let hand = hand_goals(&k);
+    let names = GoalSource::<R>::goals(&hand);
+    let model = Arc::new(SpaceModel::nothing_with(kept.texts.clone(), names.clone(), goals(), readings()[0]));
+    let (memory, _) = small_with_afters(&k, &corpus, 2);
+    for (kind, name) in [(FIRSTS[0], "used.jsonl"), (FIRSTS[2], "alone.jsonl")] {
+        let log = dir.join(name);
+        play(&corpus, &make(), &kept, &hand, &model, 2, &log, &l, &ws, &Kinds { first: kind.into(), ..Kinds::default() }, 2, "test").unwrap();
+        let mut calculated = vec![];
+        for line in std::fs::read_to_string(&log).unwrap().lines() {
+            let v: serde_json::Value = serde_json::from_str(line).unwrap();
+            assert_eq!((v["first"].as_str(), v["least"].as_f64()), (Some(kind), Some(cs_learn::cycle::space::least_of(&k))), "{}", v["first"]);
+            for c in v["columns"].as_array().unwrap() { calculated.push(c["calculated"].as_f64().unwrap_or_else(|| panic!("no calculated balance: {c}"))); }
+        }
+        println!("OBS 88 S19 play with `{kind}`: {} columns, the calculated balances not 0: {:?}", calculated.len(), calculated.iter().filter(|x| **x != 0.0).collect::<Vec<_>>());
+        if kind == FIRSTS[2] { assert!(calculated.iter().all(|x| *x == 0.0)); } else { assert!(calculated.iter().any(|x| *x != 0.0)); }
+        let rows = LogRows::read(&log, &memory, &FitKinds::default(), 1, &l).unwrap();
+        assert_eq!(rows.firsts(), vec![kind.to_string()]);
+        // under the estimate the decisions were made by, the engine's own order read from the log puts first the move each decision chose (on these four
+        // positions every decision stopped by separation)
+        let chosen: Vec<String> = std::fs::read_to_string(&log).unwrap().lines().map(|x| serde_json::from_str::<serde_json::Value>(x).unwrap()["chosen"].as_str().unwrap().to_string()).collect();
+        let names_of: Vec<Vec<String>> = std::fs::read_to_string(&log).unwrap().lines().map(|x| serde_json::from_str::<serde_json::Value>(x).unwrap()["moves"].as_array().unwrap().iter().map(|m| m.as_str().unwrap().to_string()).collect()).collect();
+        let first: Vec<String> = rows.first_by_engine(&model).unwrap().iter().zip(&names_of).map(|(j, names)| names[j.unwrap()].clone()).collect();
+        assert_eq!(first, chosen, "with `{kind}`");
+        let given = rows.given_up_by_engine(&rows.fit_on(&[0], &l).unwrap().0).unwrap();
+        assert_eq!(given.len(), 4);
+        // the positions after the moves past the first three are not held, so no decision has every move labelled
+        assert!(given.iter().all(|x| x.is_none()) && rows.labelled().iter().all(|x| !x));
+    }
 }
 
 /// PLAN 88 stage S17: THE SELECTION on the log made here (`finder_log`, 12 games of 6 decisions, the first 8 fitted, the last 4 held out). Started from the goal
@@ -1279,7 +1420,7 @@ fn the_finder_keeps_the_cause_and_not_the_noise() {
     assert_eq!((all.w.clone(), all.far.clone(), c.rows, c.positions), (by_fit.w, by_fit.far, by_fit_c.rows, by_fit_c.positions));
     assert_eq!((c.rows, c.positions, c.held_out), (8 * 6 * 4, 8 * 6, 24));
     // the selection
-    let found = find_goals(&rows, &[FINDER_FAR[0].to_string()], &l, 2).unwrap();
+    let found = find_goals(&rows, &[FINDER_FAR[0].to_string()], &mut TheHeldOutFalls, &l, 2).unwrap();
     assert_eq!(found.goals, vec![FINDER_FAR[0].to_string(), FINDER_FAR[1].to_string()], "{:?}", found.steps);
     assert_eq!(found.steps.len(), 2, "{:?}", found.steps);
     let (s1, s2) = (&found.steps[0], &found.steps[1]);
@@ -1292,10 +1433,10 @@ fn the_finder_keeps_the_cause_and_not_the_noise() {
     assert_eq!((fitted.measured, fitted.missing, held.measured, held.missing), (48, 0, 24, 0));
     let stranger = SpaceModel::nothing_with(vec![], vec!["a goal the log does not hold".into()], goals(), readings()[0]);
     assert!(rows.given_up(&stranger).is_err());
-    assert!(find_goals(&rows, &["a goal the log does not hold".to_string()], &l, 2).is_err());
+    assert!(find_goals(&rows, &["a goal the log does not hold".to_string()], &mut TheHeldOutFalls, &l, 2).is_err());
     // with no game held out, no stop can be decided
     let none_held = LogRows::read(&log, &teacher, &FitKinds::default(), 12, &l).unwrap();
-    assert!(find_goals(&none_held, &[FINDER_FAR[0].to_string()], &l, 2).is_err());
+    assert!(find_goals(&none_held, &[FINDER_FAR[0].to_string()], &mut TheHeldOutFalls, &l, 2).is_err());
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------- the harness
@@ -1471,6 +1612,10 @@ fn the_crank() {
 /// (`log_candidates.jsonl`), as the crank's first round; the teacher asked for the log; THE LOG READ ONCE (`LogRows`); THE SELECTION (`find_goals`, from the
 /// balance of worth, its fits on all cores); THE GOALS FOUND written as `goals_found.json` and read back as a goals file. Last, THE TEST OF IT (SYSTEM_SPEC 11):
 /// for each goal of the hand list, whether a candidate has its count and kinds, and whether that candidate was found and at which step.
+/// PLAN 88 stage S19, THE FINDER'S STOP (SYSTEM_SPEC 11, the block "The keep of a far goal is the gate's, on the engine's own games"): `SP_KEEP` names the kind of
+/// the door `Keep`: `held-out` (the default, the kind kept, `TheHeldOutFalls`) or `gate` (`TheGateSays` under the profile `core` with the gate's default limits and
+/// the measure `OwnOrderOnTheLog` over the log, its ledger `gate_ledger.jsonl` in `SP_OUT`, which must not hold an earlier run's verdicts); with `gate` every
+/// verdict row and each check's answer with its evidence are printed as lines `OBS 88 finder the gate`. The log must be one `play` wrote since stage S19.
 #[test]
 #[ignore]
 fn the_finder() {
@@ -1486,6 +1631,15 @@ fn the_finder() {
     let out = std::env::var("SP_OUT").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../artifacts/experiments/space_88"));
     let memory = std::env::var("SP_MEMORY").map(PathBuf::from).unwrap_or_else(|_| labels.with_file_name(format!("line_memory_depth{}.tsv", l.line_teacher_depth)));
     std::fs::create_dir_all(&out).unwrap();
+    // PLAN 88 stage S19: THE FINDER'S STOP, `SP_KEEP` (`held-out`, the kind kept and the default; `gate`, the gate's keep, its ledger `gate_ledger.jsonl` in
+    // `SP_OUT` and nowhere else). The gate does not judge a key again on the same terms (the decision is final), so a ledger left by an earlier run is refused
+    // here, before anything runs.
+    let which_keep = std::env::var("SP_KEEP").unwrap_or_else(|_| "held-out".into());
+    assert!(["held-out", "gate"].contains(&which_keep.as_str()), "SP_KEEP: `held-out` or `gate`, not `{which_keep}`");
+    let gate_ledger = out.join("gate_ledger.jsonl");
+    if which_keep == "gate" {
+        assert!(std::fs::metadata(&gate_ledger).map_or(true, |m| m.len() == 0), "SP_KEEP=gate: {} holds the verdicts of an earlier run, and the gate does not judge a far goal again on the same terms (the decision is final); move it away or name another SP_OUT", gate_ledger.display());
+    }
     let ledger = out.join("ledger_read.jsonl");
     std::fs::copy(std::env::var("SP_LEDGER").expect("SP_LEDGER"), &ledger).unwrap();
 
@@ -1543,7 +1697,29 @@ fn the_finder() {
     let rows = LogRows::read(&log, teacher, &FitKinds::default(), fit_games, &l).unwrap();
     println!("OBS 88 finder the log read once: {} far goals, {} kept facts, {} logged decisions held out; {:.2} s for the stage", rows.far.len(), rows.facts.len(), rows.held_out, t.elapsed().as_secs_f64());
     let start = vec![candidate_name(FINDER_START, None)];
-    let found = find_goals(&rows, &start, &l, threads).unwrap();
+    let found = if which_keep == "gate" {
+        // THE GATE'S KEEP (plan 88 stage S19): the profile `core`, the gate's default limits, the measure of the engine's own order on this log
+        let t = Instant::now();
+        let profile: Profile<Spot> = profile_of(PROFILES.iter().find(|p| p.name == "core").unwrap()).unwrap();
+        let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let run = format!("the finder, {since} s after 1970-01-01");
+        let mut keep = TheGateSays::new(&rows, &start, &candidates, profile, GateLimits::default(), Ledger::open(&gate_ledger).unwrap(), &l, &run).unwrap();
+        let choosing = keep.choosing();
+        println!("OBS 88 finder the keep: the gate's, under the profile `core`, by the measure of the engine's own order on the log (the kinds of what comes first in the log: {:?}); its choosing set: {} held-out games, {} decisions, of them {} with a move with no label (graded 1 in both arms); the ledger {}; {:.2} s to make",
+            rows.firsts(), choosing.games.len(), choosing.games.iter().map(|g| g.positions.len()).sum::<usize>(), keep.measure().missing_labels(), gate_ledger.display(), t.elapsed().as_secs_f64());
+        let found = find_goals(&rows, &start, &mut keep, &l, threads).unwrap();
+        for row in keep.ledger().rows() {
+            if let Row::Verdict { at, name, verdict, answers, profile, .. } = row {
+                println!("OBS 88 finder the gate: `{name}` ({at}): {verdict:?} under the profile `{profile}`");
+                for a in answers { println!("OBS 88 finder the gate: `{name}`, the check `{}` ({:?}): {:?}; evidence {}", a.check, a.state, a.answer, a.evidence); }
+            }
+        }
+        println!("OBS 88 finder the gate: {} fits made by the measure", keep.measure().fitted());
+        found
+    } else {
+        println!("OBS 88 finder the keep: the held-out falls (the kind kept; SP_KEEP=gate for the gate's)");
+        find_goals(&rows, &start, &mut TheHeldOutFalls, &l, threads).unwrap()
+    };
     for x in found.model.lines() { println!("OBS 88 finder the estimate fitted with the goals found: {x}"); }
 
     // THE GOALS FOUND as a goals file, read back as one
