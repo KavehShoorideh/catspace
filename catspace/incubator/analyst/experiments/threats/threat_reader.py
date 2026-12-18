@@ -1,0 +1,348 @@
+"""THE THREAT READER (branch `threats`, 2026-12-18; Kaveh: "I want basically first and second order threats ... the continuation of the threat until ...
+how do we define where the forced line stops"; goals: "either mate or losing material"; the outside program is a crutch for now).
+
+INTERFACE (written before the body).
+  read(fen) -> dict     for each side as the ATTACKER: the lowest order (0, 1, 2) at which that side has a tree of value 1 for the goal, the forced line of
+                        that tree, WHY THE LINE STOPS, and what the outside program says stands for that side. For the side to move also every move with the
+                        order of the threat it makes. Called by `main` (one position, OBS lines) and by whatever comes next on this branch.
+  It takes a position. It decides no move.
+
+THE METHOD is lambda search as published: Thomsen, "Lambda-search in game trees - with application to Go", ICGA Journal 23(4), 2000, definitions 1 and 2, as
+written into SYSTEM_SPEC 9 ("THE THREAT BY ORDER", 2026-12-15) from the paper's text:
+  a tree of order 0 is ONE move of the attacker that obtains the goal;
+  a move of the ATTACKER is of order n when, the defender passing, a tree of an order below n has value 1 (it threatens);
+  a move of the DEFENDER is of order n when after it no tree of an order below n has value 1 (it answers the threat);
+  a position with no such move is 1 with the defender to move (nothing answers) and 0 with the attacker to move (no threat left).
+HOW FAR is two whole numbers: the order n and the depth d in plies (`limits.DEPTH_OF_ORDER`).
+ORDER IS NOT DEPTH: the order says how much room the defender has (order 1: every attacker move threatens to obtain the goal next move; order 2: every
+attacker move threatens an order 1 win); the depth says how many plies the line runs.
+WHERE A FORCED LINE STOPS, the answer to Kaveh's question: (a) the goal is obtained; (b) the defender has no move that answers: the lower threat is carried
+out; (c) the attacker has no move that threatens at this order: the line is no longer forced, the tree's value is 0; (d) the depth or the fuse is met: not
+decided, and said so. No depth number defines "forced"; (d) is a cost limit only.
+OURS, not the paper's (as on the card of `OfOrder`): where the game gives no pass (the defender is in check) the defender must answer and the threat
+stands; a move that ends the game is read by its outcome (mate obtains the goal `mate`; a draw by the rules gives the attacker nothing).
+THE PAPER'S OWN CAUTION: lambda search gives the minimax value only where a pass is allowed or zugzwang is not a motive. Where the defender's best is to
+have no move (stalemate), a tree of value 1 here may be wrong; the outside program's word is printed beside it to show such a case.
+
+THE GOAL (Kaveh 2026-12-18): MATE, or the other side LOSING MATERIAL. A move obtains it directly when it mates, or when it takes a unit or promotes and the
+exchange on that place, both sides taking with their least unit and free to stop, leaves the attacker ahead by the standard worths (static exchange
+evaluation, the classic swap algorithm; a named limit: pins and checks are not read by it).
+
+THE OUTSIDE PROGRAM (the crutch): asked what stands for a side with that side to move (the other side passing when it is not the side's turn): its score,
+its line, and the fall against the score with the turn as it is. It never enters a tree; it stands beside it in the print.
+"""
+from __future__ import annotations
+
+import sys
+import time
+
+import chess
+import chess.engine
+
+from catspace.incubator.analyst.experiments.threats import limits as L
+
+WORTH = {chess.PAWN: L.WORTH["p"], chess.KNIGHT: L.WORTH["n"], chess.BISHOP: L.WORTH["b"], chess.ROOK: L.WORTH["r"], chess.QUEEN: L.WORTH["q"], chess.KING: 0}
+
+
+class Fuse(Exception):
+    """the positions one question may make are spent"""
+
+
+# ------------------------------------------------------------------------------------------------------------------------ the goal
+
+def _least_attacker(b: chess.Board, side: bool, sq: int, occupied: int):
+    """the least unit of `side` that bears on `sq` with only `occupied` on the board (lines open as units leave)"""
+    best = None
+    for kind in (chess.PAWN, chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN, chess.KING):
+        for f in b.pieces(kind, side):
+            if not (occupied >> f) & 1:
+                continue
+            if kind in (chess.BISHOP, chess.ROOK, chess.QUEEN):
+                if chess.SquareSet(chess.between(f, sq)).mask & occupied:
+                    continue
+                if not (chess.BB_RAYS[f][sq]):
+                    continue
+                straight = chess.square_file(f) == chess.square_file(sq) or chess.square_rank(f) == chess.square_rank(sq)
+                if (kind == chess.BISHOP and straight) or (kind == chess.ROOK and not straight):
+                    continue
+            elif not (b.attacks_mask(f) >> sq) & 1:
+                continue
+            return f, kind
+        if best:
+            break
+    return None
+
+
+def exchange_gain(b: chess.Board, m: chess.Move) -> int:
+    """What the mover is ahead by, in pawns, after `m` and the exchange on its place (the swap algorithm; each side may stop)."""
+    side = b.turn
+    to = m.to_square
+    taken = b.piece_type_at(to)
+    gain0 = WORTH[taken] if taken else (1 if b.is_en_passant(m) else 0)
+    moved = b.piece_type_at(m.from_square)
+    if m.promotion:
+        gain0 += WORTH[m.promotion] - 1
+        moved = m.promotion
+    gains = [gain0]
+    occupied = b.occupied & ~chess.BB_SQUARES[m.from_square]
+    if b.is_en_passant(m):
+        occupied &= ~chess.BB_SQUARES[chess.square(chess.square_file(to), chess.square_rank(m.from_square))]
+    on_place, turn = moved, not side
+    while True:
+        a = _least_attacker(b, turn, to, occupied)
+        if a is None:
+            break
+        f, kind = a
+        gains.append(WORTH[on_place] - gains[-1])
+        if on_place == chess.KING:
+            gains.pop()  # a king is never taken: the taking before it was not allowed
+            break
+        occupied &= ~chess.BB_SQUARES[f]
+        on_place, turn = kind, not turn
+    for i in range(len(gains) - 1, 0, -1):
+        gains[i - 1] = min(gains[i - 1], -gains[i])
+    return gains[0]
+
+
+def obtains(b: chess.Board, m: chess.Move) -> str | None:
+    """Whether `m` obtains the goal directly, and which: `mate`, `material`, or None."""
+    b.push(m)
+    mate = b.is_checkmate()
+    b.pop()
+    if mate:
+        return "mate"
+    if (b.is_capture(m) or m.promotion) and exchange_gain(b, m) > 0:
+        return "material"
+    return None
+
+
+# ------------------------------------------------------------------------------------------------------------------------ the trees
+
+class Trees:
+    """The trees of one attacker at one root. `value(b, n, d)` -> (1 or 0, line, why the line stops)."""
+
+    def __init__(self, attacker: bool):
+        self.attacker = attacker
+        self.memo: dict = {}
+        self.made = 0
+
+    def _key(self, b, n, d):
+        return (b._transposition_key(), n, d)
+
+    def value(self, b: chess.Board, n: int, d: int):
+        k = self._key(b, n, d)
+        if k in self.memo:
+            return self.memo[k]
+        self.made += 1
+        if self.made > L.FUSE_POSITIONS:
+            raise Fuse()
+        r = self._attacker(b, n, d) if b.turn == self.attacker else self._defender(b, n, d)
+        self.memo[k] = r
+        return r
+
+    def lower(self, b: chess.Board, n: int, d: int):
+        """the lowest tree of an order below n with value 1 at `b` (attacker to move), or None"""
+        for i in range(n):
+            v, line, why = self.value(b, i, min(d, L.DEPTH_OF_ORDER[i]) if i == 0 else d)
+            if v:
+                return i, line, why
+        return None
+
+    def threatens(self, b: chess.Board, n: int, d: int):
+        """`b` is after an attacker move: whether that move is of order n (the defender passing, a lower tree has value 1). In check there is no pass:
+        the defender must answer and the threat stands (ours)."""
+        if b.is_check():
+            return ("check", [], "the defender is in check and must answer")
+        b.push(chess.Move.null())
+        try:
+            return self.lower(b, n, d)
+        finally:
+            b.pop()
+
+    def _attacker(self, b, n, d):
+        if d <= 0:
+            return (0, [], "the depth is met with the attacker to move: not decided")
+        moves = list(b.legal_moves)
+        for m in moves:
+            g = obtains(b, m)
+            if g:
+                return (1, [m], f"the goal is obtained: {g}")
+        if n == 0:
+            return (0, [], "no move obtains the goal directly")
+        last = "the attacker has no move that threatens at this order: the line is no longer forced"
+        for m in moves:
+            b.push(m)
+            try:
+                if b.is_game_over():
+                    continue  # not mate (seen above): a draw by the rules gives the attacker nothing
+                if self.threatens(b, n, d - 2) is None:
+                    continue
+                v, line, why = self.value(b, n, d - 1)
+            finally:
+                b.pop()
+            if v:
+                return (1, [m] + line, why)
+            if "depth" in why:
+                last = why
+        return (0, [], last)
+
+    def _defender(self, b, n, d):
+        if d <= 0:
+            return (0, [], "the depth is met with the defender to move: not decided")
+        longest = None
+        for m in list(b.legal_moves):
+            b.push(m)
+            try:
+                if b.is_game_over():
+                    return (0, [m], "the defender ends the game")
+                if self.lower(b, n, d - 1) is not None:
+                    continue  # it does not answer: a lower tree still has value 1
+                v, line, why = self.value(b, n, d - 1)
+            finally:
+                b.pop()
+            if not v:
+                return (0, [m] + line, why)
+            if longest is None or len(line) + 1 > len(longest[0]):
+                longest = ([m] + line, why)
+        if longest is None:
+            # nothing answers: the lower threat is carried out; show it against the first move
+            return (1, [], "the defender has no move that answers: the lower threat is carried out")
+        return (1, longest[0], longest[1])
+
+
+def lowest_order(b: chess.Board, attacker: bool):
+    """The lowest order at which `attacker`, to move at `b`, has a tree of value 1. -> (order or None, line, why, positions made, seconds)"""
+    t = time.time()
+    trees = Trees(attacker)
+    why = ""
+    for n in range(L.MAX_ORDER + 1):
+        try:
+            v, line, why = trees.value(b, n, L.DEPTH_OF_ORDER[n])
+        except Fuse:
+            return (None, [], f"the fuse of {L.FUSE_POSITIONS} positions was met at order {n}: not decided", trees.made, time.time() - t)
+        if v:
+            return (n, line, why, trees.made, time.time() - t)
+    return (None, [], f"no tree of value 1 up to order {L.MAX_ORDER}; at the last order: {why}", trees.made, time.time() - t)
+
+
+# ------------------------------------------------------------------------------------------------------------------------ the outside program
+
+def _show(score) -> str:
+    return f"mate in {score.mate()}" if score.is_mate() else f"{score.score() / 100:+.2f} pawns"
+
+
+def outside(engine, b: chess.Board, side: bool):
+    """What the outside program says stands for `side` with `side` to move. None where the turn cannot be handed over (check)."""
+    c = b.copy(stack=False)
+    if c.turn != side:
+        if c.is_check():
+            return None
+        c.push(chess.Move.null())
+    info = engine.analyse(c, chess.engine.Limit(depth=L.OUTSIDE_DEPTH))
+    return info["score"].pov(side), c.variation_san(info.get("pv", [])[:7])
+
+
+def san_line(b: chess.Board, line) -> str:
+    c = b.copy(stack=False)
+    out = []
+    for m in line:
+        out.append(c.san(m))
+        c.push(m)
+    return " ".join(out) if out else "(none)"
+
+
+def read(fen: str, engine=None) -> dict:
+    b = chess.Board(fen)
+    out = {"fen": fen, "sides": {}, "moves": []}
+    as_it_is = engine.analyse(b, chess.engine.Limit(depth=L.OUTSIDE_DEPTH))["score"] if engine else None
+    for side in (b.turn, not b.turn):
+        name = "White" if side else "Black"
+        c = b.copy(stack=False)
+        handed = c.turn != side
+        if handed and c.is_check():
+            out["sides"][name] = {"said": "the side to move is in check: the turn cannot be handed over"}
+            continue
+        if handed:
+            c.push(chess.Move.null())
+        n, line, why, made, secs = lowest_order(c, side)
+        row = {"handed_the_turn": handed, "order": n, "line": san_line(c, line), "plies": len(line), "stops": why, "positions": made, "seconds": secs}
+        if engine:
+            o = outside(engine, b, side)
+            if o:
+                row["outside"] = _show(o[0])
+                row["outside_line"] = o[1]
+                now = as_it_is.pov(side)
+                if not o[0].is_mate() and not now.is_mate():
+                    row["outside_fall"] = (o[0].score() - now.score()) / 100
+        out["sides"][name] = row
+    # every move of the side to move: the order of the threat it makes (the other side passing), and whether it obtains the goal
+    me = b.turn
+    for m in list(b.legal_moves):
+        g = obtains(b, m)
+        san = b.san(m)
+        b.push(m)
+        try:
+            if g:
+                row = {"move": san, "makes": f"obtains the goal: {g}"}
+            elif b.is_game_over():
+                row = {"move": san, "makes": "ends the game with no goal obtained"}
+            else:
+                trees = Trees(me)
+                try:
+                    th = None
+                    for n in range(1, L.MAX_ORDER + 1):
+                        th = trees.threatens(b, n, L.DEPTH_OF_ORDER[n] - 2)
+                        if th is not None:
+                            break
+                    if th is None:
+                        row = {"move": san, "makes": f"no threat up to order {L.MAX_ORDER}"}
+                    elif th[0] == "check":
+                        row = {"move": san, "makes": "a check: the other side must answer"}
+                    else:
+                        c = b.copy(stack=False)
+                        c.push(chess.Move.null())
+                        row = {"move": san, "makes": f"a threat of order {th[0] + 1}", "threat_line": san_line(c, th[1]), "threat_stops": th[2]}
+                except Fuse:
+                    row = {"move": san, "makes": "not decided: the fuse was met"}
+                # what the other side then has against us, at once
+                n2, line2, why2, _, _ = lowest_order(b, not me)
+                row["their_answer_order"] = n2
+                row["their_answer_line"] = san_line(b, line2)
+        finally:
+            b.pop()
+        out["moves"].append(row)
+    return out
+
+
+def main() -> None:
+    fen = sys.argv[1]
+    t = time.time()
+    engine = chess.engine.SimpleEngine.popen_uci(L.OUTSIDE_PROGRAM)
+    engine.configure({"Threads": L.OUTSIDE_THREADS})
+    try:
+        r = read(fen, engine)
+    finally:
+        engine.quit()
+    print(f"OBS threats position: {fen}")
+    print(f"OBS threats limits: orders 0 to {L.MAX_ORDER}; depths {L.DEPTH_OF_ORDER} plies; fuse {L.FUSE_POSITIONS} positions; the outside program at depth {L.OUTSIDE_DEPTH}")
+    for name, row in r["sides"].items():
+        if "said" in row:
+            print(f"OBS threats {name}: {row['said']}")
+            continue
+        turn = "the other side passing" if row["handed_the_turn"] else "to move"
+        order = "none found" if row["order"] is None else f"order {row['order']}"
+        print(f"OBS threats {name} ({turn}): {order}; line {row['line']} ({row['plies']} plies); stops: {row['stops']}; {row['positions']} positions, {row['seconds']:.2f} s")
+        if "outside" in row:
+            fall = f"; against the position as it is {row['outside_fall']:+.2f} pawns" if "outside_fall" in row else ""
+            print(f"OBS threats {name}, the outside program with {name} to move: {row['outside']}; line {row['outside_line']}{fall}")
+    for row in r["moves"]:
+        extra = f"; its line {row['threat_line']}; stops: {row['threat_stops']}" if "threat_line" in row else ""
+        if "their_answer_order" in row:
+            a = row["their_answer_order"]
+            extra += f"; the other side then: {'nothing up to order ' + str(L.MAX_ORDER) if a is None else 'order ' + str(a) + ', ' + row['their_answer_line']}"
+        print(f"OBS threats move {row['move']}: {row['makes']}{extra}")
+    print(f"OBS threats: {time.time() - t:.1f} s in all")
+
+
+if __name__ == "__main__":
+    main()
