@@ -35,3 +35,7 @@ CLASSES_BY_MATERIAL = [(5, 3), (3, 2), (1, 1)]
 
 # INVENTED. The depth the outside program is asked to when every move of a side is read at once (the answers of a threat).
 OUTSIDE_DEPTH_ALL_MOVES = 14
+
+# The lines the outside program is asked for at once. Three is where it found, on one traced position, a move it set aside with one line; the number is
+# INVENTED beyond that one trace.
+OUTSIDE_LINES = 3

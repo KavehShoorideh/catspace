@@ -60,7 +60,7 @@ class ByOrder:
 
 class ByOutsideScore:
     name = "by the outside program"
-    card = (f"the outside program at depth {L.OUTSIDE_DEPTH}: the expected score of the side (its score turned into win, draw and loss chances by the "
+    card = (f"the outside program at depth {L.OUTSIDE_DEPTH}, {L.OUTSIDE_LINES} lines: the expected score of the side (its score turned into win, draw and loss chances by the "
             "program's own published model, as the library holds it) with that side to move, against the same with the other side to move; the classes by "
             f"the knowledge store; the answers at depth {L.OUTSIDE_DEPTH_ALL_MOVES}, every move at once. It gives no reason")
 
@@ -68,7 +68,10 @@ class ByOutsideScore:
         self.engine = engine
 
     def _expected(self, b: chess.Board, side: bool, depth: int):
-        info = self.engine.analyse(b, chess.engine.Limit(depth=depth))
+        # SEVERAL LINES, never one (Kaveh 2026-12-07: the outside program in its multi-line mode; 2026-12-18, traced: with one line it set a rook given
+        # up aside for 125 million positions and found it with three lines in 8 million): the best of them is the answer
+        lines = min(L.OUTSIDE_LINES, max(1, b.legal_moves.count()))
+        info = self.engine.analyse(b, chess.engine.Limit(depth=depth), multipv=lines)[0]
         return info["score"].pov(side).wdl(model="sf").expectation(), info.get("pv", [])
 
     def standing(self, ctx: Context, against: bool) -> list[Threat] | None:
