@@ -47,3 +47,7 @@ DRAW_MATE_ORDER = 1
 # INVENTED. The highest order the goal `draw` is looked for at (1: a move that draws at once, or a run of moves each threatening to). Order 2 cost 78 s on
 # one traced position against a few seconds at order 1.
 DRAW_ORDER = 1
+
+# INVENTED. The draw by what is missing (`requirements.forced_no_move`) is looked for only where at most so many units of the side can still move. The
+# depth of that look needs no number (each step leaves fewer units free); this is its cost limit, since the cost grows with every unit that is free.
+NO_MOVE_FREE_MOST = 2

@@ -3,6 +3,8 @@ side by side (`engine.table`).
 
   `ByOrder`          lambda search by Thomsen's definitions (the reader, `threat_reader.py`), the goal mate or material. It says the fact behind a threat,
                      the line, why the line stops and the moves that answer. WHY NOT alone: it sees only what is near (its orders and depths).
+                     THE DRAW GOAL inside it is a door of its own: `DrawByWhatIsMissing` (the conditions of the draw, `requirements.py`) and
+                     `DrawBySearch` (the kind kept, with its why-not).
   `ByOutsideScore`   the outside program's expected score with the threatened side to move against the same with the other side to move (the crutch:
                      Kaveh 2026-12-18). It sees a threat at any distance. WHY NOT alone: it gives no reason, and it is to be taken away.
 """
@@ -12,6 +14,7 @@ import chess
 import chess.engine
 
 from catspace.incubator.analyst.experiments.threats import limits as L
+from catspace.incubator.analyst.experiments.threats import requirements as Q
 from catspace.incubator.analyst.experiments.threats import threat_reader as R
 from catspace.incubator.analyst.experiments.threats.threat import Class, Context, Fall, Stop, Threat
 
@@ -36,10 +39,48 @@ def _stop_of(why: str) -> Stop:
     return Stop.NO_LONGER_FORCED
 
 
+class DrawBySearch:
+    """THE DRAW GOAL, the kind kept: the lambda trees are searched for the goal `draw` (`threat_reader.Trees(goal="draw")`). WHY NOT alone: it asks a
+    mate question of every reply at every position of its tree and remembers nothing between questions (order 2 cost 78 s on one traced position),
+    and it does not say what the draw is made of."""
+    name = "the draw by search"
+
+    def forced(self, b: chess.Board, side: bool):
+        """`side` to move at `b` -> (line, why it stops, the fact) or None."""
+        order, line, why, _, _ = R.lowest_order(b, side, goal="draw", highest=L.DRAW_ORDER)
+        return None if order is None else (line, why, f"a draw by having no move, at order {order}")
+
+
+class DrawByWhatIsMissing:
+    """THE DRAW GOAL by its conditions (`requirements.py`; Kaveh 2026-12-18: "What are the requirements for the draw ... we search for these facts only
+    and not for the entire draw loop"): the units of the side that can still move are counted, and only the giving up of those is looked for. It says
+    what the draw is made of. WHAT IT DOES NOT SEE: a draw reached through a move that leaves as many units free as before (a check first, then the
+    giving up), which the search sees at order 1; and it is not looked for with more than `limits.NO_MOVE_FREE_MOST` units free."""
+    name = "the draw by what is missing"
+
+    def __init__(self):
+        self.mate_memo: dict = {}   # ONE MEMORY of the mate question, for as long as the kind lives: a position's answer does not change
+
+    def _mates(self, b: chess.Board, side: bool) -> bool:
+        k = (b._transposition_key(), side)
+        if k not in self.mate_memo:
+            self.mate_memo[k] = R.lowest_order(b, side, R.MATE, highest=L.DRAW_MATE_ORDER)[0] is not None
+        return self.mate_memo[k]
+
+    def forced(self, b: chess.Board, side: bool):
+        req = Q.no_move(b, side)
+        found = Q.forced_no_move(b, side, self._mates, req.missing)
+        return None if found is None else (found[0], found[1], f"a draw by having no move ({req.said()})")
+
+
 class ByOrder:
     name = "by order"
-    card = (f"lambda search (Thomsen 2000, definitions 1 and 2), orders 0 to {L.MAX_ORDER}, depths {L.DEPTH_OF_ORDER} plies; the goal mate, or material by "
-            "the exchange on the place; the fall by the knowledge store. It sees only what is near; inside a tree a taking is not asked whether it was safe")
+
+    def __init__(self, draw=None):
+        self.draw = DrawByWhatIsMissing() if draw is None else draw   # the draw goal is a door: `DrawBySearch` is the kind kept
+        self.card = (f"lambda search (Thomsen 2000, definitions 1 and 2), orders 0 to {L.MAX_ORDER}, depths {L.DEPTH_OF_ORDER} plies; the goal mate, or material by "
+                     "the exchange on the place; the fall by the knowledge store. It sees only what is near; inside a tree a taking is not asked whether it was "
+                     f"safe; the draw goal: {self.draw.name}")
 
     def standing(self, ctx: Context, against: bool) -> list[Threat] | None:
         b = _with_the_move(ctx.board, not against)
@@ -59,13 +100,15 @@ class ByOrder:
 
     def _draw(self, ctx: Context, against: bool, b: chess.Board) -> list[Threat]:
         """THE DRAW BY HAVING NO MOVE, a threat against a side that stands above equal: the other side forces a position where it has no move and no
-        check on it. How far `against` falls is how far above equal it stood, by material (the knowledge store's word)."""
+        check on it. How far `against` falls is how far above equal it stood, by material (the knowledge store's word). HOW it is looked for is the
+        draw goal's (`self.draw`)."""
         steps = ctx.knowledge.above_equal_by_material(ctx.board, against)
         if steps <= 0:
             return []
-        order, line, why, _, _ = R.lowest_order(b, not against, goal="draw", highest=L.DRAW_ORDER)
-        if order is None:
+        found = self.draw.forced(b, not against)
+        if found is None:
             return []
+        line, why, fact = found
         answers = None
         if ctx.board.turn == against:
             held = []
@@ -76,11 +119,10 @@ class ByOrder:
                     if c.is_checkmate():
                         held.append(ctx.board.san(m))
                     continue
-                if R.lowest_order(c, not against, goal="draw", highest=L.DRAW_ORDER)[0] is None:
+                if self.draw.forced(c, not against) is None:
                     held.append(ctx.board.san(m))
             answers = tuple(held)
-        return [Threat(against, Fall(steps, after=Class.EQUAL), tuple(R.san_line(b, line).split()) if line else (), _stop_of(why), answers,
-                       f"a draw by having no move, at order {order}", self.name)]
+        return [Threat(against, Fall(steps, after=Class.EQUAL), tuple(R.san_line(b, line).split()) if line else (), _stop_of(why), answers, fact, self.name)]
 
 
 class ByOutsideScore:

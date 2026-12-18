@@ -7,7 +7,8 @@ INTERFACE (written before the bodies).
                     WRITTEN BY LEARNING ONLY: an analysis never writes here. On day one its content is by hand and INVENTED (`limits.py`); a learned
                     store answers the same questions.
   `AnalysisStore`   one line of moves: the position at each ply and every threat found there. WRITTEN BY THE ANALYSIS ONLY (`put`); a kind may read it
-                    (`at`). `history` says of each threat what the move then played did with it; that is the row the learning reads later.
+                    (`at`). It also holds THE FACTS of each ply (`facts`): what the draw by having no move and the mate are made of
+                    for each side there, a fact carried from the ply before where the move did not touch it. `history` says of each threat what the move then played did with it; that is the row the learning reads later.
 """
 from __future__ import annotations
 
@@ -64,6 +65,14 @@ class AnalysisStore:
     positions: list[chess.Board] = field(default_factory=list)   # the position before each ply, and the last
     played: list[str] = field(default_factory=list)              # the move played at each ply, by name
     rows: list[Row] = field(default_factory=list)
+    facts: list[dict] = field(default_factory=list)              # at each ply: what each change of state is made of there (`requirements.py`)
+    carried: int = 0                                             # the facts that stayed from the ply before, not read again
+    read_again: int = 0
+
+    def put_facts(self, ply: int, facts: dict) -> None:
+        """THE ONE WRITER is the analysis. `facts`: (`no move` or `mate`, side) -> the fact."""
+        assert ply == len(self.facts)
+        self.facts.append(facts)
 
     def put(self, ply: int, kind: str, threats: list[Threat]) -> None:
         """THE ONE WRITER is the analysis."""

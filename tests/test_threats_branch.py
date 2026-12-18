@@ -95,3 +95,56 @@ def test_a_boxed_side_is_not_given_a_pass():
     assert b.is_stalemate()                                   # the textbook draw: no move, no check
     assert R.draws(chess.Board("k7/8/PK6/8/8/8/8/8 w - - 0 1"), chess.Move.from_uci("a6a7")) is not None   # so White pushing there obtains only a draw
     assert R.king_squares(chess.Board(QUEEN_SACRIFICE), chess.BLACK) == 0
+
+
+# ------------------------------------------------------------------------------------------------ WHAT A CHANGE OF STATE IS MADE OF (`requirements.py`)
+
+def test_the_draw_is_read_by_what_is_missing():
+    from catspace.incubator.analyst.experiments.threats import requirements as Q
+    black = Q.no_move(chess.Board(QUEEN_SACRIFICE), chess.BLACK)
+    assert black.king_squares == () and black.pawns == () and black.others == ("rook h8",) and black.missing == 1
+    assert Q.no_move(chess.Board("k7/P7/1K6/8/8/8/8/8 b - - 0 1"), chess.BLACK).missing == 0   # the draw is there
+    # mate by its conditions agrees with the rules: 0 answers to a check is mate at once
+    assert Q.mate(chess.Board(QUEEN_SACRIFICE), chess.BLACK).checks[0] == ("Rxh1#", 0)
+    assert Q.mate(chess.Board(QUEEN_SACRIFICE), chess.WHITE).missing == 1
+
+
+def test_the_two_kinds_of_the_draw_goal_agree_on_the_fixed_position():
+    from catspace.incubator.analyst.experiments.threats.kinds import DrawBySearch, DrawByWhatIsMissing
+    after_nf2 = chess.Board("1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P3N2/K7 b - - 1 1")
+    lines = [d.forced(after_nf2.copy(), chess.BLACK)[0][0] for d in (DrawBySearch(), DrawByWhatIsMissing())]
+    assert lines[0] == lines[1] == chess.Move.from_uci("h8h1")
+    start = chess.Board(QUEEN_SACRIFICE)
+    start.push(chess.Move.null())
+    assert DrawBySearch().forced(start.copy(), chess.BLACK) is None and DrawByWhatIsMissing().forced(start.copy(), chess.BLACK) is None
+
+
+def test_a_fact_said_to_stay_has_not_changed():
+    import random
+    from catspace.incubator.analyst.experiments.threats import requirements as Q
+    rng, stood = random.Random(3), 0
+    for _ in range(10):
+        b = chess.Board()
+        for _ in range(50):
+            moves = list(b.legal_moves)
+            if not moves:
+                break
+            m = rng.choice(moves)
+            c = b.copy(stack=False)
+            c.push(m)
+            for s in (chess.WHITE, chess.BLACK):
+                for read, fields in ((Q.no_move, ("king_squares", "pawns", "others", "in_check")), (Q.mate, ("king_squares", "checks"))):
+                    fact = read(b, s)
+                    if fact is not None and Q.stands_after(fact, b, m) and not c.is_game_over():
+                        stood += 1
+                        new = read(c, s)
+                        assert all(getattr(new, f) == getattr(fact, f) for f in fields), (b.fen(), m, s)
+            b.push(m)
+    assert stood > 0
+
+
+def test_the_analysis_holds_the_facts_of_each_ply():
+    a = Analysis(Engine(Knowledge(), []), QUEEN_SACRIFICE, ["Qf8+", "Rxf8"])
+    assert len(a.store.facts) == 3 and a.store.facts[0][("no move", chess.BLACK)].missing == 1
+    assert a.store.carried + a.store.read_again == 12
+    assert a.store.facts[1][("mate", chess.WHITE)] is None   # Black is in check there: the turn cannot be handed to White

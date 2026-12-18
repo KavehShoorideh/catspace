@@ -6,6 +6,7 @@ INTERFACE (written before the bodies).
   `Analysis(engine, start, moves)`    one a line of moves. On init it reads every position of the line: each kind is asked what stands against each side
                                       and THE ANALYSIS writes the answers into its own store (the one writer). It never writes the knowledge store.
         `.threats(ply, against, kind)`    what the store holds.
+        `.store.facts[ply]`               what each change of state is made of at that ply (`requirements.py`), written by the analysis.
         `.safe_moves(ply, kind)`          the safe moves of the side to move there and how it stands for having to move (`threat.safe_moves`, `zugzwang`).
   `table(analysis)`                   the kinds side by side, the measure of the branch: both see a threat: EXPLAINED; only the outside program: A FACT IS
                                       MISSING; only the reader: NOT CONFIRMED; neither: quiet.
@@ -21,6 +22,7 @@ import chess
 import chess.engine
 
 from catspace.incubator.analyst.experiments.threats import limits as L
+from catspace.incubator.analyst.experiments.threats import requirements as Q
 from catspace.incubator.analyst.experiments.threats import threat as T
 from catspace.incubator.analyst.experiments.threats.kinds import ByOrder, ByOutsideScore
 from catspace.incubator.analyst.experiments.threats.stores import AnalysisStore, Knowledge
@@ -48,6 +50,20 @@ class Analysis:
             self.store.played.append(b.san(m))
             b.push(m)
             self.store.positions.append(b.copy(stack=False))
+        # THE FACTS of each ply: read at the first, then carried while the move played did not touch what a fact read (`requirements.stands_after`)
+        for ply, pos in enumerate(self.store.positions):
+            facts = {}
+            for what, read in (("no move", Q.no_move), ("mate", Q.mate)):
+                for s in (chess.WHITE, chess.BLACK):
+                    old = self.store.facts[ply - 1][(what, s)] if ply else None
+                    before = self.store.positions[ply - 1] if ply else None
+                    if old is not None and Q.stands_after(old, before, before.parse_san(self.store.played[ply - 1])):
+                        facts[(what, s)] = old
+                        self.store.carried += 1
+                    else:
+                        facts[(what, s)] = read(pos, s)
+                        self.store.read_again += 1
+            self.store.put_facts(ply, facts)
         for ply in range(len(self.store.positions)):
             ctx = self.context(ply)
             if ctx.board.is_game_over():
@@ -119,6 +135,10 @@ def main() -> None:
             print(f"OBS analysis kind `{k.name}`: {k.card}; {a.seconds[k.name]:.1f} s")
         for line in table(a):
             print(f"OBS analysis table: {line}")
+        for ply, facts in enumerate(a.store.facts):
+            for s in (chess.WHITE, chess.BLACK):
+                print(f"OBS analysis facts: ply {ply}, {side(s)}: to have no move: {facts[('no move', s)].said()}; to mate: {facts[('mate', s)].said() if facts[('mate', s)] else 'cannot say, the side to move is in check'}")
+        print(f"OBS analysis facts: {a.store.carried} carried from the ply before, {a.store.read_again} read")
         for row, said in a.store.history():
             th = row.threat
             if row.ply < len(a.store.played):
