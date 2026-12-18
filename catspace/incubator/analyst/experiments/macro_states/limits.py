@@ -1,10 +1,13 @@
 """THE ONE LIMITS FILE of the experiment `macro_states` (branch `macro-states`, 2026-12-18). Every number is named here. INVENTED marks a number nobody
 derived: a debt, visible here, that may live only on this branch."""
 
-# THE POOL OF PLAYERS (a choice, named: "chances against whom"): the human games of one month, the first shard as it lies, every rating and every time
-# control, the games that ended in the normal way (not by the clock, not abandoned).
-RECORDS = ("lichess_2019-01", "records_00000.parquet")
+# THE POOLS OF PLAYERS (a choice, named: "chances against whom"). Human games of one month, every time control the records hold, the games that ended
+# in the normal way (not by the clock, not abandoned). `all`: the first file as it lies, every rating. `2500`: every file, both players rated 2500 or
+# more on the site's own scale (Kaveh 2026-12-18: "human games, but filtered at very high level, let's say 2500 and above"); in these records those are
+# three-minute games, and the site's scale is not the federation's.
+RECORDS = "lichess_2019-01"
 TERMINATION = "Normal"
+POOLS = {"all": {"least_rating": 0, "files": 1}, "2500": {"least_rating": 2500, "files": None}}
 
 # INVENTED. How many games are read and how many positions are taken from each (a few a game: positions of one game are not independent).
 GAMES = 4000

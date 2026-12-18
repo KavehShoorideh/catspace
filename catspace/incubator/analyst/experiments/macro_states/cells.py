@@ -12,13 +12,14 @@ INTERFACE (written before the body).
                              plain record: the tree, and for each cell its conjunction in English, its count and its chances on the held-out games.
   `Cells(record)`            THE QUESTIONS the knowledge store is to answer from a learned record: `cell_of(facts) -> int`, `chances_of(cell) -> dict`,
                              `next_cells(cell) -> list[(cell, share)]`, `said(cell) -> str`.
-  `main`                     `python -m catspace.incubator.analyst.experiments.macro_states.cells`: both targets side by side, the test of futures, OBS
-                             lines; writes `paths.experiment("macro_states", "cells_<target>.json")`.
+  `main`                     `python -m catspace.incubator.analyst.experiments.macro_states.cells [pool]`: both targets side by side, the test of futures, OBS
+                             lines; writes `paths.experiment("macro_states", "cells_<pool>_<target>.json")`.
 Who calls: `main`; later the knowledge store (`Cells`). It decides no move. One sample: every number is a guide.
 """
 from __future__ import annotations
 
 import json
+import sys
 import time
 
 import numpy as np
@@ -167,7 +168,9 @@ def futures(rec: dict, d: dict) -> list:
 
 
 def main() -> None:
-    d = load()
+    pool = sys.argv[1] if len(sys.argv) > 1 else "all"
+    d = load(pool)
+    print(f"OBS cells: the pool `{pool}`")
     train, test = _split(d)
     print(f"OBS cells: {len(d['game'])} positions of {len(np.unique(d['game']))} games; learned on {int(train.sum())}, held out by game {int(test.sum())}; "
           f"{len(FACTS)} facts; the least in a cell {L.LEAST_IN_A_CELL}")
@@ -195,7 +198,7 @@ def main() -> None:
         for c, base, better, fact, _ in sorted(helped, key=lambda r: r[1] - r[2])[:8]:
             print(f"OBS cells by `{target}`, futures, cell {c} wants the fact `{fact}`: {base:.2f} to {better:.2f}")
         keep = {k: v for k, v in rec.items() if k in ("target", "alpha", "tree", "cells", "explained_own", "explained_other")}
-        with open(paths.experiment("macro_states", f"cells_{target}.json"), "w") as f:
+        with open(paths.experiment("macro_states", f"cells_{pool}_{target}.json"), "w") as f:
             json.dump(keep, f)
 
 
