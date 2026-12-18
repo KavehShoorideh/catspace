@@ -13,7 +13,7 @@ import chess.engine
 
 from catspace.incubator.analyst.experiments.threats import limits as L
 from catspace.incubator.analyst.experiments.threats import threat_reader as R
-from catspace.incubator.analyst.experiments.threats.threat import Context, Fall, Stop, Threat
+from catspace.incubator.analyst.experiments.threats.threat import Class, Context, Fall, Stop, Threat
 
 
 def _with_the_move(board: chess.Board, side: bool) -> chess.Board | None:
@@ -49,18 +49,43 @@ class ByOrder:
             return []
         stake, order, line, why = R.most_at_stake(b, not against)
         if not stake:
-            return []
+            return self._draw(ctx, against, b)
         answers = None
         if ctx.board.turn == against:
             # the moves of the threatened side after which the other side obtains less than this threat (no pass: every real move is read)
             answers = tuple(san for san, own, theirs, _, _, _ in R.safe_moves(ctx.board.copy(stack=False)) if theirs < stake or theirs <= own)
         fact = f"{R.said(stake)}, at order {order}"
-        return [Threat(against, ctx.knowledge.fall_of(stake), tuple(R.san_line(b, line).split()) if line else (), _stop_of(why), answers, fact, self.name)]
+        return [Threat(against, ctx.knowledge.fall_of(stake), tuple(R.san_line(b, line).split()) if line else (), _stop_of(why), answers, fact, self.name)] + self._draw(ctx, against, b)
+
+    def _draw(self, ctx: Context, against: bool, b: chess.Board) -> list[Threat]:
+        """THE DRAW BY HAVING NO MOVE, a threat against a side that stands above equal: the other side forces a position where it has no move and no
+        check on it. How far `against` falls is how far above equal it stood, by material (the knowledge store's word)."""
+        steps = ctx.knowledge.above_equal_by_material(ctx.board, against)
+        if steps <= 0:
+            return []
+        order, line, why, _, _ = R.lowest_order(b, not against, goal="draw", highest=L.DRAW_ORDER)
+        if order is None:
+            return []
+        answers = None
+        if ctx.board.turn == against:
+            held = []
+            for m in list(ctx.board.legal_moves):
+                c = ctx.board.copy(stack=False)
+                c.push(m)
+                if c.is_game_over():
+                    if c.is_checkmate():
+                        held.append(ctx.board.san(m))
+                    continue
+                if R.lowest_order(c, not against, goal="draw", highest=L.DRAW_ORDER)[0] is None:
+                    held.append(ctx.board.san(m))
+            answers = tuple(held)
+        return [Threat(against, Fall(steps, after=Class.EQUAL), tuple(R.san_line(b, line).split()) if line else (), _stop_of(why), answers,
+                       f"a draw by having no move, at order {order}", self.name)]
 
 
 class ByOutsideScore:
     name = "by the outside program"
-    card = (f"the outside program at depth {L.OUTSIDE_DEPTH}, {L.OUTSIDE_LINES} lines: the expected score of the side (its score turned into win, draw and loss chances by the "
+    card = (f"the outside program at depth {L.OUTSIDE_DEPTH}, {L.OUTSIDE_LINES} lines (a modest fixed setting: Kaveh 2026-12-18, \"It doesn't have to see all the mates\"): the expected score of the side (its score turned into win, draw and loss chances by the "
             "program's own published model, as the library holds it) with that side to move, against the same with the other side to move; the classes by "
             f"the knowledge store; the answers at depth {L.OUTSIDE_DEPTH_ALL_MOVES}, every move at once. It gives no reason")
 

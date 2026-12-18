@@ -41,6 +41,12 @@ class Knowledge:
                 return Fall(steps=steps)
         return Fall(steps=0)
 
+    def above_equal_by_material(self, board: chess.Board, side: bool) -> int:
+        """How many classes above equal `side` stands, by material alone (material is evidence of the expected score, not the value)."""
+        worth = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9}
+        balance = sum(w * (len(board.pieces(p, side)) - len(board.pieces(p, not side))) for p, w in worth.items())
+        return self.fall_of(balance).size() if balance > 0 else 0
+
     def gain_of(self, board: chess.Board, move: chess.Move) -> int:
         """The classes a move itself gains for its mover (what it takes and keeps, or mate)."""
         return self.fall_of(R.stake_of(board, move)).size()

@@ -15,14 +15,14 @@ DEPTH_OF_ORDER = {0: 1, 1: 7, 2: 7}
 FUSE_POSITIONS = 400_000
 
 # INVENTED. The depth the outside program is asked to, when it is asked what stands (its own search, a crutch: Kaveh 2026-12-18).
-OUTSIDE_DEPTH = 18
+OUTSIDE_DEPTH = 16
 
 # The least fall of the outside program's score, in pawns, that is read as material lost: one pawn, the least unit there is (not invented: the goal is
 # "losing material", and nothing smaller than a pawn can be lost).
 OUTSIDE_FALL = 1.0
 
 OUTSIDE_PROGRAM = "/opt/homebrew/bin/stockfish"
-OUTSIDE_THREADS = 8
+OUTSIDE_THREADS = 4
 
 # ------------------------------------------------------------------------------------------------------------ the knowledge store of day one
 # INVENTED. The least expected score of a side for each class, highest first (below the last: lost). The classes are those people use (=, slightly better,
@@ -39,3 +39,11 @@ OUTSIDE_DEPTH_ALL_MOVES = 14
 # The lines the outside program is asked for at once. Three is where it found, on one traced position, a move it set aside with one line; the number is
 # INVENTED beyond that one trace.
 OUTSIDE_LINES = 3
+
+# INVENTED. Inside the goal `draw`, a reply that does not leave the mover without a move must be mated: the highest order that mate is looked for at (1: a
+# mate at once, or by a run of moves each threatening mate at once). Higher costs much, since it is asked of every reply inside every tree.
+DRAW_MATE_ORDER = 1
+
+# INVENTED. The highest order the goal `draw` is looked for at (1: a move that draws at once, or a run of moves each threatening to). Order 2 cost 78 s on
+# one traced position against a few seconds at order 1.
+DRAW_ORDER = 1

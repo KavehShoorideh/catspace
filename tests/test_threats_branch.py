@@ -66,3 +66,32 @@ def test_the_knowledge_store_is_asked_questions():
     k = Knowledge()
     assert k.class_of(1.0) is T.Class.WINNING and k.class_of(0.5) is T.Class.EQUAL and k.class_of(0.0) is T.Class.LOST
     assert k.fall_of(1000).after is T.Class.LOST and k.fall_of(9).size() >= k.fall_of(1).size() > k.fall_of(0).size()
+
+
+# ------------------------------------------------------------------------------------------------ THE FIXED POSITIONS of the branch (no outside program)
+
+def by_order_safe(fen):
+    ctx = ctx_of(fen)
+    return {r.move for r in T.safe_moves(ByOrder(), ctx) if r.safe}
+
+
+def test_queen_sacrifice_the_knight_moves_are_not_safe_for_the_draw_by_no_move():
+    # after Nf2 or Ng3 the rook is given up on h1 with check: taking it leaves Black without a move, and the other reply is mated
+    safe = by_order_safe(QUEEN_SACRIFICE)
+    assert "Nf2" not in safe and "Ng3" not in safe
+    assert "Qxb3" not in safe and "Qe7" not in safe          # a pawn taken while a knight falls; a quiet move that allows the mate
+
+
+def test_a_taking_that_allows_mate_obtains_nothing():
+    # after the sacrifice and Nf2: the rook taking the knight is answered by the pawn's mate, so nothing stands against White by material
+    found = ByOrder().standing(ctx_of("1k3r2/pPpP2p1/P1P3P1/8/8/1p6/1P3N2/K7 b - - 0 2"), chess.WHITE)
+    assert not [t for t in found if t.because.startswith("material")]
+
+
+def test_a_boxed_side_is_not_given_a_pass():
+    # king and pawn against king: Black to move must give way; the pass would hold. The reader's zugzwang word is asked directly.
+    from catspace.incubator.analyst.experiments.threats import threat_reader as R
+    b = chess.Board("k7/P7/1K6/8/8/8/8/8 b - - 0 1")
+    assert b.is_stalemate()                                   # the textbook draw: no move, no check
+    assert R.draws(chess.Board("k7/8/PK6/8/8/8/8/8 w - - 0 1"), chess.Move.from_uci("a6a7")) is not None   # so White pushing there obtains only a draw
+    assert R.king_squares(chess.Board(QUEEN_SACRIFICE), chess.BLACK) == 0

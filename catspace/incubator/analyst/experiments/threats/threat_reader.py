@@ -115,9 +115,61 @@ def stake_of(b: chess.Board, m: chess.Move) -> int:
     b.pop()
     if mate:
         return MATE
-    if b.is_capture(m) or m.promotion:
-        return max(0, exchange_gain(b, m))
-    return 0
+    if not (b.is_capture(m) or m.promotion):
+        return 0
+    gain = max(0, exchange_gain(b, m))
+    if gain == 0:
+        return 0
+    # THE RACE, read inside every taking (2026-12-18, traced: a knight taken was counted though the reply mated): what the other side obtains AT ONCE,
+    # by mate or by a taking on another place, is set against what this move took. A taking back on the same place is already in the exchange.
+    b.push(m)
+    try:
+        back = 0
+        for r in list(b.legal_moves):
+            b.push(r)
+            mated = b.is_checkmate()
+            b.pop()
+            if mated:
+                return 0
+            if r.to_square != m.to_square and (b.is_capture(r) or r.promotion):
+                back = max(back, exchange_gain(b, r))
+        return max(0, gain - back)
+    finally:
+        b.pop()
+
+
+def king_squares(b: chess.Board, side: bool) -> int:
+    """The squares the king of `side` can go to: next to it, not held by its own unit, not attacked once the king has left its square. 0: BOXED."""
+    k = b.king(side)
+    x = b.copy(stack=False)
+    x.remove_piece_at(k)
+    return sum(1 for q in chess.SquareSet(chess.BB_KING_ATTACKS[k]) if not (b.piece_at(q) and b.color_at(q) == side) and not x.is_attacked_by(not side, q))
+
+
+def draws(b: chess.Board, m: chess.Move) -> str | None:
+    """THE GOAL `draw by having no move` (Kaveh 2026-12-18: a side with no move and no check on it has drawn; "it's a double-edged thing"). `m` obtains
+    it directly when the game ends drawn by the rules after it, or when after EVERY reply the mover has no legal move and is not in check, or mates."""
+    b.push(m)
+    try:
+        if b.is_checkmate():
+            return None
+        if b.is_game_over():
+            return "a draw: the game ends by the rules"
+        # AT LEAST A DRAW: a reply that does not leave the mover without a move must lose to a mate the mover then has (several goals pursued at once:
+        # what is certain is the outcome, not which goal is had; SYSTEM_SPEC 11, 2026-12-05). The mate is asked of the trees for the goal `win`.
+        mover = not b.turn
+        for r in list(b.legal_moves):
+            b.push(r)
+            try:
+                if b.is_stalemate():
+                    continue
+                if b.is_game_over() or lowest_order(b, mover, MATE, highest=L.DRAW_MATE_ORDER)[0] is None:
+                    return None
+            finally:
+                b.pop()
+        return "a draw: after every reply there is no legal move, or the reply is mated"
+    finally:
+        b.pop()
 
 
 def said(stake: int) -> str:
@@ -139,11 +191,15 @@ FLOORS = [MATE, 9, 5, 3, 1]
 class Trees:
     """The trees of one attacker at one root. `value(b, n, d)` -> (1 or 0, line, why the line stops)."""
 
-    def __init__(self, attacker: bool, floor: int = 1):
+    def __init__(self, attacker: bool, floor: int = 1, goal: str = "win"):
         self.attacker = attacker
         self.floor = floor
+        self.goal = goal   # `win`: mate or material of at least `floor`; `draw`: the draw by having no move
         self.memo: dict = {}
         self.made = 0
+
+    def _obtains(self, b, m):
+        return obtains(b, m, self.floor) if self.goal == "win" else draws(b, m)
 
     def _key(self, b, n, d):
         return (b._transposition_key(), n, d)
@@ -174,16 +230,34 @@ class Trees:
             return ("check", [], "the defender is in check and must answer")
         b.push(chess.Move.null())
         try:
-            return self.lower(b, n, d)
+            low = self.lower(b, n, d)
         finally:
             b.pop()
+        if low is not None or self.goal != "win" or king_squares(b, b.turn) > 0:
+            return low
+        # NO PASS AGAINST A BOXED KING (2026-12-18; the published form of the caution is the verified null move): a side whose king has no square would
+        # gladly pass and cannot. Its real moves are read: the attacker's move threatens when EVERY one of them lets a lower tree through.
+        moves = list(b.legal_moves)
+        if not moves:
+            return None
+        worst = None
+        for r in moves:
+            b.push(r)
+            try:
+                low = None if b.is_game_over() else self.lower(b, n, d - 1)
+            finally:
+                b.pop()
+            if low is None:
+                return None
+            worst = low
+        return (worst[0], [], "zugzwang: a pass would hold, and every real move of the boxed side lets the lower threat through")
 
     def _attacker(self, b, n, d):
         if d <= 0:
             return (0, [], "the depth is met with the attacker to move: not decided")
         moves = list(b.legal_moves)
         for m in moves:
-            g = obtains(b, m, self.floor)
+            g = self._obtains(b, m)
             if g:
                 return (1, [m], f"the goal is obtained: {g}")
         if n == 0:
@@ -213,6 +287,8 @@ class Trees:
             b.push(m)
             try:
                 if b.is_game_over():
+                    if self.goal == "draw" and not b.is_checkmate():
+                        continue  # the defender's move itself ends the game drawn: the attacker has its draw
                     return (0, [m], "the defender ends the game")
                 if self.lower(b, n, d - 1) is not None:
                     continue  # it does not answer: a lower tree still has value 1
@@ -262,13 +338,13 @@ def safe_moves(b: chess.Board):
     return rows
 
 
-def lowest_order(b: chess.Board, attacker: bool, floor: int = 1):
+def lowest_order(b: chess.Board, attacker: bool, floor: int = 1, goal: str = "win", highest: int | None = None):
     """The lowest order at which `attacker`, to move at `b`, has a tree of value 1 for a goal of at least `floor` pawns at stake.
     -> (order or None, line, why, positions made, seconds)"""
     t = time.time()
-    trees = Trees(attacker, floor)
+    trees = Trees(attacker, floor, goal)
     why = ""
-    for n in range(L.MAX_ORDER + 1):
+    for n in range((L.MAX_ORDER if highest is None else highest) + 1):
         try:
             v, line, why = trees.value(b, n, L.DEPTH_OF_ORDER[n])
         except Fuse:
