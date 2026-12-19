@@ -34,3 +34,7 @@ LADDER = [("as it was", 30_000, {0: 1, 1: 7, 2: 7}),
           ("more positions", 300_000, {0: 1, 1: 7, 2: 7}),
           ("longer lines", 300_000, {0: 1, 1: 11, 2: 11}),
           ("a third order", 300_000, {0: 1, 1: 11, 2: 11, 3: 9})]
+
+# INVENTED. `puzzle.py`: the seconds the outside program is given for each move of the position, when it is asked what every move comes to (the
+# crutch beside the reader's word; Kaveh 2026-12-18: "you don't need to be running any heavy loads").
+PUZZLE_SECONDS_A_MOVE = 1.0

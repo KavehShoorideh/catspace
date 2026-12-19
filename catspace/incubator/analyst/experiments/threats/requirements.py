@@ -14,6 +14,7 @@ INTERFACE (written before the bodies).
   `mate(b, attacker) -> Mate`         mate by `attacker` with the move: the rules ask a check with no answer. Says the other king's squares, each check
                                       `attacker` has with the count of answers to it, and MISSING: the fewest answers to any check (0: mate at once; None:
                                       there is no check). None where it cannot say: the side to move is in check, so the turn cannot be handed over.
+  `king_flights(b, side) -> tuple`     the squares the king of `side` can go to, by name, whoever is to move.
   `stands_after(fact, b, m) -> bool`  A FACT STAYS ON THE BOARD until a move touches what it read. True: `fact`, read at `b`, is the same after `m`, with
                                       no reading again. False: read it again. It may say False where the fact did not change (it is careful), never True
                                       where it did; a test holds it to that against a fresh reading.
@@ -120,6 +121,16 @@ class Mate:
         return f"{k}; {len(self.checks)} checks, the best {self.checks[0][0]} with {self.checks[0][1]} answers"
 
 
+def king_flights(b: chess.Board, side: bool) -> tuple[str, ...]:
+    """The squares the king of `side` can go to, read on the board itself whoever is to move: next to the king, not held by its own unit, not borne
+    on by the other side once the king has left its square."""
+    king = b.king(side)
+    x = b.copy(stack=False)
+    x.remove_piece_at(king)
+    return tuple(sorted(chess.square_name(q) for q in chess.SquareSet(chess.BB_KING_ATTACKS[king])
+                        if not (b.piece_at(q) and b.color_at(q) == side) and not x.is_attacked_by(not side, q)))
+
+
 def mate(b: chess.Board, attacker: bool) -> Mate | None:
     if b.turn != attacker and b.is_check():
         return None  # CANNOT SAY: the side to move is in check, so the turn cannot be handed to `attacker`
@@ -134,11 +145,7 @@ def mate(b: chess.Board, attacker: bool) -> Mate | None:
     checks.sort(key=lambda x: (x[1], x[0]))
     # the other king's squares, read on the board itself (the attacker may stand in check with the move, and then the turn cannot be handed over):
     # next to the king, not held by its own unit, not borne on once the king has left its square
-    king = c.king(not attacker)
-    x = c.copy(stack=False)
-    x.remove_piece_at(king)
-    flights = tuple(sorted(chess.square_name(q) for q in chess.SquareSet(chess.BB_KING_ATTACKS[king])
-                           if not (c.piece_at(q) and c.color_at(q) != attacker) and not x.is_attacked_by(attacker, q)))
+    flights = king_flights(c, not attacker)
     # a check may come from any unit of the attacker to the king, and an answer from any unit of the other side: every unit is watched
     watch = c.occupied | chess.BB_KING_ATTACKS[c.king(not attacker)]
     return Mate(attacker, flights, tuple(checks), watch, _reads(c, watch))
