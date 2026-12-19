@@ -11,8 +11,8 @@ reader calls a move not safe and it is among the best moves of a position that i
 or lost where a better move was there. A move the reader calls not safe for a pawn that the outside program calls equal is not marked: material lost
 and a game still drawn can both be true.
 
-INTERFACE: `read(fen) -> dict`; `python -m catspace.incubator.analyst.experiments.explain.puzzle <name> "<fen>"`: OBS lines and one page,
-`paths.experiment("explain", "puzzle_<name>.html")`. It decides no move. The outside program has a time limit for each move.
+INTERFACE: `read(fen) -> dict`; `python -m catspace.incubator.analyst.experiments.explain.puzzle <name> "<fen>" [<name> "<fen>" ...]`: OBS lines and
+one page of every position given, `paths.experiment("explain", "puzzle_<the first name>.html")`. It decides no move. The outside program has a time limit for each move.
 """
 from __future__ import annotations
 
@@ -109,7 +109,7 @@ def _telling_html(t: dict, attacker: str) -> str:
     return f'<p>Before the line, the other side\'s own ways to material and what each still needs:</p><ul>{blocked}</ul>{"".join(cards)}'
 
 
-def page(r: dict, name: str) -> str:
+def body(r: dict, name: str) -> str:
     b = chess.Board(r["fen"])
     rows, tellings = [], []
     for s, st in r["sides"].items():
@@ -130,8 +130,19 @@ def page(r: dict, name: str) -> str:
     ways = "".join(f"<h3>{s}</h3><ul>{''.join(f'<li>{html.escape(x)}</li>' for x in ws)}</ul>" for s, ws in r["ways"].items())
     agree = sum(m.get("agree", False) for m in r["moves"])
     told = "".join(f"<h2>{html.escape(h)}</h2>{_telling_html(t, s)}" for h, t, s in tellings)
+    return f"""<article><h1>{html.escape(name.replace('_', ' '))}: {r['mover']} to move</h1>
+<div class="top"><div>{chess.svg.board(b, size=360)}<p class="fen">{html.escape(r['fen'])}</p></div>
+<div><h3>What each side can obtain, by our reader</h3><ul>{sides}</ul>
+<p>Every move below is read by our reader with no outside program. The outside program's word stands beside it as a check
+({L.PUZZLE_SECONDS_A_MOVE:.0f} s a move). Hard conflicts between the two: {len(r['moves']) - agree} of {len(r['moves'])} moves, marked DIFFER.</p></div></div>
+<h2>Every move of {r['mover']}</h2><div class="tw"><table><tr><th>Move</th><th>Our reader</th><th>The other side then obtains</th><th>Outside program</th><th></th></tr>
+{''.join(rows)}</table></div>{told}
+<h2>Each side's ways to material, and what each still needs</h2>{ways}</article>"""
+
+
+def page(bodies: list, title: str) -> str:
     return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{html.escape(name)}</title><style>
+<title>{html.escape(title)}</title><style>
 :root{{--bg:#faf9f6;--fg:#222;--mute:#777;--line:#ddd;--good:#1e8449;--bad:#c0392b}}
 @media (prefers-color-scheme: dark){{:root{{--bg:#1b1b1d;--fg:#e8e6e1;--mute:#999;--line:#3a3a3d;--good:#58c483;--bad:#ef7b6c}}}}
 body{{font:15px/1.5 -apple-system,Helvetica,Arial,sans-serif;margin:0 auto;padding:20px 16px;background:var(--bg);color:var(--fg);max-width:980px}}
@@ -141,40 +152,37 @@ h1{{font-size:22px}} h2{{font-size:18px;margin-top:28px;border-top:1px solid var
 tr.no td:nth-child(2){{color:var(--bad)}} tr.ok td:nth-child(2){{color:var(--good)}} td.differ{{color:var(--bad);font-weight:600}} td.agree{{color:var(--mute)}}
 .step{{display:flex;flex-wrap:wrap;gap:14px;padding:10px 0;border-top:1px solid var(--line)}} .sb{{flex:0 0 220px;max-width:100%}} .st{{flex:1 1 260px;min-width:0}}
 .fen{{font:12px ui-monospace,Menlo,monospace;color:var(--mute);word-break:break-all}} li{{margin:3px 0}}
-</style></head><body><h1>{html.escape(name)}: {r['mover']} to move</h1>
-<div class="top"><div>{chess.svg.board(b, size=360)}<p class="fen">{html.escape(r['fen'])}</p></div>
-<div><h3>What each side can obtain, by our reader</h3><ul>{sides}</ul>
-<p>Every move below is read by our reader with no outside program. The outside program's word stands beside it as a check
-({L.PUZZLE_SECONDS_A_MOVE:.0f} s a move). Hard conflicts between the two: {len(r['moves']) - agree} of {len(r['moves'])} moves, marked DIFFER.</p></div></div>
-<h2>Every move of {r['mover']}</h2><div class="tw"><table><tr><th>Move</th><th>Our reader</th><th>The other side then obtains</th><th>Outside program</th><th></th></tr>
-{''.join(rows)}</table></div>{told}
-<h2>Each side's ways to material, and what each still needs</h2>{ways}</body></html>"""
+article+article{{margin-top:48px;border-top:3px solid var(--line);padding-top:8px}}
+</style></head><body>{''.join(bodies)}</body></html>"""
 
 
 def main() -> None:
-    name, fen = sys.argv[1], sys.argv[2]
+    pairs = list(zip(sys.argv[1::2], sys.argv[2::2]))
     t = time.time()
     engine = chess.engine.SimpleEngine.popen_uci(TL.OUTSIDE_PROGRAM, timeout=30)
     engine.configure({"Threads": TL.OUTSIDE_THREADS, "Hash": 128})
+    bodies = []
     try:
-        r = read(fen, engine)
+        for name, fen in pairs:
+            r = read(fen, engine)
+            bodies.append(body(r, name))
+            print(f"OBS puzzle `{name}`: {fen}; proofs at a fuse of {TL.MATE_PROOF_POSITIONS} and at most {TL.PROOF_OWN_MOVES} own moves; the reader's fuse {TL.FUSE_POSITIONS}")
+            for s, st in r["sides"].items():
+                if st:
+                    print(f"OBS puzzle `{name}`, {s}{' (were it its move)' if st['handed'] else ''} can obtain: {st['said']} {st['how']}; line {st['line']}; {st['why']}; {st['seconds']:.2f} s")
+            agree = [m for m in r["moves"] if m["agree"]]
+            print(f"OBS puzzle `{name}`: {len(r['moves'])} moves, {sum(m['safe'] for m in r['moves'])} safe by the reader ({r['safe_seconds']:.2f} s); the outside program "
+                  f"keeps {sum(m['keeps'] for m in r['moves'])} at the class `{r['best_class']}`; hard conflicts {len(r['moves']) - len(agree)}")
+            for m in r["moves"]:
+                then = "nothing" if not m["theirs"] else f"{R.said(m['theirs'])} {m['how']} by {m['line']}"
+                print(f"OBS puzzle `{name}`, move {m['san']}: the reader: {'safe' if m['safe'] else 'NOT safe'}, obtains {R.said(m['own']) if m['own'] else 'nothing'}, then the "
+                      f"other side {then} | the outside program: {m['outside']}, {m['class'].said()} | {'' if m['agree'] else 'DIFFER'}")
     finally:
         engine.quit()
-    print(f"OBS puzzle `{name}`: {fen}; the mate question by proof number at a fuse of {TL.MATE_PROOF_POSITIONS}; the reader's fuse {TL.FUSE_POSITIONS}")
-    for s, st in r["sides"].items():
-        if st:
-            print(f"OBS puzzle `{name}`, {s}{' (were it its move)' if st['handed'] else ''} can obtain: {st['said']} {st['how']}; line {st['line']}; {st['why']}; {st['seconds']:.2f} s")
-    agree = [m for m in r["moves"] if m["agree"]]
-    print(f"OBS puzzle `{name}`: {len(r['moves'])} moves, {sum(m['safe'] for m in r['moves'])} safe by the reader ({r['safe_seconds']:.2f} s); the outside program "
-          f"keeps {sum(m['keeps'] for m in r['moves'])} at the class `{r['best_class']}`; hard conflicts {len(r['moves']) - len(agree)}")
-    for m in r["moves"]:
-        then = "nothing" if not m["theirs"] else f"{R.said(m['theirs'])} {m['how']} by {m['line']}"
-        print(f"OBS puzzle `{name}`, move {m['san']}: the reader: {'safe' if m['safe'] else 'NOT safe'}, obtains {R.said(m['own']) if m['own'] else 'nothing'}, then the "
-              f"other side {then} | the outside program: {m['outside']}, {m['class'].said()} | {'' if m['agree'] else 'DIFFER'}")
-    out = paths.experiment("explain", f"puzzle_{name}.html")
+    out = paths.experiment("explain", f"puzzle_{pairs[0][0]}.html")
     with open(out, "w") as f:
-        f.write(page(r, name))
-    print(f"OBS puzzle `{name}`: {time.time() - t:.1f} s in all; written to {out}")
+        f.write(page(bodies, pairs[0][0].replace("_", " ")))
+    print(f"OBS puzzle: {len(pairs)} positions, {time.time() - t:.1f} s in all; written to {out}")
 
 
 if __name__ == "__main__":
