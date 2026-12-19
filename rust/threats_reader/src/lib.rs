@@ -55,10 +55,9 @@ fn king_squares(fen: &str, white: bool) -> PyResult<usize> {
 }
 
 #[pyfunction]
-fn no_move(fen: &str, white: bool) -> PyResult<(usize, usize, usize, bool, usize)> {
+fn no_move(fen: &str, white: bool) -> PyResult<Option<(usize, usize, usize, bool, usize)>> {
     let pos = pos_of(fen)?;
-    let r = requirements::no_move(&pos, Color::from_white(white));
-    Ok((r.king_squares, r.pawns, r.others, r.in_check, r.missing()))
+    Ok(requirements::no_move(&pos, Color::from_white(white)).map(|r| (r.king_squares, r.pawns, r.others, r.in_check, r.missing())))
 }
 
 #[pyfunction]
@@ -116,7 +115,9 @@ fn forced_no_move(py: Python<'_>, fen: &str, side_white: bool, fuse: u64) -> PyR
     Ok(py.allow_threads(|| {
         let root = Hist::root(&pos);
         let mut mates = requirements::Mates::new(fuse);
-        requirements::forced_no_move(&root, Color::from_white(side_white), &mut mates, None).map(|(l, why)| (l.ucis(), why.to_string()))
+        let found = requirements::forced_no_move(&root, Color::from_white(side_white), &mut mates, None).map(|(l, why)| (l.ucis(), why.to_string()));
+        // not found, and a mate inside was not decided: the answer is not "no draw"
+        if found.is_none() && mates.fused { Some((Vec::new(), "not decided: the fuse was met".to_string())) } else { found }
     }))
 }
 

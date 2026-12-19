@@ -39,6 +39,9 @@ def _stop_of(why: str) -> Stop:
     return Stop.NO_LONGER_FORCED
 
 
+UNDECIDED = "not decided"   # a draw goal could not say within its fuse (never read as "no draw")
+
+
 class DrawBySearch:
     """THE DRAW GOAL, the kind kept: the lambda trees are searched for the goal `draw` (`threat_reader.Trees(goal="draw")`). WHY NOT alone: it asks a
     mate question of every reply at every position of its tree and remembers nothing between questions (order 2 cost 78 s on one traced position),
@@ -60,20 +63,31 @@ class DrawByWhatIsMissing:
 
     def __init__(self):
         self.mate_memo: dict = {}   # ONE MEMORY of the mate question, for as long as the kind lives: a position's answer does not change
+        self.fused = False
 
     def _mates(self, b: chess.Board, side: bool) -> bool:
         k = (b._transposition_key(), side)
         if k not in self.mate_memo:
-            self.mate_memo[k] = R.lowest_order(b, side, R.MATE, highest=L.DRAW_MATE_ORDER)[0] is not None
+            order, _, why, _, _ = R.lowest_order(b, side, R.MATE, highest=L.DRAW_MATE_ORDER)
+            if order is None and "fuse" in why:
+                self.fused = True   # A MATE NOT DECIDED IS NOT "NO MATE": the answer of the whole question is then `UNDECIDED`, and it is not remembered
+                return False
+            self.mate_memo[k] = order is not None
         return self.mate_memo[k]
 
     def forced(self, b: chess.Board, side: bool):
+        """-> (line, why, the fact), None (no such draw), or `UNDECIDED`."""
         req = Q.no_move(b, side)
         if L.READER == "rust":
             found = R._rust().forced_no_move(b.fen(), side, fuse=L.FUSE_POSITIONS)
+            if found is not None and found[1].startswith("not decided"):
+                return UNDECIDED
             found = None if found is None else ([chess.Move.from_uci(u) for u in found[0]], found[1])
         else:
+            self.fused = False
             found = Q.forced_no_move(b, side, self._mates, req.missing)
+            if found is None and self.fused:
+                return UNDECIDED
         return None if found is None else (found[0], found[1], f"a draw by having no move ({req.said()})")
 
 
@@ -93,16 +107,18 @@ class ByOrder:
         if b.is_game_over():
             return []
         stake, order, line, why = R.most_at_stake(b, not against)
+        draw = self._draw(ctx, against, b)
         if not stake:
-            return self._draw(ctx, against, b)
+            # NOT DECIDED IS NOT NOTHING: where the reader met its fuse and found nothing, or the draw goal could not say, this kind cannot say
+            return None if why == R.NOT_DECIDED or draw is None else draw
         answers = None
         if ctx.board.turn == against:
             # the moves of the threatened side after which the other side obtains less than this threat (no pass: every real move is read)
             answers = tuple(san for san, own, theirs, _, _, _ in R.safe_moves(ctx.board.copy(stack=False)) if theirs < stake or theirs <= own)
-        fact = f"{R.said(stake)}, at order {order}"
-        return [Threat(against, ctx.knowledge.fall_of(stake), tuple(R.san_line(b, line).split()) if line else (), _stop_of(why), answers, fact, self.name)] + self._draw(ctx, against, b)
+        fact = f"{R.said(stake)}, at order {order}" + (", a higher stake not decided" if why.endswith(R.HIGHER_NOT_DECIDED) else "")
+        return [Threat(against, ctx.knowledge.fall_of(stake), tuple(R.san_line(b, line).split()) if line else (), _stop_of(why), answers, fact, self.name)] + (draw or [])
 
-    def _draw(self, ctx: Context, against: bool, b: chess.Board) -> list[Threat]:
+    def _draw(self, ctx: Context, against: bool, b: chess.Board) -> list[Threat] | None:
         """THE DRAW BY HAVING NO MOVE, a threat against a side that stands above equal: the other side forces a position where it has no move and no
         check on it. How far `against` falls is how far above equal it stood, by material (the knowledge store's word). HOW it is looked for is the
         draw goal's (`self.draw`)."""
@@ -110,6 +126,8 @@ class ByOrder:
         if steps <= 0:
             return []
         found = self.draw.forced(b, not against)
+        if found == UNDECIDED:
+            return None  # the draw goal could not say
         if found is None:
             return []
         line, why, fact = found
@@ -123,7 +141,7 @@ class ByOrder:
                     if c.is_checkmate():
                         held.append(ctx.board.san(m))
                     continue
-                if self.draw.forced(c, not against) is None:
+                if self.draw.forced(c, not against) is None:   # a move after which it is not decided is not counted as an answer
                     held.append(ctx.board.san(m))
             answers = tuple(held)
         return [Threat(against, Fall(steps, after=Class.EQUAL), tuple(R.san_line(b, line).split()) if line else (), _stop_of(why), answers, fact, self.name)]

@@ -120,10 +120,14 @@ def table():
                                      (cs_threats.exchange_gain(fen, m.uci()), cs_threats.stake_of(fen, m.uci()))))
             for side in (chess.WHITE, chess.BLACK):
                 nm = Q.no_move(b, side)
-                row["sides"][side] = ((R.king_squares(b, side), (len(nm.king_squares), len(nm.pawns), len(nm.others), nm.in_check, nm.missing)),
+                row["sides"][side] = ((R.king_squares(b, side), None if nm is None else (len(nm.king_squares), len(nm.pawns), len(nm.others), nm.in_check, nm.missing)),
                                       (cs_threats.king_squares(fen, side), cs_threats.no_move(fen, side)))
-            found = Q.forced_no_move(b.copy(), b.turn, DrawByWhatIsMissing()._mates)
-            row["no_move"] = (None if found is None else (_ucis(found[0]), found[1]), cs_threats.forced_no_move(fen, b.turn, fuse=FUSE))
+            draw = DrawByWhatIsMissing()
+            found = Q.forced_no_move(b.copy(), b.turn, draw._mates)
+            rust = cs_threats.forced_no_move(fen, b.turn, fuse=FUSE)
+            # not decided (a mate inside met the fuse) is its own answer in both kinds, never "no draw"
+            row["no_move"] = (("not decided" if draw.fused else None) if found is None else (_ucis(found[0]), found[1]),
+                              "not decided" if rust is not None and rust[1].startswith("not decided") else rust)
             row["stake"] = (_oracle_floors(b.copy(), b.turn, mp), _rust_floors(fen, b.turn))
             rows.append(row)
     return rows
@@ -156,8 +160,8 @@ def test_forced_no_move_agrees(table):
     found = 0
     for row in table:
         py, rs = row["no_move"]
-        assert (py is None) == (rs is None), (row["fen"], py, rs)
-        if py is not None:
+        assert (py is None) == (rs is None) and (py == "not decided") == (rs == "not decided"), (row["fen"], py, rs)
+        if py is not None and py != "not decided":
             found += 1
             assert py[1] == rs[1] and py[0] == rs[0], (row["fen"], py, rs)
     assert found >= 1   # the draw by having no move is found on the branch's position after Nf2
@@ -240,3 +244,31 @@ def test_the_answers_of_the_branch_tests_through_the_rust():
     assert cs_threats.most_at_stake(fen, chess.WHITE)[2][:1] != ["d2e4"]
     old = cs_threats.most_at_stake(fen, chess.WHITE, since_root=False)
     assert old[0] >= 1 and old[2][0] == "d2e4"
+
+
+def test_the_defects_found_by_the_port_stay_fixed_in_both_kinds(monkeypatch):
+    # 1. a king does not take back onto a guarded square: the queen takes f7 with check, the bishop guards it, a pawn is won
+    fen = "4k3/5p2/8/7Q/2B5/8/8/4K3 w - - 0 1"
+    b = chess.Board(fen)
+    assert R.exchange_gain(b, b.parse_san("Qxf7+")) == 1 == cs_threats.exchange_gain(fen, "h5f7")
+    # 3. the other side's own moves cannot be read while the mover is in check
+    fen = "4k3/8/8/8/8/8/3p4/3QK3 w - - 0 1"
+    assert Q.no_move(chess.Board(fen), chess.BLACK) is None and cs_threats.no_move(fen, False) is None
+    # 5. a pawn taking back on the last rank becomes a queen: the knight takes on d8, the rook takes back, the pawn takes and queens
+    fen = "3r1rk1/4P3/8/5N2/8/8/8/6K1 w - - 0 1"
+    b = chess.Board(fen)
+    m = b.parse_san("exd8=Q")
+    assert R.exchange_gain(b, m) == cs_threats.exchange_gain(fen, m.uci())
+    # 2. a fuse met with nothing found is said, in both kinds, and the kind by order then cannot say
+    from catspace.incubator.analyst.experiments.threats import threat as T
+    from catspace.incubator.analyst.experiments.threats.kinds import ByOrder
+    from catspace.incubator.analyst.experiments.threats.stores import Knowledge
+    monkeypatch.setattr(L, "FUSE_POSITIONS", 5)
+    quiet = "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
+    assert R.most_at_stake(chess.Board(quiet), chess.WHITE)[3] == R.NOT_DECIDED
+    assert cs_threats.most_at_stake(quiet, True, fuse=5)[3] == R.NOT_DECIDED
+    board = chess.Board(quiet)
+    board.push(chess.Move.null())
+    assert ByOrder().standing(T.Context(board, 0, Knowledge(), None), chess.BLACK) is None
+    # 4. the why names the order that was asked
+    assert "up to order 1" in cs_threats.lowest_order("4k3/8/8/8/8/8/8/4K2R w - - 0 1", True, floor=1000, highest=1)[2]

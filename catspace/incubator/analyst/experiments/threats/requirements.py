@@ -9,7 +9,8 @@ that do not hold yet, and look for those only. The conditions of the two changes
 INTERFACE (written before the bodies).
   `no_move(b, side) -> NoMove`        the draw by having no move, for `side`: the rules ask that no unit of `side` has a legal move and that its king is
                                       not in check. Says the king's squares, the pawns that can move, the other units that can move, whether in check, and
-                                      MISSING: how many units can still move (0 with no check: the draw is there).
+                                      MISSING: how many units can still move (0 with no check: the draw is there). None where it cannot
+                                      say: the side to move is in check, so the turn cannot be handed over.
   `mate(b, attacker) -> Mate`         mate by `attacker` with the move: the rules ask a check with no answer. Says the other king's squares, each check
                                       `attacker` has with the count of answers to it, and MISSING: the fewest answers to any check (0: mate at once; None:
                                       there is no check). None where it cannot say: the side to move is in check, so the turn cannot be handed over.
@@ -79,7 +80,9 @@ class NoMove:
         return "; ".join(parts) + f"; missing {self.missing}"
 
 
-def no_move(b: chess.Board, side: bool) -> NoMove:
+def no_move(b: chess.Board, side: bool) -> NoMove | None:
+    if b.turn != side and b.is_check():
+        return None  # CANNOT SAY: the side to move is in check, so the turn cannot be handed to `side` (2026-12-18: it used to read a king that can be taken)
     c = _to_move(b, side)
     king = c.king(side)
     kings, pawns, others = [], [], {}
@@ -129,10 +132,16 @@ def mate(b: chess.Board, attacker: bool) -> Mate | None:
             checks.append((san, c.legal_moves.count()))
             c.pop()
     checks.sort(key=lambda x: (x[1], x[0]))
-    other = no_move(c, not attacker)
+    # the other king's squares, read on the board itself (the attacker may stand in check with the move, and then the turn cannot be handed over):
+    # next to the king, not held by its own unit, not borne on once the king has left its square
+    king = c.king(not attacker)
+    x = c.copy(stack=False)
+    x.remove_piece_at(king)
+    flights = tuple(sorted(chess.square_name(q) for q in chess.SquareSet(chess.BB_KING_ATTACKS[king])
+                           if not (c.piece_at(q) and c.color_at(q) != attacker) and not x.is_attacked_by(attacker, q)))
     # a check may come from any unit of the attacker to the king, and an answer from any unit of the other side: every unit is watched
     watch = c.occupied | chess.BB_KING_ATTACKS[c.king(not attacker)]
-    return Mate(attacker, other.king_squares, tuple(checks), watch, _reads(c, watch))
+    return Mate(attacker, flights, tuple(checks), watch, _reads(c, watch))
 
 
 def stands_after(fact, b: chess.Board, m: chess.Move) -> bool:

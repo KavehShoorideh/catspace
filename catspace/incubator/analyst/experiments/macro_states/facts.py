@@ -59,6 +59,8 @@ def _side(b: chess.Board, side: bool) -> list[int]:
         checks, answers = len(mt.checks), (NO_CHECK if mt.missing is None else mt.missing)
         c = Q._to_move(b, side)
         takes = max((R.stake_of(c, m) for m in list(c.legal_moves)), default=0)
+    if nm is None:   # the mover is in check: the other side's own moves cannot be read
+        return [CANNOT_SAY, CANNOT_SAY, CANNOT_SAY, checks, answers, takes, _passed_steps(b, side)]
     return [len(nm.king_squares), nm.missing, len(nm.pawns), checks, answers, takes, _passed_steps(b, side)]
 
 

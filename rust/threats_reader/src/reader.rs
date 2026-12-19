@@ -92,15 +92,17 @@ pub fn exchange_gain(pos: &Chess, m: &Move) -> i32 {
         occupied = occupied.without(Square::from_coords(to.file(), from.rank()));
     }
     let (mut on_place, mut turn) = (moved, !side);
+    let last_rank = to.rank() == shakmaty::Rank::First || to.rank() == shakmaty::Rank::Eighth;
     while let Some((f, kind)) = least_attacker(pos, turn, to, occupied) {
-        let last = *gains.last().unwrap();
-        gains.push(worth(on_place) - last);
-        if on_place == Role::King {
-            gains.pop(); // a king is never taken: the taking before it was not allowed (as the Python: only this entry is dropped)
-            break;
+        if kind == Role::King && least_attacker(pos, !turn, to, occupied.without(f)).is_some() {
+            break; // A KING DOES NOT TAKE onto a square the other side still bears on
         }
+        // a pawn that takes on the last rank becomes a queen: that is won with the taking, and a queen then stands on the place
+        let becomes = if kind == Role::Pawn && last_rank { Role::Queen } else { kind };
+        let last = *gains.last().unwrap();
+        gains.push(worth(on_place) + (worth(becomes) - worth(kind)) - last);
         occupied = occupied.without(f);
-        on_place = kind;
+        on_place = becomes;
         turn = !turn;
     }
     for i in (1..gains.len()).rev() {
@@ -498,7 +500,7 @@ impl Trees {
 pub enum OrderWhy {
     Found(Why),
     Fuse { fuse: u64, n: usize },
-    Nothing(Option<Why>),
+    Nothing(Option<Why>, i64),
 }
 
 impl OrderWhy {
@@ -506,11 +508,13 @@ impl OrderWhy {
         match *self {
             OrderWhy::Found(w) => w.text(),
             OrderWhy::Fuse { fuse, n } => format!("the fuse of {fuse} positions was met at order {n}: not decided"),
-            // as the Python, the highest order named is MAX_ORDER even where a lower `highest` was asked
-            OrderWhy::Nothing(w) => {
-                format!("no tree of value 1 up to order {}; at the last order: {}", L::max_order(), w.map(|w| w.text()).unwrap_or_default())
+            OrderWhy::Nothing(w, top) => {
+                format!("no tree of value 1 up to order {}; at the last order: {}", top, w.map(|w| w.text()).unwrap_or_default())
             }
         }
+    }
+    pub fn fused(&self) -> bool {
+        matches!(self, OrderWhy::Fuse { .. })
     }
 }
 
@@ -557,7 +561,7 @@ pub fn lowest_order_checked(
         }
         n += 1;
     }
-    Ok(LowestOrder { order: None, line: Line::empty(), why: OrderWhy::Nothing(why), made: trees.made })
+    Ok(LowestOrder { order: None, line: Line::empty(), why: OrderWhy::Nothing(why, top), made: trees.made })
 }
 
 /// `lowest_order` as the reader calls it inside (never beyond `MAX_ORDER`)
@@ -573,15 +577,21 @@ pub struct AtStake {
 }
 
 /// `most_at_stake`: THE MOST `attacker`, to move at `h`, can obtain by a tree of value 1 up to the highest order: the floors are asked highest first.
-/// As the Python, a floor that meets the fuse is passed over silently (the next floor is asked).
+/// A STAKE NOT DECIDED IS SAID: a fuse met at a higher stake is named in the why, and where nothing was found the answer is `NOT_DECIDED`.
+pub const NOT_DECIDED: &str = "not decided: the fuse was met and nothing was found";
+pub const HIGHER_NOT_DECIDED: &str = "; a higher stake was not decided: the fuse was met";
+
 pub fn most_at_stake(h: &Hist, attacker: Color, since_root: bool, fuse: u64) -> AtStake {
+    let mut undecided = false;
     for floor in L::FLOORS {
         let r = lowest_order(h, attacker, floor, Goal::Win, None, since_root, fuse);
         if r.order.is_some() {
-            return AtStake { stake: floor, order: r.order, line: r.line, why: r.why.text() };
+            let why = r.why.text() + if undecided { HIGHER_NOT_DECIDED } else { "" };
+            return AtStake { stake: floor, order: r.order, line: r.line, why };
         }
+        undecided = undecided || r.why.fused();
     }
-    AtStake { stake: 0, order: None, line: Line::empty(), why: "nothing up to the highest order".to_string() }
+    AtStake { stake: 0, order: None, line: Line::empty(), why: (if undecided { NOT_DECIDED } else { "nothing up to the highest order" }).to_string() }
 }
 
 /// One row of `safe_moves`: (the move, its own stake, the other side's stake, their order, their line, safe). The line is None where the game ends

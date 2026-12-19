@@ -42,12 +42,16 @@ def stays(games: int = 40, plies: int = 60, seed: int = 7):
             m = rng.choice(moves)
             for s in (chess.WHITE, chess.BLACK):
                 fact = Q.no_move(b, s)
+                if fact is None:
+                    continue
                 says = Q.stands_after(fact, b, m)
                 c = b.copy(stack=False)
                 c.push(m)
                 if c.is_game_over():
                     continue
                 new = Q.no_move(c, s)
+                if new is None:
+                    continue
                 asked += 1
                 stood += says
                 same = (new.king_squares, new.pawns, new.others, new.in_check) == (fact.king_squares, fact.pawns, fact.others, fact.in_check)
@@ -66,7 +70,7 @@ def main() -> None:
         for s in (chess.WHITE, chess.BLACK):
             nm, mt = Q.no_move(board, s), Q.mate(board, s)
             at_once = any(R.stake_of(Q._to_move(board, s), m) >= R.MATE for m in Q._to_move(board, s).legal_moves)
-            print(f"OBS draws facts `{name}`, {side(s)}: no move: {nm.said()}; mate by {side(s)}: {mt.said() if mt else 'cannot say'}; mate at once by the reader: {at_once}; "
+            print(f"OBS draws facts `{name}`, {side(s)}: no move: {nm.said() if nm else 'cannot say'}; mate by {side(s)}: {mt.said() if mt else 'cannot say'}; mate at once by the reader: {at_once}; "
                   f"the two agree: {mt is None or (mt.missing == 0) == at_once}")
         for against in (chess.WHITE, chess.BLACK):
             if board.turn != against and board.is_check():

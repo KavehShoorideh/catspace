@@ -137,7 +137,7 @@ def main() -> None:
             print(f"OBS analysis table: {line}")
         for ply, facts in enumerate(a.store.facts):
             for s in (chess.WHITE, chess.BLACK):
-                print(f"OBS analysis facts: ply {ply}, {side(s)}: to have no move: {facts[('no move', s)].said()}; to mate: {facts[('mate', s)].said() if facts[('mate', s)] else 'cannot say, the side to move is in check'}")
+                print(f"OBS analysis facts: ply {ply}, {side(s)}: to have no move: {facts[('no move', s)].said() if facts[('no move', s)] else 'cannot say, the side to move is in check'}; to mate: {facts[('mate', s)].said() if facts[('mate', s)] else 'cannot say, the side to move is in check'}")
         print(f"OBS analysis facts: {a.store.carried} carried from the ply before, {a.store.read_again} read")
         for row, said in a.store.history():
             th = row.threat

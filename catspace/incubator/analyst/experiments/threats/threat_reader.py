@@ -88,17 +88,19 @@ def exchange_gain(b: chess.Board, m: chess.Move) -> int:
     if b.is_en_passant(m):
         occupied &= ~chess.BB_SQUARES[chess.square(chess.square_file(to), chess.square_rank(m.from_square))]
     on_place, turn = moved, not side
+    last_rank = chess.square_rank(to) in (0, 7)
     while True:
         a = _least_attacker(b, turn, to, occupied)
         if a is None:
             break
         f, kind = a
-        gains.append(WORTH[on_place] - gains[-1])
-        if on_place == chess.KING:
-            gains.pop()  # a king is never taken: the taking before it was not allowed
-            break
+        if kind == chess.KING and _least_attacker(b, not turn, to, occupied & ~chess.BB_SQUARES[f]) is not None:
+            break  # A KING DOES NOT TAKE onto a square the other side still bears on (2026-12-18: the entry of the king's own taking used to stay)
+        # a pawn that takes on the last rank becomes a queen: that is won with the taking, and a queen then stands on the place
+        becomes = chess.QUEEN if kind == chess.PAWN and last_rank else kind
+        gains.append(WORTH[on_place] + (WORTH[becomes] - WORTH[kind]) - gains[-1])
         occupied &= ~chess.BB_SQUARES[f]
-        on_place, turn = kind, not turn
+        on_place, turn = becomes, not turn
     for i in range(len(gains) - 1, 0, -1):
         gains[i - 1] = min(gains[i - 1], -gains[i])
     return gains[0]
@@ -332,6 +334,10 @@ def _rust():
     return cs_threats
 
 
+NOT_DECIDED = "not decided: the fuse was met and nothing was found"
+HIGHER_NOT_DECIDED = "; a higher stake was not decided: the fuse was met"
+
+
 def _uci(line) -> list:
     return [chess.Move.from_uci(u) for u in line]
 
@@ -347,11 +353,14 @@ def most_at_stake(b: chess.Board, attacker: bool, since_root: bool = True):
 def _most_at_stake(b: chess.Board, attacker: bool, since_root: bool = True):
     """THE MOST `attacker`, to move at `b`, can obtain by a tree of value 1 up to the highest order: the floors are asked highest first.
     -> (floor or 0, order or None, line, why)"""
+    undecided = False
     for floor in FLOORS:
         n, line, why, _, _ = lowest_order(b, attacker, floor, since_root=since_root)
         if n is not None:
-            return floor, n, line, why
-    return 0, None, [], "nothing up to the highest order"
+            # A STAKE NOT DECIDED IS SAID (2026-12-18: a fuse met at a higher stake used to be passed over in silence)
+            return floor, n, line, why + (HIGHER_NOT_DECIDED if undecided else "")
+        undecided = undecided or "fuse" in why
+    return 0, None, [], (NOT_DECIDED if undecided else "nothing up to the highest order")
 
 
 def safe_moves(b: chess.Board):
@@ -408,7 +417,8 @@ def lowest_order(b: chess.Board, attacker: bool, floor: int = 1, goal: str = "wi
             return (None, [], f"the fuse of {L.FUSE_POSITIONS} positions was met at order {n}: not decided", trees.made, time.time() - t)
         if v:
             return (n, line, why, trees.made, time.time() - t)
-    return (None, [], f"no tree of value 1 up to order {L.MAX_ORDER}; at the last order: {why}", trees.made, time.time() - t)
+    top = L.MAX_ORDER if highest is None else highest
+    return (None, [], f"no tree of value 1 up to order {top}; at the last order: {why}", trees.made, time.time() - t)
 
 
 # ------------------------------------------------------------------------------------------------------------------------ the outside program
