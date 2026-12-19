@@ -34,3 +34,11 @@ LEAST_IN_A_CELL = 150
 FOLDS = 5
 
 SEED = 20261218
+
+# THE VOCABULARY OF THE FACTS IS A DOOR WITH KINDS (2026-12-19; SYSTEM_SPEC 9, "THE VOCABULARY OF A MACRO STATE IS THE KNOWN CONCEPTS OF THE GAME"):
+#   "base"      the 17 facts of 2026-12-18 (material, checks, the king's squares, units that can move, takings, the passed pawn), the kind kept.
+#   "concepts"  those and the known concepts of chess (`concepts.py`). A file made with a kind other than "base" carries the kind in its name.
+# Which is set is decided by the printed table of `cells.py` on both.
+VOCABULARIES = ("base", "concepts")
+VOCABULARY = "base"
+

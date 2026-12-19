@@ -53,3 +53,13 @@ FIRST_GAMES = 300
 FIRST_PLIES_BEFORE = (3, 5, 7, 9, 11)
 FIRST_FUSE = 50_000
 FIRST_KINDS = ("default", "mobility", "conditions", "region")
+
+# ------------------------------------------------------------------------------------------------------------ what a quiet position is (`quiet.py`)
+# INVENTED. How many games of the pool are read, and how many positions are drawn from each (from `FIRST_PLY` on).
+QUIET_GAMES = 150
+QUIET_POSITIONS_A_GAME = 10
+# INVENTED. A move is NEAR the best when its expected score is within so much of the best move's (two readings, printed side by side).
+QUIET_NEAR = (0.05, 0.10)
+# INVENTED. The edges of the groups by how many plies down the outside program's best line the first taking, check or promotion comes.
+QUIET_EDGES = (0, 1, 2, 4, 6, 10)
+

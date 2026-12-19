@@ -12,7 +12,7 @@ INTERFACE (written before the body).
                              plain record: the tree, and for each cell its conjunction in English, its count and its chances on the held-out games.
   `Cells(record)`            THE QUESTIONS the knowledge store is to answer from a learned record: `cell_of(facts) -> int`, `chances_of(cell) -> dict`,
                              `next_cells(cell) -> list[(cell, share)]`, `said(cell) -> str`.
-  `main`                     `python -m catspace.incubator.analyst.experiments.macro_states.cells [pool]`: both targets side by side, the test of futures, OBS
+  `main`                     `python -m catspace.incubator.analyst.experiments.macro_states.cells [pool] [vocabulary]`: both targets side by side, the test of futures, OBS
                              lines; writes `paths.experiment("macro_states", "cells_<pool>_<target>.json")`.
 Who calls: `main`; later the knowledge store (`Cells`). It decides no move. One sample: every number is a guide.
 """
@@ -27,11 +27,11 @@ from sklearn.model_selection import GroupKFold
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
 from catspace.incubator.analyst.experiments.macro_states import limits as L
-from catspace.incubator.analyst.experiments.macro_states.corpus import load
-from catspace.incubator.analyst.experiments.macro_states.facts import FACTS
+from catspace.incubator.analyst.experiments.macro_states.corpus import _kind, load
+from catspace.incubator.analyst.experiments.macro_states.facts import names
 from catspace.io import paths
 
-NAMES = [said for _, said in FACTS]
+NAMES = [said for _, said in names("concepts")]   # the base facts come first in every vocabulary, so one list of names serves both
 TERMINAL = -1   # the game was over `FUTURE_PLIES` on
 
 
@@ -169,8 +169,10 @@ def futures(rec: dict, d: dict) -> list:
 
 def main() -> None:
     pool = sys.argv[1] if len(sys.argv) > 1 else "all"
-    d = load(pool)
-    print(f"OBS cells: the pool `{pool}`")
+    vocabulary = sys.argv[2] if len(sys.argv) > 2 else L.VOCABULARY
+    FACTS = names(vocabulary)
+    d = load(pool, vocabulary)
+    print(f"OBS cells: the pool `{pool}`, the vocabulary `{vocabulary}`")
     train, test = _split(d)
     print(f"OBS cells: {len(d['game'])} positions of {len(np.unique(d['game']))} games; learned on {int(train.sum())}, held out by game {int(test.sum())}; "
           f"{len(FACTS)} facts; the least in a cell {L.LEAST_IN_A_CELL}")
@@ -198,7 +200,7 @@ def main() -> None:
         for c, base, better, fact, _ in sorted(helped, key=lambda r: r[1] - r[2])[:8]:
             print(f"OBS cells by `{target}`, futures, cell {c} wants the fact `{fact}`: {base:.2f} to {better:.2f}")
         keep = {k: v for k, v in rec.items() if k in ("target", "alpha", "tree", "cells", "explained_own", "explained_other")}
-        with open(paths.experiment("macro_states", f"cells_{pool}_{target}.json"), "w") as f:
+        with open(paths.experiment("macro_states", f"cells_{pool}{_kind(vocabulary)}_{target}.json"), "w") as f:
             json.dump(keep, f)
 
 

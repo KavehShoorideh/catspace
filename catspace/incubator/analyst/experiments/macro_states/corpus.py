@@ -1,7 +1,7 @@
 """THE POSITIONS A MACRO STATE IS LEARNED FROM (branch `macro-states`, 2026-12-18; SYSTEM_SPEC 9, "WHAT A MACRO STATE IS").
 
 INTERFACE (written before the body).
-  `main`       `python -m catspace.incubator.analyst.experiments.macro_states.corpus [pool] [games]`: reads human games (a pool named in `limits.py`), takes a
+  `main`       `python -m catspace.incubator.analyst.experiments.macro_states.corpus [pool] [games] [vocabulary]`: reads human games (a pool named in `limits.py`), takes a
                few positions from each, and writes one file (`file_of(pool)`) with, for each position: its facts
                (`facts.py`), the facts `FUTURE_PLIES` on in the same game, THE TWO TARGETS side by side (Kaveh 2026-12-18: "do it both side by side"):
                the result of the game for the mover (1, 0.5, 0) and the outside program's expected score for the mover; and the game's number in this
@@ -24,14 +24,20 @@ import numpy as np
 import pyarrow.parquet as pq
 
 from catspace.incubator.analyst.experiments.macro_states import limits as L
-from catspace.incubator.analyst.experiments.macro_states.facts import KEYS, facts
+from catspace.incubator.analyst.experiments.macro_states.facts import facts, names
 from catspace.io import paths
 
 _ENGINE = None
 
 
-def file_of(pool: str) -> str:
-    return paths.experiment("macro_states", f"corpus_{pool}.npz")
+def _kind(vocabulary: str | None) -> str:
+    """the part of a file's name that says its vocabulary (none for "base": the files of 2026-12-18 keep their names)"""
+    v = vocabulary or L.VOCABULARY
+    return "" if v == "base" else f"_{v}"
+
+
+def file_of(pool: str, vocabulary: str | None = None) -> str:
+    return paths.experiment("macro_states", f"corpus_{pool}{_kind(vocabulary)}.npz")
 
 
 def _start() -> None:
@@ -41,7 +47,7 @@ def _start() -> None:
 
 
 def _one_game(job):
-    number, result, moves = job
+    number, result, moves, vocabulary = job
     rng = random.Random(L.SEED + number)
     moves = moves.split()
     last = len(moves) - 1   # a position is taken only where a move was still played from it
@@ -53,7 +59,7 @@ def _one_game(job):
     read, expected, fens = {}, {}, {}
     for ply in range(len(moves) + 1):
         if ply in want:
-            read[ply] = None if b.is_game_over() else facts(b)
+            read[ply] = None if b.is_game_over() else facts(b, vocabulary)
             fens[ply] = b.fen()
         if ply in plies and read[ply] is not None:
             info = _ENGINE.analyse(b, chess.engine.Limit(depth=L.OUTSIDE_DEPTH))
@@ -71,13 +77,14 @@ def _one_game(job):
     return rows
 
 
-def load(pool: str = "all") -> dict:
-    return dict(np.load(file_of(pool)))
+def load(pool: str = "all", vocabulary: str | None = None) -> dict:
+    return dict(np.load(file_of(pool, vocabulary)))
 
 
 def main() -> None:
     pool = sys.argv[1] if len(sys.argv) > 1 else "all"
     games = int(sys.argv[2]) if len(sys.argv) > 2 else L.GAMES
+    vocabulary = sys.argv[3] if len(sys.argv) > 3 else L.VOCABULARY
     which = L.POOLS[pool]
     t = time.time()
     files = sorted(glob.glob(paths.records(L.RECORDS, "records_*.parquet")))[: which["files"]]
@@ -87,7 +94,7 @@ def main() -> None:
                               filters=[("white_elo", ">=", which["least_rating"]), ("black_elo", ">=", which["least_rating"]), ("termination", "==", L.TERMINATION)])
         for result, moves, we, be in zip(*(table.column(c).to_pylist() for c in ("result", "moves", "white_elo", "black_elo"))):
             if len(jobs) < games:
-                jobs.append((len(jobs), result, moves))
+                jobs.append((len(jobs), result, moves, vocabulary))
                 ratings.append((we + be) / 2)
         if len(jobs) == games:
             break
@@ -104,16 +111,16 @@ def main() -> None:
     n = len(rows)
     X = np.array([r[4] for r in rows], dtype=np.int32)
     has_future = np.array([r[5] is not None for r in rows])
-    Xf = np.array([r[5] if r[5] is not None else [0] * len(KEYS) for r in rows], dtype=np.int32)
+    Xf = np.array([r[5] if r[5] is not None else [0] * len(names(vocabulary)) for r in rows], dtype=np.int32)
     out = {"game": np.array([r[0] for r in rows]), "ply": np.array([r[1] for r in rows]), "result": np.array([r[2] for r in rows]),
            "expected": np.array([r[3] for r in rows]), "X": X, "Xf": Xf, "has_future": has_future, "fen": np.array([r[6] for r in rows])}
-    np.savez_compressed(file_of(pool), **out)
+    np.savez_compressed(file_of(pool, vocabulary), **out)
     res = out["result"]
     print(f"OBS corpus `{pool}`: {n} positions of {len(jobs)} games, {workers} workers, {secs:.1f} s ({1000 * secs * workers / max(n, 1):.0f} ms of one core a position); "
           f"the outside program at depth {L.OUTSIDE_DEPTH}")
     print(f"OBS corpus `{pool}`: for the mover, by the result of the game: won {np.mean(res == 1):.3f}, drawn {np.mean(res == 0.5):.3f}, lost {np.mean(res == 0):.3f}, "
           f"mean {res.mean():.3f}; by the outside program the mean expected score {out['expected'].mean():.3f}; positions with a future {has_future.mean():.3f}")
-    print(f"OBS corpus `{pool}`: written to {file_of(pool)}")
+    print(f"OBS corpus `{pool}`: the vocabulary `{vocabulary}`, {len(names(vocabulary))} facts; written to {file_of(pool, vocabulary)}")
 
 
 if __name__ == "__main__":
