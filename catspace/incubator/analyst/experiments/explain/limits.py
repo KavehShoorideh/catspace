@@ -56,10 +56,16 @@ FIRST_KINDS = ("default", "mobility", "conditions", "region")
 
 # ------------------------------------------------------------------------------------------------------------ what a quiet position is (`quiet.py`)
 # INVENTED. How many games of the pool are read, and how many positions are drawn from each (from `FIRST_PLY` on).
-QUIET_GAMES = 150
+QUIET_GAMES = 100
 QUIET_POSITIONS_A_GAME = 10
 # INVENTED. A move is NEAR the best when its expected score is within so much of the best move's (two readings, printed side by side).
 QUIET_NEAR = (0.05, 0.10)
 # INVENTED. The edges of the groups by how many plies down the outside program's best line the first taking, check or promotion comes.
 QUIET_EDGES = (0, 1, 2, 4, 6, 10)
+# INVENTED. The most seconds the outside program may take on one position with every move scored; a position cut by it is counted and kept with
+# the depth it reached (2026-12-19: a first run with no such limit and no record of its progress did not come back within its hour).
+QUIET_SECONDS_MOST = 20.0
+# INVENTED. The depth the outside program scores every move to here (Kaveh: "you don't need to be running any heavy loads"). WHY NOT the 14 of
+# `threats/limits.OUTSIDE_DEPTH_ALL_MOVES`: measured 2026-12-19 at 10 s of one core a position with a long tail.
+QUIET_DEPTH = 12
 

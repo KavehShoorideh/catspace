@@ -8,13 +8,13 @@ FIRST EVENT COMES: a taking, a check or a promotion (0: the best move itself is 
 (`limits.QUIET_EDGES`). Beside it, how much the program's score moves between a look of depth 1 and its full look (a second reading of quiet: nothing
 changes when it looks deeper).
 
-WHAT IS READ at each position, every legal move scored at once (`threats/limits.OUTSIDE_DEPTH_ALL_MOVES`, one line a move):
+WHAT IS READ at each position, every legal move scored at once (`limits.QUIET_DEPTH`, one line a move):
   the expected score of the mover after each move; how many moves are NEAR the best (`limits.QUIET_NEAR`); the gap from the best to the second;
   the share of moves that lose a class or more; the class of the position (`stores.Knowledge.class_of`: 0 is equal); the plies to the first event in
   the best line and in the game as played; whether the move the player made was near the best.
 TWO SETS: positions drawn from human games of the pool (`limits.QUIET_GAMES`), and the positions of the 487 mistakes (`mistakes.json`) by their kind.
 
-INTERFACE: `python -m catspace.incubator.analyst.experiments.explain.quiet [games]` prints OBS lines and writes `paths.experiment("explain",
+INTERFACE: `python -m catspace.incubator.analyst.experiments.explain.quiet [games | print]` prints OBS lines (`print`: the tables again from the positions the last run kept) and writes `paths.experiment("explain",
 "quiet.json")`. No player's name or id is read. It decides no move. Workers expire. One sample: guides.
 """
 from __future__ import annotations
@@ -70,7 +70,8 @@ def _position(job: dict) -> dict:
     b = chess.Board(job["fen"])
     mover, n = b.turn, b.legal_moves.count()
     shallow = _ENGINE.analyse(b, chess.engine.Limit(depth=1))["score"].pov(mover).score(mate_score=10000) / 100
-    infos = _ENGINE.analyse(b, chess.engine.Limit(depth=TL.OUTSIDE_DEPTH_ALL_MOVES), multipv=n)
+    t = time.time()
+    infos = _ENGINE.analyse(b, chess.engine.Limit(depth=L.QUIET_DEPTH, time=L.QUIET_SECONDS_MOST), multipv=n)
     moves = []
     for info in infos:
         sc = info["score"].pov(mover)
@@ -81,7 +82,8 @@ def _position(job: dict) -> dict:
     best = moves[0]
     pv = infos[0]["pv"]
     out = {**job, "moves_legal": n, "moves": moves, "best": best["move"], "expected": best["expected"], "pawns": best["pawns"], "shallow": shallow,
-           "class": int(_K.class_of(best["expected"])), "pv_plies": len(pv), "event": _first_event(b, pv), "in_check": b.is_check()}
+           "class": int(_K.class_of(best["expected"])), "pv_plies": len(pv), "event": _first_event(b, pv), "in_check": b.is_check(),
+           "seconds": time.time() - t, "depth": min(i.get("depth", 0) for i in infos)}
     if job.get("played"):
         out["played_drop"] = best["expected"] - next(r["expected"] for r in moves if r["move"] == job["played"])
     return out
@@ -110,7 +112,7 @@ def _row(name: str, rows: list) -> None:
           + f"; the gap from the best to the second: median {med(gap):.3f}; moves that lose a class or more: mean {100 * sum(lose) / len(rows):.0f} percent; "
           f"class equal in {100 * equal / len(rows):.0f} percent, expected score of the mover median {med(r['expected'] for r in rows):.2f}, "
           f"the score in pawns, size, median {med(abs(r['pawns']) for r in rows):.2f}; the score moves by a median of {med(swing):.2f} pawns "
-          f"from depth 1 to depth {TL.OUTSIDE_DEPTH_ALL_MOVES}")
+          f"from depth 1 to depth {L.QUIET_DEPTH}")
     played = [r["played_drop"] for r in rows if "played_drop" in r]
     if played:
         print(f"OBS quiet, {name}: the move played was within "
@@ -118,8 +120,9 @@ def _row(name: str, rows: list) -> None:
               + f" of {len(played)}; it lost a class or more in "
               f"{100 * sum(1 for r in rows if 'played_drop' in r and _K.class_of(r['expected'] - r['played_drop']) < r['class']) / len(played):.0f} percent")
         nxt = [r["game_event"] for r in rows if "game_event" in r]
-        print(f"OBS quiet, {name}: in the game as played the next taking, check or promotion came a median of {med(nxt)} plies on "
-              f"(none in the rest of the game counts as {NONE})")
+        if nxt:
+            print(f"OBS quiet, {name}: in the game as played the next taking, check or promotion came a median of {med(nxt)} plies on "
+                  f"(none in the rest of the game counts as {NONE})")
 
 
 def _jobs(games: int) -> list:
@@ -144,17 +147,37 @@ def _jobs(games: int) -> list:
 
 
 def main() -> None:
+    if len(sys.argv) > 1 and sys.argv[1] == "print":   # the tables again from the positions a run kept, nothing asked again
+        with open(paths.experiment("explain", "quiet_part.jsonl")) as f:
+            return _tables([json.loads(line) for line in f], L.QUIET_GAMES, 0.0)
     games = int(sys.argv[1]) if len(sys.argv) > 1 else L.QUIET_GAMES
     with open(paths.experiment("explain", "explained.json")) as f:
         kinds = {(r["game"], r["ply"]): r["kind"] for r in json.load(f)}
-    jobs = _jobs(games) + [{"set": "mistakes", "game": r["game"], "ply": r["ply"], "fen": r["fen"], "played": r["move"], "kind": kinds[(r["game"], r["ply"])]}
+    jobs = _jobs(games) + [] if os.environ.get("QUIET_NO_MISTAKES") else _jobs(games) + [{"set": "mistakes", "game": r["game"], "ply": r["ply"], "fen": r["fen"], "played": r["move"], "kind": kinds[(r["game"], r["ply"])]}
                            for r in M.load()]
     t = time.time()
-    with Pool(os.cpu_count(), initializer=_start) as p:
-        out = p.map_async(_position, jobs, chunksize=4).get(timeout=3600)   # THE EXPIRY: one hour
+    out, part = [], paths.experiment("explain", "quiet_part.jsonl")
+    with Pool(os.cpu_count(), initializer=_start) as p, open(part, "w") as keep:
+        it = p.imap_unordered(_position, jobs, chunksize=1)
+        for k in range(len(jobs)):
+            r = it.next(timeout=120)   # THE EXPIRY: no one position may take two minutes; every position done is on disk at once
+            out.append(r)
+            keep.write(json.dumps(r) + "\n")
+            if (k + 1) % 100 == 0:
+                keep.flush()
+                print(f"quiet: {k + 1} of {len(jobs)} positions, {time.time() - t:.0f} s, the slowest so far {max(x['seconds'] for x in out):.1f} s", flush=True)
     secs = time.time() - t
+    _tables(out, games, secs)
+    with open(paths.experiment("explain", "quiet.json"), "w") as f:
+        json.dump(out, f)
+
+
+def _tables(out: list, games: int, secs: float) -> None:
+    cut = sum(1 for r in out if r["depth"] < L.QUIET_DEPTH)
+    print(f"OBS quiet: {cut} of {len(out)} positions were cut at {L.QUIET_SECONDS_MOST} s before depth {L.QUIET_DEPTH}; a position took a median of "
+          f"{statistics.median(r['seconds'] for r in out):.1f} s")
     print(f"OBS quiet: {len(out)} positions ({games} games of the pool `{L.POOL}`, {L.QUIET_POSITIONS_A_GAME} a game, and the mistakes), every legal move "
-          f"scored at depth {TL.OUTSIDE_DEPTH_ALL_MOVES}, {os.cpu_count()} workers, {secs:.0f} s ({secs * os.cpu_count() / len(out):.1f} s of one core a position)")
+          f"scored at depth {L.QUIET_DEPTH}, {os.cpu_count()} workers, {secs:.0f} s ({secs * os.cpu_count() / len(out):.1f} s of one core a position)")
     g = [r for r in out if r["set"] == "games"]
     print(f"OBS quiet, the best line: median {statistics.median(r['pv_plies'] for r in g)} plies long; the first taking, check or promotion in it: "
           + ", ".join(f"{k} plies: {sum(1 for r in g if _group(r['event']['any']) == k)}" for k in dict.fromkeys(_group(x) for x in list(range(0, 12)))))
@@ -169,8 +192,6 @@ def main() -> None:
             _row(f"the mistakes of the kind `{kind}`", rows)
             print(f"OBS quiet, the mistakes of the kind `{kind}`: the first event in the best line BEFORE the mistake: "
                   + ", ".join(f"{k} plies: {sum(1 for r in rows if _group(r['event']['any']) == k)}" for k in dict.fromkeys(_group(x) for x in range(0, 12))))
-    with open(paths.experiment("explain", "quiet.json"), "w") as f:
-        json.dump(out, f)
 
 
 if __name__ == "__main__":
