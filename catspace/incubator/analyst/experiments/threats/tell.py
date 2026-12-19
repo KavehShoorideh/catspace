@@ -65,7 +65,7 @@ def tell(b: chess.Board, line: list) -> dict:
             b.push(a)
             if b.is_game_over() and not b.is_checkmate():
                 drawn += 1
-            elif b.is_checkmate() or R._rust().forced_mate(b.fen(), attacker, L.MATE_PROOF_POSITIONS)[0] == "proven":
+            elif b.is_checkmate() or R._rust().forced_mate(b.fen(), attacker, L.MATE_PROOF_POSITIONS, L.MATE_FIRST_NUMBERS, L.PROOF_OWN_MOVES)[0] == "proven":
                 also += 1
             b.pop()
         b.push(m)

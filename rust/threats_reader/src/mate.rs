@@ -20,11 +20,11 @@
 //! WHO CALLS: the Python door (`lib.rs: forced_mate`), for `threats/mate_door.py`.
 
 use cs_tactics::subgoal::proof_number::{solve, Disproof, Expansion, Mover, Problem, Status};
-use cs_tactics::subgoal::proof_table::Table;
+use cs_tactics::subgoal::proof_table::{Numbers, Table};
 use rustc_hash::FxHashMap;
 use shakmaty::{Chess, Color, Move, Position, Role};
 
-use crate::reader::{exchange_gain, worth};
+use crate::reader::{exchange_gain, king_squares, worth};
 use crate::rules::{key, legal, pass, pieces, play};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,7 +41,47 @@ pub struct Mate { pub verdict: Verdict, pub line: Vec<Move>, pub opened: u64 }
 /// `opened` counts EVERY time the moves of a node are made, a node read again too (the method reads nodes again as its thresholds move, and among
 /// positions that repeat it can do so without end while opening nothing new: 2026-12-19, traced on a boxed king). THE FUSE is on that count: once
 /// met, a node is given back as a disproof that rests on the path (never stored), the search unwinds, and the verdict is NOT_DECIDED.
-struct MateProblem { attacker: Color, fuse: u64, opened: u64, ask: Ask }
+struct MateProblem { attacker: Color, fuse: u64, opened: u64, ask: Ask, first: First }
+
+/// A NODE: the position and THE OWN MOVES LEFT (the attacker's moves the position may still be read with). It is the layer's own `reach`: a node
+/// with the attacker to move and none left is disproven BY THE LIMIT, which the table uses only at that count or less. WHY A LIMIT AT ALL
+/// (2026-12-19, traced on a queen, rook and knight against a bare king): with none the search went thousands of moves down lines that only
+/// shuffle, and since a node on the path is looked for in the path, its seconds grew with the square of the positions.
+type Node = (Chess, u32);
+
+/// THE FIRST NUMBERS OF AN UNREAD NODE, a door with kinds (SYSTEM_SPEC 9, "THE FIRST NUMBERS OF AN UNREAD NODE ARE A DOOR"). They order the reading
+/// only. `Default`: 1 and 1, the method's own, the kind kept. `Mobility`: the published one (Allis 1994): with the attacker to move 1 and the count of
+/// its moves, with the defender to move the count of its moves and 1. `Conditions`: THE UNMET CONDITIONS OF MATE as the proof number (a sub-goal
+/// ordering what is read): 1 and the squares the defender's king can go to. `Region`: 1 and the squares that king can still REACH, walking over
+/// squares not held by its own units and not borne on by the attacker (the trap of the king; SYSTEM_SPEC section 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum First { Default, Mobility, Conditions, Region }
+
+impl First {
+    pub fn of(name: &str) -> Option<First> {
+        match name { "default" => Some(First::Default), "mobility" => Some(First::Mobility), "conditions" => Some(First::Conditions), "region" => Some(First::Region), _ => None }
+    }
+}
+
+/// The squares the king of `side` can still reach (see `First::Region`), itself not counted.
+pub fn king_region(pos: &Chess, side: Color) -> u64 {
+    let b = pos.board();
+    let k = b.king_of(side).expect("a king of the side");
+    let mut x = b.clone();
+    x.discard_piece_at(k);
+    let occ = x.occupied();
+    let own = b.by_color(side);
+    let mut seen = shakmaty::Bitboard::from_square(k);
+    let mut stack = vec![k];
+    while let Some(sq) = stack.pop() {
+        for q in shakmaty::attacks::king_attacks(sq) {
+            if seen.contains(q) || own.contains(q) || !x.attacks_to(q, !side, occ).is_empty() { continue; }
+            seen.add(q);
+            stack.push(q);
+        }
+    }
+    seen.count() as u64 - 1
+}
 
 /// WHAT IS ASKED of the proof-number search. `Mate`: the defender mated. `Material { floor, base }` (SYSTEM_SPEC 9, "MATERIAL BY PROOF NUMBER, COUNTED
 /// ONLY WHERE THE POSITION IS SETTLED"): the defender mated, or the attacker's balance of material at least `floor` pawns above `base` (the balance at
@@ -92,32 +132,46 @@ fn status_of(pos: &Chess, attacker: Color, ask: Ask) -> Status {
 }
 
 impl Problem for MateProblem {
-    type Node = Chess;
+    type Node = Node;
     type Key = u128;
-    fn key(&self, n: &Chess) -> u128 { key(n) }
-    fn mover(&self, n: &Chess) -> Mover { if n.turn() == self.attacker { Mover::Asker } else { Mover::Defender } }
-    fn reach(&self, _: &Chess) -> u32 { 0 }
-    fn status(&mut self, n: &mut Chess) -> Status { status_of(n, self.attacker, self.ask) }
-    fn children(&mut self, n: &mut Chess) -> Expansion<Chess> {
+    fn key(&self, n: &Node) -> u128 { key(&n.0) }
+    fn mover(&self, n: &Node) -> Mover { if n.0.turn() == self.attacker { Mover::Asker } else { Mover::Defender } }
+    fn reach(&self, n: &Node) -> u32 { n.1 }
+    fn status(&mut self, n: &mut Node) -> Status {
+        let st = status_of(&n.0, self.attacker, self.ask);
+        if st == Status::Open && n.1 == 0 && n.0.turn() == self.attacker { Status::Disproven(Disproof::Limit) } else { st }
+    }
+    fn children(&mut self, n: &mut Node) -> Expansion<Node> {
         if self.opened >= self.fuse { return Expansion::Decided(Status::Disproven(Disproof::Path)); }
         self.opened += 1;
-        Expansion::Children(legal(n).iter().map(|m| play(n, m)).collect())
+        let left = if n.0.turn() == self.attacker { n.1 - 1 } else { n.1 };
+        Expansion::Children(legal(&n.0).iter().map(|m| (play(&n.0, m), left)).collect())
     }
     fn spent(&mut self) -> bool { self.opened >= self.fuse }
+    fn first(&self, n: &Node) -> Numbers {
+        let n = &n.0;
+        let asker = n.turn() == self.attacker;
+        match self.first {
+            First::Default => Numbers { pn: 1, dn: 1 },
+            First::Mobility => { let m = (legal(n).len() as u64).max(1); if asker { Numbers { pn: 1, dn: m } } else { Numbers { pn: m, dn: 1 } } }
+            First::Conditions => Numbers { pn: 1 + king_squares(n, !self.attacker) as u64, dn: 1 },
+            First::Region => Numbers { pn: 1 + king_region(n, !self.attacker), dn: 1 },
+        }
+    }
 }
 
 /// The length and first move of the proof below a proven node: the attacker's quickest proving move, the defender's longest defence.
-fn proof_line(pos: &Chess, attacker: Color, ask: Ask, table: &Table<u128>, memo: &mut FxHashMap<u128, Option<(u32, Option<Move>)>>, path: &mut Vec<u128>) -> Option<(u32, Option<Move>)> {
+fn proof_line(pos: &Chess, left: u32, attacker: Color, ask: Ask, table: &Table<u128>, memo: &mut FxHashMap<u128, Option<(u32, Option<Move>)>>, path: &mut Vec<u128>) -> Option<(u32, Option<Move>)> {
     let k = key(pos);
     if let Some(v) = memo.get(&k) { return v.clone(); }
     if status_of(pos, attacker, ask) == Status::Proven { return Some((0, None)); }
-    if path.contains(&k) || !table.peek(&k, 0).is_some_and(|h| h.numbers.pn == 0) { return None; }
+    if path.contains(&k) || !table.peek(&k, left).is_some_and(|h| h.numbers.pn == 0) { return None; }
     path.push(k);
     let asker = pos.turn() == attacker;
     let mut best: Option<(u32, Option<Move>)> = None;
     let mut whole = true;
     for m in legal(pos).iter() {
-        match proof_line(&play(pos, m), attacker, ask, table, memo, path) {
+        match proof_line(&play(pos, m), if asker { left.saturating_sub(1) } else { left }, attacker, ask, table, memo, path) {
             Some((n, _)) => {
                 let better = match &best { None => true, Some((b, _)) => if asker { n + 1 < *b } else { n + 1 > *b } };
                 if better { best = Some((n + 1, Some(m.clone()))); }
@@ -131,23 +185,25 @@ fn proof_line(pos: &Chess, attacker: Color, ask: Ask, table: &Table<u128>, memo:
     out
 }
 
-pub fn forced_mate(pos: &Chess, attacker: Color, fuse: u64) -> Mate { forced(pos, attacker, Ask::Mate, fuse) }
+pub fn forced_mate(pos: &Chess, attacker: Color, fuse: u64, moves: u32) -> Mate { forced(pos, attacker, Ask::Mate, fuse, First::Default, moves) }
 
 /// MATERIAL BY PROOF NUMBER: whether `attacker` forces mate or a settled position at least `floor` pawns above the balance at `pos`.
-pub fn forced_material(pos: &Chess, attacker: Color, floor: i32, fuse: u64) -> Mate {
-    forced(pos, attacker, Ask::Material { floor, base: balance(pos, attacker) }, fuse)
+pub fn forced_material(pos: &Chess, attacker: Color, floor: i32, fuse: u64, moves: u32) -> Mate {
+    forced(pos, attacker, Ask::Material { floor, base: balance(pos, attacker) }, fuse, First::Default, moves)
 }
 
-pub fn forced(pos: &Chess, attacker: Color, ask: Ask, fuse: u64) -> Mate {
-    let mut problem = MateProblem { attacker, fuse, opened: 0, ask };
+/// `moves`: the most moves of its own the attacker may make in a line (the limit of the reading: a mate or a gain further off is NOT DECIDED).
+pub fn forced(pos: &Chess, attacker: Color, ask: Ask, fuse: u64, first: First, moves: u32) -> Mate {
+    let mut problem = MateProblem { attacker, fuse, opened: 0, ask, first };
     let mut table: Table<u128> = Table::new();
-    let answer = solve(&mut problem, &mut table, pos.clone());
+    let answer = solve(&mut problem, &mut table, (pos.clone(), moves));
     let met = answer.spent || problem.opened >= fuse;
-    let verdict = if answer.numbers.pn == 0 { Verdict::Proven } else if answer.numbers.dn == 0 && !met { Verdict::Disproven } else { Verdict::NotDecided };
+    let verdict = if answer.numbers.pn == 0 { Verdict::Proven } else if answer.numbers.dn == 0 && !met && !answer.by_limit { Verdict::Disproven } else { Verdict::NotDecided };
     let mut line = Vec::new();
     if verdict == Verdict::Proven {
-        let (mut memo, mut path, mut at) = (FxHashMap::default(), Vec::new(), pos.clone());
-        while let Some((_, Some(m))) = proof_line(&at, attacker, ask, &table, &mut memo, &mut path) {
+        let (mut memo, mut path, mut at, mut left) = (FxHashMap::default(), Vec::new(), pos.clone(), moves);
+        while let Some((_, Some(m))) = proof_line(&at, left, attacker, ask, &table, &mut memo, &mut path) {
+            if at.turn() == attacker { left = left.saturating_sub(1); }
             at = play(&at, &m);
             line.push(m);
         }

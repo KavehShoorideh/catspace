@@ -65,3 +65,7 @@ pub const SEVENTYFIVE_MOVES_HALFMOVES: u32 = 150;
 
 /// The fivefold repetition: the game ends when the position has stood this many times, counted back through reversible moves only.
 pub const FIVEFOLD_REPETITION: u32 = 5;
+
+/// INVENTED. The most moves of its own the attacker may make in a line of a proof by proof number (`mate.rs`), where the Python passes none. The
+/// Python limits file owns it (`PROOF_OWN_MOVES`) and passes it.
+pub const PROOF_OWN_MOVES: u32 = 16;

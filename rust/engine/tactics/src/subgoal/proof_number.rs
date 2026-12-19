@@ -38,6 +38,11 @@ pub trait Problem {
     fn status(&mut self, n: &mut Self::Node) -> Status;
     fn children(&mut self, n: &mut Self::Node) -> Expansion<Self::Node>;
     fn spent(&mut self) -> bool;
+    /// THE NUMBERS OF A NODE NOT YET READ (2026-12-19, branch `explain`; SYSTEM_SPEC 9, "THE FIRST NUMBERS OF AN UNREAD NODE ARE A DOOR"). The default is
+    /// the method's own, 1 and 1 (step 5: "a node not found has 1 and 1"). A problem may give other numbers, both at least 1: that is the published
+    /// heuristic initialisation of df-pn+ (Nagai 2002) and of proof-number search by mobility (Allis 1994, section 2.2.4). They order the reading
+    /// only: a proof or a disproof still comes from `status` and the children alone.
+    fn first(&self, _n: &Self::Node) -> Numbers { Numbers { pn: 1, dn: 1 } }
 }
 
 /// What `solve` gives (see the head).
@@ -65,7 +70,7 @@ impl<'a, P: Problem> Search<'a, P> {
         if self.path.contains(&key) { return Out { numbers: Numbers { pn: INF, dn: 0 }, dep: true, lim: false }; }
         // STEP 5 and STEP 6: the table (a node not found has 1 and 1); the call returns where a number is at its threshold, or the node is decided
         let held = self.table.lookup(&key, reach);
-        let (here, here_lim) = match held { Some(h) => (h.numbers, h.by_limit), None => (Numbers { pn: 1, dn: 1 }, false) };
+        let (here, here_lim) = match held { Some(h) => (h.numbers, h.by_limit), None => (self.problem.first(n), false) };
         if here.pn == 0 || here.dn == 0 || here.pn >= pt || here.dn >= dt { return Out { numbers: here, dep: false, lim: here_lim }; }
         // STEP 7: a node that is decided by itself
         match self.problem.status(n) {
@@ -99,7 +104,8 @@ impl<'a, P: Problem> Search<'a, P> {
         self.path.push(key);
         let mut kids: Vec<Kid<P::Node, P::Key>> = nodes.into_iter().map(|node| {
             let (k, r) = (self.problem.key(&node), self.problem.reach(&node));
-            Kid { node, key: k, reach: r, numbers: Numbers { pn: 1, dn: 1 }, dep: false, lim: false }
+            let numbers = self.problem.first(&node);
+            Kid { node, key: k, reach: r, numbers, dep: false, lim: false }
         }).collect();
         let result = loop {
             // the children's numbers: from the table (STEP 5), or the path's repetition (STEP 14), or what the last call on the child gave where that rested on the path

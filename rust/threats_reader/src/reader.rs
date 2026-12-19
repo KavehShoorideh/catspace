@@ -619,6 +619,10 @@ pub const HIGHER_NOT_DECIDED: &str = "; a higher stake was not decided: the fuse
 /// both kinds are asked the higher stake is given, the proof's where they are equal.
 #[derive(Clone, Copy, Debug)]
 pub struct Ask {
+    /// the most moves of its own the attacker may make in a line of a proof (`limits.PROOF_OWN_MOVES`)
+    pub proof_moves: u32,
+    /// the first numbers of an unread node in the mate question (`mate::First`; `limits.MATE_FIRST_NUMBERS`)
+    pub mate_first: crate::mate::First,
     pub mate_proof: u64,
     pub material_proof: u64,
     pub by_order: bool,
@@ -626,13 +630,13 @@ pub struct Ask {
 
 impl Ask {
     /// the kind kept: the trees by order alone (what the Python oracle is)
-    pub const BY_ORDER: Ask = Ask { mate_proof: 0, material_proof: 0, by_order: true };
+    pub const BY_ORDER: Ask = Ask { proof_moves: 0, mate_first: crate::mate::First::Default, mate_proof: 0, material_proof: 0, by_order: true };
 }
 
 pub fn most_at_stake(h: &Hist, attacker: Color, since_root: bool, fuse: u64, ask: Ask) -> AtStake {
     let mate_proof = ask.mate_proof;
     if mate_proof > 0 {
-        let m = crate::mate::forced_mate(h.pos, attacker, mate_proof);
+        let m = crate::mate::forced(h.pos, attacker, crate::mate::Ask::Mate, mate_proof, ask.mate_first, ask.proof_moves);
         if m.verdict == crate::mate::Verdict::Proven {
             let mut line = Line::empty();
             for mv in m.line.iter().rev() { line = Line::cons(mv.clone(), line); }
@@ -643,7 +647,7 @@ pub fn most_at_stake(h: &Hist, attacker: Color, since_root: bool, fuse: u64, ask
     let mut proven: Option<AtStake> = None;
     if ask.material_proof > 0 {
         for floor in L::FLOORS.iter().rev().copied().filter(|f| *f < L::MATE) {
-            let m = crate::mate::forced_material(h.pos, attacker, floor, ask.material_proof);
+            let m = crate::mate::forced_material(h.pos, attacker, floor, ask.material_proof, ask.proof_moves);
             if m.verdict != crate::mate::Verdict::Proven { break; }
             let mut line = Line::empty();
             for mv in m.line.iter().rev() { line = Line::cons(mv.clone(), line); }
@@ -673,7 +677,7 @@ pub fn most_at_stake(h: &Hist, attacker: Color, since_root: bool, fuse: u64, ask
                 for m in &moves[..moves.len() - 1] { before = play(&before, m); }
                 let last = moves[moves.len() - 1].clone();
                 let end = play(&before, &last);
-                if crate::mate::forced_mate(&end, !attacker, mate_proof).verdict == crate::mate::Verdict::Proven {
+                if crate::mate::forced(&end, !attacker, crate::mate::Ask::Mate, mate_proof, ask.mate_first, ask.proof_moves).verdict == crate::mate::Verdict::Proven {
                     aside.push_str(&format!("; set aside {}: the other side then mates, by proof number", rules::uci(&last)));
                     barred.push((key(&before), last));
                     if made > fuse { undecided = true; break; }

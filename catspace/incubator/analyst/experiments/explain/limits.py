@@ -44,3 +44,12 @@ KINDS = [("by order alone, the kind kept", {"MATE_PROOF_POSITIONS": 0, "MATERIAL
          ("mate by proof, material by order", {"MATE_PROOF_POSITIONS": 20_000, "MATERIAL_PROOF_POSITIONS": 0, "MATERIAL_BY_ORDER": True}),
          ("mate and material by proof", {"MATE_PROOF_POSITIONS": 20_000, "MATERIAL_PROOF_POSITIONS": 20_000, "MATERIAL_BY_ORDER": False}),
          ("mate by proof, material by both", {"MATE_PROOF_POSITIONS": 20_000, "MATERIAL_PROOF_POSITIONS": 20_000, "MATERIAL_BY_ORDER": True})]
+
+# `first_numbers.py`. INVENTED: how many games that ended in mate are read (the pool `all`), how many plies before the mate the positions are taken
+# (the mating side to move), and the fuse of each asking.
+# (The first asking did not end in 25 minutes and was stopped by its limit: the proof search had no limit of depth then; see
+# `threats/limits.PROOF_OWN_MOVES`.)
+FIRST_GAMES = 300
+FIRST_PLIES_BEFORE = (3, 5, 7, 9, 11)
+FIRST_FUSE = 50_000
+FIRST_KINDS = ("default", "mobility", "conditions", "region")

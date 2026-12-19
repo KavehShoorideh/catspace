@@ -59,6 +59,18 @@ NO_MOVE_FREE_MOST = 2
 # The kind by proof number is in the Rust reader only; the Python reader is the kind by order.
 MATE_PROOF_POSITIONS = 20_000
 
+# INVENTED. The most moves of its own the attacker may make in a line of a proof by proof number, for mate and for material. A mate or a gain further
+# off is "not decided". WHY A LIMIT AT ALL: with none the search went thousands of moves down lines that only shuffle (traced on a queen, rook and
+# knight against a bare king) and did not come back. The mate of the rook given up on b1 is ten own moves.
+PROOF_OWN_MOVES = 16
+
+# THE FIRST NUMBERS OF AN UNREAD NODE in the mate question, a door with kinds (SYSTEM_SPEC 9, "THE FIRST NUMBERS OF AN UNREAD NODE ARE A DOOR"):
+# `default` (1 and 1, the method's own, the kind kept), `mobility` (the published one, by the count of moves), `conditions` (the unmet conditions of
+# mate: the squares the other king can go to; a sub-goal ordering what is read), `region` (the squares that king can still reach). Set by a printed
+# table (`explain/first_numbers.py`): `conditions` proved the most mates within the fuse at about the seconds of `default`. WHY NOT `default`: several
+# times the positions. WHY NOT `mobility`: fewest positions, several times the seconds.
+MATE_FIRST_NUMBERS = "conditions"
+
 # INVENTED. MATERIAL IS A DOOR WITH TWO KINDS TOO (SYSTEM_SPEC 9, "MATERIAL BY PROOF NUMBER, COUNTED ONLY WHERE THE POSITION IS SETTLED"): by order (the
 # trees of lambda search: `MATERIAL_BY_ORDER`), and by proof number (the same search as for mate, proven where the balance since the root, less the most
 # the other side can take at once, stands at a settled position). `MATERIAL_PROOF_POSITIONS` is the fuse of the kind by proof number for each stake

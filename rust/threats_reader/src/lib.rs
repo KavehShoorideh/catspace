@@ -13,7 +13,7 @@
 //!   forced_no_move(fen, side_white, fuse=FUSE_POSITIONS) -> (line, why) | None
 //!   draws(fen, uci, fuse=FUSE_POSITIONS) -> str | None
 //!   forced_material(fen, attacker_white, floor, fuse) -> (verdict, line, opened)   material by proof number at a settled position (`mate.rs`)
-//!   forced_mate(fen, attacker_white, fuse) -> (verdict, line, opened)   the mate question by proof number (`mate.rs`); verdict: proven | disproven | not decided
+//!   forced_mate(fen, attacker_white, fuse, first="default") -> (verdict, line, opened)   the mate question by proof number (`mate.rs`); verdict: proven | disproven | not decided
 //!   legal_moves(fen) -> [uci]                             the moves in the order the reader reads them (python-chess's)
 //! The `why` strings are the Python's word for word. Every function releases the GIL while it reads.
 
@@ -88,13 +88,14 @@ fn lowest_order(
 }
 
 #[pyfunction]
-#[pyo3(signature = (fen, attacker_white, since_root=true, fuse=limits::FUSE_POSITIONS, mate_proof=0, material_proof=0, by_order=true))]
+#[pyo3(signature = (fen, attacker_white, since_root=true, fuse=limits::FUSE_POSITIONS, mate_proof=0, material_proof=0, by_order=true, proof_moves=limits::PROOF_OWN_MOVES, mate_first="default"))]
 #[allow(clippy::too_many_arguments)]
-fn most_at_stake(py: Python<'_>, fen: &str, attacker_white: bool, since_root: bool, fuse: u64, mate_proof: u64, material_proof: u64, by_order: bool) -> PyResult<(i32, Option<usize>, Vec<String>, String)> {
+fn most_at_stake(py: Python<'_>, fen: &str, attacker_white: bool, since_root: bool, fuse: u64, mate_proof: u64, material_proof: u64, by_order: bool, proof_moves: u32, mate_first: &str) -> PyResult<(i32, Option<usize>, Vec<String>, String)> {
     let pos = pos_of(fen)?;
+    let mate_first = mate::First::of(mate_first).ok_or_else(|| PyValueError::new_err(format!("no such kind of first numbers: {mate_first}")))?;
     Ok(py.allow_threads(|| {
         let root = Hist::root(&pos);
-        let r = reader::most_at_stake(&root, Color::from_white(attacker_white), since_root, fuse, reader::Ask { mate_proof, material_proof, by_order });
+        let r = reader::most_at_stake(&root, Color::from_white(attacker_white), since_root, fuse, reader::Ask { proof_moves, mate_first, mate_proof, material_proof, by_order });
         (r.stake, r.order, r.line.ucis(), r.why)
     }))
 }
@@ -102,11 +103,13 @@ fn most_at_stake(py: Python<'_>, fen: &str, attacker_white: bool, since_root: bo
 type SafeRow = (String, i32, i32, Option<usize>, Option<Vec<String>>, bool);
 
 #[pyfunction]
-#[pyo3(signature = (fen, fuse=limits::FUSE_POSITIONS, parallel=true, mate_proof=0, material_proof=0, by_order=true))]
-fn safe_moves(py: Python<'_>, fen: &str, fuse: u64, parallel: bool, mate_proof: u64, material_proof: u64, by_order: bool) -> PyResult<Vec<SafeRow>> {
+#[pyo3(signature = (fen, fuse=limits::FUSE_POSITIONS, parallel=true, mate_proof=0, material_proof=0, by_order=true, proof_moves=limits::PROOF_OWN_MOVES, mate_first="default"))]
+#[allow(clippy::too_many_arguments)]
+fn safe_moves(py: Python<'_>, fen: &str, fuse: u64, parallel: bool, mate_proof: u64, material_proof: u64, by_order: bool, proof_moves: u32, mate_first: &str) -> PyResult<Vec<SafeRow>> {
     let pos = pos_of(fen)?;
+    let mate_first = mate::First::of(mate_first).ok_or_else(|| PyValueError::new_err(format!("no such kind of first numbers: {mate_first}")))?;
     Ok(py.allow_threads(|| {
-        reader::safe_moves(&pos, fuse, parallel, reader::Ask { mate_proof, material_proof, by_order })
+        reader::safe_moves(&pos, fuse, parallel, reader::Ask { proof_moves, mate_first, mate_proof, material_proof, by_order })
             .into_iter()
             .map(|r| (uci(&r.mv), r.own, r.theirs, r.order, r.line.map(|l| l.iter().map(uci).collect()), r.safe))
             .collect()
@@ -138,19 +141,22 @@ fn draws(py: Python<'_>, fen: &str, uci: &str, fuse: u64) -> PyResult<Option<Str
 }
 
 #[pyfunction]
-fn forced_mate(py: Python<'_>, fen: &str, attacker_white: bool, fuse: u64) -> PyResult<(String, Vec<String>, u64)> {
+#[pyo3(signature = (fen, attacker_white, fuse, first="default", moves=limits::PROOF_OWN_MOVES))]
+fn forced_mate(py: Python<'_>, fen: &str, attacker_white: bool, fuse: u64, first: &str, moves: u32) -> PyResult<(String, Vec<String>, u64)> {
     let pos = pos_of(fen)?;
+    let first = mate::First::of(first).ok_or_else(|| PyValueError::new_err(format!("no such kind of first numbers: {first}")))?;
     Ok(py.allow_threads(|| {
-        let r = mate::forced_mate(&pos, Color::from_white(attacker_white), fuse);
+        let r = mate::forced(&pos, Color::from_white(attacker_white), mate::Ask::Mate, fuse, first, moves);
         (r.verdict.text().to_string(), r.line.iter().map(uci).collect(), r.opened)
     }))
 }
 
 #[pyfunction]
-fn forced_material(py: Python<'_>, fen: &str, attacker_white: bool, floor: i32, fuse: u64) -> PyResult<(String, Vec<String>, u64)> {
+#[pyo3(signature = (fen, attacker_white, floor, fuse, moves=limits::PROOF_OWN_MOVES))]
+fn forced_material(py: Python<'_>, fen: &str, attacker_white: bool, floor: i32, fuse: u64, moves: u32) -> PyResult<(String, Vec<String>, u64)> {
     let pos = pos_of(fen)?;
     Ok(py.allow_threads(|| {
-        let r = mate::forced_material(&pos, Color::from_white(attacker_white), floor, fuse);
+        let r = mate::forced_material(&pos, Color::from_white(attacker_white), floor, fuse, moves);
         (r.verdict.text().to_string(), r.line.iter().map(uci).collect(), r.opened)
     }))
 }
