@@ -1,0 +1,55 @@
+"""`explain/leads_to.py`: what changes by a move, the future of a move, and the comparison inside one position."""
+import random
+
+import chess
+
+from catspace.incubator.analyst.experiments.explain import leads_to as T
+from catspace.incubator.analyst.experiments.explain import limits as L
+
+KEY = {k: i for i, (k, _) in enumerate(T.NAMES)}
+
+
+def test_a_rook_going_to_the_open_file_is_a_rise_for_the_mover():
+    b = chess.Board("6k1/ppp2ppp/8/8/8/8/PPP2PPP/R5K1 w - - 0 1")
+    at, later, material, read = T.future(b, chess.Move.from_uci("a1d1"), [])
+    assert (KEY["rook_open_file.mover"], 1) in at
+    assert later == [] and material == 0 and read == 0
+
+
+def test_the_future_reads_on_while_the_line_takes():
+    b = chess.Board("6k1/8/8/3p4/4P3/8/8/6K1 w - - 0 1")
+    line = [chess.Move.from_uci(u) for u in ("g8f8", "e4d5")]
+    _, _, material, read = T.future(b, chess.Move.from_uci("g1f1"), line)
+    assert read == 2 and material == 1
+
+
+def test_the_side_of_a_fact_is_the_side_that_moves_whoever_is_to_move():
+    b = chess.Board("6k1/ppp2ppp/8/8/8/8/PPP2PPP/3R2K1 b - - 0 1")
+    assert T.vector(b, chess.WHITE)[KEY["rook_open_file.mover"]] == 1
+    assert T.vector(b, chess.BLACK)[KEY["rook_open_file.other"]] == 1
+
+
+def _row(game, with_change):
+    """four moves; the first two make fact 0 rise where `with_change`; they are the good moves"""
+    return {"game": game, "best": 0.6, "moves": [
+        {"expected": 0.6 if k < 2 else 0.4, "at": [(0, 1)] if (k < 2 and with_change) else [], "later": [(1, -1)] if k < 2 else [], "material": 0}
+        for k in range(4)]}
+
+
+def test_the_comparison_is_inside_a_position_and_a_position_with_one_kind_of_move_is_not_counted():
+    rows = [_row(g, True) for g in range(4)] + [_row(g, False) for g in range(4)]
+    t = T.table(rows)
+    w, n, p = t.rates()
+    assert p[0] == 4
+    assert abs(w[0, 0] - 0.6) < 1e-9 and abs(n[0, 0] - 0.4) < 1e-9
+    assert w[0, 1] == 1.0 and n[0, 1] == 0.0
+    col = len(T.FIXED) + T.F + 1   # fact 1 falls later
+    assert w[0, col] == 1.0 and n[0, col] == 0.0
+
+
+def test_dealing_the_changes_at_random_keeps_their_number():
+    rows = [_row(g, True) for g in range(40)]
+    t, d = T.table(rows), T.table(rows, random.Random(L.SEED))
+    assert t.moves.sum() == d.moves.sum()
+    w, n, _ = d.rates()
+    assert abs(w[0, 0] - n[0, 0]) < 0.2

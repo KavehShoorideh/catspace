@@ -69,3 +69,15 @@ QUIET_SECONDS_MOST = 20.0
 # `threats/limits.OUTSIDE_DEPTH_ALL_MOVES`: measured 2026-12-19 at 10 s of one core a position with a long tail.
 QUIET_DEPTH = 12
 
+# ------------------------------------------------------------------- when a fact becomes true, a fact about the future (`leads_to.py`)
+# INVENTED. How many games of the pool are read (`QUIET_POSITIONS_A_GAME` positions each, scored as in `quiet.py`: `QUIET_DEPTH`, `QUIET_SECONDS_MOST`).
+LEADS_GAMES = 300
+# INVENTED. How many plies of the outside program's line after a move are THE FUTURE of that move (read on past it while the line goes on taking).
+LEADS_HORIZON = 8
+# INVENTED. A claim is printed only where at least so many positions of EACH half of the games hold both a move that makes the fact change and one
+# that does not.
+LEADS_LEAST_POSITIONS = 30
+# INVENTED. How many claims a table prints.
+LEADS_SHOWN = 15
+# Material is WON or LOST in the future of a move when the balance has moved by at least the standard worth of the smallest unit (not invented).
+LEADS_MATERIAL = 1
