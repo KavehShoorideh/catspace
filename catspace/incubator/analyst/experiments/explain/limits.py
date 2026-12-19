@@ -23,3 +23,6 @@ FUSE_POSITIONS = 30_000
 LINE_PLIES = 6
 
 SEED = 20261218
+
+# INVENTED. How many plies on the two lines of a contrast are read (the line after the mistake, the line after the outside program's best move).
+CONTRAST_PLIES = 10

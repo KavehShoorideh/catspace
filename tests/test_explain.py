@@ -26,3 +26,12 @@ def test_a_fact_the_outside_program_does_not_bear_out_is_not_an_explanation():
 def test_the_kind_of_a_mistake_is_read_from_the_line():
     b = chess.Board("4k3/8/2n5/8/3Q4/8/8/4K3 b - - 1 1")
     assert E.kind_of(b, ["e8e7"]) == "a quiet move first, no material won in the line"
+
+
+def test_the_seed_facts_are_level_at_the_start_and_turn_with_the_side():
+    from catspace.incubator.analyst.experiments.explain import seed as S
+    assert S.balance(chess.Board(), chess.WHITE) == [0] * len(S.SEED) and len(set(S.KEYS)) == len(S.SEED)
+    b = chess.Board("4k3/8/8/3N4/2P5/8/8/4K3 w - - 0 1")     # a knight on an outpost, a pawn guarding it
+    got = dict(zip(S.KEYS, S.seed(b, chess.WHITE)))
+    assert got["outposts"] == 1 and got["material"] == 4 and got["passed"] == 3
+    assert S.balance(b, chess.BLACK) == [-x for x in S.balance(b, chess.WHITE)]
