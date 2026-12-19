@@ -115,7 +115,7 @@ class ByOrder:
         if ctx.board.turn == against:
             # the moves of the threatened side after which the other side obtains less than this threat (no pass: every real move is read)
             answers = tuple(san for san, own, theirs, _, _, _ in R.safe_moves(ctx.board.copy(stack=False)) if theirs < stake or theirs <= own)
-        fact = f"{R.said(stake)}, at order {order}" + (", a higher stake not decided" if why.endswith(R.HIGHER_NOT_DECIDED) else "")
+        fact = f"{R.said(stake)}, {R.how(order)}" + (", a higher stake not decided" if why.endswith(R.HIGHER_NOT_DECIDED) else "")
         return [Threat(against, ctx.knowledge.fall_of(stake), tuple(R.san_line(b, line).split()) if line else (), _stop_of(why), answers, fact, self.name)] + (draw or [])
 
     def _draw(self, ctx: Context, against: bool, b: chess.Board) -> list[Threat] | None:

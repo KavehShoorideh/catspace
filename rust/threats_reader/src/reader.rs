@@ -330,11 +330,14 @@ pub struct Trees {
     memo: FxHashMap<(u128, u8, i8), Val>,
     pub made: u64,
     fuse: u64,
+    /// THE TAKINGS SET ASIDE (`most_at_stake`, the race at the end of a line): a move of the attacker, at the position it stood in, that these trees
+    /// may not use. Empty unless set.
+    pub barred: Vec<(u128, Move)>,
 }
 
 impl Trees {
     pub fn new(attacker: Color, floor: i32, goal: Goal, since_root: bool, fuse: u64) -> Trees {
-        Trees { attacker, floor, goal, since_root, base: None, memo: FxHashMap::default(), made: 0, fuse }
+        Trees { attacker, floor, goal, since_root, base: None, memo: FxHashMap::default(), made: 0, fuse, barred: Vec::new() }
     }
 
     /// `_balance`
@@ -431,7 +434,11 @@ impl Trees {
             return Ok(val(false, Line::empty(), Why::DepthAttacker));
         }
         let pos = h.pos;
-        let moves = legal(pos);
+        let mut moves = legal(pos);
+        if !self.barred.is_empty() {
+            let k = key(pos);
+            moves.retain(|m| !self.barred.iter().any(|(bk, bm)| *bk == k && bm == m));
+        }
         for m in &moves {
             if let Some(g) = self.obtains(h, m) {
                 return Ok(val(true, Line::one(m.clone()), Why::Goal(g)));
@@ -539,7 +546,23 @@ pub fn lowest_order_checked(
     since_root: bool,
     fuse: u64,
 ) -> Result<LowestOrder, NoDepthOfOrder> {
+    lowest_order_barred(h, attacker, floor, goal, highest, since_root, fuse, &[])
+}
+
+/// `lowest_order_checked` with takings set aside (`Trees::barred`).
+#[allow(clippy::too_many_arguments)]
+pub fn lowest_order_barred(
+    h: &Hist,
+    attacker: Color,
+    floor: i32,
+    goal: Goal,
+    highest: Option<i64>,
+    since_root: bool,
+    fuse: u64,
+    barred: &[(u128, Move)],
+) -> Result<LowestOrder, NoDepthOfOrder> {
     let mut trees = Trees::new(attacker, floor, goal, since_root, fuse);
+    trees.barred = barred.to_vec();
     let top = highest.unwrap_or(L::max_order() as i64);
     let mut why: Option<Why> = None;
     let mut n: i64 = 0;
@@ -581,17 +604,53 @@ pub struct AtStake {
 pub const NOT_DECIDED: &str = "not decided: the fuse was met and nothing was found";
 pub const HIGHER_NOT_DECIDED: &str = "; a higher stake was not decided: the fuse was met";
 
-pub fn most_at_stake(h: &Hist, attacker: Color, since_root: bool, fuse: u64) -> AtStake {
+/// THE MATE QUESTION IS A DOOR WITH TWO KINDS (`mate_proof`, the fuse of the kind by proof number; 0: the kind by order alone, the kind kept, which
+/// is what the Python oracle is). WHY NOT BY ORDER ALONE (2026-12-19, traced on the rook given up on b1): a mate ten moves off by quiet moves, the
+/// defender with one or two replies at each, is no tree of a low order within its depth; by proof number it is 2276 positions.
+/// With `mate_proof > 0`, two rules:
+///   (1) MATE BY PROOF NUMBER is asked first (`mate::forced_mate`); proven: the stake is mate, the order None, the line the proof's.
+///   (2) THE RACE AT THE END OF A LINE: a line that obtains material by a taking, where the other side then has a proven mate, obtains nothing. That
+///       taking is SET ASIDE at the position it stood in and the same stake is asked again; the why names what was set aside. The positions made
+///       by the askings together stay under the one fuse.
+pub fn most_at_stake(h: &Hist, attacker: Color, since_root: bool, fuse: u64, mate_proof: u64) -> AtStake {
+    if mate_proof > 0 {
+        let m = crate::mate::forced_mate(h.pos, attacker, mate_proof);
+        if m.verdict == crate::mate::Verdict::Proven {
+            let mut line = Line::empty();
+            for mv in m.line.iter().rev() { line = Line::cons(mv.clone(), line); }
+            return AtStake { stake: L::MATE, order: None, line, why: format!("the goal is obtained: mate, proven by proof number ({} positions)", m.opened) };
+        }
+    }
     let mut undecided = false;
+    let mut barred: Vec<(u128, Move)> = Vec::new();
+    let mut aside = String::new();
+    let mut made = 0u64;
     for floor in L::FLOORS {
-        let r = lowest_order(h, attacker, floor, Goal::Win, None, since_root, fuse);
-        if r.order.is_some() {
-            let why = r.why.text() + if undecided { HIGHER_NOT_DECIDED } else { "" };
+        loop {
+            let r = lowest_order_barred(h, attacker, floor, Goal::Win, None, since_root, fuse, &barred).expect("the reader asks no order beyond MAX_ORDER");
+            made += r.made;
+            if r.order.is_none() {
+                undecided = undecided || r.why.fused();
+                break;
+            }
+            if mate_proof > 0 && floor < L::MATE && matches!(r.why, OrderWhy::Found(Why::Goal(_))) {
+                let moves = r.line.moves();
+                let mut before = h.pos.clone();
+                for m in &moves[..moves.len() - 1] { before = play(&before, m); }
+                let last = moves[moves.len() - 1].clone();
+                let end = play(&before, &last);
+                if crate::mate::forced_mate(&end, !attacker, mate_proof).verdict == crate::mate::Verdict::Proven {
+                    aside.push_str(&format!("; set aside {}: the other side then mates, by proof number", rules::uci(&last)));
+                    barred.push((key(&before), last));
+                    if made > fuse { undecided = true; break; }
+                    continue;
+                }
+            }
+            let why = r.why.text() + if undecided { HIGHER_NOT_DECIDED } else { "" } + &aside;
             return AtStake { stake: floor, order: r.order, line: r.line, why };
         }
-        undecided = undecided || r.why.fused();
     }
-    AtStake { stake: 0, order: None, line: Line::empty(), why: (if undecided { NOT_DECIDED } else { "nothing up to the highest order" }).to_string() }
+    AtStake { stake: 0, order: None, line: Line::empty(), why: (if undecided { NOT_DECIDED } else { "nothing up to the highest order" }).to_string() + &aside }
 }
 
 /// One row of `safe_moves`: (the move, its own stake, the other side's stake, their order, their line, safe). The line is None where the game ends
@@ -608,7 +667,7 @@ pub struct SafeRow {
 /// `safe_moves`: THE SAFE MOVES of the side to move. A move is SAFE when what the other side can then obtain, by a tree of value 1 up to the highest
 /// order, is not more than what the move itself obtained. Every move is read on its own, so they may be read side by side (`parallel`): each has its
 /// own trees, as in the Python, so the answers are the same.
-pub fn safe_moves(pos: &Chess, fuse: u64, parallel: bool) -> Vec<SafeRow> {
+pub fn safe_moves(pos: &Chess, fuse: u64, parallel: bool, mate_proof: u64) -> Vec<SafeRow> {
     let me = pos.turn();
     let moves: Vec<Move> = legal(pos).into_iter().collect();
     let row = |m: &Move| -> SafeRow {
@@ -619,7 +678,7 @@ pub fn safe_moves(pos: &Chess, fuse: u64, parallel: bool) -> Vec<SafeRow> {
         if game_over(&hc) {
             return SafeRow { mv: m.clone(), own, theirs: 0, order: None, line: None, safe: true };
         }
-        let r = most_at_stake(&hc, !me, true, fuse);
+        let r = most_at_stake(&hc, !me, true, fuse, mate_proof);
         SafeRow { mv: m.clone(), own, theirs: r.stake, order: r.order, line: Some(r.line.moves()), safe: r.stake <= own }
     };
     if parallel {

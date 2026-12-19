@@ -178,6 +178,11 @@ def said(stake: int) -> str:
     return "mate" if stake >= MATE else f"material, {stake} pawns"
 
 
+def how(order) -> str:
+    """how a stake was found: at an order of the trees, or (no order) by the mate question's kind by proof number"""
+    return "by proof number" if order is None else f"at order {order}"
+
+
 def obtains(b: chess.Board, m: chess.Move, floor: int = 1) -> str | None:
     """Whether `m` obtains directly a goal of at least `floor` pawns at stake, and which."""
     g = stake_of(b, m)
@@ -345,7 +350,7 @@ def _uci(line) -> list:
 def most_at_stake(b: chess.Board, attacker: bool, since_root: bool = True):
     if L.READER == "rust":
         cs_threats = _rust()
-        stake, n, line, why = cs_threats.most_at_stake(b.fen(), attacker, since_root=since_root, fuse=L.FUSE_POSITIONS)
+        stake, n, line, why = cs_threats.most_at_stake(b.fen(), attacker, since_root=since_root, fuse=L.FUSE_POSITIONS, mate_proof=L.MATE_PROOF_POSITIONS)
         return stake, n, _uci(line), why
     return _most_at_stake(b, attacker, since_root)
 
@@ -367,7 +372,7 @@ def safe_moves(b: chess.Board):
     if L.READER == "rust":
         cs_threats = _rust()
         rows = []
-        for uci, own, theirs, n, line, safe in cs_threats.safe_moves(b.fen(), fuse=L.FUSE_POSITIONS):
+        for uci, own, theirs, n, line, safe in cs_threats.safe_moves(b.fen(), fuse=L.FUSE_POSITIONS, mate_proof=L.MATE_PROOF_POSITIONS):
             m = chess.Move.from_uci(uci)
             c = b.copy(stack=False)
             c.push(m)
@@ -555,14 +560,14 @@ def main() -> None:
             q = c.copy(stack=False)
             q.push(chess.Move.null())
             theirs, n, line, _ = most_at_stake(q, q.turn)
-            passing = "nothing" if not theirs else f"{said(theirs)} at order {n} by {san_line(q, line)}"
+            passing = "nothing" if not theirs else f"{said(theirs)} {how(n)} by {san_line(q, line)}"
             kind = ""
             if not safe:
                 kind = "; so: ZUGZWANG, having to move is the harm" if not theirs else "; so: a threat that stands, a pass would not help"
             print(f"OBS threats safe moves, {name} ({turn}), were a pass allowed the other side obtains: {passing}{kind}")
         for san, own, theirs, n, line, ok in rows:
             if not ok:
-                print(f"OBS threats unsafe, {name}: {san} obtains {said(own) if own else 'nothing'}; then the other side obtains {said(theirs)} at order {n} by {line}")
+                print(f"OBS threats unsafe, {name}: {san} obtains {said(own) if own else 'nothing'}; then the other side obtains {said(theirs)} {how(n)} by {line}")
     for row in r["moves"]:
         extra = f"; its line {row['threat_line']}; stops: {row['threat_stops']}" if "threat_line" in row else ""
         if "their_answer_order" in row:

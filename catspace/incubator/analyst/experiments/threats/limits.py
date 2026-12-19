@@ -52,6 +52,13 @@ DRAW_ORDER = 1
 # depth of that look needs no number (each step leaves fewer units free); this is its cost limit, since the cost grows with every unit that is free.
 NO_MOVE_FREE_MOST = 2
 
+# INVENTED. THE MATE QUESTION IS A DOOR WITH TWO KINDS (SYSTEM_SPEC 9, "THE MATE QUESTION IS A DOOR: BY ORDER, AND BY PROOF NUMBER"): by order (the
+# trees of lambda search, the kind kept), and by proof number (df-pn, the layer crate's game-free piece, given the rules of mate). This is the fuse of the
+# kind by proof number: how many times the moves of a position may be made in one asking before it says "not decided". 0: the kind by order alone.
+# WHY NOT BY ORDER ALONE: a mate ten moves off by quiet moves is no tree of a low order; by proof number the one traced took 2276 positions.
+# The kind by proof number is in the Rust reader only; the Python reader is the kind by order.
+MATE_PROOF_POSITIONS = 20_000
+
 # WHICH KIND OF THE READER ANSWERS (SYSTEM_SPEC 9, "THE THREAT READER IN RUST, THE PYTHON KEPT AS THE ORACLE"): `rust` (the crate `rust/threats_reader`,
 # the module `cs_threats`), or `python`, the kind kept: it says what is right and a test holds the two equal. WHY NOT `python` alone: about 150 times
 # the seconds. Every number above is still owned here and passed to the Rust.
