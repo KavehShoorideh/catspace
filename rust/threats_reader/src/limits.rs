@@ -69,3 +69,6 @@ pub const FIVEFOLD_REPETITION: u32 = 5;
 /// INVENTED. The most moves of its own the attacker may make in a line of a proof by proof number (`mate.rs`), where the Python passes none. The
 /// Python limits file owns it (`PROOF_OWN_MOVES`) and passes it.
 pub const PROOF_OWN_MOVES: u32 = 16;
+
+/// INVENTED. The most moves of the attacker the plan of one proof may hold (`mate.rs: plan_of`); a proof with more gives its line and no plan.
+pub const PROOF_PLAN_MOVES: usize = 20_000;

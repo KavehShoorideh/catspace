@@ -19,6 +19,7 @@
 
 mod limits;
 mod mate;
+mod measure;
 mod reader;
 mod requirements;
 mod rules;
@@ -151,6 +152,18 @@ fn forced_mate(py: Python<'_>, fen: &str, attacker_white: bool, fuse: u64, first
     }))
 }
 
+/// A forced mate with THE PLAN of its proof: (verdict, [(the moves from `fen` as one text, the attacker's proving move there)], positions).
+#[pyfunction]
+#[pyo3(signature = (fen, attacker_white, fuse, first="default", moves=limits::PROOF_OWN_MOVES))]
+fn forced_mate_plan(py: Python<'_>, fen: &str, attacker_white: bool, fuse: u64, first: &str, moves: u32) -> PyResult<(String, Vec<(String, String)>, u64)> {
+    let pos = pos_of(fen)?;
+    let first = mate::First::of(first).ok_or_else(|| PyValueError::new_err(format!("no such kind of first numbers: {first}")))?;
+    Ok(py.allow_threads(|| {
+        let r = mate::forced(&pos, Color::from_white(attacker_white), mate::Ask::Mate, fuse, first, moves);
+        (r.verdict.text().to_string(), r.plan.iter().map(|(seq, m)| (seq.iter().map(uci).collect::<Vec<_>>().join(" "), uci(m))).collect(), r.opened)
+    }))
+}
+
 #[pyfunction]
 #[pyo3(signature = (fen, attacker_white, floor, fuse, moves=limits::PROOF_OWN_MOVES))]
 fn forced_material(py: Python<'_>, fen: &str, attacker_white: bool, floor: i32, fuse: u64, moves: u32) -> PyResult<(String, Vec<String>, u64)> {
@@ -184,8 +197,10 @@ fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(safe_moves, m)?)?;
     m.add_function(wrap_pyfunction!(forced_no_move, m)?)?;
     m.add_function(wrap_pyfunction!(draws, m)?)?;
+    m.add_class::<measure::Measure>()?;
     m.add_function(wrap_pyfunction!(forced_mate, m)?)?;
     m.add_function(wrap_pyfunction!(forced_material, m)?)?;
+    m.add_function(wrap_pyfunction!(forced_mate_plan, m)?)?;
     m.add_function(wrap_pyfunction!(legal_moves, m)?)?;
     m.add_function(wrap_pyfunction!(set_limits, m)?)?;
     m.add("FUSE_POSITIONS", limits::FUSE_POSITIONS)?;

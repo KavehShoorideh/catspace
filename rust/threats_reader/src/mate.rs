@@ -13,7 +13,7 @@
 //! so the reading goes first where the defender has the fewest moves. Nothing of ours orders it.
 //!
 //! INTERFACE (written before the body).
-//!   `forced_mate(pos, attacker, fuse) -> Mate { verdict, line, opened }`
+//!   `forced_mate(pos, attacker, fuse) -> Mate { verdict, line, plan, opened }`  (`plan`: the proving move at every position of the proof, see `plan_of`)
 //!        `verdict`: PROVEN (a forced mate), DISPROVEN (there is none, by the rules alone), NOT_DECIDED (the fuse was met: the count of times the moves of a position were made).
 //!        `line`: for PROVEN, a line of the proof: the attacker's proving move at each of its turns, the defender's longest defence in the proof.
 //!        It is A mate, not the shortest (the method finds a proof, not the least one).
@@ -36,7 +36,7 @@ impl Verdict {
     }
 }
 
-pub struct Mate { pub verdict: Verdict, pub line: Vec<Move>, pub opened: u64 }
+pub struct Mate { pub verdict: Verdict, pub line: Vec<Move>, /** the plan of the proof: see `plan_of` */ pub plan: Vec<(Vec<Move>, Move)>, pub opened: u64 }
 
 /// `opened` counts EVERY time the moves of a node are made, a node read again too (the method reads nodes again as its thresholds move, and among
 /// positions that repeat it can do so without end while opening nothing new: 2026-12-19, traced on a boxed king). THE FUSE is on that count: once
@@ -160,18 +160,23 @@ impl Problem for MateProblem {
     }
 }
 
-/// The length and first move of the proof below a proven node: the attacker's quickest proving move, the defender's longest defence.
-fn proof_line(pos: &Chess, left: u32, attacker: Color, ask: Ask, table: &Table<u128>, memo: &mut FxHashMap<u128, Option<(u32, Option<Move>)>>, path: &mut Vec<u128>) -> Option<(u32, Option<Move>)> {
+/// The length and first move of the proof below a proven node: the attacker's quickest proving move, the defender's longest defence. `cut` is set
+/// where a line was left because it met a position of the path; an answer None that rests on such a cut holds for this path only and is NOT kept
+/// (2026-12-19, traced: a mate proven with no line to show, the None of one path having been kept for every path).
+#[allow(clippy::too_many_arguments)]
+fn proof_line(pos: &Chess, left: u32, attacker: Color, ask: Ask, table: &Table<u128>, memo: &mut FxHashMap<u128, Option<(u32, Option<Move>)>>, path: &mut Vec<u128>, cut: &mut bool) -> Option<(u32, Option<Move>)> {
     let k = key(pos);
     if let Some(v) = memo.get(&k) { return v.clone(); }
     if status_of(pos, attacker, ask) == Status::Proven { return Some((0, None)); }
-    if path.contains(&k) || !table.peek(&k, left).is_some_and(|h| h.numbers.pn == 0) { return None; }
+    if path.contains(&k) { *cut = true; return None; }
+    if !table.peek(&k, left).is_some_and(|h| h.numbers.pn == 0) { return None; }
     path.push(k);
+    let before = std::mem::replace(cut, false);
     let asker = pos.turn() == attacker;
     let mut best: Option<(u32, Option<Move>)> = None;
     let mut whole = true;
     for m in legal(pos).iter() {
-        match proof_line(&play(pos, m), if asker { left.saturating_sub(1) } else { left }, attacker, ask, table, memo, path) {
+        match proof_line(&play(pos, m), if asker { left.saturating_sub(1) } else { left }, attacker, ask, table, memo, path, cut) {
             Some((n, _)) => {
                 let better = match &best { None => true, Some((b, _)) => if asker { n + 1 < *b } else { n + 1 > *b } };
                 if better { best = Some((n + 1, Some(m.clone()))); }
@@ -181,8 +186,33 @@ fn proof_line(pos: &Chess, left: u32, attacker: Color, ask: Ask, table: &Table<u
     }
     path.pop();
     let out = if asker || whole { best } else { None };
-    memo.insert(k, out.clone());
+    if out.is_some() || !*cut { memo.insert(k, out.clone()); }
+    *cut = before || (out.is_none() && *cut);
     out
+}
+
+/// THE PLAN OF A PROOF: for every position of the proof with the attacker to move, the moves played to reach it from the root and the proving
+/// move there, against EVERY reply. Following it reaches what was proven with no question asked again. False: it would hold more than
+/// `limits::PROOF_PLAN_MOVES` moves.
+#[allow(clippy::too_many_arguments)]
+fn plan_of(pos: &Chess, left: u32, attacker: Color, ask: Ask, table: &Table<u128>, memo: &mut FxHashMap<u128, Option<(u32, Option<Move>)>>, seq: &mut Vec<Move>, out: &mut Vec<(Vec<Move>, Move)>) -> bool {
+    let (mut path, mut cut) = (Vec::new(), false);
+    let Some((_, Some(best))) = proof_line(pos, left, attacker, ask, table, memo, &mut path, &mut cut) else { return true };
+    if pos.turn() == attacker {
+        if out.len() >= crate::limits::PROOF_PLAN_MOVES { return false; }
+        out.push((seq.clone(), best.clone()));
+        seq.push(best.clone());
+        let ok = plan_of(&play(pos, &best), left.saturating_sub(1), attacker, ask, table, memo, seq, out);
+        seq.pop();
+        return ok;
+    }
+    for m in legal(pos).iter() {
+        seq.push(m.clone());
+        let ok = plan_of(&play(pos, m), left, attacker, ask, table, memo, seq, out);
+        seq.pop();
+        if !ok { return false; }
+    }
+    true
 }
 
 pub fn forced_mate(pos: &Chess, attacker: Color, fuse: u64, moves: u32) -> Mate { forced(pos, attacker, Ask::Mate, fuse, First::Default, moves) }
@@ -199,14 +229,17 @@ pub fn forced(pos: &Chess, attacker: Color, ask: Ask, fuse: u64, first: First, m
     let answer = solve(&mut problem, &mut table, (pos.clone(), moves));
     let met = answer.spent || problem.opened >= fuse;
     let verdict = if answer.numbers.pn == 0 { Verdict::Proven } else if answer.numbers.dn == 0 && !met && !answer.by_limit { Verdict::Disproven } else { Verdict::NotDecided };
-    let mut line = Vec::new();
+    let (mut line, mut plan) = (Vec::new(), Vec::new());
     if verdict == Verdict::Proven {
-        let (mut memo, mut path, mut at, mut left) = (FxHashMap::default(), Vec::new(), pos.clone(), moves);
-        while let Some((_, Some(m))) = proof_line(&at, left, attacker, ask, &table, &mut memo, &mut path) {
+        let (mut memo, mut at, mut left) = (FxHashMap::default(), pos.clone(), moves);
+        loop {
+            let (mut path, mut cut) = (Vec::new(), false);
+            let Some((_, Some(m))) = proof_line(&at, left, attacker, ask, &table, &mut memo, &mut path, &mut cut) else { break };
             if at.turn() == attacker { left = left.saturating_sub(1); }
             at = play(&at, &m);
             line.push(m);
         }
+        if !plan_of(pos, moves, attacker, ask, &table, &mut memo, &mut Vec::new(), &mut plan) { plan.clear(); }
     }
-    Mate { verdict, line, opened: problem.opened }
+    Mate { verdict, line, plan, opened: problem.opened }
 }

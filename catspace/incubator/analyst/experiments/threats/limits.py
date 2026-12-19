@@ -82,3 +82,13 @@ MATERIAL_BY_ORDER = True
 # the module `cs_threats`), or `python`, the kind kept: it says what is right and a test holds the two equal. WHY NOT `python` alone: about 150 times
 # the seconds. Every number above is still owned here and passed to the Rust.
 READER = "rust"
+
+# ------------------------------------------------------------------------------------------------------------ the measure of progress as a goal
+# THE FALL OF A MEASURE IS A QUESTION WITH TWO KINDS (SYSTEM_SPEC 9, "A MEASURE OF PROGRESS BELONGS TO A CLASS"): "depth" (the layer's search deepened
+# ply by ply, plan 79.17, the kind kept) and "proof" (the layer's proof-number search given the same question). Which is asked was set by a printed
+# table (`explain/measure_chain.py`).
+MEASURE_FALL_KIND = "proof"
+# INVENTED. The most positions one question of a fall may open before it says "not decided".
+MEASURE_FALL_POSITIONS = 20_000
+# INVENTED. The most plies a chain of falls is played before it is given up.
+MEASURE_CHAIN_PLIES = 200

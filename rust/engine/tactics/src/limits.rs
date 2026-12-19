@@ -144,3 +144,6 @@ pub const FIRST_STEPS_OWN_MOVES: u32 = 1;
 pub const SETTER_WAYS_MOST: u32 = 4;
 /// PLAN 79.118 (C): the most own moves the setter asks the nearest end of the other side's leader with (it asks with the decision's own `k` first and one own move more each time until an end is listed, the clock of the move is spent, or this many). Unit: own moves. NOT TUNED: a bound on work; where no end is listed within it the top goal has none.
 pub const SETTER_END_OWN_MOVES_MOST: u32 = 5;
+
+/// INVENTED (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A MEASURE OF PROGRESS BELONGS TO A CLASS"). The most moves of ours the plan of one proof may hold (`measure::lowering_by_proof`); a proof with more gives its line and no plan.
+pub const PROOF_PLAN_MOVES: usize = 20_000;

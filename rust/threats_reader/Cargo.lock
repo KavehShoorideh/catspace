@@ -103,6 +103,7 @@ dependencies = [
 name = "cs_threats"
 version = "0.1.0"
 dependencies = [
+ "cs_game",
  "cs_tactics",
  "pyo3",
  "rayon",
