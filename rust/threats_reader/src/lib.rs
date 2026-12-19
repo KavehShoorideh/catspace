@@ -1,0 +1,167 @@
+//! `cs_threats`: THE THREAT READER of the experiment `threats` in Rust (branch `explain`, 2026-12-18), a faster kind of the same piece. The Python
+//! (`catspace/incubator/analyst/experiments/threats/threat_reader.py`, `requirements.py`) is the spec and stays the oracle; `tests/test_threats_rust.py`
+//! holds the two side by side. Chess-specific experiment code: not one of the layer crates.
+//!
+//! THE PYTHON-FACING FUNCTIONS (positions as FEN, moves in and out as UCI, a side as a bool, True = White). The numbers the Python passes around are
+//! parameters here with the Python's defaults (`limits.rs`), so the Python side stays their owner.
+//!   exchange_gain(fen, uci) -> int                        stake_of(fen, uci) -> int                king_squares(fen, white) -> int
+//!   no_move(fen, white) -> (king_squares, pawns_free, others_free, in_check, missing)
+//!   lowest_order(fen, attacker_white, floor=1, goal="win", highest=None, since_root=True, fuse=FUSE_POSITIONS) -> (order | None, line, why, made)
+//!   most_at_stake(fen, attacker_white, since_root=True, fuse=FUSE_POSITIONS) -> (stake, order | None, line, why)
+//!   safe_moves(fen, fuse=FUSE_POSITIONS, parallel=True) -> [(uci, own, theirs, order | None, line | None, safe)]   line None: the game ends after it
+//!   forced_no_move(fen, side_white, fuse=FUSE_POSITIONS) -> (line, why) | None
+//!   draws(fen, uci, fuse=FUSE_POSITIONS) -> str | None
+//!   legal_moves(fen) -> [uci]                             the moves in the order the reader reads them (python-chess's)
+//! The `why` strings are the Python's word for word. Every function releases the GIL while it reads.
+
+mod limits;
+mod reader;
+mod requirements;
+mod rules;
+
+use pyo3::exceptions::{PyKeyError, PyValueError};
+use pyo3::prelude::*;
+use shakmaty::{Chess, Color};
+
+use crate::reader::{Goal, NoDepthOfOrder};
+use crate::rules::{parse_fen, parse_uci, uci, Hist};
+
+fn pos_of(fen: &str) -> PyResult<Chess> {
+    parse_fen(fen).map_err(PyValueError::new_err)
+}
+
+fn move_of(pos: &Chess, m: &str) -> PyResult<shakmaty::Move> {
+    parse_uci(pos, m).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn exchange_gain(fen: &str, uci: &str) -> PyResult<i32> {
+    let pos = pos_of(fen)?;
+    let m = move_of(&pos, uci)?;
+    Ok(reader::exchange_gain(&pos, &m))
+}
+
+#[pyfunction]
+fn stake_of(fen: &str, uci: &str) -> PyResult<i32> {
+    let pos = pos_of(fen)?;
+    let m = move_of(&pos, uci)?;
+    Ok(reader::stake_of(&pos, &m))
+}
+
+#[pyfunction]
+fn king_squares(fen: &str, white: bool) -> PyResult<usize> {
+    let pos = pos_of(fen)?;
+    Ok(reader::king_squares(&pos, Color::from_white(white)))
+}
+
+#[pyfunction]
+fn no_move(fen: &str, white: bool) -> PyResult<(usize, usize, usize, bool, usize)> {
+    let pos = pos_of(fen)?;
+    let r = requirements::no_move(&pos, Color::from_white(white));
+    Ok((r.king_squares, r.pawns, r.others, r.in_check, r.missing()))
+}
+
+#[pyfunction]
+#[pyo3(signature = (fen, attacker_white, floor=1, goal="win", highest=None, since_root=true, fuse=limits::FUSE_POSITIONS))]
+#[allow(clippy::too_many_arguments)]
+fn lowest_order(
+    py: Python<'_>,
+    fen: &str,
+    attacker_white: bool,
+    floor: i32,
+    goal: &str,
+    highest: Option<i64>,
+    since_root: bool,
+    fuse: u64,
+) -> PyResult<(Option<usize>, Vec<String>, String, u64)> {
+    let pos = pos_of(fen)?;
+    let goal = Goal::of(goal);
+    let r = py.allow_threads(|| {
+        let root = Hist::root(&pos);
+        reader::lowest_order_checked(&root, Color::from_white(attacker_white), floor, goal, highest, since_root, fuse)
+            .map(|r| (r.order, r.line.ucis(), r.why.text(), r.made))
+    });
+    r.map_err(|NoDepthOfOrder(n)| PyKeyError::new_err(n))
+}
+
+#[pyfunction]
+#[pyo3(signature = (fen, attacker_white, since_root=true, fuse=limits::FUSE_POSITIONS))]
+fn most_at_stake(py: Python<'_>, fen: &str, attacker_white: bool, since_root: bool, fuse: u64) -> PyResult<(i32, Option<usize>, Vec<String>, String)> {
+    let pos = pos_of(fen)?;
+    Ok(py.allow_threads(|| {
+        let root = Hist::root(&pos);
+        let r = reader::most_at_stake(&root, Color::from_white(attacker_white), since_root, fuse);
+        (r.stake, r.order, r.line.ucis(), r.why)
+    }))
+}
+
+type SafeRow = (String, i32, i32, Option<usize>, Option<Vec<String>>, bool);
+
+#[pyfunction]
+#[pyo3(signature = (fen, fuse=limits::FUSE_POSITIONS, parallel=true))]
+fn safe_moves(py: Python<'_>, fen: &str, fuse: u64, parallel: bool) -> PyResult<Vec<SafeRow>> {
+    let pos = pos_of(fen)?;
+    Ok(py.allow_threads(|| {
+        reader::safe_moves(&pos, fuse, parallel)
+            .into_iter()
+            .map(|r| (uci(&r.mv), r.own, r.theirs, r.order, r.line.map(|l| l.iter().map(uci).collect()), r.safe))
+            .collect()
+    }))
+}
+
+#[pyfunction]
+#[pyo3(signature = (fen, side_white, fuse=limits::FUSE_POSITIONS))]
+fn forced_no_move(py: Python<'_>, fen: &str, side_white: bool, fuse: u64) -> PyResult<Option<(Vec<String>, String)>> {
+    let pos = pos_of(fen)?;
+    Ok(py.allow_threads(|| {
+        let root = Hist::root(&pos);
+        let mut mates = requirements::Mates::new(fuse);
+        requirements::forced_no_move(&root, Color::from_white(side_white), &mut mates, None).map(|(l, why)| (l.ucis(), why.to_string()))
+    }))
+}
+
+#[pyfunction]
+#[pyo3(signature = (fen, uci, fuse=limits::FUSE_POSITIONS))]
+fn draws(py: Python<'_>, fen: &str, uci: &str, fuse: u64) -> PyResult<Option<String>> {
+    let pos = pos_of(fen)?;
+    let m = move_of(&pos, uci)?;
+    Ok(py.allow_threads(|| {
+        let root = Hist::root(&pos);
+        reader::draws(&root, &m, fuse).map(|o| o.text())
+    }))
+}
+
+#[pyfunction]
+fn legal_moves(fen: &str) -> PyResult<Vec<String>> {
+    let pos = pos_of(fen)?;
+    Ok(rules::legal(&pos).iter().map(uci).collect())
+}
+
+/// THE LIMITS, set from the Python limits file (its owner): the highest order, the depth of each order, and the three limits of the draw goals.
+#[pyfunction]
+fn set_limits(max_order: usize, depths: Vec<i32>, draw_mate_order: usize, draw_order: usize, no_move_free_most: usize) -> PyResult<()> {
+    limits::set(max_order, &depths, draw_mate_order, draw_order, no_move_free_most).map_err(pyo3::exceptions::PyValueError::new_err)
+}
+
+#[pymodule]
+fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(exchange_gain, m)?)?;
+    m.add_function(wrap_pyfunction!(stake_of, m)?)?;
+    m.add_function(wrap_pyfunction!(king_squares, m)?)?;
+    m.add_function(wrap_pyfunction!(no_move, m)?)?;
+    m.add_function(wrap_pyfunction!(lowest_order, m)?)?;
+    m.add_function(wrap_pyfunction!(most_at_stake, m)?)?;
+    m.add_function(wrap_pyfunction!(safe_moves, m)?)?;
+    m.add_function(wrap_pyfunction!(forced_no_move, m)?)?;
+    m.add_function(wrap_pyfunction!(draws, m)?)?;
+    m.add_function(wrap_pyfunction!(legal_moves, m)?)?;
+    m.add_function(wrap_pyfunction!(set_limits, m)?)?;
+    m.add("FUSE_POSITIONS", limits::FUSE_POSITIONS)?;
+    m.add("MAX_ORDER", limits::max_order())?;
+    m.add("MATE", limits::MATE)?;
+    m.add("FLOORS", limits::FLOORS.to_vec())?;
+    m.add("DRAW_MATE_ORDER", limits::draw_mate_order())?;
+    m.add("DRAW_ORDER", limits::draw_order())?;
+    m.add("NO_MOVE_FREE_MOST", limits::no_move_free_most())?;
+    Ok(())
+}

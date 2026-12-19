@@ -99,11 +99,20 @@ def explain_one(row: dict, kind, knowledge, after_move) -> dict:
     return out
 
 
-def _start() -> None:
+def _start(fuse: int = L.FUSE_POSITIONS, depths: dict | None = None) -> None:
     global _ENGINE
-    TL.FUSE_POSITIONS = L.FUSE_POSITIONS   # the reader's fuse for this measure, named in this experiment's limits
+    TL.FUSE_POSITIONS = fuse   # the reader's fuse for this measure, named in this experiment's limits
+    if depths is not None:     # a deeper reader, asked by `deeper.py`: the depth of each order, the highest order the last key
+        TL.DEPTH_OF_ORDER = dict(depths)
+        TL.MAX_ORDER = max(depths)
     _ENGINE = chess.engine.SimpleEngine.popen_uci(TL.OUTSIDE_PROGRAM, timeout=30)
     _ENGINE.configure({"Threads": 1, "Hash": 32})
+
+
+def run(rows: list, fuse: int = L.FUSE_POSITIONS, depths: dict | None = None) -> list:
+    """Every mistake of `rows` explained, on all cores, with the reader at `fuse` and `depths` (None: the reader's own)."""
+    with Pool(os.cpu_count(), initializer=_start, initargs=(fuse, depths)) as p:
+        return p.map_async(_work, rows, chunksize=1).get(timeout=3 * 3600)   # THE EXPIRY of the workers: three hours
 
 
 def _after_move(board: chess.Board, move: chess.Move, side: bool) -> float:
@@ -132,8 +141,7 @@ def main() -> None:
     rows = load()[: int(sys.argv[1]) if len(sys.argv) > 1 else None]
     t = time.time()
     workers = os.cpu_count()
-    with Pool(workers, initializer=_start) as p:
-        out = p.map_async(_work, rows, chunksize=1).get(timeout=3 * 3600)   # THE EXPIRY of the workers: three hours
+    out = run(rows)
     with open(paths.experiment("explain", "explained.json"), "w") as f:
         json.dump(out, f)
     n = len(out)

@@ -69,7 +69,11 @@ class DrawByWhatIsMissing:
 
     def forced(self, b: chess.Board, side: bool):
         req = Q.no_move(b, side)
-        found = Q.forced_no_move(b, side, self._mates, req.missing)
+        if L.READER == "rust":
+            found = R._rust().forced_no_move(b.fen(), side, fuse=L.FUSE_POSITIONS)
+            found = None if found is None else ([chess.Move.from_uci(u) for u in found[0]], found[1])
+        else:
+            found = Q.forced_no_move(b, side, self._mates, req.missing)
         return None if found is None else (found[0], found[1], f"a draw by having no move ({req.said()})")
 
 

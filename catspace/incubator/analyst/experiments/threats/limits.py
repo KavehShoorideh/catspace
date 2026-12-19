@@ -51,3 +51,8 @@ DRAW_ORDER = 1
 # INVENTED. The draw by what is missing (`requirements.forced_no_move`) is looked for only where at most so many units of the side can still move. The
 # depth of that look needs no number (each step leaves fewer units free); this is its cost limit, since the cost grows with every unit that is free.
 NO_MOVE_FREE_MOST = 2
+
+# WHICH KIND OF THE READER ANSWERS (SYSTEM_SPEC 9, "THE THREAT READER IN RUST, THE PYTHON KEPT AS THE ORACLE"): `rust` (the crate `rust/threats_reader`,
+# the module `cs_threats`), or `python`, the kind kept: it says what is right and a test holds the two equal. WHY NOT `python` alone: about 150 times
+# the seconds. Every number above is still owned here and passed to the Rust.
+READER = "rust"

@@ -1,0 +1,20 @@
+[package]
+name = "cs_threats"
+version = "0.1.0"
+edition = "2021"
+description = "branch explain: the threat reader of the experiment `threats` in Rust, a faster kind of the same piece; the Python (catspace/incubator/analyst/experiments/threats/threat_reader.py) stays the oracle. Chess-specific experiment code, not a layer crate."
+
+[lib]
+name = "cs_threats"
+crate-type = ["cdylib"]
+
+[dependencies]
+shakmaty = "0.27"
+pyo3 = { version = "0.25", features = ["extension-module"] }
+rayon = "1"
+rustc-hash = "2.1"
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = "thin"

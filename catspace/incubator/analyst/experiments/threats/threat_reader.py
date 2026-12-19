@@ -325,7 +325,26 @@ class Trees:
         return (1, longest[0], longest[1])
 
 
+def _rust():
+    """The Rust kind of the reader, its limits set from the limits file here (the owner of every number)."""
+    import cs_threats
+    cs_threats.set_limits(L.MAX_ORDER, [L.DEPTH_OF_ORDER[n] for n in range(L.MAX_ORDER + 1)], L.DRAW_MATE_ORDER, L.DRAW_ORDER, L.NO_MOVE_FREE_MOST)
+    return cs_threats
+
+
+def _uci(line) -> list:
+    return [chess.Move.from_uci(u) for u in line]
+
+
 def most_at_stake(b: chess.Board, attacker: bool, since_root: bool = True):
+    if L.READER == "rust":
+        cs_threats = _rust()
+        stake, n, line, why = cs_threats.most_at_stake(b.fen(), attacker, since_root=since_root, fuse=L.FUSE_POSITIONS)
+        return stake, n, _uci(line), why
+    return _most_at_stake(b, attacker, since_root)
+
+
+def _most_at_stake(b: chess.Board, attacker: bool, since_root: bool = True):
     """THE MOST `attacker`, to move at `b`, can obtain by a tree of value 1 up to the highest order: the floors are asked highest first.
     -> (floor or 0, order or None, line, why)"""
     for floor in FLOORS:
@@ -336,6 +355,20 @@ def most_at_stake(b: chess.Board, attacker: bool, since_root: bool = True):
 
 
 def safe_moves(b: chess.Board):
+    if L.READER == "rust":
+        cs_threats = _rust()
+        rows = []
+        for uci, own, theirs, n, line, safe in cs_threats.safe_moves(b.fen(), fuse=L.FUSE_POSITIONS):
+            m = chess.Move.from_uci(uci)
+            c = b.copy(stack=False)
+            c.push(m)
+            said_line = ("the game ends" + ("" if own >= MATE else ": a draw")) if line is None else san_line(c, _uci(line))
+            rows.append((b.san(m), own, theirs, n, said_line, safe))
+        return rows
+    return _safe_moves(b)
+
+
+def _safe_moves(b: chess.Board):
     """THE SAFE MOVES of the side to move (Kaveh 2026-12-18: "what we really mean is that no safe moves left ... forcing the opponent to take a move that
     is bad for them"). A move is SAFE when what the other side can then obtain, by a tree of value 1 up to the highest order, is not more than what the
     move itself obtained. No pass is used: every real move is read, so a side whose every move is unsafe is seen though a pass would have saved it.
@@ -351,7 +384,7 @@ def safe_moves(b: chess.Board):
             if b.is_game_over():
                 rows.append((san, own, 0, None, "the game ends" + ("" if own >= MATE else ": a draw"), True))
                 continue
-            theirs, n, line, _ = most_at_stake(b, not me)
+            theirs, n, line, _ = _most_at_stake(b, not me)
             rows.append((san, own, theirs, n, san_line(b, line), theirs <= own))
         finally:
             b.pop()
@@ -362,6 +395,10 @@ def lowest_order(b: chess.Board, attacker: bool, floor: int = 1, goal: str = "wi
     """The lowest order at which `attacker`, to move at `b`, has a tree of value 1 for a goal of at least `floor` pawns at stake.
     -> (order or None, line, why, positions made, seconds)"""
     t = time.time()
+    if L.READER == "rust":
+        cs_threats = _rust()
+        n, line, why, made = cs_threats.lowest_order(b.fen(), attacker, floor=floor, goal=goal, highest=highest, since_root=since_root, fuse=L.FUSE_POSITIONS)
+        return n, _uci(line), why, made, time.time() - t
     trees = Trees(attacker, floor, goal, since_root)
     why = ""
     for n in range((L.MAX_ORDER if highest is None else highest) + 1):

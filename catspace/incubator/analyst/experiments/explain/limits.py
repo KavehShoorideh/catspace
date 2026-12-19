@@ -26,3 +26,10 @@ SEED = 20261218
 
 # INVENTED. How many plies on the two lines of a contrast are read (the line after the mistake, the line after the outside program's best move).
 CONTRAST_PLIES = 10
+
+# INVENTED. The settings of the reader that `deeper.py` asks in turn: a name, the fuse, and the depth in plies of each order (the highest order is the
+# last one named). The first is the setting of the measure so far.
+LADDER = [("as it was", 30_000, {0: 1, 1: 7, 2: 7}),
+          ("more positions", 3_000_000, {0: 1, 1: 7, 2: 7}),
+          ("longer lines", 3_000_000, {0: 1, 1: 11, 2: 11}),
+          ("a third order", 3_000_000, {0: 1, 1: 11, 2: 11, 3: 9})]
