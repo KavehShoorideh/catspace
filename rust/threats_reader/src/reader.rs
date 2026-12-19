@@ -612,7 +612,25 @@ pub const HIGHER_NOT_DECIDED: &str = "; a higher stake was not decided: the fuse
 ///   (2) THE RACE AT THE END OF A LINE: a line that obtains material by a taking, where the other side then has a proven mate, obtains nothing. That
 ///       taking is SET ASIDE at the position it stood in and the same stake is asked again; the why names what was set aside. The positions made
 ///       by the askings together stay under the one fuse.
-pub fn most_at_stake(h: &Hist, attacker: Color, since_root: bool, fuse: u64, mate_proof: u64) -> AtStake {
+///
+/// MATERIAL IS A DOOR WITH TWO KINDS TOO (`ask.material_proof`, the fuse of the kind by proof number, 0: not asked; `ask.by_order`: whether the trees
+/// by order are asked). BY PROOF NUMBER (`mate::forced_material`): the same search, proven where the attacker's balance since the root, less the
+/// most the defender can take at once, is at least the floor at a settled position. The floors are asked from the least up while proven. Where
+/// both kinds are asked the higher stake is given, the proof's where they are equal.
+#[derive(Clone, Copy, Debug)]
+pub struct Ask {
+    pub mate_proof: u64,
+    pub material_proof: u64,
+    pub by_order: bool,
+}
+
+impl Ask {
+    /// the kind kept: the trees by order alone (what the Python oracle is)
+    pub const BY_ORDER: Ask = Ask { mate_proof: 0, material_proof: 0, by_order: true };
+}
+
+pub fn most_at_stake(h: &Hist, attacker: Color, since_root: bool, fuse: u64, ask: Ask) -> AtStake {
+    let mate_proof = ask.mate_proof;
     if mate_proof > 0 {
         let m = crate::mate::forced_mate(h.pos, attacker, mate_proof);
         if m.verdict == crate::mate::Verdict::Proven {
@@ -621,11 +639,27 @@ pub fn most_at_stake(h: &Hist, attacker: Color, since_root: bool, fuse: u64, mat
             return AtStake { stake: L::MATE, order: None, line, why: format!("the goal is obtained: mate, proven by proof number ({} positions)", m.opened) };
         }
     }
+    // MATERIAL BY PROOF NUMBER: the floors from the least up, while proven
+    let mut proven: Option<AtStake> = None;
+    if ask.material_proof > 0 {
+        for floor in L::FLOORS.iter().rev().copied().filter(|f| *f < L::MATE) {
+            let m = crate::mate::forced_material(h.pos, attacker, floor, ask.material_proof);
+            if m.verdict != crate::mate::Verdict::Proven { break; }
+            let mut line = Line::empty();
+            for mv in m.line.iter().rev() { line = Line::cons(mv.clone(), line); }
+            proven = Some(AtStake { stake: floor, order: None, line, why: format!("the goal is obtained: {}, proven by proof number at a settled position ({} positions)", said(floor).text(), m.opened) });
+        }
+    }
+    if !ask.by_order {
+        return proven.unwrap_or(AtStake { stake: 0, order: None, line: Line::empty(), why: "nothing proven within the fuse".to_string() });
+    }
+    let floor_proven = proven.as_ref().map(|p| p.stake).unwrap_or(0);
     let mut undecided = false;
     let mut barred: Vec<(u128, Move)> = Vec::new();
     let mut aside = String::new();
     let mut made = 0u64;
     for floor in L::FLOORS {
+        if floor <= floor_proven { break; } // the proof already gives this much
         loop {
             let r = lowest_order_barred(h, attacker, floor, Goal::Win, None, since_root, fuse, &barred).expect("the reader asks no order beyond MAX_ORDER");
             made += r.made;
@@ -650,6 +684,7 @@ pub fn most_at_stake(h: &Hist, attacker: Color, since_root: bool, fuse: u64, mat
             return AtStake { stake: floor, order: r.order, line: r.line, why };
         }
     }
+    if let Some(p) = proven { return p; }
     AtStake { stake: 0, order: None, line: Line::empty(), why: (if undecided { NOT_DECIDED } else { "nothing up to the highest order" }).to_string() + &aside }
 }
 
@@ -667,7 +702,7 @@ pub struct SafeRow {
 /// `safe_moves`: THE SAFE MOVES of the side to move. A move is SAFE when what the other side can then obtain, by a tree of value 1 up to the highest
 /// order, is not more than what the move itself obtained. Every move is read on its own, so they may be read side by side (`parallel`): each has its
 /// own trees, as in the Python, so the answers are the same.
-pub fn safe_moves(pos: &Chess, fuse: u64, parallel: bool, mate_proof: u64) -> Vec<SafeRow> {
+pub fn safe_moves(pos: &Chess, fuse: u64, parallel: bool, ask: Ask) -> Vec<SafeRow> {
     let me = pos.turn();
     let moves: Vec<Move> = legal(pos).into_iter().collect();
     let row = |m: &Move| -> SafeRow {
@@ -678,7 +713,7 @@ pub fn safe_moves(pos: &Chess, fuse: u64, parallel: bool, mate_proof: u64) -> Ve
         if game_over(&hc) {
             return SafeRow { mv: m.clone(), own, theirs: 0, order: None, line: None, safe: true };
         }
-        let r = most_at_stake(&hc, !me, true, fuse, mate_proof);
+        let r = most_at_stake(&hc, !me, true, fuse, ask);
         SafeRow { mv: m.clone(), own, theirs: r.stake, order: r.order, line: Some(r.line.moves()), safe: r.stake <= own }
     };
     if parallel {

@@ -59,6 +59,13 @@ NO_MOVE_FREE_MOST = 2
 # The kind by proof number is in the Rust reader only; the Python reader is the kind by order.
 MATE_PROOF_POSITIONS = 20_000
 
+# INVENTED. MATERIAL IS A DOOR WITH TWO KINDS TOO (SYSTEM_SPEC 9, "MATERIAL BY PROOF NUMBER, COUNTED ONLY WHERE THE POSITION IS SETTLED"): by order (the
+# trees of lambda search: `MATERIAL_BY_ORDER`), and by proof number (the same search as for mate, proven where the balance since the root, less the most
+# the other side can take at once, stands at a settled position). `MATERIAL_PROOF_POSITIONS` is the fuse of the kind by proof number for each stake
+# asked (0: not asked). Where both are asked the higher stake is given. Which is asked was set by a printed table (`explain/kinds_table.py`).
+MATERIAL_PROOF_POSITIONS = 20_000
+MATERIAL_BY_ORDER = True
+
 # WHICH KIND OF THE READER ANSWERS (SYSTEM_SPEC 9, "THE THREAT READER IN RUST, THE PYTHON KEPT AS THE ORACLE"): `rust` (the crate `rust/threats_reader`,
 # the module `cs_threats`), or `python`, the kind kept: it says what is right and a test holds the two equal. WHY NOT `python` alone: about 150 times
 # the seconds. Every number above is still owned here and passed to the Rust.

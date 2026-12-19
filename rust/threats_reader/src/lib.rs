@@ -7,11 +7,12 @@
 //!   exchange_gain(fen, uci) -> int                        stake_of(fen, uci) -> int                king_squares(fen, white) -> int
 //!   no_move(fen, white) -> (king_squares, pawns_free, others_free, in_check, missing)
 //!   lowest_order(fen, attacker_white, floor=1, goal="win", highest=None, since_root=True, fuse=FUSE_POSITIONS) -> (order | None, line, why, made)
-//!   most_at_stake(fen, attacker_white, since_root=True, fuse=FUSE_POSITIONS, mate_proof=0) -> (stake, order | None, line, why)   `mate_proof`: the
+//!   most_at_stake(fen, attacker_white, since_root=True, fuse=FUSE_POSITIONS, mate_proof=0, material_proof=0, by_order=True) -> (stake, order | None, line, why)   `mate_proof`: the
 //!        fuse of the mate question's kind by proof number (0: by order alone, the kind kept and the Python oracle's); see `reader::most_at_stake`
-//!   safe_moves(fen, fuse=FUSE_POSITIONS, parallel=True, mate_proof=0) -> [(uci, own, theirs, order | None, line | None, safe)]   line None: the game ends after it
+//!   safe_moves(fen, fuse=FUSE_POSITIONS, parallel=True, mate_proof=0, material_proof=0, by_order=True) -> [(uci, own, theirs, order | None, line | None, safe)]   line None: the game ends after it
 //!   forced_no_move(fen, side_white, fuse=FUSE_POSITIONS) -> (line, why) | None
 //!   draws(fen, uci, fuse=FUSE_POSITIONS) -> str | None
+//!   forced_material(fen, attacker_white, floor, fuse) -> (verdict, line, opened)   material by proof number at a settled position (`mate.rs`)
 //!   forced_mate(fen, attacker_white, fuse) -> (verdict, line, opened)   the mate question by proof number (`mate.rs`); verdict: proven | disproven | not decided
 //!   legal_moves(fen) -> [uci]                             the moves in the order the reader reads them (python-chess's)
 //! The `why` strings are the Python's word for word. Every function releases the GIL while it reads.
@@ -87,12 +88,13 @@ fn lowest_order(
 }
 
 #[pyfunction]
-#[pyo3(signature = (fen, attacker_white, since_root=true, fuse=limits::FUSE_POSITIONS, mate_proof=0))]
-fn most_at_stake(py: Python<'_>, fen: &str, attacker_white: bool, since_root: bool, fuse: u64, mate_proof: u64) -> PyResult<(i32, Option<usize>, Vec<String>, String)> {
+#[pyo3(signature = (fen, attacker_white, since_root=true, fuse=limits::FUSE_POSITIONS, mate_proof=0, material_proof=0, by_order=true))]
+#[allow(clippy::too_many_arguments)]
+fn most_at_stake(py: Python<'_>, fen: &str, attacker_white: bool, since_root: bool, fuse: u64, mate_proof: u64, material_proof: u64, by_order: bool) -> PyResult<(i32, Option<usize>, Vec<String>, String)> {
     let pos = pos_of(fen)?;
     Ok(py.allow_threads(|| {
         let root = Hist::root(&pos);
-        let r = reader::most_at_stake(&root, Color::from_white(attacker_white), since_root, fuse, mate_proof);
+        let r = reader::most_at_stake(&root, Color::from_white(attacker_white), since_root, fuse, reader::Ask { mate_proof, material_proof, by_order });
         (r.stake, r.order, r.line.ucis(), r.why)
     }))
 }
@@ -100,11 +102,11 @@ fn most_at_stake(py: Python<'_>, fen: &str, attacker_white: bool, since_root: bo
 type SafeRow = (String, i32, i32, Option<usize>, Option<Vec<String>>, bool);
 
 #[pyfunction]
-#[pyo3(signature = (fen, fuse=limits::FUSE_POSITIONS, parallel=true, mate_proof=0))]
-fn safe_moves(py: Python<'_>, fen: &str, fuse: u64, parallel: bool, mate_proof: u64) -> PyResult<Vec<SafeRow>> {
+#[pyo3(signature = (fen, fuse=limits::FUSE_POSITIONS, parallel=true, mate_proof=0, material_proof=0, by_order=true))]
+fn safe_moves(py: Python<'_>, fen: &str, fuse: u64, parallel: bool, mate_proof: u64, material_proof: u64, by_order: bool) -> PyResult<Vec<SafeRow>> {
     let pos = pos_of(fen)?;
     Ok(py.allow_threads(|| {
-        reader::safe_moves(&pos, fuse, parallel, mate_proof)
+        reader::safe_moves(&pos, fuse, parallel, reader::Ask { mate_proof, material_proof, by_order })
             .into_iter()
             .map(|r| (uci(&r.mv), r.own, r.theirs, r.order, r.line.map(|l| l.iter().map(uci).collect()), r.safe))
             .collect()
@@ -145,6 +147,15 @@ fn forced_mate(py: Python<'_>, fen: &str, attacker_white: bool, fuse: u64) -> Py
 }
 
 #[pyfunction]
+fn forced_material(py: Python<'_>, fen: &str, attacker_white: bool, floor: i32, fuse: u64) -> PyResult<(String, Vec<String>, u64)> {
+    let pos = pos_of(fen)?;
+    Ok(py.allow_threads(|| {
+        let r = mate::forced_material(&pos, Color::from_white(attacker_white), floor, fuse);
+        (r.verdict.text().to_string(), r.line.iter().map(uci).collect(), r.opened)
+    }))
+}
+
+#[pyfunction]
 fn legal_moves(fen: &str) -> PyResult<Vec<String>> {
     let pos = pos_of(fen)?;
     Ok(rules::legal(&pos).iter().map(uci).collect())
@@ -168,6 +179,7 @@ fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(forced_no_move, m)?)?;
     m.add_function(wrap_pyfunction!(draws, m)?)?;
     m.add_function(wrap_pyfunction!(forced_mate, m)?)?;
+    m.add_function(wrap_pyfunction!(forced_material, m)?)?;
     m.add_function(wrap_pyfunction!(legal_moves, m)?)?;
     m.add_function(wrap_pyfunction!(set_limits, m)?)?;
     m.add("FUSE_POSITIONS", limits::FUSE_POSITIONS)?;

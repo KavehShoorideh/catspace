@@ -99,8 +99,10 @@ def explain_one(row: dict, kind, knowledge, after_move) -> dict:
     return out
 
 
-def _start(fuse: int = L.FUSE_POSITIONS, depths: dict | None = None) -> None:
+def _start(fuse: int = L.FUSE_POSITIONS, depths: dict | None = None, settings: dict | None = None) -> None:
     global _ENGINE
+    for name, value in (settings or {}).items():   # other numbers of the reader's limits file, by name (`kinds_table.py`)
+        setattr(TL, name, value)
     TL.FUSE_POSITIONS = fuse   # the reader's fuse for this measure, named in this experiment's limits
     if depths is not None:     # a deeper reader, asked by `deeper.py`: the depth of each order, the highest order the last key
         TL.DEPTH_OF_ORDER = dict(depths)
@@ -109,9 +111,9 @@ def _start(fuse: int = L.FUSE_POSITIONS, depths: dict | None = None) -> None:
     _ENGINE.configure({"Threads": 1, "Hash": 32})
 
 
-def run(rows: list, fuse: int = L.FUSE_POSITIONS, depths: dict | None = None) -> list:
-    """Every mistake of `rows` explained, on all cores, with the reader at `fuse` and `depths` (None: the reader's own)."""
-    with Pool(os.cpu_count(), initializer=_start, initargs=(fuse, depths)) as p:
+def run(rows: list, fuse: int = L.FUSE_POSITIONS, depths: dict | None = None, settings: dict | None = None) -> list:
+    """Every mistake of `rows` explained, on all cores, with the reader at `fuse` and `depths` (None: the reader's own) and `settings`."""
+    with Pool(os.cpu_count(), initializer=_start, initargs=(fuse, depths, settings)) as p:
         return p.map_async(_work, rows, chunksize=1).get(timeout=3 * 3600)   # THE EXPIRY of the workers: three hours
 
 

@@ -38,3 +38,9 @@ LADDER = [("as it was", 30_000, {0: 1, 1: 7, 2: 7}),
 # INVENTED. `puzzle.py`: the seconds the outside program is given for each move of the position, when it is asked what every move comes to (the
 # crutch beside the reader's word; Kaveh 2026-12-18: "you don't need to be running any heavy loads").
 PUZZLE_SECONDS_A_MOVE = 1.0
+
+# THE KINDS OF THE READER that `kinds_table.py` asks side by side: a name, and the numbers of the reader's limits file it sets (`threats/limits.py`).
+KINDS = [("by order alone, the kind kept", {"MATE_PROOF_POSITIONS": 0, "MATERIAL_PROOF_POSITIONS": 0, "MATERIAL_BY_ORDER": True}),
+         ("mate by proof, material by order", {"MATE_PROOF_POSITIONS": 20_000, "MATERIAL_PROOF_POSITIONS": 0, "MATERIAL_BY_ORDER": True}),
+         ("mate and material by proof", {"MATE_PROOF_POSITIONS": 20_000, "MATERIAL_PROOF_POSITIONS": 20_000, "MATERIAL_BY_ORDER": False}),
+         ("mate by proof, material by both", {"MATE_PROOF_POSITIONS": 20_000, "MATERIAL_PROOF_POSITIONS": 20_000, "MATERIAL_BY_ORDER": True})]

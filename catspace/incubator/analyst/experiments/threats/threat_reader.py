@@ -350,7 +350,8 @@ def _uci(line) -> list:
 def most_at_stake(b: chess.Board, attacker: bool, since_root: bool = True):
     if L.READER == "rust":
         cs_threats = _rust()
-        stake, n, line, why = cs_threats.most_at_stake(b.fen(), attacker, since_root=since_root, fuse=L.FUSE_POSITIONS, mate_proof=L.MATE_PROOF_POSITIONS)
+        stake, n, line, why = cs_threats.most_at_stake(b.fen(), attacker, since_root=since_root, fuse=L.FUSE_POSITIONS, mate_proof=L.MATE_PROOF_POSITIONS,
+                                                             material_proof=L.MATERIAL_PROOF_POSITIONS, by_order=L.MATERIAL_BY_ORDER)
         return stake, n, _uci(line), why
     return _most_at_stake(b, attacker, since_root)
 
@@ -372,7 +373,8 @@ def safe_moves(b: chess.Board):
     if L.READER == "rust":
         cs_threats = _rust()
         rows = []
-        for uci, own, theirs, n, line, safe in cs_threats.safe_moves(b.fen(), fuse=L.FUSE_POSITIONS, mate_proof=L.MATE_PROOF_POSITIONS):
+        for uci, own, theirs, n, line, safe in cs_threats.safe_moves(b.fen(), fuse=L.FUSE_POSITIONS, mate_proof=L.MATE_PROOF_POSITIONS,
+                                                                     material_proof=L.MATERIAL_PROOF_POSITIONS, by_order=L.MATERIAL_BY_ORDER):
             m = chess.Move.from_uci(uci)
             c = b.copy(stack=False)
             c.push(m)

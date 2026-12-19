@@ -43,3 +43,35 @@ def test_taking_the_rook_is_not_safe_and_obtains_nothing():
     # THE RACE AT THE END OF A LINE: Black's taking of the rook is set aside, since White then mates
     stake, order, line, why = R.most_at_stake(b, chess.BLACK)
     assert "set aside c2b1" in why and (not line or line[0] != chess.Move.from_uci("c2b1"))
+
+
+BEFORE_THE_SACRIFICE = "8/8/B6B/8/7K/p7/1pk5/bn3R2 w - - 0 1"
+
+
+def test_material_by_proof_number_counts_only_what_stands():
+    fuse = L.MATERIAL_PROOF_POSITIONS
+    # a loose knight is three pawns; a knight guarded by a pawn is nothing for a rook
+    assert cs_threats.forced_material("4k3/8/8/3n4/8/8/8/3RK3 w - - 0 1", True, 3, fuse)[:2] == ("proven", ["d1d5"])
+    assert cs_threats.forced_material("4k3/8/4p3/3n4/8/8/8/3RK3 w - - 0 1", True, 1, fuse)[0] == "not decided"
+    # WHY NOT PLAIN STAND-PAT: the rook takes the knight on b1, and stands attacked with a pawn about to promote: nothing is won by that
+    assert cs_threats.forced_material(BEFORE_THE_SACRIFICE, True, 1, fuse)[0] == "not decided"
+    # after the rook takes, Black gets the rook for a pawn (three pawns' worth stands), not five: the queen made on b1 is lost to a check
+    assert cs_threats.forced_material(AFTER_THE_ROOK_TAKES, False, 3, fuse)[0] == "proven"
+    assert cs_threats.forced_material(AFTER_THE_ROOK_TAKES, False, 5, fuse)[0] == "not decided"
+    # a mate is a proof of any stake
+    assert cs_threats.forced_material(AFTER_THE_KING_TAKES, True, 9, fuse)[0] == "proven"
+
+
+def test_the_two_kinds_of_material_behind_one_door():
+    fen = "8/8/B6B/8/7K/p7/1pk5/b7 b - - 0 1"   # the pawn promotes at once: by order it is seen, by proof it is seen
+    by_order = cs_threats.most_at_stake(fen, False)
+    by_proof = cs_threats.most_at_stake(fen, False, material_proof=L.MATERIAL_PROOF_POSITIONS, by_order=False)
+    both = cs_threats.most_at_stake(fen, False, material_proof=L.MATERIAL_PROOF_POSITIONS, by_order=True)
+    assert by_order[0] >= 5 and by_order[1] is not None
+    assert by_proof[0] >= 5 and by_proof[1] is None and "proven by proof number at a settled position" in by_proof[3]
+    assert both[0] == max(by_order[0], by_proof[0])
+    quiet = cs_threats.most_at_stake(chess.STARTING_FEN, True, material_proof=2000, by_order=False)
+    assert quiet[0] == 0 and quiet[3] == "nothing proven within the fuse"
+    # before the sacrifice the bishop's check on d3 is not safe: the king takes it, and the proof reads on past the knight taken back
+    rows = {r[0]: r for r in R.safe_moves(chess.Board(BEFORE_THE_SACRIFICE))}
+    assert not rows["Bd3+"][5] and rows["Bd3+"][2] >= 3
