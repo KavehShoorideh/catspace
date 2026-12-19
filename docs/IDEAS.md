@@ -13,6 +13,7 @@ ledger row), BUILT (with the plan), DROPPED (with the reason).
 |---|---|---|---|
 | Cohesion: the chance no unread defence breaks the line, product along it | Kaveh 2026-12-05 | DECIDED, not built: needs the count of defences, which costs more than it saves today | row 102; 79.96 READ |
 | Progress as a rank on the goal (count of what the picture lacks) | Kaveh 2026-12-06 | TESTED weak: on proven lines the count fell on 5 of 118 steps (ends in two) and 1 of 351 (units won) | row 103; 79.98 READ |
+| A measure of progress per class, the class learned (proposed: the macro-state cell names it); features learned over a hand-written grammar; "the measure is lower" as a goal of the proof-number search | Kaveh 2026-12-19 (yes to both questions); the search goal is the main agent's proposal | DECIDED in principle, not built; the 79.17 measure reads the layered engine's game interface, the trunk's reader another chess library | SYSTEM_SPEC 9, "A MEASURE OF PROGRESS BELONGS TO A CLASS" |
 | Weight of a line: one over the replies of the defending side, forced reply free | Kaveh 2026-12-06 | BUILT and ON (79.99), on for the walk too since 79.100: ends in three 82 of 100 against 38 | row 104; 79.99 DIAGNOSIS; 79.100 READ |
 | Our own uncertainty: how far the estimate moves when read further | Kaveh 2026-12-06 | DECIDED; shell and a dumb version on main, not wired, no rows yet | row 105; tactics/src/order.rs |
 | Progress as the opponent's replies shrinking (checks and forcing moves) | main agent 2026-12-06 | folded into the weight | row 104 |
