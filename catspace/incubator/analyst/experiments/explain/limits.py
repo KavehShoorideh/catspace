@@ -91,3 +91,15 @@ CHOOSER_KINDS = ("sum", "logit")
 CHOOSER_PENALTY = 1.0
 # INVENTED. A position is NARROW when at most so many of its quiet moves are near the best (and at least one is).
 CHOOSER_NARROW = 2
+
+# ------------------------------------------------------------------------------- the ladder of claims and their context (`ladder.py`)
+# INVENTED. The penalty on the squared weights of the fit that gives each change its own part of a future fact (ridge regression).
+LADDER_PENALTY = 1.0
+# INVENTED. Two facts are ONE EVENT when, of the safe quiet moves that change either, at least this share change both.
+LADDER_TIE = 0.5
+# INVENTED. How many claims are followed at each level back from material won (the first number: level 1).
+LADDER_WIDTH = (6, 3, 2)
+# INVENTED. A context is printed only where the claim can be compared in at least so many positions on each side of it, in each half of the games;
+# and how many contexts a claim prints.
+LADDER_CONTEXT_LEAST = 20
+LADDER_CONTEXTS = 2

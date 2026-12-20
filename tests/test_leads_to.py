@@ -64,3 +64,21 @@ def test_both_kinds_of_the_chooser_learn_a_claim_and_choose_by_it():
         a = K.asked(rows, lambda r: K.top(K.scores(r, w)))
         assert a["near"] == 1.0
     assert abs(K.asked(rows, K._uniform)["near"] - 0.5) < 1e-9
+
+
+def test_the_ladder_gives_a_change_its_own_part_and_finds_facts_that_are_one_event():
+    import numpy as np
+
+    from catspace.incubator.analyst.experiments.explain import ladder as D
+    rng = np.random.default_rng(3)
+    n, per = 200, 6
+    x = np.zeros((n * per, 2 * D.F))
+    x[:, 0] = rng.integers(0, 2, n * per)      # fact 0 rises: the cause
+    x[:, 1] = x[:, 0]                          # fact 1 rises with it by every move: one event
+    x[:, 2] = rng.integers(0, 2, n * per)      # fact 2 rises: no part in the target
+    y = np.zeros((n * per, D.FIXED + 2 * D.F))
+    y[:, D.WON] = x[:, 0]
+    f = D.Frame(x, y, np.repeat(np.arange(n), per), np.arange(n) % 2, np.ones((n, D.F)))
+    w = D.parts(f, 0)
+    assert w[0, D.WON] + w[1, D.WON] > 0.9 and abs(w[2, D.WON]) < 0.05
+    assert {0, 1} in D.events(f)
