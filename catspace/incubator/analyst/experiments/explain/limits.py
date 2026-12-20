@@ -135,3 +135,9 @@ RACE_GAMES = 300
 # Which is asked is set by the printed table of `tactic_first.py`.
 PLAYER_TACTIC_KINDS = ("tree", "none")
 PLAYER_TACTIC = "tree"
+
+# INVENTED. `deep_quiet.py`: the least expected score given up for a quiet loss to be read deeper, the depth the outside program is asked to there,
+# and the most seconds a move.
+DEEP_GIVEN_UP = 0.30
+DEEP_DEPTH = 22
+DEEP_SECONDS_MOST = 15.0
