@@ -82,3 +82,14 @@ def test_the_ladder_gives_a_change_its_own_part_and_finds_facts_that_are_one_eve
     w = D.parts(f, 0)
     assert w[0, D.WON] + w[1, D.WON] > 0.9 and abs(w[2, D.WON]) < 0.05
     assert {0, 1} in D.events(f)
+
+
+def test_a_way_to_a_goal_is_read_for_the_side_to_move_and_a_move_can_deny_it():
+    from catspace.incubator.analyst.experiments.explain import goal_reach as G
+    b = chess.Board("6k1/ppp2ppp/8/8/8/8/PPP2PPP/R5K1 w - - 0 1")
+    assert G.ways(b)[KEY["rook_open_file.mover"]] == 1          # White has a way to a rook on an open file
+    read = {r["move"]: r for r in G.stands(b)}
+    assert set(read["a1d1"]) == {"move", "at", "threat", "allows", "denies"}
+    assert (KEY["rook_open_file.mover"], 1) in read["a1d1"]["at"]
+    f = G.feat(("now", "threat"))
+    assert f(read["a1d1"]).shape == (4 * G.F,) and f(read["a1d1"])[KEY["rook_open_file.mover"]] == 1

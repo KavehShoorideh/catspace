@@ -103,3 +103,19 @@ LADDER_WIDTH = (6, 3, 2)
 # and how many contexts a claim prints.
 LADDER_CONTEXT_LEAST = 20
 LADDER_CONTEXTS = 2
+
+# ------------------------------------------------------------------ how a move stands to a goal: reaches, threatens, allows, denies (`goal_reach.py`)
+# THE FAMILIES asked side by side, each a set of the ways a move stands to the goals that the claims name.
+REACH_FAMILIES = (("reaches", ("now",)), ("reaches, threatens", ("now", "threat")), ("reaches, allows, denies", ("now", "allows", "denies")),
+                  ("reaches, threatens, allows, denies", ("now", "threat", "allows", "denies")))
+
+# --------------------------------------------------------------------------------- the player on claims (`claim_player.py`)
+# What a move is scored on among the moves the reader holds equal: a family of `REACH_FAMILIES`, by its readings (set after the table of
+# `goal_reach.py` of 2026-12-19; the kinds stay side by side there).
+# WHY NOT the wider families: on 3000 positions they chose no better than `reaches` alone (near the best 56.6 percent against 57.8, 56.3 and 56.6).
+PLAYER_FAMILY = ("now",)
+# The claims are learned on the games from this number on (the 300 of `leads_to.py`) and the player is asked on the games before it (the 100 of
+# `quiet.py`, whose every legal move the outside program scored).
+PLAYER_LEARNS_FROM_GAME = 100
+# INVENTED. How many of the claims that fired are said with a move.
+PLAYER_REASONS = 3

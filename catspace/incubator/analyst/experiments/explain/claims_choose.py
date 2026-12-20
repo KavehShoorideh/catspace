@@ -9,7 +9,8 @@ A TIE at the top is counted as the mean over the tied moves (a random choice amo
 
 INTERFACE (written before the body).
   `marks(move) -> array`                 the 2F changes of a move as 0 and 1 (rises, then falls; `leads_to.NAMES`).
-  `fit(rows, kind) -> array`             one weight a change, from the positions `rows`.
+  `fit(rows, kind, feat=marks) -> array` one weight a change, from the positions `rows` (`feat(move) -> array`: what a move is scored on; the kind
+                                         `sum` knows `marks` only).
   `scores(row, w) -> array`              the score of every quiet move of a position.
   `asked(rows, pick) -> dict`            the measures over `rows` of a way of choosing: `pick(row) -> array` of the weight each move is chosen with.
   `python -m catspace.incubator.analyst.experiments.explain.claims_choose`   prints OBS lines.
@@ -44,8 +45,8 @@ def _fit_sum(rows: list) -> np.ndarray:
     return np.where(p >= L.LEADS_LEAST_POSITIONS, w[:, 1] - n[:, 1], 0.0)
 
 
-def _fit_logit(rows: list) -> np.ndarray:
-    data = [(np.array([marks(m) for m in r["moves"]]), _near(r)) for r in rows]
+def _fit_logit(rows: list, feat=marks) -> np.ndarray:
+    data = [(np.array([feat(m) for m in r["moves"]]), _near(r)) for r in rows]
     data = [(x, y) for x, y in data if 0 < y.sum() < len(y)]
 
     def loss(w):
@@ -59,16 +60,16 @@ def _fit_logit(rows: list) -> np.ndarray:
             grad = grad + x.T @ (p - good / good.sum())
         return total, grad
 
-    return minimize(loss, np.zeros(2 * T.F), jac=True, method="L-BFGS-B").x
+    return minimize(loss, np.zeros(data[0][0].shape[1]), jac=True, method="L-BFGS-B").x
 
 
-def fit(rows: list, kind: str) -> np.ndarray:
+def fit(rows: list, kind: str, feat=marks) -> np.ndarray:
     assert kind in L.CHOOSER_KINDS, kind
-    return _fit_sum(rows) if kind == "sum" else _fit_logit(rows)
+    return _fit_sum(rows) if kind == "sum" else _fit_logit(rows, feat)
 
 
-def scores(r: dict, w: np.ndarray) -> np.ndarray:
-    return np.array([marks(m) @ w for m in r["moves"]])
+def scores(r: dict, w: np.ndarray, feat=marks) -> np.ndarray:
+    return np.array([feat(m) @ w for m in r["moves"]])
 
 
 def top(s: np.ndarray) -> np.ndarray:
