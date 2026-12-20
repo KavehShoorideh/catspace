@@ -56,6 +56,17 @@ pub const MATE: i32 = 1000;
 /// The stakes there are, highest first: mate, then a unit's worth (a queen, a rook, a minor unit, a pawn). In `threat_reader.py`.
 pub const FLOORS: [i32; 5] = [MATE, 9, 5, 3, 1];
 
+/// THE FLOORS ASKED, a door with two kinds (`limits.py`, `FLOORS_KIND`; set by `set_floors`): every whole amount from a queen's worth down (`whole`),
+/// or the worths of the units alone (`units`, the kind kept: a gain of 2 pawns was said as 1, of 4 as 3).
+static FLOORS_WHOLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_floors(whole: bool) { FLOORS_WHOLE.store(whole, Relaxed) }
+
+/// the floors asked, highest first
+pub fn floors() -> Vec<i32> {
+    if FLOORS_WHOLE.load(Relaxed) { std::iter::once(MATE).chain((1..=9).rev()).collect() } else { FLOORS.to_vec() }
+}
+
 // ---------------------------------------------------------------------------------------------- the rules of the game, not limits of the reader
 // Named so that no number is hidden: python-chess ends the game by itself at these (`Board.is_game_over()` with `claim_draw=False`), and the reader
 // reads the game's end through that call, so the Rust kind applies the same two rules. Not invented: they are the FIDE rules.

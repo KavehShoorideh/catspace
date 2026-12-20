@@ -646,7 +646,7 @@ pub fn most_at_stake(h: &Hist, attacker: Color, since_root: bool, fuse: u64, ask
     // MATERIAL BY PROOF NUMBER: the floors from the least up, while proven
     let mut proven: Option<AtStake> = None;
     if ask.material_proof > 0 {
-        for floor in L::FLOORS.iter().rev().copied().filter(|f| *f < L::MATE) {
+        for floor in L::floors().into_iter().rev().filter(|f| *f < L::MATE) {
             let m = crate::mate::forced_material(h.pos, attacker, floor, ask.material_proof, ask.proof_moves);
             if m.verdict != crate::mate::Verdict::Proven { break; }
             let mut line = Line::empty();
@@ -662,7 +662,7 @@ pub fn most_at_stake(h: &Hist, attacker: Color, since_root: bool, fuse: u64, ask
     let mut barred: Vec<(u128, Move)> = Vec::new();
     let mut aside = String::new();
     let mut made = 0u64;
-    for floor in L::FLOORS {
+    for floor in L::floors() {
         if floor <= floor_proven { break; } // the proof already gives this much
         loop {
             let r = lowest_order_barred(h, attacker, floor, Goal::Win, None, since_root, fuse, &barred).expect("the reader asks no order beyond MAX_ORDER");

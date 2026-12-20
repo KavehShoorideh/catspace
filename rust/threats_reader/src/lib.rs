@@ -186,6 +186,10 @@ fn set_limits(max_order: usize, depths: Vec<i32>, draw_mate_order: usize, draw_o
     limits::set(max_order, &depths, draw_mate_order, draw_order, no_move_free_most).map_err(pyo3::exceptions::PyValueError::new_err)
 }
 
+/// WHICH FLOORS ARE ASKED (`limits.py`, `FLOORS_KIND`): every whole amount, or the worths of the units alone.
+#[pyfunction]
+fn set_floors(whole: bool) { limits::set_floors(whole) }
+
 #[pymodule]
 fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(exchange_gain, m)?)?;
@@ -203,6 +207,7 @@ fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(forced_mate_plan, m)?)?;
     m.add_function(wrap_pyfunction!(legal_moves, m)?)?;
     m.add_function(wrap_pyfunction!(set_limits, m)?)?;
+    m.add_function(wrap_pyfunction!(set_floors, m)?)?;
     m.add("FUSE_POSITIONS", limits::FUSE_POSITIONS)?;
     m.add("MAX_ORDER", limits::max_order())?;
     m.add("MATE", limits::MATE)?;

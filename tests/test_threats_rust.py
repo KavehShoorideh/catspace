@@ -19,6 +19,8 @@ from catspace.incubator.analyst.experiments.threats import requirements as Q  # 
 from catspace.incubator.analyst.experiments.threats import threat_reader as R  # noqa: E402
 from catspace.incubator.analyst.experiments.threats.kinds import DrawByWhatIsMissing  # noqa: E402
 
+R._rust()   # the limits and the floors of the limits file are set in the Rust before any test asks it directly
+
 QUEEN_SACRIFICE = "1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P6/K6N w - - 0 1"
 AFTER_NF2 = "1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P3N2/K7 b - - 1 1"
 BISHOPS = "8/8/B6B/8/7K/p7/1pk5/bR6 b - - 0 1"
@@ -97,7 +99,7 @@ def _oracle_floors(b, attacker, mp):
 
 def _rust_floors(fen, attacker):
     asked = []
-    for floor in R.FLOORS:
+    for floor in R.floors():
         n, line, why, made = cs_threats.lowest_order(fen, attacker, floor, fuse=FUSE)
         asked.append((floor, n, line, why, made))
         if n is not None:

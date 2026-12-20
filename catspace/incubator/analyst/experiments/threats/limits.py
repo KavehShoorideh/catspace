@@ -91,6 +91,13 @@ READER = "rust"
 SAFE_OWN_KINDS = ("taken", "exchange")
 SAFE_OWN = "taken"
 
+# THE FLOORS ASKED OF "THE MOST A SIDE CAN OBTAIN", a door with two kinds (SYSTEM_SPEC 9, the same bullet): `whole` (asked): mate, then every whole
+# amount from a queen's worth down to a pawn. `units`, the kind kept: mate and the worths of the units alone (9, 5, 3, 1). WHY NOT (2026-12-19, traced
+# once the trade was counted once): a gain of 2 pawns was said as 1 and of 4 as 3, so a taking answered by a taking back worth one pawn less than a
+# unit read as a gain (Bxf5 Rxf5 with a pawn to take elsewhere: 3 against "1"). The cost of `whole`: more floors asked where nothing is found.
+FLOORS_KINDS = ("whole", "units")
+FLOORS_KIND = "whole"
+
 # ------------------------------------------------------------------------------------------------------------ the measure of progress as a goal
 # THE FALL OF A MEASURE IS A QUESTION WITH TWO KINDS (SYSTEM_SPEC 9, "A MEASURE OF PROGRESS BELONGS TO A CLASS"): "depth" (the layer's search deepened
 # ply by ply, plan 79.17, the kind kept) and "proof" (the layer's proof-number search given the same question). Which is asked was set by a printed

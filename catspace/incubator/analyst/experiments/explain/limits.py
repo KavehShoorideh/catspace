@@ -119,3 +119,11 @@ PLAYER_FAMILY = ("now",)
 PLAYER_LEARNS_FROM_GAME = 100
 # INVENTED. How many of the claims that fired are said with a move.
 PLAYER_REASONS = 3
+
+# ------------------------------------------------------------------------------------------------------------ the race for a target (`pawn_race.py`)
+# INVENTED. How many moves of its own a unit is rolled forward to bear on a target (`discovery/regress.reach_price`).
+RACE_MOVES = 3
+# INVENTED. How many plies of the game from the position a pawn is watched for being taken.
+RACE_PLIES = 24
+# INVENTED. How many games of the pool are read (`QUIET_POSITIONS_A_GAME` positions each).
+RACE_GAMES = 300

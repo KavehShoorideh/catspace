@@ -193,6 +193,12 @@ def obtains(b: chess.Board, m: chess.Move, floor: int = 1) -> str | None:
 FLOORS = [MATE, 9, 5, 3, 1]
 
 
+def floors() -> list:
+    """the floors asked, highest first: the door `limits.FLOORS_KIND`"""
+    assert L.FLOORS_KIND in L.FLOORS_KINDS, L.FLOORS_KIND
+    return [MATE] + list(range(9, 0, -1)) if L.FLOORS_KIND == "whole" else FLOORS
+
+
 # ------------------------------------------------------------------------------------------------------------------------ the trees
 
 class Trees:
@@ -336,6 +342,7 @@ def _rust():
     """The Rust kind of the reader, its limits set from the limits file here (the owner of every number)."""
     import cs_threats
     cs_threats.set_limits(L.MAX_ORDER, [L.DEPTH_OF_ORDER[n] for n in range(L.MAX_ORDER + 1)], L.DRAW_MATE_ORDER, L.DRAW_ORDER, L.NO_MOVE_FREE_MOST)
+    cs_threats.set_floors(L.FLOORS_KIND == "whole")
     return cs_threats
 
 
@@ -361,7 +368,7 @@ def _most_at_stake(b: chess.Board, attacker: bool, since_root: bool = True):
     """THE MOST `attacker`, to move at `b`, can obtain by a tree of value 1 up to the highest order: the floors are asked highest first.
     -> (floor or 0, order or None, line, why)"""
     undecided = False
-    for floor in FLOORS:
+    for floor in floors():
         n, line, why, _, _ = lowest_order(b, attacker, floor, since_root=since_root)
         if n is not None:
             # A STAKE NOT DECIDED IS SAID (2026-12-18: a fuse met at a higher stake used to be passed over in silence)

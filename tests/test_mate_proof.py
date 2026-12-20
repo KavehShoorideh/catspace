@@ -42,7 +42,15 @@ def test_taking_the_rook_is_not_safe_and_obtains_nothing():
     assert own == 5 and theirs == R.MATE and order is None and not safe and line.endswith("Bc2#")
     # THE RACE AT THE END OF A LINE: Black's taking of the rook is set aside, since White then mates
     stake, order, line, why = R.most_at_stake(b, chess.BLACK)
-    assert "set aside c2b1" in why and (not line or line[0] != chess.Move.from_uci("c2b1"))
+    assert not line or line[0] != chess.Move.from_uci("c2b1")
+    # with the floors of the units alone the floor of a rook is the first that finds anything, and the setting aside is said there; with every whole
+    # amount asked a higher floor is met first by another line (the pawn that goes on), so the taking is never reached
+    import pytest
+    from catspace.incubator.analyst.experiments.threats import limits as TL
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(TL, "FLOORS_KIND", "units")
+        stake, order, line, why = R.most_at_stake(b, chess.BLACK)
+        assert "set aside c2b1" in why and (not line or line[0] != chess.Move.from_uci("c2b1"))
 
 
 BEFORE_THE_SACRIFICE = "8/8/B6B/8/7K/p7/1pk5/bn3R2 w - - 0 1"

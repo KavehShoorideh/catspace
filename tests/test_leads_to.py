@@ -104,3 +104,14 @@ def test_a_lost_class_is_put_in_one_group_by_the_readers_word_and_the_outside_li
     assert M.group({"best_held_equal": True, "chosen": side(0, 0, -3), "best": side(0, 0, 0)})[0] == "loss unseen"
     assert M.group({"best_held_equal": True, "chosen": side(0, 0, 0), "best": side(0, 0, 2)})[0] == "gain unseen"
     assert M.group({"best_held_equal": True, "chosen": side(0, 0, -1), "best": side(0, 0, -1)}) == ("quiet", "")
+
+
+def test_the_race_for_a_pawn_counts_who_bears_on_it_and_who_guards_it_and_follows_its_fate():
+    from catspace.incubator.analyst.experiments.explain import pawn_race as P
+    b = chess.Board("6k1/5p2/8/8/8/8/5PB1/R5K1 w - - 0 1")
+    r = P.race(b, chess.F7)
+    assert r["guard"] == [0]                       # the king guards it now
+    assert 0 not in r["attack"] and min(r["attack"]) >= 1 and len(r["attack"]) >= 2   # the rook and the bishop come to bear on it
+    assert P.margin(r, 0) == -1 and P.margin(r, 3) >= 1
+    assert P.fate(b, ["g2d5", "g8g7", "d5f7"], chess.F7) == (True, True)
+    assert P.fate(b, ["g2d5", "f7f6", "d5e4"], chess.F7) == (False, False)

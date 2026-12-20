@@ -125,7 +125,8 @@ def _row(name: str, rows: list) -> None:
                   f"(none in the rest of the game counts as {NONE})")
 
 
-def _jobs(games: int) -> list:
+def _jobs(games: int, after: int = 0) -> list:
+    """`after`: how many moves of the game from the position on each job carries (`after`: uci), for a reading of what came"""
     jobs, taken = [], 0
     least = ML.POOLS[L.POOL]["least_rating"]
     for f in sorted(glob.glob(paths.records(ML.RECORDS, "records_*.parquet"))):
@@ -140,7 +141,8 @@ def _jobs(games: int) -> list:
             b = chess.Board()
             for i, m in enumerate(moves):
                 if i in pick:
-                    jobs.append({"set": "games", "game": taken, "ply": i, "fen": b.fen(), "played": m.uci(), "game_event": _first_event(b, moves[i:])["any"]})
+                    jobs.append({"set": "games", "game": taken, "ply": i, "fen": b.fen(), "played": m.uci(), "game_event": _first_event(b, moves[i:])["any"],
+                                 **({"after": [x.uci() for x in moves[i:i + after]]} if after else {})})
                 b.push(m)
             taken += 1
     return jobs
