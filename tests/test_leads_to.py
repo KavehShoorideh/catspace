@@ -142,3 +142,14 @@ def test_the_tactic_of_the_mover_is_asked_first_and_counted_in_one_account():
         assert P.tactic(b, 0) is None
     finally:
         L.PLAYER_TACTIC = kept
+
+
+def test_a_wish_is_named_with_its_target_who_bears_on_it_and_who_comes_too_late():
+    from catspace.incubator.analyst.experiments.explain import wish_cases as C
+    b = chess.Board("6k1/5p2/8/3B4/8/8/5P2/R5K1 w - - 0 1")   # the bishop bears on f7, the king guards it, the rook is one move away
+    w = {x["target"]: x for x in C.named(b, chess.WHITE)}[chess.F7]
+    assert w["within"] == 1 and (0, chess.BISHOP) in w["bear"] and (1, chess.ROOK) in w["bear"] and w["guard"] == [(0, chess.KING)]
+    assert "f7" in C.told(w) and "the rook in 1" in C.told(w)
+    got = C.does(b, chess.Move.from_uci("a1a7"))
+    assert ("a wish nearer", C.told(C.named(b.copy().__class__("6k1/R4p2/8/3B4/8/8/5P2/6K1 b - - 1 1"), chess.WHITE)[0]) + " (was within 1)") in got
+    assert all(word in C.SERVES + C.HARMS for word, _ in got)
