@@ -370,6 +370,23 @@ def _most_at_stake(b: chess.Board, attacker: bool, since_root: bool = True):
     return 0, None, [], (NOT_DECIDED if undecided else "nothing up to the highest order")
 
 
+def taken(b: chess.Board, m: chess.Move) -> int:
+    """WHAT `m` TAKES, WHOLE: `MATE` for mate, else the worth of the unit taken and of what a promotion adds; no taking back is counted."""
+    b.push(m)
+    mate = b.is_checkmate()
+    b.pop()
+    if mate:
+        return MATE
+    unit = b.piece_type_at(m.to_square)
+    return (WORTH[unit] if unit else (1 if b.is_en_passant(m) else 0)) + (WORTH[m.promotion] - 1 if m.promotion else 0)
+
+
+def _own(b: chess.Board, m: chess.Move) -> int:
+    """what a move obtains, in the account of `safe_moves`: the door `limits.SAFE_OWN`"""
+    assert L.SAFE_OWN in L.SAFE_OWN_KINDS, L.SAFE_OWN
+    return taken(b, m) if L.SAFE_OWN == "taken" else stake_of(b, m)
+
+
 def safe_moves(b: chess.Board):
     if L.READER == "rust":
         cs_threats = _rust()
@@ -378,6 +395,9 @@ def safe_moves(b: chess.Board):
                                                                      material_proof=L.MATERIAL_PROOF_POSITIONS, by_order=L.MATERIAL_BY_ORDER, proof_moves=L.PROOF_OWN_MOVES,
                                                              mate_first=L.MATE_FIRST_NUMBERS):
             m = chess.Move.from_uci(uci)
+            if L.SAFE_OWN != "exchange":   # the Rust counts `exchange`; the other kind is one sum over the move, made here
+                own = _own(b, m)
+                safe = theirs <= own
             c = b.copy(stack=False)
             c.push(m)
             said_line = ("the game ends" + ("" if own >= MATE else ": a draw")) if line is None else san_line(c, _uci(line))
@@ -389,13 +409,14 @@ def safe_moves(b: chess.Board):
 def _safe_moves(b: chess.Board):
     """THE SAFE MOVES of the side to move (Kaveh 2026-12-18: "what we really mean is that no safe moves left ... forcing the opponent to take a move that
     is bad for them"). A move is SAFE when what the other side can then obtain, by a tree of value 1 up to the highest order, is not more than what the
-    move itself obtained. No pass is used: every real move is read, so a side whose every move is unsafe is seen though a pass would have saved it.
+    move itself obtained (ONE ACCOUNT of the two, the door `limits.SAFE_OWN`). No pass is used: every real move is read, so a side whose every move is
+    unsafe is seen though a pass would have saved it.
     A NAMED LIMIT: the race is read one level deep (what a move obtains against what the reply tree obtains); inside a tree a taking is not asked whether
     it was safe. -> rows (san, own stake, their stake, their order, their line, safe), and how the game stands if there is no legal move."""
     rows = []
     me = b.turn
     for m in list(b.legal_moves):
-        own = stake_of(b, m)
+        own = _own(b, m)
         san = b.san(m)
         b.push(m)
         try:

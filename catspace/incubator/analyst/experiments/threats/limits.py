@@ -83,6 +83,14 @@ MATERIAL_BY_ORDER = True
 # the seconds. Every number above is still owned here and passed to the Rust.
 READER = "rust"
 
+# WHAT A MOVE OBTAINS IN THE ACCOUNT OF THE SAFE MOVES, a door with two kinds (SYSTEM_SPEC 9, "A MOVE AND ITS ANSWER ARE COUNTED IN ONE ACCOUNT"):
+# `taken` (asked): what the move takes, whole, set against what the other side then obtains since the position after it; a taking back is counted
+# once, on the other side's part. `exchange`, the kind kept: what the exchange on the place leaves the mover ahead by (`stake_of`). WHY NOT (2026-12-19,
+# traced on 37 of 245 positions where the player on claims lost a class, `explain/missed.py`): the taking back was counted in the move's own stake and
+# again in the other side's, so an even trade was read as the loss of the unit traded and the best move was not held equal.
+SAFE_OWN_KINDS = ("taken", "exchange")
+SAFE_OWN = "taken"
+
 # ------------------------------------------------------------------------------------------------------------ the measure of progress as a goal
 # THE FALL OF A MEASURE IS A QUESTION WITH TWO KINDS (SYSTEM_SPEC 9, "A MEASURE OF PROGRESS BELONGS TO A CLASS"): "depth" (the layer's search deepened
 # ply by ply, plan 79.17, the kind kept) and "proof" (the layer's proof-number search given the same question). Which is asked was set by a printed

@@ -200,6 +200,7 @@ def test_safe_moves_and_the_draw_goal_agree_on_small_positions():
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(L, "FUSE_POSITIONS", FUSE)
         mp.setattr(L, "READER", "python")
+        mp.setattr(L, "SAFE_OWN", "exchange")   # the account the Rust itself counts
         for fen in ("6r1/8/8/2p5/2P3k1/8/K7/7q b - - 11 106", "8/8/nB4K1/3k3P/8/8/8/8 w - - 40 125", BISHOPS):
             b = chess.Board(fen)
             py = R.safe_moves(b.copy())
@@ -272,3 +273,15 @@ def test_the_defects_found_by_the_port_stay_fixed_in_both_kinds(monkeypatch):
     assert ByOrder().standing(T.Context(board, 0, Knowledge(), None), chess.BLACK) is None
     # 4. the why names the order that was asked
     assert "up to order 1" in cs_threats.lowest_order("4k3/8/8/8/8/8/8/4K2R w - - 0 1", True, floor=1000, highest=1)[2]
+
+
+def test_an_even_trade_is_no_loss_in_the_account_of_the_safe_moves_and_the_kind_kept_says_it_is():
+    fen = "r1bqkb1r/pp1npppp/8/3p4/4P3/2B2P2/PPP3PP/R2QKBNR b KQkq - 0 7"   # dxe4 fxe4: a pawn for a pawn
+    for reader in ("rust", "python"):
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(L, "READER", reader)
+            row = {r[0]: r for r in R.safe_moves(chess.Board(fen))}["dxe4"]
+            assert (row[1], row[2], row[5]) == (1, 1, True), (reader, row)
+            mp.setattr(L, "SAFE_OWN", "exchange")
+            row = {r[0]: r for r in R.safe_moves(chess.Board(fen))}["dxe4"]
+            assert (row[1], row[2], row[5]) == (0, 1, False), (reader, row)
