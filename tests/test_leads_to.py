@@ -53,3 +53,14 @@ def test_dealing_the_changes_at_random_keeps_their_number():
     assert t.moves.sum() == d.moves.sum()
     w, n, _ = d.rates()
     assert abs(w[0, 0] - n[0, 0]) < 0.2
+
+
+def test_both_kinds_of_the_chooser_learn_a_claim_and_choose_by_it():
+    from catspace.incubator.analyst.experiments.explain import claims_choose as K
+    rows = [_row(g, True) for g in range(80)]
+    for kind in L.CHOOSER_KINDS:
+        w = K.fit(rows, kind)
+        assert w[0] > 0
+        a = K.asked(rows, lambda r: K.top(K.scores(r, w)))
+        assert a["near"] == 1.0
+    assert abs(K.asked(rows, K._uniform)["near"] - 0.5) < 1e-9

@@ -81,3 +81,13 @@ LEADS_LEAST_POSITIONS = 30
 LEADS_SHOWN = 15
 # Material is WON or LOST in the future of a move when the balance has moved by at least the standard worth of the smallest unit (not invented).
 LEADS_MATERIAL = 1
+
+# --------------------------------------------------------------------------- do the claims choose a move (`claims_choose.py`)
+# THE KINDS OF THE CHOOSER, asked side by side. `sum`: the score of a move is the sum, over the changes it makes, of the difference the claim was
+# counted at (near the best with the change less without, `leads_to.table`). `logit`: the conditional logit of discrete choice (McFadden 1974), one
+# weight a change, fitted so that a move near the best is the one chosen among the quiet moves of its position.
+CHOOSER_KINDS = ("sum", "logit")
+# INVENTED. The penalty on the squared weights of the kind `logit`.
+CHOOSER_PENALTY = 1.0
+# INVENTED. A position is NARROW when at most so many of its quiet moves are near the best (and at least one is).
+CHOOSER_NARROW = 2
