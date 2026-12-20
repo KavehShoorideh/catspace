@@ -93,3 +93,14 @@ def test_a_way_to_a_goal_is_read_for_the_side_to_move_and_a_move_can_deny_it():
     assert (KEY["rook_open_file.mover"], 1) in read["a1d1"]["at"]
     f = G.feat(("now", "threat"))
     assert f(read["a1d1"]).shape == (4 * G.F,) and f(read["a1d1"])[KEY["rook_open_file.mover"]] == 1
+
+
+def test_a_lost_class_is_put_in_one_group_by_the_readers_word_and_the_outside_lines():
+    from catspace.incubator.analyst.experiments.explain import missed as M
+
+    def side(own, theirs, material, mate=None):
+        return {"reader": {"own": own, "theirs": theirs}, "outside": {"material": material, "mate": mate, "taking": 1}}
+    assert M.group({"best_held_equal": False, "chosen": side(0, 0, 0), "best": side(0, 1, 0)}) == ("shut out", "a loss said of the best move")
+    assert M.group({"best_held_equal": True, "chosen": side(0, 0, -3), "best": side(0, 0, 0)})[0] == "loss unseen"
+    assert M.group({"best_held_equal": True, "chosen": side(0, 0, 0), "best": side(0, 0, 2)})[0] == "gain unseen"
+    assert M.group({"best_held_equal": True, "chosen": side(0, 0, -1), "best": side(0, 0, -1)}) == ("quiet", "")
