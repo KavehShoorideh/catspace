@@ -127,3 +127,11 @@ RACE_MOVES = 3
 RACE_PLIES = 24
 # INVENTED. How many games of the pool are read (`QUIET_POSITIONS_A_GAME` positions each).
 RACE_GAMES = 300
+
+# THE TACTIC OF THE SIDE TO MOVE, ASKED BEFORE THE CLAIMS: a door with two kinds (SYSTEM_SPEC 9, "TACTICS FIRST, GOAL REGRESSION WHERE THERE IS NONE";
+# Kaveh 2026-12-20). `tree`: the reader is asked the most the mover obtains by a tree of its own threats; where that is above the best of the safe
+# moves its first move is played. `none`, the kind kept: the mover is counted only what a move takes at once. WHY NOT `none` (2026-12-19,
+# `missed.py`): where the best move was held equal and the lines parted in material, the best move won by a quiet move the account could not say.
+# Which is asked is set by the printed table of `tactic_first.py`.
+PLAYER_TACTIC_KINDS = ("tree", "none")
+PLAYER_TACTIC = "tree"

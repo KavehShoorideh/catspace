@@ -23439,3 +23439,17 @@ OBS (one run each; `pawn_race.py` on the same 3000 positions; `wish_reach.py` on
   the move chosen near the best: scored on the claims 56.6 percent (narrow 33.3); on the race alone 39.4 (narrow 13.3); on the claims and the race 56.9 (narrow 34.1). 56.0 percent of the quiet moves change a wish.
 READING (guides). (1) With the worth of the units read, the race does tell which pawn falls later where none falls now, most at one move, less at two and three. (2) As marks beside the claims it does not help to choose a move: 56.9 against 56.6 percent. So step S2 in this form does not pass its gate and the player is not asked with it. (3) Kaveh, while this ran: "These measurements are now how humans think though" (read by the main agent as "not how"): a count over every pawn of every position is a check of whether a reading carries anything, not the reasoning; a person holds ONE named plan with its reason and reads it out.
 NOT DONE, named: a wish as a named thing with its reason (the target, who arrives, who cannot guard), read on the positions where the person's move was good and the player's was not.
+
+**2026-12-20, branch `explain`: tactics first, goal regression where there is none (SYSTEM_SPEC 9, the bullet of that name).** Kaveh: "I think we need to look for tactics and if we cant use tactics then do goal regression". Found on reading the player: it never asked the reader what its OWN side obtains by a tree of threats, only what a move takes at once; the question was asked for the other side alone. Built as step (0) of `claim_player.Player.choose` behind the door `limits.PLAYER_TACTIC` (`tree` asked, `none` kept), `claim_player.tactic`, 1 test. Measured without playing the 1000 positions again (`explain/tactic_first.py`, the choices kept, 59 s, one run, a guide):
+
+| OBS | positions | near the best | a class or more lost |
+|---|---|---|---|
+| all, the move kept | 1000 | 69.6 percent | 239 |
+| all, the tactic first, the tree's stake alone | 1000 | 70.6 percent | 229 |
+| all, the tactic first, one account | 1000 | 70.6 percent | 228 |
+| where the one account holds, the move kept | 78 | 76.9 percent | 17 |
+| where the one account holds, the first move of the tree | 78 | 89.7 percent | 6 |
+| where the other side has a tree after it, the first move of the tree | 32 | 62.5 percent | 11 |
+
+Of the groups of `missed.py`: the tree stood above in 9 of 54 `shut out`, 1 of 30 `loss unseen`, 8 of 31 `gain unseen`, 9 of 124 `quiet` (there its first move lost a class in 6 of 9: a tree the reader should not have given). OPEN, named: the 32 positions with two trees that cannot both hold (a defect of the reader, to be traced to a line); the 23 of `gain unseen` no tree finds; the full player not played again with the step on. NEXT: the quiet choice where no tactic stands, read on the positions that stay `quiet` (the wish as a named thing with its reason; the published form is argument-based machine learning, Mozina and Bratko 2007, to be looked up and matched before it is built).
+

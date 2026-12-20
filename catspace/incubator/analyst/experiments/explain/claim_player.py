@@ -2,7 +2,11 @@
 IS A CONDITIONAL GOAL"; Kaveh: "Okay, sure. Go with the second one", to goals that come from claims and are handed to the search, kept at until it
 plays moves). The first thing on this trunk that chooses a move.
 
-HOW A MOVE IS CHOSEN, two steps and no more.
+HOW A MOVE IS CHOSEN.
+ (0) THE TACTIC FIRST (2026-12-20, Kaveh: "we need to look for tactics and if we cant use tactics then do goal regression"; the door
+     `limits.PLAYER_TACTIC`): the reader is asked the most the side to move can obtain by a tree of its own threats (`threat_reader.most_at_stake`,
+     the same question step (1) asks for the other side after every move). Where that, less what the other side then obtains after the first move of its line, is more than the best of step (1), that move
+     is played and the line is the reason. Step (1) alone counts for the mover only what a move takes at once.
  (1) THE READER (`threats/threat_reader.safe_moves`, mate and material by its own search): for every legal move what it obtains and what the other
      side then obtains. The moves with the greatest difference are THE EQUAL MOVES in the tactical sense. This is the value; the claims never touch it.
  (2) THE CLAIMS, among the equal moves only (the prior, SYSTEM_SPEC 15: "subgoals enter through the prior, never the value"): each equal move is read
@@ -12,6 +16,8 @@ The weights are learned by `claims_choose.fit` (the conditional logit) from the 
 
 INTERFACE (written before the body).
   `learn(rows, family) -> array`                    the weights.
+  `tactic(b, best) -> (move, stake, order, line, theirs) | None`   the tree of the side to move, where its stake less what the other side then obtains
+                                                    is more than `best` (the best of step (1)).
   `Player(weights, family)`
       `.choose(b) -> Choice`                        `Choice(move, equal, reasons, tactic, seconds, equals)`: the move, how many moves the reader held equal,
                                                     the claims said, what the reader said of the move (obtains, the other side then obtains), the
@@ -55,6 +61,22 @@ class Choice:
     tactic: tuple
     seconds: tuple
     equals: list
+    forced: tuple | None = None   # (stake, order, line) where the move is the first of the mover's own tree
+
+
+def tactic(b: chess.Board, best: int):
+    """ONE ACCOUNT, as for the safe moves: the stake of the mover's tree less what the other side then obtains by a tree of its own after the first
+    move of the line; given only where that is above `best`. (Two trees that both stand cannot both hold: counted by `tactic_first.py`.)"""
+    assert L.PLAYER_TACTIC in L.PLAYER_TACTIC_KINDS, L.PLAYER_TACTIC
+    if L.PLAYER_TACTIC == "none":
+        return None
+    stake, n, line, _ = R.most_at_stake(b.copy(stack=False), b.turn)
+    if not line or stake <= best:
+        return None
+    x = b.copy(stack=False)
+    x.push(line[0])
+    theirs = 0 if x.is_game_over() else R.most_at_stake(x, x.turn)[0]
+    return (line[0], stake, n, line, theirs) if stake - theirs > best else None
 
 
 class Player:
@@ -69,7 +91,10 @@ class Player:
         rows = R.safe_moves(b.copy(stack=False))
         best = max(own - theirs for _, own, theirs, *_ in rows)
         equal = [(b.parse_san(san), own, theirs) for san, own, theirs, *_ in rows if own - theirs == best]
+        got = tactic(b, best)
         t1 = time.time()
+        if got:
+            return Choice(got[0], 1, [], (got[1], got[4]), (t1 - t0, 0.0), [got[0].uci()], (got[1], got[2], [m.uci() for m in got[3]]))
         if len(equal) == 1:
             return Choice(equal[0][0], 1, [], equal[0][1:], (t1 - t0, 0.0), [equal[0][0].uci()])
         read = G.stands(b, [m for m, _, _ in equal])

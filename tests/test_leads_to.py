@@ -128,3 +128,17 @@ def test_a_move_that_brings_a_second_unit_to_bear_on_a_pawn_makes_a_wish_rise():
     got = W.marks(b, chess.Move.from_uci("a1a7"))
     assert all(0 <= i < W.N for i in got) and 0 in got                       # the pawn falls by the exchange now: the mover's wish at horizon 0 rises
     assert W.feat(("claims", "race"))({"at": [], "race": got}).shape == (2 * W.K.T.F + W.N,)
+
+
+def test_the_tactic_of_the_mover_is_asked_first_and_counted_in_one_account():
+    from catspace.incubator.analyst.experiments.explain import claim_player as P
+    b = chess.Board("r3k2r/1p2p3/pqn1R1p1/3p4/5PQ1/7P/PbPN2K1/R1B5 w kq - 0 19")
+    move, stake, order, line, theirs = P.tactic(b, 0)
+    assert move == chess.Move.from_uci("a1b1") and stake - theirs > 0 and line[0] == move   # the rook pins the bishop to the queen behind it
+    assert P.tactic(b, stake) is None                                                        # not above the best of the safe moves: not given
+    assert P.tactic(chess.Board(), 0) is None                                                # no tree at the start of a game
+    kept, L.PLAYER_TACTIC = L.PLAYER_TACTIC, "none"
+    try:
+        assert P.tactic(b, 0) is None
+    finally:
+        L.PLAYER_TACTIC = kept
