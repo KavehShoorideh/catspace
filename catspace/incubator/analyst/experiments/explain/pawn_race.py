@@ -16,14 +16,18 @@ random among the pawns of the position beside, and the two halves of the games a
 the taker's balance of material at the end of the stretch, read on while the game takes, is above what it was).
 
 INTERFACE (written before the body).
-  `arrivals(b, side, square, k) -> list[int]`   for the units of `side`, the fewest moves to bear on `square`, those within `k`.
+  `arrivals(b, side, square, k) -> list[(int, int)]`   for the units of `side`, (the fewest moves to bear on `square`, the kind of unit), those within `k`.
   `race(b, square, k) -> dict`                  for the pawn on `square`: {"attack": arrivals of the other side, "guard": arrivals of its own side}.
   `margin(race, j) -> int`                      attackers within j less guards within j.
+  `exchange(race, j) -> int`                    what the exchange on the pawn's square leaves the attacker ahead by, in pawns, were the units that
+                                                arrive within j all bearing on it (the swap algorithm on the two lists, each side may stop, the
+                                                least unit takes first, a king takes only what nothing guards any more).
   `fate(b, after, square) -> (taken, won)`      what came of the pawn on `square` in the moves `after` of the game.
   `python -m catspace.incubator.analyst.experiments.explain.pawn_race [read [games] | print]`   keeps `paths.experiment("explain", "pawn_race_part.jsonl")`.
 Who calls: nobody yet; `race` and `margin` are what the wish list (step S2) is to price a wish with.
 NOT IN IT, named: the high end of an arrival (the other side blocking or chasing); a unit that must first be let through by another; who is to move;
-the worth of the units that arrive (a pawn bearing on a pawn against a queen bearing on it).
+in `margin`, the worth of the units that arrive (a pawn bearing on a pawn against a queen bearing on it): `exchange` reads it; in `exchange`, a
+unit behind another on one line, and a pin.
 """
 from __future__ import annotations
 
@@ -41,22 +45,23 @@ from catspace.incubator.analyst.discovery import regress as RG
 from catspace.incubator.analyst.experiments.explain import leads_to as T
 from catspace.incubator.analyst.experiments.explain import limits as L
 from catspace.incubator.analyst.experiments.explain import quiet as Q
+from catspace.incubator.analyst.experiments.threats import threat_reader as R
 from catspace.io import paths
 
 MARGINS = ("now",) + tuple(f"within {j}" for j in range(1, L.RACE_MOVES + 1))
 
 
-def arrivals(b: chess.Board, side: bool, square: int, k: int) -> list[int]:
+def arrivals(b: chess.Board, side: bool, square: int, k: int) -> list:
     out = []
     for sq in chess.SquareSet(b.occupied_co[side]):
         if sq == square:
             continue
         if square in b.attacks(sq):
-            out.append(0)
+            out.append((0, b.piece_type_at(sq)))
             continue
         r = RG.reach_price(b, sq, square, k)
         if r is not None and r["material"] == 0:
-            out.append(int(r["tempi"]))
+            out.append((int(r["tempi"]), b.piece_type_at(sq)))
     return sorted(out)
 
 
@@ -66,7 +71,22 @@ def race(b: chess.Board, square: int, k: int = L.RACE_MOVES) -> dict:
 
 
 def margin(r: dict, j: int) -> int:
-    return sum(1 for t in r["attack"] if t <= j) - sum(1 for t in r["guard"] if t <= j)
+    return sum(1 for t, _ in r["attack"] if t <= j) - sum(1 for t, _ in r["guard"] if t <= j)
+
+
+def exchange(r: dict, j: int) -> int:
+    sides = [sorted((R.WORTH[k] if k != chess.KING else R.MATE, k) for t, k in r[name] if t <= j) for name in ("attack", "guard")]
+    gains, on_place, turn = [], R.WORTH[chess.PAWN], 0
+    while sides[turn]:
+        worth, kind = sides[turn][0]
+        if kind == chess.KING and sides[1 - turn]:
+            break   # a king does not take what is still guarded
+        sides[turn].pop(0)
+        gains.append(on_place - (gains[-1] if gains else 0))
+        on_place, turn = worth, 1 - turn
+    for i in range(len(gains) - 1, 0, -1):
+        gains[i - 1] = min(gains[i - 1], -gains[i])
+    return max(0, gains[0]) if gains else 0
 
 
 def fate(b: chess.Board, after: list, square: int) -> tuple[bool, bool]:
@@ -110,9 +130,12 @@ def _groups(rows: list):
 # what stands on the board now
 RANKS = {**{name: (lambda p, j=j: margin(p, j)) for j, name in enumerate(MARGINS)},
          "now, a tie by within 3": lambda p: (margin(p, 0), margin(p, L.RACE_MOVES)),
-         "the attackers now alone": lambda p: sum(1 for t in p["attack"] if t == 0),
+         "the attackers now alone": lambda p: sum(1 for t, _ in p["attack"] if t == 0),
          "the fewest guards within 3": lambda p: -len(p["guard"]),
-         "the first attacker sooner than the first guard": lambda p: min(p["guard"], default=9) - min(p["attack"], default=9)}
+         "the first attacker sooner than the first guard": lambda p: min((t for t, _ in p["guard"]), default=9) - min((t for t, _ in p["attack"]), default=9),
+         **{f"the exchange {name}": (lambda p, j=j: exchange(p, j)) for j, name in enumerate(MARGINS)},
+         "the exchange now, a tie by the exchange within 3": lambda p: (exchange(p, 0), exchange(p, L.RACE_MOVES)),
+         "the exchange now, a tie by the attackers now": lambda p: (exchange(p, 0), sum(1 for t, _ in p["attack"] if t == 0))}
 
 
 def _asked(groups: list, kind, what: str, deal: random.Random | None = None) -> tuple[float, float, int]:
@@ -145,6 +168,17 @@ def _tables(rows: list, secs: float) -> None:
             print(f"OBS pawn_race, {what}, ranked by `{name}`: the pawns ranked first {100 * top:.1f} percent, all the pawns of the side "
                   f"{100 * base:.1f}, the ranks dealt at random {100 * dealt:.1f}; in {k} sides where a pawn stands out; the two halves of the games "
                   f"{100 * halves[0]:.1f} and {100 * halves[1]:.1f}")
+    # THE RACE'S OWN QUESTION: where the exchange takes no pawn now, does the exchange with the arrivals name the pawn that falls
+    quiet = [(g_, g) for g_, g in groups if all(exchange(p, 0) == 0 for p in g)]
+    for what in ("taken", "won"):
+        for j in range(1, len(MARGINS)):
+            name = f"the exchange {MARGINS[j]}"
+            top, base, k = _asked(quiet, name, what)
+            dealt = _asked(quiet, name, what, random.Random(L.SEED))[0]
+            halves = [_asked([x for x in quiet if x[0] % 2 == h], name, what)[0] for h in (0, 1)]
+            print(f"OBS pawn_race, {what}, in the {len(quiet)} sides where the exchange takes no pawn now, ranked by `{name}`: the pawns ranked first "
+                  f"{100 * top:.1f} percent, all the pawns of the side {100 * base:.1f}, the ranks dealt at random {100 * dealt:.1f}; in {k} sides where a "
+                  f"pawn stands out; the two halves of the games {100 * halves[0]:.1f} and {100 * halves[1]:.1f}")
     j = len(MARGINS) - 1
     by = {}
     for _, g in groups:

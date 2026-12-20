@@ -110,8 +110,21 @@ def test_the_race_for_a_pawn_counts_who_bears_on_it_and_who_guards_it_and_follow
     from catspace.incubator.analyst.experiments.explain import pawn_race as P
     b = chess.Board("6k1/5p2/8/8/8/8/5PB1/R5K1 w - - 0 1")
     r = P.race(b, chess.F7)
-    assert r["guard"] == [0]                       # the king guards it now
-    assert 0 not in r["attack"] and min(r["attack"]) >= 1 and len(r["attack"]) >= 2   # the rook and the bishop come to bear on it
+    assert r["guard"] == [(0, chess.KING)]         # the king guards it now
+    moves = [t for t, _ in r["attack"]]
+    assert 0 not in moves and min(moves) >= 1 and len(moves) >= 2   # the rook and the bishop come to bear on it
     assert P.margin(r, 0) == -1 and P.margin(r, 3) >= 1
+    assert P.exchange(r, 0) == 0 and P.exchange(r, 3) == 1          # two bear on it, the king alone guards: the pawn falls
+    assert P.exchange({"attack": [(0, chess.QUEEN)], "guard": [(0, chess.PAWN)]}, 0) == 0   # a queen does not take a guarded pawn
+    assert P.exchange({"attack": [(0, chess.QUEEN)], "guard": []}, 0) == 1
     assert P.fate(b, ["g2d5", "g8g7", "d5f7"], chess.F7) == (True, True)
     assert P.fate(b, ["g2d5", "f7f6", "d5e4"], chess.F7) == (False, False)
+
+
+def test_a_move_that_brings_a_second_unit_to_bear_on_a_pawn_makes_a_wish_rise():
+    from catspace.incubator.analyst.experiments.explain import wish_reach as W
+    b = chess.Board("6k1/5p2/8/3B4/8/8/5P2/R5K1 w - - 0 1")   # the bishop bears on f7, the king guards it, the rook is one move away
+    assert W.wishes(b, chess.WHITE)[0] == 0 and W.wishes(b, chess.WHITE)[1] == 1
+    got = W.marks(b, chess.Move.from_uci("a1a7"))
+    assert all(0 <= i < W.N for i in got) and 0 in got                       # the pawn falls by the exchange now: the mover's wish at horizon 0 rises
+    assert W.feat(("claims", "race"))({"at": [], "race": got}).shape == (2 * W.K.T.F + W.N,)
