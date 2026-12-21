@@ -23569,3 +23569,12 @@ TRACED, the 3 of the 24 where the proof refutes the move played at the fuse aske
 CORRECTION of the reading of the whole above (it stays as written). It said the gap is in the value and not in the prior among equal moves. By the first table most of what is given up is among the moves the reader holds equal, so the choice among equal moves is where the loss is. And of the 24 largest of those falls a forced mate or gain is within the proof's reach, at ten times the fuse, in 3 for the mover and 5 against the move played: for most of them no reading we can afford separates the two moves by material. Both stand beside Kaveh's "Material shoild be fine": on these positions material read to this depth does not tell the two moves apart, and I have read only two of the 24 beside a person.
 
 NOT DONE, named: the other 22 falls read beside a person one by one; the defender's replies narrowed to those that meet the threat (the relevance of lambda search), the only narrowing that would let a proof go deeper; the plan naming the candidate move before the value is taken (the first of the three things); the claim by order asked whether it stands.
+
+### 2026-12-21, branch `explain` (SYSTEM_SPEC 9): positions kept where a person's concept decides and the engine's score is wrong
+
+Kaveh: "dig up a few examples and to keep in our back pocket for testing". Kept as `assets/suites/ENGINE_BLIND.epd`: 24 positions of the Lc0 blog of
+2018-10 (fortresses, cages, a stalemate trap, an underpromotion) and the Penrose position (its placement written from memory). The results are THE
+SOURCE'S CLAIMS, not proven here. `experiments/explain/engine_blind.py` prints what the outside program says of each. ONE RUN, a guide: Stockfish 19,
+2 s on 8 threads a position, 25 positions in 50 s: of the 17 claimed drawn it scores 12 at least 100 hundredths of a pawn from level; of the 23 with a
+key move named its first move is the key move in 10. NOT DONE, named: our reader and player asked on them; the claims proven; the score of the game
+Rybka against Nakamura (2008, 271 moves) fetched and kept; games of the learned engine against Stockfish.

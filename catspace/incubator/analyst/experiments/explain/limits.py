@@ -171,3 +171,9 @@ PLAN_HELD = "held_first"
 # kept: its nearest wish is taken for its plan. WHY NOT: a guess and a plan the other side acted on were held alike.
 PLAN_SURE_KINDS = ("shown", "none")
 PLAN_SURE = "shown"
+
+# INVENTED. The seconds and the threads the outside program gets on one position of the suite `assets/suites/ENGINE_BLIND.epd` (`engine_blind.py`): "a
+# reasonable value", not a load. A claimed draw is counted as misjudged when the program's score is at least this many hundredths of a pawn from level.
+BLIND_SECONDS = 2.0
+BLIND_THREADS = 8
+BLIND_OFF_LEVEL = 100
