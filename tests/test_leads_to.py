@@ -176,12 +176,13 @@ def test_the_quiet_choice_of_the_player_is_a_door_and_every_kind_chooses_a_legal
     from catspace.incubator.analyst.experiments.explain import claim_player as P
     from catspace.incubator.analyst.experiments.explain import goal_reach as G
     from catspace.incubator.analyst.experiments.explain import plan as PL
+    from catspace.incubator.analyst.experiments.explain import plan_wide as W
     b = chess.Board("6k1/5p2/8/3B4/8/8/5P2/R5K1 w - - 0 1")
     kept = L.PLAYER_QUIET
     try:
         for kind in L.PLAYER_QUIET_KINDS:
             L.PLAYER_QUIET = kind
-            w = np.zeros(2 * G.F + (PL.N if kind == "plan_learned" else 0))
+            w = np.zeros(2 * G.F + (PL.N if kind == "plan_learned" else W.n(W.asked()) if kind == "plan_wide" else 0))
             if kind == "plan_learned":
                 w[2 * G.F + 0] = 1.0                                   # where mine first: the move advances the mover's plan
             c = P.Player(w, ("now",)).choose(b)
@@ -190,3 +191,40 @@ def test_the_quiet_choice_of_the_player_is_a_door_and_every_kind_chooses_a_legal
                 assert PL.does(b, c.move)["marks"] == [0] and c.reasons and "advances" in c.reasons[0][0]
     finally:
         L.PLAYER_QUIET = kept
+
+
+def test_the_plan_wider_has_more_kinds_of_wish_is_held_across_moves_and_is_shown_by_the_move_just_made():
+    from catspace.incubator.analyst.experiments.explain import plan as PL
+    from catspace.incubator.analyst.experiments.explain import plan_wide as W
+    b = chess.Board()
+    for san in "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5".split():
+        b.push_san(san)
+    old = W.Kind()                                                                       # the kind before, read by the new piece: the same marks
+    before = W.read(b, old)
+    assert all(W.does(b, m, old, before)["marks"] == PL.does(b, m)["marks"] for m in b.legal_moves)
+    assert W.n(old) == PL.N and W.states(old) == PL.STATES
+    # THE KINDS OF WISH: a square beside the king, a unit that cannot run
+    king = [w for w in W.named(b, chess.WHITE) if w["wish"] == "king"]
+    assert [(w["target"], w["within"]) for w in king] == [(chess.F7, 0)] and "beside their king" in W.told(king[0])
+    shut = W.named(chess.Board("6k1/8/8/8/8/8/1K6/n7 w - - 0 1"), chess.WHITE)           # the knight in the corner has no safe square
+    assert {w["wish"] for w in shut} == {"unit", "shut"}
+    runs = W.named(chess.Board("6k1/8/8/8/8/8/8/n2K4 w - - 0 1"), chess.WHITE)           # here it steps to b3
+    assert {w["wish"] for w in runs} == {"unit"}
+    # SHOWN: White's last move (Ng5) made the wish on f7 nearer: its plan is said with certainty; with no stack of moves nothing is shown
+    all3 = W.Kind(W.WISHES, "held", "shown")
+    r = W.read(b, all3)
+    assert r["shown"] and r["state"] == "theirs first, shown" and r["theirs"]["unit"]["target"] == chess.F7
+    assert not W.read(chess.Board(b.fen()), all3)["shown"]
+    # a move is read for what it does to THAT plan: the knight landing on f7 carries White's plan out
+    b.push_san("h6")
+    r = W.read(b, all3)
+    assert r["shown"] and r["theirs"]["unit"]["target"] == chess.G5                      # the pawn's move made the wish on the knight
+    assert r["mine"]["unit"]["target"] == chess.F7                                       # HELD: White's plan of two plies before still stands
+    got = W.does(b, b.parse_san("Nxf7"), all3, r)
+    assert any(mark == "advances" and "carried out" in said for mark, said in got["words"])
+    assert all(0 <= i < W.n(all3) for i in got["marks"]) and "kind `unit`" in W.said(got["marks"][0], all3)
+    # THE LOOP AS A RULE: their plan first and shown, only the moves that meet it stay; otherwise the moves that advance the mover's
+    assert W.kept_by_rule([[2], [0], []], "theirs first, shown", all3) == [True, False, False]
+    assert W.kept_by_rule([[2], [0], []], "theirs first, guessed", all3) == [False, True, False]
+    assert W.kept_by_rule([[1], []], "mine first", all3) == [True, True]
+    assert W.board(chess.STARTING_FEN, ["e2e4", "e7e5"]).move_stack[-1].uci() == "e7e5"

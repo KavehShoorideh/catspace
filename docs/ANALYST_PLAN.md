@@ -23503,3 +23503,17 @@ READING (guides; one run). (1) The race of the two plans, learned, adds about on
 
 OBS: one move held alone (by the reader or by the mover's tree) in 260 positions against 210 before, the player there near the best in 89.2 percent and a class lost in 9.2 percent; where the quiet choice was made (740) near the best in 65.5 percent, a class lost in 27.0 percent, the person there 82.2 and 14.2. The reader a median of 11.2 s a position (the mover's tree is two more questions), the quiet choice 2.8 s. READING: both steps together move the player by about two points and the loss of a class by a point and a half; the gap to the person stays where it was, in the quiet choice (65 against 82 percent).
 
+**2026-12-21, the sixteenth piece: the plan wider, held and shown (SYSTEM_SPEC 9, "THE PLAN WIDER, HELD AND SHOWN"; Kaveh, to the three things named missing: "Ok fix these").** Built: `explain/plan_wide.py` (the wishes `shut` by `regress.can_run` and `king` by the arrivals on the squares beside the king; the plan held, read on the board's stack two plies back; the other side's plan shown where its last move advanced a wish), the doors `PLAN_WISHES`, `PLAN_HELD`, `PLAN_SURE`, the kinds `plan_wide` and `plan_wide_rule` of the quiet choice, the table `explain/plan_wide_choose.py`, 1 test (the kind before reproduced mark for mark by the new piece). The table, 3000 positions, each half asked by the weights of the other, 311 s, one run, a guide:
+
+| OBS, the claims and the marks of the reading | near the best | the two halves | narrow positions (798) |
+|---|---|---|---|
+| the claims alone | 56.6 percent | 55.9 and 57.3 | 33.3 percent |
+| `unit, nearest` (the kind before, read again) | 57.8 percent | 57.2 and 58.4 | 34.6 percent |
+| `wide` | 57.9 percent | 57.8 and 57.9 | 34.6 percent |
+| `held` | 57.1 percent | 56.5 and 57.8 | 34.3 percent |
+| `shown` | 57.9 percent | 57.8 and 57.9 | 34.7 percent |
+| `wide, held, shown` | 56.7 percent | 57.0 and 56.4 | 34.2 percent |
+| the loop as a rule | 51.4 percent | 50.8 and 51.9 | 29.6 percent |
+
+OBS: the other side's plan is shown by its last move in 60.2 percent of the positions; the mover has a `king` plan in 18.8 percent and a `shut` plan in 5.8 percent, the other side in 25.4 and 10.7. The weights the two halves agree on say the loop as Kaveh said it: where theirs is first and shown, meeting it +1.82 and +1.83; where theirs is first and guessed, advancing the mover's own +0.92 and +0.87. The halves agree in sign on 16 of 18 `unit` marks, 13 of 18 `king` marks, 8 of 16 `shut` marks. READING: the three are built and none moves the choice; all stand within a point of the kind before, so `PLAYER_QUIET` stays `plan_learned` and the player is not played again. The shape of the weights agrees with the loop, yet the choice among equal moves is not decided by these marks. With the deep trace of 2026-12-20 (most large quiet losses part in material after 13 plies or never) this says the gap to the person in the quiet choice is not in the words of a three-move plan. NOT DONE, named: a trace of why `held` stands below `nearest`; labels at the deeper depth; a held plan older than one move of each side.
+

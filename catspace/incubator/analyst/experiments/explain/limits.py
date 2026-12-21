@@ -148,5 +148,22 @@ DEEP_SECONDS_MOST = 15.0
 # `claims`, the kind kept: 56.6 percent. WHY NOT: it reads neither side's plan.
 # `plan_rule`: 53.7 percent. WHY NOT: where the mover is first it throws out moves that meet the other side's plan, which the learned weights hold
 # worth as much as advancing its own.
-PLAYER_QUIET_KINDS = ("plan_learned", "claims", "plan_rule")
+# `plan_wide` (2026-12-21, the table of `plan_wide_choose.py`, the same 3000 positions, one run): the three widenings together 56.7 percent, each
+# alone 57.9 (`wide`), 57.1 (`held`), 57.9 (`shown`), against 57.8 for `plan_learned` read again. WHY NOT: none is above the kind asked.
+# `plan_wide_rule`, the loop as a rule: 51.4 percent. WHY NOT: as `plan_rule`, it throws out moves the learned weights hold good.
+PLAYER_QUIET_KINDS = ("plan_learned", "claims", "plan_rule", "plan_wide", "plan_wide_rule")
 PLAYER_QUIET = "plan_learned"
+
+# THE PLAN WIDER, HELD AND SHOWN: three doors of `plan_wide.py` (SYSTEM_SPEC 9, "THE PLAN WIDER, HELD AND SHOWN"; Kaveh 2026-12-21: "Ok fix these").
+# Which is asked is set by the printed table of `plan_wide_choose.py`; the kinds before are kept, each with its why-not.
+# THE KINDS OF WISH a plan is read on, of `plan_wide.WISHES`. The kind kept: `("unit",)`. WHY NOT: the traced quiet losses need a line toward the
+# king, a king kept safe, a unit shut in, and a unit is none of them.
+PLAN_WISHES = ("unit", "shut", "king")
+# `held`: the plan a side had when it was last to move stays its plan while a wish on that target stands. `nearest`, the kind kept: read fresh each
+# move. WHY NOT: a move was read for whichever wish was nearest after it, not for what it did to the wish the side was after.
+PLAN_HELD_KINDS = ("held", "nearest")
+PLAN_HELD = "held"
+# `shown`: the other side's plan is said with certainty where the move it just made advanced it, and the race is apart by that. `none`, the kind
+# kept: its nearest wish is taken for its plan. WHY NOT: a guess and a plan the other side acted on were held alike.
+PLAN_SURE_KINDS = ("shown", "none")
+PLAN_SURE = "shown"

@@ -14,7 +14,10 @@ HOW A MOVE IS CHOSEN.
      highest is played. THE REASONS said with it are the claims that fired with the largest weights, in the words of the vocabulary.
      THE QUIET CHOICE IS A DOOR (`limits.PLAYER_QUIET`, 2026-12-20; SYSTEM_SPEC 9, "THE PLAN OF EACH SIDE, AND THE QUIET CHOICE BY THE RACE OF THE TWO
      PLANS"): `claims` as above; `plan_learned`: each equal move is read too for what it does to the plan of the mover and of the other side
-     (`plan.does`) and these marks are scored with the claims; `plan_rule`: the race decides which moves stay and the claims choose among them.
+     (`plan.does`) and these marks are scored with the claims; `plan_rule`: the race decides which moves stay and the claims choose among them;
+     `plan_wide` (2026-12-21; SYSTEM_SPEC 9, "THE PLAN WIDER, HELD AND SHOWN"): as `plan_learned` on the reading of `plan_wide.py` the doors
+     `limits.PLAN_WISHES`, `PLAN_HELD`, `PLAN_SURE` name (more kinds of wish, the plan held across moves on the board's own stack, the other
+     side's plan shown by its last move); `plan_wide_rule`: the loop as a rule on that reading (`plan_wide.kept_by_rule`).
 The weights are learned by `claims_choose.fit` (the conditional logit) from the positions `goal_reach.py` kept (with the marks of the race, from
 those `plan_choose.py` kept).
 
@@ -49,6 +52,7 @@ from catspace.incubator.analyst.experiments.explain import claims_choose as K
 from catspace.incubator.analyst.experiments.explain import goal_reach as G
 from catspace.incubator.analyst.experiments.explain import limits as L
 from catspace.incubator.analyst.experiments.explain import plan as PL
+from catspace.incubator.analyst.experiments.explain import plan_wide as W
 from catspace.incubator.analyst.experiments.threats import threat_reader as R
 from catspace.incubator.analyst.experiments.threats.stores import Knowledge
 from catspace.io import paths
@@ -58,6 +62,14 @@ def _feat(family: tuple):
     """what a move is scored on: the claims by `family`, and the marks of the race where the door asks for them"""
     assert L.PLAYER_QUIET in L.PLAYER_QUIET_KINDS, L.PLAYER_QUIET
     f = G.feat(family)
+    if L.PLAYER_QUIET == "plan_wide":
+        size = W.n(W.asked())
+
+        def wide(m: dict) -> np.ndarray:
+            v = np.zeros(size)
+            v[np.array(m["wide"][_reading()], int)] = 1
+            return np.concatenate([f(m), v])
+        return wide
     if L.PLAYER_QUIET != "plan_learned":
         return f
 
@@ -68,13 +80,19 @@ def _feat(family: tuple):
     return both
 
 
+def _reading() -> str:
+    """the name the rows of `plan_wide_choose.py` keep the marks of the asked reading under"""
+    from catspace.incubator.analyst.experiments.explain import plan_wide_choose as PW
+    return PW.name_of(W.asked())
+
+
 def learn(rows: list, family: tuple) -> np.ndarray:
     return K.fit(rows, "logit", _feat(family))
 
 
 def learning_rows() -> list:
     """the positions the weights are learned on: those kept with the marks of the race where the door asks for them"""
-    name = "goal_reach_part.jsonl" if L.PLAYER_QUIET == "claims" else "plan_choose_part.jsonl"
+    name = {"claims": "goal_reach_part.jsonl", "plan_wide": "plan_wide_part.jsonl"}.get(L.PLAYER_QUIET, "plan_choose_part.jsonl")
     with open(paths.experiment("explain", name)) as f:
         return [r for r in map(json.loads, f) if r["game"] >= L.PLAYER_LEARNS_FROM_GAME]
 
@@ -111,6 +129,8 @@ class Player:
 
     def said(self, i: int) -> str:
         claims = 2 * G.F * len(self.family)
+        if i >= claims and L.PLAYER_QUIET == "plan_wide":
+            return W.said(i - claims, W.asked())
         return PL.said(i - claims) if i >= claims else G.said(self.family[i // (2 * G.F)], i % (2 * G.F))
 
     def choose(self, b: chess.Board) -> Choice:
@@ -126,7 +146,14 @@ class Player:
             return Choice(equal[0][0], 1, [], equal[0][1:], (t1 - t0, 0.0), [equal[0][0].uci()])
         read = G.stands(b, [m for m, _, _ in equal])
         keep = [True] * len(read)
-        if L.PLAYER_QUIET != "claims":
+        if L.PLAYER_QUIET in ("plan_wide", "plan_wide_rule"):   # `b` carries its stack of moves: the plan held and the plan shown are read on it
+            kind, name = W.asked(), _reading()
+            before = W.read(b, kind)
+            for r, (m, _, _) in zip(read, equal):
+                r["wide"] = {name: W.does(b, m, kind, before)["marks"]}
+            if L.PLAYER_QUIET == "plan_wide_rule":
+                keep = W.kept_by_rule([r["wide"][name] for r in read], before["state"], kind)
+        elif L.PLAYER_QUIET != "claims":
             before = (PL.plan(b, b.turn), PL.plan(b, not b.turn))
             for r, (m, _, _) in zip(read, equal):
                 r["plan"] = PL.does(b, m, before)["marks"]
@@ -148,7 +175,8 @@ def _start(weights) -> None:
 
 
 def _position(r: dict) -> dict:
-    b = chess.Board(r["fen"])
+    b = W.board(r["start"], r["back"]) if "start" in r else chess.Board(r["fen"])
+    assert b.fen() == r["fen"]
     c = _PLAYER.choose(b)
     return {"game": r["game"], "ply": r["ply"], "fen": r["fen"], "move": c.move.uci(), "equal": c.equal, "reasons": c.reasons, "tactic": list(c.tactic),
             "seconds": list(c.seconds), "equals": c.equals}
@@ -190,6 +218,8 @@ def main() -> None:
         rows = [r for r in map(json.loads, f) if r["set"] == "games" and r["game"] < L.PLAYER_LEARNS_FROM_GAME]
     if len(sys.argv) > 1:
         rows = rows[:int(sys.argv[1])]
+    back = W.stacked(rows)   # the two moves before each position, for the plan held and the plan shown
+    rows = [{**r, **back[(r["game"], r["ply"])]} for r in rows]
     part, out, t = paths.experiment("explain", "claim_player_part.jsonl"), {}, time.time()
     with Pool(os.cpu_count(), initializer=_start, initargs=(w.tolist(),)) as p, open(part, "w") as keep:
         it = p.imap_unordered(_position, rows, chunksize=1)
