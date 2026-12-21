@@ -23493,3 +23493,13 @@ OBS, the weights of the race alone, of one sign and near one size in both halves
 OBS, the traced positions (48 quiet losses whose two moves part in material when read deeper; chosen as positions the claims got wrong, so `claims` puts the best move above in 0 by the way they were picked): `plan_learned` puts the best move above the move chosen in 3 of 48; by `plan_rule` the best move alone stays in 4, the move chosen alone in 11, neither is marked in 25.
 READING (guides; one run). (1) The race of the two plans, learned, adds about one point over the claims, in both halves; the same size as THREATENS added on 2026-12-19. Small, of one sign. (2) The weights say what Kaveh said, and one thing more: meeting their plan is worth most where theirs is first (+3.0), advancing mine counts where mine is first (+1.7), and there meeting theirs counts as much. So the rule "where I am first I only advance" is wrong as a rule, and `plan_rule` loses 3 points for it. (3) The large positional losses are not touched (3 of 48): in 25 of them neither move changes a plan of this kind. A plan that is "a unit falls within 3 moves" does not name what those best moves do. NOT DONE, named: wishes that are no unit (a line opened toward the king, a king kept safe, a unit shut in), each with a count of moves; labels at the deeper depth; the plan kept across moves.
 
+**2026-12-20, the player played again with both steps on (`claim_player.py`, the same 1000 positions, tactics first by `PLAYER_TACTIC = tree`, the quiet choice by `PLAYER_QUIET = plan_learned`; one run, a guide).**
+
+| OBS | near the best | narrow positions (372) | a class or more lost | expected score given up | seconds |
+|---|---|---|---|---|---|
+| the player before (the reader, then the claims) | 69.6 percent | 47.3 percent | 23.9 percent | 0.093 | 1821 |
+| the player now | 71.7 percent | 47.8 percent | 22.4 percent | 0.083 | 1871 |
+| the move the person made | 85.0 percent | 70.4 percent | 12.0 percent | 0.038 | |
+
+OBS: one move held alone (by the reader or by the mover's tree) in 260 positions against 210 before, the player there near the best in 89.2 percent and a class lost in 9.2 percent; where the quiet choice was made (740) near the best in 65.5 percent, a class lost in 27.0 percent, the person there 82.2 and 14.2. The reader a median of 11.2 s a position (the mover's tree is two more questions), the quiet choice 2.8 s. READING: both steps together move the player by about two points and the loss of a class by a point and a half; the gap to the person stays where it was, in the quiet choice (65 against 82 percent).
+
