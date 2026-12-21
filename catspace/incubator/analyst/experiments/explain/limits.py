@@ -177,3 +177,10 @@ PLAN_SURE = "shown"
 BLIND_SECONDS = 2.0
 BLIND_THREADS = 8
 BLIND_OFF_LEVEL = 100
+# INVENTED, the validation `engine_blind deep`: the positions of the one long look, the positions a move and the most plies of a game the program plays
+# against itself, the megabytes of its table, and the seconds after which one question is given up (THE EXPIRY).
+BLIND_THINK_POSITIONS = 100_000_000
+BLIND_PLAY_POSITIONS = 500_000
+BLIND_PLAY_PLIES = 300
+BLIND_HASH_MB = 256
+BLIND_TASK_SECONDS = 1800

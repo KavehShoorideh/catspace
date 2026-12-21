@@ -23578,3 +23578,13 @@ SOURCE'S CLAIMS, not proven here. `experiments/explain/engine_blind.py` prints w
 2 s on 8 threads a position, 25 positions in 50 s: of the 17 claimed drawn it scores 12 at least 100 hundredths of a pawn from level; of the 23 with a
 key move named its first move is the key move in 10. NOT DONE, named: our reader and player asked on them; the claims proven; the score of the game
 Rybka against Nakamura (2008, 271 moves) fetched and kept; games of the learned engine against Stockfish.
+
+### 2026-12-21, branch `explain` (SYSTEM_SPEC 9): the 25 positions asked of Stockfish 19 at length (`engine_blind deep`)
+
+Kaveh: "check if SF19 has these gaps still". ONE RUN, a guide. One thread a question, 100000000 positions the long look, 500000 a move of a game of the
+program against itself of at most 300 plies; 73 questions in 465 s on 11 workers. The score contradicts the source's claim in 12 of 25; the first move
+is not the key move in 9 of 23; its own play ends otherwise than claimed while the play after the key move ends as claimed in 10 of 23. READ BY HAND
+from the printed lines: in 8 of the 12 the claim held in the program's own play (B, C, E, H, O, Q, R, Penrose: a draw played out while the long look
+says 1.1 to 7.3 pawns for Black); in 4 it did not (A, F, P decisive after the key move; V a stalemate in 3 plies where a win is claimed), so there
+either the source is wrong or the program defending cannot hold what it does not see: NOT SETTLED. L, M, T, W: the long look has the claimed result
+and the game at 500000 positions a move did not reach it. NOT DONE, named: the four unsettled claims proven or refuted; our reader asked.
