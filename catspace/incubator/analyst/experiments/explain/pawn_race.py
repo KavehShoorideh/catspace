@@ -19,7 +19,7 @@ INTERFACE (written before the body).
   `arrivals(b, side, square, k) -> list[(int, int)]`   for the units of `side`, (the fewest moves to bear on `square`, the kind of unit), those within `k`.
   `race(b, square, k) -> dict`                  for the pawn on `square`: {"attack": arrivals of the other side, "guard": arrivals of its own side}.
   `margin(race, j) -> int`                      attackers within j less guards within j.
-  `exchange(race, j) -> int`                    what the exchange on the pawn's square leaves the attacker ahead by, in pawns, were the units that
+  `exchange(race, j, on_place=1) -> int`        (`on_place`: the worth of the unit that stands there, a pawn's by default) what the exchange on the square leaves the attacker ahead by, in pawns, were the units that
                                                 arrive within j all bearing on it (the swap algorithm on the two lists, each side may stop, the
                                                 least unit takes first, a king takes only what nothing guards any more).
   `fate(b, after, square) -> (taken, won)`      what came of the pawn on `square` in the moves `after` of the game.
@@ -74,9 +74,9 @@ def margin(r: dict, j: int) -> int:
     return sum(1 for t, _ in r["attack"] if t <= j) - sum(1 for t, _ in r["guard"] if t <= j)
 
 
-def exchange(r: dict, j: int) -> int:
+def exchange(r: dict, j: int, on_place: int = R.WORTH[chess.PAWN]) -> int:
     sides = [sorted((R.WORTH[k] if k != chess.KING else R.MATE, k) for t, k in r[name] if t <= j) for name in ("attack", "guard")]
-    gains, on_place, turn = [], R.WORTH[chess.PAWN], 0
+    gains, turn = [], 0
     while sides[turn]:
         worth, kind = sides[turn][0]
         if kind == chess.KING and sides[1 - turn]:

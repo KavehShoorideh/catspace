@@ -12,7 +12,8 @@ THE QUESTION, on the positions where the player lost a class, no tactic stood an
 best move serve a wish where the move chosen does not? Each case is told in words, to be read; the four counts stand above them.
 
 INTERFACE (written before the body).
-  `named(b, side) -> list[dict]`       the wishes of `side`: {"target", "within", "bear": [(moves, kind)], "guard": [(moves, kind)], "late": [(moves, kind)]}.
+  `named(b, side, kinds=(PAWN,)) -> list[dict]`   the wishes of `side` on the units of those kinds: {"target", "kind", "within", "gain" (pawns),
+                                       "bear": [(moves, kind)], "guard": [(moves, kind)], "late": [(moves, kind)]}.
   `told(w) -> str`                     a wish in words.
   `does(b, move) -> list[(str, str)]`  (what it does, the wish in words) for each wish of either side the move changes; the first word is one of
                                        `SERVES` or `HARMS`.
@@ -42,14 +43,15 @@ HARMS = ("a wish lost", "a wish later", "their wish made", "their wish nearer")
 UNIT = {chess.PAWN: "pawn", chess.KNIGHT: "knight", chess.BISHOP: "bishop", chess.ROOK: "rook", chess.QUEEN: "queen", chess.KING: "king"}
 
 
-def named(b: chess.Board, side: bool) -> list:
+def named(b: chess.Board, side: bool, kinds: tuple = (chess.PAWN,)) -> list:
     out = []
-    for sq in b.pieces(chess.PAWN, not side):
-        r = P.race(b, sq)
-        j = next((j for j in range(L.RACE_MOVES + 1) if P.exchange(r, j) > 0), None)
-        if j is not None:
-            out.append({"target": sq, "within": j, "bear": [x for x in r["attack"] if x[0] <= j], "guard": [x for x in r["guard"] if x[0] <= j],
-                        "late": [x for x in r["guard"] if x[0] > j]})
+    for kind in kinds:
+        for sq in b.pieces(kind, not side):
+            r = P.race(b, sq)
+            gain, j = next(((g, j) for j in range(L.RACE_MOVES + 1) if (g := P.exchange(r, j, P.R.WORTH[kind])) > 0), (0, None))
+            if j is not None:
+                out.append({"target": sq, "kind": kind, "within": j, "gain": gain, "bear": [x for x in r["attack"] if x[0] <= j],
+                            "guard": [x for x in r["guard"] if x[0] <= j], "late": [x for x in r["guard"] if x[0] > j]})
     return out
 
 
@@ -58,7 +60,7 @@ def _units(some: list) -> str:
 
 
 def told(w: dict) -> str:
-    return (f"the pawn on {chess.square_name(w['target'])} falls {'now' if w['within'] == 0 else 'within ' + str(w['within'])}: {_units(w['bear'])} "
+    return (f"the {UNIT[w.get('kind', chess.PAWN)]} on {chess.square_name(w['target'])} falls {'now' if w['within'] == 0 else 'within ' + str(w['within'])}: {_units(w['bear'])} "
             f"bear on it, {_units(w['guard'])} guard it" + (f", too late: {_units(w['late'])}" if w["late"] else ""))
 
 

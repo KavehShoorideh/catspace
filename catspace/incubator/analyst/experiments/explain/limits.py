@@ -141,3 +141,12 @@ PLAYER_TACTIC = "tree"
 DEEP_GIVEN_UP = 0.30
 DEEP_DEPTH = 22
 DEEP_SECONDS_MOST = 15.0
+
+# THE QUIET CHOICE OF THE PLAYER, a door with kinds (SYSTEM_SPEC 9, "THE PLAN OF EACH SIDE, AND THE QUIET CHOICE BY THE RACE OF THE TWO PLANS"; Kaveh
+# 2026-12-20: "Build it"). Set by the printed table of `plan_choose.py` (3000 positions, each half asked by the weights of the other, one run):
+# `plan_learned` (asked): the marks of the race of the two plans scored with the claims; near the best 57.8 percent, both halves above the claims.
+# `claims`, the kind kept: 56.6 percent. WHY NOT: it reads neither side's plan.
+# `plan_rule`: 53.7 percent. WHY NOT: where the mover is first it throws out moves that meet the other side's plan, which the learned weights hold
+# worth as much as advancing its own.
+PLAYER_QUIET_KINDS = ("plan_learned", "claims", "plan_rule")
+PLAYER_QUIET = "plan_learned"

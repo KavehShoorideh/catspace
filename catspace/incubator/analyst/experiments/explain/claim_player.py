@@ -12,7 +12,11 @@ HOW A MOVE IS CHOSEN.
  (2) THE CLAIMS, among the equal moves only (the prior, SYSTEM_SPEC 15: "subgoals enter through the prior, never the value"): each equal move is read
      for how it stands to the goals the claims name (`goal_reach.stands`: reaches, threatens, allows, denies) and scored by the learned weights; the
      highest is played. THE REASONS said with it are the claims that fired with the largest weights, in the words of the vocabulary.
-The weights are learned by `claims_choose.fit` (the conditional logit) from the positions `goal_reach.py` kept.
+     THE QUIET CHOICE IS A DOOR (`limits.PLAYER_QUIET`, 2026-12-20; SYSTEM_SPEC 9, "THE PLAN OF EACH SIDE, AND THE QUIET CHOICE BY THE RACE OF THE TWO
+     PLANS"): `claims` as above; `plan_learned`: each equal move is read too for what it does to the plan of the mover and of the other side
+     (`plan.does`) and these marks are scored with the claims; `plan_rule`: the race decides which moves stay and the claims choose among them.
+The weights are learned by `claims_choose.fit` (the conditional logit) from the positions `goal_reach.py` kept (with the marks of the race, from
+those `plan_choose.py` kept).
 
 INTERFACE (written before the body).
   `learn(rows, family) -> array`                    the weights.
@@ -44,13 +48,35 @@ import numpy as np
 from catspace.incubator.analyst.experiments.explain import claims_choose as K
 from catspace.incubator.analyst.experiments.explain import goal_reach as G
 from catspace.incubator.analyst.experiments.explain import limits as L
+from catspace.incubator.analyst.experiments.explain import plan as PL
 from catspace.incubator.analyst.experiments.threats import threat_reader as R
 from catspace.incubator.analyst.experiments.threats.stores import Knowledge
 from catspace.io import paths
 
 
+def _feat(family: tuple):
+    """what a move is scored on: the claims by `family`, and the marks of the race where the door asks for them"""
+    assert L.PLAYER_QUIET in L.PLAYER_QUIET_KINDS, L.PLAYER_QUIET
+    f = G.feat(family)
+    if L.PLAYER_QUIET != "plan_learned":
+        return f
+
+    def both(m: dict) -> np.ndarray:
+        v = np.zeros(PL.N)
+        v[np.array(m["plan"], int)] = 1
+        return np.concatenate([f(m), v])
+    return both
+
+
 def learn(rows: list, family: tuple) -> np.ndarray:
-    return K.fit(rows, "logit", G.feat(family))
+    return K.fit(rows, "logit", _feat(family))
+
+
+def learning_rows() -> list:
+    """the positions the weights are learned on: those kept with the marks of the race where the door asks for them"""
+    name = "goal_reach_part.jsonl" if L.PLAYER_QUIET == "claims" else "plan_choose_part.jsonl"
+    with open(paths.experiment("explain", name)) as f:
+        return [r for r in map(json.loads, f) if r["game"] >= L.PLAYER_LEARNS_FROM_GAME]
 
 
 @dataclass
@@ -81,10 +107,11 @@ def tactic(b: chess.Board, best: int):
 
 class Player:
     def __init__(self, weights: np.ndarray, family: tuple = L.PLAYER_FAMILY):
-        self.w, self.family, self.feat = weights, family, G.feat(family)
+        self.w, self.family, self.feat = weights, family, _feat(family)
 
     def said(self, i: int) -> str:
-        return G.said(self.family[i // (2 * G.F)], i % (2 * G.F))
+        claims = 2 * G.F * len(self.family)
+        return PL.said(i - claims) if i >= claims else G.said(self.family[i // (2 * G.F)], i % (2 * G.F))
 
     def choose(self, b: chess.Board) -> Choice:
         t0 = time.time()
@@ -98,8 +125,15 @@ class Player:
         if len(equal) == 1:
             return Choice(equal[0][0], 1, [], equal[0][1:], (t1 - t0, 0.0), [equal[0][0].uci()])
         read = G.stands(b, [m for m, _, _ in equal])
+        keep = [True] * len(read)
+        if L.PLAYER_QUIET != "claims":
+            before = (PL.plan(b, b.turn), PL.plan(b, not b.turn))
+            for r, (m, _, _) in zip(read, equal):
+                r["plan"] = PL.does(b, m, before)["marks"]
+            if L.PLAYER_QUIET == "plan_rule":
+                keep = PL.kept_by_rule([r["plan"] for r in read])
         x = np.array([self.feat(r) for r in read])
-        k = int(np.argmax(x @ self.w))
+        k = int(np.argmax(np.where(keep, x @ self.w, -np.inf)))
         fired = sorted(np.nonzero(x[k])[0], key=lambda i: -abs(self.w[i]))[:L.PLAYER_REASONS]
         return Choice(equal[k][0], len(equal), [(self.said(i), float(self.w[i])) for i in fired], equal[k][1:], (t1 - t0, time.time() - t1),
                       [m.uci() for m, _, _ in equal])
@@ -142,8 +176,7 @@ def _measure(name: str, rows: list, pick, knowledge: Knowledge) -> None:
 
 
 def main() -> None:
-    with open(paths.experiment("explain", "goal_reach_part.jsonl")) as f:
-        learned = [r for r in map(json.loads, f) if r["game"] >= L.PLAYER_LEARNS_FROM_GAME]
+    learned = learning_rows()
     t = time.time()
     w = learn(learned, L.PLAYER_FAMILY)
     fit_s = time.time() - t

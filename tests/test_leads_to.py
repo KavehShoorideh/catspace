@@ -153,3 +153,40 @@ def test_a_wish_is_named_with_its_target_who_bears_on_it_and_who_comes_too_late(
     got = C.does(b, chess.Move.from_uci("a1a7"))
     assert ("a wish nearer", C.told(C.named(b.copy().__class__("6k1/R4p2/8/3B4/8/8/5P2/6K1 b - - 1 1"), chess.WHITE)[0]) + " (was within 1)") in got
     assert all(word in C.SERVES + C.HARMS for word, _ in got)
+
+
+def test_the_plan_of_a_side_is_its_nearest_wish_and_a_move_is_read_by_the_race_of_the_two_plans():
+    from catspace.incubator.analyst.experiments.explain import plan as PL
+    b = chess.Board("6k1/5p2/8/3B4/8/8/5P2/R5K1 w - - 0 1")   # White: the pawn on f7 falls within 1 (the rook comes); Black has no plan
+    mine, theirs = PL.plan(b, chess.WHITE), PL.plan(b, chess.BLACK)
+    assert mine["target"] == chess.F7 and mine["within"] == 1 and theirs is None
+    assert PL.first(mine, theirs) == "mine first" and PL.first(None, mine) == "theirs first" and PL.first(None, None) == "no plan"
+    got = PL.does(b, chess.Move.from_uci("a1a7"))
+    assert got["state"] == "mine first" and got["marks"] == [0] and got["words"][0][0] == "advances" and "f7" in got["words"][0][1]
+    assert PL.does(b, chess.Move.from_uci("d5g2"))["marks"] == []                       # the bishop can come back within the same move: nothing changes
+    assert PL.kept_by_rule([[0], [1], []]) == [True, False, False] and PL.kept_by_rule([[1], []]) == [True, True]
+    assert PL.kept_by_rule([[4 + 2], [4 + 0]]) == [True, False]                          # where theirs is first, the move that meets stays
+    q = chess.Board("6k1/8/8/8/8/2n5/8/R5K1 w - - 0 1")                                  # a knight as the target
+    assert PL.plan(q, chess.WHITE)["kind"] == chess.KNIGHT
+
+
+def test_the_quiet_choice_of_the_player_is_a_door_and_every_kind_chooses_a_legal_move_with_its_reasons():
+    import numpy as np
+
+    from catspace.incubator.analyst.experiments.explain import claim_player as P
+    from catspace.incubator.analyst.experiments.explain import goal_reach as G
+    from catspace.incubator.analyst.experiments.explain import plan as PL
+    b = chess.Board("6k1/5p2/8/3B4/8/8/5P2/R5K1 w - - 0 1")
+    kept = L.PLAYER_QUIET
+    try:
+        for kind in L.PLAYER_QUIET_KINDS:
+            L.PLAYER_QUIET = kind
+            w = np.zeros(2 * G.F + (PL.N if kind == "plan_learned" else 0))
+            if kind == "plan_learned":
+                w[2 * G.F + 0] = 1.0                                   # where mine first: the move advances the mover's plan
+            c = P.Player(w, ("now",)).choose(b)
+            assert c.move in b.legal_moves
+            if kind == "plan_learned" and c.forced is None and c.equal > 1:
+                assert PL.does(b, c.move)["marks"] == [0] and c.reasons and "advances" in c.reasons[0][0]
+    finally:
+        L.PLAYER_QUIET = kept
