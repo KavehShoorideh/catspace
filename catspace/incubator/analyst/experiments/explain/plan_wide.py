@@ -14,13 +14,17 @@ THE PLAN OF A SIDE, one for each kind of wish: its nearest wish of that kind, th
 HELD (`limits.PLAN_HELD = "held"`): the plan of a side is the plan it had when it was last to move (read on the board's own stack of moves), its
 target followed through the moves made since, as long as a wish on that target still stands; otherwise its nearest wish. A move is then read for
 what it does to THAT wish (the same target after the move), not for whichever wish is nearest after it.
+HELD FIRST (`"held_first"`, 2026-12-21, after the trace of `held`): the held wish is the plan only while no wish of the side is NEARER; nobody keeps
+to a slower plan when a faster one stands. WHY NOT `held` (traced, `_same` in `does`): a move that gave the other side a new and nearer wish (a
+unit left to be taken) bore no mark `allows`, since only the held target was followed; and a side was read as after a wish one move off while
+a unit of the other side fell now.
 SHOWN (`limits.PLAN_SURE = "shown"`): the plan of the other side is SAID WITH CERTAINTY when the move it just made advanced a wish of its own (made
 it, no wish stood on that target before, or brought it nearer): the nearest such wish is then its plan, whatever else is nearer. Otherwise its plan is a guess (its nearest or held wish). The state of
 the race is apart by it: where their plan is first, shown or guessed.
 THE RACE: the mover is first when its nearest plan of any kind needs no more moves than the other side's.
 
 INTERFACE (written before the body).
-  `Kind(wishes, held, sure)`                  which reading: a tuple of `WISHES`, "held" | "nearest", "shown" | "none". `asked()`: the one the doors name.
+  `Kind(wishes, held, sure)`                  which reading: a tuple of `WISHES`, "held" | "held_first" | "nearest", "shown" | "none". `asked()`: the one the doors name.
   `named(b, side, wishes) -> list[dict]`      the wishes: {"wish", "target", "within", "gain", "bear", "guard", "late"}.
   `read(b, kind) -> dict`                     the position before a move, read once: {"mine": {wish: plan | None}, "theirs": {...}, "shown": bool,
                                               "state": one of `states(kind)`}. `b` carries its stack of moves where the game is known.
@@ -123,6 +127,15 @@ def _same(some: list, wish: str, target):
     return next((w for w in some if w["wish"] == wish and w["target"] == target), None)
 
 
+def _kept(some: list, wish: str, target, held: str):
+    """the plan of the kind `wish` among `some` for a side that held a wish on `target`: `held`: that wish while it stands; `held_first`: that wish
+    only while no wish is nearer (nobody keeps to a slower plan when a faster one stands); else the nearest"""
+    near, same = _nearest(some, wish), _same(some, wish, target) if target is not None else None
+    if same is None or held == "nearest" or (held == "held_first" and near["within"] < same["within"]):
+        return near
+    return same
+
+
 def _follow(wish: str, target, move: chess.Move):
     """the target of a wish after `move`: a unit that moved is followed; a square beside the king stays the square"""
     return move.to_square if wish != "king" and target is not None and move.from_square == target else target
@@ -142,30 +155,28 @@ def read(b: chess.Board, kind: Kind) -> dict:
     theirs = {w: _nearest(now[not me], w) for w in kind.wishes}
     shown = False
     stack = list(b.move_stack)
-    if stack and (kind.held == "held" or kind.sure == "shown"):
+    if stack and (kind.held != "nearest" or kind.sure == "shown"):
         one = b.copy()
         last = one.pop()                         # the other side was to move here
         was = named(one, not me, kind.wishes)
         for w in kind.wishes:
             had = _nearest(was, w)
             still = _same(now[not me], w, _follow(w, had["target"], last)) if had else None
-            if kind.held == "held" and still is not None:
-                theirs[w] = still
+            if kind.held != "nearest" and had:
+                theirs[w] = _kept(now[not me], w, _follow(w, had["target"], last), kind.held)
             if kind.sure == "shown":
                 # the move just made advanced a wish of its side: a wish it made (no wish on that target before) or brought nearer
                 had_at = {_follow(w, x["target"], last): x["within"] for x in was if x["wish"] == w}
                 ups = [x for x in now[not me] if x["wish"] == w and (x["target"] not in had_at or x["within"] < had_at[x["target"]])]
                 if ups:
                     theirs[w], shown = min(ups, key=_key), True
-        if kind.held == "held" and len(stack) >= 2:
+        if kind.held != "nearest" and len(stack) >= 2:
             before = one.pop()                   # the mover was to move here
             was = named(one, me, kind.wishes)
             for w in kind.wishes:
                 had = _nearest(was, w)
                 if had:
-                    still = _same(now[me], w, _follow(w, _follow(w, had["target"], before), last))
-                    if still is not None:
-                        mine[w] = still
+                    mine[w] = _kept(now[me], w, _follow(w, _follow(w, had["target"], before), last), kind.held)
     a = min((p["within"] for p in mine.values() if p), default=None)
     c = min((p["within"] for p in theirs.values() if p), default=None)
     first = PL.first(None if a is None else {"within": a}, None if c is None else {"within": c})
@@ -188,11 +199,11 @@ def does(b: chess.Board, move: chess.Move, kind: Kind, before: dict | None = Non
     for i, w in enumerate(kind.wishes):
         for who, side, up, down in (("mine", me, 0, 1), ("theirs", not me, 3, 2)):
             was = before[who][w]
-            if kind.held == "held" and was is not None:
+            if kind.held != "nearest" and was is not None:
                 if who == "mine" and move.to_square == was["target"]:
                     got.append((i, up, "its plan carried out: " + told(was)))   # the mover lands on the target
                     continue
-                now = _same(after[side], w, _follow(w, was["target"], move))
+                now = _same(after[side], w, _follow(w, was["target"], move)) if kind.held == "held" else _kept(after[side], w, _follow(w, was["target"], move), kind.held)
             else:
                 now = _nearest(after[side], w)
             way = _moved(was, now)

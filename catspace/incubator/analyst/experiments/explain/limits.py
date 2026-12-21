@@ -150,6 +150,7 @@ DEEP_SECONDS_MOST = 15.0
 # worth as much as advancing its own.
 # `plan_wide` (2026-12-21, the table of `plan_wide_choose.py`, the same 3000 positions, one run): the three widenings together 56.7 percent, each
 # alone 57.9 (`wide`), 57.1 (`held`), 57.9 (`shown`), against 57.8 for `plan_learned` read again. WHY NOT: none is above the kind asked.
+# With `held_first` in place of `held` (the defect traced): 57.8 alone and 57.8 for the three together: level with the kind asked, not above.
 # `plan_wide_rule`, the loop as a rule: 51.4 percent. WHY NOT: as `plan_rule`, it throws out moves the learned weights hold good.
 PLAYER_QUIET_KINDS = ("plan_learned", "claims", "plan_rule", "plan_wide", "plan_wide_rule")
 PLAYER_QUIET = "plan_learned"
@@ -161,8 +162,11 @@ PLAYER_QUIET = "plan_learned"
 PLAN_WISHES = ("unit", "shut", "king")
 # `held`: the plan a side had when it was last to move stays its plan while a wish on that target stands. `nearest`, the kind kept: read fresh each
 # move. WHY NOT: a move was read for whichever wish was nearest after it, not for what it did to the wish the side was after.
-PLAN_HELD_KINDS = ("held", "nearest")
-PLAN_HELD = "held"
+# `held_first` (2026-12-21): the held plan only while no wish of the side is nearer. WHY NOT `held`, traced position by position (91 better, 110
+# worse than `nearest`): it followed the held target alone, so a move that gave the other side a new, nearer wish bore no mark `allows` (10413 such
+# marks lost on 87740 moves), and a side was read as after a slower wish while a unit fell now.
+PLAN_HELD_KINDS = ("held_first", "held", "nearest")
+PLAN_HELD = "held_first"
 # `shown`: the other side's plan is said with certainty where the move it just made advanced it, and the race is apart by that. `none`, the kind
 # kept: its nearest wish is taken for its plan. WHY NOT: a guess and a plan the other side acted on were held alike.
 PLAN_SURE_KINDS = ("shown", "none")

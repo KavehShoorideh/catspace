@@ -6,7 +6,7 @@ THE READINGS (`READINGS`), side by side, each a `plan_wide.Kind`; the marks of e
 the games asked by the weights of the other:
   `unit, nearest`       the kind before (`plan.py`), read again by the new piece: the line to be beaten.
   `wide`                the wishes `shut` and `king` beside `unit`.
-  `held`                the plan held across moves.
+  `held`                the plan held across moves. `held first`: held only while no wish of the side is nearer (after the trace of `held`).
   `shown`               the other side's plan said with certainty where its last move advanced it.
   `wide, held, shown`   the three together.
 and THE LOOP AS A RULE on the three together (`plan_wide.kept_by_rule`), the claims choosing among the moves that stay.
@@ -35,8 +35,9 @@ from catspace.incubator.analyst.experiments.explain import plan_wide as W
 from catspace.io import paths
 
 READINGS = {"unit, nearest": W.Kind(), "wide": W.Kind(W.WISHES), "held": W.Kind(("unit",), "held"), "shown": W.Kind(("unit",), "nearest", "shown"),
-            "wide, held, shown": W.Kind(W.WISHES, "held", "shown")}
-ALL = "wide, held, shown"
+            "wide, held, shown": W.Kind(W.WISHES, "held", "shown"), "held first": W.Kind(("unit",), "held_first"),
+            "wide, held first, shown": W.Kind(W.WISHES, "held_first", "shown")}
+ALL = "wide, held first, shown"
 
 
 def name_of(kind: W.Kind) -> str:
