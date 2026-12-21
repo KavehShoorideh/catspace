@@ -83,3 +83,20 @@ def test_the_two_kinds_of_material_behind_one_door():
     # before the sacrifice the bishop's check on d3 is not safe: the king takes it, and the proof reads on past the knight taken back
     rows = {r[0]: r for r in R.safe_moves(chess.Board(BEFORE_THE_SACRIFICE))}
     assert not rows["Bd3+"][5] and rows["Bd3+"][2] >= 3
+
+
+def test_the_proof_read_along_a_plan_proves_what_the_wide_one_proves_and_never_disproves():
+    """SYSTEM_SPEC 9, "THE PLAN DIRECTS THE READING": the attacker's own moves are a door (`mate.rs: Own`); the defender keeps every move."""
+    assert set(L.PROOF_OWN_KINDS) == {"all", "zone", "plan"} and L.PROOF_OWN == "all"
+    for own in L.PROOF_OWN_KINDS:
+        # THE WHY-NOT of the kinds that leave moves out: the mate ten moves off has moves that wait and a king that walks from afar; they follow
+        # no plan by the rule, so only the wide kind proves it
+        verdict, line, _ = cs_threats.forced_plan(AFTER_THE_KING_TAKES, True, 0, L.MATE_PROOF_POSITIONS, own, [chess.B1])
+        assert (verdict == "proven" and _plays_to_mate(AFTER_THE_KING_TAKES, line)) if own == "all" else verdict == "not decided", own
+        assert cs_threats.forced_plan("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", True, 0, 1000, own)[:2] == ("proven", ["a1a8"])
+        # material: the rook takes a loose knight, 3 pawns at a settled position
+        assert cs_threats.forced_plan("6k1/5ppp/8/8/8/8/n7/R5K1 w - - 0 1", True, 3, 1000, own, [chess.A2])[:2] == ("proven", ["a1a2"])
+    # a draw by having no move: the wide kind disproves it by the rules; a kind that leaves moves out never says "disproven"
+    assert cs_threats.forced_plan("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", True, 0, 1000, "all")[0] == "disproven"
+    assert cs_threats.forced_plan("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", True, 0, 1000, "zone")[0] == "not decided"
+    assert cs_threats.forced_plan("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", True, 0, 1000, "plan", [chess.G7])[0] == "not decided"

@@ -63,6 +63,14 @@ MATE_PROOF_POSITIONS = 20_000
 # off is "not decided". WHY A LIMIT AT ALL: with none the search went thousands of moves down lines that only shuffle (traced on a queen, rook and
 # knight against a bare king) and did not come back. The mate of the rook given up on b1 is ten own moves.
 PROOF_OWN_MOVES = 16
+# THE ATTACKER'S OWN MOVES IN THE PROOF ARE A DOOR (2026-12-21; SYSTEM_SPEC 9, "THE PLAN DIRECTS THE READING"; `rust/threats_reader/src/mate.rs: Own`,
+# asked through `cs_threats.forced_plan`). `all`: every legal move, the kind kept and the one asked. `zone`: only the moves that follow the plan on
+# the squares of the other king; `plan`: on the targets of the side's wishes. WHY NOT `zone` or `plan` (`explain/trace_plan_read.py`, one run): they
+# prove what `all` proves and no more, and make as many positions doing it; the positions of a proof go to the defender's replies, which no kind
+# narrows, and the method already reads first where those are fewest. And a mate with moves that wait or a king that walks from afar (the mate ten
+# moves off of `tests/test_mate_proof.py`) is proven by `all` alone: such moves follow no plan by the rule.
+PROOF_OWN_KINDS = ("all", "zone", "plan")
+PROOF_OWN = "all"
 
 # THE FIRST NUMBERS OF AN UNREAD NODE in the mate question, a door with kinds (SYSTEM_SPEC 9, "THE FIRST NUMBERS OF AN UNREAD NODE ARE A DOOR"):
 # `default` (1 and 1, the method's own, the kind kept), `mobility` (the published one, by the count of moves), `conditions` (the unmet conditions of

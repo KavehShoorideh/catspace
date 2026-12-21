@@ -174,6 +174,23 @@ fn forced_material(py: Python<'_>, fen: &str, attacker_white: bool, floor: i32, 
     }))
 }
 
+/// THE PROOF READ ALONG A PLAN (`mate::Own`): `floor` 0 asks mate, more asks that many pawns at a settled position; `own`: "all" | "plan" | "zone";
+/// `squares`: the plan's squares (python-chess numbers), read by the kind "plan". -> (verdict, a line of the proof, positions).
+#[pyfunction]
+#[pyo3(signature = (fen, attacker_white, floor, fuse, own, squares=vec![], moves=limits::PROOF_OWN_MOVES))]
+fn forced_plan(py: Python<'_>, fen: &str, attacker_white: bool, floor: i32, fuse: u64, own: &str, squares: Vec<u32>, moves: u32) -> PyResult<(String, Vec<String>, u64)> {
+    let pos = pos_of(fen)?;
+    let mut t = shakmaty::Bitboard::EMPTY;
+    for s in squares { t.add(shakmaty::Square::new(s)); }
+    let own = mate::Own::of(own, t).ok_or_else(|| PyValueError::new_err(format!("no such kind of own moves: {own}")))?;
+    let attacker = Color::from_white(attacker_white);
+    Ok(py.allow_threads(|| {
+        let ask = if floor <= 0 { mate::Ask::Mate } else { mate::Ask::Material { floor, base: mate::balance(&pos, attacker) } };
+        let r = mate::forced_by(&pos, attacker, ask, fuse, mate::First::Default, moves, own);
+        (r.verdict.text().to_string(), r.line.iter().map(uci).collect(), r.opened)
+    }))
+}
+
 #[pyfunction]
 fn legal_moves(fen: &str) -> PyResult<Vec<String>> {
     let pos = pos_of(fen)?;
@@ -205,6 +222,7 @@ fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(forced_mate, m)?)?;
     m.add_function(wrap_pyfunction!(forced_material, m)?)?;
     m.add_function(wrap_pyfunction!(forced_mate_plan, m)?)?;
+    m.add_function(wrap_pyfunction!(forced_plan, m)?)?;
     m.add_function(wrap_pyfunction!(legal_moves, m)?)?;
     m.add_function(wrap_pyfunction!(set_limits, m)?)?;
     m.add_function(wrap_pyfunction!(set_floors, m)?)?;

@@ -23537,3 +23537,35 @@ OBS, the last two rows read by hand where they could be: pawn offers and takings
 
 READING OF THE WHOLE: across the three traces the reader is mostly right about material and the move is still wrong. 28 of the 54 shut-outs and all 6 trees are material won or kept as said, with the game decided by what material does not count: the king under attack, a trade made while behind, what a pawn was given for. The gap is in the VALUE (material and mate are its only units), not in the prior among equal moves, which is where the plan work of 2026-12-20 and 2026-12-21 was spent. NOT DONE, named: a value that counts the king's danger; the 15 positions of the last two rows not read by hand one by one.
 
+
+
+ONE POSITION READ BESIDE A PERSON; THE PLAN DIRECTING THE READING, BUILT AND NOT ASKED; WHERE THE PLAYER LOSES NOW (2026-12-21, branch `explain`; SYSTEM_SPEC 9, "THE PLAN DIRECTS THE READING"; Kaveh, to the reading of the whole just above: "Material shoild be fine. Look at a trace of a position and compare with what a human would think. You want the trace to match the human thought process as much as possible", then "what do you think we should do? Keep doing it. If you know what to do, do it").
+
+THE POSITION (r2q1rk1/pbpn1ppp/1p2pb2/8/3P3P/3B1NN1/PPP2PP1/R2QK2R w, the bishop given on h7). A person starts from the goal (h7 guarded by the king alone), lets the goal name the move, reads only the moves that serve it against each reply of the king, and stops at mate, at clear material, or where the attack plainly runs on. The player asked for a tree of its own and found none, valued every move by material (the bishop's taking shut out), and used the plan only to choose among the quiet moves left, though the wish on h7 was named. Asked one move deeper on each reply of the king the reader does say mate or the queen won in the lines where the king steps out or the knight is taken. Three things part the two: the plan comes last, not first; the reading is wide and short, not narrow and deep; material is counted while checks still run.
+
+BUILT, the second of these: the attacker's own moves in the proof-number search are a door (`mate.rs: Own`; `cs_threats.forced_plan`; `threats/limits.PROOF_OWN`): `all` (kept), `plan` (only the moves that follow the plan on the targets of the side's wishes and the other king's square), `zone` (on the other king's square and those beside it). The defender keeps every move, so a proof is a proof and nothing is disproven by a kind that leaves moves out. A first rule of "nearer" (the least over all the plan's squares) missed a rook going e8-e6 for a check on g6, traced to its line and made per square. 1 test (`tests/test_mate_proof.py`).
+
+THE TABLES (`explain/trace_plan_read.py`, one run, guides):
+OBS, where the player of 2026-12-20 (tactics first, `plan_learned`) gives up expected score, 1000 positions, 83.4 in all:
+| the step that chose | positions | given up | of it in falls above 0.2 |
+|---|---|---|---|
+| the best move among the equal moves, another chosen | 722 | 65.8 | 51.1 in 123 |
+| the best move shut out by the reader | 18 | 7.3 | 6.5 in 12 |
+| a tactic played | 190 | 7.0 | 6.2 in 14 |
+| one move alone | 70 | 3.3 | 3.1 in 6 |
+OBS, the 24 largest falls among the equal moves (each 0.49 or more), the proof asked for mate and for 9, 5, 3, 1 pawns; something proven, of 24:
+| own moves | the mover, fuse 20000 | the mover, fuse 200000 | the other side after the move played, 20000 | the same, 200000 |
+|---|---|---|---|---|
+| `all` | 0 | 3 | 3 | 5 |
+| `zone` | 0 | 2 | 3 | 3 |
+| `plan` | 1 | 2 | 3 | 4 |
+The positions made are the same in every kind (a median of 100000 and of 1000000 over the five questions); the seconds a median of 0.6 to 0.8 and of 5.4 to 8.2.
+SET: `PROOF_OWN = "all"`. The kinds that follow a plan prove no more and make as many positions: the positions of a proof go to the defender's replies, which they do not narrow.
+
+ASKED TOO, since the kind by order's material claim is not asked whether it stands (named not done on 2026-12-19): the player once with material by proof number alone (`MATERIAL_BY_ORDER = False`, 970 s). OBS: near the best 69.8 percent and 0.103 of expected score given up a position, against 71.7 percent and 0.083 with both kinds. SET: both kinds stay. The results are kept as `claim_player_part_material_by_proof.jsonl` and `claim_player_part_material_by_both.jsonl`.
+
+TRACED, the 3 of the 24 where the proof refutes the move played at the fuse asked now and the player still held it equal to the best: (a) a bishop and a knight for a rook and a pawn, level by the standard worths; (b) a rook ending where both moves lose the same material and only one loses the game; (c) 4k2r/pp1bbpp1/3p4/Pq1PP3/3pP3/BP4r1/5QB1/R4RK1 b: after the best move (the queen takes b3) the tree by order credits the other side with 2 pawns by the check on f7, "the defender has no move that answers", while the proof number search at the same fuse proves nothing there and the outside program has that check losing; so the best move was held level with a move that loses a pawn. This is the claim by order not asked whether it stands. A test of what the other side can take at once would not catch it: what follows the check is a line, not one taking.
+
+CORRECTION of the reading of the whole above (it stays as written). It said the gap is in the value and not in the prior among equal moves. By the first table most of what is given up is among the moves the reader holds equal, so the choice among equal moves is where the loss is. And of the 24 largest of those falls a forced mate or gain is within the proof's reach, at ten times the fuse, in 3 for the mover and 5 against the move played: for most of them no reading we can afford separates the two moves by material. Both stand beside Kaveh's "Material shoild be fine": on these positions material read to this depth does not tell the two moves apart, and I have read only two of the 24 beside a person.
+
+NOT DONE, named: the other 22 falls read beside a person one by one; the defender's replies narrowed to those that meet the threat (the relevance of lambda search), the only narrowing that would let a proof go deeper; the plan naming the candidate move before the value is taken (the first of the three things); the claim by order asked whether it stands.

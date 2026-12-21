@@ -22,7 +22,7 @@
 use cs_tactics::subgoal::proof_number::{solve, Disproof, Expansion, Mover, Problem, Status};
 use cs_tactics::subgoal::proof_table::{Numbers, Table};
 use rustc_hash::FxHashMap;
-use shakmaty::{Chess, Color, Move, Position, Role};
+use shakmaty::{Bitboard, Board, Chess, Color, Move, Piece, Position, Role, Square};
 
 use crate::reader::{exchange_gain, king_squares, worth};
 use crate::rules::{key, legal, pass, pieces, play};
@@ -41,7 +41,66 @@ pub struct Mate { pub verdict: Verdict, pub line: Vec<Move>, /** the plan of the
 /// `opened` counts EVERY time the moves of a node are made, a node read again too (the method reads nodes again as its thresholds move, and among
 /// positions that repeat it can do so without end while opening nothing new: 2026-12-19, traced on a boxed king). THE FUSE is on that count: once
 /// met, a node is given back as a disproof that rests on the path (never stored), the search unwinds, and the verdict is NOT_DECIDED.
-struct MateProblem { attacker: Color, fuse: u64, opened: u64, ask: Ask, first: First }
+struct MateProblem { attacker: Color, fuse: u64, opened: u64, ask: Ask, first: First, own: Own }
+
+/// THE ATTACKER'S OWN MOVES ARE A DOOR (branch `explain`, 2026-12-21; SYSTEM_SPEC 9, "THE PLAN DIRECTS THE READING"; after one position was read
+/// beside how a person reads it: a person starts from the goal, lets it name the moves, and reads those moves deep against every reply).
+/// `All`: every legal move of the attacker, the kind kept. WHY NOT `All` alone: asked again with 100 times the positions it found the win in 3 of
+/// the 6 largest falls among the moves held equal; it spends its positions on moves that serve nothing.
+/// `Plan(squares)`: only the moves that FOLLOW THE PLAN, where the plan is the squares it names (the targets of the side's wishes) and the square
+/// of the defender's king. `Zone`: the same with the plan being that king's square and the squares beside it, where it stands at each position.
+/// A MOVE FOLLOWS THE PLAN (one rule, `follows`) when it takes or promotes, or the attacker's units bear on the plan's squares more times after it
+/// than before (a unit comes to bear, a line opens, a check), or the unit moved is NEARER to bearing on them than it was (it bears in one more
+/// move and did not before). THE DEFENDER KEEPS EVERY LEGAL MOVE, so a proof found is a proof (the published way of mate solvers, which give the
+/// attacker checks alone; PARADISE, Wilkins 1980, for moves named by a plan). What is not found is NOT DECIDED, never disproven.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Own { All, Plan(Bitboard), Zone }
+
+impl Own {
+    pub fn of(name: &str, squares: Bitboard) -> Option<Own> {
+        match name { "all" => Some(Own::All), "plan" => Some(Own::Plan(squares)), "zone" => Some(Own::Zone), _ => None }
+    }
+    /// the plan's squares at `pos` (None: every move is read)
+    fn squares(self, pos: &Chess, attacker: Color) -> Option<Bitboard> {
+        let king = pos.board().king_of(!attacker)?;
+        match self {
+            Own::All => None,
+            Own::Plan(s) => Some(s | Bitboard::from_square(king)),
+            Own::Zone => Some(shakmaty::attacks::king_attacks(king) | Bitboard::from_square(king)),
+        }
+    }
+}
+
+/// How many times the units of `side` bear on the squares `t`.
+fn bearings(b: &Board, side: Color, t: Bitboard) -> u32 {
+    let occ = b.occupied();
+    t.into_iter().map(|s| b.attacks_to(s, side, occ).count() as u32).sum()
+}
+
+/// How far a unit of `side` on `sq` is from bearing on `t`: 0 it bears now, 1 it bears after one move of its own, 2 otherwise.
+fn far(b: &Board, side: Color, role: Role, sq: Square, t: Bitboard) -> u32 {
+    let occ = b.occupied();
+    let piece = Piece { color: side, role };
+    if !(shakmaty::attacks::attacks(sq, piece, occ) & t).is_empty() { return 0; }
+    let steps = if role == Role::Pawn {
+        match sq.offset(if side == Color::White { 8 } else { -8 }) { Some(s) if !occ.contains(s) => Bitboard::from_square(s), _ => Bitboard::EMPTY }
+    } else {
+        shakmaty::attacks::attacks(sq, piece, occ) & !b.by_color(side)
+    };
+    if steps.into_iter().any(|s| !(shakmaty::attacks::attacks(s, piece, occ) & t).is_empty()) { 1 } else { 2 }
+}
+
+/// Whether the attacker's move `m` at `pos` follows the plan whose squares are `t` (see `Own`).
+fn follows(pos: &Chess, after: &Chess, m: &Move, attacker: Color, t: Bitboard) -> bool {
+    if m.is_capture() || m.is_promotion() { return true; }
+    if bearings(after.board(), attacker, t) > bearings(pos.board(), attacker, t) { return true; }
+    match *m {
+        // nearer to ANY ONE square of the plan (2026-12-21, traced on a rook that went e8-e6 for a check on g6: it already stood one move
+        // from another square of the plan, so the least over all the squares did not fall)
+        Move::Normal { role, from, to, .. } => t.into_iter().any(|s| { let one = Bitboard::from_square(s); far(after.board(), attacker, role, to, one) < far(pos.board(), attacker, role, from, one) }),
+        _ => false,
+    }
+}
 
 /// A NODE: the position and THE OWN MOVES LEFT (the attacker's moves the position may still be read with). It is the layer's own `reach`: a node
 /// with the attacker to move and none left is disproven BY THE LIMIT, which the table uses only at that count or less. WHY A LIMIT AT ALL
@@ -145,7 +204,14 @@ impl Problem for MateProblem {
         if self.opened >= self.fuse { return Expansion::Decided(Status::Disproven(Disproof::Path)); }
         self.opened += 1;
         let left = if n.0.turn() == self.attacker { n.1 - 1 } else { n.1 };
-        Expansion::Children(legal(&n.0).iter().map(|m| (play(&n.0, m), left)).collect())
+        let plan = if n.0.turn() == self.attacker { self.own.squares(&n.0, self.attacker) } else { None };
+        let kids: Vec<Node> = legal(&n.0).iter().filter_map(|m| {
+            let after = play(&n.0, m);
+            if plan.is_some_and(|t| !follows(&n.0, &after, m, self.attacker, t)) { None } else { Some((after, left)) }
+        }).collect();
+        // no move follows the plan: not read further, a disproof that rests on the limit (never a disproof by the rules)
+        if kids.is_empty() { return Expansion::Decided(Status::Disproven(Disproof::Limit)); }
+        Expansion::Children(kids)
     }
     fn spent(&mut self) -> bool { self.opened >= self.fuse }
     fn first(&self, n: &Node) -> Numbers {
@@ -223,12 +289,15 @@ pub fn forced_material(pos: &Chess, attacker: Color, floor: i32, fuse: u64, move
 }
 
 /// `moves`: the most moves of its own the attacker may make in a line (the limit of the reading: a mate or a gain further off is NOT DECIDED).
-pub fn forced(pos: &Chess, attacker: Color, ask: Ask, fuse: u64, first: First, moves: u32) -> Mate {
-    let mut problem = MateProblem { attacker, fuse, opened: 0, ask, first };
+pub fn forced(pos: &Chess, attacker: Color, ask: Ask, fuse: u64, first: First, moves: u32) -> Mate { forced_by(pos, attacker, ask, fuse, first, moves, Own::All) }
+
+/// `own`: which of its moves the attacker is read with (the door `Own`). With a kind other than `All` nothing is ever DISPROVEN.
+pub fn forced_by(pos: &Chess, attacker: Color, ask: Ask, fuse: u64, first: First, moves: u32, own: Own) -> Mate {
+    let mut problem = MateProblem { attacker, fuse, opened: 0, ask, first, own };
     let mut table: Table<u128> = Table::new();
     let answer = solve(&mut problem, &mut table, (pos.clone(), moves));
     let met = answer.spent || problem.opened >= fuse;
-    let verdict = if answer.numbers.pn == 0 { Verdict::Proven } else if answer.numbers.dn == 0 && !met && !answer.by_limit { Verdict::Disproven } else { Verdict::NotDecided };
+    let verdict = if answer.numbers.pn == 0 { Verdict::Proven } else if answer.numbers.dn == 0 && !met && !answer.by_limit && own == Own::All { Verdict::Disproven } else { Verdict::NotDecided };
     let (mut line, mut plan) = (Vec::new(), Vec::new());
     if verdict == Verdict::Proven {
         let (mut memo, mut at, mut left) = (FxHashMap::default(), pos.clone(), moves);
