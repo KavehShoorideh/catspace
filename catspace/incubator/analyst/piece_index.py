@@ -37,7 +37,7 @@ TITLE, NAMES = 230, 10
 
 
 def _files() -> list:
-    out = subprocess.run(["git", "ls-files", *PATTERNS], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")
+    out = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", *PATTERNS], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")
     return sorted(p for p in out if p and not any(s in p for s in SKIP))
 
 
