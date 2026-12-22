@@ -23739,3 +23739,30 @@ THE DESIGN, the interface before any body.
                written again; the Python mirror in `threat_reader.py` tested equal, as today. Lean first: the charge is `composedValue` said for
                every part and not the first alone, to be stated there before it is relied on.
 NOT IN IT, named: a charge that is a mate threatened and not material (the reader's mate proof owns it); units arriving in a later move.
+
+### 2026-12-22, branch `explain`: the two sources read for the exchange evaluator, and what they change in the design (proposed, not built)
+
+Kaveh, to exchanges whose charged units depend on one another: "you need a system to resolve basically from the one with the least number of
+dependencies, some sort of a topological resolution", then "Yes" to reading the decomposition paper first. READ (docs/LITERATURE.md, 2026-12-22):
+Mueller's decomposition search in full, and chapter 3 of Allis's thesis (dependency-based search) from the thesis itself.
+WHAT THEY SAY TO US.
+ (1) THE VALUE OF ONE EXCHANGE IS NOT A NUMBER ONCE THERE IS ANOTHER. The swap count assumes the sides take in turn on the one place. Where the
+     other side may answer elsewhere, a side may move twice running on a place; the local thing to keep is the small GAME (what each side can do
+     next there and what it leads to), with no side to move. The count is that game read in strict turns.
+ (2) INDEPENDENT EXCHANGES ARE COMBINED BY PLAY, NOT BY ADDING: the side to move takes the move of the greatest incentive. For two units of one side
+     each to be taken or saved this is the fork: the taker has the greater and the owner saves the next (the second-best threat of
+     `forcing_frame.double_threat`, there a lemma mined by hand).
+ (3) NEITHER SOURCE RESOLVES DEPENDENT PARTS. Mueller requires that a move in one subgame leave the others unchanged and gives no method where they
+     share anything; Allis's reduction is proved for one agent under monotonicity and is not sound in general against a second side. So the order of
+     resolution Kaveh asks for is NOT in what was read; what the sources do instead is make the dependent parts ONE local game and search it whole.
+ (4) OUR CASE IS KINDER THAN GO: a taking only removes units, so a local game of takings has no cycle and ends (the limit Mueller names does not
+     arise), and a side that may make any other move may always stop.
+THE DESIGN, CHANGED BY THIS (the interface of the note before stands; the body is other):
+  the exchanges of a position are grouped by the units they share (a unit that bears on two places, a unit behind another, a unit tied); a GROUP is
+  one local game, searched whole over the takings on its places with either side free to move or stop; groups that share nothing are combined by a
+  search over the groups as wholes, which is exact and small because each group is already a table; an answer says its group, its order, and
+  whether it stands. Kaveh's resolution from the least dependencies is kept as the ORDER INSIDE A GROUP where its dependencies have no loop: it
+  saves work and is not needed for the answer to be right. WHAT COULD SINK IT, to be measured before any body is written: sliders bear on many
+  places, so the groups of a real position may be one group, and then this is the search of every taking on the board, which exists
+  (`forcing_frame.py`, the bridge of `exchange_law.py`). THE FIRST STEP PROPOSED is that count alone: on the kept positions, how many places are
+  in play, how the groups fall out, and what a group costs to search against the whole board's takings.

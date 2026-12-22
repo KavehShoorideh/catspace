@@ -592,3 +592,26 @@ vector_quantize_pytorch (installed, read from source):
 QGT adoptions: question selector gets z-loss (c_z=1e-3) on question AND attention
 logits + Switch balance loss (c_B=0.01, per-decision); levels = ResidualLFQ with
 EnCodec dropout multiple-of-4; no jitter/dropout.
+
+2026-12-22, read for the exchange evaluator (ANALYST_PLAN of that day; SYSTEM_SPEC 9 "DERIVED FACTS"):
+Mueller, "Decomposition Search" (IJCAI 1999; read in full as the proceedings' text; the formula of a
+  local value and the definition of an incentive were not in the copy read):
+  a game that splits into subgames where "each move ... corresponds to a move in one subgame and leaves
+  all other subgames unchanged"; each subgame is searched LOCALLY with NO player to move ("there is no
+  player-to-move-next in a subgame": all local sequences, one side moving several times running), no
+  pass generated; its value is a combinatorial game in canonical form, not a number; the board's move
+  is found by comparing incentives ("If one incentive dominates all others, an optimal move has been
+  determined"), else by summing the games (Conway 1976). Exact. Go endings: 420 local nodes for a 62
+  move solution in 1.1 s where alpha-beta needed 78,629,573 nodes for 24 of the 89 points. NOT in it:
+  subgames that share anything (shared points are "a rare special case", no method); cycles end the
+  local evaluation; "no worst case guarantee" against minimax. Theory: Berlekamp, Conway, Guy, Winning
+  Ways; Berlekamp and Wolfe, Mathematical Go.
+Allis, "Searching for Solutions in Games and Artificial Intelligence" (thesis 1994), chapter 3,
+  dependency-based search: SINGLE-AGENT; states are sets of attributes, operators have a precondition,
+  a delete and an add set; two operators are independent when "changing the order of application does
+  not influence the outcome"; the reduced space holds every solution when the operators are MONOTONOUS
+  (an attribute is never made again after it is deleted), the goal is SINGULAR (one attribute) and no
+  path is redundant; a node is made by an operator that depends on the last one (dependency stage) or
+  on several nodes joined (combination stage). In a two-sided game it applies only where the other
+  side has a single reply (threat sequences), and there the reduced space "may neither be sound nor
+  complete". On its test puzzle the space searched is more than 1200 times smaller than depth-first.
