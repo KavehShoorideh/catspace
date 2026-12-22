@@ -13,13 +13,13 @@ k7/1p1p1p2/1PpKpP2/2P1P3/p7/8/6N1/3b4 w - - bm Nf4; id "BLIND.I"; c0 "draw"; c1 
 4KBbn/5p2/5Pp1/3k4/3N2P1/7p/8/8 b - - bm g5; id "BLIND.M"; c0 "black wins"; c1 "Lc0 blog 2018-10, 'Achilles heel of chess engines', position M";
 5N2/6N1/q2k3p/8/6p1/4K1PP/B5P1/8 w - - bm Nf5+; id "BLIND.N"; c0 "draw"; c1 "Lc0 blog 2018-10, 'Achilles heel of chess engines', position N";
 4bq2/5pbK/3kp3/1p1p2p1/pP1PPP2/P5B1/P7/5Q2 w - - bm fxg5+; id "BLIND.O"; c0 "draw"; c1 "Lc0 blog 2018-10, 'Achilles heel of chess engines', position O";
-6r1/6r1/2p1k1pp/p1pbP2q/Pp1p1PpP/1P1P2NR/1KPQ3R/8 b - - bm Qf5; id "BLIND.P"; c0 "draw"; c1 "Lc0 blog 2018-10, 'Achilles heel of chess engines', position P";
+6r1/6r1/2p1k1pp/p1pbP2q/Pp1p1PpP/1P1P2NR/1KPQ3R/8 b - - id "BLIND.P"; c0 "white wins"; c1 "Lc0 blog 2018-10, 'Achilles heel of chess engines', position P; THE SOURCE CLAIMS A DRAW by Qf5, not borne out 2026-12-21: White breaks by c4 and Rxc3 and wins in the outside program's play, not proven";
 r7/7k/5R2/p3p3/Pp1pPp2/1PpP1Pp1/K1P3P1/8 w - - bm Kb1; id "BLIND.Q"; c0 "draw"; c1 "Lc0 blog 2018-10, 'Achilles heel of chess engines', position Q";
 6N1/6p1/1B2P3/6r1/6Pk/5ppP/6P1/7K w - - bm e7; id "BLIND.R"; c0 "draw"; c1 "Lc0 blog 2018-10, 'Achilles heel of chess engines', position R";
 3k4/p1pq3p/1p5R/4P3/P6P/2PN4/1PN3K1/8 w - - bm Nd4; id "BLIND.S"; c0 "draw or better"; c1 "Lc0 blog 2018-10, 'Achilles heel of chess engines', position S";
 2n1k3/1pPp2B1/pP1Pp3/P3Pp2/2R2Pp1/2K3np/5P1P/8 w - - bm Kd3; id "BLIND.T"; c0 "white wins"; c1 "Lc0 blog 2018-10, 'Achilles heel of chess engines', position T";
 k1b5/Pp1p1ppp/1P1P1P1P/5p1K/5P2/3p1P2/8/2N5 w - - bm Nb3; id "BLIND.U"; c0 "white wins"; c1 "Lc0 blog 2018-10, 'Achilles heel of chess engines', position U";
-4r3/p1p1pPp1/P1P1P1P1/5K2/3p2P1/7p/3P1ppr/3R1nkq w - - bm fxe8=N; id "BLIND.V"; c0 "white wins"; c1 "Lc0 blog 2018-10, 'Achilles heel of chess engines', position V";
+4r3/p1p1pPp1/P1P1P1P1/5K2/3p2P1/7p/3P1ppr/3R1nkq w - - bm fxe8=N; id "BLIND.V"; c0 "white wins"; c1 "Lc0 blog 2018-10, 'Achilles heel of chess engines', position V; proven 2026-12-21 by our proof-number search, mate in 19, checked by the rules alone";
 5kbQ/pp4p1/n3p2p/3p2r1/7N/2PPP2P/PP3PP1/4n2K b - - bm Rxg2; id "BLIND.W"; c0 "black better"; c1 "Lc0 blog 2018-10, 'Achilles heel of chess engines', position W";
 3k1b2/2p3r1/1pP1P3/pP3Q2/N1K5/1P6/r7/8 b - - bm Rxa4+; id "BLIND.X"; c0 "draw"; c1 "Lc0 blog 2018-10, 'Achilles heel of chess engines', position X";
 8/p7/kpP5/qrp1b3/rpP2b2/pP4b1/P3K3/8 w - - id "BLIND.Penrose"; c0 "draw"; c1 "Penrose 2017, placement written from memory, not from a page";

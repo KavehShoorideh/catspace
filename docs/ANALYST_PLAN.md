@@ -23588,3 +23588,21 @@ from the printed lines: in 8 of the 12 the claim held in the program's own play 
 says 1.1 to 7.3 pawns for Black); in 4 it did not (A, F, P decisive after the key move; V a stalemate in 3 plies where a win is claimed), so there
 either the source is wrong or the program defending cannot hold what it does not see: NOT SETTLED. L, M, T, W: the long look has the claimed result
 and the game at 500000 positions a move did not reach it. NOT DONE, named: the four unsettled claims proven or refuted; our reader asked.
+
+### 2026-12-21, branch `explain` (SYSTEM_SPEC 9): the four unsettled positions of `ENGINE_BLIND.epd` settled; what Stockfish 19 carries for this
+
+Kaveh: "go ahead and settle the unsettled ones ... Is there any positions that Stockfish itself uses in its code about this?" ONE RUN EACH, printed
+by scratch programs as OBS lines.
+- V (a win by promoting to a knight): THE CLAIM IS RIGHT AND PROVEN. Our proof-number search (`cs_threats.forced_plan`, mate, every move of the
+  attacker) proves a mate in 19 from the position in 0.3 s and 178672 positions; the proof walked by the rules alone, Black given every legal reply:
+  76 positions, the longest line 37 plies. Stockfish 19 scores the position 0 after 200000235 positions (depth 186) and plays into stalemate.
+- A (a draw by giving a knight): supported. Before the key move the program scores -212 hundredths of a pawn and prefers another move; after it, -4
+  and then 0 at every move of the source's line (20000000 positions each; 0 at the line's end after 200002833).
+- F (a fortress by giving the bishop): supported. From the end of the source's line the program drew against itself by repetition in 20 plies at
+  5000000 positions a move while scoring it between -299 and -136; -207 after 200001133 positions.
+- P (a fortress by giving the queen): NOT BORNE OUT. From the end of the source's line White won against itself in 111 plies, and again in 125 plies
+  with Black given 20 times White's positions a move (White breaks by c4 and Rxc3). Not proven. The suite now says `white wins` for P, with the
+  source's claim kept in its note.
+- The source of Stockfish 19 (`assets/engines/stockfish_19_src`): the word fortress is not in it; the evaluation is scaled down linearly with the
+  fifty-move counter (`evaluate.cpp`), and a move that shuttles a piece is detected only to limit the search (`search.cpp`, `is_shuffling`); the
+  positions of `benchmark.cpp` are for speed and a signature, seven small endings among them carry a result in a comment that nothing checks.
