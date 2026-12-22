@@ -23766,3 +23766,63 @@ THE DESIGN, CHANGED BY THIS (the interface of the note before stands; the body i
   places, so the groups of a real position may be one group, and then this is the search of every taking on the board, which exists
   (`forcing_frame.py`, the bridge of `exchange_law.py`). THE FIRST STEP PROPOSED is that count alone: on the kept positions, how many places are
   in play, how the groups fall out, and what a group costs to search against the whole board's takings.
+
+### 2026-12-22, branch `explain`: THE BONES OF REASONING THAT ITERATES, for the exchange and the save (proposed, not built)
+
+Kaveh: "rounds upon rounds ... when I go deep in one place, that information is not lost ... somebody hoping to escape to this square ... later, when
+we calculate it ... go back"; "where do I spend my computation effort"; "some sort of hard attention, where we have a query and a key and an answer,
+but they're all kind of interpretable"; "everything does not change from move to move"; "There might be some prior work on this in our own repo and
+in the literature. So let's start there"; then "Okay, then do it".
+WHAT EXISTS (the inventory of this day, an agent's reading with lines, now in `docs/PIECE_MAP.md`): this machinery was built FIVE TIMES and is in
+the tree, none of it called by the player: the event loop with a parent waiting on its children (plan 40), the reasoning graph and worklist with
+questions queued and answers served by what they read (plan 74), the fact store with justifications (52.19), the question sheet with levels and a
+wake / break memory (78.41 to 78.43), the working memory and the analysis core (79.73, 79.75), the controller by value of computation (88).
+WHAT THEY MEASURED, which this design must answer: the sheet's event memory was right and "NO TIME SAVED" (a fresh sheet 218.9 ms, kept 214.8 ms),
+the cause named there: the unit kept, a whole way, read many places, and what would survive a move is "the reach of one unit, the obstacle on one
+step, one exchange on one place" (not started); the core's memory gave 0 differences in 2800 analyses and saved about a tenth; a step and a step
+back cost about 57 microseconds against about 43 to read small facts again; "a mark invalidates; it does not discover"; the frame pool cost 6
+times and is off; of 93754 moves none left the other side's whole list of moves untouched. Each was judged by TIME SAVED on answers that could be
+had without it. THE CASE HERE IS OTHER: an exchange whose value needs another exchange's answer cannot be had without asking it, so the sharing is
+for being RIGHT, and the units are the small ones that note named.
+THE LITERATURE (search excerpts): tabling (a question waiting on an unfinished answer is suspended and resumed; one answer for every asker);
+assumption-based truth maintenance (a fact carries the assumptions it holds under); blackboard systems (levels on one board, an agenda; their own
+finding that reacting to changes alone plans poorly and goals had to be added); the worklist to a fixed point; rational metareasoning (a
+computation is worth what it could change in the choice). A rule of our rule text is a head of hard attention: a pattern with holes is the query,
+the bound fields of a fact are the key, the match is exact, the matched rows are the value, a round of the rules is a layer.
+THE BONES. One table, the working memory that exists (`cs_rep::working`), and nothing beside it.
+  B1 A QUESTION IS AN ENTRY WITH A NAME. The name is the query and the key in one: the kind of question, its arguments in the game's relations, the
+     side, and the SUPPOSITION it is asked under (none, or "this unit stands on that place", "this unit is gone"). The same name is the same
+     entry (`put`: the held id comes back and the meeting is counted): one answer, every asker.
+  B2 AN ANSWER IS BOUNDS WITH A BASIS: least and most, forced or estimate, and why not. A question asked and not yet answered IS an entry: its
+     bounds are the widest the rules allow. That entry is the marker "someone is waiting on this".
+  B3 ASKING IS DEPENDING. The asker names what it needs; it gets the entry as it stands and is recorded as depending on it (`depends_on`); what it
+     read of the board is recorded by the reader (`Reader`), never written by hand.
+  B4 A ROUND: take one entry that is marked or unanswered, by its priority; its owner reads it again; if its answer changed, `replace` marks every
+     entry that depends on it, to the end of the chain (that is the going back); if it stands, `clear`. Rounds end when nothing is marked, or the
+     budget is spent, and then what is left is said as an estimate and by name.
+  B5 A LOOP of dependence is refused by the store as it stands (`replace` refuses a cycle); the entries of a loop become ONE entry of the kind
+     `group`, answered whole. Where there is no loop the order Kaveh asks for falls out: an entry is read when what it depends on stands.
+  B6 A MOVE IS A CHANGE: `touch` marks the entries that read a changed row and their dependents and recomputes nothing; `step` and `back` are the
+     search going down and up, undone exactly. Nothing is thrown away at a move.
+  B7 A SUPPOSITION is the store's supposed node (`step_gap`), built and never written to: entries put under it carry the mark, are named by it, and
+     are found again by every question that supposes the same.
+  B8 THE PRIORITY: the stake of what waits on the entry, times how much of its range an answer could remove, over what the reading is expected to
+     cost (the sheet's expected cost from what was seen at that kind; the controller's rule), with one more factor Kaveh named: how long the
+     answer is likely to stand (what it reads is small and far from play).
+THE EXCHANGE AND THE SAVE AS KINDS OF QUESTION, the first users:
+  `bears(place, side)`              level 0, from the rule text (`derived`).
+  `exchange(place, taker)`          the local game on a place; asks `bears`, and for each unit that may take part `charge(unit)`.
+  `charge(unit)`                    what the other side newly wins once the unit has left: asks `exchange` of the places the unit serves, under the
+                                    supposition "this unit is gone".
+  `save(unit)`                      whether the owner can keep an attacked unit by one move: asks `safe(place, unit)` for each place it can go to,
+                                    and `exchange(its place)` under "this guard stands there" for each guard that can come.
+  `safe(place, unit)`               `exchange(place)` under the supposition "this unit stands on that place"; asked by every `save` and every
+                                    landing that needs it, answered once.
+  `group(names)`                    the entries of a loop, searched whole over their takings and savings.
+  `sum(names)`                      groups that share nothing, combined by play (the taker takes the greatest, the owner saves the next).
+WHERE IT IS JUDGED: against the exact search of takings and checks (`exchange_law.bridge`), on real positions: how often the answer is right, how
+often it says it stands and is wrong, how many entries a position needs, how many are marked by a move and how many of those in fact changed.
+OPEN, for Kaveh: (a) the working memory is Rust in the older crates with no door from Python: a door, or the first form in Python on the same
+contract; (b) the decided rule "no cache beside the working memory" would make the reader's own tables guests of it one day: not now; (c) whether
+the supposition is written as the store's gap or as part of the name alone.
+NOT IN IT, named: learning which question to ask; mate threats as charges; the reader's trees moved onto the table.
