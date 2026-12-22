@@ -23650,3 +23650,18 @@ front, no tie. The square b3 is NOT a false cover there: the rook on d3 bears on
 OLDER GUARD TESTS FAIL ON THE BRANCH AND DID BEFORE (manifests, the keeper's source, the engine's crates and twelve certificates against older
 commits); none names this work. THE STEPS LEFT: S3 the derived facts as inputs of the fitted quiet choice, one table; S4 a derived conclusion as a
 goal of the proof search; S5 measured. The door of S2 is `derived.rows`.
+
+### 2026-12-22, branch `explain` (SYSTEM_SPEC 9, "DERIVED FACTS"): step S3 measured, step S4 asked on the two positions; THE PLAN AND THE RESULT DISAGREE
+
+ONE RUN EACH, guides. S3 (`explain/derived_choose.py`, 3000 positions, 87740 quiet moves, the derived facts of every move read in 12 s on 11
+workers, a position a median of 42.1 ms of one core; 24 marks, a relation's count rising or falling for the mover and the other side): near the best
+`claims` 56.6 percent, `claims, plan` (the kind asked) 57.8, `claims, derived` 56.8, `claims, plan, derived` 57.8; expected score given up 0.173,
+0.167, 0.174, 0.168. LEVEL: no kind of the quiet choice is made to read them. The weights read rightly (the mover's `en_prise` rising -1.39 and
+-1.51 in the two halves, falling +1.25 and +2.35; the mover's `sole_cover` falling +0.97 and +0.82) and the halves agree in sign on 16 of 24 marks.
+S4 AS WRITTEN (a derived conclusion as the plan squares of the proof-number search), asked by a scratch program on the two positions of Kaveh: no
+gain of 3 or more is proven for Black on either, with every move or with the moves directed at the squares the derived facts name, at 20000, 200000
+and 2000000 positions (7 to 9 s the last). So on the position that asked for this work the derived fact is true and exact and neither consumer the
+plan named turns it into the move: what the pinned pawn allows there is a pawn walking to promote, a PLAN and not a gain inside the reading.
+WHAT THE INVENTORY POINTS TO INSTEAD: the races of the plan count guards by geometry and name the pin as not read (`pawn_race.py`, `plan_wide.py`,
+`wish_cases.py`); `bears` is the guard that counts. PROPOSED, NOT BUILT: the guards of the plan's races read by `bears` as a kind behind a door, the
+count by geometry kept; then the two positions and one table. NOT DONE: S4 and S5 as written.

@@ -4,7 +4,7 @@ MADE BY `python -m catspace.incubator.analyst.piece_index build`; never edited b
 head. Search it with `... piece_index search <words>` (which reads the files as they stand, and `docs/PIECE_MAP.md` first). The capabilities in the
 words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rule 13.
 
-2274 files; 19 have no head and are listed by the names they give.
+2275 files; 19 have no head and are listed by the names they give.
 
 
 ## catspace/approaches/bootstrap_mate
@@ -446,6 +446,7 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 - `deep_quiet.py` THE LARGE QUIET LOSSES READ DEEPER: WHEN DO THE TWO LINES PART IN MATERIAL (branch `explain`, 2026-12-20; SYSTEM_SPEC 9, "TACTICS FIRST, GOAL REGRESSION WHERE THERE IS NONE"; Kaveh: "Anytime there's something untraced and it seems... GIVES: kind, main
 - `deeper.py` THE SAME MISTAKES, THE READER DEEPER (branch `explain`, 2026-12-18; SYSTEM_SPEC 9, "EXPLAINING IS THE MEASURE"; the question after the seed facts did not sort the quiet mistakes: how many of them are tactics out of the reader's re... GIVES: main
 - `derived.py` DERIVED FACTS FROM THE RULE TEXT: THE DOOR OF THE EXPERIMENT `explain` (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS"; ANALYST_PLAN steps S1 and S2; Kaveh: "we want the ability to have derived facts, and we want the... GIVES: outweighs_text, text, rows, said, main
+- `derived_choose.py` WHAT THE DERIVED FACTS EARN IN THE QUIET CHOICE (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS"; ANALYST_PLAN step S3; Kaveh: "Do it"). GIVES: said, marks, feat, main
 - `engine_blind.py` POSITIONS WHERE A PERSON'S CONCEPT DECIDES AND AN ENGINE'S SCORE IS KNOWN TO BE WRONG, KEPT FOR TESTING (branch `explain`, 2026-12-21; SYSTEM_SPEC 9; Kaveh: "dig up a few examples and to keep in our back pocket for testing"). GIVES: load, main, gap, deep
 - `explain.py` THE SHARE OF MISTAKES THE READER EXPLAINS (branch `explain`, 2026-12-18; SYSTEM_SPEC 9, "EXPLAINING IS THE MEASURE"). GIVES: kind_of, explain_one, run, main
 - `false_alarms.py` THE READER'S FALSE ALARMS, sorted (branch `explain`, 2026-12-18; SYSTEM_SPEC 9, "EXPLAINING IS THE MEASURE"; Kaveh: "Yep" to the false alarms first). GIVES: main
