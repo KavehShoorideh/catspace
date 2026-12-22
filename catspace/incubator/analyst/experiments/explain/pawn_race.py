@@ -27,10 +27,12 @@ INTERFACE (written before the body).
 Who calls: nobody yet; `race` and `margin` are what the wish list (step S2) is to price a wish with.
 NOT IN IT, named: the high end of an arrival (the other side blocking or chasing); a unit that must first be let through by another; who is to move;
 in `margin`, the worth of the units that arrive (a pawn bearing on a pawn against a queen bearing on it): `exchange` reads it; in `exchange`, a
-unit behind another on one line, and a pin.
+unit behind another on one line. A PIN IS READ SINCE 2026-12-22 behind the door `limits.RACE_BEARING` (the kind `bears`: a unit tied off the square,
+`derived.rows`, does not bear on it).
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import random
@@ -42,6 +44,7 @@ import chess
 import numpy as np
 
 from catspace.incubator.analyst.discovery import regress as RG
+from catspace.incubator.analyst.experiments.explain import derived as DV
 from catspace.incubator.analyst.experiments.explain import leads_to as T
 from catspace.incubator.analyst.experiments.explain import limits as L
 from catspace.incubator.analyst.experiments.explain import quiet as Q
@@ -51,13 +54,21 @@ from catspace.io import paths
 MARGINS = ("now",) + tuple(f"within {j}" for j in range(1, L.RACE_MOVES + 1))
 
 
+@functools.lru_cache(maxsize=4096)
+def _tied_off(fen: str) -> frozenset:
+    """the (unit, square) pairs of a position where the unit attacks the square and is tied off it (`derived.rows`, the relation `tied_off`)"""
+    return frozenset((chess.parse_square(x[1] + x[2]), chess.parse_square(x[3] + x[4])) for x in DV.rows(fen)["tied_off"])
+
+
 def arrivals(b: chess.Board, side: bool, square: int, k: int) -> list:
-    out = []
+    assert L.RACE_BEARING in L.RACE_BEARING_KINDS, L.RACE_BEARING
+    out, tied = [], _tied_off(b.fen()) if L.RACE_BEARING == "bears" else frozenset()
     for sq in chess.SquareSet(b.occupied_co[side]):
         if sq == square:
             continue
         if square in b.attacks(sq):
-            out.append((0, b.piece_type_at(sq)))
+            if (sq, square) not in tied:   # a unit tied off the square does not bear on it, and is not read as arriving later (NAMED: the tie may end)
+                out.append((0, b.piece_type_at(sq)))
             continue
         r = RG.reach_price(b, sq, square, k)
         if r is not None and r["material"] == 0:

@@ -125,6 +125,13 @@ PLAYER_REASONS = 3
 RACE_MOVES = 3
 # INVENTED. How many plies of the game from the position a pawn is watched for being taken.
 RACE_PLIES = 24
+# THE DOOR: WHAT COUNTS AS BEARING ON A SQUARE NOW in the race (`pawn_race.arrivals`; 2026-12-22, SYSTEM_SPEC 9, "DERIVED FACTS"). `geometry`, the kind
+# kept: a unit that attacks the square bears on it. `bears`: a unit TIED OFF the square (`rules/derived/chess_ties.gdl`: tied on a line the square is
+# not on) does not bear and is left out of the race. SET by a printed table (`derived_choose.py race`, one run, 3000 positions): `bears` asked. The
+# marks of the plan differ in 4.11 percent of the moves, in 888 positions; the quiet choice is level (57.92 against 57.79 percent near the best,
+# 0.1665 against 0.1674 expected score given up). WHY NOT `geometry`: it counts as a guard a unit that cannot take; it is kept for the comparison.
+RACE_BEARING_KINDS = ("geometry", "bears")
+RACE_BEARING = "bears"
 # INVENTED. How many games of the pool are read (`QUIET_POSITIONS_A_GAME` positions each).
 RACE_GAMES = 300
 

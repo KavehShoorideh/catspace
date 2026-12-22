@@ -112,3 +112,18 @@ def test_the_tie_to_the_king_is_the_absolute_pin_and_the_chain_of_the_position_i
 def test_outweighs_is_the_given_worths_and_the_royal_kind():
     t = D.outweighs_text()
     assert "(outweighs queen rook)" in t and "(outweighs king queen)" in t and "(outweighs bishop knight)" not in t and "(outweighs pawn" not in t
+
+
+def test_a_unit_tied_off_a_square_is_left_out_of_the_race_by_the_kind_bears_and_counted_by_geometry():
+    from catspace.incubator.analyst.experiments.explain import limits as L
+    from catspace.incubator.analyst.experiments.explain import pawn_race as P
+    b, kept = chess.Board(SWITCHED), L.RACE_BEARING
+    try:
+        L.RACE_BEARING = "geometry"
+        assert P.arrivals(b, chess.WHITE, chess.D3, 0) == [(0, chess.PAWN), (0, chess.QUEEN)]      # the pawn on c2 and the queen guard the rook
+        L.RACE_BEARING = "bears"
+        assert P.arrivals(b, chess.WHITE, chess.D3, 0) == [(0, chess.QUEEN)]                       # the pawn is tied to the queen: it does not
+        assert P.arrivals(chess.Board(AS_PLAYED), chess.WHITE, chess.D3, 0) == [(0, chess.PAWN), (0, chess.ROOK)]   # no tie, nothing left out
+    finally:
+        L.RACE_BEARING = kept
+    assert kept in L.RACE_BEARING_KINDS

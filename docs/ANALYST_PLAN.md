@@ -23665,3 +23665,18 @@ plan named turns it into the move: what the pinned pawn allows there is a pawn w
 WHAT THE INVENTORY POINTS TO INSTEAD: the races of the plan count guards by geometry and name the pin as not read (`pawn_race.py`, `plan_wide.py`,
 `wish_cases.py`); `bears` is the guard that counts. PROPOSED, NOT BUILT: the guards of the plan's races read by `bears` as a kind behind a door, the
 count by geometry kept; then the two positions and one table. NOT DONE: S4 and S5 as written.
+
+### 2026-12-22, branch `explain` (SYSTEM_SPEC 9, "DERIVED FACTS"): the guards of the plan's races read by `bears`, a door; switched on
+
+Kaveh: "Ok" to "Shall I build the guard count into the plan's races?". SEARCHED FIRST (`piece_index search guard race bear pin`): every race of the
+plan goes through one function, `pawn_race.arrivals`, called by `wish_cases`, `wish_reach` and `plan_wide`; the door is put there and nowhere else.
+BUILT: `limits.RACE_BEARING` (`geometry` kept, `bears`): a unit that attacks the square and is tied off it (`derived.rows`, read once a position) is
+left out. On the position with rook and queen changed about the guards of the rook on d3 are the pawn and the queen by geometry, the queen alone by
+`bears`; the plans of the two sides are the same by both kinds on both positions (Black's on the position as played: "the queen on d3 falls within
+1: the rook in 1, the rook in 1 bear on it", which is the move the outside program has first). ONE RUN (`derived_choose race`, 3000 positions, 55 s
+on 11 workers, a position a median of 0.20 s of one core): the marks of the plan differ in 3604 moves (4.11 percent) of 888 positions; near the best
+57.79 percent by geometry and 57.92 by `bears`, expected score given up 0.1674 and 0.1665. LEVEL, and `bears` is the count that is right, so it is
+ASKED; the inputs of the quiet choice were read again with it (`plan_choose read`: `plan_learned` 57.9 percent, 0.166) and the copy by geometry is
+kept beside (`plan_choose_part_geometry.jsonl`). 1 test more. NOT DONE, named: the player played again on its 1000 positions with the door on; a
+tie that ends within the race's moves; the tied unit read in the EXCHANGE on a square when it arrives later; the 24 largest falls read for how often
+a guard that cannot guard is what was missed.
