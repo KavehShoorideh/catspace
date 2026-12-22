@@ -23699,3 +23699,43 @@ knight attacked by a pawn that is tied on the file to its queen (the derived `ti
 advances with tempo. THE TIE IS THE DECIDING FACT IN 2 OF THE 6 AND PART OF A THIRD, as a fact TRUE BEFORE THE MOVE that says what is and is not
 attacked, not as a count the move changes. NAMED: the reader's exchange reads no pin (`threat_reader.py`, its own note); in 2 and 6 the move the
 player made was held equal by the reader and loses by the outside program's score. NOT DONE: the reader's exchange read with `bears`.
+
+### 2026-12-22, branch `explain` (SYSTEM_SPEC 9, "DERIVED FACTS"): positions 2 and 6 TRACED; THE EXCHANGE EVALUATOR, A DESIGN (proposed, not built)
+
+Kaveh: "This problem need a proper fix regardless of the two failures. So lets design a proper exchange evaluator and also trace the problem after".
+THE TRACE (a scratch program, one look): MY GUESS WAS WRONG. In position 6 the reader holds the bishop to e7 at 0 for both sides: it does NOT count
+the knight on c6 as lost, because its tree reads the pawn taking and the rook taking the queen as moves (the plain exchange alone says 2 for the
+pawn's taking, and 4 for the rook's taking after it). In position 2 every queen move is 0 for both sides. The best moves win there by lines longer
+than the trees read (the outside program: 5.7 pawns by the pawn to e4, 4.0 by the queen to d3) and the moves played lose by its score with no unit
+lost inside the reading. So neither fall is traced to the plain exchange; the count is wrong as a count and was not what lost these.
+WHAT EXISTS, searched first (`piece_index search exchange swap see xray`, `lean_index search exchange`, `duty`): Lean `Ideas.Exchange` (the capture
+game: `valueF` the true minimax with either side free to choose the capturer or stop, `cheapestXF` with the units behind uncovered) and
+`Ideas.ExchangeLaw` (`seeB`, `seeXB`, the hypotheses of the honest frame: noKing, noPin, noXray, noPromotion, noOtherCapture, noOverload, noCheck,
+noInterpose, noArrival; `composedValue = seeB - intermezzoB`, the frames added; the law itself an unproved Prop); `exchange_law.py` its mirror with
+the exact bridge; the bite of the exceptions measured in October (noOtherCapture 62 percent, noXray 32, noKing 20, noCheck 3 of the frames where
+the static count says win and the exact value falls short); `forcing_frame.py` (the exchange joined with every capture elsewhere);
+`rust/engine/tactics/src/sheet/exchange.rs` (the Lean lists in Rust, game-free, with units behind); `defense.py` (a part that costs more elsewhere
+does not count, one level); `regress.duty_after` and Lean `Ideas.Duty`. ON THE TRUNK: `cs_threats` `reader::exchange_gain` and its Python mirror,
+the plain swap with the king's rule and the promotion, no unit behind, no legality, no charge, no word on whether it may be trusted.
+THE DESIGN, the interface before any body.
+  `exchange(position, place, taker) -> Answer`, asked for either side (one reasoning, any side).
+  `Answer { value, stands, why_not: [names], order: [units], charges: [(unit, pawns, the place it served)] }`
+    `value`    what the taker is ahead by, in pawns, by THE CAPTURE GAME on the place (Lean `Exchange.valueF`): each side takes with the unit that is
+               best for it or stops.
+    WHO MAY TAKE PART: a unit that bears on the place, and behind it on its line the units uncovered as it takes (Lean `seeXB`); a part that the
+               rules do not allow is no part (the absolute pin, a king onto a place still borne on): asked of the game, not named.
+    THE CHARGE (Kaveh's form): a unit that takes part leaves the place it stood on; what the other side then wins by the plain exchange on ANOTHER
+               place, beyond what it could win there before, is charged to that part. In the game this is one more choice at each turn: STOP AND
+               CASH the best charge standing against the other side's last part, in place of taking back. The sum decides.
+    `stands`   true only where the hypotheses of the honest frame hold for what was NOT read into the value (no check in between, no unit arriving,
+               no interposing); otherwise false with the names in `why_not`. A value that does not stand is an ESTIMATE: it orders what is read
+               and proves nothing (as `sheet/questions.rs` marks it).
+  WHERE IT STOPS: the charge is priced ONE LEVEL deep, by the plain exchange with the other units as they stand. Deeper is the reader's, which reads
+               moves. The stop is said in the answer: a charge whose own exchange has a charged part is named in `why_not`.
+  KINDS BEHIND ONE DOOR (`threats/limits.EXCHANGE`): `plain` (the kind kept), `law` (parts by the rules, units behind), `charged` (`law` and the
+               charge). THE REFEREE: the exact bridge of `exchange_law.py` (captures and checks searched to the end) on the positions of games; one
+               printed table of how often each kind's value is the bridge's, and how often `stands` is true and wrong. Then the reader's table once.
+  WHERE IT LIVES: Rust, `rust/threats_reader/src/exchange.rs` (not a layer crate), the lists taken from `cs_tactics::sheet::exchange` and not
+               written again; the Python mirror in `threat_reader.py` tested equal, as today. Lean first: the charge is `composedValue` said for
+               every part and not the first alone, to be stated there before it is relied on.
+NOT IN IT, named: a charge that is a mate threatened and not material (the reader's mate proof owns it); units arriving in a later move.
