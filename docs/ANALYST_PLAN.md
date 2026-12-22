@@ -23628,3 +23628,25 @@ THE STEPS, each a piece behind its interface, tested alone:
   S5  MEASURED: the two positions of Kaveh, then the 24 largest falls, then the 1000 positions once.
 NOT IN IT, named: chance inside the logic; a compiler of rule text; updating facts after a move; mate threats as a reason a guard must stay (S1
 takes the pin and the two duties first).
+
+### 2026-12-22, branch `explain` (SYSTEM_SPEC 9, "DERIVED FACTS"): WHAT EXISTED, THE PLAN REVISED, AND STEP S1 BUILT
+
+Kaveh: "Be sure to check for what already exists", then "Make it a standing rule to always check what exists or to maintain an index" (AGENTS.md rule
+13, `piece_index`, `docs/PIECE_MAP.md`). CORRECTED from the note before: a translator from rule text to Rust EXISTS (`discovery/gdl_to_rust.py`,
+plans 79.37 to 79.59; reached from tests only, a measure and a reference by SYSTEM_SPEC 11), with a pass that tags every read of an answer with its
+clause; a keeper by support exists (`game/src/keeper.rs`, tests only); the generic "moving it costs more" exists and is proved (`regress.duty`, Lean
+`Ideas.Duty`); pins with bite, disabled defence and effective defenders exist in the older Python (`relations.py`, `defense.py`, `pin.py`,
+`overload.py`). None of the present player's facts come from rule text. FOUND TO CONSTRAIN: three tests scan every relation name of `rules/` against
+the translator's source (so no relation may be named guards, safe, worth, covered, along, held, run); a test holds `rules/concepts` and
+`rules/learned` to an older commit; the default vocabulary file is hashed into the lemma certificates.
+REUSED: the evaluator and `cs_engine.facts`; `rules/chess.gdl` and `rules/concepts/chess.gdl`; the given worths and royal kind; the oracle test form of
+`tests/test_plan78_21_concepts.py`. NOT REUSED, why: the older Python pieces hold chess in code (the decision is rule text); the translator and the
+keeper are not on any path that plays and the evaluator's time is enough for the quiet choice.
+S1 BUILT: `rules/derived/chess_ties.gdl`, `explain/derived.py`, `tests/test_derived_ties.py` (8 tests). ONE RUN, printed: each of the six relations
+equal to its oracle on 1152 positions (tie 771 facts, tied_off 2365, false_cover 1176, en_prise 2912, sole_cover 2711, two_duties 146); the tie to the
+king equal to the absolute pin on all; on the position Kaveh showed with rook and queen changed about, 7 derived facts in 0.72 ms, among them "the
+unit on c2 is tied on the horizontal line: behind it d2, before it the slider on a2" and "it attacks b3 and cannot take there"; with the queen in
+front, no tie. The square b3 is NOT a false cover there: the rook on d3 bears on it along the rank, which is why the pawn to c4 comes first. FOUR
+OLDER GUARD TESTS FAIL ON THE BRANCH AND DID BEFORE (manifests, the keeper's source, the engine's crates and twelve certificates against older
+commits); none names this work. THE STEPS LEFT: S3 the derived facts as inputs of the fitted quiet choice, one table; S4 a derived conclusion as a
+goal of the proof search; S5 measured. The door of S2 is `derived.rows`.

@@ -1,0 +1,72 @@
+;;; rules/derived/chess_ties.gdl -- A GUARD THAT CANNOT GUARD, as rules (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS"; ANALYST_PLAN step S1).
+;;; The first DERIVED FACTS THAT FOLLOW LOGIC: from "this unit is tied to a line" to "it does not bear off that line" to "this square only looks covered"
+;;; to "this unit is to be taken". A DELTA composed AFTER rules/concepts/chess.gdl onto rules/chess.gdl (cs_gdl::compose), ADDITIVE ONLY: it changes no
+;;; rule of the game. The relation `outweighs` is NOT written here: it is data, made from rules/given/chess/worth.json and royal.json by the loader
+;;; (catspace/incubator/analyst/experiments/explain/derived.py) and composed before this file. Each definition is tested against an independent
+;;; python-chess oracle (tests/test_derived_ties.py). Squares are the adjacent pair (file rank); ?s is white / black; `attack` is chess.gdl's (geometry
+;;; alone: a tied unit still attacks, a unit attacks the square of its own side's unit, no x-ray).
+;;;
+;;; A FACT CARRIES ITS REASON IN ITS OWN ROW: `tie` names the unit, the unit behind it and the unit that would take; `sole_cover` names the unit covered.
+;;;
+;;; THE GENERIC DEFINITION OF A TIE, said in lifting, bearing and worth alone (true of any game with units on places): a unit X of ?s is TIED when,
+;;; lifted from the board, a unit A of the other side bears on a unit B of ?s that it did not bear on, and B is at stake: it is worth more than A, or no
+;;; unit of ?s but X bears on B. THE SHORTCUT below is that statement in the geometry of lines: A slides, X is the one unit between A and B.
+;;; It is NARROWER than Lean `Ideas.Duty` (what the other side wins by rule after the unit leaves, the whole exchange read): every tie here is a duty
+;;; there; a duty by an exchange of several takers on a guarded unit of no more worth is not a tie here. NAMED, NOT READ: a unit that must stay against a mate.
+;;;
+;;; STATIC
+;;;   (axis_of ?d ?l)                    the direction ?d runs along the axis ?l (the four axes: vertical, horizontal, rising, falling)
+;;;   (ray_on ?d ?f1 ?r1 ?f2 ?r2)        (f2 r2) lies from (f1 r1) in the direction ?d, any distance, whatever stands between
+;;;   (on_axis ?l ?f1 ?r1 ?f2 ?r2)       the two squares lie on one line of the axis ?l
+;;; DERIVED FROM THE STATE
+;;;   (guard_besides ?s ?fb ?rb ?f ?r)   a unit of ?s other than the one on (f r) attacks the unit of ?s on (fb rb)
+;;;   (tie ?s ?f ?r ?fb ?rb ?fa ?ra ?l)  the unit of ?s on (f r), not its king, is TIED on the axis ?l: behind it (nothing between) the unit of ?s on (fb rb),
+;;;                                      before it (nothing between) a unit of the other side on (fa ra) that slides along that line, and (fb rb) is at stake
+;;;                                      (it outweighs the slider, or nothing else guards it). The king behind is the absolute pin (`pinned` of concepts/chess.gdl).
+;;;   (tied_off ?s ?f ?r ?f2 ?r2)        the unit on (f r) attacks (f2 r2) by geometry and is tied on an axis that square is not on: it cannot take there
+;;;   (bears ?s ?f ?r ?f2 ?r2)           it attacks (f2 r2) and is not tied off it
+;;;   (backed ?s ?f ?r)                  some unit of ?s bears on (f r)
+;;;   (false_cover ?s ?f ?r)             ?s attacks (f r) by geometry and no unit of ?s bears on it: the square only looks covered
+;;;   (en_prise ?s ?f ?r)                the unit of ?s on (f r), not its king: the other side bears on it and ?s does not
+;;;   (cover_besides ?s ?fb ?rb ?f ?r)   a unit of ?s other than the one on (f r) bears on (fb rb), and the one on (f r) does
+;;;   (sole_cover ?s ?f ?r ?fb ?rb)      the unit on (f r) is the ONE unit of ?s that bears on the unit of ?s on (fb rb), not its king, which the other side bears on
+;;;   (two_duties ?s ?f ?r)              the unit on (f r) is the sole cover of two units: taking one draws it from the other
+;;; Negation is stratified: attack < guard_besides < tie < tied_off < bears < backed < false_cover, en_prise; bears < cover_besides < sole_cover < two_duties.
+
+(sort axis vertical horizontal rising falling)
+(signature axis_of direction axis) (signature ray_on direction file rank file rank) (signature on_axis axis file rank file rank)
+(signature outweighs kind kind)
+(signature guard_besides side file rank file rank) (signature tie side file rank file rank file rank axis)
+(signature tied_off side file rank file rank) (signature bears side file rank file rank) (signature backed side file rank)
+(signature false_cover side file rank) (signature en_prise side file rank) (signature cover_besides side file rank file rank)
+(signature sole_cover side file rank file rank) (signature two_duties side file rank)
+
+(axis_of north vertical) (axis_of south vertical) (axis_of east horizontal) (axis_of west horizontal)
+(axis_of northeast rising) (axis_of southwest rising) (axis_of northwest falling) (axis_of southeast falling)
+
+(<= (ray_on ?d ?f1 ?r1 ?f2 ?r2) (step ?d ?f1 ?r1 ?f2 ?r2))
+(<= (ray_on ?d ?f1 ?r1 ?f3 ?r3) (ray_on ?d ?f1 ?r1 ?f2 ?r2) (step ?d ?f2 ?r2 ?f3 ?r3))
+(<= (on_axis ?l ?f1 ?r1 ?f2 ?r2) (axis_of ?d ?l) (ray_on ?d ?f1 ?r1 ?f2 ?r2))
+
+;;; the tie
+(<= (guard_besides ?s ?fb ?rb ?f ?r) (true (cell ?f ?r ?s ?k)) (true (cell ?fb ?rb ?s ?kb)) (attack ?s ?fy ?ry ?fb ?rb) (distinct ?fy ?f))
+(<= (guard_besides ?s ?fb ?rb ?f ?r) (true (cell ?f ?r ?s ?k)) (true (cell ?fb ?rb ?s ?kb)) (attack ?s ?fy ?ry ?fb ?rb) (distinct ?ry ?r))
+(<= (tie ?s ?f ?r ?fb ?rb ?fa ?ra ?l) (true (cell ?f ?r ?s ?k)) (distinct ?k king) (true (cell ?fb ?rb ?s ?kb)) (slide ?d ?fb ?rb ?f ?r)
+    (slide ?d ?f ?r ?fa ?ra) (opponent ?s ?o) (true (cell ?fa ?ra ?o ?ja)) (line_of ?ja ?d) (axis_of ?d ?l) (outweighs ?kb ?ja))
+(<= (tie ?s ?f ?r ?fb ?rb ?fa ?ra ?l) (true (cell ?f ?r ?s ?k)) (distinct ?k king) (true (cell ?fb ?rb ?s ?kb)) (slide ?d ?fb ?rb ?f ?r)
+    (slide ?d ?f ?r ?fa ?ra) (opponent ?s ?o) (true (cell ?fa ?ra ?o ?ja)) (line_of ?ja ?d) (axis_of ?d ?l) (not (guard_besides ?s ?fb ?rb ?f ?r)))
+
+;;; what follows from it
+(<= (tied_off ?s ?f ?r ?f2 ?r2) (tie ?s ?f ?r ?fb ?rb ?fa ?ra ?l) (attack ?s ?f ?r ?f2 ?r2) (not (on_axis ?l ?f ?r ?f2 ?r2)))
+(<= (bears ?s ?f ?r ?f2 ?r2) (attack ?s ?f ?r ?f2 ?r2) (not (tied_off ?s ?f ?r ?f2 ?r2)))
+(<= (backed ?s ?f2 ?r2) (bears ?s ?f ?r ?f2 ?r2))
+(<= (false_cover ?s ?f ?r) (attacked ?s ?f ?r) (not (backed ?s ?f ?r)))
+(<= (en_prise ?s ?f ?r) (true (cell ?f ?r ?s ?k)) (distinct ?k king) (opponent ?s ?o) (backed ?o ?f ?r) (not (backed ?s ?f ?r)))
+
+;;; two duties
+(<= (cover_besides ?s ?fb ?rb ?f ?r) (bears ?s ?f ?r ?fb ?rb) (bears ?s ?fy ?ry ?fb ?rb) (distinct ?fy ?f))
+(<= (cover_besides ?s ?fb ?rb ?f ?r) (bears ?s ?f ?r ?fb ?rb) (bears ?s ?fy ?ry ?fb ?rb) (distinct ?ry ?r))
+(<= (sole_cover ?s ?f ?r ?fb ?rb) (bears ?s ?f ?r ?fb ?rb) (true (cell ?fb ?rb ?s ?kb)) (distinct ?kb king) (opponent ?s ?o) (backed ?o ?fb ?rb)
+    (not (cover_besides ?s ?fb ?rb ?f ?r)))
+(<= (two_duties ?s ?f ?r) (sole_cover ?s ?f ?r ?f1 ?r1) (sole_cover ?s ?f ?r ?f2 ?r2) (distinct ?f1 ?f2))
+(<= (two_duties ?s ?f ?r) (sole_cover ?s ?f ?r ?f1 ?r1) (sole_cover ?s ?f ?r ?f2 ?r2) (distinct ?r1 ?r2))

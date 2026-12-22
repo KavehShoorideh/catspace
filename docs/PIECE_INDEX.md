@@ -4,7 +4,7 @@ MADE BY `python -m catspace.incubator.analyst.piece_index build`; never edited b
 head. Search it with `... piece_index search <words>` (which reads the files as they stand, and `docs/PIECE_MAP.md` first). The capabilities in the
 words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rule 13.
 
-2271 files; 19 have no head and are listed by the names they give.
+2274 files; 19 have no head and are listed by the names they give.
 
 
 ## catspace/approaches/bootstrap_mate
@@ -445,6 +445,7 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 - `conditions.py` THE WAYS TO MATERIAL AND THEIR UNMET CONDITIONS, BESIDE THE MISTAKES (branch `explain`, 2026-12-18; SYSTEM_SPEC 9, "A SUB-GOAL IS AN UNMET CONDITION OF A WAY TO A GOAL"; Kaveh, to the proposal to list them beside the 487 mistakes ... GIVES: events, main
 - `deep_quiet.py` THE LARGE QUIET LOSSES READ DEEPER: WHEN DO THE TWO LINES PART IN MATERIAL (branch `explain`, 2026-12-20; SYSTEM_SPEC 9, "TACTICS FIRST, GOAL REGRESSION WHERE THERE IS NONE"; Kaveh: "Anytime there's something untraced and it seems... GIVES: kind, main
 - `deeper.py` THE SAME MISTAKES, THE READER DEEPER (branch `explain`, 2026-12-18; SYSTEM_SPEC 9, "EXPLAINING IS THE MEASURE"; the question after the seed facts did not sort the quiet mistakes: how many of them are tactics out of the reader's re... GIVES: main
+- `derived.py` DERIVED FACTS FROM THE RULE TEXT: THE DOOR OF THE EXPERIMENT `explain` (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS"; ANALYST_PLAN steps S1 and S2; Kaveh: "we want the ability to have derived facts, and we want the... GIVES: outweighs_text, text, rows, said, main
 - `engine_blind.py` POSITIONS WHERE A PERSON'S CONCEPT DECIDES AND AN ENGINE'S SCORE IS KNOWN TO BE WRONG, KEPT FOR TESTING (branch `explain`, 2026-12-21; SYSTEM_SPEC 9; Kaveh: "dig up a few examples and to keep in our back pocket for testing"). GIVES: load, main, gap, deep
 - `explain.py` THE SHARE OF MISTAKES THE READER EXPLAINS (branch `explain`, 2026-12-18; SYSTEM_SPEC 9, "EXPLAINING IS THE MEASURE"). GIVES: kind_of, explain_one, run, main
 - `false_alarms.py` THE READER'S FALSE ALARMS, sorted (branch `explain`, 2026-12-18; SYSTEM_SPEC 9, "EXPLAINING IS THE MEASURE"; Kaveh: "Yep" to the false alarms first). GIVES: main
@@ -1603,6 +1604,10 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 - `chess_scenario.gdl` rules/concepts/chess_scenario.gdl -- plan 78.39 (stage 1): GIVES: go, go_within2, go_within2__1, go_within3, go_within3__1, go_within3__2, strike
 - `chess_units.gdl` rules/concepts/chess_units.gdl -- RELATIONS BETWEEN UNITS as rules (plan 78.24 B): distances, king flight squares, the opposition, pawn races. GIVES: apart, diagonal_opposition, flight, in_square, king_ahead, occupied_by, opposition, reach, to_promote
 
+## rules/derived
+
+- `chess_ties.gdl` rules/derived/chess_ties.gdl -- A GUARD THAT CANNOT GUARD, as rules (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS"; ANALYST_PLAN step S1). GIVES: backed, bears, cover_besides, en_prise, false_cover, guard_besides, on_axis, ray_on, sole_cover, tie, ...
+
 ## rules/variants
 
 - `3check.gdl` rules/variants/3check.gdl -- THREE-CHECK (plan 78.1): chess (rules/chess.gdl), and the side that gives its THIRD check wins at once; any unit can still give check, so the only material draw is two bare kings. GIVES: bare, draw, goal, has_unit, next, terminal, third_check, three
@@ -2534,6 +2539,7 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 - `test_data.py` Data-layer tests: ChainRolloutSource determinism/holdout, the packed-bitboard codec round-trip, and the streaming Lichess pipeline -- filtering, shard building, and the shard reader/pair source, against the committed fixture. GIVES: test_chain_rollout_deterministic, test_chain_rollout_holdout, test_geometric_pairing_mean, test_encode_decode_roundtrip, test_open_pgn_zst_streams, test_fixture_filters, test_positions_skip_rules, test_build_shards_fixture, test_shard_reader_coverage, test_lichess_pair_source, ...
 - `test_decompose.py` planner/decompose.py on synthetic arc geometry. GIVES: unit, arc_pool, test_waypoint_scores_peak_at_arc_middle, test_direct_hop_executable_no_split, test_far_hop_decomposes_and_bottleneck_improves, test_no_midpoint_when_pool_cannot_help, test_unlikely_territory_floor, test_budget_cap, test_dry_out_on_vanishing_gains, test_waypoints_not_reused, ...
 - `test_derivative.py` Phase 2 tests: directional derivative orientation bug (spec 3.1's explicit warning) and basic ascent-cone sanity. GIVES: test_derivative_orientation_not_naive_diff, test_ascent_cone_starting_position_runs, test_damage_ignores_squares_opponent_cannot_legally_reach, test_is_squeezed_when_cone_empty
+- `test_derived_ties.py` The derived facts of rules/derived/chess_ties.gdl (SYSTEM_SPEC 9, "DERIVED FACTS"; ANALYST_PLAN step S1): every relation equals an independent python-chess oracle of its stated definition on seeded random positions and on the two ... GIVES: sq, positions, axis, slides, oracle, test_each_derived_relation_equals_its_definition_asked_of_python_chess, test_the_tie_to_the_king_is_the_absolute_pin_and_the_chain_of_the_position_it_was_asked_for, test_outweighs_is_the_given_worths_and_the_royal_kind
 - `test_discovery_challenger.py` The challenger's two gates (challenger.py): the held-out excess test and the trap / blind-spot split. GIVES: claims, test_excess_does_not_rise_with_the_base_rate, test_excess_is_one_sided_and_handles_empty_regions, test_split_into_traps_and_blind_spots, test_a_blind_spot_on_the_traps_own_boards_is_not_answered_twice, test_paired_e_value, test_one_vote_per_game, test_the_one_sided_mixture, test_choose_and_confirm_on_different_games, test_spread_takes_one_game_at_a_time, ...
 - `test_discovery_evidence.py` The surprise loop's evidence carried across rounds (surprise_loop.to_test / settle). GIVES: pend, test_the_rounds_best_starts_with_no_evidence, test_a_pending_candidate_carries_its_evidence, test_the_same_candidate_is_tested_once_with_its_evidence, test_a_pending_candidate_is_dropped_when_its_frame_changed, test_settle, test_pooled_evidence_grows_with_a_steady_lean, test_futility_by_the_reverse_e_value, test_complete_lines_leaves_a_partial_line
 - `test_discovery_known.py` The lemmas we already have, tried first (pipeline.Known / known_terms). GIVES: test_known_ranks_only_the_known_in_their_order, test_known_terms_reads_the_registry_and_the_frames, test_a_term_naming_an_absent_piece_is_constant
