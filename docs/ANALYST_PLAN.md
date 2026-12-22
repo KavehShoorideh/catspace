@@ -23680,3 +23680,22 @@ ASKED; the inputs of the quiet choice were read again with it (`plan_choose read
 kept beside (`plan_choose_part_geometry.jsonl`). 1 test more. NOT DONE, named: the player played again on its 1000 positions with the door on; a
 tie that ends within the race's moves; the tied unit read in the EXCHANGE on a square when it arrives later; the 24 largest falls read for how often
 a guard that cannot guard is what was missed.
+
+### 2026-12-22, branch `explain`: the choice of the rook to e8 traced; the derived facts on the large falls; six falls read beside a person, my reading first
+
+ONE RUN EACH, printed by scratch programs. (1) THE TRACE. On the position Kaveh showed the player's move comes from its first step, the tactic of the
+mover (`claim_player.tactic`): the mover's tree has 1 pawn at stake by the rook to e8 (the pawn on e4) and the other side's tree after it has none,
+above the 0 of the safe moves. NO DEFECT: a pawn won by force is taken before the quiet choice is asked; the outside program has that move second
+(2.5 pawns against 4.6 for the rook to a3). The plan that names the rook bearing on the queen is never asked there.
+(2) THE DERIVED MARKS ON THE FALLS: 109 falls of 0.2 or more of expected score with the best move among the equal moves and no tactic played; the
+marks of the best move and of the move played are the same in 24; in 3 of 109 the move played alone makes a derived weakness of the mover rise; the
+best move makes the mover's `en_prise` rise in 13. So a count of derived facts rising or falling by the move does not tell the two moves apart.
+(3) SIX FALLS READ, the six largest (0.86 to 1.00), my move written before the stored best move or the outside program was looked at (Kaveh
+2026-12-22: opinion first). Mine was the best move in 3 of 6 (2, 3 and 5); in the other 3 the best move was among the moves I named and not the one
+I took. What decides each, after the check: 1 an exposed king with a knight pinned to it, a rook lifted to check it; 2 a knight that attacks the
+queen and is tied to its own queen on the file (the derived `tie` says it), the queen stepping aside so that it falls; 3 an attacked queen going to
+the square that also stops a fork; 4 a second guard for the square the attack aims at; 5 an attacked knight leaving with a fork threatened; 6 a
+knight attacked by a pawn that is tied on the file to its queen (the derived `tie` says it), so the knight is not to be taken and the centre pawn
+advances with tempo. THE TIE IS THE DECIDING FACT IN 2 OF THE 6 AND PART OF A THIRD, as a fact TRUE BEFORE THE MOVE that says what is and is not
+attacked, not as a count the move changes. NAMED: the reader's exchange reads no pin (`threat_reader.py`, its own note); in 2 and 6 the move the
+player made was held equal by the reader and loses by the outside program's score. NOT DONE: the reader's exchange read with `bears`.
