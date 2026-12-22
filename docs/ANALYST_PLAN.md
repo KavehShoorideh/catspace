@@ -23606,3 +23606,25 @@ by scratch programs as OBS lines.
 - The source of Stockfish 19 (`assets/engines/stockfish_19_src`): the word fortress is not in it; the evaluation is scaled down linearly with the
   fifty-move counter (`evaluate.cpp`), and a move that shuttles a piece is detected only to limit the search (`search.cpp`, `is_shuffling`); the
   positions of `benchmark.cpp` are for speed and a signature, seven small endings among them carry a result in a comment that nothing checks.
+
+### 2026-12-22, branch `explain` (SYSTEM_SPEC 9, "DERIVED FACTS"): THE PLAN for derived facts that follow logic
+
+Kaveh: "Okay, let's go with your recommendation. What do we have to do?" WHAT EXISTS, looked up: the rule evaluator that names no game
+(`rust/engine/gdl`), the concept rule text `rules/concepts/chess.gdl` (defended, hanging, pinned to the king, fork, pawn words), the door
+`cs_engine.facts`. ONE RUN, a guide, printed by a scratch program: 12 derived relations of the concept rule text in a median of 0.64 ms a position
+(0.62 to 0.75), 141 facts on the position asked; so no compiler is needed for the quiet choice (some 30 moves a position), and it is too slow to be
+asked inside a proof of 200000 positions. On the position Kaveh showed with rook and queen changed about, the rule text says one fact that matters,
+the pawn on e4 hanging, and not the pawn on c2 pinned to the queen. The reader holds 24 moves equal on the position as played and finds the knight
+taking on e4 alone on the other, where the outside program has the pawn to c4 (one look each).
+THE STEPS, each a piece behind its interface, tested alone:
+  S1  THE RULE TEXT of the first derived fact, A GUARD THAT CANNOT GUARD, in a file beside the concept rule text: `guards`, `tied` (the generic
+      definition: moving it lets the other side take a unit worth more), its shortcut (pinned on a line to a unit worth more; the one guard of two
+      attacked units), `unguarded` and `safe` read with tied guards left out. Worth from `rules/given/chess/worth.json`. TEST: the shortcut equal to
+      the generic definition, which is asked by making every move, on positions of games; `docs/LEAN_INDEX.md` searched first.
+  S2  THE DOOR in `explain`: the facts of the quiet choice as kinds, the present rules in Python kept, the kind `derived` reading the rule text.
+  S3  USE ONE: the derived facts as inputs of the fitted quiet choice; one printed table beside the present kind sets the door.
+  S4  USE TWO: a derived conclusion (a safe square for a pawn, an unguarded unit) as a goal handed to the proof-number search, kept with the facts
+      it came from; the trace says them in order.
+  S5  MEASURED: the two positions of Kaveh, then the 24 largest falls, then the 1000 positions once.
+NOT IN IT, named: chance inside the logic; a compiler of rule text; updating facts after a move; mate threats as a reason a guard must stay (S1
+takes the pin and the two duties first).
