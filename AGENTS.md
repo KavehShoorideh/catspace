@@ -65,6 +65,14 @@ approach and never reaches into a component directly.
     exists. If a plan and the spec disagree, or the spec is silent on a choice that shapes an interface, stop and say so; never
     diverge silently. A design decision goes into the spec the same turn it is made (Kaveh 2026-11-16).
 
+13. **Search what exists before building, and index what you build.** Before writing a piece, run
+    `python -m catspace.incubator.analyst.piece_index search <words>` with the words for it AND the other words for the same thing
+    (compiler / translator; reason / provenance / support), and read what it returns; then the git history and `docs/ANALYST_PLAN.md`.
+    Say in the plan note what was found and what is reused. `docs/PIECE_INDEX.md` is made by the program from every file's own head
+    (so every new file gets a head saying what it is, what it takes and gives, who calls it); `docs/PIECE_MAP.md` is kept by hand, one
+    line a capability in the words one would ask with, its paths and its state. The commit that adds or renames a piece adds its
+    map line and runs `... piece_index build`; `... piece_index check` fails when either is behind (Kaveh 2026-12-22).
+
 ## Commands
 
 ```bash
