@@ -23826,3 +23826,36 @@ OPEN, for Kaveh: (a) the working memory is Rust in the older crates with no door
 contract; (b) the decided rule "no cache beside the working memory" would make the reader's own tables guests of it one day: not now; (c) whether
 the supposition is written as the store's gap or as part of the name alone.
 NOT IN IT, named: learning which question to ask; mate threats as charges; the reader's trees moved onto the table.
+
+### 2026-12-22, branch `explain` (SYSTEM_SPEC 9, "DERIVED FACTS", the bones): Kaveh's answers, and THE BUILD IN THREE STAGES, the interfaces before any body
+
+Kaveh: in Rust ("Only the very slow loops, like once per move, kind of should be in Python"); "It is worth doing, yes"; all the information in one
+place for a central planner, eviction if memory runs short; and "this is but one way to answer tactical questions ... all of these should go behind
+one interface". THE OPEN POINTS OF THE NOTE BEFORE, settled: (a) Rust, a door to Python only for the once-a-move call; (b) the one table is read
+strictly; (c) the supposition is part of a question's NAME in the first form (the store's supposed node is kept for the search's own steps).
+STAGE A, game-free: `rust/engine/rep/src/asking.rs` (crate `cs_rep`, beside `working.rs`, which it uses and does not copy; no game word in it).
+  `Name { kind, args, side, supposing }`        a question: its kind, its arguments, the side, what it supposes; `text()` is its one written form.
+  `How { Forced, Estimate, NotAsked }`; `Answer { least, most, how, by, spent, why_not }`   bounds in the question's own unit (whole numbers), how
+                                                they were got, the name of the way that gave them, what it spent, and why it does not stand.
+  `trait Way`  THE ONE DOOR: `name()`, `asks(&Name) -> bool`, `widest(&Name) -> (least, most)`, `cost(&Name) -> u64`,
+               `ask(&mut self, &Name, &mut Asker, allowance) -> Answer`. A way reads the position only through the `Asker`: `rows(..)`, `holds(..)`
+               (the store's recording `Reader`), and `ask(&Name) -> Answer`, which hands back the other question's answer AS IT STANDS and records
+               the dependence; a question never asked before is put with its widest bounds and `NotAsked`: the mark that someone waits.
+  `Table`      over ONE `WorkingMemory`: `want(Name, stake)` (a question the caller wants); `round(ways, rows, allowance) -> Option<Round>` (the
+               entry of the greatest priority among the marked and the not asked is read by the way of least expected cost that asks it; changed
+               bounds `replace` it and mark its dependents, unchanged ones `clear` it); `run(ways, rows, budget) -> Ran { rounds, spent, left }`;
+               `answer(&Name)`; `step(Change)` and `back()` (a move and its undoing: marks, nothing recomputed); `waiting()`, `counts()`.
+               TWO SOUND ANSWERS TO ONE NAME are met (the greater least, the lesser most); an estimate never narrows a forced bound.
+               A LOOP OF DEPENDENCE is found when a way asks a question that already depends on the one being read; the names of the loop are
+               handed to `Way::ask_group`, answered whole, and held as one entry.
+               THE PRIORITY: the stake wanted of it or of what waits on it, times the width its bounds still have, over the cost expected.
+  TESTS on a made-up domain of rows and sums, no game: one answer for two askers; a question read before what it needs is read again when that
+  arrives and not otherwise; a change marks exactly the readers of the changed row and their dependents; a step and a step back leave the table
+  as it was written; a loop is found and answered whole; the order of rounds follows the priority; a budget that ends leaves its names in `left`.
+STAGE B, chess, in `rust/threats_reader` (not a layer crate): the ways `swap` (the plain count that exists, an estimate), `local` (the exchange,
+  the charge, the save, the safe landing of the bones, with `ask_group` a search of the takings and savings of the group), `takings` (the exact
+  search of takings and checks: the referee, and a way like any other); the rows of a position (`cell`, `bears`) made from the board; the door
+  `cs_threats.ask(fen, question, ways, budget) -> (answer, the entries with what each waited on)`. LATER, named: `trees`, `proof`, `outside`.
+STAGE C, the table that judges: on real positions, each way against `takings`: right, said to stand and wrong, entries a position, entries marked
+  by a move and how many of those in fact changed, positions spent. One run.
+One builder at a time; a builder tests its own piece only.
