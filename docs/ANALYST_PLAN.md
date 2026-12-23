@@ -23859,3 +23859,48 @@ STAGE B, chess, in `rust/threats_reader` (not a layer crate): the ways `swap` (t
 STAGE C, the table that judges: on real positions, each way against `takings`: right, said to stand and wrong, entries a position, entries marked
   by a move and how many of those in fact changed, positions spent. One run.
 One builder at a time; a builder tests its own piece only.
+
+### 2026-12-22, branch `explain` (SYSTEM_SPEC 9, the bones): STAGE A BUILT AND REPAIRED; STAGE B, what each question means, written before any body
+
+STAGE A (`rust/engine/rep/src/asking.rs`, a builder's work, read and run again by me, in `explain` at 5029358f; 13 tests and 1 timing). After the
+first form four repairs were asked for and made: the door takes `&self`; an answer STANDS only when nothing beneath it is marked or not asked; an
+entry all of whose inputs were read again and found the same is CUT without being read; choosing a round is a look-up and not a pass over the
+table. ONE RUN, a direction (the builder's print, `cargo test -p cs_rep --release --test asking -- --ignored`): tables of 198, 1998 and 19998
+entries: a round 16.42, 17.68 and 29.06 microseconds, of which the table's own share 15.93, 16.16 and 17.31 and the rest the scan of a relation's
+rows (the fact index of layer 0 keeps a relation in one list); a step and a step back about 30 microseconds at every size; one value changed: 5
+entries marked of 19998, 5 read again; a leaf swapped for an equal one: 4 marked, 2 read again, 3 cut. NAMED, not built: a unit of a loop is never
+broken up; the 16 microseconds are not taken apart.
+STAGE B, in `rust/threats_reader` (chess is allowed there): a new module `ask.rs`, the ways of chess behind the door `cs_rep::asking::Way`.
+THE ROWS of a position: `cell(place, side, kind)` only. A way looks at a place THROUGH THE ASKER (one question a place, the empty ones too), so that
+  what an answer read is the places it looked at and no more; lines are followed place by place until a unit stands in the way.
+A SUPPOSITION is written in the name: `at:<from>:<to>` (the unit standing on `from` is taken to stand on `to`), `gone:<place>`; a way lays it
+  over what it reads.
+THE KINDS OF QUESTION (the unit of every answer is pawns by the standard worths; the king is never taken; a king takes only onto a place the other
+side does not then bear on):
+  `exchange[p]@s`   s to move takes the unit of the other side on p: what s wins on that place, 0 or more.
+  `charge[q]@b`     the unit of the other side on q has left: what b NEWLY wins by an exchange on a place that unit guarded or shielded:
+                    the greatest over those places r of `exchange[r]@b | gone:q` less `exchange[r]@b`, 0 or more.
+  `safe[q,t]@o`     the unit of o on q taken to stand on t: `exchange[t]@other | at:q:t`.
+  `save[q]@o`       o to move keeps the unit on q as well as it can by moving it: the least of `exchange[q]@other` and, over the places t it may
+                    go to without taking, `safe[q,t]@o`.
+  `gain[]@s`        s to move: the greatest `exchange[p]@s` over the places it bears on.
+  `loss[]@s`        s to move makes one move and the other side then takes: with the other side's exchanges g1 >= g2 >= ... on s's units, the
+                    least over the unit i that s saves of the greater of `save[i]` and the greatest g of the others (the fork: save one, lose the next).
+THE WAYS:
+  `swap`     asks `exchange` only: the plain capture game that exists (`reader::exchange_gain`'s rule: the least unit first, either side may stop,
+             lines opening behind, the promotion), read through the asker. An ESTIMATE, why not: "no charge", "parts by geometry".
+  `local`    asks all six kinds. Its `exchange` is the same game with two differences: a part the rules forbid is no part (a unit that would leave
+             its king to be taken); and after a unit from q has taken, the other side may at its turn STOP AND CASH `charge[q]` in place of taking
+             back. ONE LEVEL: under a supposition it asks no charge and says so in `why_not`. A LOOP of charges (`ask_group`) is answered in the
+             first form without the charges of its members, with `why_not` "a loop of charges", and COUNTED: how often it happens decides whether
+             the joint search of a group is built next. An ESTIMATE unless nothing bears on the place.
+  `takings`  THE REFEREE, a way like any other: `gain[]@s` by the search of every legal taking and promotion with the right to stop, to the end
+             (a fuse of positions makes it an estimate); `loss[]@s` by every legal move of s followed by that search for the other side, less
+             what the move itself took. It reads the whole board and says so (a wide read).
+THE DOORS TO PYTHON (asked once a position or once a game, never in a loop of positions):
+  `cs_threats.ask(fen, kind, args, side_white, supposing, ways, budget) -> (least, most, how, by, why_not, stands, entries, counts)`
+  `cs_threats.ask_game(fen, moves, kinds, ways, budget) -> a row a ply`: ONE table kept along the moves of a game (`step` by the cells a move
+             changed), the questions asked of the side to move at each ply, and for each ply the entries, those marked by the move, the rounds,
+             the re-readings, those whose answer changed, those cut, and the microseconds.
+NOT IN STAGE B, named: a guard coming as a way to save; a taking as a way to save; the joint search of a group; checks; the reader's trees and the
+proof as ways. STAGE C then judges `swap` and `local` against `takings` on positions of games, and counts what a move marks.
