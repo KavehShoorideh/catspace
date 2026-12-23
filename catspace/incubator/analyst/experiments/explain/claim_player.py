@@ -9,6 +9,8 @@ HOW A MOVE IS CHOSEN.
      is played and the line is the reason. Step (1) alone counts for the mover only what a move takes at once.
  (1) THE READER (`threats/threat_reader.safe_moves`, mate and material by its own search): for every legal move what it obtains and what the other
      side then obtains. The moves with the greatest difference are THE EQUAL MOVES in the tactical sense. This is the value; the claims never touch it.
+     THE DOOR `limits.PLAYER_EQUAL` (2026-12-22): of them, those with the greatest account by the reasoning (`ask_net.kept`: what the move takes
+     less the other side's `gain` after it, by the way `joint`).
  (2) THE CLAIMS, among the equal moves only (the prior, SYSTEM_SPEC 15: "subgoals enter through the prior, never the value"): each equal move is read
      for how it stands to the goals the claims name (`goal_reach.stands`: reaches, threatens, allows, denies) and scored by the learned weights; the
      highest is played. THE REASONS said with it are the claims that fired with the largest weights, in the words of the vocabulary.
@@ -48,6 +50,7 @@ from multiprocessing import Pool
 import chess
 import numpy as np
 
+from catspace.incubator.analyst.experiments.explain import ask_net as N
 from catspace.incubator.analyst.experiments.explain import claims_choose as K
 from catspace.incubator.analyst.experiments.explain import goal_reach as G
 from catspace.incubator.analyst.experiments.explain import limits as L
@@ -138,6 +141,9 @@ class Player:
         rows = R.safe_moves(b.copy(stack=False))
         best = max(own - theirs for _, own, theirs, *_ in rows)
         equal = [(b.parse_san(san), own, theirs) for san, own, theirs, *_ in rows if own - theirs == best]
+        assert L.PLAYER_EQUAL in L.PLAYER_EQUAL_KINDS, L.PLAYER_EQUAL
+        if L.PLAYER_EQUAL == "reader_then_ask" and len(equal) > 1:   # the reasoning's account of each (the door `limits.PLAYER_EQUAL`)
+            equal = [e for e, k in zip(equal, N.kept(b, [m for m, _, _ in equal])) if k]
         got = tactic(b, best)
         t1 = time.time()
         if got:

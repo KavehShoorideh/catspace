@@ -24085,3 +24085,22 @@ JUDGED (`ask_judge`, 30 games, 2293 positions, one run; the size is now 30 games
 referee's loss is not 0, 86.67 percent. `gain` 98.43 percent. The kept table differs from a fresh one on 0 of 2293.
 THE COUNT: a mean of 222.4 rounds and 452.3 positions searched a position (medians lower: 94 positions); 37044.2 microseconds. NOT MEASURED: how
 many rounds (2) saves, since the two kinds of `Supposed` were not run side by side.
+
+
+## 2026-12-22 (late night, 4): THE REASONING ASKED OF THE PLAYER'S POSITIONS (`ask_net.py`), and a door in the player
+
+SYSTEM_SPEC 9, "DERIVED FACTS", (12) to (14); the player's step (1). One run each; directions.
+THE ACCOUNT OF A MOVE BY THE REASONING: what it takes at once less `gain[]` of the other side after it, by the way `joint`.
+MEASURED WITHOUT THE PLAYER PLAYED AGAIN (`ask_net read`, the 1000 positions and the equal moves of the player's run of 2026-12-21; 6 s):
+  - the reasoning keeps every move the reader held equal in 84.4 percent of the positions; where it drops some (156 positions), one of the kept
+    at random is near the best in 55.6 percent against 50.4 for one of the reader's equal moves, and gives up 0.139 against 0.166.
+  - THE LARGE FALLS (the player's move gave up 0.3 of expected score or more): 111. The reasoning drops the move played in 9 of them, and keeps the
+    best of the reader's equal moves in 5 of those. The best move by the outside program is among the reader's equal moves in 83 of the 111.
+  - false alarms: of 717 positions where the player's move was near the best, the reasoning drops it in 24; in 5 no move it keeps is near the best.
+READ: an account by takings reaches few of the large falls (9 of 111). The falls are mostly not material lost to a taking on the next move; they
+are quiet (a threat made by a move, a mate, a plan). The reasoning as it stands answers "what is won and lost by takings", and that is the smaller
+part of what the player gets wrong.
+THE DOOR `limits.PLAYER_EQUAL` (`reader`, `reader_then_ask`; the second asked): of the reader's equal moves, those with the greatest account.
+A SHORT RUN of the player with it (110 positions, 255 s; against the run of 2026-12-21 on the same positions, which also differs by the door
+`RACE_BEARING`): 12 moves differ; near the best 67.3 percent in both; expected score given up 0.077 against 0.084; large falls 12 in both. The
+run of the 1000 positions was started after this note.

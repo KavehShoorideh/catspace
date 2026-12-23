@@ -196,3 +196,11 @@ BLIND_TASK_SECONDS = 1800
 JUDGE_GAMES = 30           # games of the pool read, every position of each (about 2300 positions, under 20 s; 200 was asked for once a stage)
 JUDGE_TASK_SECONDS = 300   # THE EXPIRY of one game
 JUDGE_SHOWN = 12           # the largest disagreements printed
+
+# WHICH MOVES ARE HELD EQUAL BEFORE THE QUIET CHOICE (`claim_player.Player.choose`, step (1); SYSTEM_SPEC 9, "DERIVED FACTS", (12) to (14)). A door.
+#   `reader`            the reader's safe moves alone. WHY NOT (`ask_net`, 2026-12-22, 1000 positions, one run): among the moves it held equal the
+#                       reasoning's account (what the move takes less the other side's `gain` after it, by the way `joint`) drops some in 15.6
+#                       percent of the positions, and there one of the kept at random is near the best in 55.6 percent against 50.4.
+#   `reader_then_ask`   of the reader's equal moves, those with the greatest account by the reasoning (`ask_net.kept`).
+PLAYER_EQUAL_KINDS = ("reader", "reader_then_ask")
+PLAYER_EQUAL = "reader_then_ask"

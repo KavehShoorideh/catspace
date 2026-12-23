@@ -4,7 +4,7 @@ MADE BY `python -m catspace.incubator.analyst.piece_index build`; never edited b
 head. Search it with `... piece_index search <words>` (which reads the files as they stand, and `docs/PIECE_MAP.md` first). The capabilities in the
 words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rule 13.
 
-2280 files; 19 have no head and are listed by the names they give.
+2281 files; 19 have no head and are listed by the names they give.
 
 
 ## catspace/approaches/bootstrap_mate
@@ -441,6 +441,7 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 ## catspace/incubator/analyst/experiments/explain
 
 - `ask_judge.py` THE WAYS OF ANSWERING A TACTICAL QUESTION JUDGED ON POSITIONS OF GAMES (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS", the bones, STAGE C; docs/ANALYST_PLAN.md, the note "STAGE A BUILT AND REPAIRED; STAGE B, what ea... GIVES: game, main
+- `ask_net.py` WHAT THE REASONED WAY SAYS OF THE MOVES THE READER HELD EQUAL (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS", (12) to (14), and "A CLAIM IS A CONDITIONAL GOAL", step (1) of the player; Kaveh: "Ok do it", to the play... GIVES: net, kept, main
 - `claim_player.py` A PLAYER ON CLAIMS: THE READER DECIDES WHAT IS FORCED, THE CLAIMS CHOOSE AMONG WHAT IS LEFT (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM IS A CONDITIONAL GOAL"; Kaveh: "Okay, sure. GIVES: learn, learning_rows, Choice, tactic, Player, main
 - `claims_choose.py` DO THE CLAIMS CHOOSE A MOVE: the stop-or-go test of `leads_to.py` (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM ABOUT THE FUTURE"; Kaveh: "Do it"). GIVES: marks, fit, scores, top, asked, main
 - `conditions.py` THE WAYS TO MATERIAL AND THEIR UNMET CONDITIONS, BESIDE THE MISTAKES (branch `explain`, 2026-12-18; SYSTEM_SPEC 9, "A SUB-GOAL IS AN UNMET CONDITION OF A WAY TO A GOAL"; Kaveh, to the proposal to list them beside the 487 mistakes ... GIVES: events, main
