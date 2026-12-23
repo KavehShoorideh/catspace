@@ -123,6 +123,19 @@ def _tables(rows: list, secs: float) -> None:
           f"{np.mean([r['kept']['marked'] for r in moved]):.1f}, reads again {np.mean([r['kept']['rereadings'] for r in moved]):.1f}, of which "
           f"{np.mean([r['kept']['changed'] for r in moved]):.1f} changed and {np.mean([r['kept']['cut'] for r in moved]):.1f} were cut short; the entries by the "
           f"tenth of a game: " + ", ".join(f"{np.mean([r['kept']['entries'] for r in moved if 10 * (r['ply'] - 1) // max(1, r['plies']) == q] or [0]):.0f}" for q in range(10)))
+    def at_hand(r: dict, what) -> bool:
+        b = chess.Board(r["fen"])
+        return any(what(b, m) for m in b.legal_moves)
+    quiet = [r for r in rows if not r["check"] and r["gain"]["ref_forced"]]
+    over = [r for r in quiet if r["swap"] > r["gain"]["ref"]]
+    under = [r for r in quiet if r["gain"]["local"] < r["gain"]["ref"] <= r["swap"]]
+    said = [r for r in rows if r["gain"]["how"] == "forced" and r["gain"]["ref_forced"] and r["gain"]["local"] != r["gain"]["ref"]]
+    print(f"OBS ask_judge, what the charges do to `gain`, not in check: of the {len(over)} positions where `swap` is above the referee, `local` is equal on "
+          f"{sum(r['gain']['local'] == r['gain']['ref'] for r in over)}; on {len(under)} positions `local` is below the referee where `swap` was not, "
+          f"{sum(at_hand(r, lambda b, m: b.is_capture(m) and b.gives_check(m)) for r in under)} of them with a taking that gives check at hand")
+    print(f"OBS ask_judge, the {len(said)} answers of `local` on `gain` that said `forced` and are not the referee's: {sum(r['check'] for r in said)} in check, "
+          f"{sum(not r['check'] and at_hand(r, lambda b, m: bool(m.promotion)) for r in said)} with a promotion at hand, "
+          f"{sum(not r['check'] and not at_hand(r, lambda b, m: bool(m.promotion)) for r in said)} neither")
     for k, got in (("gain", lambda r: r["gain"]["local"]),):
         worst = sorted((r for r in rows if r[k]["ref_forced"] and not r["check"]), key=lambda r: -abs(got(r) - r[k]["ref"]))[:L.JUDGE_SHOWN]
         print(f"OBS ask_judge, the largest disagreements of `local` on `{k}`, not in check (local, swap, the referee): "

@@ -335,7 +335,8 @@ def test_a_loop_of_charges_is_answered_whole_without_the_charges_of_its_members_
     assert chess.Move.from_uci("f3e5") in b.legal_moves and not b.attackers(BLACK, chess.E5)
     assert b.attackers(WHITE, chess.G5) == chess.SquareSet([chess.F3]) and b.attackers(BLACK, chess.G5) == chess.SquareSet([chess.E4])
     r = ask(LOOPED, "exchange", ["e5"])
-    assert r["counts"]["units"] == 1 and r["counts"]["abandoned"] == 1
+    # a unit marked by an answer it depends on is taken apart and met again (`cs_rep::asking::Units::Dissolved`): one loop, made at least once
+    assert r["counts"]["units"] >= 1 and r["counts"]["abandoned"] >= 1
     unit = [e for e in r["entries"] if e["how"] == "unit"]
     assert len(unit) == 1 and unit[0]["members"] == ["charge(f3)@1", "exchange(g5)@1"]
     assert unit[0]["depends_on"] == ["exchange(g5)@1|if(gone:f3)"]

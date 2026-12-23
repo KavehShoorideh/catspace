@@ -23904,3 +23904,54 @@ THE DOORS TO PYTHON (asked once a position or once a game, never in a loop of po
              the re-readings, those whose answer changed, those cut, and the microseconds.
 NOT IN STAGE B, named: a guard coming as a way to save; a taking as a way to save; the joint search of a group; checks; the reader's trees and the
 proof as ways. STAGE C then judges `swap` and `local` against `takings` on positions of games, and counts what a move marks.
+
+
+## 2026-12-22 (later): STAGE B MERGED, STAGE C RUN: the ways judged on games; three defects traced and repaired; what the charge is worth as built
+
+SYSTEM_SPEC 9, "DERIVED FACTS", the bones, stages B and C. One run each; directions, not verdicts.
+
+STAGE B (the builder's branch, merged at 737a745e after my own run of its tests): `rust/threats_reader/src/ask.rs`, the ways `swap`, `local`,
+`takings` behind `cs_rep::asking::Way`, the doors `cs_threats.ask` and `cs_threats.ask_game`. Its report named: loops are the norm (a guard's charge
+asks the exchange the guard defends, whose line has the guard taking back); the charge is one level deep; `loss` has two meanings (the fork of
+`local`, the search of the referee).
+
+STAGE C, `explain/ask_judge.py`: every position of 200 games of the pool `2500` (17268 positions), `gain[]` and `loss[]` of the side to move by
+`local` (one table kept along the game, and a fresh table a position), by `swap`, and by the referee `takings`.
+
+THREE DEFECTS, each traced to a line before the repair, each a general rule:
+  (1) THE REFEREE WAS NOT ASKED AGAIN WHEN THE TURN CAME BACK (the first run: it said 0 on every position). `Takings::asks` refused a side by the
+      position it held; the table values a candidate once a name. Rule: `asks` is by the name alone; the refusal is made in `ask` after the wide
+      read. Written at the door; `tests/test_ask.py` test 9.
+  (2) A MOVE'S WORK WAS MOSTLY READING AGAIN WHAT NO ONE WAITS ON. Door `asking::Unwanted`, kind `Left` asked. And `Table::left` built a text for
+      every comparison of its sort (41 percent of the time of a run in the sampler); the key is now made once, and only what someone waits on is listed.
+  (3) THE KEPT TABLE ANSWERED OTHERWISE THAN A FRESH ONE (47 positions for `gain` after (2)): units of earlier positions. Door `asking::Units`, kind
+      `Dissolved` asked; a test in `rust/engine/rep/tests/asking.rs`. A latent fault met on the way: the view by name dropped a name on undo even
+      where it pointed at another entry.
+  STILL DIFFERENT on 13 (`gain`) and 11 (`loss`) of 17268: traced on two positions to the stand-in rule for a loop, not to the table. The members
+  answered "without charges" are those the reading met on its way, and that depends on the question it entered by (the kept table enters by an
+  entry marked earlier, the fresh one by `gain`). The rule is not the same under every order; the joint search of a group is.
+
+WHAT THE TABLES SAY (the OBS lines of `ask_judge print`):
+  - `gain`, not in check, 16193 positions: `local` equal to the referee on 92.23 percent, `swap` on 92.12. Where the referee's gain is not 0:
+    `local` 79.30 percent, `swap` 84.41.
+  - what the charges do: of the 1028 positions where `swap` claims more than the referee, `local` is right on 186; on 184 positions `local` claims
+    less than the referee where `swap` did not, 55 of them with a taking that gives check at hand. So the charge as built mends about as many
+    answers as it breaks. Read on three of the broken ones: the charge itself was right, and the referee's line went on (a) by a check that keeps the
+    turn, (b) by taking a unit that was itself a guard, so a second taking opens. (b) is the general form asked the other way round: the unit TAKEN
+    leaves its duties too.
+  - in check both are poor (54.60 and 54.33 percent): neither knows a check.
+  - an answer of `local` that said `forced` was the referee's on 98.71 percent; all 49 that were not are in check (21) or have a promotion at hand
+    (28): two things `local` does not hold, and so should not call forced there.
+  - `loss`: equal on 86.78 percent; two meanings, so this says how far apart they are, not which is right.
+  - the table along a game, means a position: 275.7 entries, a move marks 26.0 and 23.9 are read again, 15.5 of them changed; 29.1 rounds against
+    43.8 for a fresh table; 2130.8 against 2868.3 microseconds. Before the repairs (2) and (3): 329.6 entries, 98.7 marked, 65.9 rounds, 5543.8
+    microseconds against 3156.6 fresh.
+  - THE COST BESIDE THE REFEREE: the referee answers in a mean of 73.2 microseconds (the most 2841), `local` in about 2100 to 2900. The table is
+    some 30 times dearer than the direct search of takings on this question, and less often right. Most of a round is the writing of an entry (its
+    term made into text for the store) and the allocation around it; the sampler shows no one hot place.
+
+WHAT FOLLOWS (a reading, mine): on `gain` and `loss` the direct search is the way to ask, and the table earns its keep only where an answer is
+shared across questions or across moves and is dear to make (the trees, the proof), or where the reason is wanted. The next pieces, in order of
+what the table showed: (i) the unit taken leaves its duties (the other half of the charge); (ii) a check as a taking that keeps the turn; (iii) the
+joint search of a group in place of the stand-in; (iv) the cost of a round (the term held as text). NOT DONE, named: the reader's trees and the
+proof as ways; `forced` withheld by `local` in check and with a promotion at hand.

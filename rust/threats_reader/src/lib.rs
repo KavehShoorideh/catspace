@@ -287,6 +287,22 @@ fn py_ask_game<'py>(py: Python<'py>, fen: &str, moves: Vec<String>, kinds: Vec<S
         d.set_item("units", p.units)?;
         d.set_item("left", p.left)?;
         d.set_item("microseconds", p.microseconds)?;
+        d.set_item("step_microseconds", p.step_us)?;
+        d.set_item("run_microseconds", p.run_us)?;
+        d.set_item("looked_at", p.looked_at)?;
+        if !p.held.is_empty() {
+            let entries = PyList::empty(py);
+            for e in &p.held {
+                let x = said_dict(py, &e.said)?;
+                x.set_item("name", &e.name)?;
+                x.set_item("waits_on", e.waits_on.clone())?;
+                x.set_item("depends_on", e.depends_on.clone())?;
+                x.set_item("members", e.members.clone())?;
+                entries.append(x)?;
+            }
+            d.set_item("held", entries)?;
+            d.set_item("read", p.read.clone())?;
+        }
         out.append(d)?;
     }
     Ok(out)

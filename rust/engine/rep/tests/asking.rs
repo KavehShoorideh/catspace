@@ -5,7 +5,7 @@
 //! two ways of one kind; and, for the bench, `sum(s)` over rows `has(s, place)` and `part(s, sub)`. Counts are printed as OBS lines; the bench is
 //! ignored by default (`cargo test -p cs_rep --offline --release --test asking -- --ignored --nocapture`).
 use cs_base::logic::FactIndex;
-use cs_rep::asking::{Answer, Asker, How, Name, Ran, Table, Way, UNIT_KIND};
+use cs_rep::asking::{Answer, Asker, How, Name, Ran, Table, Way, UNIT_KIND, Units};
 use cs_rep::statement::Change;
 use cs_rep::{Fact, Sym};
 use std::cell::{Cell, RefCell};
@@ -330,6 +330,7 @@ fn a_step_and_a_step_back_leave_every_answer_the_marks_and_the_written_form_as_t
 fn a_loop_of_two_and_a_loop_of_three_are_answered_whole_and_a_change_to_a_row_one_of_them_read_marks_the_whole_unit() {
     let mut f = vec![val("r1", 3), val("r2", 8), link("r1", "r2"), link("r2", "r1"), val("s1", 1), val("s2", 2), val("s3", 4), link("s1", "s2"), link("s2", "s3"), link("s3", "s1"), link("s2", "t"), val("t", 6)];
     let (mut t, lk, cl) = (Table::new(), Lookup::default(), Climb::default());
+    t.units(Units::Kept); // this test is of the first kind of the door `Units`: a marked unit read whole again
     let ways: [&dyn Way; 2] = [&lk, &cl];
     t.want(best("r1"), 10);
     t.want(best("s1"), 10);
@@ -596,4 +597,31 @@ fn bench_rounds_steps_and_backs_on_tables_of_about_two_hundred_two_thousand_and_
         }
         println!("OBS asking bench: {} entries: (iii) step + back, nothing read between: {:.2} us (mean of {})", c.entries, us(t0) / STEP_BACK_TIMES as f64, STEP_BACK_TIMES);
     }
+}
+
+
+/// THE DOOR `Units`, KIND `Dissolved` (stage C, 2026-12-22): a loop that no longer holds leaves no unit behind, and the table kept along the
+/// change answers as a fresh one does.
+#[test]
+fn a_marked_unit_is_taken_apart_and_only_the_loops_that_still_hold_are_made_again() {
+    let mut f = vec![link("s1", "s2"), link("s2", "s3"), link("s3", "s1"), link("s2", "t"), val("s1", 1), val("s2", 2), val("s3", 3), val("t", 6)];
+    let (mut t, lk, cl) = (Table::new(), Lookup::default(), Climb::default());
+    let ways: Vec<&dyn Way> = vec![&lk, &cl];
+    t.want(best("s1"), 10);
+    watch(&mut t, &ways, &rows(&f), PLENTY);
+    assert!(t.unit_of(&best("s1")).is_some(), "the loop of three is one unit");
+    // the loop is cut: s3 no longer leads to s1
+    t.step(Change { removed: vec![link("s3", "s1")], ..Default::default() });
+    f.retain(|x| *x != link("s3", "s1"));
+    let ran = watch(&mut t, &ways, &rows(&f), PLENTY);
+    assert!(ran.left.is_empty(), "{:?}", ran.left);
+    for p in ["s1", "s2", "s3"] { assert_eq!(t.unit_of(&best(p)), None, "no unit is left where no loop holds"); }
+    let mut fresh = Table::new();
+    fresh.want(best("s1"), 10);
+    watch(&mut fresh, &ways, &rows(&f), PLENTY);
+    for p in ["s1", "s2", "s3"] { assert_eq!(bounds(&t, &best(p)), bounds(&fresh, &best(p)), "the kept table answers as a fresh one"); }
+    t.views_agree(&ways).unwrap();
+    assert!(t.back());
+    t.views_agree(&ways).unwrap();
+    assert!(t.unit_of(&best("s1")).is_some(), "the unit is back with the step undone");
 }

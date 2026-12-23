@@ -869,6 +869,14 @@ pub struct Ply {
     pub units: u64,
     pub left: usize,
     pub microseconds: f64,
+    /// of them: the store's `step` (marking), and the rounds
+    pub step_us: f64,
+    pub run_us: f64,
+    /// how many entries the store looked at to mark
+    pub looked_at: usize,
+    /// FOR A TRACE, at the last ply only (empty before it): the table's entries as they stand, and this ply's rounds (what was read, by which way)
+    pub held: Vec<Held>,
+    pub read: Vec<(String, String)>,
 }
 
 /// The ways named, in the order named (the order breaks ties of cost); `takings` holds `pos`.
@@ -952,12 +960,16 @@ pub fn ask_game(fen: &str, moves: &[String], kinds: &[String], ways: &[String], 
     let mut out = vec![];
     for ply in 0..=moves.len() {
         let t0 = Instant::now();
-        let mut marked = 0;
+        let (mut marked, mut step_us, mut looked_at) = (0, 0.0, 0);
         if ply > 0 {
             let m = parse_uci(&pos, &moves[ply - 1])?;
             pos = play(&pos, &m);
             let now = rows_of(&pos);
-            marked = t.step(Change::between(&cells, &now)).marked.len();
+            let t1 = Instant::now();
+            let moved = t.step(Change::between(&cells, &now));
+            step_us = t1.elapsed().as_secs_f64() * 1e6;
+            marked = moved.marked.len();
+            looked_at = moved.looked_at;
             cells = now;
         }
         let idx = FactIndex::new(&cells);
@@ -967,7 +979,9 @@ pub fn ask_game(fen: &str, moves: &[String], kinds: &[String], ways: &[String], 
         let names: Vec<Name> = kinds.iter().map(|k| name_of(k, &[], side, &[])).collect();
         for n in &names { t.want(n.clone(), L::ASK_STAKE); }
         let before = t.counts();
+        let t2 = Instant::now();
         let ran = t.run(&refs, &idx, budget);
+        let run_us = t2.elapsed().as_secs_f64() * 1e6;
         let microseconds = t0.elapsed().as_secs_f64() * 1e6;
         let after = t.counts();
         out.push(Ply {
@@ -983,6 +997,11 @@ pub fn ask_game(fen: &str, moves: &[String], kinds: &[String], ways: &[String], 
             units: after.units - before.units,
             left: ran.left.len(),
             microseconds,
+            step_us,
+            run_us,
+            looked_at,
+            held: if ply == moves.len() { entries_of(&t) } else { vec![] },
+            read: if ply == moves.len() { ran.rounds.iter().map(|r| (r.read.text(), r.way.clone())).collect() } else { vec![] },
         });
     }
     Ok(out)

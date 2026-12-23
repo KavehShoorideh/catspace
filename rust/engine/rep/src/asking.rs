@@ -322,12 +322,36 @@ struct Views {
     ready: BTreeSet<Key>,
 }
 
+/// WHAT IS DONE WITH A MARKED OR UNASKED ENTRY THAT NO ONE WANTS (its stake is nothing: it is not wanted and nothing wanted depends on it). A door
+/// with two kinds (`Table::unwanted`).
+///   `Read`   the first kind (stage A): it is a candidate all the same, at priority 0, and is read when nothing better is left. WHY NOT: along a
+///            game the questions of earlier positions stay in the table (nothing is thrown away) and every move marks many of them; reading them
+///            again was most of the work of a move (`ask_judge`, 2026-12-22), for answers no one waits on.
+///   `Left`   it is not a candidate: it stays marked (it does not stand, and is in `left`) and is read when someone wants it again, its stake then
+///            above nothing. The bones: an unanswered question is the mark that SOMEONE WAITS; where no one waits nothing is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Unwanted { Read, #[default] Left }
+
+/// WHAT IS DONE WITH A UNIT OF A LOOP WHEN IT IS MARKED. A door with two kinds (`Table::units`).
+///   `Kept`        the first kind (stage A, rule 4): a unit is never broken up; marked, it is read whole again by `ask_group`. WHY NOT: a loop is a
+///                 fact of ONE state of the rows. Along a game a unit made at an earlier position stays one unit where its loop no longer holds,
+///                 and its members were answered as members of a loop (`ask_judge`, 2026-12-22: the table kept along a game answered otherwise
+///                 than a fresh one on 47 of 17268 positions, traced to units of earlier positions; a way's own repair of the order inside
+///                 `ask_group` did not reach them all).
+///   `Dissolved`   a marked unit is taken apart before anything is read: its entry is removed and each member is an ordinary question again,
+///                 unanswered at its widest, depending on nothing. The loops that still hold are met again by the readings (rule 4) and made units
+///                 again; those that do not are not. So the table kept along a change answers as a fresh one does. The cost: a loop that still
+///                 holds is met and abandoned once more each time its unit is marked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Units { Kept, #[default] Dissolved }
+
 /// Whether an entry is a candidate, and how it would be read (rule 1).
-fn cand_of(mem: &WorkingMemory, v: &Views, ways: &[&dyn Way], id: EntryId) -> Option<Cand> {
+fn cand_of(mem: &WorkingMemory, v: &Views, ways: &[&dyn Way], id: EntryId, unwanted: Unwanted) -> Option<Cand> {
     let h = v.parsed.get(&id)?;
     if h.unit.is_some() { return None; }
     let marked = mem.marked(id);
     let st = v.stake.get(&id).copied().unwrap_or(0).max(0) as f64;
+    if unwanted == Unwanted::Left && st <= 0.0 { return None; }
     let widest_width = |q: &Name| widest_of(ways, q).map_or(0.0, |(l, m)| span(l, m));
     let text = h.name.text();
     if h.is_unit() {
@@ -350,7 +374,7 @@ fn cand_of(mem: &WorkingMemory, v: &Views, ways: &[&dyn Way], id: EntryId) -> Op
 }
 
 /// The views made from nothing but the store and the ways (what the kept views must equal).
-fn rebuilt(mem: &WorkingMemory, ways: &[&dyn Way]) -> Views {
+fn rebuilt(mem: &WorkingMemory, ways: &[&dyn Way], unwanted: Unwanted) -> Views {
     let mut v = Views::default();
     for id in mem.by_owner(OWNER) {
         let h = held(mem, id);
@@ -376,7 +400,7 @@ fn rebuilt(mem: &WorkingMemory, ways: &[&dyn Way]) -> Views {
     }
     let mut memo = BTreeMap::new();
     for &id in &ids { let s = stand(mem, &v, &mut memo, id); v.stands.insert(id, s); if !s { v.not_standing.insert(id); } }
-    for &id in &ids { if let Some(c) = cand_of(mem, &v, ways, id) { v.cand.insert(id, c); } }
+    for &id in &ids { if let Some(c) = cand_of(mem, &v, ways, id, unwanted) { v.cand.insert(id, c); } }
     fn below(v: &Views, memo: &mut BTreeMap<EntryId, bool>, id: EntryId) -> bool {
         if let Some(&b) = memo.get(&id) { return b; }
         let b = v.deps[&id].iter().any(|d| v.cand.contains_key(d) || below(v, memo, *d));
@@ -516,10 +540,37 @@ pub struct Table {
     pending: BTreeSet<EntryId>,
     cut_queue: BTreeSet<EntryId>,
     cut_log: Vec<Name>,
+    /// the kind of the door `Unwanted`
+    unwanted: Unwanted,
+    /// the kind of the door `Units`
+    units: Units,
 }
 
 impl Table {
     pub fn new() -> Table { Table::default() }
+
+    /// The kind of the door `Units`.
+    pub fn units(&mut self, kind: Units) { self.units = kind; }
+
+    /// The door `Units`, kind `Dissolved`: the unit's entry removed, each member an ordinary question again, unanswered at its widest.
+    fn dissolve(&mut self, ways: &[&dyn Way], uid: EntryId) {
+        for m in self.members_of(uid) {
+            let mut h = self.v.parsed[&m].clone();
+            let w = widest_of(ways, &h.name).unwrap_or(NO_WAY_WIDEST);
+            h.unit = None;
+            h.tried.clear();
+            h.answer = Answer::not_asked(w.0, w.1, NOT_YET);
+            self.write(m, h, vec![], &[], true);
+        }
+        self.remove(uid);
+    }
+
+    /// The kind of the door `Unwanted` (every entry is valued again).
+    pub fn unwanted(&mut self, kind: Unwanted) {
+        self.unwanted = kind;
+        let all: Vec<EntryId> = self.v.parsed.keys().copied().collect();
+        self.pending.extend(all);
+    }
 
     /// The store the table is held in (read only: for its written form and its own questions).
     pub fn memory(&self) -> &WorkingMemory { &self.mem }
@@ -552,8 +603,10 @@ impl Table {
 
     /// Every question that does not stand, by text (the units left out).
     pub fn left(&self) -> Vec<Name> {
-        let mut v: Vec<Name> = self.v.not_standing.iter().filter_map(|id| self.v.parsed.get(id)).filter(|h| !h.is_unit()).map(|h| h.name.clone()).collect();
-        v.sort_by_key(|n| n.text());
+        // under the kind `Unwanted::Left` an entry no one waits on is not left by any budget: it is not listed
+        let waited = |id: &EntryId| self.unwanted == Unwanted::Read || self.v.stake.get(id).copied().unwrap_or(0) > 0;
+        let mut v: Vec<Name> = self.v.not_standing.iter().filter(|id| waited(id)).filter_map(|id| self.v.parsed.get(id)).filter(|h| !h.is_unit()).map(|h| h.name.clone()).collect();
+        v.sort_by_cached_key(|n| n.text());
         v
     }
 
@@ -563,14 +616,14 @@ impl Table {
     /// Every question held, by text (the units left out).
     pub fn names(&self) -> Vec<Name> {
         let mut v: Vec<Name> = self.v.parsed.values().filter(|h| !h.is_unit()).map(|h| h.name.clone()).collect();
-        v.sort_by_key(|n| n.text());
+        v.sort_by_cached_key(|n| n.text());
         v
     }
 
     /// Every name marked now, questions and units, by text.
     pub fn marked(&self) -> Vec<Name> {
         let mut v: Vec<Name> = self.mem.marked_ids().into_iter().filter_map(|id| self.v.parsed.get(&id)).map(|h| h.name.clone()).collect();
-        v.sort_by_key(|n| n.text());
+        v.sort_by_cached_key(|n| n.text());
         v
     }
 
@@ -587,7 +640,7 @@ impl Table {
         for (id, h) in &self.v.parsed {
             let mut waits: Vec<Name> = self.v.deps[id].iter().filter(|d| self.v.stands.get(d) != Some(&true)).map(|d| self.v.parsed[d].name.clone()).collect();
             if waits.is_empty() { continue; }
-            waits.sort_by_key(|n| n.text());
+            waits.sort_by_cached_key(|n| n.text());
             out.push((h.name.clone(), waits));
         }
         out.sort_by_key(|(n, _)| n.text());
@@ -606,7 +659,7 @@ impl Table {
         for &id in &s.touched.marked { self.touched(id); }
         self.flush(None, false);
         let mut marked: Vec<Name> = s.touched.marked.iter().filter_map(|id| self.v.parsed.get(id)).map(|h| h.name.clone()).collect();
-        marked.sort_by_key(|n| n.text());
+        marked.sort_by_cached_key(|n| n.text());
         Moved { depth: s.node, marked, looked_at: s.touched.looked_at }
     }
 
@@ -633,7 +686,11 @@ impl Table {
     pub fn round(&mut self, ways: &[&dyn Way], rows: &FactIndex, allowance: u64) -> Option<Round> {
         self.cut_log.clear();
         self.prepare(ways);
-        let (id, c) = self.pick()?;
+        let (id, c) = loop {
+            let (id, c) = self.pick()?;
+            if c.unit && self.units == Units::Dissolved { self.dissolve(ways, id); self.flush(Some(ways), true); continue; }
+            break (id, c);
+        };
         self.tally.rounds += 1;
         let way = ways[c.way].name().to_string();
         let h = self.v.parsed[&id].clone();
@@ -666,7 +723,7 @@ impl Table {
     pub fn views_agree(&mut self, ways: &[&dyn Way]) -> Result<(), String> {
         self.align(ways);
         self.flush(Some(ways), false);
-        let r = rebuilt(&self.mem, ways);
+        let r = rebuilt(&self.mem, ways, self.unwanted);
         let v = &self.v;
         let fields: [(&str, bool); 10] = [("parsed", v.parsed == r.parsed), ("deps", v.deps == r.deps), ("by_text", v.by_text == r.by_text), ("unfilled", v.unfilled == r.unfilled), ("stake", v.stake == r.stake),
             ("stands", v.stands == r.stands), ("not_standing", v.not_standing == r.not_standing), ("cand", v.cand == r.cand), ("below", v.below == r.below), ("ready", v.ready == r.ready)];
@@ -728,7 +785,7 @@ impl Table {
 
     fn remove(&mut self, id: EntryId) {
         let old = self.v.deps.remove(&id).unwrap_or_default();
-        if let Some(h) = self.v.parsed.remove(&id) { self.v.by_text.remove(&h.name.text()); }
+        if let Some(h) = self.v.parsed.remove(&id) { let t = h.name.text(); if self.v.by_text.get(&t) == Some(&id) { self.v.by_text.remove(&t); } }
         self.v.unfilled.remove(&id);
         must(self.mem.remove(id).map(|_| ()), "removal");
         self.stake_dirty.extend(old);
@@ -745,7 +802,7 @@ impl Table {
     /// After a `back`: the entry is read again from the store (parsed), or dropped where the store no longer holds it.
     fn resync(&mut self, id: EntryId) {
         let old = self.v.deps.remove(&id).unwrap_or_default();
-        if let Some(h) = self.v.parsed.remove(&id) { self.v.by_text.remove(&h.name.text()); }
+        if let Some(h) = self.v.parsed.remove(&id) { let t = h.name.text(); if self.v.by_text.get(&t) == Some(&id) { self.v.by_text.remove(&t); } }
         self.v.unfilled.remove(&id);
         let mut now = vec![];
         if self.mem.get(id).is_some() {
@@ -832,7 +889,7 @@ impl Table {
         let pending = std::mem::take(&mut self.pending);
         let (mut affected, mut below_dirty) = (BTreeSet::new(), BTreeSet::new());
         for id in pending {
-            let new = cand_of(&self.mem, &self.v, ways, id);
+            let new = cand_of(&self.mem, &self.v, ways, id, self.unwanted);
             let old = self.v.cand.remove(&id);
             if let Some(c) = &old { if c.ready { self.v.ready.remove(&Key::of(c, id)); } }
             if old.is_some() != new.is_some() { below_dirty.extend(self.mem.dependents_of(id)); }
