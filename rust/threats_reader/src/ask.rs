@@ -904,7 +904,7 @@ impl Fuse {
     fn scoped(scope: Bitboard, around_checks: bool) -> Fuse { Fuse { made: 0, fused: false, scope: Some(scope), around_checks, checks: Bitboard::EMPTY } }
     /// Whether the search plays this move where the side to move is not in check.
     fn plays(&self, m: &Move) -> bool {
-        match self.scope { None => m.is_capture() || m.is_promotion(), Some(s) => m.is_capture() && s.contains(m.to()) }
+        match self.scope { None => m.is_capture() || m.is_promotion(), Some(s) => (m.is_capture() || m.is_promotion()) && s.contains(m.to()) }
     }
 }
 
@@ -949,7 +949,13 @@ fn search(pos: &Chess, mut alpha: i64, beta: i64, fuse: &mut Fuse) -> i64 {
     list.sort_by_key(|(g, m)| (-*g, worth(m.role())));
     for (g, m) in list {
         let child = play(pos, m);
+        // A MOVE THE SCOPE DID NOT FORESEE (an answer to a check that is no taking inside it): the scope was reasoned from the position before it
+        // and no longer describes what stands, so the rest of that line is searched with every taking (found in stage D, 2026-12-22: a king
+        // stepping out of check onto a place from which it takes a unit no exchange had named).
+        let kept = fuse.scope;
+        if check && kept.is_some() && !fuse.plays(m) { fuse.scope = None; }
         let v = g - search(&child, g - beta, g - alpha, fuse);
+        fuse.scope = kept;
         if v > best {
             best = v;
             if v > alpha { alpha = v; if alpha >= beta { break; } }
@@ -1015,14 +1021,31 @@ impl Way for Takings {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Reads { Note, #[default] Checks }
 
+/// HOW `joint` ANSWERS `gain[]@s`: a door with two kinds (`Joint::with_gain`).
+///   `Greatest`  the composition of stage B: the greatest `exchange[p]@s`. WHY NOT (`ask_judge`, 2026-12-22, not in check: above the referee on
+///               5.19 percent of the positions): the side that takes on one place gives the other side the move, and what the other side
+///               ALREADY wins on another place (its own exchange above nothing as the position stands) is its answer; no unit of the first
+///               exchange leaving changes that place, so it is in no exchange's scope. And in check the side has no right to stop.
+///   `Joined`    THE KIND USED. THE HOT PLACES: every place where an exchange of EITHER side is above nothing as the position stands, and the
+///               landing of every push to the last rank either side has. THE SCOPE: the hot places and the scopes of their exchanges, together,
+///               and every place a unit standing on a hot place can take on (a unit at stake may sell itself).
+///               THE VALUE: one search from the position as named, the first move free: a legal taking or promotion that lands in the scope, or
+///               stopping; in check any legal move and no stopping (so the value may be below nothing). The exchanges asked are the reason each
+///               place is in. Where an exchange of the other side has no answer (the side named is in check), its place enters unasked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Gain { Greatest, #[default] Joined }
+
 /// The reasoning names the scope, a search of legal takings inside it gives the value (see the head).
-pub struct Joint { pos: Chess, reads: Reads }
+pub struct Joint { pos: Chess, reads: Reads, gain: Gain }
 
 impl Joint {
-    pub fn new(pos: Chess) -> Joint { Joint { pos, reads: Reads::default() } }
+    pub fn new(pos: Chess) -> Joint { Joint { pos, reads: Reads::default(), gain: Gain::default() } }
+    /// The way with a kind of `gain` named.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn with_gain(pos: Chess, gain: Gain) -> Joint { Joint { pos, reads: Reads::default(), gain } }
     /// The way with a kind of reads named (the doors use the default; the tests hold the two kinds side by side).
     #[cfg_attr(not(test), allow(dead_code))]
-    pub fn with_reads(pos: Chess, reads: Reads) -> Joint { Joint { pos, reads } }
+    pub fn with_reads(pos: Chess, reads: Reads) -> Joint { Joint { pos, reads, gain: Gain::default() } }
 }
 
 /// The board of the position with the suppositions laid over it (`lay`).
@@ -1230,12 +1253,56 @@ impl Joint {
         let mut raw = Raw::new();
         let ps = { let mut v = View::new(&mut raw, &sup, a); Local::targets(&mut v, if is_gain { !s } else { s }) };
         read_supposed(&mut raw, a, &sup);
-        match as_named(&self.pos, supposed_board(&self.pos, &sup), s) {
+        let pos = match as_named(&self.pos, supposed_board(&self.pos, &sup), s) {
             Err(e) => return refusal(&[NOT_LEGAL, &e], JOINT),
             Ok(pos) if !is_gain && pos.is_check() => return refusal(&[IN_CHECK], JOINT),
-            Ok(_) => {}
+            Ok(pos) => pos,
+        };
+        if !is_gain { return compose_loss(q, a, ps, 0, JOINT); }
+        if self.gain == Gain::Greatest { return compose_gain(q, a, ps, 0, JOINT); }
+        self.gain_joined(q, a, &sup, &mut raw, &pos, ps)
+    }
+
+    /// `gain[]@s`, the kind `Gain::Joined` (see the door): `mine` the places of the other side's units s bears on.
+    fn gain_joined(&self, q: &Name, a: &mut Asker, sup: &Sup, raw: &mut Raw, pos: &Chess, mine: Vec<Square>) -> Answer {
+        let s = pos.turn();
+        let theirs = { let mut v = View::new(raw, sup, a); Local::targets(&mut v, s) };
+        let (mut scope, mut waits, mut c) = (Vec::<Square>::new(), false, Compose::new());
+        for (side, ps) in [(q.side, &mine), (1 - q.side, &theirs)] {
+            for p in ps {
+                // a question known to have no answer is not asked (decision (l)): s in check, the other side has no position to take from
+                if side != q.side && pos.is_check() { if !scope.contains(p) { scope.push(*p); } continue; }
+                let n = name_with(EXCHANGE, &[p.to_string()], side, &q.supposing);
+                let e = a.ask(&n);
+                if pending(&e) { waits = true; continue; }
+                if refused(&e) { if side != q.side && !scope.contains(p) { scope.push(*p); } continue; }
+                c.take(&e);
+                if e.most <= 0 { continue; }
+                match self.scope(&n, *p, sup, raw, a) { Some(xs) => for x in xs { if !scope.contains(&x) { scope.push(x); } }, None => waits = true }
+                // THE UNIT AT STAKE MAY SELL ITSELF: a unit the other side wins is lost as it stands, so every place it can take on enters the
+                // scope (the taking that would lose it on a quiet board costs nothing now; the desperado)
+                let board = pos.board();
+                if let Some(u) = board.piece_at(*p) { for x in board.attacks_from(*p) & board.by_color(!u.color) { if !scope.contains(&x) { scope.push(x); } } }
+            }
         }
-        if is_gain { compose_gain(q, a, ps, 0, JOINT) } else { compose_loss(q, a, ps, 0, JOINT) }
+        if waits { return waiting(); }
+        // the pushes to the last rank either side has: the landing is a hot place
+        let b = pos.board();
+        for pawn in b.by_role(Role::Pawn) {
+            let white = b.color_at(pawn) == Some(Color::White);
+            if pawn.rank() != (if white { Rank::Seventh } else { Rank::Second }) { continue; }
+            if let Some(to) = next(pawn, (0, if white { 1 } else { -1 })) { if b.piece_at(to).is_none() && !scope.contains(&to) { scope.push(to); } }
+        }
+        if scope.is_empty() && !pos.is_check() {
+            return Answer { least: 0, most: 0, how: c.how, by: JOINT.to_string(), spent: 0, why_not: if c.why.is_empty() { vec!["no hot place".to_string()] } else { c.why } };
+        }
+        scope.sort();
+        let bb = scope.iter().fold(Bitboard::EMPTY, |x, y| x | Bitboard::from_square(*y));
+        let mut fuse = Fuse::scoped(bb, self.reads == Reads::Checks);
+        let v = search(pos, -INF, INF, &mut fuse);
+        let mut why = vec![INSIDE_SCOPE.to_string(), format!("scope {}", scope.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","))];
+        if fuse.fused { why.push(FUSE.to_string()); }
+        Answer { least: v, most: v, how: How::Estimate, by: JOINT.to_string(), spent: fuse.made, why_not: why }
     }
 }
 
@@ -1243,7 +1310,7 @@ impl Way for Joint {
     fn name(&self) -> &'static str { JOINT }
     /// The seven kinds, by the name alone; a position that gives the question no answer is refused in `ask`, after the reads.
     fn asks(&self, q: &Name) -> bool { parsed(q).is_some() }
-    fn widest(&self, _q: &Name) -> (i64, i64) { (0, L::MOST_WON) }
+    fn widest(&self, q: &Name) -> (i64, i64) { if q.kind == GAIN { (-L::MOST_WON, L::MOST_WON) } else { (0, L::MOST_WON) } }
     fn cost(&self, q: &Name) -> u64 {
         match q.kind.as_str() { SINGLE => L::COST_JOINT_SINGLE, EXCHANGE => L::COST_JOINT_EXCHANGE, _ => L::COST_JOINT_COMPOSED }
     }

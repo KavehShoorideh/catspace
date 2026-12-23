@@ -24021,3 +24021,33 @@ readings a position, positions searched beside the referee's):
   6 one table kept along seeded games answers as a fresh one at every ply; the count of differences printed and asserted 0.
 NOT IN STAGE D, named: a quiet move as a way to gain (the fork by a move, the pin by a move); a push to the last rank; `gain` over two separate
 places at once (the sum of games); the reader's trees and the proof as ways; the player.
+
+
+## 2026-12-22 (late night): STAGE D BUILT AND JUDGED: `joint`, and three rules the judging added to it
+
+SYSTEM_SPEC 9, "DERIVED FACTS", (12) and (13). One run each on the 17268 positions of 200 games; directions.
+
+THE BUILDER'S PIECE (merged at 3e0c1327 after my own run of its tests): the way `joint` as written in the note before this one, its six tests, 0
+loops made, the table kept along a game equal to a fresh one. Its decisions (f) to (l) are in the head of `rust/threats_reader/src/ask.rs`; the two
+that shape meaning: a question known to have no answer is not asked and its places enter the scope unasked; `save` and `loss` are refused in check.
+A gap it found in my read set and closed behind a door (`Reads`): a position in check inside the search reads around the king and the checker.
+
+FIRST JUDGING, `gain` not in check: `joint` equal to the referee on 93.69 percent (`swap` 92.12, `local` 92.23); above the referee on 5.19.
+Read: the over-claims were places where the OTHER side already wins something as the position stands; no unit of my exchange leaving changes such
+a place, so it was in no scope. THREE RULES ADDED, each one general statement, each behind the door `Gain` (kind `Joined`; `Greatest` kept):
+  (1) `gain[]@s` IS ONE SEARCH OVER THE HOT PLACES TOGETHER: every place where an exchange of either side is above nothing, the scopes of those
+      exchanges, and the landings of the pushes to the last rank. The first move is free; in check there is no stopping and the value may be below 0.
+  (2) A MOVE THE SCOPE DID NOT FORESEE ENDS THE SCOPE: after an answer to a check that is no taking inside the scope, the rest of that line is
+      searched with every taking (a king stepping out of check onto a place from which it takes a unit no exchange had named).
+  (3) A UNIT AT STAKE MAY SELL ITSELF: every place a unit standing on a hot place can take on enters the scope.
+AFTER THEM (`ask_judge`): `gain` by `joint` not in check equal on 98.34 percent, above on 0.68, below on 0.98; where something can be won, 93.84
+percent (`swap` 84.41, `local` 79.30); in check 99.35 percent (`swap` 54.33). The table kept along the game differs from a fresh one on 0 of 17268.
+THE COUNTS: a position, kept along the game: 502.5 entries, a move marks 56.6, 63.3 rounds, 106.9 positions searched (a median of 64); the referee
+searches 81.1 for `gain` and `loss` (a median of 22). The joined search itself is small (a fresh `gain`: 4.7 positions of its own); the positions
+go to the singles that find the scope. So on these small questions the reasoning does not yet search less than the referee; it says WHY each place
+is in.
+
+NOT GOOD YET, named: `loss` (equal on 85.98 percent, and no answer in check): it is still the fork of stage B. Its joined form is written here
+and not built: the least, over a waiting move and the quiet moves of each unit at stake, of `gain[]@other` supposing the move, and 0 where
+`gain[]@s` is above nothing. The rest of the 1.66 percent of `gain` not yet read position by position. The singles asked to find a scope are many;
+which of them a cheaper fact could answer (nothing bears, a unit guarded and attacked once by a dearer unit) is the next saving in COUNT.

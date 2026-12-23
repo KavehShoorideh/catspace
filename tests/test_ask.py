@@ -429,12 +429,16 @@ def _named(fen, white, supposing=()):
 
 def _scoped(b, p, scope):
     """THE SCOPED SEARCH written here apart from the Rust: the side to move takes on p by a legal move or declines (0); then either side takes
-    legally on a place of the scope (a taking landing there) or stops; a side in check may not stop and answers by any legal move, what it takes
-    counted; no legal move: 0. A plain negamax, positions met again read from a memo; `_TooBig` past SCOPED_POSITIONS positions or on a cycle."""
+    legally on a place of the scope (a taking or a promotion landing there) or stops; a side in check may not stop and answers by any legal move,
+    what it takes counted, and after such an answer that is no taking inside the scope the line goes on with every taking; no legal move: 0. A plain negamax, positions met again read from a memo; `_TooBig` past SCOPED_POSITIONS positions or on a cycle."""
+    b = b.copy()   # a search given up half way (`_TooBig`) must not leave its moves on the caller's board
     memo, on, opened = {}, set(), [0]
 
-    def inner():
-        key = b._transposition_key()
+    def plays(m, sc):
+        return (b.is_capture(m) or bool(m.promotion)) and (sc is None or m.to_square in sc)
+
+    def inner(sc):
+        key = (b._transposition_key(), sc is None)
         if key in memo:
             return memo[key]
         if key in on:
@@ -443,15 +447,17 @@ def _scoped(b, p, scope):
         if opened[0] > SCOPED_POSITIONS:
             raise _TooBig
         on.add(key)
-        moves = list(b.legal_moves)
-        if b.is_check():
+        moves, check = list(b.legal_moves), b.is_check()
+        if check:
             considered, best = moves, (None if moves else 0)
         else:
-            considered, best = [m for m in moves if b.is_capture(m) and m.to_square in scope], 0
+            considered, best = [m for m in moves if plays(m, sc)], 0
         for m in considered:
             g = _taken(b, m)
+            # a move the scope did not foresee (an answer to a check that is no taking inside it): the rest of the line with every taking
+            after = None if check and not plays(m, sc) else sc
             b.push(m)
-            v = g - inner()
+            v = g - inner(after)
             b.pop()
             best = v if best is None else max(best, v)
         on.discard(key)
@@ -462,7 +468,7 @@ def _scoped(b, p, scope):
     for m in [m for m in b.legal_moves if b.is_capture(m) and m.to_square == p]:
         g = _taken(b, m)
         b.push(m)
-        best = max(best, g - inner())
+        best = max(best, g - inner(frozenset(scope)))
         b.pop()
     return best
 

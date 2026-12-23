@@ -6,6 +6,8 @@ to move, answered three ways behind the one door (`cs_threats.ask`, `cs_threats.
   `takings`   THE REFEREE: the search of every legal taking and promotion with the right to stop. Counted only where it did not meet its fuse.
   `local`     the local game with charges, ONE table kept along the game (and, beside it, a fresh table at every position).
   `swap`      the plain capture game: the greatest `exchange[p]` by `swap` over the places the side bears on (composed here, `swap` asks no `gain`).
+  `joint`     the reasoning names the scope of each exchange and one search of legal takings inside it gives the value (stage D); judged by being
+              right, by the questions and readings a position needs, and by the positions it searches beside the referee's (not by its time).
 THE TABLES: how often each way equals the referee, on which side it errs and by how much, split by what the answer SAID of itself (`forced` or
 `estimate`) and by check; the largest disagreements kept for a trace; what a move marks in the kept table and what a position costs, kept and fresh.
 NAMED: the referee's `loss` (the least over legal moves of what the other side then takes, less what the move took) and `local`'s (the fork, no
@@ -64,6 +66,7 @@ def game(job: tuple) -> list:
     start = chess.STARTING_FEN
     kept = T.ask_game(start, moves, KINDS, ["local"])
     ref = T.ask_game(start, moves, KINDS, ["takings"])
+    joint = T.ask_game(start, moves, KINDS, ["joint"])
     b, out = chess.Board(), []
     for i in range(len(moves) + 1):
         fen, t = b.fen(), time.perf_counter()
@@ -73,7 +76,11 @@ def game(job: tuple) -> list:
         swap = _swap_gain(b)
         row = {"game": number, "ply": i, "fen": fen, "check": b.is_check(), "swap": swap, "swap_us": 1e6 * (time.perf_counter() - t), "fresh_us": 1e6 * t_fresh,
                "fresh_entries": sum(fresh[k]["counts"]["entries"] for k in KINDS), "fresh_rounds": sum(fresh[k]["counts"]["rounds"] for k in KINDS),
-               "kept": {c: kept[i][c] for c in COUNTS}, "ref_us": ref[i]["microseconds"]}
+               "kept": {c: kept[i][c] for c in COUNTS}, "ref_us": ref[i]["microseconds"], "ref_spent": ref[i]["spent"],
+               "joint": {**{c: joint[i][c] for c in COUNTS}, "spent": joint[i]["spent"], **{k: joint[i]["answers"][k]["least"] for k in KINDS},
+                         "how": joint[i]["answers"]["gain"]["how"], "stands": all(joint[i]["answers"][k]["stands"] for k in KINDS)}}
+        fresh_joint = T.ask(fen, "gain", [], b.turn, [], ["joint"])
+        row["joint_fresh"] = {"gain": fresh_joint["least"], "entries": fresh_joint["counts"]["entries"], "rounds": fresh_joint["counts"]["rounds"], "spent": fresh_joint["spent"]}
         for k in KINDS:
             a, r, f = kept[i]["answers"][k], ref[i]["answers"][k], fresh[k]
             row[k] = {"local": a["least"], "local_most": a["most"], "how": a["how"], "stands": a["stands"], "why_not": a["why_not"],
@@ -103,6 +110,19 @@ def _tables(rows: list, secs: float) -> None:
     for name, part in (("every position", rows), ("not in check", [r for r in rows if not r["check"]]), ("in check", [r for r in rows if r["check"]])):
         _judge(f"`local`, {name}", part, lambda r: r["gain"]["local"], "gain")
         _judge(f"`swap`, {name}", part, lambda r: r["swap"], "gain")
+    for name, part in (("every position", rows), ("not in check", [r for r in rows if not r["check"]]), ("in check", [r for r in rows if r["check"]])):
+        _judge(f"`joint`, {name}", part, lambda r: r["joint"]["gain"], "gain")
+    _judge("`joint`, every position", rows, lambda r: r["joint"]["loss"], "loss")
+    print(f"OBS ask_judge, `joint` (the reasoning names the scope, a search of takings inside it), means a position: the table kept along the game "
+          + ", ".join(f"{c} {np.mean([r['joint'][c] for r in rows]):.1f}" for c in COUNTS) + f", positions searched {np.mean([r['joint']['spent'] for r in rows]):.1f} "
+          f"(a median of {np.median([r['joint']['spent'] for r in rows]):.0f}, the most {max(r['joint']['spent'] for r in rows)}); a fresh table for `gain` alone: entries "
+          f"{np.mean([r['joint_fresh']['entries'] for r in rows]):.1f}, rounds {np.mean([r['joint_fresh']['rounds'] for r in rows]):.1f}, positions searched "
+          f"{np.mean([r['joint_fresh']['spent'] for r in rows]):.1f}; the referee searched {np.mean([r['ref_spent'] for r in rows]):.1f} positions for `gain` and `loss` "
+          f"(a median of {np.median([r['ref_spent'] for r in rows]):.0f}, the most {max(r['ref_spent'] for r in rows)}); the kept table's `gain` differs from the fresh "
+          f"one's on {sum(r['joint']['gain'] != r['joint_fresh']['gain'] for r in rows)} of {n} positions; every answer said to stand on {100 * np.mean([r['joint']['stands'] for r in rows]):.2f} percent")
+    worst = sorted((r for r in rows if r["gain"]["ref_forced"] and not r["check"]), key=lambda r: -abs(r["joint"]["gain"] - r["gain"]["ref"]))[:L.JUDGE_SHOWN]
+    print("OBS ask_judge, the largest disagreements of `joint` on `gain`, not in check (joint, local, swap, the referee): "
+          + "; ".join(f"{r['fen']} ({r['joint']['gain']}, {r['gain']['local']}, {r['swap']}, {r['gain']['ref']})" for r in worst))
     _judge("`local`, every position", rows, lambda r: r["loss"]["local"], "loss")
     _judge("`local`, not in check", [r for r in rows if not r["check"]], lambda r: r["loss"]["local"], "loss")
     for k in KINDS:
