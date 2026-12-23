@@ -24104,3 +24104,15 @@ THE DOOR `limits.PLAYER_EQUAL` (`reader`, `reader_then_ask`; the second asked): 
 A SHORT RUN of the player with it (110 positions, 255 s; against the run of 2026-12-21 on the same positions, which also differs by the door
 `RACE_BEARING`): 12 moves differ; near the best 67.3 percent in both; expected score given up 0.077 against 0.084; large falls 12 in both. The
 run of the 1000 positions was started after this note.
+
+
+## 2026-12-22 (late night, 5): the player played again on its 1000 positions with `PLAYER_EQUAL = "reader_then_ask"`
+
+One run (2124 s on 11 workers; the reader a median of 13.7 s a position). `claim_player`: the player near the best in 71.6 percent of 1000
+positions, a class or more lost in 22.2 percent, expected score given up 0.083; one of its equal moves at random 63.6 percent; the person's move
+85.0 percent. AGAINST THE RUN OF 2026-12-21 on the same positions (a comparison made in the session, not by a kept program; that run also lacks the
+door `RACE_BEARING = "bears"`): near the best 71.7 percent then, 71.6 now; given up 0.0834 then, 0.0828 now; large falls 111 then, 110 now; the
+move differs in 83 positions, better in 23, worse in 21, within 0.02 in 39.
+READ: LEVEL. The reasoning by takings changes the choice in 83 of 1000 positions and helps as often as it hurts. The door stays on (it is sound
+and does not regress); it is not what moves the player. What `ask_net` said stands: 9 of the 111 large falls are material lost to a taking; the
+rest ask for the quiet questions (what a move THREATENS), which is the next kind for the table, the fork and the pin by a move first.
