@@ -37,7 +37,7 @@ pub struct Fuse;
 /// `_least_attacker`: the least unit of `side` that bears on `sq` with only `occupied` on the board (lines open as units leave). The units are those of
 /// the board before the move, in python-chess's order: kind by kind from the pawn, each kind by square from a1; a unit whose square has left
 /// `occupied` is gone. (The Python's `best` is never set, so its `break` never happens: the loop is the plain one, and so is this.)
-fn least_attacker(pos: &Chess, side: Color, sq: Square, occupied: shakmaty::Bitboard) -> Option<(Square, Role)> {
+pub(crate) fn least_attacker(pos: &Chess, side: Color, sq: Square, occupied: shakmaty::Bitboard) -> Option<(Square, Role)> {
     for kind in [Role::Pawn, Role::Knight, Role::Bishop, Role::Rook, Role::Queen, Role::King] {
         for f in pieces(pos, kind, side) {
             if !occupied.contains(f) {

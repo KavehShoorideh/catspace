@@ -15,8 +15,12 @@
 //!   forced_material(fen, attacker_white, floor, fuse) -> (verdict, line, opened)   material by proof number at a settled position (`mate.rs`)
 //!   forced_mate(fen, attacker_white, fuse, first="default") -> (verdict, line, opened)   the mate question by proof number (`mate.rs`); verdict: proven | disproven | not decided
 //!   legal_moves(fen) -> [uci]                             the moves in the order the reader reads them (python-chess's)
+//!   ask(fen, kind, args, side_white, supposing=[], ways=["local"], budget=ASK_BUDGET) -> dict   one tactical question asked of a fresh table of
+//!        questions (`ask.rs`, SYSTEM_SPEC 9, the bones, stage B): least, most, how, by, why_not, stands, counts, entries, rounds, microseconds
+//!   ask_game(fen, moves, kinds, ways=["local"], budget=ASK_BUDGET) -> [dict]   ONE table kept along a game, a dict a position (`ask.rs`)
 //! The `why` strings are the Python's word for word. Every function releases the GIL while it reads.
 
+mod ask;
 mod limits;
 mod mate;
 mod measure;
@@ -26,6 +30,7 @@ mod rules;
 
 use pyo3::exceptions::{PyKeyError, PyValueError};
 use pyo3::prelude::*;
+use pyo3::types::{PyDict, PyList};
 use shakmaty::{Chess, Color};
 
 use crate::reader::{Goal, NoDepthOfOrder};
@@ -207,6 +212,86 @@ fn set_limits(max_order: usize, depths: Vec<i32>, draw_mate_order: usize, draw_o
 #[pyfunction]
 fn set_floors(whole: bool) { limits::set_floors(whole) }
 
+fn said_into<'py>(d: &Bound<'py, PyDict>, s: &ask::Said) -> PyResult<()> {
+    d.set_item("least", s.least)?;
+    d.set_item("most", s.most)?;
+    d.set_item("how", &s.how)?;
+    d.set_item("by", &s.by)?;
+    d.set_item("why_not", s.why_not.clone())?;
+    d.set_item("stands", s.stands)?;
+    Ok(())
+}
+
+fn said_dict<'py>(py: Python<'py>, s: &ask::Said) -> PyResult<Bound<'py, PyDict>> {
+    let d = PyDict::new(py);
+    said_into(&d, s)?;
+    Ok(d)
+}
+
+/// ONE TACTICAL QUESTION asked of a fresh table of questions by the ways named (`ask.rs`): `kind` one of exchange, charge, safe, save, gain, loss;
+/// `args` its places (`e4`); `supposing` texts `at:<from>:<to>` or `gone:<place>`; `ways` among "swap", "local", "takings", in any order.
+#[pyfunction]
+#[pyo3(name = "ask", signature = (fen, kind, args, side_white, supposing=vec![], ways=vec![ask::LOCAL.to_string()], budget=limits::ASK_BUDGET))]
+#[allow(clippy::too_many_arguments)]
+fn py_ask<'py>(py: Python<'py>, fen: &str, kind: &str, args: Vec<String>, side_white: bool, supposing: Vec<String>, ways: Vec<String>, budget: u64) -> PyResult<Bound<'py, PyDict>> {
+    let side = if side_white { 0 } else { 1 };
+    let r = py.allow_threads(|| ask::ask(fen, kind, &args, side, &supposing, &ways, budget)).map_err(PyValueError::new_err)?;
+    let d = said_dict(py, &r.said)?;
+    let c = PyDict::new(py);
+    c.set_item("entries", r.counts.entries)?;
+    c.set_item("meetings", r.counts.meetings)?;
+    c.set_item("rounds", r.counts.rounds)?;
+    c.set_item("rereadings", r.counts.rereadings)?;
+    c.set_item("changed", r.counts.changed)?;
+    c.set_item("cut", r.counts.cut)?;
+    c.set_item("units", r.counts.units)?;
+    c.set_item("abandoned", r.counts.abandoned)?;
+    c.set_item("disagreed", r.counts.disagreed)?;
+    d.set_item("counts", c)?;
+    let entries = PyList::empty(py);
+    for e in &r.entries {
+        let x = said_dict(py, &e.said)?;
+        x.set_item("name", &e.name)?;
+        x.set_item("waits_on", e.waits_on.clone())?;
+        x.set_item("depends_on", e.depends_on.clone())?;
+        x.set_item("members", e.members.clone())?;
+        entries.append(x)?;
+    }
+    d.set_item("entries", entries)?;
+    d.set_item("rounds", r.rounds.clone())?;
+    d.set_item("left", r.left.clone())?;
+    d.set_item("microseconds", r.microseconds)?;
+    Ok(d)
+}
+
+/// ONE TABLE KEPT ALONG A GAME (`ask.rs`): the start and the position after each UCI move; the questions `kind[]@(side to move)` for each kind
+/// (gain, loss) wanted at each ply; a dict a ply.
+#[pyfunction]
+#[pyo3(name = "ask_game", signature = (fen, moves, kinds, ways=vec![ask::LOCAL.to_string()], budget=limits::ASK_BUDGET))]
+fn py_ask_game<'py>(py: Python<'py>, fen: &str, moves: Vec<String>, kinds: Vec<String>, ways: Vec<String>, budget: u64) -> PyResult<Bound<'py, PyList>> {
+    let rows = py.allow_threads(|| ask::ask_game(fen, &moves, &kinds, &ways, budget)).map_err(PyValueError::new_err)?;
+    let out = PyList::empty(py);
+    for p in &rows {
+        let d = PyDict::new(py);
+        d.set_item("ply", p.ply)?;
+        d.set_item("fen", &p.fen)?;
+        let answers = PyDict::new(py);
+        for (k, s) in &p.answers { answers.set_item(k, said_dict(py, s)?)?; }
+        d.set_item("answers", answers)?;
+        d.set_item("entries", p.entries)?;
+        d.set_item("marked", p.marked)?;
+        d.set_item("rounds", p.rounds)?;
+        d.set_item("rereadings", p.rereadings)?;
+        d.set_item("changed", p.changed)?;
+        d.set_item("cut", p.cut)?;
+        d.set_item("units", p.units)?;
+        d.set_item("left", p.left)?;
+        d.set_item("microseconds", p.microseconds)?;
+        out.append(d)?;
+    }
+    Ok(out)
+}
+
 #[pymodule]
 fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(exchange_gain, m)?)?;
@@ -226,6 +311,10 @@ fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(legal_moves, m)?)?;
     m.add_function(wrap_pyfunction!(set_limits, m)?)?;
     m.add_function(wrap_pyfunction!(set_floors, m)?)?;
+    m.add_function(wrap_pyfunction!(py_ask, m)?)?;
+    m.add_function(wrap_pyfunction!(py_ask_game, m)?)?;
+    m.add("ASK_BUDGET", limits::ASK_BUDGET)?;
+    m.add("TAKINGS_FUSE", limits::TAKINGS_FUSE)?;
     m.add("FUSE_POSITIONS", limits::FUSE_POSITIONS)?;
     m.add("MAX_ORDER", limits::max_order())?;
     m.add("MATE", limits::MATE)?;
