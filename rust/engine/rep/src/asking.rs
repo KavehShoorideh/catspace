@@ -1,8 +1,10 @@
-//! THE TABLE OF QUESTIONS, STAGE A OF THE BONES OF REASONING THAT ITERATES (SYSTEM_SPEC 9, the bullet "DERIVED FACTS", its part on interacting frames
-//! resolved as questions in the one working memory and Kaveh's decisions of 2026-12-22: in Rust, all the information in one table, every way of
-//! answering behind one door `Way`; docs/ANALYST_PLAN.md, the notes of 2026-12-22 "THE BONES OF REASONING THAT ITERATES" and "THE BUILD IN THREE
-//! STAGES"; SYSTEM_SPEC 11, the table "THE ANALYSIS CORE, ONE DESIGN", row "The memory of an analysis": the owner is `cs_rep::working`, used here and
-//! not copied). Game-free: it knows questions by name, rows by relation and numbers by value, and nothing of what any of them means.
+//! THE TABLE OF QUESTIONS, STAGE A OF THE BONES OF REASONING THAT ITERATES, WITH ITS FOUR REPAIRS (SYSTEM_SPEC 9, the bullet "DERIVED FACTS", its
+//! part on interacting frames resolved as questions in the one working memory and Kaveh's decisions of 2026-12-22: in Rust, all the information in
+//! one table, every way of answering behind one door `Way`; docs/ANALYST_PLAN.md, the notes of 2026-12-22 "THE BONES OF REASONING THAT ITERATES" and
+//! "THE BUILD IN THREE STAGES"; SYSTEM_SPEC 11, the table "THE ANALYSIS CORE, ONE DESIGN", row "The memory of an analysis": the owner is
+//! `cs_rep::working`, used here and not copied). Game-free: it knows questions by name, rows by relation and numbers by value, and nothing of what
+//! any of them means. The repairs (2026-12-22, after stage A was merged): the door takes `&self`; what STANDS; the EARLY CUTOFF; the cost of a round
+//! does not grow with the table.
 //!
 //! WHAT IT IS. A question is an entry of ONE `WorkingMemory`, known by its NAME (its kind, its arguments, the side it is asked for and what it
 //! supposes): the name is the query and the key in one, so the same name is the same entry and one answer serves every asker (`put_named`, the
@@ -10,7 +12,7 @@
 //! `How::NotAsked`: that entry is the mark "someone waits on this". Asking is depending: a way that asks another question while it reads one gets the
 //! other's answer as it stands and the entry it reads comes to depend on it; what it read of the rows is recorded by the store's `Reader`, never
 //! declared. A changed answer marks what depends on it, to the end of the chain (`replace`); a change of rows marks what read them (`step`, `touch`);
-//! nothing is read again until its turn by priority. Work goes by expected gain over expected cost.
+//! nothing is read again until its turn by priority, and an entry whose inputs were all verified unchanged is verified without being read.
 //!
 //! INTERFACE (all of it here; written before the body).
 //!   `Name { kind: String, args: Vec<String>, side: usize, supposing: Vec<String> }`   a question. `Name::new(kind, &args, side, &supposing)`;
@@ -21,27 +23,38 @@
 //!       has answered (the bounds are the widest).
 //!   `Answer { least: i64, most: i64, how: How, by: String, spent: u64, why_not: Vec<String> }`   bounds in the question's own whole-number unit, how
 //!       they were got, the way that gave them (two ways met are written `a+b`), what was spent, and why it does not stand exactly.
-//!   `trait Way`  THE ONE DOOR of a way of answering (after the door `Calculator` of the working space; game-free, in this crate):
+//!   `trait Way`  THE ONE DOOR of a way of answering (after the door `Calculator` of the working space; game-free, in this crate). EVERY METHOD TAKES
+//!       `&self`; a way that keeps something of its own (a count, a cache of its own reading) keeps it behind its own interior mutability.
 //!       `name()`, `asks(&Name) -> bool`, `widest(&Name) -> (least, most)` (the widest bounds the way allows; a function of the name alone),
-//!       `cost(&Name) -> u64` (what the next asking is expected to spend), `ask(&mut self, &Name, &mut Asker, allowance) -> Answer`,
-//!       `ask_group(&mut self, &[Name], &mut Asker, allowance) -> Vec<Answer>` (the names of a loop answered whole: one answer each, in order).
+//!       `cost(&Name) -> u64` (what the next asking is expected to spend), `ask(&self, &Name, &mut Asker, allowance) -> Answer`,
+//!       `ask_group(&self, &[Name], &mut Asker, allowance) -> Vec<Answer>` (the names of a loop answered whole: one answer each, in order).
+//!       A way is taken to answer the same from the same rows read and the same answers asked (the early cutoff rests on it).
 //!   `Asker`  the only way a `Way` touches anything while it reads: `rows(relation, fixed)` and `holds(fact)` through the store's recording
 //!       `Reader` (the read set is recorded, never declared), and `ask(&Name) -> Answer`, which hands back the other question's answer AS IT STANDS and
-//!       records that the question being read depends on it. A name never seen is put at once, NotAsked, with its widest bounds.
+//!       records that the question being read depends on it. A name never seen is put at once, NotAsked, with its TRUE widest: the widest over
+//!       every way that asks it, the way now reading included (the Asker holds the ways).
 //!   `Table`  over one `WorkingMemory`: `new()`; `want(Name, stake)` (a question the caller wants, with what it is worth to the caller; asked again,
-//!       the greater stake is kept); `round(ways, rows, allowance) -> Option<Round>` (one reading; None when nothing is left to read);
-//!       `run(ways, rows, budget) -> Ran { rounds, spent, left }`; `answer(&Name) -> Option<Answer>`; `step(Change) -> Moved` and `back() -> bool`
-//!       (a change of rows and its undoing: marks only, nothing recomputed); `waiting() -> Vec<(Name, Vec<Name>)>` (each question with the names it
-//!       depends on that do not yet stand); `counts() -> Counts`. Beside these, read only: `names()`, `marked()`, `meetings(&Name)`,
-//!       `unit_of(&Name)` (the names of the loop a name was made one with), `memory()` (the store itself, for its written form).
+//!       the greater stake is kept; it takes no ways, so a name wanted and never seen is held at `NO_WAY_WIDEST` until the next round reads its
+//!       widest); `round(ways: &[&dyn Way], rows, allowance) -> Option<Round>` (one reading; None when nothing is left to read);
+//!       `run(ways, rows, budget) -> Ran { rounds, spent, left }`; `answer(&Name) -> Option<Answer>` (the bounds held, standing or not);
+//!       `stands(&Name) -> bool`; `left() -> Vec<Name>` (every question that does not stand); `step(Change) -> Moved` and `back() -> bool` (a change
+//!       of rows and its undoing: marks only, nothing recomputed); `waiting() -> Vec<(Name, Vec<Name>)>` (each entry with the names it depends on
+//!       that do not stand); `counts() -> Counts`. Beside these, read only: `names()`, `marked()`, `meetings(&Name)`, `unit_of(&Name)` (the names of
+//!       the loop a name was made one with), `memory()` (the store itself, for its written form), and for tests `views_agree(ways)` (the views
+//!       beside the store rebuilt from the store alone and compared with those kept).
 //!   WHO CALLS IT: stage B's door, outside the layer crates, with the ways of a game (named in the plan, not built); today the tests of this crate.
+//!
+//! WHAT STANDS. An answer STANDS when its entry is not marked, is not NotAsked (a loop's unit entry has no answer of its own and stands when it is not
+//! marked), and everything it depends on, to the end of the chain, stands. `answer` gives the bounds held whether they stand or not; `left` lists
+//! every question that does not stand, so a reader that used a stale or a waiting answer is in `left` when the budget ends first.
 //!
 //! THE RULES OF THE TABLE.
 //!   (1) A ROUND takes, among the entries that are CANDIDATES and READY, the one of greatest priority, and has it read by the way of least `cost`
 //!       among those whose `asks` is true and that have not yet been tried on it since it was last made to stand anew (ties: the way's name, then
 //!       its place in the slice). A candidate is an entry that is marked, or NotAsked, with a way left to try; or (so that two ways can meet, rule 3)
-//!       an answered entry whose priority is above nothing and that has a way of its kind not yet tried. READY: none of the entries it depends on
-//!       is itself a candidate (the bones B5: an entry is read when what it depends on stands; an entry read on a stale input would be read again).
+//!       an answered entry whose priority is above nothing and that has a way of its kind not yet tried. READY: nothing it depends on, to the end of
+//!       the chain, is a candidate (the bones B5: an entry is read when what it depends on stands or cannot be helped; an entry read on an input that
+//!       is still to be read would be read again).
 //!       PRIORITY = stake x width / cost: the stake is the greatest of what is wanted of it and of everything that depends on it, to the end of the
 //!       chain (none below nothing); the width is `most - least` of the bounds that still hold: the held ones for a Forced answer that stands and for
 //!       NotAsked, the widest for a marked entry (its held bounds no longer stand) and for an Estimate (it bounds nothing); the cost is that of the
@@ -61,55 +74,64 @@
 //!       member -> unit -> outside and no cycle is written. A row the whole reading read marks the unit and through it every member and everything
 //!       that depends on a member. A member is never read alone again: when the unit is marked, the unit is the candidate and is read whole again
 //!       (by the way that made it, else the least costly that asks every member). Inside a whole reading, asking a member gives its answer as it
-//!       stands and records no dependence. A loop met while a unit is read makes a larger unit of the two (the old unit entry is removed); a unit
-//!       is not broken up again when the loop it came from no longer holds.
-//!   (5) `step(Change)` marks through the store's `step` and recomputes nothing; `back()` undoes it through the store's journal: entries, marks,
-//!       meetings and answers (an answer is held in its entry) come back exactly. The tallies of `counts()` are of work done and are not undone.
-//!   (6) `run` stops when no candidate is left (nothing marked or NotAsked that a way can still read) or when `spent` reaches the budget; each round
-//!       is given what is left of the budget as its allowance; the names still marked or NotAsked come back in `left`.
-//!   (7) Everything is deterministic: entries are walked by id or by text (the store's maps are ordered), ways by their place in the slice, the
-//!       priority is a product of whole numbers read as a float the same way every time.
+//!       stands and records no dependence. A loop met while a unit is read makes a larger unit of the two (the old unit entry is removed).
+//!   (5) THE EARLY CUTOFF (the rule of incremental computation: an entry all of whose inputs were verified unchanged is verified without being
+//!       read). A marked entry that was not marked directly (`WorkingMemory::marked_directly` is false: no row it read itself changed), everything
+//!       it depends on standing, and none of whose direct dependences shows another (least, most, how) than when this entry was last read, is
+//!       `clear`ed without calling any way (a unit so cut clears its members with it); counted as `cut`, named in the round's `cut`. What an entry saw
+//!       of each direct dependence when it was last read is kept in the store's journaled targets (`set_target`, key `asking.seen|<id>`, the numbers
+//!       id, least, most, how for each), so `back` leaves it right. Cutoffs are made between readings (at the start and the end of each round),
+//!       never while a `back` is undone.
+//!   (6) `step(Change)` marks through the store's `step` and recomputes nothing; `back()` undoes it through the store's journal: entries, marks,
+//!       meetings, answers, stakes wanted and what each entry saw come back exactly. The tallies of `counts()` are of work done and are not undone.
+//!   (7) `run` stops when no candidate is left (nothing marked or NotAsked that a way can still read) or when `spent` reaches the budget; each round
+//!       is given what is left of the budget as its allowance; `left` comes back with the names that do not stand.
+//!   (8) Everything is deterministic: entries are walked by id or by text (every map is ordered), ways by their place in the slice, the priority is a
+//!       product of whole numbers read as a float the same way every time.
 //!
 //! WHERE AN ANSWER IS HELD: in its own entry, as the term of `Says::Lower` (a JSON text: the name, the answer, the ways tried since it last came to
 //! stand anew, the readings, the unit it belongs to or the members it holds), the idiom of `cs_tactics::subgoal::entries`: the written form
 //! (`to_json`) shows the answers, and `replace` carries the new answer in the same write that marks the dependents. THE STAKE WANTED of a name is
-//! kept apart, in the store's journaled targets (`set_target`, key `asking.wanted|<text>`, undone by `back`): the store has no write that keeps an
-//! entry's mark (`replace` clears it), so a caller wanting a marked question again must not rewrite its entry.
+//! kept in the store's journaled targets (key `asking.wanted|<text>`): the store has no write that keeps an entry's mark (`replace` clears it), so
+//! wanting a marked question again must not rewrite its entry.
 //!
-//! WHAT A WAY CANNOT BE ASKED WHILE IT READS. The way now reading is borrowed for its reading, so its own `widest` cannot be asked for a name it
-//! meets for the first time. The `Asker` hands such a name the widest of the OTHER ways that ask it (or `NO_WAY_WIDEST`); when the reading is over,
-//! the name's widest is taken over every way, and if it differs from what was handed out the reading is done again at once (at most
-//! `AGAIN_AT_ONCE` times; counted as `again`), now with the entry held; past that the entry is rewritten with `replace`, which marks the reader.
-//! A name wanted before any round is held at `NO_WAY_WIDEST` until the next round reads its widest from the ways. Names first met in a round that
-//! nothing depends on at its end (met by a reading abandoned at a loop, done again, or whose answer was not kept), not wanted and never read, are
-//! removed at the end of the round.
+//! THE VIEWS BESIDE THE STORE (derived, never the source; rebuildable from the store and the ways alone, `views_agree`): the term of each entry as
+//! parsed (parsed once at each write: the writer hands the parsed form; after a `back`, the entries written under the undone node are parsed again
+//! from the store and nothing else is trusted), its dependences and its text; the stake of each entry; whether it stands; the candidates with their
+//! way and priority; the entries with a candidate below them; and the READY candidates in an ordered set, so that choosing a round is the first
+//! element of that set. Each is kept by its own worklist: a write marks what it may have changed (the entry, what the store newly marked, the
+//! dependences gained or lost) and the worklists go up or down the chain only as far as a value changes. The candidates' priorities need the ways:
+//! they are valued at the start and the end of each round (and again from nothing when the names of the ways handed in differ from the last).
+//! WHERE A ROUND'S TIME STILL GOES: the store's `Reader::rows` filters every row of the relation asked (layer 0's `FactIndex` keeps the rows of a
+//! relation in one list with no index by argument), so a reading costs as many rows as its relation has; the test of a loop walks the dependences
+//! of each answer asked, down to the leaves; the store's `replace` walks the dependents of the entry written, to the end of the chain.
 //!
 //! NOT IN IT, named: any way of any game (stage B); which question to ask first beyond the priority (learning it); an eviction rule (Kaveh: room is
-//! made by one, never by a private store; not needed yet); a growing allowance for a way that ran out; cutting off a reading whose inputs were all
-//! read again and stood (each marked entry is read again, as the bones say; the tallies `rereadings` and `changed` show what that costs); the
-//! store's supposed nodes (`step_gap`): a supposition is part of a name here (the plan's answer (c)); a door from Python.
+//! made by one, never by a private store; not needed yet); a growing allowance for a way that ran out; BREAKING UP A UNIT whose loop no longer
+//! holds (a unit stays one); the store's supposed nodes (`step_gap`): a supposition is part of a name here (the plan's answer (c)); a door from
+//! Python; an index of the rows by argument (layer 0's).
 use crate::fact::Fact;
 use crate::lemma::Lit;
 use crate::statement::{Change, Holder, Says, Standing, Statement};
 use crate::working::{Entry, EntryId, Reader, WorkingMemory};
 use cs_base::logic::{FactIndex, Sym};
 use serde_json::{json, Value};
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The owner of every entry the table writes (the store reads it only for equality).
 pub const OWNER: &str = "asking";
 /// The kind of the entry that holds a loop as one unit (the bones' `group(names)`); a question of a caller should not use it.
 pub const UNIT_KIND: &str = "group";
-/// The bounds held for a name no way asks (it can never be answered, and `How::NotAsked` says so), and handed for a name met first by the way now
-/// reading when no other way asks it (the reading is then done again, see the head): a placeholder, no number is meant by it.
+/// The bounds held for a name no way asks (it can never be answered, and `How::NotAsked` says so), and for a name wanted before the next round
+/// reads its widest: a placeholder, no number is meant by it.
 pub const NO_WAY_WIDEST: (i64, i64) = (0, 0);
 /// The least expected cost a priority divides by (a way may say 0; the priority is then the gain itself).
 pub const LEAST_COST: u64 = 1;
-/// How many times one reading is done again at once because it met a name whose widest only the way now reading knew (see the head).
-pub const AGAIN_AT_ONCE: u32 = 1;
 
 const NOT_YET: &str = "not yet asked";
 const NO_WAY: &str = "no way asks it";
+const WIDEST_LATER: &str = "not yet asked; its widest is read at the next round";
 
 // ---------------------------------------------------------------------------------------------------- the name, the answer
 
@@ -157,6 +179,7 @@ pub enum How { Forced, Estimate, NotAsked }
 impl How {
     pub fn word(self) -> &'static str { match self { How::Forced => "forced", How::Estimate => "estimate", How::NotAsked => "not_asked" } }
     pub fn from_word(w: &str) -> Option<How> { match w { "forced" => Some(How::Forced), "estimate" => Some(How::Estimate), "not_asked" => Some(How::NotAsked), _ => None } }
+    fn code(self) -> i64 { match self { How::Forced => 0, How::Estimate => 1, How::NotAsked => 2 } }
 }
 
 /// The answer to a question: bounds, how they were got, by which way, what was spent, and why it does not stand exactly.
@@ -167,7 +190,7 @@ impl Answer {
     pub fn forced(least: i64, most: i64, by: &str, spent: u64) -> Answer { Answer { least, most, how: How::Forced, by: by.to_string(), spent, why_not: vec![] } }
     pub fn estimate(least: i64, most: i64, by: &str, spent: u64) -> Answer { Answer { least, most, how: How::Estimate, by: by.to_string(), spent, why_not: vec![] } }
     pub fn not_asked(least: i64, most: i64, why: &str) -> Answer { Answer { least, most, how: How::NotAsked, by: String::new(), spent: 0, why_not: vec![why.to_string()] } }
-    /// What a reader of the answer sees: its bounds and its basis (rule 2 compares these).
+    /// What a reader of the answer sees: its bounds and its basis (rule 2 compares these; the early cutoff too).
     pub fn seen(&self) -> (i64, i64, How) { (self.least, self.most, self.how) }
     pub fn to_json(&self) -> Value { json!({"least": self.least, "most": self.most, "how": self.how.word(), "by": self.by, "spent": self.spent, "why_not": self.why_not}) }
     pub fn from_json(v: &Value) -> Result<Answer, String> {
@@ -184,19 +207,19 @@ impl Answer {
 
 // ---------------------------------------------------------------------------------------------------- the door
 
-/// THE ONE DOOR of a way of answering (see the head).
+/// THE ONE DOOR of a way of answering (see the head). Every method takes `&self`.
 pub trait Way {
     fn name(&self) -> &'static str;
     fn asks(&self, q: &Name) -> bool;
     fn widest(&self, q: &Name) -> (i64, i64);
     fn cost(&self, q: &Name) -> u64;
-    fn ask(&mut self, q: &Name, a: &mut Asker, allowance: u64) -> Answer;
-    fn ask_group(&mut self, qs: &[Name], a: &mut Asker, allowance: u64) -> Vec<Answer>;
+    fn ask(&self, q: &Name, a: &mut Asker, allowance: u64) -> Answer;
+    fn ask_group(&self, qs: &[Name], a: &mut Asker, allowance: u64) -> Vec<Answer>;
 }
 
 /// The widest bounds of the ways that ask the name (the least of their leasts, the greatest of their mosts); None when none asks it.
-fn widest_of<'w>(ways: impl Iterator<Item = &'w dyn Way>, q: &Name) -> Option<(i64, i64)> {
-    ways.filter(|w| w.asks(q)).map(|w| w.widest(q)).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+fn widest_of(ways: &[&dyn Way], q: &Name) -> Option<(i64, i64)> {
+    ways.iter().filter(|w| w.asks(q)).map(|w| w.widest(q)).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
 }
 
 fn span(least: i64, most: i64) -> f64 { (most as i128 - least as i128).max(0) as f64 }
@@ -234,6 +257,7 @@ impl Held {
 
 fn must<T>(r: Result<T, String>, what: &str) -> T { r.unwrap_or_else(|e| panic!("asking: the store refused the table's own {what}: {e}")) }
 
+/// The term of an entry read from the store (the one place it is parsed: after a `back`, and when the views are rebuilt).
 fn held(mem: &WorkingMemory, id: EntryId) -> Held {
     let e = mem.get(id).unwrap_or_else(|| panic!("asking: no entry {id}"));
     match &e.statement.says {
@@ -242,34 +266,16 @@ fn held(mem: &WorkingMemory, id: EntryId) -> Held {
     }
 }
 
-fn find_text(mem: &WorkingMemory, kind: &str, text: &str) -> Option<EntryId> {
-    mem.by_kind(kind).into_iter().find(|&id| mem.get(id).is_some_and(|e| e.owner == OWNER && e.statement.id == text))
-}
-
-fn find(mem: &WorkingMemory, q: &Name) -> Option<EntryId> { find_text(mem, &q.kind, &q.text()) }
-
-/// Count a meeting with a held name (the store's `put_named` finds it and counts; the entry handed is not written).
-fn meet(mem: &mut WorkingMemory, q: &Name) { must(mem.put_named(Held::new(q.clone(), Answer::not_asked(0, 0, NOT_YET), false).entry(vec![], &[])), "meeting"); }
-
-/// The key under which the stake wanted of a name is kept in the store's journaled targets (undone by `back` like the entries).
+/// The key under which the stake wanted of a name is kept in the store's journaled targets.
 fn wanted_key(text: &str) -> String { format!("{OWNER}.wanted|{text}") }
-
 fn wanted(mem: &WorkingMemory, text: &str) -> i64 { mem.target_of(&wanted_key(text)).and_then(|v| v.first().copied()).unwrap_or(0) }
+/// The key under which what an entry saw of its direct dependences when it was last read is kept (rule 5).
+fn seen_key(id: EntryId) -> String { format!("{OWNER}.seen|{id}") }
 
-/// Write an entry anew: `replace` where what a reader sees changed (the store marks its dependents); `clear` where nothing changed; else a rewrite
-/// that marks no one (the store's `replace`, then the entries it newly marked are cleared again).
-fn write(mem: &mut WorkingMemory, id: EntryId, e: Entry, changed: bool) {
-    if changed { must(mem.replace(id, e), "replace"); return; }
-    if mem.get(id) == Some(&e) { must(mem.clear(id), "clear"); return; }
-    let t = must(mem.replace(id, e), "rewrite");
-    for m in t.marked { must(mem.clear(m), "clear after a rewrite"); }
-}
-
-/// Every entry that depends on `id`, to the end of the chain.
-fn dependents_closure(mem: &WorkingMemory, id: EntryId) -> BTreeSet<EntryId> {
-    let mut out = BTreeSet::new();
-    let mut todo = mem.dependents_of(id);
-    while let Some(x) = todo.pop() { if out.insert(x) { todo.extend(mem.dependents_of(x)); } }
+/// The record of what the dependences show now: id, least, most, how for each, in the order of the ids.
+fn seen_of(v: &Views, deps: &[EntryId]) -> Vec<i64> {
+    let mut out = Vec::with_capacity(deps.len() * 4);
+    for d in deps { let a = &v.parsed[d].answer; out.extend([*d as i64, a.least, a.most, a.how.code()]); }
     out
 }
 
@@ -277,27 +283,127 @@ fn dependents_closure(mem: &WorkingMemory, id: EntryId) -> BTreeSet<EntryId> {
 fn on_paths(mem: &WorkingMemory, from: EntryId, to: EntryId) -> BTreeSet<EntryId> {
     let mut down = mem.depends_closure(from);
     down.insert(from);
-    let mut up = dependents_closure(mem, to);
-    up.insert(to);
+    let mut up = BTreeSet::new();
+    let mut todo = vec![to];
+    while let Some(x) = todo.pop() { if up.insert(x) { todo.extend(mem.dependents_of(x)); } }
     down.intersection(&up).copied().collect()
+}
+
+// ---------------------------------------------------------------------------------------------------- the views beside the store
+
+/// A candidate: the way to read it by, its priority, whether it is a unit, whether it is ready (and so in the ordered set), its text.
+#[derive(Debug, Clone, PartialEq)]
+struct Cand { way: usize, priority: f64, unit: bool, ready: bool, text: String }
+
+/// The order of the ready set: the greatest priority first, then the smaller text, then the id.
+#[derive(Debug, Clone, PartialEq)]
+struct Key { priority: f64, text: String, id: EntryId }
+impl Eq for Key {}
+impl Ord for Key { fn cmp(&self, o: &Key) -> Ordering { o.priority.total_cmp(&self.priority).then_with(|| self.text.cmp(&o.text)).then_with(|| self.id.cmp(&o.id)) } }
+impl PartialOrd for Key { fn partial_cmp(&self, o: &Key) -> Option<Ordering> { Some(self.cmp(o)) } }
+impl Key { fn of(c: &Cand, id: EntryId) -> Key { Key { priority: c.priority, text: c.text.clone(), id } } }
+
+/// The derived views (see the head).
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Views {
+    parsed: BTreeMap<EntryId, Held>,
+    deps: BTreeMap<EntryId, Vec<EntryId>>,
+    by_text: BTreeMap<String, EntryId>,
+    unfilled: BTreeSet<EntryId>,
+    stake: BTreeMap<EntryId, i64>,
+    stands: BTreeMap<EntryId, bool>,
+    not_standing: BTreeSet<EntryId>,
+    cand: BTreeMap<EntryId, Cand>,
+    below: BTreeSet<EntryId>,
+    ready: BTreeSet<Key>,
+}
+
+/// Whether an entry is a candidate, and how it would be read (rule 1).
+fn cand_of(mem: &WorkingMemory, v: &Views, ways: &[&dyn Way], id: EntryId) -> Option<Cand> {
+    let h = v.parsed.get(&id)?;
+    if h.unit.is_some() { return None; }
+    let marked = mem.marked(id);
+    let st = v.stake.get(&id).copied().unwrap_or(0).max(0) as f64;
+    let widest_width = |q: &Name| widest_of(ways, q).map_or(0.0, |(l, m)| span(l, m));
+    let text = h.name.text();
+    if h.is_unit() {
+        if !marked { return None; }
+        let members: Vec<&Name> = h.members.iter().filter_map(|t| v.by_text.get(t).and_then(|m| v.parsed.get(m)).map(|x| &x.name)).collect();
+        let by_maker = ways.iter().position(|w| w.name() == h.answer.by);
+        let by_cost = (0..ways.len()).filter(|&i| members.iter().all(|m| ways[i].asks(m))).min_by_key(|&i| (members.iter().map(|m| ways[i].cost(m)).sum::<u64>(), ways[i].name(), i));
+        let i = by_maker.or(by_cost)?;
+        let cost = members.iter().map(|m| ways[i].cost(m)).sum::<u64>().max(LEAST_COST);
+        let width: f64 = members.iter().map(|m| widest_width(m)).sum();
+        return Some(Cand { way: i, priority: st * width / cost as f64, unit: true, ready: false, text });
+    }
+    let tried: &[String] = if marked { &[] } else { &h.tried };
+    let i = (0..ways.len()).filter(|&i| ways[i].asks(&h.name) && !tried.iter().any(|t| t == ways[i].name())).min_by_key(|&i| (ways[i].cost(&h.name), ways[i].name(), i))?;
+    let by_rule = marked || h.answer.how == How::NotAsked;
+    let width = if marked || h.answer.how == How::Estimate { widest_width(&h.name) } else { span(h.answer.least, h.answer.most) };
+    let priority = st * width / ways[i].cost(&h.name).max(LEAST_COST) as f64;
+    if !by_rule && priority <= 0.0 { return None; }
+    Some(Cand { way: i, priority, unit: false, ready: false, text })
+}
+
+/// The views made from nothing but the store and the ways (what the kept views must equal).
+fn rebuilt(mem: &WorkingMemory, ways: &[&dyn Way]) -> Views {
+    let mut v = Views::default();
+    for id in mem.by_owner(OWNER) {
+        let h = held(mem, id);
+        v.deps.insert(id, mem.get(id).map(|e| e.depends_on.clone()).unwrap_or_default());
+        v.by_text.insert(h.name.text(), id);
+        if !h.filled && !h.is_unit() { v.unfilled.insert(id); }
+        v.parsed.insert(id, h);
+    }
+    let ids: Vec<EntryId> = v.parsed.keys().copied().collect();
+    for &id in &ids { v.stake.insert(id, 0); }
+    for &id in &ids {
+        let w = wanted(mem, &v.parsed[&id].name.text());
+        if w <= 0 { continue; }
+        for z in std::iter::once(id).chain(mem.depends_closure(id)) { let s = v.stake.get_mut(&z).expect("held"); *s = (*s).max(w); }
+    }
+    fn stand(mem: &WorkingMemory, v: &Views, memo: &mut BTreeMap<EntryId, bool>, id: EntryId) -> bool {
+        if let Some(&s) = memo.get(&id) { return s; }
+        let h = &v.parsed[&id];
+        let own = !mem.marked(id) && (h.is_unit() || h.answer.how != How::NotAsked);
+        let s = own && v.deps[&id].clone().into_iter().all(|d| stand(mem, v, memo, d));
+        memo.insert(id, s);
+        s
+    }
+    let mut memo = BTreeMap::new();
+    for &id in &ids { let s = stand(mem, &v, &mut memo, id); v.stands.insert(id, s); if !s { v.not_standing.insert(id); } }
+    for &id in &ids { if let Some(c) = cand_of(mem, &v, ways, id) { v.cand.insert(id, c); } }
+    fn below(v: &Views, memo: &mut BTreeMap<EntryId, bool>, id: EntryId) -> bool {
+        if let Some(&b) = memo.get(&id) { return b; }
+        let b = v.deps[&id].iter().any(|d| v.cand.contains_key(d) || below(v, memo, *d));
+        memo.insert(id, b);
+        b
+    }
+    let mut memo = BTreeMap::new();
+    for &id in &ids { if below(&v, &mut memo, id) { v.below.insert(id); } }
+    let below_set = v.below.clone();
+    let mut ready = BTreeSet::new();
+    for (id, c) in v.cand.iter_mut() { c.ready = !below_set.contains(id); if c.ready { ready.insert(Key::of(c, *id)); } }
+    v.ready = ready;
+    v
 }
 
 // ---------------------------------------------------------------------------------------------------- the asker
 
 /// What one reading recorded.
-struct Record { pattern: Vec<Lit>, asked: BTreeSet<EntryId>, fresh: Vec<(EntryId, (i64, i64))>, looped: Option<BTreeSet<EntryId>> }
+struct Record { pattern: Vec<Lit>, asked: BTreeSet<EntryId>, fresh: Vec<EntryId>, looped: Option<BTreeSet<EntryId>> }
 
 /// The only way a `Way` touches anything while it reads (see the head).
 pub struct Asker<'a> {
-    mem: &'a mut WorkingMemory,
+    t: &'a mut Table,
+    ways: &'a [&'a dyn Way],
     reader: Reader<'a>,
-    others: Vec<&'a dyn Way>,
     /// the entry being read: the question's, or the unit's
     unit: EntryId,
     /// the members of the unit being read (empty for one question)
     members: BTreeSet<EntryId>,
     asked: BTreeSet<EntryId>,
-    fresh: Vec<(EntryId, (i64, i64))>,
+    fresh: Vec<EntryId>,
     looped: Option<BTreeSet<EntryId>>,
 }
 
@@ -309,44 +415,33 @@ impl<'a> Asker<'a> {
     /// The answer of another question as it stands; the question being read comes to depend on it (see the head and rule 4).
     pub fn ask(&mut self, q: &Name) -> Answer {
         let q = q.canonical();
-        if let Some(id) = find(self.mem, &q) {
-            meet(self.mem, &q);
-            if self.members.contains(&id) { return held(self.mem, id).answer; }
-            if self.looped.is_none() && (id == self.unit || self.mem.depends_closure(id).contains(&self.unit)) { self.looped = Some(on_paths(self.mem, id, self.unit)); }
+        if let Some(&id) = self.t.v.by_text.get(&q.text()) {
+            self.t.meet(&q);
+            let a = self.t.v.parsed[&id].answer.clone();
+            if self.members.contains(&id) { return a; }
+            if self.looped.is_none() && (id == self.unit || self.t.reaches(id, self.unit)) { self.looped = Some(on_paths(&self.t.mem, id, self.unit)); }
             self.asked.insert(id);
-            return held(self.mem, id).answer;
+            return a;
         }
-        let (least, most) = widest_of(self.others.iter().copied(), &q).unwrap_or(NO_WAY_WIDEST);
-        let h = Held::new(q, Answer::not_asked(least, most, NOT_YET), false);
-        let (id, _) = must(self.mem.put_named(h.entry(vec![], &[])), "put of a name met first");
-        self.fresh.push((id, (least, most)));
+        let (w, why) = match widest_of(self.ways, &q) { Some(w) => (w, NOT_YET), None => (NO_WAY_WIDEST, NO_WAY) };
+        let answer = Answer::not_asked(w.0, w.1, why);
+        let id = self.t.put_new(Held::new(q, answer.clone(), true));
+        self.fresh.push(id);
         self.asked.insert(id);
-        h.answer
+        answer
     }
     fn finish(self) -> Record { Record { pattern: self.reader.finish().pattern, asked: self.asked, fresh: self.fresh, looped: self.looped } }
-}
-
-/// One reading by the way at `i`: of one question (`names` holds it alone) or of a unit's members whole.
-#[allow(clippy::too_many_arguments)]
-fn call(mem: &mut WorkingMemory, ways: &mut [&mut dyn Way], i: usize, rows: &FactIndex, unit: EntryId, members: &BTreeSet<EntryId>, names: &[Name], whole: bool, allowance: u64) -> (Vec<Answer>, Record) {
-    let reader = mem.reader(rows);
-    let (left, rest) = ways.split_at_mut(i);
-    let (cur, right) = rest.split_first_mut().expect("asking: a way of the slice");
-    let others: Vec<&dyn Way> = left.iter().chain(right.iter()).map(|w| &**w as &dyn Way).collect();
-    let mut a = Asker { mem, reader, others, unit, members: members.clone(), asked: BTreeSet::new(), fresh: vec![], looped: None };
-    let out = if whole { cur.ask_group(names, &mut a, allowance) } else { vec![cur.ask(&names[0], &mut a, allowance)] };
-    (out, a.finish())
 }
 
 // ---------------------------------------------------------------------------------------------------- what the table hands back
 
 /// One round: what was read (a question, or a unit), by which way, at what priority; the members of the unit read or made (empty for one
-/// question); the answer held after it (None for a unit); the names whose answer a reader sees changed; whether it had been read before; what was
-/// spent; whether a loop was met (the reading handed to `ask_group`); whether the reading was done again at once (see the head).
+/// question); the answer held after it (None for a unit); the names whose answer a reader sees changed; the names cleared by the early cutoff in
+/// this round (before or after the reading); whether it had been read before; what was spent; whether a loop was met.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Round { pub read: Name, pub way: String, pub priority: f64, pub unit: Vec<Name>, pub answer: Option<Answer>, pub changed: Vec<Name>, pub reread: bool, pub spent: u64, pub looped: bool, pub again: bool }
+pub struct Round { pub read: Name, pub way: String, pub priority: f64, pub unit: Vec<Name>, pub answer: Option<Answer>, pub changed: Vec<Name>, pub cut: Vec<Name>, pub reread: bool, pub spent: u64, pub looped: bool }
 
-/// What `run` did: its rounds in order, what they spent, and the names still marked or NotAsked.
+/// What `run` did: its rounds in order, what they spent, and the names that do not stand.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Ran { pub rounds: Vec<Round>, pub spent: u64, pub left: Vec<Name> }
 
@@ -355,15 +450,13 @@ pub struct Ran { pub rounds: Vec<Round>, pub spent: u64, pub left: Vec<Name> }
 pub struct Moved { pub depth: usize, pub marked: Vec<Name>, pub looked_at: usize }
 
 /// The tallies: entries held (units among them), meetings, rounds, re-readings (a round of an entry or unit read before), re-readings after which
-/// some answer a reader sees changed, loops made one unit, readings abandoned at a loop, readings done again at once, forced answers that did not meet.
+/// some answer a reader sees changed, entries cleared by the early cutoff (a unit counted once), loops made one unit, readings abandoned at a loop,
+/// forced answers that did not meet.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Counts { pub entries: usize, pub meetings: u64, pub rounds: u64, pub rereadings: u64, pub changed: u64, pub units: u64, pub abandoned: u64, pub again: u64, pub disagreed: u64 }
+pub struct Counts { pub entries: usize, pub meetings: u64, pub rounds: u64, pub rereadings: u64, pub changed: u64, pub cut: u64, pub units: u64, pub abandoned: u64, pub disagreed: u64 }
 
 #[derive(Debug, Clone, Copy, Default)]
-struct Tally { rounds: u64, rereadings: u64, changed: u64, units: u64, abandoned: u64, again: u64, disagreed: u64 }
-
-#[derive(Debug, Clone)]
-struct Cand { id: EntryId, way: usize, priority: f64, text: String, unit: bool }
+struct Tally { rounds: u64, rereadings: u64, changed: u64, cut: u64, units: u64, abandoned: u64, disagreed: u64 }
 
 enum Got { Done(Vec<Answer>, Record), Looped(BTreeSet<EntryId>) }
 
@@ -405,7 +498,21 @@ fn join_by(a: &str, b: &str) -> String {
 
 /// The table of questions over one working memory (see the head).
 #[derive(Debug, Clone, Default)]
-pub struct Table { mem: WorkingMemory, tally: Tally }
+pub struct Table {
+    mem: WorkingMemory,
+    tally: Tally,
+    v: Views,
+    /// the entries written under each node of the store's path (parsed again from the store when the node is undone)
+    path: Vec<BTreeSet<EntryId>>,
+    /// the names of the ways the candidates were last valued with
+    ways_sig: Option<Vec<String>>,
+    /// the worklists of the views
+    stake_dirty: BTreeSet<EntryId>,
+    stands_dirty: BTreeSet<EntryId>,
+    pending: BTreeSet<EntryId>,
+    cut_queue: BTreeSet<EntryId>,
+    cut_log: Vec<Name>,
+}
 
 impl Table {
     pub fn new() -> Table { Table::default() }
@@ -413,51 +520,71 @@ impl Table {
     /// The store the table is held in (read only: for its written form and its own questions).
     pub fn memory(&self) -> &WorkingMemory { &self.mem }
 
-    /// A question the caller wants, with what it is worth to the caller; a name asked again keeps the greater stake.
+    /// A question the caller wants, with what it is worth to the caller; a name asked again keeps the greater stake. Takes no ways: a name never
+    /// seen is held at `NO_WAY_WIDEST` until the next round reads its widest.
     pub fn want(&mut self, q: Name, stake: i64) {
         let q = q.canonical();
-        match find(&self.mem, &q) {
-            Some(_) => meet(&mut self.mem, &q),
-            None => { must(self.mem.put_named(Held::new(q.clone(), Answer::not_asked(NO_WAY_WIDEST.0, NO_WAY_WIDEST.1, NOT_YET), false).entry(vec![], &[])), "put of a wanted name"); }
-        }
         let text = q.text();
-        if stake > wanted(&self.mem, &text) { self.mem.set_target(&wanted_key(&text), vec![stake]); }
+        let id = match self.v.by_text.get(&text) {
+            Some(&id) => { self.meet(&q); id }
+            None => self.put_new(Held::new(q, Answer::not_asked(NO_WAY_WIDEST.0, NO_WAY_WIDEST.1, WIDEST_LATER), false)),
+        };
+        if stake > wanted(&self.mem, &text) {
+            self.mem.set_target(&wanted_key(&text), vec![stake]);
+            self.stake_dirty.insert(id);
+            self.note(id);
+        }
+        self.flush(None, false);
     }
 
-    /// The answer held for a name (None where it is not held, or is a unit's name).
+    /// The bounds held for a name, standing or not (None where it is not held, or is a unit's name).
     pub fn answer(&self, q: &Name) -> Option<Answer> {
-        let h = held(&self.mem, find(&self.mem, &q.canonical())?);
-        (!h.is_unit()).then_some(h.answer)
+        let h = self.v.parsed.get(self.v.by_text.get(&q.canonical().text())?)?;
+        (!h.is_unit()).then(|| h.answer.clone())
+    }
+
+    /// Whether the answer of a name stands (see the head); false for a name not held.
+    pub fn stands(&self, q: &Name) -> bool { self.v.by_text.get(&q.canonical().text()).is_some_and(|id| self.v.stands.get(id) == Some(&true)) }
+
+    /// Every question that does not stand, by text (the units left out).
+    pub fn left(&self) -> Vec<Name> {
+        let mut v: Vec<Name> = self.v.not_standing.iter().filter_map(|id| self.v.parsed.get(id)).filter(|h| !h.is_unit()).map(|h| h.name.clone()).collect();
+        v.sort_by_key(|n| n.text());
+        v
     }
 
     /// How often a held name was met again (asked or wanted after it was put).
-    pub fn meetings(&self, q: &Name) -> u64 { find(&self.mem, &q.canonical()).map_or(0, |id| self.mem.meetings(id)) }
+    pub fn meetings(&self, q: &Name) -> u64 { self.v.by_text.get(&q.canonical().text()).map_or(0, |id| self.mem.meetings(*id)) }
 
     /// Every question held, by text (the units left out).
-    pub fn names(&self) -> Vec<Name> { self.questions().into_iter().map(|(_, h)| h.name).collect() }
+    pub fn names(&self) -> Vec<Name> {
+        let mut v: Vec<Name> = self.v.parsed.values().filter(|h| !h.is_unit()).map(|h| h.name.clone()).collect();
+        v.sort_by_key(|n| n.text());
+        v
+    }
 
     /// Every name marked now, questions and units, by text.
     pub fn marked(&self) -> Vec<Name> {
-        let mut v: Vec<Name> = self.mem.marked_ids().into_iter().map(|id| held(&self.mem, id).name).collect();
+        let mut v: Vec<Name> = self.mem.marked_ids().into_iter().filter_map(|id| self.v.parsed.get(&id)).map(|h| h.name.clone()).collect();
         v.sort_by_key(|n| n.text());
         v
     }
 
     /// The names of the loop a question was made one unit with (None where it is in none).
     pub fn unit_of(&self, q: &Name) -> Option<Vec<Name>> {
-        let h = held(&self.mem, find(&self.mem, &q.canonical())?);
-        let u = find_text(&self.mem, UNIT_KIND, h.unit.as_deref()?)?;
-        Some(self.members_of(u).into_iter().map(|m| held(&self.mem, m).name).collect())
+        let h = self.v.parsed.get(self.v.by_text.get(&q.canonical().text())?)?;
+        let u = *self.v.by_text.get(h.unit.as_deref()?)?;
+        Some(self.members_of(u).into_iter().map(|m| self.v.parsed[&m].name.clone()).collect())
     }
 
-    /// Each question (and unit) with the names it depends on that do not yet stand (marked, or NotAsked), by text.
+    /// Each entry (questions and units) with the names it depends on that do not stand, by text.
     pub fn waiting(&self) -> Vec<(Name, Vec<Name>)> {
         let mut out: Vec<(Name, Vec<Name>)> = vec![];
-        for id in self.mem.by_owner(OWNER) {
-            let mut waits: Vec<Name> = self.mem.get(id).map(|e| e.depends_on.clone()).unwrap_or_default().into_iter().filter(|&d| !self.stands(d)).map(|d| held(&self.mem, d).name).collect();
+        for (id, h) in &self.v.parsed {
+            let mut waits: Vec<Name> = self.v.deps[id].iter().filter(|d| self.v.stands.get(d) != Some(&true)).map(|d| self.v.parsed[d].name.clone()).collect();
             if waits.is_empty() { continue; }
             waits.sort_by_key(|n| n.text());
-            out.push((held(&self.mem, id).name, waits));
+            out.push((h.name.clone(), waits));
         }
         out.sort_by_key(|(n, _)| n.text());
         out
@@ -465,22 +592,32 @@ impl Table {
 
     pub fn counts(&self) -> Counts {
         let t = self.tally;
-        Counts { entries: self.mem.len(), meetings: self.mem.meetings_total(), rounds: t.rounds, rereadings: t.rereadings, changed: t.changed, units: t.units, abandoned: t.abandoned, again: t.again, disagreed: t.disagreed }
+        Counts { entries: self.mem.len(), meetings: self.mem.meetings_total(), rounds: t.rounds, rereadings: t.rereadings, changed: t.changed, cut: t.cut, units: t.units, abandoned: t.abandoned, disagreed: t.disagreed }
     }
 
     /// A change of rows: the store marks what read them and what depends on that; nothing is read again here.
     pub fn step(&mut self, c: Change) -> Moved {
         let s = self.mem.step(c);
-        let mut marked: Vec<Name> = s.touched.marked.iter().map(|&id| held(&self.mem, id).name).collect();
+        self.path.push(BTreeSet::new());
+        for &id in &s.touched.marked { self.touched(id); }
+        self.flush(None, false);
+        let mut marked: Vec<Name> = s.touched.marked.iter().filter_map(|id| self.v.parsed.get(id)).map(|h| h.name.clone()).collect();
         marked.sort_by_key(|n| n.text());
         Moved { depth: s.node, marked, looked_at: s.touched.looked_at }
     }
 
-    /// Undo the last change and everything done since, exactly (false at the root).
-    pub fn back(&mut self) -> bool { self.mem.back() }
+    /// Undo the last change and everything done since, exactly (false at the root); the views of what was written under it are made again from the
+    /// store.
+    pub fn back(&mut self) -> bool {
+        if !self.mem.back() { return false; }
+        let ids = self.path.pop().unwrap_or_default();
+        for id in ids { self.resync(id); }
+        self.flush(None, false);
+        true
+    }
 
-    /// Rounds until no candidate is left or the budget is spent (rule 6).
-    pub fn run(&mut self, ways: &mut [&mut dyn Way], rows: &FactIndex, budget: u64) -> Ran {
+    /// Rounds until no candidate is left or the budget is spent (rule 7).
+    pub fn run(&mut self, ways: &[&dyn Way], rows: &FactIndex, budget: u64) -> Ran {
         let (mut rounds, mut spent) = (vec![], 0u64);
         while spent < budget {
             match self.round(ways, rows, budget - spent) { Some(r) => { spent += r.spent; rounds.push(r); } None => break }
@@ -488,91 +625,286 @@ impl Table {
         Ran { rounds, spent, left: self.left() }
     }
 
-    /// One reading (rules 1 to 4); None when no candidate is left.
-    pub fn round(&mut self, ways: &mut [&mut dyn Way], rows: &FactIndex, allowance: u64) -> Option<Round> {
-        self.fill(ways);
-        let c = self.choose(ways)?;
+    /// One reading (rules 1 to 5); None when no candidate is left.
+    pub fn round(&mut self, ways: &[&dyn Way], rows: &FactIndex, allowance: u64) -> Option<Round> {
+        self.cut_log.clear();
+        self.prepare(ways);
+        let (id, c) = self.pick()?;
         self.tally.rounds += 1;
         let way = ways[c.way].name().to_string();
-        let h = held(&self.mem, c.id);
-        let mut round = Round { read: h.name.clone(), way: way.clone(), priority: c.priority, unit: vec![], answer: None, changed: vec![], reread: h.readings > 0, spent: 0, looped: false, again: false };
-        let mut fresh_all: Vec<EntryId> = vec![];
+        let h = self.v.parsed[&id].clone();
+        let mut round = Round { read: h.name.clone(), way: way.clone(), priority: c.priority, unit: vec![], answer: None, changed: vec![], cut: vec![], reread: h.readings > 0, spent: 0, looped: false };
+        let mut fresh: Vec<EntryId> = vec![];
         if c.unit {
-            let members = self.members_of(c.id);
-            self.read_unit(ways, rows, c.way, c.id, members, allowance, &mut round, &mut fresh_all);
+            let members = self.members_of(id);
+            self.read_unit(ways, rows, c.way, id, members, allowance, &mut round, &mut fresh);
         } else {
-            let stale = self.mem.marked(c.id);
-            match self.read(ways, rows, c.way, c.id, &BTreeSet::new(), std::slice::from_ref(&h.name), false, allowance, &mut round, &mut fresh_all) {
+            let stale = self.mem.marked(id);
+            match self.read(ways, rows, c.way, id, &BTreeSet::new(), std::slice::from_ref(&h.name), false, allowance, &mut round, &mut fresh) {
                 Got::Looped(p) => {
                     self.tally.abandoned += 1;
                     round.looped = true;
                     let (uid, members) = self.form_unit(&way, p);
-                    self.read_unit(ways, rows, c.way, uid, members, allowance, &mut round, &mut fresh_all);
+                    self.read_unit(ways, rows, c.way, uid, members, allowance, &mut round, &mut fresh);
                 }
-                Got::Done(out, rec) => {
-                    self.settle_one(ways, c.id, stale, out, &rec, &way, &mut round);
-                    self.fill_fresh(ways, &rec.fresh);
-                }
+                Got::Done(out, rec) => self.settle_one(ways, id, stale, out, &rec, &way, &mut round),
             }
             round.answer = self.answer(&h.name);
         }
         if round.reread { self.tally.rereadings += 1; if !round.changed.is_empty() { self.tally.changed += 1; } }
-        self.sweep(fresh_all);
+        self.sweep(fresh);
+        self.flush(Some(ways), true);
+        round.cut = std::mem::take(&mut self.cut_log);
         Some(round)
     }
 
-    // ------------------------------------------------------------------------------------------------ inside a round
-
-    fn questions(&self) -> Vec<(EntryId, Held)> {
-        let mut v: Vec<(EntryId, Held)> = self.mem.by_owner(OWNER).into_iter().map(|id| (id, held(&self.mem, id))).filter(|(_, h)| !h.is_unit()).collect();
-        v.sort_by_key(|(_, h)| h.name.text());
-        v
+    /// FOR TESTS: settle what the views still owe (with these ways), rebuild them from the store alone and say where they differ from those kept.
+    pub fn views_agree(&mut self, ways: &[&dyn Way]) -> Result<(), String> {
+        self.align(ways);
+        self.flush(Some(ways), false);
+        let r = rebuilt(&self.mem, ways);
+        let v = &self.v;
+        let fields: [(&str, bool); 10] = [("parsed", v.parsed == r.parsed), ("deps", v.deps == r.deps), ("by_text", v.by_text == r.by_text), ("unfilled", v.unfilled == r.unfilled), ("stake", v.stake == r.stake),
+            ("stands", v.stands == r.stands), ("not_standing", v.not_standing == r.not_standing), ("cand", v.cand == r.cand), ("below", v.below == r.below), ("ready", v.ready == r.ready)];
+        match fields.iter().find(|(_, same)| !same) {
+            None => Ok(()),
+            Some((f, _)) => Err(format!("the kept view `{f}` differs from the one rebuilt from the store: kept {}, rebuilt {}", view_text(v, f), view_text(&r, f))),
+        }
     }
 
-    fn left(&self) -> Vec<Name> {
-        self.questions().into_iter().filter(|(id, h)| self.mem.marked(*id) || h.answer.how == How::NotAsked).map(|(_, h)| h.name).collect()
+    // ------------------------------------------------------------------------------------------------ the writes (every write keeps the views' worklists)
+
+    fn note(&mut self, id: EntryId) { if let Some(top) = self.path.last_mut() { top.insert(id); } }
+
+    /// Something of the entry's store state changed (its mark, its answer): what stands and the candidates are looked at again.
+    fn touched(&mut self, id: EntryId) {
+        self.stands_dirty.insert(id);
+        self.pending.insert(id);
+        self.note(id);
     }
 
-    fn stands(&self, id: EntryId) -> bool { !self.mem.marked(id) && { let h = held(&self.mem, id); h.is_unit() || h.answer.how != How::NotAsked } }
-
-    /// The members of a unit, in the order of their text.
-    fn members_of(&self, uid: EntryId) -> Vec<EntryId> {
-        let mut v: Vec<(String, EntryId)> = self.mem.dependents_of(uid).into_iter().map(|m| (held(&self.mem, m).name.text(), m)).collect();
-        v.sort();
-        v.into_iter().map(|(_, m)| m).collect()
+    /// The entry was written with this term and these dependences: the parsed view takes them as they are (no parse).
+    fn sync(&mut self, id: EntryId, h: Held, deps: Vec<EntryId>) {
+        let old = self.v.deps.insert(id, deps.clone()).unwrap_or_default();
+        if old != deps { for x in old.iter().chain(deps.iter()) { if !(old.contains(x) && deps.contains(x)) { self.stake_dirty.insert(*x); } } }
+        self.stake_dirty.insert(id);
+        self.v.by_text.insert(h.name.text(), id);
+        if !h.filled && !h.is_unit() { self.v.unfilled.insert(id); } else { self.v.unfilled.remove(&id); }
+        self.v.parsed.insert(id, h);
+        self.touched(id);
     }
 
-    /// The widest of every NotAsked entry put without it (a name wanted before the ways were at hand) is read from the ways.
-    fn fill(&mut self, ways: &[&mut dyn Way]) {
-        for id in self.mem.by_owner(OWNER) {
-            let mut h = held(&self.mem, id);
-            if h.filled || h.is_unit() { continue; }
-            let (w, why) = match widest_of(ways.iter().map(|w| &**w as &dyn Way), &h.name) { Some(w) => (w, NOT_YET), None => (NO_WAY_WIDEST, NO_WAY) };
+    /// Write an entry anew: `replace` where what a reader sees changed (the store marks its dependents); `clear` where nothing changed; else a
+    /// rewrite that marks no one (the store's `replace`, then the entries it newly marked are cleared again).
+    fn write(&mut self, id: EntryId, h: Held, pattern: Vec<Lit>, deps: &[EntryId], changed: bool) {
+        let e = h.entry(pattern, deps);
+        let d = e.depends_on.clone();
+        let newly = if changed {
+            must(self.mem.replace(id, e), "replace").marked
+        } else if self.mem.get(id) == Some(&e) {
+            must(self.mem.clear(id), "clear");
+            vec![]
+        } else {
+            let t = must(self.mem.replace(id, e), "rewrite");
+            for m in &t.marked { must(self.mem.clear(*m), "clear after a rewrite"); }
+            t.marked
+        };
+        self.sync(id, h, d);
+        for m in newly { self.touched(m); }
+    }
+
+    fn put_new(&mut self, h: Held) -> EntryId {
+        let (id, new) = must(self.mem.put_named(h.entry(vec![], &[])), "put");
+        debug_assert!(new, "asking: a name put anew was held already");
+        self.sync(id, h, vec![]);
+        id
+    }
+
+    fn clear(&mut self, id: EntryId) { must(self.mem.clear(id), "clear"); self.touched(id); }
+
+    fn remove(&mut self, id: EntryId) {
+        let old = self.v.deps.remove(&id).unwrap_or_default();
+        if let Some(h) = self.v.parsed.remove(&id) { self.v.by_text.remove(&h.name.text()); }
+        self.v.unfilled.remove(&id);
+        must(self.mem.remove(id).map(|_| ()), "removal");
+        self.stake_dirty.extend(old);
+        self.stake_dirty.insert(id);
+        self.touched(id);
+    }
+
+    /// Count a meeting with a held name (the store's `put_named` finds it and counts; nothing of the entry handed is written).
+    fn meet(&mut self, q: &Name) {
+        let st = Statement { id: q.text(), pattern: vec![], says: Says::Holds, standing: Standing::Fact, holder: Holder::Ours, also: vec![] };
+        must(self.mem.put_named(Entry::new(st, OWNER, &q.kind)).map(|_| ()), "meeting");
+    }
+
+    /// After a `back`: the entry is read again from the store (parsed), or dropped where the store no longer holds it.
+    fn resync(&mut self, id: EntryId) {
+        let old = self.v.deps.remove(&id).unwrap_or_default();
+        if let Some(h) = self.v.parsed.remove(&id) { self.v.by_text.remove(&h.name.text()); }
+        self.v.unfilled.remove(&id);
+        let mut now = vec![];
+        if self.mem.get(id).is_some() {
+            let h = held(&self.mem, id);
+            now = self.mem.get(id).map(|e| e.depends_on.clone()).unwrap_or_default();
+            self.v.by_text.insert(h.name.text(), id);
+            if !h.filled && !h.is_unit() { self.v.unfilled.insert(id); }
+            self.v.parsed.insert(id, h);
+            self.v.deps.insert(id, now.clone());
+        }
+        self.stake_dirty.extend(old.iter().chain(now.iter()).copied());
+        self.stake_dirty.insert(id);
+        self.stands_dirty.insert(id);
+        self.pending.insert(id);
+    }
+
+    /// What an entry saw of its direct dependences now that it has been read (rule 5).
+    fn set_seen(&mut self, id: EntryId) {
+        let deps = self.v.deps.get(&id).cloned().unwrap_or_default();
+        let rec = seen_of(&self.v, &deps);
+        self.mem.set_target(&seen_key(id), rec);
+    }
+
+    // ------------------------------------------------------------------------------------------------ the views' worklists
+
+    /// Settle the worklists: stakes, what stands, the early cutoff (where `act`), and the candidates (where the ways are given).
+    fn flush(&mut self, ways: Option<&[&dyn Way]>, act: bool) {
+        loop {
+            self.flush_stakes();
+            self.flush_stands();
+            if act && !self.cut_queue.is_empty() && self.cut() { continue; }
+            break;
+        }
+        if let Some(w) = ways { self.value(w); }
+    }
+
+    fn flush_stakes(&mut self) {
+        while let Some(id) = self.stake_dirty.pop_first() {
+            let Some(h) = self.v.parsed.get(&id) else { self.v.stake.remove(&id); continue };
+            let mut s = wanted(&self.mem, &h.name.text()).max(0);
+            for d in self.mem.dependents_of(id) { s = s.max(self.v.stake.get(&d).copied().unwrap_or(0)); }
+            if self.v.stake.get(&id) != Some(&s) {
+                self.v.stake.insert(id, s);
+                self.pending.insert(id);
+                self.stake_dirty.extend(self.v.deps.get(&id).cloned().unwrap_or_default());
+            }
+        }
+    }
+
+    fn flush_stands(&mut self) {
+        while let Some(id) = self.stands_dirty.pop_first() {
+            let Some(h) = self.v.parsed.get(&id) else { self.v.stands.remove(&id); self.v.not_standing.remove(&id); continue };
+            let st = !self.mem.marked(id) && (h.is_unit() || h.answer.how != How::NotAsked) && self.v.deps[&id].iter().all(|d| self.v.stands.get(d) == Some(&true));
+            if self.v.stands.get(&id) != Some(&st) {
+                self.v.stands.insert(id, st);
+                if st { self.v.not_standing.remove(&id); } else { self.v.not_standing.insert(id); }
+                for d in self.mem.dependents_of(id) { self.stands_dirty.insert(d); if st { self.cut_queue.insert(d); } }
+            }
+        }
+    }
+
+    /// Rule 5 over the entries queued; true when something was cut.
+    fn cut(&mut self) -> bool {
+        let mut did = false;
+        while let Some(d) = self.cut_queue.pop_first() {
+            let Some(h) = self.v.parsed.get(&d) else { continue };
+            if h.unit.is_some() || !self.mem.marked(d) || self.mem.marked_directly(d) { continue; }
+            let deps = self.v.deps.get(&d).cloned().unwrap_or_default();
+            if deps.is_empty() || !deps.iter().all(|x| self.v.stands.get(x) == Some(&true)) { continue; }
+            if self.mem.target_of(&seen_key(d)).as_deref() != Some(seen_of(&self.v, &deps).as_slice()) { continue; }
+            let (name, unit) = (h.name.clone(), h.is_unit());
+            let members = if unit { self.mem.dependents_of(d) } else { vec![] };
+            self.clear(d);
+            for m in members { self.clear(m); }
+            self.tally.cut += 1;
+            self.cut_log.push(name);
+            did = true;
+        }
+        did
+    }
+
+    /// The candidates of the entries pending, their priorities, what has a candidate below it, and the ready set (rule 1).
+    fn value(&mut self, ways: &[&dyn Way]) {
+        let pending = std::mem::take(&mut self.pending);
+        let (mut affected, mut below_dirty) = (BTreeSet::new(), BTreeSet::new());
+        for id in pending {
+            let new = cand_of(&self.mem, &self.v, ways, id);
+            let old = self.v.cand.remove(&id);
+            if let Some(c) = &old { if c.ready { self.v.ready.remove(&Key::of(c, id)); } }
+            if old.is_some() != new.is_some() { below_dirty.extend(self.mem.dependents_of(id)); }
+            if let Some(c) = new { self.v.cand.insert(id, c); }
+            below_dirty.insert(id);
+            affected.insert(id);
+        }
+        while let Some(r) = below_dirty.pop_first() {
+            let b = self.v.parsed.contains_key(&r) && self.v.deps.get(&r).is_some_and(|ds| ds.iter().any(|d| self.v.cand.contains_key(d) || self.v.below.contains(d)));
+            if b != self.v.below.contains(&r) {
+                if b { self.v.below.insert(r); } else { self.v.below.remove(&r); }
+                below_dirty.extend(self.mem.dependents_of(r));
+            }
+            affected.insert(r);
+        }
+        for id in affected {
+            let ready = !self.v.below.contains(&id);
+            if let Some(c) = self.v.cand.get_mut(&id) {
+                if c.ready { self.v.ready.remove(&Key::of(c, id)); }
+                c.ready = ready;
+                if ready { self.v.ready.insert(Key::of(c, id)); }
+            }
+        }
+    }
+
+    /// When the names of the ways differ from those the candidates were valued with, every entry is valued again.
+    fn align(&mut self, ways: &[&dyn Way]) {
+        let sig: Vec<String> = ways.iter().map(|w| w.name().to_string()).collect();
+        if self.ways_sig.as_ref() != Some(&sig) {
+            self.ways_sig = Some(sig);
+            let all: Vec<EntryId> = self.v.parsed.keys().copied().collect();
+            self.pending.extend(all);
+        }
+    }
+
+    /// Before a choice: the ways aligned, the widest of every name wanted before the ways were at hand, the views settled, the cutoffs made.
+    fn prepare(&mut self, ways: &[&dyn Way]) {
+        self.align(ways);
+        let unfilled: Vec<EntryId> = self.v.unfilled.iter().copied().collect();
+        for id in unfilled {
+            let mut h = self.v.parsed[&id].clone();
+            let (w, why) = match widest_of(ways, &h.name) { Some(w) => (w, NOT_YET), None => (NO_WAY_WIDEST, NO_WAY) };
             let changed = (h.answer.least, h.answer.most) != w;
             h.answer = Answer::not_asked(w.0, w.1, why);
             h.filled = true;
             let e = self.mem.get(id).cloned().expect("held");
-            write(&mut self.mem, id, h.entry(e.statement.pattern, &e.depends_on), changed);
+            self.write(id, h, e.statement.pattern, &e.depends_on, changed);
         }
+        self.flush(Some(ways), true);
     }
 
-    /// The names first met by a reading get the widest of every way (the way that read is free again); where that differs from what was handed out,
-    /// the entry is replaced, which marks whoever came to depend on it.
-    fn fill_fresh(&mut self, ways: &[&mut dyn Way], fresh: &[(EntryId, (i64, i64))]) {
-        for &(id, handed) in fresh {
-            if self.mem.get(id).is_none() { continue; }
-            let mut h = held(&self.mem, id);
-            if h.filled { continue; }
-            let (w, why) = match widest_of(ways.iter().map(|w| &**w as &dyn Way), &h.name) { Some(w) => (w, NOT_YET), None => (NO_WAY_WIDEST, NO_WAY) };
-            h.answer = Answer::not_asked(w.0, w.1, why);
-            h.filled = true;
-            let e = self.mem.get(id).cloned().expect("held");
-            write(&mut self.mem, id, h.entry(e.statement.pattern, &e.depends_on), w != handed);
-        }
+    /// The first of the ready set (a table with no cycle always has one where it has a candidate; else the greatest candidate).
+    fn pick(&self) -> Option<(EntryId, Cand)> {
+        if let Some(k) = self.v.ready.first() { return Some((k.id, self.v.cand[&k.id].clone())); }
+        self.v.cand.iter().max_by(|a, b| a.1.priority.total_cmp(&b.1.priority).then_with(|| b.1.text.cmp(&a.1.text))).map(|(id, c)| (*id, c.clone()))
     }
 
-    fn differs(&self, ways: &[&mut dyn Way], fresh: &[(EntryId, (i64, i64))]) -> bool {
-        fresh.iter().any(|(id, handed)| self.mem.get(*id).is_some() && widest_of(ways.iter().map(|w| &**w as &dyn Way), &held(&self.mem, *id).name).unwrap_or(NO_WAY_WIDEST) != *handed)
+    // ------------------------------------------------------------------------------------------------ inside a round
+
+    /// Whether `to` lies below `from` (a walk down the dependences, stopping where it is met).
+    fn reaches(&self, from: EntryId, to: EntryId) -> bool {
+        let (mut seen, mut todo) = (BTreeSet::new(), vec![from]);
+        while let Some(x) = todo.pop() {
+            for &d in self.v.deps.get(&x).map(|v| v.as_slice()).unwrap_or(&[]) {
+                if d == to { return true; }
+                if seen.insert(d) { todo.push(d); }
+            }
+        }
+        false
+    }
+
+    /// The members of a unit, in the order of their text.
+    fn members_of(&self, uid: EntryId) -> Vec<EntryId> {
+        let mut v: Vec<(String, EntryId)> = self.mem.dependents_of(uid).into_iter().map(|m| (self.v.parsed[&m].name.text(), m)).collect();
+        v.sort();
+        v.into_iter().map(|(_, m)| m).collect()
     }
 
     /// Names first met in this round that nothing came to depend on, not wanted and never read, are taken out again.
@@ -580,82 +912,35 @@ impl Table {
         fresh.sort();
         fresh.dedup();
         for id in fresh {
-            if self.mem.get(id).is_none() || !self.mem.dependents_of(id).is_empty() { continue; }
-            let h = held(&self.mem, id);
-            if wanted(&self.mem, &h.name.text()) <= 0 && h.answer.how == How::NotAsked && h.readings == 0 && !h.is_unit() && h.unit.is_none() { must(self.mem.remove(id).map(|_| ()), "removal of a name nothing waits on"); }
+            let Some(h) = self.v.parsed.get(&id) else { continue };
+            if !self.mem.dependents_of(id).is_empty() { continue; }
+            if wanted(&self.mem, &h.name.text()) <= 0 && h.answer.how == How::NotAsked && h.readings == 0 && !h.is_unit() && h.unit.is_none() { self.remove(id); }
         }
     }
 
-    /// Rule 1: the candidate to read, and by which way.
-    fn choose(&self, ways: &[&mut dyn Way]) -> Option<Cand> {
-        let all: Vec<&dyn Way> = ways.iter().map(|w| &**w as &dyn Way).collect();
-        let helds: BTreeMap<EntryId, Held> = self.mem.by_owner(OWNER).into_iter().map(|id| (id, held(&self.mem, id))).collect();
-        let mut stake: BTreeMap<EntryId, i64> = BTreeMap::new();
-        for (&id, h) in &helds {
-            let w = wanted(&self.mem, &h.name.text());
-            if w <= 0 { continue; }
-            for z in std::iter::once(id).chain(self.mem.depends_closure(id)) { let s = stake.entry(z).or_insert(0); *s = (*s).max(w); }
-        }
-        let mut unit_of: BTreeMap<EntryId, EntryId> = BTreeMap::new();
-        for (&id, h) in &helds { if h.is_unit() { for m in self.mem.dependents_of(id) { unit_of.insert(m, id); } } }
-        let widest_width = |q: &Name| widest_of(all.iter().copied(), q).map_or(0.0, |(l, m)| span(l, m));
-        let mut cands: Vec<Cand> = vec![];
-        for (&id, h) in &helds {
-            if h.unit.is_some() { continue; }
-            let marked = self.mem.marked(id);
-            let st = stake.get(&id).copied().unwrap_or(0).max(0) as f64;
-            if h.is_unit() {
-                if !marked { continue; }
-                let members: Vec<Name> = self.members_of(id).into_iter().map(|m| helds[&m].name.clone()).collect();
-                let by_maker = all.iter().position(|w| w.name() == h.answer.by);
-                let by_cost = (0..all.len()).filter(|&i| members.iter().all(|m| all[i].asks(m))).min_by_key(|&i| (members.iter().map(|m| all[i].cost(m)).sum::<u64>(), all[i].name(), i));
-                let Some(i) = by_maker.or(by_cost) else { continue };
-                let cost = members.iter().map(|m| all[i].cost(m)).sum::<u64>().max(LEAST_COST);
-                let width: f64 = members.iter().map(&widest_width).sum();
-                cands.push(Cand { id, way: i, priority: st * width / cost as f64, text: h.name.text(), unit: true });
-                continue;
-            }
-            let tried: &[String] = if marked { &[] } else { &h.tried };
-            let Some(i) = (0..all.len()).filter(|&i| all[i].asks(&h.name) && !tried.iter().any(|t| t == all[i].name())).min_by_key(|&i| (all[i].cost(&h.name), all[i].name(), i)) else { continue };
-            let by_rule = marked || h.answer.how == How::NotAsked;
-            let width = if marked || h.answer.how == How::Estimate { widest_width(&h.name) } else { span(h.answer.least, h.answer.most) };
-            let priority = st * width / all[i].cost(&h.name).max(LEAST_COST) as f64;
-            if !by_rule && priority <= 0.0 { continue; }
-            cands.push(Cand { id, way: i, priority, text: h.name.text(), unit: false });
-        }
-        let ids: BTreeSet<EntryId> = cands.iter().map(|c| c.id).collect();
-        let blocks = |d: &EntryId| ids.contains(d) || unit_of.get(d).is_some_and(|u| ids.contains(u));
-        let ready: Vec<&Cand> = cands.iter().filter(|c| !self.mem.get(c.id).is_some_and(|e| e.depends_on.iter().any(blocks))).collect();
-        let pool: Vec<&Cand> = if ready.is_empty() { cands.iter().collect() } else { ready };
-        pool.into_iter().max_by(|a, b| a.priority.partial_cmp(&b.priority).unwrap_or(std::cmp::Ordering::Equal).then_with(|| b.text.cmp(&a.text))).cloned()
-    }
-
-    /// One reading, done again at once where it met a name whose widest only the way now reading knew (see the head).
+    /// One reading by the way at `i`: of one question (`names` holds it alone) or of a unit's members whole.
     #[allow(clippy::too_many_arguments)]
-    fn read(&mut self, ways: &mut [&mut dyn Way], rows: &FactIndex, i: usize, unit: EntryId, members: &BTreeSet<EntryId>, names: &[Name], whole: bool, allowance: u64, round: &mut Round, fresh_all: &mut Vec<EntryId>) -> Got {
-        let mut again = 0;
-        loop {
-            let (out, mut rec) = call(&mut self.mem, ways, i, rows, unit, members, names, whole, allowance.saturating_sub(round.spent));
-            round.spent += out.iter().map(|a| a.spent).sum::<u64>();
-            fresh_all.extend(rec.fresh.iter().map(|f| f.0));
-            if let Some(p) = rec.looped.take() { self.fill_fresh(ways, &rec.fresh); return Got::Looped(p); }
-            if again < AGAIN_AT_ONCE && self.differs(ways, &rec.fresh) {
-                self.fill_fresh(ways, &rec.fresh);
-                again += 1;
-                round.again = true;
-                self.tally.again += 1;
-                continue;
-            }
-            return Got::Done(out, rec);
-        }
+    fn call(&mut self, ways: &[&dyn Way], i: usize, rows: &FactIndex, unit: EntryId, members: &BTreeSet<EntryId>, names: &[Name], whole: bool, allowance: u64) -> (Vec<Answer>, Record) {
+        let reader = self.mem.reader(rows);
+        let mut a = Asker { t: self, ways, reader, unit, members: members.clone(), asked: BTreeSet::new(), fresh: vec![], looped: None };
+        let out = if whole { ways[i].ask_group(names, &mut a, allowance) } else { vec![ways[i].ask(&names[0], &mut a, allowance)] };
+        (out, a.finish())
     }
 
-    /// Rules 2 and 3 for one question read.
     #[allow(clippy::too_many_arguments)]
-    fn settle_one(&mut self, ways: &[&mut dyn Way], id: EntryId, stale: bool, out: Vec<Answer>, rec: &Record, way: &str, round: &mut Round) {
-        let mut h = held(&self.mem, id);
+    fn read(&mut self, ways: &[&dyn Way], rows: &FactIndex, i: usize, unit: EntryId, members: &BTreeSet<EntryId>, names: &[Name], whole: bool, allowance: u64, round: &mut Round, fresh: &mut Vec<EntryId>) -> Got {
+        let (out, mut rec) = self.call(ways, i, rows, unit, members, names, whole, allowance.saturating_sub(round.spent));
+        round.spent += out.iter().map(|a| a.spent).sum::<u64>();
+        fresh.extend(rec.fresh.iter().copied());
+        match rec.looped.take() { Some(p) => Got::Looped(p), None => Got::Done(out, rec) }
+    }
+
+    /// Rules 2 and 3 for one question read; what it saw of its dependences is kept for rule 5.
+    #[allow(clippy::too_many_arguments)]
+    fn settle_one(&mut self, ways: &[&dyn Way], id: EntryId, stale: bool, out: Vec<Answer>, rec: &Record, way: &str, round: &mut Round) {
+        let mut h = self.v.parsed[&id].clone();
         let new = out.into_iter().next().unwrap_or_else(|| Answer::not_asked(h.answer.least, h.answer.most, "the way gave no answer"));
-        let widest = widest_of(ways.iter().map(|w| &**w as &dyn Way), &h.name).unwrap_or(NO_WAY_WIDEST);
+        let widest = widest_of(ways, &h.name).unwrap_or(NO_WAY_WIDEST);
         let (answer, keep, disagreed) = combine(&h.answer, new, stale, widest);
         if disagreed { self.tally.disagreed += 1; }
         let e = self.mem.get(id).cloned().expect("held");
@@ -674,45 +959,47 @@ impl Table {
         if !h.tried.iter().any(|t| t == way) { h.tried.push(way.to_string()); }
         h.readings += 1;
         h.filled = true;
-        write(&mut self.mem, id, h.entry(pattern, &deps), changed);
-        if changed { round.changed.push(h.name); }
+        let name = h.name.clone();
+        self.write(id, h, pattern, &deps, changed);
+        self.set_seen(id);
+        if changed { round.changed.push(name); }
     }
 
     /// Rule 4: the entries on a loop become one unit (see the head); returns the unit's entry and its members in the order of their text.
     fn form_unit(&mut self, way: &str, on_loop: BTreeSet<EntryId>) -> (EntryId, Vec<EntryId>) {
         let (mut members, mut old) = (BTreeSet::new(), BTreeSet::new());
         for z in on_loop {
-            let h = held(&self.mem, z);
+            let h = self.v.parsed[&z].clone();
             if h.is_unit() { old.insert(z); members.extend(self.mem.dependents_of(z)); continue; }
             members.insert(z);
-            if let Some(u) = h.unit.as_deref().and_then(|t| find_text(&self.mem, UNIT_KIND, t)) { old.insert(u); members.extend(self.mem.dependents_of(u)); }
+            if let Some(u) = h.unit.as_ref().and_then(|t| self.v.by_text.get(t).copied()) { old.insert(u); members.extend(self.mem.dependents_of(u)); }
         }
-        let mut ms: Vec<(String, EntryId)> = members.into_iter().map(|m| (held(&self.mem, m).name.text(), m)).collect();
+        let mut ms: Vec<(String, EntryId)> = members.into_iter().map(|m| (self.v.parsed[&m].name.text(), m)).collect();
         ms.sort();
-        let first_side = held(&self.mem, ms[0].1).name.side;
-        let uname = Name { kind: UNIT_KIND.to_string(), args: ms.iter().map(|(t, _)| t.clone()).collect(), side: first_side, supposing: vec![] };
+        let side = self.v.parsed[&ms[0].1].name.side;
+        let uname = Name { kind: UNIT_KIND.to_string(), args: ms.iter().map(|(t, _)| t.clone()).collect(), side, supposing: vec![] };
         let mut uh = Held::new(uname.clone(), Answer { least: 0, most: 0, how: How::NotAsked, by: way.to_string(), spent: 0, why_not: vec![] }, true);
         uh.members = ms.iter().map(|(t, _)| t.clone()).collect();
-        let (uid, _) = must(self.mem.put_named(uh.entry(vec![], &[])), "put of a unit");
+        let uid = self.put_new(uh);
         for &(_, m) in &ms {
-            let mut h = held(&self.mem, m);
+            let mut h = self.v.parsed[&m].clone();
             h.unit = Some(uname.text());
-            write(&mut self.mem, m, h.entry(vec![], &[uid]), false);
+            self.write(m, h, vec![], &[uid], false);
         }
-        for u in old { if u != uid { must(self.mem.remove(u).map(|_| ()), "removal of a unit taken into a larger one"); } }
+        for u in old { if u != uid { self.remove(u); } }
         self.tally.units += 1;
         (uid, ms.into_iter().map(|(_, m)| m).collect())
     }
 
     /// A unit read whole; a loop met on the way makes a larger unit, read whole in its turn.
     #[allow(clippy::too_many_arguments)]
-    fn read_unit(&mut self, ways: &mut [&mut dyn Way], rows: &FactIndex, i: usize, mut uid: EntryId, mut members: Vec<EntryId>, allowance: u64, round: &mut Round, fresh_all: &mut Vec<EntryId>) {
+    fn read_unit(&mut self, ways: &[&dyn Way], rows: &FactIndex, i: usize, mut uid: EntryId, mut members: Vec<EntryId>, allowance: u64, round: &mut Round, fresh: &mut Vec<EntryId>) {
         let way = ways[i].name().to_string();
         loop {
-            let names: Vec<Name> = members.iter().map(|&m| held(&self.mem, m).name).collect();
+            let names: Vec<Name> = members.iter().map(|m| self.v.parsed[m].name.clone()).collect();
             let set: BTreeSet<EntryId> = members.iter().copied().collect();
             round.unit = names.clone();
-            match self.read(ways, rows, i, uid, &set, &names, true, allowance, round, fresh_all) {
+            match self.read(ways, rows, i, uid, &set, &names, true, allowance, round, fresh) {
                 Got::Looped(p) => {
                     self.tally.abandoned += 1;
                     round.looped = true;
@@ -720,37 +1007,97 @@ impl Table {
                 }
                 Got::Done(out, rec) => {
                     self.settle_unit(ways, uid, &members, out, &rec, &way, round);
-                    self.fill_fresh(ways, &rec.fresh);
-                    round.unit = members.iter().map(|&m| held(&self.mem, m).name).collect();
+                    round.unit = members.iter().map(|m| self.v.parsed[m].name.clone()).collect();
                     return;
                 }
             }
         }
     }
 
-    /// Rules 2 and 3 for a unit read whole: the unit's entry holds what the reading read and asked; each member its answer (a member's answer is
-    /// always replaced: it was given while the loop was open, or the unit was marked).
+    /// Rules 2 and 3 for a unit read whole: the unit's entry holds what the reading read and asked, and what it saw of that (rule 5); each member
+    /// its answer (a member's answer is always replaced: it was given while the loop was open, or the unit was marked).
     #[allow(clippy::too_many_arguments)]
-    fn settle_unit(&mut self, ways: &[&mut dyn Way], uid: EntryId, members: &[EntryId], out: Vec<Answer>, rec: &Record, way: &str, round: &mut Round) {
-        let mut uh = held(&self.mem, uid);
+    fn settle_unit(&mut self, ways: &[&dyn Way], uid: EntryId, members: &[EntryId], out: Vec<Answer>, rec: &Record, way: &str, round: &mut Round) {
+        let mut uh = self.v.parsed[&uid].clone();
         uh.tried = vec![way.to_string()];
         uh.readings += 1;
         uh.answer.by = way.to_string();
         uh.answer.spent = out.iter().map(|a| a.spent).sum();
         let deps: Vec<EntryId> = rec.asked.iter().copied().collect();
-        write(&mut self.mem, uid, uh.entry(rec.pattern.clone(), &deps), false);
+        self.write(uid, uh, rec.pattern.clone(), &deps, false);
+        self.set_seen(uid);
         for (k, &m) in members.iter().enumerate() {
-            let mut h = held(&self.mem, m);
+            let mut h = self.v.parsed[&m].clone();
             let a = out.get(k).cloned().unwrap_or_else(|| Answer::not_asked(0, 0, "the way gave no answer for it"));
-            let widest = widest_of(ways.iter().map(|w| &**w as &dyn Way), &h.name).unwrap_or(NO_WAY_WIDEST);
+            let widest = widest_of(ways, &h.name).unwrap_or(NO_WAY_WIDEST);
             let (answer, _, _) = combine(&h.answer, a, true, widest);
             let changed = h.answer.seen() != answer.seen();
             h.answer = answer;
             h.tried = vec![way.to_string()];
             h.readings += 1;
             h.filled = true;
-            write(&mut self.mem, m, h.entry(vec![], &[uid]), changed);
-            if changed { round.changed.push(h.name); }
+            let name = h.name.clone();
+            self.write(m, h, vec![], &[uid], changed);
+            if changed { round.changed.push(name); }
+        }
+    }
+}
+
+/// A view written short, for the message of `views_agree`.
+fn view_text(v: &Views, field: &str) -> String {
+    match field {
+        "parsed" => format!("{} entries", v.parsed.len()),
+        "deps" => format!("{:?}", v.deps),
+        "by_text" => format!("{:?}", v.by_text),
+        "unfilled" => format!("{:?}", v.unfilled),
+        "stake" => format!("{:?}", v.stake),
+        "stands" => format!("{:?}", v.stands),
+        "not_standing" => format!("{:?}", v.not_standing),
+        "cand" => format!("{:?}", v.cand),
+        "below" => format!("{:?}", v.below),
+        _ => format!("{:?}", v.ready),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A way that reads one row of a place and answers its number; `top` adds the answer of `low`.
+    struct One;
+    impl Way for One {
+        fn name(&self) -> &'static str { "one" }
+        fn asks(&self, q: &Name) -> bool { q.kind == "n" }
+        fn widest(&self, _q: &Name) -> (i64, i64) { (0, 9) }
+        fn cost(&self, _q: &Name) -> u64 { 1 }
+        fn ask(&self, q: &Name, a: &mut Asker, _allowance: u64) -> Answer {
+            let n = a.rows(Sym::of("v"), &[Some(Sym::of(&q.args[0])), None]).first().map(|r| r[1].text().parse::<i64>().unwrap()).unwrap_or(0);
+            if q.args[0] == "top" { let below = a.ask(&Name::new("n", &["low"], 0, &[])); return Answer::forced(n + below.least, n + below.most, "one", 1); }
+            Answer::forced(n, n, "one", 1)
+        }
+        fn ask_group(&self, qs: &[Name], a: &mut Asker, allowance: u64) -> Vec<Answer> { qs.iter().map(|q| self.ask(q, a, allowance)).collect() }
+    }
+
+    #[test]
+    fn the_rebuilt_views_see_a_kept_view_that_was_spoiled() {
+        let rows = FactIndex::new(&[Fact::new("v", &["top", "2"]), Fact::new("v", &["low", "3"])]);
+        let ways: [&dyn Way; 1] = [&One];
+        let mut t = Table::new();
+        t.want(Name::new("n", &["top"], 0, &[]), 4);
+        t.run(&ways, &rows, 100);
+        assert_eq!(t.answer(&Name::new("n", &["top"], 0, &[])).map(|a| a.seen()), Some((5, 5, How::Forced)));
+        assert!(t.views_agree(&ways).is_ok());
+        let low = t.v.by_text[&Name::new("n", &["low"], 0, &[]).text()];
+        for spoil in 0..5 {
+            let mut s = t.clone();
+            match spoil {
+                0 => { s.v.stake.insert(low, 99); }
+                1 => { s.v.stands.insert(low, false); }
+                2 => { s.v.parsed.get_mut(&low).unwrap().answer.most = 8; }
+                3 => { s.v.deps.insert(low + 100, vec![]); }
+                _ => { s.v.cand.insert(low, Cand { way: 0, priority: 1.0, unit: false, ready: true, text: "x".into() }); }
+            }
+            assert!(s.views_agree(&ways).is_err(), "spoiling view {spoil} is seen");
         }
     }
 }

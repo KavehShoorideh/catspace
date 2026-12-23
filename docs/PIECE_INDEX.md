@@ -2044,7 +2044,7 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 
 ## rust/engine/rep/src
 
-- `asking.rs` THE TABLE OF QUESTIONS, STAGE A OF THE BONES OF REASONING THAT ITERATES (SYSTEM_SPEC 9, the bullet "DERIVED FACTS", its part on interacting frames resolved as questions in the one working memory and Kaveh's decisions of 2026-12-22... GIVES: Name, new, canonical, text, to_json, from_json, How, word, from_word, Answer, ...
+- `asking.rs` THE TABLE OF QUESTIONS, STAGE A OF THE BONES OF REASONING THAT ITERATES, WITH ITS FOUR REPAIRS (SYSTEM_SPEC 9, the bullet "DERIVED FACTS", its part on interacting frames resolved as questions in the one working memory and Kaveh's ... GIVES: Name, new, canonical, text, to_json, from_json, How, word, from_word, Answer, ...
 - `claim.rs` PLAN 79.21 STAGE A: THE CLAIM RULE AS DATA (SYSTEM_SPEC 11, the layers; piece: representation). GIVES: Class, word, parse, flip, Claim, to_json, from_json, validate, body_relations, Rule, ...
 - `fact.rs` PLAN 79.21 STAGE A (SYSTEM_SPEC 11 "the layers", "one graph is the representation"; piece: representation). GIVES: UnitDecl, Vocabulary
 - `graph.rs` PLAN 79.21 STAGE B, THE GRAPH IN LAYER 1 (SYSTEM_SPEC 11 "one graph is the representation; the rules are the next layer", "the layers", 13 item 41; ledger row 36; piece: representation). GIVES: NodeType, Rel, word, is_relation, Classes, LinkType, word, NodeRec, LinkRec, Line, ...
@@ -2063,7 +2063,7 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 
 ## rust/engine/rep/tests
 
-- `asking.rs` THE TESTS OF THE TABLE OF QUESTIONS (rep/src/asking.rs; stage A of the bones of reasoning that iterates, SYSTEM_SPEC 9 "DERIVED FACTS").
+- `asking.rs` THE TESTS OF THE TABLE OF QUESTIONS (rep/src/asking.rs; stage A of the bones of reasoning that iterates and its four repairs, SYSTEM_SPEC 9 "DERIVED FACTS").
 - `between_sorted_79_88.rs` PLAN 79.88: `Change::between_sorted` names the same facts in the same order as `Change::between` for two sorted lists of distinct facts (SYSTEM_SPEC 11; ledger rows 88, 79).
 
 ## rust/engine/rep/tests/common
