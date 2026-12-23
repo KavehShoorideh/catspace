@@ -1041,24 +1041,33 @@ pub enum Gain { Greatest, #[default] Joined }
 ///   in check                 the side may not stop, so what it loses is what its best answer leaves: 0 or `-gain[]@s`, whichever is more.
 ///   `gain[]@s` above 0       0: a taking of its own leaves it ahead.
 ///   else                     the least of what the other side then wins, over A WAITING MOVE (`gain[]@other` as the position stands) and THE
-///                            QUIET MOVES OF EACH UNIT AT STAKE (`gain[]@other | at:q:t`, q a unit of s the other side wins, t a place it may go
-///                            to without taking); 0 as soon as one of them is 0.
-/// NOT IN IT, named: a move that brings a guard, a move that stands between, a counter-threat; so it may say more than is lost. A waiting move is
-/// taken to exist.
+///                            DEFENCES OF EACH UNIT AT STAKE, named by where a quiet move lands (`gain[]@other | at:f:t`): the unit goes; another
+///                            unit comes to bear on its place (a guard); another unit stands between it and one that bears on it along a line;
+///                            0 as soon as one of them is 0.
+/// NOT IN IT, named: a counter-threat, and any quiet move that is none of the three; so it may say more than is lost. A waiting move is taken to
+/// exist.
 const WAITING_MOVE: &str = "a waiting move is taken to exist";
-const NO_GUARD_COMING: &str = "no guard coming, no standing between";
+const NO_GUARD_COMING: &str = "no counter-threat, no other quiet move";
 
 /// The reasoning names the scope, a search of legal takings inside it gives the value (see the head).
-pub struct Joint { pos: Chess, reads: Reads, gain: Gain }
+pub struct Joint { pos: Chess, reads: Reads, gain: Gain, supposed: Supposed }
+
+/// HOW `joint` ASKS A QUESTION UNDER A SUPPOSED MOVE (`at:<from>:<to>`): a door with two kinds.
+///   `Asked`     the supposed name is asked as it is: a new entry, read from nothing. WHY NOT (`ask_judge`, 2026-12-22): each flight of a unit at
+///               stake asked a whole `gain` under a supposition, whose every exchange and single was a new name, though the move changed two places.
+///   `Standing`  THE KIND USED. The supposed move is a change of rows; where the same question without the move is held, stands, and the change
+///               touches nothing it or its inputs read, the standing answer IS the answer (`Asker::unchanged_by`), under its standing name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Supposed { Asked, #[default] Standing }
 
 impl Joint {
-    pub fn new(pos: Chess) -> Joint { Joint { pos, reads: Reads::default(), gain: Gain::default() } }
+    pub fn new(pos: Chess) -> Joint { Joint { pos, reads: Reads::default(), gain: Gain::default(), supposed: Supposed::default() } }
     /// The way with a kind of `gain` named.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub fn with_gain(pos: Chess, gain: Gain) -> Joint { Joint { pos, reads: Reads::default(), gain } }
+    pub fn with_gain(pos: Chess, gain: Gain) -> Joint { Joint { pos, reads: Reads::default(), gain, supposed: Supposed::default() } }
     /// The way with a kind of reads named (the doors use the default; the tests hold the two kinds side by side).
     #[cfg_attr(not(test), allow(dead_code))]
-    pub fn with_reads(pos: Chess, reads: Reads) -> Joint { Joint { pos, reads, gain: Gain::default() } }
+    pub fn with_reads(pos: Chess, reads: Reads) -> Joint { Joint { pos, reads, gain: Gain::default(), supposed: Supposed::default() } }
 }
 
 /// The board of the position with the suppositions laid over it (`lay`).
@@ -1124,7 +1133,25 @@ fn scoped_root(pos: &Chess, p: Square, fuse: &mut Fuse) -> i64 {
 /// An exchange or a charge that met an input not yet answered (the head).
 fn waiting() -> Answer { refusal(&[PENDING], JOINT) }
 
+/// The rows of a board (`rows_of` for a board that is no position).
+fn rows_of_board(b: &Board) -> Vec<Fact> {
+    b.occupied().into_iter().map(|sq| { let p = b.piece_at(sq).expect("an occupied place holds a unit"); Fact::new(CELL, &[&sq.to_string(), side_word(p.color), kind_word(p.role)]) }).collect()
+}
+
 impl Joint {
+    /// ASK A QUESTION, UNDER ITS STANDING NAME WHERE A SUPPOSED MOVE CHANGES NOTHING IT READ (the door `Supposed`): the answer and the name it was
+    /// answered under.
+    fn asked(&self, a: &mut Asker, n: &Name) -> (Answer, Name) {
+        if self.supposed == Supposed::Standing && n.supposing.iter().any(|t| t.starts_with("at:")) {
+            let base = Name { supposing: n.supposing.iter().filter(|t| !t.starts_with("at:")).cloned().collect(), ..n.clone() };
+            if let (Some(full), Some(less)) = (Sup::parse(&n.supposing), Sup::parse(&base.supposing)) {
+                let c = Change::between(&rows_of_board(&supposed_board(&self.pos, &less)), &rows_of_board(&supposed_board(&self.pos, &full)));
+                if let Some(ans) = a.unchanged_by(&base, &c) { return (ans, base); }
+            }
+        }
+        (a.ask(n), n.clone())
+    }
+
     /// THE FRAME of a question that plays moves (a single, an exchange, a save): the reads of the head (the rows of the kings, the places supposed,
     /// around each king of the supposed board, around each place of `around`), then the position as named.
     fn frame(&self, raw: &mut Raw, a: &Asker, sup: &Sup, side: Color, around: &[Square]) -> Result<Chess, String> {
@@ -1168,7 +1195,7 @@ impl Joint {
         let mut gone = q.supposing.clone();
         gone.push(gone_text(qs));
         let pairs = rs.into_iter().map(|r| { let rt = vec![r.to_string()]; (name_with(SINGLE, &rt, q.side, &gone), name_with(SINGLE, &rt, q.side, &q.supposing)) }).collect();
-        finish(Plan::Charge { pairs, reads: 0, by: JOINT }, &mut |n: &Name| a.ask(n))
+        finish(Plan::Charge { pairs, reads: 0, by: JOINT }, &mut |n: &Name| self.asked(a, n).0)
     }
 
     /// THE SCOPE of `exchange[p]@s` (the head): its places, sorted; None where an input it asked is not yet answered. A question with no answer is
@@ -1197,14 +1224,14 @@ impl Joint {
                         if let Ok(rs) = charge_places(raw, sup, a, u, color_of(b), true) { for r in rs { if !scope.contains(&r) { scope.push(r); } } }
                         continue;
                     }
-                    let ch = a.ask(&name_with(CHARGE, &[u.to_string()], b, &q.supposing));
+                    let ch = self.asked(a, &name_with(CHARGE, &[u.to_string()], b, &q.supposing)).0;
                     if pending(&ch) { waits = true; continue; }
                     if ch.most <= 0 { continue; }
                     let Ok(rs) = charge_places(raw, sup, a, u, color_of(b), true) else { continue };
                     for r in rs {
                         let rt = vec![r.to_string()];
-                        let with = a.ask(&name_with(SINGLE, &rt, b, &gone));
-                        let without = a.ask(&name_with(SINGLE, &rt, b, &q.supposing));
+                        let with = self.asked(a, &name_with(SINGLE, &rt, b, &gone)).0;
+                        let without = self.asked(a, &name_with(SINGLE, &rt, b, &q.supposing)).0;
                         if pending(&with) || pending(&without) { waits = true; continue; }
                         if with.most > without.least && !scope.contains(&r) { scope.push(r); }
                     }
@@ -1229,7 +1256,7 @@ impl Joint {
         let mut why = vec![INSIDE_SCOPE.to_string(), format!("scope {}", scope.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","))];
         if scope.len() == 1 {
             // the scope {p}: the search is the single's, asked
-            let one = a.ask(&name_with(SINGLE, &[p.to_string()], q.side, &q.supposing));
+            let one = self.asked(a, &name_with(SINGLE, &[p.to_string()], q.side, &q.supposing)).0;
             if one.how == How::NotAsked { return waiting(); }
             for w in one.why_not { if !why.contains(&w) { why.push(w); } }
             return Answer { least: one.least, most: one.most, how: How::Estimate, by: JOINT.to_string(), spent: 0, why_not: why };
@@ -1292,14 +1319,23 @@ impl Joint {
         let (mut lo, mut hi) = (wait.least.max(0), wait.most.max(0));
         if hi > 0 {
             'units: for p in &mine {
-                let e = a.ask(&name_with(EXCHANGE, &[p.to_string()], 1 - q.side, &q.supposing));
+                let e = self.asked(a, &name_with(EXCHANGE, &[p.to_string()], 1 - q.side, &q.supposing)).0;
                 if e.how == How::NotAsked || e.most <= 0 { continue; }
-                let mut ts: Vec<Square> = pos.legal_moves().iter().filter(|m| m.from() == Some(*p) && !m.is_capture() && !m.is_promotion() && !m.is_castle()).map(|m| m.to()).collect();
-                ts.sort();
-                ts.dedup();
-                for t in ts {
+                // THE DEFENCES OF THE UNIT AT STAKE ON p, named by where a quiet move lands: the unit itself goes; another unit comes to bear on
+                // p (a guard); another unit stands between p and a unit of the other side that bears on p along a line
+                let board = pos.board();
+                let lines = board.attacks_to(*p, !pos.turn(), board.occupied()).into_iter().fold(Bitboard::EMPTY, |b, x| b | attacks::between(x, *p));
+                let mut ms: Vec<(Square, Square)> = pos.legal_moves().iter().filter(|m| !m.is_capture() && !m.is_promotion() && !m.is_castle()).filter_map(|m| {
+                    let (f, t) = (m.from()?, m.to());
+                    if f == *p { return Some((f, t)); }
+                    let after = (board.occupied() ^ Bitboard::from_square(f)) | Bitboard::from_square(t);
+                    (attacks::attacks(t, m.role().of(pos.turn()), after).contains(*p) || lines.contains(t)).then_some((f, t))
+                }).collect();
+                ms.sort_by_key(|(f, t)| (*f != *p, *f, *t));
+                ms.dedup();
+                for (f, t) in ms {
                     let mut sup = q.supposing.clone();
-                    sup.push(at_text(*p, t));
+                    sup.push(at_text(f, t));
                     let after = a.ask(&name_with(GAIN, &[], 1 - q.side, &sup));
                     if after.how == How::NotAsked { continue; }
                     c.take(&after);
@@ -1321,12 +1357,14 @@ impl Joint {
             for p in ps {
                 // a question known to have no answer is not asked (decision (l)): s in check, the other side has no position to take from
                 if side != q.side && pos.is_check() { if !scope.contains(p) { scope.push(*p); } continue; }
-                let n = name_with(EXCHANGE, &[p.to_string()], side, &q.supposing);
-                let e = a.ask(&n);
+                let (e, n) = self.asked(a, &name_with(EXCHANGE, &[p.to_string()], side, &q.supposing));
                 if pending(&e) { waits = true; continue; }
                 if refused(&e) { if side != q.side && !scope.contains(p) { scope.push(*p); } continue; }
                 c.take(&e);
                 if e.most <= 0 { continue; }
+                // the scope of the exchange under the name it was answered by (the standing one where the supposed move touches nothing of it)
+                let under = Sup::parse(&n.supposing).expect("a name of this way");
+                let sup = &under;
                 match self.scope(&n, *p, sup, raw, a) { Some(xs) => for x in xs { if !scope.contains(&x) { scope.push(x); } }, None => waits = true }
                 // THE UNIT AT STAKE MAY SELL ITSELF: a unit the other side wins is lost as it stands, so every place it can take on enters the
                 // scope (the taking that would lose it on a quiet board costs nothing now; the desperado)

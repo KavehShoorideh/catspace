@@ -24068,3 +24068,20 @@ the supposed moves: each flight of a unit at stake asks a whole `gain` under a s
 NEXT, in this order (a reading, mine): (1) the defences not tried, as candidates named by geometry (a move that lands where it bears on the hot
 place, or between it and its attacker); (2) fewer questions a supposed move: a supposed `gain` differs from the standing one only around the two
 places of the move, so most of its exchanges are the standing ones, and should be asked under the standing name.
+
+
+## 2026-12-22 (late night, 3): STAGE E: the defences named by geometry, and a supposed move that touches nothing an answer read
+
+SYSTEM_SPEC 9, "DERIVED FACTS", (14). Kaveh: "Ok do it" (to the two next steps of the note before this one, then the player).
+BUILT. (1) `Joint::loss_joined`: the defences of a unit at stake are the quiet moves named by where they land: the unit goes; another unit comes
+to bear on its place; another unit stands between it and a unit that bears on it along a line. (2) GAME-FREE, in the table: `Asker::unchanged_by`
+(and the store's `would_touch` for one entry): a supposition is a change of rows; where the question as it stands is held and stands and the change
+touches neither its entry nor anything it depends on, its answer is the answer under the supposition, asked under the standing name. `joint` asks
+its supposed exchanges, singles and charges through it (the door `Supposed`, kind `Standing`; `Asked` kept).
+A FAULT OF MINE ON THE WAY, traced by the sampler: the first form of (2) made a dry run of the whole change over every entry of the table at each
+question (a position took a mean of 1077660.9 microseconds); it now tests the one entry and its inputs.
+JUDGED (`ask_judge`, 30 games, 2293 positions, one run; the size is now 30 games, about 16 s, after Kaveh's "maybe it should be smaller"):
+`loss` by `joint` equal to the referee on 96.82 percent (before the defences 91.71 on the 200 games), above it on 3.05, below on 0.13; where the
+referee's loss is not 0, 86.67 percent. `gain` 98.43 percent. The kept table differs from a fresh one on 0 of 2293.
+THE COUNT: a mean of 222.4 rounds and 452.3 positions searched a position (medians lower: 94 positions); 37044.2 microseconds. NOT MEASURED: how
+many rounds (2) saves, since the two kinds of `Supposed` were not run side by side.

@@ -193,6 +193,6 @@ BLIND_HASH_MB = 256
 BLIND_TASK_SECONDS = 1800
 
 # THE JUDGING OF THE WAYS (`ask_judge.py`; SYSTEM_SPEC 9, "DERIVED FACTS", the bones, stage C). INVENTED: the size of a measurement, no setting of the player.
-JUDGE_GAMES = 200          # games of the pool read, every position of each
+JUDGE_GAMES = 30           # games of the pool read, every position of each (about 2300 positions, under 20 s; 200 was asked for once a stage)
 JUDGE_TASK_SECONDS = 300   # THE EXPIRY of one game
 JUDGE_SHOWN = 12           # the largest disagreements printed

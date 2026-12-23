@@ -187,6 +187,14 @@ impl WorkingMemory {
         (looked, hit)
     }
 
+    /// A DRY RUN OF `touch` FOR ONE ENTRY: whether the change touches what this entry's statement reads (a fact of it unifies with a literal of the
+    /// pattern, or a key of it is one the entry is held under). Nothing is marked; no other entry is looked at.
+    pub fn would_touch(&self, id: EntryId, c: &Change) -> bool {
+        let Some(s) = self.slots.get(&id) else { return false };
+        let pat = &s.entry.statement.pattern;
+        c.added.iter().chain(c.removed.iter()).any(|f| pat.iter().any(|l| unifies(l, f))) || c.keys.iter().any(|k| self.by_key.get(k).is_some_and(|ids| ids.contains(&id)))
+    }
+
     /// The entries whose statement reads this row (a literal of its pattern unifies with it), found through the index.
     pub fn readers_of(&self, f: &Fact) -> Vec<EntryId> {
         self.candidates(f).into_iter().filter(|id| self.slots[id].entry.statement.pattern.iter().any(|l| unifies(l, f))).collect()

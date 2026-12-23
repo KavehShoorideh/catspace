@@ -458,6 +458,23 @@ impl<'a> Asker<'a> {
         self.asked.insert(id);
         answer
     }
+    /// THE ANSWER UNDER A SUPPOSITION THAT CHANGES NOTHING IT READ IS THE SAME ANSWER (stage E, 2026-12-22). A supposition is a change of rows;
+    /// where the question as it stands is held and stands, and the change would mark neither its entry nor anything it depends on, to the end of
+    /// the chain, its answer is the answer under the supposition: asked here under its standing name (the dependence recorded), no new name made.
+    /// None otherwise (nothing asked, nothing recorded): the caller asks the supposed name. Right as far as the read sets are whole, which is what
+    /// marking by a move already leans on.
+    pub fn unchanged_by(&mut self, standing: &Name, c: &Change) -> Option<Answer> {
+        let q = standing.canonical();
+        let &id = self.t.v.by_text.get(&q.text())?;
+        if self.t.v.stands.get(&id) != Some(&true) { return None; }
+        let (mut seen, mut todo) = (BTreeSet::new(), vec![id]);
+        while let Some(x) = todo.pop() {
+            if !seen.insert(x) { continue; }
+            if self.t.mem.would_touch(x, c) { return None; }
+            todo.extend(self.t.v.deps.get(&x).into_iter().flatten().copied());
+        }
+        Some(self.ask(&q))
+    }
     fn finish(self) -> Record { Record { pattern: self.reader.finish().pattern, asked: self.asked, fresh: self.fresh, looped: self.looped } }
 }
 
