@@ -1035,6 +1035,19 @@ pub enum Reads { Note, #[default] Checks }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Gain { Greatest, #[default] Joined }
 
+/// HOW `joint` ANSWERS `loss[]@s`, under the kind `Gain::Joined` (under `Gain::Greatest` it is the fork of stage B, kept). WHY NOT THE FORK
+/// (`ask_judge`, 2026-12-22: equal to the referee on 85.98 percent, and no answer in check): it values a unit's flight by the place it lands on
+/// alone, and knows no check. THE JOINED FORM, said on `gain`:
+///   in check                 the side may not stop, so what it loses is what its best answer leaves: 0 or `-gain[]@s`, whichever is more.
+///   `gain[]@s` above 0       0: a taking of its own leaves it ahead.
+///   else                     the least of what the other side then wins, over A WAITING MOVE (`gain[]@other` as the position stands) and THE
+///                            QUIET MOVES OF EACH UNIT AT STAKE (`gain[]@other | at:q:t`, q a unit of s the other side wins, t a place it may go
+///                            to without taking); 0 as soon as one of them is 0.
+/// NOT IN IT, named: a move that brings a guard, a move that stands between, a counter-threat; so it may say more than is lost. A waiting move is
+/// taken to exist.
+const WAITING_MOVE: &str = "a waiting move is taken to exist";
+const NO_GUARD_COMING: &str = "no guard coming, no standing between";
+
 /// The reasoning names the scope, a search of legal takings inside it gives the value (see the head).
 pub struct Joint { pos: Chess, reads: Reads, gain: Gain }
 
@@ -1255,12 +1268,48 @@ impl Joint {
         read_supposed(&mut raw, a, &sup);
         let pos = match as_named(&self.pos, supposed_board(&self.pos, &sup), s) {
             Err(e) => return refusal(&[NOT_LEGAL, &e], JOINT),
-            Ok(pos) if !is_gain && pos.is_check() => return refusal(&[IN_CHECK], JOINT),
+            Ok(pos) if !is_gain && self.gain == Gain::Greatest && pos.is_check() => return refusal(&[IN_CHECK], JOINT),
             Ok(pos) => pos,
         };
+        if !is_gain && self.gain == Gain::Joined { return self.loss_joined(q, a, &pos, ps); }
         if !is_gain { return compose_loss(q, a, ps, 0, JOINT); }
         if self.gain == Gain::Greatest { return compose_gain(q, a, ps, 0, JOINT); }
         self.gain_joined(q, a, &sup, &mut raw, &pos, ps)
+    }
+
+    /// `loss[]@s`, the joined form (see above `Joint`): `mine` the places of s's units the other side bears on.
+    fn loss_joined(&self, q: &Name, a: &mut Asker, pos: &Chess, mine: Vec<Square>) -> Answer {
+        let mut c = Compose::new();
+        let own = a.ask(&name_with(GAIN, &[], q.side, &q.supposing));
+        if own.how == How::NotAsked { return waiting(); }
+        c.take(&own);
+        let done = |c: Compose, lo: i64, hi: i64, why: &[&str]| { let mut w = c.why; for x in why { if !w.iter().any(|y| y == x) { w.push(x.to_string()); } } Answer { least: lo, most: hi, how: How::Estimate, by: JOINT.to_string(), spent: 0, why_not: w } };
+        if pos.is_check() { return done(c, (-own.most).max(0), (-own.least).max(0), &[]); }
+        if own.least > 0 { return done(c, 0, 0, &[]); }
+        let wait = a.ask(&name_with(GAIN, &[], 1 - q.side, &q.supposing));
+        if wait.how == How::NotAsked { return waiting(); }
+        c.take(&wait);
+        let (mut lo, mut hi) = (wait.least.max(0), wait.most.max(0));
+        if hi > 0 {
+            'units: for p in &mine {
+                let e = a.ask(&name_with(EXCHANGE, &[p.to_string()], 1 - q.side, &q.supposing));
+                if e.how == How::NotAsked || e.most <= 0 { continue; }
+                let mut ts: Vec<Square> = pos.legal_moves().iter().filter(|m| m.from() == Some(*p) && !m.is_capture() && !m.is_promotion() && !m.is_castle()).map(|m| m.to()).collect();
+                ts.sort();
+                ts.dedup();
+                for t in ts {
+                    let mut sup = q.supposing.clone();
+                    sup.push(at_text(*p, t));
+                    let after = a.ask(&name_with(GAIN, &[], 1 - q.side, &sup));
+                    if after.how == How::NotAsked { continue; }
+                    c.take(&after);
+                    lo = lo.min(after.least.max(0));
+                    hi = hi.min(after.most.max(0));
+                    if hi <= 0 { break 'units; }
+                }
+            }
+        }
+        done(c, lo, hi, &[WAITING_MOVE, NO_GUARD_COMING])
     }
 
     /// `gain[]@s`, the kind `Gain::Joined` (see the door): `mine` the places of the other side's units s bears on.
@@ -1682,7 +1731,8 @@ mod tests {
                 t.run(&[&j], &idx, L::ASK_BUDGET);
                 units += t.counts().units;
                 asked += 1;
-                if pos.is_check() && k == LOSS { in_check += 1; assert!(!t.stands(&q)); continue; }
+                // `loss` in check: refused by the fork (`Gain::Greatest`); by the joined form (the kind used) it is 0 or `-gain`, and stands
+                if pos.is_check() && k == LOSS { in_check += 1; }
                 assert!(t.stands(&q), "{} {}: {:?} left {:?}", fen_of(pos), q.text(), t.answer(&q), t.left());
             }
         }

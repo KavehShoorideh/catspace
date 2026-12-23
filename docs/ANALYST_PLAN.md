@@ -24051,3 +24051,20 @@ NOT GOOD YET, named: `loss` (equal on 85.98 percent, and no answer in check): it
 and not built: the least, over a waiting move and the quiet moves of each unit at stake, of `gain[]@other` supposing the move, and 0 where
 `gain[]@s` is above nothing. The rest of the 1.66 percent of `gain` not yet read position by position. The singles asked to find a scope are many;
 which of them a cheaper fact could answer (nothing bears, a unit guarded and attacked once by a dearer unit) is the next saving in COUNT.
+
+
+## 2026-12-22 (late night, 2): `loss` said on `gain` (the joined form), built and judged
+
+SYSTEM_SPEC 9, "DERIVED FACTS", (13). `rust/threats_reader/src/ask.rs`, `Joint::loss_joined`, under the door `Gain` (kind `Joined`; the fork of
+stage B stays under `Greatest`). THE FORM: in check, 0 or `-gain[]@s`, whichever is more (no right to stop); `gain[]@s` above 0, then 0; else the
+least of `gain[]@other` over a waiting move and the quiet moves of each unit at stake (`gain[]@other | at:q:t`), stopping at 0.
+JUDGED (`ask_judge`, 17268 positions, one run): `loss` by `joint` equal to the referee on 91.71 percent (the fork: 85.98); where the referee's
+loss is not 0, 83.58 percent (the fork: 30.35); below the referee on 0.13 percent, ABOVE on 8.17 (a mean of 1.51 pawns): it says more is lost than
+is, where the defence is a move it does not try (a guard brought, a unit standing between, another unit moved, a counter-threat). Every answer
+stands (100.00 percent; before, 93.77: no answer in check).
+THE COUNT, the measure that matters here, got worse: a position, kept along the game, a mean of 162.4 rounds (before 63.3), 2851.7 entries,
+321.2 positions searched; the MEDIAN position is as before (62 rounds, 85 positions), the ninth tenth 448 rounds and 771 positions. The cost is
+the supposed moves: each flight of a unit at stake asks a whole `gain` under a supposition, whose exchanges and singles are new names.
+NEXT, in this order (a reading, mine): (1) the defences not tried, as candidates named by geometry (a move that lands where it bears on the hot
+place, or between it and its attacker); (2) fewer questions a supposed move: a supposed `gain` differs from the standing one only around the two
+places of the move, so most of its exchanges are the standing ones, and should be asked under the standing name.
