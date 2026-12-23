@@ -15,6 +15,10 @@
 //! PLAN 79.73 (SYSTEM_SPEC 11 "Layer 1 holds the observables and the one container"): `working`, the container of the working memory: an entry (a statement with an owner, a kind and the entries it depends on), the index from a row to its readers, marks by events, a tree of
 //! changes with exact undo and gaps. Added beside everything above; its interface is in the head of working.rs.
 //!
+//! STAGE A OF THE BONES OF REASONING THAT ITERATES (SYSTEM_SPEC 9 "DERIVED FACTS", 2026-12-22): `asking`, a table of questions held in that one working
+//! memory, the ways of answering behind one door (`Way`), a question that needs another's answer waiting on it and read again when it changes; its
+//! interface is in the head of asking.rs.
+//!
 //! STAGE B and C are documented where they are written: `board` (the board read once, the graph of a position from the board and facts) and `history` (the game at hand as a sequence of changes).
 //!
 //! PLAN 79.34 PART B, THE INTERFACE AFTER THE CUT OF LAYERS 1 AND 2 (SYSTEM_SPEC 11 "The cut of layers 1 and 2 is carried into the code"; ledger rows 37, 36; piece: representation). WRITTEN BEFORE ANY BODY; the bodies follow in the next commits.
@@ -34,6 +38,7 @@
 //! WHAT LEAVES (to layer 2, `cs_game::relations`, `cs_game::graph::Static`, `cs_game::graph_facts`): the names of the relations the rules make and their node types, the readers of them on a position and on a unit, the line through a unit and the profile of the kinds learned from the relations, the
 //! rows of the relations as facts (`graph_facts`), the making of a position's graph from the live graph. HOW THE TURN IS HELD: layer 1 carries the one side a layer above marked as to act (`mover`, `Edit::tempo`, `FactDecl::tempo` as data the game declares) because a unit's side as seen from it and the declared fact need it; layer 2 names and makes it (the
 //! fact `tempo(owner)` is layer 2's).
+pub mod asking;
 pub mod claim;
 pub mod fact;
 pub mod graph;
