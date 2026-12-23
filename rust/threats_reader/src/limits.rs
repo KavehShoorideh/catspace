@@ -86,7 +86,8 @@ pub const PROOF_PLAN_MOVES: usize = 20_000;
 
 // ---------------------------------------------------------------------------------------------- the ways of chess behind the door `Way` (ask.rs)
 // SYSTEM_SPEC 9, "DERIVED FACTS", the bones, stage B. THE UNIT OF A COST AND OF WHAT A READING SPENT: for `swap` and `local` one place read through
-// the asker (one `rows` call); for `takings` one position made. The two are not the same work; that the one is weighed as the other is INVENTED.
+// the asker (one `rows` call); for `takings` and `joint` (stage D) one position made. The two are not the same work; that the one is weighed as the
+// other is INVENTED.
 
 /// The most pawns one side can win on the board, the widest bound of every question of the ways (`Way::widest`): the most material a side can
 /// hold by the standard worths (nine queens, two rooks, two bishops, two knights: 81 + 10 + 6 + 6 = 103) and what its own promotions add (eight
@@ -104,8 +105,14 @@ pub const COST_LOCAL_GAIN: u64 = 64;
 pub const COST_LOCAL_LOSS: u64 = 64;
 /// INVENTED. What `takings` expects one `gain` or `loss` to spend (positions made): large, so that the planner asks the referee last.
 pub const COST_TAKINGS: u64 = 100_000;
-/// INVENTED. The most positions one question of `takings` may make; past it the answer is an estimate with the why-not "fuse".
+/// INVENTED. The most positions one question of `takings` may make; past it the answer is an estimate with the why-not "fuse". The same fuse holds
+/// each scoped search of `joint`.
 pub const TAKINGS_FUSE: u64 = 200_000;
+/// INVENTED. What `joint` expects each kind to spend, in positions made (stage D): a single a small search, an exchange a larger one (its scope),
+/// every other kind none of its own (a charge and the compositions only ask). Only the order of reading reads them.
+pub const COST_JOINT_SINGLE: u64 = 8;
+pub const COST_JOINT_EXCHANGE: u64 = 32;
+pub const COST_JOINT_COMPOSED: u64 = 1;
 /// The stake a door wants its question with (`Table::want`): the door asks one thing, so any stake above nothing orders the same.
 pub const ASK_STAKE: i64 = 1;
 /// INVENTED. The budget of the doors `ask` and `ask_game` where the caller passes none: far above what a position's questions spend.

@@ -4,6 +4,9 @@ is what its comment says; the referee `takings` against a search of captures wri
 every position, itself held to a plain brute force wherever that finishes); one table kept along a seeded random game against a fresh table at
 every ply. No outside program, no files. Counts are printed as `OBS ask:` lines. (Test 1 of the plan, `swap` against `reader::exchange_gain`, is
 in Rust: `cargo test` in `rust/threats_reader`, `ask::tests`.)
+STAGE D, the way `joint` (docs/ANALYST_PLAN.md, the note of 2026-12-22 (night)): the six tests of the note, `(D1)` to `(D6)`: `single` and the
+scoped search against a search written here with python-chess, the three positions of stage C, a discovered attack made by hand, no unit of a
+loop, one table kept along seeded games against a fresh one.
 
 Takes: the module `cs_threats` built from `rust/threats_reader` (`maturin develop --release --offline`). Gives: the tests below.
 """
@@ -373,3 +376,278 @@ def test_the_referee_alone_along_a_game_is_read_again_at_every_turn():
     print(f"OBS ask: (9) the referee alone, one table kept along a seeded game of {len(moves)} plies: its answer differs from a fresh referee's on "
           f"{len(differ)} of {2 * len(kept)} questions ({not_0} of them not 0) {differ[:5]}")
     assert not differ and not_0 > 10
+
+
+# ---------------------------------------------------------------------------------------------------- stage D: the way joint
+
+# the rook of f4 takes the pawn of f7, which guarded e6; the rook guarded c4, which the rook of c2 attacks
+GUARD_TAKEN = "8/5p2/4p3/4K1k1/2P2R2/6P1/2r5/8 w - - 0 1"
+# the rook of d4 takes the pawn of g4 with check; it guarded c4, which the rook of c2 attacks
+CHECK_KEEPS = "8/5p2/4p1k1/4K3/2PR2p1/6P1/2r5/8 w - - 0 1"
+# the knight of d3 takes the pawn of e5 (guarded by d6); leaving, it opens the bishop of b1 onto the rook of h7, which nothing guards
+DISCOVERED = "k7/7r/3p4/4p3/8/3N4/8/KB6 w - - 0 1"
+
+# The most positions the search written here may open for one question before the question is passed over by it (counted and printed): plain
+# Python. INVENTED, a limit of the test only.
+SCOPED_POSITIONS = 4000
+
+
+def _taking_positions(seed, games, plies):
+    """The positions along seeded games where a taking is chosen at about every other ply where there is one (more exchanges than random moves)."""
+    rng, out = random.Random(seed), []
+    for _ in range(games):
+        b = chess.Board()
+        for _ in range(plies):
+            if b.is_game_over():
+                break
+            caps = [m for m in b.legal_moves if b.is_capture(m)]
+            b.push(rng.choice(caps if caps and rng.random() < 0.5 else list(b.legal_moves)))
+            out.append(b.fen())
+    return out
+
+
+def _named(fen, white, supposing=()):
+    """THE POSITION AS NAMED, written here with python-chess apart from the Rust: the suppositions laid over the board (a place gone, or one a unit is
+    taken from, is empty; a place a unit is taken to holds that unit where its place of origin holds one; every other place as it stands), the turn
+    to the side named, no en passant and no castling right. None where it is not a legal position: no king, too many kings, a pawn on the last rank,
+    the side not to move in check (an impossible check and too much material are let pass, as the Rust lets them)."""
+    b = chess.Board(fen)
+    gone = [chess.parse_square(s.split(":")[1]) for s in supposing if s.startswith("gone:")]
+    at = [(chess.parse_square(s.split(":")[1]), chess.parse_square(s.split(":")[2])) for s in supposing if s.startswith("at:")]
+    n = chess.Board(None)
+    for sq in chess.SQUARES:
+        if sq in gone or any(f == sq for f, _ in at):
+            continue
+        p = next((b.piece_at(f) for f, t in at if t == sq and b.piece_at(f) is not None), None) or b.piece_at(sq)
+        if p is not None:
+            n.set_piece_at(sq, p)
+    n.turn, n.ep_square, n.castling_rights = white, None, chess.BB_EMPTY
+    bad = (chess.STATUS_EMPTY | chess.STATUS_NO_WHITE_KING | chess.STATUS_NO_BLACK_KING | chess.STATUS_TOO_MANY_KINGS
+           | chess.STATUS_PAWNS_ON_BACKRANK | chess.STATUS_OPPOSITE_CHECK)
+    return None if n.status() & bad else n
+
+
+def _scoped(b, p, scope):
+    """THE SCOPED SEARCH written here apart from the Rust: the side to move takes on p by a legal move or declines (0); then either side takes
+    legally on a place of the scope (a taking landing there) or stops; a side in check may not stop and answers by any legal move, what it takes
+    counted; no legal move: 0. A plain negamax, positions met again read from a memo; `_TooBig` past SCOPED_POSITIONS positions or on a cycle."""
+    memo, on, opened = {}, set(), [0]
+
+    def inner():
+        key = b._transposition_key()
+        if key in memo:
+            return memo[key]
+        if key in on:
+            raise _TooBig
+        opened[0] += 1
+        if opened[0] > SCOPED_POSITIONS:
+            raise _TooBig
+        on.add(key)
+        moves = list(b.legal_moves)
+        if b.is_check():
+            considered, best = moves, (None if moves else 0)
+        else:
+            considered, best = [m for m in moves if b.is_capture(m) and m.to_square in scope], 0
+        for m in considered:
+            g = _taken(b, m)
+            b.push(m)
+            v = g - inner()
+            b.pop()
+            best = v if best is None else max(best, v)
+        on.discard(key)
+        memo[key] = best
+        return best
+
+    best = 0
+    for m in [m for m in b.legal_moves if b.is_capture(m) and m.to_square == p]:
+        g = _taken(b, m)
+        b.push(m)
+        best = max(best, g - inner())
+        b.pop()
+    return best
+
+
+def _scope_of(r):
+    found = [w for w in r["why_not"] if w.startswith("scope ")]
+    return [chess.parse_square(x) for x in found[0][len("scope "):].split(",")] if found else None
+
+
+def test_D1_single_equals_a_scoped_search_written_independently_with_python_chess_for_both_sides_with_and_without_a_supposition():
+    rng = random.Random(1223)
+    positions = _taking_positions(20261223, 6, 40)
+    counts = {"asked": 0, "same": 0, "not 0": 0, "refused": 0, "fused": 0, "too big": 0, "supposed": 0}
+    for fen in positions:
+        b = chess.Board(fen)
+        occupied = [sq for sq in chess.SQUARES if b.piece_at(sq)]
+        for white in (True, False):
+            sups = [[], [f"gone:{chess.square_name(rng.choice(occupied))}"],
+                    [f"at:{chess.square_name(rng.choice(occupied))}:{chess.square_name(rng.choice(chess.SQUARES))}"]]
+            for sup in sups:
+                n = _named(fen, white, sup)
+                theirs = [sq for sq in chess.SQUARES if n is not None and n.piece_at(sq) and n.piece_at(sq).color != white
+                          and n.piece_type_at(sq) != chess.KING and n.attackers(white, sq)]
+                places = rng.sample(theirs, min(2, len(theirs))) if n is not None else [rng.choice(occupied)]
+                for p in places:
+                    r = ask(fen, "single", [chess.square_name(p)], white, sup, ways=["joint"])
+                    counts["asked"] += 1
+                    counts["supposed"] += bool(sup)
+                    if n is None:
+                        assert r["how"] == "not_asked" and "not a legal position as named" in r["why_not"], (fen, white, sup, r)
+                        counts["refused"] += 1
+                        continue
+                    assert r["how"] != "not_asked", (fen, white, sup, r)
+                    if r["how"] == "estimate":
+                        assert "fuse" in r["why_not"]
+                        counts["fused"] += 1
+                        continue
+                    try:
+                        want = _scoped(n, p, {p})
+                    except _TooBig:
+                        counts["too big"] += 1
+                        continue
+                    assert r["least"] == r["most"] == want, (fen, white, sup, chess.square_name(p), r["least"], want)
+                    assert r["by"] == "joint" and r["spent"] >= 1
+                    counts["same"] += 1
+                    counts["not 0"] += want != 0
+    assert counts["same"] >= 400 and counts["not 0"] >= 50 and counts["refused"] >= 5
+    print(f"OBS ask: (D1) single by joint against the scoped search written here, on {len(positions)} positions, both sides, with and without a "
+          f"supposition: {counts}")
+
+
+def test_D2_the_scoped_search_of_an_exchange_equals_the_search_written_here_given_the_same_scope():
+    positions = _taking_positions(20261224, 6, 40)
+    counts = {"exchanges": 0, "same": 0, "scope wider than its place": 0, "not 0": 0, "fused": 0, "too big": 0, "refused": 0}
+    widths = []
+    for fen in positions:
+        for white in (True, False):
+            n = _named(fen, white)
+            if n is None:
+                r = ask(fen, "exchange", ["a1"], white, ways=["joint"])
+                assert r["how"] == "not_asked" and "not a legal position as named" in r["why_not"]
+                counts["refused"] += 1
+                continue
+            for p in [sq for sq in chess.SQUARES if n.piece_at(sq) and n.piece_at(sq).color != white and n.piece_type_at(sq) != chess.KING
+                      and n.attackers(white, sq)]:
+                r = ask(fen, "exchange", [chess.square_name(p)], white, ways=["joint"])
+                counts["exchanges"] += 1
+                assert r["by"] == "joint" and r["counts"]["units"] == 0, r
+                if "fuse" in r["why_not"]:
+                    counts["fused"] += 1
+                    continue
+                scope = _scope_of(r)
+                assert scope is not None and p in scope, r
+                widths.append(len(scope))
+                try:
+                    want = _scoped(n, p, set(scope))
+                except _TooBig:
+                    counts["too big"] += 1
+                    continue
+                assert r["least"] == r["most"] == want, (fen, white, chess.square_name(p), [chess.square_name(x) for x in scope], r["least"], want)
+                counts["same"] += 1
+                counts["scope wider than its place"] += len(scope) > 1
+                counts["not 0"] += want != 0
+    assert counts["same"] >= 300 and counts["scope wider than its place"] >= 50
+    print(f"OBS ask: (D2) exchange by joint against the search written here over the scope it names: {counts}; places in a scope: mean "
+          f"{statistics.mean(widths):.2f}, most {max(widths)}")
+
+
+def test_D3_the_three_positions_read_in_stage_c():
+    a = chess.Board(GUARD_TAKEN)
+    assert chess.Move.from_uci("f4f7") in a.legal_moves and chess.F7 in a.attackers(BLACK, chess.E6) and chess.F4 in a.attackers(WHITE, chess.C4)
+    assert chess.C2 in a.attackers(BLACK, chess.C4) and not a.attackers(BLACK, chess.F7)
+    b = chess.Board(CHECK_KEEPS)
+    m = chess.Move.from_uci("d4g4")
+    assert m in b.legal_moves and b.gives_check(m) and chess.D4 in b.attackers(WHITE, chess.C4) and chess.C2 in b.attackers(BLACK, chess.C4)
+    t = chess.Board(PINNED)
+    assert not [m for m in t.legal_moves if t.is_capture(m)]
+    ra = ask(GUARD_TAKEN, "exchange", ["f7"], ways=["joint"])
+    rb = ask(CHECK_KEEPS, "exchange", ["g4"], ways=["joint"])
+    rt = ask(PINNED, "exchange", ["d5"], ways=["joint"])
+    sa, sb = _scope_of(ra), _scope_of(rb)
+    assert (ra["least"], ra["most"]) == (1, 1) and {chess.C4, chess.E6} <= set(sa), ra
+    assert (rb["least"], rb["most"]) == (1, 1), rb
+    assert (rt["least"], rt["most"]) == (0, 0), rt
+    # beside them, what local said (stage C: the charge cashed where the check keeps the turn) and the referee
+    loc = [ask(f, "exchange", [p])["least"] for f, p in ((GUARD_TAKEN, "f7"), (CHECK_KEEPS, "g4"), (PINNED, "d5"))]
+    ref = [ask(f, "gain", [], True, ways=["takings"])["least"] for f in (GUARD_TAKEN, CHECK_KEEPS, PINNED)]
+    print(f"OBS ask: (D3) exchange f7 by joint {ra['least']} (scope {[chess.square_name(x) for x in sa]}, {ra['counts']['rounds']} rounds, "
+          f"{ra['counts']['entries']} entries, spent {ra['spent']}); exchange g4 {rb['least']} (scope {[chess.square_name(x) for x in sb]}); the tied "
+          f"knight {rt['least']}; local said {loc}; the referee's gain {ref}")
+
+
+def test_D4_a_discovered_attack_the_owners_own_charge_brings_the_place_into_the_scope():
+    b = chess.Board(DISCOVERED)
+    assert chess.Move.from_uci("d3e5") in b.legal_moves and chess.D6 in b.attackers(BLACK, chess.E5)
+    assert chess.B1 not in b.attackers(WHITE, chess.H7) and not b.attackers(BLACK, chess.H7)
+    b2 = b.copy()
+    b2.remove_piece_at(chess.D3)
+    assert chess.B1 in b2.attackers(WHITE, chess.H7)
+    r = ask(DISCOVERED, "exchange", ["e5"], ways=["joint"])
+    scope = _scope_of(r)
+    charge = entry(r, "charge(d3)@0")
+    one = ask(DISCOVERED, "single", ["e5"], ways=["joint"])
+    # Nxe5 alone: dxe5 and White has lost 2, so it declines (0); with h7 in the scope Black stops, since dxe5 opens Bxh7 (1)
+    assert (one["least"], r["least"], r["most"]) == (0, 1, 1), (one, r)
+    assert chess.H7 in scope and (charge["least"], charge["most"]) == (5, 5), (scope, charge)
+    assert n_of(r, "single(h7)@0|if(gone:d3)") and entry(r, "single(h7)@0|if(gone:d3)")["least"] == 5
+    print(f"OBS ask: (D4) the discovered attack: single(e5)@0 {one['least']}, exchange(e5)@0 {r['least']}, charge(d3)@0 (the owner's own) "
+          f"{charge['least']}, scope {[chess.square_name(x) for x in scope]}")
+
+
+def n_of(r, name):
+    return any(e["name"] == name for e in r["entries"])
+
+
+def test_D5_joint_makes_no_unit_of_a_loop_on_random_positions_and_along_a_game():
+    positions = _taking_positions(77, 4, 40)
+    units, asked = 0, 0
+    for fen in positions:
+        for k in ("gain", "loss"):
+            r = ask(fen, k, [], chess.Board(fen).turn, ways=["joint"])
+            units += r["counts"]["units"] + r["counts"]["abandoned"]
+            asked += 1
+    rng, b, moves = random.Random(78), chess.Board(), []
+    while len(moves) < 60 and not b.is_game_over():
+        caps = [m for m in b.legal_moves if b.is_capture(m)]
+        m = rng.choice(caps if caps and rng.random() < 0.5 else list(b.legal_moves))
+        moves.append(m.uci())
+        b.push(m)
+    rows = cs_threats.ask_game(chess.STARTING_FEN, moves, ["gain", "loss"], ["joint"])
+    along = sum(p["units"] for p in rows)
+    print(f"OBS ask: (D5) units of a loop made by joint: {units} over {asked} questions on {len(positions)} positions; {along} along a game of "
+          f"{len(moves)} plies")
+    assert units == 0 and along == 0
+
+
+def test_D6_one_table_kept_along_seeded_games_answers_as_a_fresh_table_at_every_ply():
+    kinds, fields = ["gain", "loss"], ["entries", "marked", "rounds", "rereadings", "spent"]
+    kept_rows, fresh_rows, differ, not_standing, plies = [], [], [], 0, 0
+    for seed in (6, 7, 8):
+        rng, b, moves = random.Random(seed), chess.Board(), []
+        while len(moves) < 60 and not b.is_game_over():
+            caps = [m for m in b.legal_moves if b.is_capture(m)]
+            m = rng.choice(caps if caps and rng.random() < 0.5 else list(b.legal_moves))
+            moves.append(m.uci())
+            b.push(m)
+        kept = cs_threats.ask_game(chess.STARTING_FEN, moves, kinds, ["joint"])
+        assert len(kept) == len(moves) + 1
+        plies += len(moves)
+        for p in kept:
+            fresh = cs_threats.ask_game(p["fen"], [], kinds, ["joint"])[0]
+            if p["ply"]:
+                kept_rows.append(p)
+                fresh_rows.append(fresh)
+            for k in kinds:
+                a, f = p["answers"][k], fresh["answers"][k]
+                not_standing += not a["stands"]
+                if (a["least"], a["most"], a["how"], a["stands"]) != (f["least"], f["most"], f["how"], f["stands"]):
+                    differ.append((seed, p["ply"], k, a, f))
+
+    def means(rows):
+        return " ".join(f"{f} {statistics.mean(r[f] for r in rows):.1f}" for f in fields)
+
+    print(f"OBS ask: (D6) one table kept along 3 seeded games ({plies} plies), gain and loss of the side to move by joint, means a ply: {means(kept_rows)}")
+    print(f"OBS ask: (D6) a fresh table at every ply, means a ply: {means(fresh_rows)}")
+    print(f"OBS ask: (D6) questions where the kept table's answer differs from a fresh table's: {len(differ)} of {2 * (plies + 3)}; not standing in "
+          f"both (loss in check, refused) {not_standing}")
+    assert not differ, differ[:3]

@@ -2,6 +2,7 @@
 //! (the order moves come in, the pass, when the game is over, the en passant square of a key), this module does what python-chess does:
 //!   `legal(pos)`        the legal moves in python-chess's order (`Board.generate_legal_moves`), so that lines and fuses agree with the oracle;
 //!   `pass(pos)`         `Board.push(chess.Move.null())`: the turn flips, en passant is cleared, the halfmove clock counts one more;
+//!   `position_of(setup)` the one constructor the pass uses (which broken rules are let pass); `ask.rs`'s way `joint` makes its positions by it;
 //!   `Hist`              the move stack of the board the Python pushes on (only the end of the game by repetition reads it);
 //!   `game_over(h)`      `Board.is_game_over()` with `claim_draw=False`: mate, stalemate, insufficient material, seventy-five moves, fivefold;
 //!   `key(pos)`          `Board._transposition_key()`: the pieces, the turn, the castling rights, en passant only where it is legal.
@@ -106,11 +107,17 @@ pub fn pass(pos: &Chess) -> Chess {
     if black {
         s.fullmoves = s.fullmoves.saturating_add(1);
     }
+    position_of(s).expect("a pass is asked only where the side to move is not in check")
+}
+
+/// THE ONE CONSTRUCTOR of a position from a setup that the pass uses (and `ask.rs`'s way `joint`, for the position as named): castling rights that
+/// no longer hold, too much material and an impossible check are let pass; any other broken rule (no king, a pawn on the last rank, the side not to
+/// move in check) is an error.
+pub fn position_of(s: shakmaty::Setup) -> Result<Chess, PositionError<Chess>> {
     Chess::from_setup(s, CastlingMode::Standard)
         .or_else(PositionError::ignore_invalid_castling_rights)
         .or_else(PositionError::ignore_too_much_material)
         .or_else(PositionError::ignore_impossible_check)
-        .expect("a pass is asked only where the side to move is not in check")
 }
 
 /// THE MOVE STACK of the board the Python pushes on, as a chain on the Rust stack: each link a position, the move that led to it (None: the pass),

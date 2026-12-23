@@ -16,7 +16,8 @@
 //!   forced_mate(fen, attacker_white, fuse, first="default") -> (verdict, line, opened)   the mate question by proof number (`mate.rs`); verdict: proven | disproven | not decided
 //!   legal_moves(fen) -> [uci]                             the moves in the order the reader reads them (python-chess's)
 //!   ask(fen, kind, args, side_white, supposing=[], ways=["local"], budget=ASK_BUDGET) -> dict   one tactical question asked of a fresh table of
-//!        questions (`ask.rs`, SYSTEM_SPEC 9, the bones, stage B): least, most, how, by, why_not, stands, counts, entries, rounds, microseconds
+//!        questions (`ask.rs`, SYSTEM_SPEC 9, the bones, stages B and D; the ways swap, local, takings, joint): least, most, how, by, why_not,
+//!        stands, spent, counts, entries, rounds, microseconds
 //!   ask_game(fen, moves, kinds, ways=["local"], budget=ASK_BUDGET) -> [dict]   ONE table kept along a game, a dict a position (`ask.rs`)
 //! The `why` strings are the Python's word for word. Every function releases the GIL while it reads.
 
@@ -219,6 +220,7 @@ fn said_into<'py>(d: &Bound<'py, PyDict>, s: &ask::Said) -> PyResult<()> {
     d.set_item("by", &s.by)?;
     d.set_item("why_not", s.why_not.clone())?;
     d.set_item("stands", s.stands)?;
+    d.set_item("spent", s.spent)?;
     Ok(())
 }
 
@@ -228,8 +230,9 @@ fn said_dict<'py>(py: Python<'py>, s: &ask::Said) -> PyResult<Bound<'py, PyDict>
     Ok(d)
 }
 
-/// ONE TACTICAL QUESTION asked of a fresh table of questions by the ways named (`ask.rs`): `kind` one of exchange, charge, safe, save, gain, loss;
-/// `args` its places (`e4`); `supposing` texts `at:<from>:<to>` or `gone:<place>`; `ways` among "swap", "local", "takings", in any order.
+/// ONE TACTICAL QUESTION asked of a fresh table of questions by the ways named (`ask.rs`): `kind` one of exchange, charge, safe, save, gain, loss,
+/// single (the last `joint`'s alone); `args` its places (`e4`); `supposing` texts `at:<from>:<to>` or `gone:<place>`; `ways` among "swap",
+/// "local", "takings", "joint", in any order. Each answer's dict carries `spent` (places read, or positions made for takings and joint).
 #[pyfunction]
 #[pyo3(name = "ask", signature = (fen, kind, args, side_white, supposing=vec![], ways=vec![ask::LOCAL.to_string()], budget=limits::ASK_BUDGET))]
 #[allow(clippy::too_many_arguments)]
@@ -265,7 +268,7 @@ fn py_ask<'py>(py: Python<'py>, fen: &str, kind: &str, args: Vec<String>, side_w
 }
 
 /// ONE TABLE KEPT ALONG A GAME (`ask.rs`): the start and the position after each UCI move; the questions `kind[]@(side to move)` for each kind
-/// (gain, loss) wanted at each ply; a dict a ply.
+/// (gain, loss) wanted at each ply; a dict a ply (`spent`: what the ply's rounds spent, summed).
 #[pyfunction]
 #[pyo3(name = "ask_game", signature = (fen, moves, kinds, ways=vec![ask::LOCAL.to_string()], budget=limits::ASK_BUDGET))]
 fn py_ask_game<'py>(py: Python<'py>, fen: &str, moves: Vec<String>, kinds: Vec<String>, ways: Vec<String>, budget: u64) -> PyResult<Bound<'py, PyList>> {
@@ -286,6 +289,7 @@ fn py_ask_game<'py>(py: Python<'py>, fen: &str, moves: Vec<String>, kinds: Vec<S
         d.set_item("cut", p.cut)?;
         d.set_item("units", p.units)?;
         d.set_item("left", p.left)?;
+        d.set_item("spent", p.spent)?;
         d.set_item("microseconds", p.microseconds)?;
         d.set_item("step_microseconds", p.step_us)?;
         d.set_item("run_microseconds", p.run_us)?;
