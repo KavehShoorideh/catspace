@@ -23967,3 +23967,57 @@ approach will make sense like humans." Recorded in SYSTEM_SPEC 9, "DERIVED FACTS
 The measures of the table from here: right against the referee, and the COUNT of questions and readings a position needs; microseconds are printed
 and are not the judge. The order of work that the judging named stands: (i) the unit taken leaves its duties, (ii) a check as a taking that keeps
 the turn, (iii) the joint search of a group. Nothing was built on this word; it is a record.
+
+
+## 2026-12-22 (night): STAGE D, THE WAY `joint`: the reasoning names the scope, a search of takings inside it gives the value (written before any body)
+
+Kaveh: "Go ahead with what's next until we have the reasoning going, and all the different layers or anybody else can use the reasoning. We just need
+generic reasoning"; before it, "you know something about the play, and that kind of limits what you search, or the goal that you search for"
+(SYSTEM_SPEC 9, "DERIVED FACTS", (10) and (11)). Serves SYSTEM_SPEC 9, the bones; pieces: `rust/threats_reader/src/ask.rs` (a new way), nothing new
+in the table.
+
+SEARCHED FIRST (rule 13; `piece_index search scope zone restricted captures joint group`): `forcing_frame.py` (2026-10-08, the exchange joined with
+every capture elsewhere, the second-best threat) and `zone_search.py` (2026-09-28, a search kept inside a zone) are the same thought in the older
+Python system, not called by the trunk; Lean `Ideas.ExchangeLaw` (`composedValue = seeB - intermezzoB`) is the law for one place and one other
+capture. Reused: the thought, and `ask.rs` as it stands (`View`, `reached`, the referee's search, the compositions of `local`). Not reused as code:
+the two Python pieces (the build is in Rust, on the table).
+
+THE FOUR THINGS THE JUDGING ASKED FOR ARE ONE PIECE. (i) the unit taken leaves its duties, (ii) a check keeps the turn, (iii) the joint search of
+a group, (iv) a search given its scope by the reasoning: let the reasoning find WHICH PLACES belong to one exchange (the place itself, and every
+place where something changes hands differently once a unit that takes part has left or been taken), and let one exact search of legal takings
+INSIDE those places give the value. The charges are then never added up by a rule (so no order of adding, and no loop of charges to stand in for):
+they only say which places enter the scope. A check costs nothing extra: the search plays legal moves.
+
+THE KINDS (values in pawns by `limits::WORTH`; a name as in stage B).
+  `single[p]@s`     s takes the unit on p; from then on only takings ON p, either side may stop; every move legal; a side in check may not stop
+                    and answers by any legal move. What s wins, 0 or more (s may decline). Asked under `gone:` and `at:` too. Asks nothing.
+  `charge[q]@b`     as in stage B, on singles: the greatest over the places r that can read q (`reached`) of `single[r]@b | gone:q` less
+                    `single[r]@b`, 0 or more. Asked for BOTH sides of q: the other side's (a guard gone) and the owner's own (a line opened: the
+                    discovered attack). Asks singles only.
+  `exchange[p]@s`   THE SCOPE: S starts as {p}; for each place x in S, each unit u that takes part on x (it bears on x, or would once a unit that
+                    slides along the same line is gone) and the unit on x itself: every place r with `single[r]@b | gone:(place of u)` above
+                    `single[r]@b`, for either side b, enters S; to the fixpoint. THE VALUE: s to move takes on p or declines (0); then either side
+                    takes legally on a place of S or stops; a side in check may not stop and answers by any legal move. An over-wide scope costs
+                    positions and never rightness inside it. Says of itself: an estimate, why not "takings inside the scope only"; forced when
+                    nothing of s bears on p.
+  `safe`, `save`, `gain`, `loss`   the compositions of stage B, on `single` for a supposed landing and on `exchange` otherwise.
+NO LOOP CAN FORM: a single asks nothing, a charge asks singles, an exchange asks charges and singles, the compositions ask exchanges.
+
+THE WAY `joint` (`Joint::new(Chess)`, behind `Way`; `asks` by the name alone; the side not to move is given the turn by `rules::pass`, and where
+that is not legal the answer is NotAsked after the reads). It holds the position to play legal moves on, as the referee does, and SAYS WHAT IT READ
+through the asker so that a move marks it: for a single on p the places on every line out of p to the edge, the knight's jumps and the pawn's
+squares of p, the same of both kings, and the rows of the kings; an exchange depends on its singles and charges and reads the union for its
+search. Whether that read set is enough is MEASURED, not assumed: the table kept along games against a fresh one.
+`spent` is positions made by the searches; it goes out through both Python doors (a new key `spent`, and per ply in `ask_game`).
+
+TESTS OF THE PIECE (the builder's; whether it helps is mine, by `ask_judge` with a column for `joint`: right against the referee, questions and
+readings a position, positions searched beside the referee's):
+  1 `single` equal to an independent reference in Python on random positions, both sides, with and without a supposition.
+  2 the scoped search equal to an independent reference in Python given the same scope.
+  3 the three positions read in stage C: `8/5p2/4p3/4K1k1/2P2R2/6P1/2r5/8 w` exchange f7 is 1 with c4 and e6 in the scope (the unit taken was a
+    guard); `8/5p2/4p1k1/4K3/2PR2p1/6P1/2r5/8 w` exchange g4 is 1 (the check keeps the turn); the tied knight of stage B's test 2 is 0.
+  4 a discovered attack made by hand: the owner's own charge brings the place into the scope.
+  5 no unit of a loop is ever made by `joint` on random positions and along a game.
+  6 one table kept along seeded games answers as a fresh one at every ply; the count of differences printed and asserted 0.
+NOT IN STAGE D, named: a quiet move as a way to gain (the fork by a move, the pin by a move); a push to the last rank; `gain` over two separate
+places at once (the sum of games); the reader's trees and the proof as ways; the player.
