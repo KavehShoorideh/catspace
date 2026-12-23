@@ -88,6 +88,7 @@ const A_LOOP: &str = "a loop of charges";
 const LEAST_FIRST: &str = "the least unit first";
 const NO_CHECKS: &str = "no checks";
 const FUSE: &str = "fuse";
+const NOT_TO_MOVE: &str = "the referee answers the side to move only";
 
 const ROLES: [Role; 6] = [Role::Pawn, Role::Knight, Role::Bishop, Role::Rook, Role::Queen, Role::King];
 const DIRS: [(i32, i32); 8] = [(0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)];
@@ -822,13 +823,16 @@ pub fn takings_loss(pos: &Chess) -> (i64, bool, u64) {
 
 impl Way for Takings {
     fn name(&self) -> &'static str { TAKINGS }
-    fn asks(&self, q: &Name) -> bool { (q.kind == GAIN || q.kind == LOSS) && q.args.is_empty() && q.supposing.is_empty() && q.side == self.side }
+    /// By the NAME alone (the table values its candidates once a name and a set of ways, `cs_rep::asking`): the side is refused in `ask`, after the
+    /// wide read, so that the move that gives that side the turn marks the entry and it is read then.
+    fn asks(&self, q: &Name) -> bool { (q.kind == GAIN || q.kind == LOSS) && q.args.is_empty() && q.supposing.is_empty() }
     fn widest(&self, q: &Name) -> (i64, i64) { if q.kind == GAIN { (-L::MOST_WON, L::MOST_WON) } else { (0, L::MOST_WON) } }
     fn cost(&self, _q: &Name) -> u64 { L::COST_TAKINGS }
     fn ask(&self, q: &Name, a: &mut Asker, _allowance: u64) -> Answer {
         if !self.asks(q) { return Answer::not_asked(-L::MOST_WON, L::MOST_WON, "not a question of this way"); }
         // THE WIDE READ: the search reads the whole board, so the answer reads the whole relation and any move marks it
         let _whole = a.rows(syms().cell, &[None, None, None]);
+        if q.side != self.side { let (l, m) = self.widest(q); return Answer::not_asked(l, m, NOT_TO_MOVE); }
         let (v, fused, made) = if q.kind == GAIN { takings_gain(&self.pos) } else { takings_loss(&self.pos) };
         Answer { least: v, most: v, how: if fused { How::Estimate } else { How::Forced }, by: TAKINGS.to_string(), spent: made, why_not: if fused { vec![FUSE.to_string()] } else { vec![] } }
     }

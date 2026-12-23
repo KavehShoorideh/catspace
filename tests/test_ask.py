@@ -346,3 +346,29 @@ def test_a_loop_of_charges_is_answered_whole_without_the_charges_of_its_members_
     assert (entry(r, "exchange(g5)@1")["least"], entry(r, "charge(f3)@1")["least"]) == (0, 3)
     assert r["least"] == r["most"] == 0 and r["stands"]
     print(f"OBS ask: (8) a loop of two (charge(f3)@1, exchange(g5)@1) answered whole: units {r['counts']['units']}, readings abandoned at a loop {r['counts']['abandoned']}; exchange(e5)@0 by local {r['least']}, by swap {ask(LOOPED, 'exchange', ['e5'], ways=['swap'])['least']}")
+
+
+def test_the_referee_alone_along_a_game_is_read_again_at_every_turn():
+    """Found in stage C (2026-12-22): a way whose `asks` refused a side by the position it held was not asked again when the turn came back, so
+    the kept table gave the first answer for the whole game. A way's `asks` is by the name alone; the side is refused in `ask` after the wide read."""
+    import random
+    import chess
+    rng, b, moves = random.Random(5), chess.Board(), []
+    while len(moves) < 60 and not b.is_game_over():
+        caps = [m for m in b.legal_moves if b.is_capture(m)]
+        m = rng.choice(caps if caps and rng.random() < 0.5 else list(b.legal_moves))
+        moves.append(m.uci())
+        b.push(m)
+    kept = cs_threats.ask_game(chess.STARTING_FEN, moves, ["gain", "loss"], ["takings"])
+    differ, not_0 = [], 0
+    for p in kept:
+        white = chess.Board(p["fen"]).turn
+        for k in ("gain", "loss"):
+            fresh = cs_threats.ask(p["fen"], k, [], white, [], ["takings"])
+            a = p["answers"][k]
+            not_0 += fresh["least"] != 0
+            if (a["least"], a["most"], a["how"], a["stands"]) != (fresh["least"], fresh["most"], fresh["how"], True):
+                differ.append((p["ply"], k, a["least"], fresh["least"]))
+    print(f"OBS ask: (9) the referee alone, one table kept along a seeded game of {len(moves)} plies: its answer differs from a fresh referee's on "
+          f"{len(differ)} of {2 * len(kept)} questions ({not_0} of them not 0) {differ[:5]}")
+    assert not differ and not_0 > 10

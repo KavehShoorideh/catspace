@@ -208,6 +208,10 @@ impl Answer {
 // ---------------------------------------------------------------------------------------------------- the door
 
 /// THE ONE DOOR of a way of answering (see the head). Every method takes `&self`.
+/// THE CONTRACT the table leans on: `name`, `asks`, `widest` and `cost` are functions of the NAME alone for as long as a way of that name is given
+/// to one table (the candidates are valued once a name and a set of ways' names, and not again until an entry is touched). A way that can answer a
+/// name in one state of the world and not in another says so in `ask`, with `NotAsked`, after reading what would change its mind, so that the
+/// change marks the entry (found in stage C, 2026-12-22: a referee that refused a side in `asks` was never asked again when the turn came back).
 pub trait Way {
     fn name(&self) -> &'static str;
     fn asks(&self, q: &Name) -> bool;
