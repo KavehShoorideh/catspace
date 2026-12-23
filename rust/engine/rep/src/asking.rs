@@ -39,7 +39,7 @@
 //!       `run(ways, rows, budget) -> Ran { rounds, spent, left }`; `answer(&Name) -> Option<Answer>` (the bounds held, standing or not);
 //!       `stands(&Name) -> bool`; `left() -> Vec<Name>` (every question that does not stand); `step(Change) -> Moved` and `back() -> bool` (a change
 //!       of rows and its undoing: marks only, nothing recomputed); `waiting() -> Vec<(Name, Vec<Name>)>` (each entry with the names it depends on
-//!       that do not stand); `counts() -> Counts`. Beside these, read only: `names()`, `marked()`, `meetings(&Name)`, `unit_of(&Name)` (the names of
+//!       that do not stand); `counts() -> Counts`; `work()` (readings and cutoffs by kind of question); `inputs(&Name)` (what an entry depends on). Beside these, read only: `names()`, `marked()`, `meetings(&Name)`, `unit_of(&Name)` (the names of
 //!       the loop a name was made one with), `memory()` (the store itself, for its written form), and for tests `views_agree(ways)` (the views
 //!       beside the store rebuilt from the store alone and compared with those kept).
 //!   WHO CALLS IT: stage B's door, outside the layer crates, with the ways of a game (named in the plan, not built); today the tests of this crate.
@@ -82,6 +82,14 @@
 //!       of each direct dependence when it was last read is kept in the store's journaled targets (`set_target`, key `asking.seen|<id>`, the numbers
 //!       id, least, most, how for each), so `back` leaves it right. Cutoffs are made between readings (at the start and the end of each round),
 //!       never while a `back` is undone.
+//!       THE KIND `Cutoff::Read` (stage F, 2026-12-23; SYSTEM_SPEC 9, 'DERIVED FACTS', (15); the door `Table::cutoff`, the kind used): the rule
+//!       also holds for an entry whose own rows changed AND CAME BACK. When a marked question's turn has come (it is the round's choice),
+//!       everything it depends on standing and showing what it showed at its last reading, and the literals its last reading recorded, asked
+//!       of the rows now, give the rows they gave then, it is cleared without calling any way and the round chooses again (counted in `cut` and
+//!       in `cut_read`). What the reading read is kept as one number beside the entry (key `asking.rows|<id>`, journaled). The verifying trace
+//!       of the build systems (Mokhov, Mitchell, Peyton Jones, "Build systems a la carte"): ONE reading is remembered, not several.
+//!       THE ORDER OF TWO MARKED ENTRIES, ONE ABOVE THE OTHER, is a door (`Table::order`, `Order`): `Below` (rule 1 as it stands, the default) and
+//!       `Above` (an entry whose own rows changed is read before what it depended on; see the door).
 //!   (6) `step(Change)` marks through the store's `step` and recomputes nothing; `back()` undoes it through the store's journal: entries, marks,
 //!       meetings, answers, stakes wanted and what each entry saw come back exactly. The tallies of `counts()` are of work done and are not undone.
 //!   (7) `run` stops when no candidate is left (nothing marked or NotAsked that a way can still read) or when `spent` reaches the budget; each round
@@ -111,7 +119,7 @@
 //! holds (a unit stays one); the store's supposed nodes (`step_gap`): a supposition is part of a name here (the plan's answer (c)); a door from
 //! Python; an index of the rows by argument (layer 0's).
 use crate::fact::Fact;
-use crate::lemma::Lit;
+use crate::lemma::{Arg, Lit};
 use crate::statement::{Change, Holder, Says, Standing, Statement};
 use crate::working::{Entry, EntryId, Reader, WorkingMemory};
 use cs_base::logic::{FactIndex, Sym};
@@ -345,6 +353,52 @@ pub enum Unwanted { Read, #[default] Left }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Units { Kept, #[default] Dissolved }
 
+/// HOW FAR THE EARLY CUTOFF GOES (rule 5). A door with two kinds (`Table::cutoff`).
+///   `Asked`   the first kind (the repairs of stage A): only an entry that was not marked directly (no row of its own reading changed) and whose
+///             dependences show what they showed is verified without being read. WHY NOT: a change that is undone (a unit steps away and steps
+///             back; a line closed and opened again) marks every entry that read its places, and each was read again for the answer it had.
+///   `Read`    THE KIND USED. An entry whose turn has come and whose whole reading would be the same (its dependences show what they showed AND
+///             the literals it recorded give, of the rows now, the rows they gave) is cleared without calling any way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Cutoff { Asked, #[default] Read }
+
+/// WHICH OF TWO MARKED ENTRIES IS READ FIRST, ONE THAT DEPENDS ON THE OTHER. A door with two kinds (`Table::order`).
+///   `Below`   the first kind and the default (rule 1, READY): the one depended on, always; an entry is read when everything below it stands.
+///             WHY NOT, where the rows of a state come and go (stage I, 2026-12-23, traced on the rook puzzle's walk): an entry whose OWN rows
+///             changed will be read again whatever its dependences say, and it may then ask other questions altogether; read first, the
+///             questions it asked in the state that is gone were all read again (each answering for a state no one asks of any more), and
+///             that reading replaced the one they held, so that when the state came back nothing of it was remembered.
+///   `Above`   where the entry the round would read is wanted only through entries whose own rows changed (marked directly, and the literals
+///             they recorded give other rows now), the highest such entry above it is read first, on its dependences as they stand. What it no
+///             longer asks loses its stake and is left as it was (its reading kept for the day its state comes back); what it still asks is
+///             read after it, and it is read once more only if one of those answers changes. The order of demand of incremental computation
+///             (a changed input re-runs its reader, which asks for what it needs).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Order { #[default] Below, Above }
+
+/// The key under which what an entry's last reading read of the rows is kept (rule 5, the kind `Cutoff::Read`).
+fn rows_key(id: EntryId) -> String { format!("{OWNER}.rows|{id}") }
+
+/// WHAT A PATTERN READS OF THE ROWS NOW, as one number: for each literal in order, the rows of its relation that agree with its fixed arguments
+/// (sorted, so the order the rows are held in does not matter), hashed by their written form with a hasher of fixed keys.
+fn rows_sig(rows: &FactIndex, pattern: &[Lit]) -> i64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for l in pattern {
+        l.relation.text().hash(&mut h);
+        l.neg.hash(&mut h);
+        let mut found: Vec<Vec<String>> = vec![];
+        for r in rows.rows(l.relation) {
+            if r.len() != l.args.len() { continue; }
+            if l.args.iter().zip(r.iter()).all(|(a, v)| match a { Arg::Const(c) => c == v, _ => true }) { found.push(r.iter().map(|x| x.text().to_string()).collect()); }
+        }
+        found.sort();
+        for a in &l.args { match a { Arg::Const(c) => { 1u8.hash(&mut h); c.text().hash(&mut h); } _ => 0u8.hash(&mut h) } }
+        found.hash(&mut h);
+    }
+    h.finish() as i64
+}
+
 /// Whether an entry is a candidate, and how it would be read (rule 1).
 fn cand_of(mem: &WorkingMemory, v: &Views, ways: &[&dyn Way], id: EntryId, unwanted: Unwanted) -> Option<Cand> {
     let h = v.parsed.get(&id)?;
@@ -496,12 +550,12 @@ pub struct Moved { pub depth: usize, pub marked: Vec<Name>, pub looked_at: usize
 
 /// The tallies: entries held (units among them), meetings, rounds, re-readings (a round of an entry or unit read before), re-readings after which
 /// some answer a reader sees changed, entries cleared by the early cutoff (a unit counted once), loops made one unit, readings abandoned at a loop,
-/// forced answers that did not meet.
+/// forced answers that did not meet, and (of `cut`) the cutoffs made by the kind `Cutoff::Read`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Counts { pub entries: usize, pub meetings: u64, pub rounds: u64, pub rereadings: u64, pub changed: u64, pub cut: u64, pub units: u64, pub abandoned: u64, pub disagreed: u64 }
+pub struct Counts { pub entries: usize, pub meetings: u64, pub rounds: u64, pub rereadings: u64, pub changed: u64, pub cut: u64, pub units: u64, pub abandoned: u64, pub disagreed: u64, pub cut_read: u64 }
 
 #[derive(Debug, Clone, Copy, Default)]
-struct Tally { rounds: u64, rereadings: u64, changed: u64, cut: u64, units: u64, abandoned: u64, disagreed: u64 }
+struct Tally { rounds: u64, rereadings: u64, changed: u64, cut: u64, units: u64, abandoned: u64, disagreed: u64, cut_read: u64 }
 
 enum Got { Done(Vec<Answer>, Record), Looped(BTreeSet<EntryId>) }
 
@@ -561,6 +615,12 @@ pub struct Table {
     unwanted: Unwanted,
     /// the kind of the door `Units`
     units: Units,
+    /// the kind of the door `Cutoff`
+    cutoff: Cutoff,
+    /// the kind of the door `Order`
+    order: Order,
+    /// the work done on each kind of question: readings by a way, cutoffs (of work done, not undone by `back`)
+    by_kind: BTreeMap<String, (u64, u64)>,
 }
 
 impl Table {
@@ -568,6 +628,56 @@ impl Table {
 
     /// The kind of the door `Units`.
     pub fn units(&mut self, kind: Units) { self.units = kind; }
+
+    /// The kind of the door `Cutoff`.
+    pub fn cutoff(&mut self, kind: Cutoff) { self.cutoff = kind; }
+
+    /// The kind of the door `Order`.
+    pub fn order(&mut self, kind: Order) { self.order = kind; }
+
+    /// Whether an entry's own rows changed since it was last read: it is marked directly and the literals it recorded give other rows now.
+    fn own_rows_differ(&self, rows: &FactIndex, id: EntryId) -> bool {
+        let Some(h) = self.v.parsed.get(&id) else { return false };
+        if h.is_unit() || h.unit.is_some() || h.readings == 0 || !self.mem.marked_directly(id) { return false; }
+        let Some(e) = self.mem.get(id) else { return false };
+        self.mem.target_of(&rows_key(id)).is_some_and(|t| t.as_slice() != [rows_sig(rows, &e.statement.pattern)])
+    }
+
+    /// The door `Order`, kind `Above`: the entry to read in place of `id`, where `id` is wanted only through entries whose own rows changed
+    /// (None: `id` is wanted as it is). The highest such entry on the first way up; `id` itself is never given.
+    fn above(&self, rows: &FactIndex, id: EntryId) -> Option<EntryId> {
+        let h = self.v.parsed.get(&id)?;
+        if h.unit.is_some() || h.is_unit() || wanted(&self.mem, &h.name.text()) > 0 { return None; }
+        let ps: Vec<EntryId> = self.mem.dependents_of(id).into_iter().filter(|p| self.v.stake.get(p).copied().unwrap_or(0) > 0).collect();
+        let mut first = None;
+        for p in ps {
+            let r = if self.own_rows_differ(rows, p) { Some(self.above(rows, p).unwrap_or(p)) } else { self.above(rows, p) };
+            match r { None => return None, Some(x) => { if first.is_none() { first = Some(x); } } }
+        }
+        first.filter(|x| self.v.cand.contains_key(x))
+    }
+
+    /// The work done on each kind of question since the table was empty: (kind, readings by a way, cutoffs), by kind.
+    pub fn work(&self) -> Vec<(String, u64, u64)> { self.by_kind.iter().map(|(k, (r, c))| (k.clone(), *r, *c)).collect() }
+
+    /// The names an entry depends on as it was last read, by text (empty for a name not held).
+    pub fn inputs(&self, q: &Name) -> Vec<Name> {
+        let Some(id) = self.v.by_text.get(&q.canonical().text()) else { return vec![] };
+        let mut v: Vec<Name> = self.v.deps.get(id).into_iter().flatten().filter_map(|d| self.v.parsed.get(d)).map(|h| h.name.clone()).collect();
+        v.sort_by_cached_key(|n| n.text());
+        v
+    }
+
+    /// Rule 5, the kind `Cutoff::Read`: whether the reading of this marked question would read what its last reading read.
+    fn same_reading(&self, rows: &FactIndex, id: EntryId) -> bool {
+        let Some(h) = self.v.parsed.get(&id) else { return false };
+        if h.is_unit() || h.unit.is_some() || h.readings == 0 || !self.mem.marked(id) { return false; }
+        let deps = self.v.deps.get(&id).cloned().unwrap_or_default();
+        if !deps.iter().all(|x| self.v.stands.get(x) == Some(&true)) { return false; }
+        if self.mem.target_of(&seen_key(id)).as_deref() != Some(seen_of(&self.v, &deps).as_slice()) { return false; }
+        let Some(e) = self.mem.get(id) else { return false };
+        self.mem.target_of(&rows_key(id)).as_deref() == Some(&[rows_sig(rows, &e.statement.pattern)][..])
+    }
 
     /// The door `Units`, kind `Dissolved`: the unit's entry removed, each member an ordinary question again, unanswered at its widest.
     fn dissolve(&mut self, ways: &[&dyn Way], uid: EntryId) {
@@ -666,7 +776,7 @@ impl Table {
 
     pub fn counts(&self) -> Counts {
         let t = self.tally;
-        Counts { entries: self.mem.len(), meetings: self.mem.meetings_total(), rounds: t.rounds, rereadings: t.rereadings, changed: t.changed, cut: t.cut, units: t.units, abandoned: t.abandoned, disagreed: t.disagreed }
+        Counts { entries: self.mem.len(), meetings: self.mem.meetings_total(), rounds: t.rounds, rereadings: t.rereadings, changed: t.changed, cut: t.cut, units: t.units, abandoned: t.abandoned, disagreed: t.disagreed, cut_read: t.cut_read }
     }
 
     /// A change of rows: the store marks what read them and what depends on that; nothing is read again here.
@@ -706,11 +816,26 @@ impl Table {
         let (id, c) = loop {
             let (id, c) = self.pick()?;
             if c.unit && self.units == Units::Dissolved { self.dissolve(ways, id); self.flush(Some(ways), true); continue; }
+            let (id, c) = match (self.order, c.unit) {
+                (Order::Above, false) => match self.above(rows, id) { Some(x) if !self.v.cand[&x].unit => (x, self.v.cand[&x].clone()), _ => (id, c) },
+                _ => (id, c),
+            };
+            if !c.unit && self.cutoff == Cutoff::Read && self.same_reading(rows, id) {
+                let name = self.v.parsed[&id].name.clone();
+                self.clear(id);
+                self.by_kind.entry(name.kind.clone()).or_default().1 += 1;
+                self.tally.cut += 1;
+                self.tally.cut_read += 1;
+                self.cut_log.push(name);
+                self.flush(Some(ways), true);
+                continue;
+            }
             break (id, c);
         };
         self.tally.rounds += 1;
         let way = ways[c.way].name().to_string();
         let h = self.v.parsed[&id].clone();
+        self.by_kind.entry(h.name.kind.clone()).or_default().0 += 1;
         let mut round = Round { read: h.name.clone(), way: way.clone(), priority: c.priority, unit: vec![], answer: None, changed: vec![], cut: vec![], reread: h.readings > 0, spent: 0, looped: false };
         let mut fresh: Vec<EntryId> = vec![];
         if c.unit {
@@ -725,7 +850,7 @@ impl Table {
                     let (uid, members) = self.form_unit(&way, p);
                     self.read_unit(ways, rows, c.way, uid, members, allowance, &mut round, &mut fresh);
                 }
-                Got::Done(out, rec) => self.settle_one(ways, id, stale, out, &rec, &way, &mut round),
+                Got::Done(out, rec) => { self.settle_one(ways, id, stale, out, &rec, &way, &mut round); self.set_rows(rows, id); }
             }
             round.answer = self.answer(&h.name);
         }
@@ -843,6 +968,13 @@ impl Table {
         self.mem.set_target(&seen_key(id), rec);
     }
 
+    /// What an entry's reading read of the rows, now that it has been read (rule 5, the kind `Cutoff::Read`).
+    fn set_rows(&mut self, rows: &FactIndex, id: EntryId) {
+        let Some(e) = self.mem.get(id) else { return };
+        let sig = rows_sig(rows, &e.statement.pattern);
+        self.mem.set_target(&rows_key(id), vec![sig]);
+    }
+
     // ------------------------------------------------------------------------------------------------ the views' worklists
 
     /// Settle the worklists: stakes, what stands, the early cutoff (where `act`), and the candidates (where the ways are given).
@@ -894,6 +1026,7 @@ impl Table {
             let members = if unit { self.mem.dependents_of(d) } else { vec![] };
             self.clear(d);
             for m in members { self.clear(m); }
+            self.by_kind.entry(name.kind.clone()).or_default().1 += 1;
             self.tally.cut += 1;
             self.cut_log.push(name);
             did = true;

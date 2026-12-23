@@ -128,6 +128,13 @@ use crate::limits as L;
 use crate::reader::worth;
 use crate::rules::{parse_fen, parse_uci, play, position_of};
 
+/// STAGE G: what a side can do, and why not the rest (the way `options`).
+#[path = "options.rs"]
+pub mod options;
+/// STAGE I: the forced line and the walk under a frame.
+#[path = "walk.rs"]
+pub mod walk;
+
 /// The one relation of the rows of a position.
 pub const CELL: &str = "cell";
 pub const EXCHANGE: &str = "exchange";
@@ -1468,7 +1475,8 @@ pub fn ways_of(names: &[String], pos: &Chess) -> Result<Vec<Box<dyn Way>>, Strin
             LOCAL => Box::new(Local),
             TAKINGS => Box::new(Takings::new(pos.clone())),
             JOINT => Box::new(Joint::new(pos.clone())),
-            _ => return Err(format!("no such way: {n} (the ways: {SWAP}, {LOCAL}, {TAKINGS}, {JOINT})")),
+            options::OPTIONS_WAY => Box::new(options::Options),
+            _ => return Err(format!("no such way: {n} (the ways: {SWAP}, {LOCAL}, {TAKINGS}, {JOINT}, {})", options::OPTIONS_WAY)),
         });
     }
     Ok(out)
@@ -1507,9 +1515,9 @@ pub fn entries_of(t: &Table) -> Vec<Held> {
 /// THE DOOR `ask`: one fresh table over the position, the question wanted at `limits::ASK_STAKE`, run with `budget` by the ways named.
 pub fn ask(fen: &str, kind: &str, args: &[String], side: usize, supposing: &[String], ways: &[String], budget: u64) -> Result<Asked, String> {
     let pos = parse_fen(fen)?;
-    if arity(kind) != Some(args.len()) { return Err(format!("the kind {kind} is not a kind of these ways, or takes another number of arguments")); }
+    if arity(kind).or_else(|| options::arity(kind)) != Some(args.len()) { return Err(format!("the kind {kind} is not a kind of these ways, or takes another number of arguments")); }
     let q = name_with(kind, args, side, supposing);
-    if parsed(&q).is_none() { return Err(format!("the question {} cannot be read (a place is written e4; a supposition at:e2:e4 or gone:e4)", q.text())); }
+    if parsed(&q).is_none() && !options::Options.asks(&q) { return Err(format!("the question {} cannot be read (a place is written e4; a supposition at:e2:e4 or gone:e4)", q.text())); }
     let boxes = ways_of(ways, &pos)?;
     let refs: Vec<&dyn Way> = boxes.iter().map(|b| b.as_ref()).collect();
     let t0 = Instant::now();
@@ -1532,7 +1540,7 @@ fn fen_of(pos: &Chess) -> String { Fen::from_position(pos.clone(), EnPassantMode
 
 /// THE DOOR `ask_game`: ONE table kept along the game (see the head); a row a position, the start first.
 pub fn ask_game(fen: &str, moves: &[String], kinds: &[String], ways: &[String], budget: u64) -> Result<Vec<Ply>, String> {
-    for k in kinds { if arity(k) != Some(0) { return Err(format!("ask_game asks questions without arguments ({GAIN}, {LOSS}); not {k}")); } }
+    for k in kinds { if arity(k).or_else(|| options::arity(k)) != Some(0) { return Err(format!("ask_game asks questions without arguments ({GAIN}, {LOSS}); not {k}")); } }
     let mut pos = parse_fen(fen)?;
     ways_of(ways, &pos)?;
     let mut t = Table::new();

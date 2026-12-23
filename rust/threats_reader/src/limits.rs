@@ -117,3 +117,17 @@ pub const COST_JOINT_COMPOSED: u64 = 1;
 pub const ASK_STAKE: i64 = 1;
 /// INVENTED. The budget of the doors `ask` and `ask_game` where the caller passes none: far above what a position's questions spend.
 pub const ASK_BUDGET: u64 = 1_000_000_000;
+
+// ---------------------------------------------------------------------------------------------------- the way `options` and the forced line
+/// FROM THE RULES. The most places one unit may go to (a queen on an open board), and so the widest `moves[f]`.
+pub const MOST_OPTIONS_UNIT: i64 = 27;
+/// FROM THE RULES, loosely: sixteen units of at most `MOST_OPTIONS_UNIT` each, the widest `options[]`.
+pub const MOST_OPTIONS_SIDE: i64 = 16 * MOST_OPTIONS_UNIT;
+/// INVENTED. What the way `options` expects each kind to spend (places read): `borne` the lines out of a place, `option` its two places and the
+/// line between, the sums next to nothing of their own.
+pub const COST_OPTIONS_BORNE: u64 = 16;
+pub const COST_OPTIONS_OPTION: u64 = 4;
+pub const COST_OPTIONS_SUM: u64 = 2;
+/// INVENTED. The most positions `forced_line` may stand on (a probe of the other side's options after a move counts one) where the caller passes
+/// none; past it the line is not found and says so.
+pub const FORCED_LINE_FUSE: u64 = 20_000;

@@ -5,7 +5,7 @@
 //! two ways of one kind; and, for the bench, `sum(s)` over rows `has(s, place)` and `part(s, sub)`. Counts are printed as OBS lines; the bench is
 //! ignored by default (`cargo test -p cs_rep --offline --release --test asking -- --ignored --nocapture`).
 use cs_base::logic::FactIndex;
-use cs_rep::asking::{Answer, Asker, How, Name, Ran, Table, Way, UNIT_KIND, Units};
+use cs_rep::asking::{Answer, Asker, Cutoff, How, Name, Ran, Table, Way, UNIT_KIND, Units};
 use cs_rep::statement::Change;
 use cs_rep::{Fact, Sym};
 use std::cell::{Cell, RefCell};
@@ -259,6 +259,50 @@ fn an_entry_whose_inputs_were_all_read_again_unchanged_is_cut_without_being_read
     assert!(ran.left.is_empty() && t.marked().is_empty());
     for p in ["p0", "p1", "p2", "u"] { assert!(t.stands(&best(p))); assert_eq!(bounds(&t, &best(p)), (8, 8, How::Forced)); }
     assert_eq!(bounds(&t, &best("p3")), (6, 6, How::Forced));
+}
+
+/// STAGE F (the door `Cutoff`): a row changes and comes back. Under the kind `Read` nothing is read again (the reader of the row would read what it
+/// read, and what depends on it is cut by rule 5 as it was); under the kind `Asked`, the first, the reader of the row is read again for the answer
+/// it had. A row that comes back OTHER than it was is read again under both.
+#[test]
+fn an_entry_whose_rows_changed_and_came_back_is_not_read_again_under_the_kind_read_and_is_under_the_kind_asked() {
+    for kind in [Cutoff::Read, Cutoff::Asked] {
+        let (lk, cl) = (Lookup::default(), Climb::default());
+        let (mut t, mut f) = line(&lk, &cl);
+        t.cutoff(kind);
+        let before = t.counts();
+        let asked_before = lk.count(&leaf("p3"));
+        t.step(Change { removed: vec![val("p3", 5)], added: vec![val("p3", 6)], keys: vec![] });
+        let moved = t.step(Change { removed: vec![val("p3", 6)], added: vec![val("p3", 5)], keys: vec![] });
+        assert!(t.marked().contains(&leaf("p3")), "the change and its undoing by a second change leave the reader marked: {:?}", texts(&moved.marked));
+        let ran = watch(&mut t, &[&lk, &cl], &rows(&f), PLENTY);
+        let after = t.counts();
+        assert!(ran.left.is_empty(), "{:?}", ran.left);
+        assert_eq!((bounds(&t, &best("p3")), bounds(&t, &best("p1"))), ((5, 5, How::Forced), (9, 9, How::Forced)));
+        println!("OBS asking: (cutoff) a row changed and came back, kind {kind:?}: rounds {}, cut {}, of which by what was read {}", after.rounds - before.rounds, after.cut - before.cut, after.cut_read - before.cut_read);
+        match kind {
+            Cutoff::Read => {
+                assert_eq!(lk.count(&leaf("p3")), asked_before, "no way is called");
+                assert_eq!((after.rounds - before.rounds, after.cut_read - before.cut_read), (0, 1));
+                assert!(after.cut - before.cut >= 4, "the reader by what it read, the three above it by rule 5");
+            }
+            Cutoff::Asked => {
+                assert_eq!(lk.count(&leaf("p3")), asked_before + 1, "the reader of the row is read again");
+                assert_eq!((after.rounds - before.rounds, after.cut_read - before.cut_read), (1, 0));
+            }
+        }
+        // a row that comes back other than it was is read again, whatever the kind
+        swap(&mut f, &val("p3", 5), val("p3", 8));
+        t.step(Change { removed: vec![val("p3", 5)], added: vec![val("p3", 8)], keys: vec![] });
+        watch(&mut t, &[&lk, &cl], &rows(&f), PLENTY);
+        assert_eq!(bounds(&t, &best("p3")), (8, 8, How::Forced));
+        // and a step back after a cutoff leaves the table as a fresh reading would have it
+        assert!(t.back());
+        swap(&mut f, &val("p3", 8), val("p3", 5));
+        watch(&mut t, &[&lk, &cl], &rows(&f), PLENTY);
+        assert_eq!(bounds(&t, &best("p3")), (5, 5, How::Forced));
+        assert!(t.views_agree(&[&lk, &cl]).is_ok());
+    }
 }
 
 #[test]

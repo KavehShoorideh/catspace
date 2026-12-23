@@ -24116,3 +24116,81 @@ move differs in 83 positions, better in 23, worse in 21, within 0.02 in 39.
 READ: LEVEL. The reasoning by takings changes the choice in 83 of 1000 positions and helps as often as it hurts. The door stays on (it is sound
 and does not regress); it is not what moves the player. What `ask_net` said stands: 9 of the 111 large falls are material lost to a taking; the
 rest ask for the quiet questions (what a move THREATENS), which is the next kind for the table, the fork and the pin by a move first.
+
+
+## 2026-12-23: WHAT A SIDE CAN DO AS A QUESTION, THE CUTOFF BY WHAT WAS READ, THE FORCED LINE AND THE WALK UNDER A FRAME (stages F, G, I)
+
+Kaveh, on the rook puzzle after the king takes (`8/8/B6B/8/7K/p7/1p6/bk6 w`): "how do you propose to fix these? In a most generic way", then "the
+Black King's frame essentially does not touch any of the white pieces ... black is looping ... we basically should have the result cached ... if the
+board were 100 squares across, we could still do this", then "Okay, do it". SYSTEM_SPEC 9, 'DERIVED FACTS', (15) to (17); section 11, the table
+"THE ANALYSIS CORE, ONE DESIGN", row "The memory of an analysis" (the table is in the one working memory; nothing of it copied).
+
+WHAT THE ENGINE SAID OF THE POSITION BEFORE THIS (one run, `explain/puzzle.py`): the mate in ten proven by proof number in 218 positions, the line
+Bd3+ Ka2 Bc4+ Kb1 Bb3 a2 Kg5 Kc1 Kg4+ Kb1 Kf4 Kc1 Ke4+ Kb1 Ke3 Kc1 Kd3+ Kb1 Bc2#; the telling beside each move (what it takes from or gives to the
+king, how many of the mover's moves would leave no move). The table of questions answered gain 0 and loss 0 for both sides ("no hot place"), its
+loss with the why-not "a waiting move is taken to exist". NOT THERE: the reason the king steps into its bishop's line; the same step met three
+times and found three times; a move with no answer but one as a thing the reasoning names.
+
+SEARCHED FIRST (rule 13): `piece_index search` for option set / mobility / legal moves / flight, and for zugzwang / waiting / tempo / cycle / loop /
+frame / read set; `lean_index search` frame, cycle. FOUND AND USED: `cs_rep::asking` (the table; its rule 5, the early cutoff, is what stage F
+widens), `cs_rep::working` (`Reader`, the recorded pattern), the helpers of `threats_reader/src/ask.rs` (`View`, `Raw`, `Sup`, `lay`, `bears`,
+`first_on`: used, not copied). FOUND AND NOT USED: `discovery/patterns.py` (Kaveh 2026-10-13, cycles whose net effect is a shift: proposed from
+games and verified on every placement by the old solver; the same idea, in the older Python, for a shifted arrangement; here the cycle is not
+proposed, it falls out of what the questions read), `rust/engine/game/src/keeper.rs` (kept answers of the game layer), `sheet/frames.rs` (frames
+composed by passes). LEAN: `Ideas.Frame.frame_of_diff` and `Ideas.Core.Board.frame_unchanged` are the lemma stage F leans on (a step whose change
+misses every read of a word leaves its value); `Ideas.Forced.forced_by_measure` is the form the walk would take as a theorem (a frame, a measure
+that falls); no new theorem is proved here and none is claimed.
+
+THE INTERFACES, WRITTEN BEFORE THE BODIES.
+  STAGE F (game-free, `rust/engine/rep/src/asking.rs`): `pub enum Cutoff { Asked, #[default] Read }`, `Table::cutoff(kind)`; `Counts.cut_read` (the
+    cutoffs made by the kind `Read`); `Table::inputs(&Name) -> Vec<Name>` (the names an entry depends on, read only). What a reading read is kept
+    as one number beside the entry (the store's journaled targets, key `asking.rows|<id>`), so `back` leaves it right. WHO CALLS: every caller of
+    the table (it is the default); the tests hold the two kinds side by side.
+  STAGE G (chess, new file `rust/threats_reader/src/options.rs`): the way `options`, `pub struct Options;` behind the door `Way`; kinds `borne[p]@s`,
+    `check[]@s`, `option[f,t]@s`, `moves[f]@s`, `options[]@s`, suppositions as `joint` reads them (`gone:<p>`, `at:<f>:<t>`). Every answer is 0 or a
+    count, Forced; an input not yet answered makes it wait. WHO CALLS: the doors `ask` and `ask_game` (the way named `options`), stage I.
+  STAGE I (chess, new file `rust/threats_reader/src/walk.rs`): `forced_line(fen, fuse) -> Line { won, moves, blow, unmet, scope, verified, positions,
+    counts by kind (asked by a way, cut, standing), microseconds }`; Python `cs_threats.forced_line(fen, fuse=None) -> dict`. WHO CALLS:
+    `experiments/explain/frame_walk.py` (the table of the test), later the reader as one more way to mate.
+THE TEST KAVEH AGREED TO: the loop proven once and reused on the puzzle; what is asked of a way as the king starts farther away.
+NOT A GO, PARKED: the waiting move of `loss` (it needs `targets` as questions first); the goal as a whole conjunction worked backward beyond one
+unmet condition; several readings remembered for one name.
+
+BUILT, 2026-12-23 (main agent; one run of each, guides and not verdicts).
+  STAGE F, `rust/engine/rep/src/asking.rs` (game-free): the door `Cutoff { Asked, Read }` (`Read` the default) and, found while building stage I,
+    the door `Order { Below, Above }` (`Below` the default: every caller before today is as it was); `Counts.cut_read`, `Table::work()` (readings and
+    cutoffs by kind of question), `Table::inputs(&Name)`. Test `an_entry_whose_rows_changed_and_came_back_...` (the two kinds of `Cutoff` side by
+    side): OBS a row changed and came back, kind Read: rounds 0, cut 4, of which by what was read 1; kind Asked: rounds 1, cut 3.
+    THE JUDGE AGAIN (`ask_judge read`, 30 games, 2293 positions, 17 s) with `Cutoff::Read` as the default: every line the same as the run before
+    the change, but the kept table's rereadings a position 139.4 (139.5 before) and cut 3.9 (3.8); `gain` by `joint` equal on 98.43 percent, `loss`
+    96.82; the kept table's `gain` differs from a fresh one's on 0 of 2293. So along a game of takings a row seldom comes back; the rule earns
+    its keep where a state does come back.
+  STAGE G, `rust/threats_reader/src/options.rs`: the way `options`. OBS options: 4653 positions (each side to move), 146154 moves equal to the
+    rules' (castling and taking in passing left out), a mean of 83.9 entries a position. On the rook puzzle the reasons are said: `option(b1,c1)`
+    "the place is borne on", `option(a1,b2)` "its own unit stands there", `option(b2,b1)` "the place is not free".
+  STAGE I, `rust/threats_reader/src/walk.rs`, `cs_threats.forced_line`, `explain/frame_walk.py` (its OBS lines):
+    the rook puzzle after the king takes: mate in 10 own moves, played over by the rules: True; Bd3+ Ka2 Bc4+ Kb1 Bb3 a2 Kg5 Kc1 Kg4+ Kb1 Kf4 Kc1
+    Kf3+ Kb1 Ke3 Kc1 Kd3+ Kb1 Bc2#; the walk from ply 6, the blow b3c2, the unmet condition c2, the scope the king on h4; 236 probes, 1012
+    questions read by a way, 413 answered without a reading, 44 entries, 0.029 s; beside it the mate by proof number: proven, 218 positions.
+    After a2 with the white king on h4, g4, e2: mate in 7, 5, 3 own moves; 146, 149, 50 probes; 692, 689, 272 questions read by a way; 294, 302,
+    158 answered without a reading; the proof by proof number 174, 255, 685 positions.
+    THE LOOP, the line asked again of a fresh table, the king from h4, questions read by a way at each of Black's seven positions: 25, 25, 6, 8, 7,
+    12, 13 (after Kg5, Kg4+, Kf4, Kf3+, Ke3, Kd3+, Bc2#). With the order `Above` 96 readings and 27 cutoffs over the seven; with the order
+    `Below` 202 readings and 0 cutoffs.
+WHAT WAS TRACED ON THE WAY. With `Cutoff::Read` alone the loop was not reused (0 cutoffs along the line). To its line: rule 1 reads what an entry
+  depends on before the entry; `options[]@black`, whose own rows had changed, still depended on the questions of the place the king had left,
+  so each of those was read once more (answering "no unit of the side stands there") and that reading replaced the one it held; when the king
+  came back nothing of the first reading was left to compare with. The fix is one rule, a door: `Order::Above`.
+WHAT IS STILL READ AT EACH TURN OF THE LOOP, named: `options[]` and `check[]` (their names hold no place, so the two states share a name);
+  `borne` of a place whose line the white king stepped on or off (a real change of what it read); and three questions that hold one answer at b1
+  and another at c1 under one name (`moves(a2)`, `moves(b2)`, `option(b2,b1)`: the pawns' places do not change, the king beside them does). The
+  last three are the limit said in the spec: ONE reading is remembered for a name.
+READING. The whole puzzle is now won by reasoning that names what it does: a forced line (Black has one move), a blow one condition short (Bc2+
+  would mate but for c2), the unit that can meet the condition (the king), a walk of that unit under the frame, and each of Black's steps in the
+  loop answered the second time without a reading. NOT SHOWN: fewer positions than the proof search (146 probes against 174 positions from h4; the
+  same order); a board wider than eight (the rules crate is eight wide), so "the same on a board of 100" is argued, not measured: a step of the
+  walk costs 6 to 8 readings whatever the length, and a step that touches no place of the frame costs none.
+NOT REACHED, said plainly: positions where Black has two replies (the white king on h7 after a2: no forced line is found; the proof search finds
+  the mate there); the walk as arithmetic over every place at once; the fifty-move count; the declined sacrifice; `Order::Above` judged on the
+  ways of takings (not run: `gain` reads every place, so it would be read first at every move; this needs the measure before any change of the
+  default); several readings remembered for one name.

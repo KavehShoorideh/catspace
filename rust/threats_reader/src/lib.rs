@@ -19,6 +19,9 @@
 //!        questions (`ask.rs`, SYSTEM_SPEC 9, the bones, stages B and D; the ways swap, local, takings, joint): least, most, how, by, why_not,
 //!        stands, spent, counts, entries, rounds, microseconds
 //!   ask_game(fen, moves, kinds, ways=["local"], budget=ASK_BUDGET) -> [dict]   ONE table kept along a game, a dict a position (`ask.rs`)
+//!        the way "options" (`options.rs`): the kinds borne, check, option, moves, options (what a side can do, and why not the rest)
+//!   forced_line(fen, fuse=FORCED_LINE_FUSE) -> dict   the forced line and the walk under a frame for the side to move (`walk.rs`): won, moves,
+//!        walk_from, blow, unmet, scope, verified, positions, fused, work {kind: (readings, cutoffs)}, entries, microseconds, along
 //! The `why` strings are the Python's word for word. Every function releases the GIL while it reads.
 
 mod ask;
@@ -250,6 +253,7 @@ fn py_ask<'py>(py: Python<'py>, fen: &str, kind: &str, args: Vec<String>, side_w
     c.set_item("units", r.counts.units)?;
     c.set_item("abandoned", r.counts.abandoned)?;
     c.set_item("disagreed", r.counts.disagreed)?;
+    c.set_item("cut_read", r.counts.cut_read)?;
     d.set_item("counts", c)?;
     let entries = PyList::empty(py);
     for e in &r.entries {
@@ -312,6 +316,44 @@ fn py_ask_game<'py>(py: Python<'py>, fen: &str, moves: Vec<String>, kinds: Vec<S
     Ok(out)
 }
 
+/// THE FORCED LINE AND THE WALK UNDER A FRAME for the side to move (`walk.rs`, SYSTEM_SPEC 9, 'DERIVED FACTS', (17)).
+#[pyfunction]
+#[pyo3(name = "forced_line", signature = (fen, fuse=limits::FORCED_LINE_FUSE))]
+fn py_forced_line<'py>(py: Python<'py>, fen: &str, fuse: u64) -> PyResult<Bound<'py, PyDict>> {
+    let l = py.allow_threads(|| ask::walk::forced_line(fen, fuse)).map_err(PyValueError::new_err)?;
+    let d = PyDict::new(py);
+    d.set_item("won", l.won)?;
+    d.set_item("moves", l.moves.clone())?;
+    d.set_item("walk_from", l.walk_from)?;
+    d.set_item("blow", l.blow.clone())?;
+    d.set_item("unmet", l.unmet.clone())?;
+    d.set_item("scope", l.scope.clone())?;
+    d.set_item("verified", l.verified)?;
+    d.set_item("positions", l.positions)?;
+    d.set_item("fused", l.fused)?;
+    let w = PyDict::new(py);
+    for (k, r, c) in &l.work { w.set_item(k, (*r, *c))?; }
+    d.set_item("work", w)?;
+    d.set_item("entries", l.entries)?;
+    d.set_item("microseconds", l.microseconds)?;
+    let along = PyList::empty(py);
+    for a in &l.along {
+        let x = PyDict::new(py);
+        x.set_item("ply", a.ply)?;
+        x.set_item("by", &a.by)?;
+        x.set_item("options", a.options)?;
+        x.set_item("check", a.check)?;
+        let w = PyDict::new(py);
+        for (k, r, c) in &a.work { w.set_item(k, (*r, *c))?; }
+        x.set_item("work", w)?;
+        x.set_item("read", a.read.clone())?;
+        x.set_item("cut", a.cut.clone())?;
+        along.append(x)?;
+    }
+    d.set_item("along", along)?;
+    Ok(d)
+}
+
 #[pymodule]
 fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(exchange_gain, m)?)?;
@@ -333,6 +375,8 @@ fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(set_floors, m)?)?;
     m.add_function(wrap_pyfunction!(py_ask, m)?)?;
     m.add_function(wrap_pyfunction!(py_ask_game, m)?)?;
+    m.add_function(wrap_pyfunction!(py_forced_line, m)?)?;
+    m.add("FORCED_LINE_FUSE", limits::FORCED_LINE_FUSE)?;
     m.add("ASK_BUDGET", limits::ASK_BUDGET)?;
     m.add("TAKINGS_FUSE", limits::TAKINGS_FUSE)?;
     m.add("FUSE_POSITIONS", limits::FUSE_POSITIONS)?;
