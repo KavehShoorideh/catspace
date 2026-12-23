@@ -23955,3 +23955,15 @@ shared across questions or across moves and is dear to make (the trees, the proo
 what the table showed: (i) the unit taken leaves its duties (the other half of the charge); (ii) a check as a taking that keeps the turn; (iii) the
 joint search of a group in place of the stand-in; (iv) the cost of a round (the term held as text). NOT DONE, named: the reader's trees and the
 proof as ways; `forced` withheld by `local` in check and with a promotion at hand.
+
+
+## 2026-12-22 (later still): Kaveh's decision on what the reasoned way is judged by
+
+To my proposal of asking `gain` and `loss` by the direct search of takings in the player (it was faster and more often right), Kaveh: "the idea
+here is not to beat it on time, but to beat it on elegance and extensibility ... the slowness of each of those calls is not an issue, right? As long
+as the number of calls is efficient. Because when taken to bigger context, the search approach is not going to be feasible ... Whereas the rational
+approach will make sense like humans." Recorded in SYSTEM_SPEC 9, "DERIVED FACTS", (10). So my reading at the end of the note before this one
+("on `gain` and `loss` the direct search is the way to ask") is WITHDRAWN as a direction: the search stays the referee and one way among others.
+The measures of the table from here: right against the referee, and the COUNT of questions and readings a position needs; microseconds are printed
+and are not the judge. The order of work that the judging named stands: (i) the unit taken leaves its duties, (ii) a check as a taking that keeps
+the turn, (iii) the joint search of a group. Nothing was built on this word; it is a record.
