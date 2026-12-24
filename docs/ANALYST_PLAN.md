@@ -24342,3 +24342,33 @@ READING. With the hand taken out of the steps the queen sacrifice is still won f
   (4) Three runs, two positions, both puzzles with few units; the limits are invented numbers on a branch.
 NEXT, not a go: positions where the teacher's line is NOT forced as cut (so the repair is asked); the teacher asked again where the other side
   departs (steps that branch); the steps from the engine's own readings in place of a teacher.
+
+
+2026-12-24: THE CONTRAST: WHY THIS AND NOT THAT (stage O; SYSTEM_SPEC 9, 'DERIVED FACTS', (24)). Kaveh, shown the rook puzzle after Bb3 a2 with
+  the king on h4 (won) and on h7 (a draw): "the difference in these two positions is that the king cannot get on the diagonal ... can our engine
+  explain the difference?", then "what is the contrast question that the human would likely want to ask", then "the interface, and then with
+  modular pieces that can be varied. Do it."
+FOUND BEFORE BUILDING (`piece_index search`: contrast counterfactual foil why not difference explain nearby position): no piece answers a
+  contrast. Reused and not written again: the reasons a move is refused (`options.rs`), the other side's threats and how a move meets one, and
+  what each move comes to (`frame_game.rs`), the proof for the move that works (`frame_proof.rs`). Before it the engine gave these a move at a
+  time on each position apart; a person had to see what set the two apart.
+INTERFACE (before the body): `contrast.rs`, `contrast(fact_fen, fact_move, foil, fuse, moves, reach) -> Contrast`; the doors `Foil { Position,
+  Move }`, `Reach { Free }`; Python `cs_threats.contrast`; the wording a door of the caller's (`contrast.py`, `WORDERS`, `plain`).
+  `limits.rs`: CONTRAST_REACH 4 moves, INVENTED.
+WHAT IT SAYS (`experiments/explain/contrast.py`, fuse 5000, one run each; the sentences are the template's, each clause one field of the data):
+  the rook puzzle, the king on h4 and not on h7 (11831 probes, 10.53 s): "Were we to pass: the other side would have no move, a draw. Kg5 works
+    (mate within 7 own moves): it gives the other side the move b1 to c1, refused before because the place is borne on: it stands between the
+    bishop on h6 and c1. In the other position no move does this in that way. There the king on h7 is 2 moves from such a place (g5, by g6 g5)
+    against 1 here, and its first step Kg6 is not held: leaves the other side no move. Done another way there: Bc1 ..., which is not settled
+    before the fuse; Bg7 (... the bishop on h6 no longer bears on c1), which is held; Bf8 ..., which is held. The rest there: 10 moves not
+    held: leaves the other side no move (Bd1, Ba4, Bd2, Be3, Bf4, Bg5, Kg6, Kg7, Kg8, Kh8); 7 moves not settled before the fuse."
+  the queen sacrifice, the knight to f2 and not to g3 (5000 probes, 3.60 s): "Were we to pass: the other side mates by Rf1#. Nf2 works (not
+    settled before the fuse): it meets Rf1# (stands between). Ng3 does not: it meets Rf1# (a guard comes); but not held: after f8f1 then g3f1
+    leaves the other side no move."
+READING. The sentence Kaveh said is now the engine's: the place, the distance (2 against 1), and that the first step cannot be spent. NOT SHOWN,
+  said plainly: (1) it does not say the h7 position is a DRAW: Bg7 and Bf8 are "held", seven moves of the other bishop are not settled, and
+  that the bishop must come back at once is not said. (2) "Nf2 works" rests on the caller's word there: the game did not settle it. (3) The key
+  is found only where it is a threat met or a refusal lifted, and how far is counted only for "stands between". (4) Two cases, both known
+  beforehand and both used while it was written; nothing asked of a position it had not seen. (5) The foils were given by a person.
+NEXT, DECIDED WITH KAVEH (the order): the foils made by a program (the moves refused, the replies off the main line, the positions one unit one
+  step away where the answer turns); then ranked by surprise; a language model for the wording and as a judge of the ranking, never in the answer.

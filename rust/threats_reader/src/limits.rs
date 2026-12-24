@@ -141,5 +141,7 @@ pub const GAIN_STANDS: i32 = 3;
 pub const FRAME_PROOF_MOVES: u32 = 8;
 /// INVENTED. The most entries the one table of questions kept along a search (`walk.rs`, `Seer`) may hold before it is begun again.
 pub const SEER_ENTRIES: usize = 200;
+/// INVENTED. The most moves of its own within which `contrast.rs` looks for a unit's way to a place (the door `Reach::Free`).
+pub const CONTRAST_REACH: u32 = 4;
 /// INVENTED. How many times the fuse of probes the proof by proof number may make the children of a node (it comes back to a node many times).
 pub const FRAME_PROOF_OPENINGS: u64 = 20;

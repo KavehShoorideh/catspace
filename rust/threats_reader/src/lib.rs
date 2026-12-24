@@ -25,6 +25,8 @@
 //!   frame_game(fen, fuse=FRAME_GAME_FUSE, scope="meeting", threats=True, goals=None, their_goals=None, by="breadth", moves=FRAME_PROOF_MOVES, steps=None) -> dict   (goals: texts of `goals.rs`; by "proof": `frame_proof.rs`)   the other side's threat, the moves that meet it, and the game
 //!        under a frame (`frame_game.rs`): threats, moves, chosen, replies (grouped by threat), won_in, held, line, verified, scope, positions, states
 //!   steps_of_line(fen, line) -> list[str]   the steps read off a teacher's line (`goals.rs`, `steps_of_line`): texts to hand back in as `steps`
+//!   contrast(fact, foil_fen=None, foil_move=None, fact_move=None, fuse=FRAME_GAME_FUSE, moves=FRAME_PROOF_MOVES) -> dict   why this and not that
+//!        (`contrast.rs`): kind, fact, foil, key, won_in, foil_move, same_way, other_ways, rest, near_fact, nearest, probes, microseconds
 //! The `why` strings are the Python's word for word. Every function releases the GIL while it reads.
 
 mod ask;
@@ -319,6 +321,73 @@ fn py_ask_game<'py>(py: Python<'py>, fen: &str, moves: Vec<String>, kinds: Vec<S
     Ok(out)
 }
 
+/// THE CONTRAST, WHY THIS AND NOT THAT (`contrast.rs`; SYSTEM_SPEC 9, 'DERIVED FACTS', (24)). The foil is a position (`foil_fen`) or a move of the
+/// same position (`foil_move`); the answer is data, worded by the caller.
+#[pyfunction]
+#[pyo3(name = "contrast", signature = (fact, foil_fen=None, foil_move=None, fact_move=None, fuse=limits::FRAME_GAME_FUSE, moves=limits::FRAME_PROOF_MOVES))]
+fn py_contrast<'py>(py: Python<'py>, fact: &str, foil_fen: Option<String>, foil_move: Option<String>, fact_move: Option<String>, fuse: u64, moves: u32) -> PyResult<Bound<'py, PyDict>> {
+    use ask::contrast::{contrast, Does, Foil, Reach, Side};
+    let foil = match (foil_fen, foil_move) {
+        (Some(f), None) => Foil::Position(f),
+        (None, Some(m)) => Foil::Move(m),
+        _ => return Err(PyValueError::new_err("the foil is one of `foil_fen` (a position) and `foil_move` (a move of the same position)")),
+    };
+    let c = py.allow_threads(|| contrast(fact, fact_move.as_deref(), &foil, fuse, moves, Reach::Free)).map_err(PyValueError::new_err)?;
+    let does = |x: &Does| -> PyResult<Bound<'py, PyDict>> {
+        let d = PyDict::new(py);
+        d.set_item("uci", &x.uci)?;
+        d.set_item("meets", x.meets.clone())?;
+        let lifts = PyList::empty(py);
+        for l in &x.lifts {
+            let e = PyDict::new(py);
+            e.set_item("from", &l.from)?;
+            e.set_item("to", &l.to)?;
+            e.set_item("was", &l.was)?;
+            e.set_item("how", &l.how)?;
+            e.set_item("bearer", l.bearer.clone())?;
+            lifts.append(e)?;
+        }
+        d.set_item("lifts", lifts)?;
+        d.set_item("comes_to", &x.comes_to)?;
+        Ok(d)
+    };
+    let list = |v: &[Does]| -> PyResult<Bound<'py, PyList>> { let l = PyList::empty(py); for x in v { l.append(does(x)?)?; } Ok(l) };
+    let side = |s: &Side| -> PyResult<Bound<'py, PyDict>> {
+        let d = PyDict::new(py);
+        d.set_item("fen", &s.fen)?;
+        d.set_item("threats", s.threats.clone())?;
+        d.set_item("no_move", s.no_move)?;
+        d.set_item("moves", list(&s.moves)?)?;
+        Ok(d)
+    };
+    let d = PyDict::new(py);
+    d.set_item("kind", &c.kind)?;
+    d.set_item("fact", side(&c.fact)?)?;
+    d.set_item("foil", side(&c.foil)?)?;
+    d.set_item("key", does(&c.key)?)?;
+    d.set_item("won_in", c.won_in)?;
+    d.set_item("foil_move", match &c.foil_move { Some(x) => Some(does(x)?), None => None })?;
+    d.set_item("same_way", list(&c.same_way)?)?;
+    d.set_item("other_ways", list(&c.other_ways)?)?;
+    d.set_item("rest", c.rest.clone())?;
+    d.set_item("near_fact", c.near_fact)?;
+    let near = PyList::empty(py);
+    for n in &c.nearest {
+        let e = PyDict::new(py);
+        e.set_item("unit", &n.unit)?;
+        e.set_item("to", &n.to)?;
+        e.set_item("moves", n.moves)?;
+        e.set_item("path", n.path.clone())?;
+        e.set_item("first", &n.first)?;
+        e.set_item("first_comes_to", &n.first_comes_to)?;
+        near.append(e)?;
+    }
+    d.set_item("nearest", near)?;
+    d.set_item("probes", c.probes)?;
+    d.set_item("microseconds", c.microseconds)?;
+    Ok(d)
+}
+
 /// THE STEPS READ OFF A LINE (`goals.rs`, `steps_of_line`; SYSTEM_SPEC 9, 'DERIVED FACTS', (23)): the texts of the steps, to hand back as `steps`.
 #[pyfunction]
 #[pyo3(name = "steps_of_line")]
@@ -454,6 +523,7 @@ fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_forced_line, m)?)?;
     m.add_function(wrap_pyfunction!(py_frame_game, m)?)?;
     m.add_function(wrap_pyfunction!(py_steps_of_line, m)?)?;
+    m.add_function(wrap_pyfunction!(py_contrast, m)?)?;
     m.add("FORCED_LINE_FUSE", limits::FORCED_LINE_FUSE)?;
     m.add("FRAME_GAME_FUSE", limits::FRAME_GAME_FUSE)?;
     m.add("FRAME_PROOF_MOVES", limits::FRAME_PROOF_MOVES)?;

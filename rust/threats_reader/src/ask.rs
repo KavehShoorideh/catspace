@@ -144,6 +144,10 @@ pub mod frame_game;
 #[path = "frame_proof.rs"]
 pub mod frame_proof;
 
+/// STAGE O: the contrast, why this and not that.
+#[path = "contrast.rs"]
+pub mod contrast;
+
 /// The one relation of the rows of a position.
 pub const CELL: &str = "cell";
 pub const EXCHANGE: &str = "exchange";
