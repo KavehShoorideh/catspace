@@ -31,6 +31,7 @@
 //!        settled, moves [{uci, comes_to, refused}], positions [{fen, unit, to, ours, won_in, settled, turns}], asked, probes, microseconds
 //!   holds(fen, their_goals=None, fuse=FRAME_GAME_FUSE, replier=None) -> dict   the other side holds, never won (`frame_hold.rs`): holds, broken,
 //!        fused, verified, ours, theirs, answers, their_goals, probes, asked_of_replier, microseconds; `replier(fen) -> uci` orders the reading only
+//!   steps_after(fen, steps, line) -> list[str]   the steps of a plan carried across the moves played (`goals.rs`, `steps_after`)
 //! The `why` strings are the Python's word for word. Every function releases the GIL while it reads.
 
 mod ask;
@@ -478,6 +479,15 @@ fn py_holds<'py>(py: Python<'py>, fen: &str, their_goals: Option<Vec<String>>, f
     Ok(d)
 }
 
+/// THE STEPS CARRIED ACROSS THE MOVES PLAYED (`goals.rs`, `steps_after`; SYSTEM_SPEC 9, 'DERIVED FACTS', (28)).
+#[pyfunction]
+#[pyo3(name = "steps_after")]
+fn py_steps_after(fen: &str, steps: Vec<String>, line: Vec<String>) -> PyResult<Vec<String>> {
+    use shakmaty::{fen::Fen, CastlingMode};
+    let root: shakmaty::Chess = fen.parse::<Fen>().map_err(|e| PyValueError::new_err(e.to_string()))?.into_position(CastlingMode::Standard).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    ask::goals::steps_after(&root, &steps, &line).map_err(PyValueError::new_err)
+}
+
 /// THE STEPS READ OFF A LINE (`goals.rs`, `steps_of_line`; SYSTEM_SPEC 9, 'DERIVED FACTS', (23)): the texts of the steps, to hand back as `steps`.
 #[pyfunction]
 #[pyo3(name = "steps_of_line")]
@@ -614,6 +624,7 @@ fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_forced_line, m)?)?;
     m.add_function(wrap_pyfunction!(py_frame_game, m)?)?;
     m.add_function(wrap_pyfunction!(py_steps_of_line, m)?)?;
+    m.add_function(wrap_pyfunction!(py_steps_after, m)?)?;
     m.add_function(wrap_pyfunction!(py_contrast, m)?)?;
     m.add_function(wrap_pyfunction!(py_holds, m)?)?;
     m.add_function(wrap_pyfunction!(py_foils, m)?)?;

@@ -24457,3 +24457,35 @@ READING, said plainly. The engine can now say NEVER WON, with a set anyone can w
   puzzle, all known beforehand.
 NEXT, by Kaveh's word: the second thing, that the engine does not find a plan. Open on this one: why h3 and g5 do not close; a reply order
   of our own; whether `gain:1` as their goal is safe outside this puzzle.
+
+
+2026-12-24: THE MOVE LOOP (stage S; SYSTEM_SPEC 9, 'DERIVED FACTS', (28)). Kaveh, asked how the engine makes a move: "I would think it should be
+  something like assessing my opponent's immediate move, make a belief about their goals, then check the threats they made, then check for
+  opportunities to strike that just opened up, update my own plans, then look through responses to their threats, and pick one that advances
+  my plans too, then make the best move", then "do it".
+WHAT WAS THERE (read before building, `claim_player.py`; `piece_index search`: move loop player held plan across moves state turn): the player
+  reads its own strike, then the safe moves, then lets a plan break ties among equal moves; the plan can never give a unit up; nothing of the
+  stages A to R (what stands were we to pass, goals, steps proven, never won, the contrast) was called by it.
+INTERFACE (before the body): `experiments/explain/move_loop.py`, `Loop(planner, steps, player, eng, secs, fuse, moves).turn(board) ->
+  Turn(move, stages, by)`, the door `PLANNERS` (`outside`, `given`, `none`); `goals.rs`, `steps_after(root, steps, line)`, Python
+  `cs_threats.steps_after`. The kind before is kept and is the fallback.
+PLAYED (the loop for White against the outside program at 0.2 s a move; the planner the outside program's one line; one game each):
+  the rook puzzle after the king takes: 1-0, mate at own move 12, all 12 moves by the plan, 26.7 s. 1. Bd3+ Ka2 2. Bc4+ Kb1 3. Bb3 a2 4. Bg7 Kc1
+    5. Bh6+ Kb1 6. Kg5 Kc1 7. Kg4+ Kb1 8. Kf4 Kc1 9. Kf3+ Kb1 10. Ke3 Kc1 11. Kd3+ Kb1 12. Bc2#.
+  the queen sacrifice from the first move: 1-0, mate at own move 57, all 57 moves by the plan, no step dropped, 2063.1 s (the first move
+    119.0 s, of which the plan's proof 118.3 s, 95731 probes; about 30 s a move by move 20). At move 1 it says: what stands "it mates by
+    Rxh1#"; a strike of ours "Ng3 wins 4"; the plan, 14 steps cut from the teacher's line, "proven from here against every reply, the end
+    within 42 own moves"; the choice "Qf8+, the move of the plan; the reader alone counts it 9 below its best move, and the proof overrides
+    that". At move 2, after Rxf8: "it mates by Rf1#"; "Nf2 (stands between); Ng3 (a guard comes) ... refused, after f8f1 then g3f1 leaves
+    the other side no move: Ng3"; the choice Nf2.
+TRACED on the first game (the rook puzzle, before the rule): at move 4 the plan's proof took a waiting move (Bg7), the position came back, and
+  it went on for ever (Bg7 Kc1 Bh6+ Kb1). A proof found afresh at each move has its whole count of moves again. THE COUNT FALLS: the step now
+  asked carries its own moves left, one fewer after each move of ours that did not meet it.
+READING, said plainly. The loop is Kaveh's order, it says every stage, and a plan held as proven steps chose every move of two won games, one
+  of them through a queen given up that the reader alone would never give. NOT SHOWN: (1) both plans are the teacher's line cut into steps;
+  the loop does not make a plan. (2) The play is far from the shortest: 57 own moves against the teacher's 30; the king walked up and down
+  inside a step's count (moves 15 to 30), a queen was given for nothing at move 46. A proof gives A winning move, not the best. (3) It is slow:
+  the plan is proven again whole at every move. (4) "Their goal" is only what stands at once. (5) Nothing was played where no plan can be
+  proven, so the fallback and a plan lost were not seen in a game. (6) Two games, both puzzles, both known beforehand.
+NEXT, not a go: the plan's proof kept between moves in place of proven again; the shortest proving move; positions from ordinary games, where
+  no plan is proven and the stages (2), (4), (6) must carry the choice; then who makes the plan.

@@ -28,6 +28,13 @@
 //!     neither took nor promoted nor mated (a taking, a promotion and the mate are the stretch's end, not a place to stand); then `gain:<n>`, n
 //!     the count ahead of where the last of those units arrived, less what hangs; or `mate`. Who calls: `lib.rs`, the Python door
 //!     `cs_threats.steps_of_line(fen, line)`; the steps come back in as texts through `Given`, so that the caller may drop one the proof refutes.
+//!   `steps_after(root, steps, line) -> Result<Vec<String>, String>` (2026-12-24, stage S; SYSTEM_SPEC 9, 'DERIVED FACTS', (28)): THE STEPS
+//!     CARRIED ACROSS THE MOVES PLAYED. `steps` are those set at `root` (their texts, `@n` kept); `line` the moves played since, ending where
+//!     we are to move. The steps met on the way are dropped, by the proof's own reading of a step met (`frame_proof.rs`: a unit brought to its
+//!     place with no mate at once against us; a gain standing at a position of ours); what is left is said for the position now: a unit by
+//!     the place it stands on now, the first gain less what was gained since its step began, the first step's own moves less those used. An
+//!     error where a unit a step names was taken. Who calls: `lib.rs`, the Python door `cs_threats.steps_after`; the move loop
+//!     (`experiments/explain/move_loop.py`), which holds a plan from move to move.
 //!   `mate` MAY BE THE LAST STEP (the same day): the steps before it met, the other side is to be mated within the step's moves.
 //!   A `gain` among `ours`, where there are steps, is counted from where the step now asked began (with no steps that is the start): the way
 //!     out of a plan where the other side departs from the line and gives up units for it.
@@ -160,6 +167,47 @@ pub fn steps_of_line(root: &Chess, line: &[String]) -> Result<Vec<Goal>, String>
     Ok(out)
 }
 
+/// THE STEPS CARRIED ACROSS THE MOVES PLAYED (the head).
+pub fn steps_after(root: &Chess, steps: &[String], line: &[String]) -> Result<Vec<String>, String> {
+    let us = root.turn();
+    let goals = Goals::default().with_steps(steps)?;
+    // where the unit of each step `unit` stands now (None: taken)
+    let mut units: Vec<Option<Square>> = goals.steps.iter().map(|g| match g { Goal::UnitOn { from, .. } => Some(*from), _ => None }).collect();
+    let (mut pos, mut stage, mut base, mut used) = (root.clone(), 0usize, balance(root, us), 0u32);
+    let mated_at_once = |p: &Chess| p.legal_moves().iter().any(|r| crate::rules::play(p, r).is_checkmate());
+    for text in line {
+        let m = pos.legal_moves().into_iter().find(|m| &crate::rules::uci(m) == text).ok_or_else(|| format!("`{text}` is not a move of the line's position"))?;
+        let next = crate::rules::play(&pos, &m);
+        if pos.turn() == us {
+            let (from, to) = match &m { Move::Castle { king, .. } => (*king, next.board().king_of(us).unwrap_or(*king)), _ => (m.from().unwrap_or(m.to()), m.to()) };
+            let arrived = matches!(goals.steps.get(stage), Some(Goal::UnitOn { to: t, .. }) if units[stage] == Some(from) && *t == to) && !mated_at_once(&next);
+            for u in units.iter_mut() { if *u == Some(from) { *u = Some(to); } }
+            if arrived { stage += 1; base = balance(&next, us); used = 0; } else { used += 1; }
+        } else {
+            for u in units.iter_mut() { if *u == Some(m.to()) { *u = None; } }
+            if let Some(Goal::Gain { by }) = goals.steps.get(stage) {
+                let now = balance(&next, us);
+                let threat = !next.is_check() && { let p = crate::rules::pass(&next); p.legal_moves().iter().any(|r| crate::rules::play(&p, r).is_checkmate()) };
+                if !next.is_check() && now - base >= *by && now - base - hangs(&next) >= *by && !threat { stage += 1; base = now; used = 0; }
+            }
+        }
+        pos = next;
+    }
+    if pos.turn() != us { return Err("the line ends where the other side is to move".into()); }
+    let mut out = vec![];
+    for (i, g) in goals.steps.iter().enumerate().skip(stage) {
+        let own = goals.step_moves.get(i).copied().unwrap_or(0);
+        let own = if i == stage && own > 0 { own.saturating_sub(used).max(1) } else { own };
+        let text = match g {
+            Goal::UnitOn { to, .. } => Goal::UnitOn { from: units[i].ok_or_else(|| format!("the unit of the step `{}` was taken", g.text()))?, to: *to }.text(),
+            Goal::Gain { by } if i == stage => Goal::Gain { by: by - (balance(&pos, us) - base) }.text(),
+            other => other.text(),
+        };
+        out.push(if own > 0 { format!("{text}@{own}") } else { text });
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -186,5 +234,14 @@ mod tests {
         assert_eq!(steps, ["unit:a3:f8", "unit:h1:f6", "unit:g6:g7", "unit:a1:f3", "gain:1", "unit:a1:c3", "gain:1", "unit:b2:b6", "unit:a1:f7", "gain:3", "gain:7", "unit:d7:a2", "mate"]);
         assert!(Goals::default().with_steps(&steps).is_ok() && Goals::default().with_steps(&["mate".into(), "gain:1".into()]).is_err());
         assert!(steps_of_line(&root, &["a3a8".into(), "a1a1".into()]).is_err());
+        // carried across the moves played: after the queen is given and taken its step is met and the knight's is said from where it stands
+        let after = |n: usize| steps_after(&root, &steps, &line[..n]).expect("steps");
+        assert_eq!(after(2)[..2], ["unit:h1:f6".to_string(), "unit:g6:g7".to_string()]);
+        assert_eq!(after(4)[0], "unit:f2:f6");
+        // the knight has come to f6 and been taken: the pawn's step is next, the knight's is gone
+        assert_eq!(after(12)[0], "unit:g6:g7");
+        // the king has taken on f4 and the rook has moved: the gain of that step is met, the king's next step is said from f4
+        assert_eq!(after(26)[..2], ["unit:f4:c3".to_string(), "gain:1".to_string()]);
+        assert!(steps_after(&root, &steps, &line[..3]).is_err(), "it must end where we are to move");
     }
 }
