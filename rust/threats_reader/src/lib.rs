@@ -553,6 +553,10 @@ fn py_frame_game<'py>(py: Python<'py>, fen: &str, fuse: u64, scope: &str, threat
     d.set_item("scope", g.scope.clone())?;
     d.set_item("positions", g.positions)?;
     d.set_item("states", g.states)?;
+    // the count of the questions under by="proof": for each step (times the children were made; positions of ours opened, their children;
+    // positions of theirs opened, their children), and the positions asked afresh by the question that asked
+    d.set_item("census_steps", g.census.0.iter().map(|r| r.to_vec()).collect::<Vec<_>>())?;
+    d.set_item("census_asked", g.census.1.clone())?;
     d.set_item("fused", g.fused)?;
     let w = PyDict::new(py);
     for (k, r, c) in &g.work { w.set_item(k, (*r, *c))?; }

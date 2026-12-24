@@ -96,6 +96,8 @@ pub struct Game {
     pub scope: Vec<String>,
     pub positions: u64,
     pub states: usize,
+    /// under `Opening::Proof`: the count of the questions (`frame_proof.rs`, `Census`): for each step, and by the question that asked
+    pub census: (Vec<[u64; 5]>, Vec<(String, u64)>),
     pub fused: bool,
     pub work: Vec<(String, u64, u64)>,
     pub entries: usize,
@@ -386,6 +388,7 @@ pub fn frame_game_within(fen: &str, fuse: u64, scope: Scope, threats: Threats, s
             threats: standing.iter().map(uci).collect(),
             scope: sc.as_ref().map_or_else(|| vec!["every unit".to_string()], |v| v.iter().map(|x| x.to_string()).collect()),
             positions: seer.probes, states: p.opened as usize, fused: p.spent && !p.proven,
+            census: (p.census.stages.clone(), super::frame_proof::CENSUS_ASKED.iter().zip(p.census.asked).map(|(k, n)| (k.to_string(), n)).collect()),
             won_in: p.proven.then_some(p.line.len().div_ceil(2) as u32),
             by: p.by.clone(), verified: p.verified, chosen: p.line.first().map(uci), line: p.line.iter().map(uci).collect(),
             setter: setter.name().to_string(), ours: goals.ours.iter().map(Goal::text).collect(), theirs: goals.theirs.iter().map(Goal::text).collect(),

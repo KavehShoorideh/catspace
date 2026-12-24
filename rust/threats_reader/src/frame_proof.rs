@@ -34,6 +34,11 @@
 //!     end is a mate the rules say mate; `opened`: nodes whose children were made; `refuted`, `refuted_why`: where it is not proven and no fuse was met, the line that
 //!     gets furthest before it fails (`untold`); `spent`: the fuse was met: of the table's probes, or `most`, the times the
 //!     children of a node were made (INVENTED: `limits::FRAME_PROOF_OPENINGS` times the fuse of probes).
+//!   THE COUNT OF THE QUESTIONS (stage W, 2026-12-24; SYSTEM_SPEC 9, 'DERIVED FACTS', (32); Kaveh: "What are the questions that are asked?
+//!     And how many times is it asked?"): `Proof::census`, a count and no part of any answer. `stages[k]`, for the nodes where step k is the
+//!     one asked: the times the children of a node were made by the method, the distinct positions of ours whose children were made and the
+//!     children they had, the same two for positions of theirs. `asked`: the positions put to the table afresh, by the question that put
+//!     them: `CENSUS_ASKED` names them.
 //! WHY NOT THE OPENING BREADTH FIRST for this question: it opens every permitted move of ours at every position where a proof needs one; measured
 //! on the queen sacrifice, about thirty times the probes for each own move of depth. It stays for what this kind does not say: HELD, and the
 //! whole table of our moves at the start.
@@ -51,6 +56,11 @@ pub struct Node { pos: Chess, units: Vec<Option<Square>>, scope: Option<Vec<Squa
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Seen { Mate, NoMove, Moves }
+
+/// The questions that put a position to the table afresh, in the order of `Census::asked` (the head).
+pub const CENSUS_ASKED: [&str; 6] = ["a node of the search: mated, no move, or moves", "a move of ours, then their mate that stood: is it still mate", "a unit brought to its place, then each check of theirs: is it mate", "a reply, at a step of gain: does the gain stand", "were the side to pass: what mates at once", "other"];
+#[derive(Clone, Debug, Default)]
+pub struct Census { pub stages: Vec<[u64; 5]>, pub asked: [u64; 6] }
 
 struct Game<'a> {
     seer: &'a mut Seer,
@@ -73,14 +83,19 @@ struct Game<'a> {
     kept: FxHashMap<u128, Vec<Node>>,
     /// the most times the children of a node may be made (the method comes back to a node many times; the probes alone do not bound it)
     most: u64,
+    census: Census,
+    /// which question is asking now (an index of `CENSUS_ASKED`)
+    why: usize,
 }
 
 impl Game<'_> {
+    fn tally(&mut self, stage: usize, what: usize, by: u64) { if self.census.stages.len() <= stage { self.census.stages.resize(stage + 1, [0; 5]); } self.census.stages[stage][what] += by; }
     /// The own moves step `k` may take: its own count where it says one, else the caller's.
     fn limit(&self, k: usize) -> u32 { self.step_moves.get(k).copied().filter(|n| *n > 0).unwrap_or(self.moves) }
     fn see(&mut self, pos: &Chess) -> (Seen, bool) {
         let k = key(pos);
         if let Some(v) = self.seen.get(&k) { return *v; }
+        self.census.asked[self.why] += 1;
         let (l, chk, _) = left(self.seer, pos);
         let v = (match l { Left::Mate => Seen::Mate, Left::NoMove => Seen::NoMove, _ => Seen::Moves }, chk);
         self.seen.insert(k, v);
@@ -89,6 +104,7 @@ impl Game<'_> {
     fn threats(&mut self, pos: &Chess) -> Vec<Move> {
         let k = key(pos);
         if let Some(v) = self.threats.get(&k) { return v.clone(); }
+        self.census.asked[4] += 1;
         let v = threats_of(self.seer, pos);
         self.threats.insert(k, v.clone());
         v
@@ -103,6 +119,7 @@ impl Game<'_> {
     }
     fn status_of(&mut self, n: &Node) -> (Status, Option<String>) {
         if let Some(what) = &n.met { return (Status::Proven, Some(what.clone())); }
+        self.why = 0;
         let (seen, chk) = self.see(&n.pos);
         if n.pos.turn() != self.us {
             // a goal of theirs, their gain that stands: our win is refuted there
@@ -126,6 +143,10 @@ impl Game<'_> {
         let k = self.key(n);
         if let Some(v) = self.kept.get(&k) { return v.clone(); }
         let v = self.kids_made(n);
+        self.why = 5;
+        let ours = n.pos.turn() == self.us;
+        self.tally(n.stage, if ours { 1 } else { 3 }, 1);
+        self.tally(n.stage, if ours { 2 } else { 4 }, v.len() as u64);
         self.kept.insert(k, v.clone());
         v
     }
@@ -144,6 +165,7 @@ impl Game<'_> {
                 if let Some((Goal::Gain { by }, _)) = self.steps.get(n.stage).cloned() {
                     let now = balance(&c.pos, self.us);
                     if now - n.base >= by {
+                        self.why = 3;
                         let (seen, chk) = self.see(&c.pos);
                         if seen == Seen::Moves && !chk && now - n.base - hangs(&c.pos) >= by && self.threats(&c.pos).is_empty() {
                             if n.stage + 1 == self.steps.len() { c.met = Some(format!("the last step, gain:{by}")); } else { c.stage += 1; c.base = now; c.left = self.limit(c.stage); }
@@ -154,6 +176,7 @@ impl Game<'_> {
             }
             return out;
         }
+        self.why = 0;
         let (_, chk) = self.see(pos);
         let th = if chk { vec![] } else { self.threats(pos) };
         let mut out: Vec<(bool, Node)> = vec![];
@@ -161,7 +184,9 @@ impl Game<'_> {
             let gains = self.gain.is_some() && (m.is_capture() || m.is_promotion());
             if !gains && n.scope.as_ref().is_some_and(|s| !m.from().is_some_and(|f| s.contains(&f))) { continue; }
             let after = play(pos, m);
+            self.why = 1;
             if th.iter().any(|t| after.legal_moves().iter().find(|x| same(x, t)).is_some_and(|x| self.see(&play(&after, x)).0 == Seen::Mate)) { continue; }
+            self.why = 2;
             let mut met = self.places.iter().zip(&n.units).find(|((_, to), now)| **now == m.from() && m.to() == *to).map(|((f, t), _)| Goal::UnitOn { from: *f, to: *t }.text());
             // a unit brought to its place is the goal met only where the other side has no mate at once (a threat the move itself opened)
             if met.is_some() && after.legal_moves().iter().any(|r| { let q = play(&after, r); q.is_check() && self.see(&q).0 == Seen::Mate }) { met = None; }
@@ -202,6 +227,7 @@ impl Problem for Game<'_> {
     fn children(&mut self, n: &mut Node) -> Expansion<Node> {
         if self.seer.spent() || self.opened >= self.most { return Expansion::Decided(Status::Disproven(Disproof::Path)); }
         self.opened += 1;
+        self.tally(n.stage, 0, 1);
         let kids = self.kids(n);
         // no move of the scope meets the threat: not read further, a disproof that rests on the limit (the scope), never one by the rules
         if kids.is_empty() && n.pos.turn() == self.us { return Expansion::Decided(Status::Disproven(Disproof::Limit)); }
@@ -213,7 +239,7 @@ impl Problem for Game<'_> {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct Proof { pub proven: bool, pub line: Vec<Move>, pub by: Option<String>, pub verified: bool, pub opened: u64, pub spent: bool, /** where it is NOT proven and the fuse was not met: the line that gets furthest through the steps before it fails, the other side's refuting reply at each of its turns, and why it ends */ pub refuted: Vec<Move>, pub refuted_why: String, /** asked with no count of moves and disproven with no fuse met: the other side holds, under the goals given */ pub never: bool }
+pub struct Proof { pub proven: bool, pub line: Vec<Move>, pub by: Option<String>, pub verified: bool, pub opened: u64, pub spent: bool, /** where it is NOT proven and the fuse was not met: the line that gets furthest through the steps before it fails, the other side's refuting reply at each of its turns, and why it ends */ pub refuted: Vec<Move>, pub refuted_why: String, /** asked with no count of moves and disproven with no fuse met: the other side holds, under the goals given */ pub never: bool, /** the count of the questions (the head) */ pub census: Census }
 
 type Told = Option<(u32, Vec<Move>, String)>;
 
@@ -324,10 +350,11 @@ fn prove_here(seer: &mut Seer, root: &Chess, goals: &Goals, scope: Option<Vec<Sq
         seer, us, unbounded, their_gain: goals.theirs.iter().find_map(|x| match x { Goal::Gain { by } => Some(*by), _ => None }), their_start: balance(root, !us), places,
         gain: goals.ours.iter().find_map(|x| match x { Goal::Gain { by } => Some(*by), _ => None }),
         mate_is_ours: goals.ours.contains(&Goal::Mate) || goals.steps.last() == Some(&Goal::Mate), steps, moves, step_moves: goals.step_moves.clone(),
-        seen: FxHashMap::default(), threats: FxHashMap::default(), opened: 0, kept: FxHashMap::default(), most,
+        seen: FxHashMap::default(), threats: FxHashMap::default(), opened: 0, kept: FxHashMap::default(), most, census: Census::default(), why: 5,
     };
     let mut table: ProofTable<u128> = ProofTable::new();
     let a = solve(&mut g, &mut table, start.clone());
+    let census = g.census.clone();
     // not proven and not disproven is NOT DECIDED, whatever ended the search: said as the fuse met, never as a disproof
     let mut out = Proof { proven: a.numbers.pn == 0, opened: g.opened, spent: a.spent || g.seer.spent() || g.opened >= most || (a.numbers.pn != 0 && a.numbers.dn != 0), ..Default::default() };
     if out.proven {
@@ -343,6 +370,7 @@ fn prove_here(seer: &mut Seer, root: &Chess, goals: &Goals, scope: Option<Vec<Sq
         out.refuted = line;
         out.refuted_why = format!("{why} ({stage} steps met)");
     }
+    out.census = census;
     out
 }
 

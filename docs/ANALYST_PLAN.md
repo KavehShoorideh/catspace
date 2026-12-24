@@ -24555,3 +24555,36 @@ READING, said plainly. The winning move is in hand from 11 s where it was 126 s,
   step. A part proven is not a win proven. Two steps (the knight comes to f6 against every reply) is the first part that says something.
 NOT BUILT, said: nothing of one part's proof is kept for the next (each is proven afresh); without a teacher there is no plan and so no part
   (the 5 s game); the reading in the other side's time; the rest of the position settled with more time; a proof kept between moves.
+
+2026-12-24: WHERE THE PROOF'S 100 SECONDS GO: THE QUESTIONS COUNTED, THE HEAVY STEPS TRACED (stage W; SYSTEM_SPEC 9, 'DERIVED FACTS', (32)).
+  Kaveh: "Why does the whole thing take 100 seconds? What are the questions that are asked? And how many times is it asked? What is searched?",
+  then, on "trace the jump at steps 7 and 8, then count questions by kind": "Okay, do it."
+BUILT: `frame_proof.rs`, `Census` (a count, no part of any answer): for each step, the times the children of a node were made, the positions of
+  ours and of theirs opened and the children they had; and the positions put to the table afresh by the question that put them
+  (`CENSUS_ASKED`). `cs_threats.frame_game(by="proof")` gives `census_steps`, `census_asked`. `tests/test_frame_game.py`.
+WHERE THE TIME GOES (one sample of 10 s of the running proof, the system's sampler): the functions at the top of the stack are the table of
+  questions' own keeping (`cs_rep` `Table::flush`, `WorkingMemory::set_slot`, a map of text keys, copying and freeing of memory); no making
+  of chess moves is among the first 25. One core.
+THE COUNT, the queen sacrifice, one teacher's line of 13 steps, moves 9 a step, one run: won in 44, 91951 probes, 285183 openings, 97.0 s.
+  step  1 unit:a3:f8:    184 openings; ours    70 positions, 16.9 moves each; theirs    30 positions, 11.0 replies each
+  step  2 unit:h1:f6:  27520 openings; ours  6729 positions, 11.0 moves each; theirs  5880 positions,  7.8 replies each
+  step  3 unit:g6:g7:   2275 openings; ours   287 positions,  9.6 moves each; theirs   357 positions,  6.9 replies each
+  step  4 unit:a1:e3:  21888 openings; ours  3101 positions, 14.7 moves each; theirs  4174 positions,  7.1 replies each
+  step  5 gain:1:      20208 openings; ours  4624 positions, 15.3 moves each; theirs  6614 positions,  6.7 replies each
+  step  6 unit:a1:c4:  59108 openings; ours 16127 positions, 16.8 moves each; theirs 19261 positions,  6.5 replies each
+  step  7 gain:1:     108791 openings; ours 24973 positions, 16.4 moves each; theirs 42491 positions,  7.0 replies each
+  step  8 unit:b2:b6:  36597 openings; ours  9974 positions, 17.1 moves each; theirs 11191 positions,  6.2 replies each
+  step  9 unit:a1:f7:   8577 openings; ours  1330 positions, 15.9 moves each; theirs  5133 positions,  8.9 replies each
+  step 10 gain:3:         35 openings; theirs 35 positions, 12.8 replies each. Steps 11 to 13 were never asked: the goal `gain:3` ended it.
+  asked afresh: a node of the search (mated, no move, or moves) 30642; a reply at a step of gain (does the gain stand) 31021; were the side
+  to pass, what mates at once 19063; a move of ours then their mate that stood 1179; a unit brought to its place then each check 738.
+READING. (1) Steps 6 and 7 are 59 in 100 of the openings. (2) MY FIRST GUESS WAS WRONG and is recorded: that the proof took the pawn of b3 on
+  the way to c4 and so made the next `gain:1` hard. Tested, one run, the step `unit:a1:c4` taken out: won in 38, 88835 probes, 174488
+  openings, 85.9 s; the `gain:1` that follows is as heavy alone (64299 openings). (3) What the count does show: at a position of ours about
+  16 moves are tried though one unit, the king, does the step's work; the other side has about 7 replies, its rook going to and fro; and a
+  step whose end is many own moves off (the king from the f file to the pawn of b3) is searched to that depth with nothing saying which unit
+  or where. A node is a position WITH its own moves left, so a position is opened again for each count left. (4) The proof's line wanders
+  (the king to and fro); it is A proof, not the shortest.
+NOT TRACED: which of (3) carries the most. NEXT, not a go, an idea to MEASURE: at a step that names a unit, try that unit's moves and the moves
+  that meet a threat first or only (a new kind behind a door; it may lose proofs that need a waiting move of another unit).
+

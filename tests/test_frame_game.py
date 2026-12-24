@@ -98,3 +98,12 @@ def test_the_other_side_holds_is_said_of_a_closed_set_walked_again_by_the_rules_
     g = cs_threats.frame_game("k7/P7/K7/8/8/8/8/8 w - - 0 1", by="hold", goals=["mate"], their_goals=["mate", "no move", "gain:1"])
     assert g["opening"] == "hold" and g["never"] and g["verified"]
 
+
+
+def test_the_proof_counts_its_questions_by_step_and_by_the_question_that_asked():
+    # stage W (SYSTEM_SPEC 9, 'DERIVED FACTS', (32)): a count, no part of any answer
+    g = cs_threats.frame_game("8/8/B6B/8/7K/p7/1p6/bk6 w - - 0 1", by="proof", scope="every", goals=["mate"], steps=["unit:a6:b3", "unit:h4:d3", "mate"], fuse=20_000)
+    assert g["won_in"] is not None and len(g["census_steps"]) == 3
+    assert sum(r[0] for r in g["census_steps"]) == g["states"], "every time the children of a node were made is counted under its step"
+    asked = dict(g["census_asked"])
+    assert len(asked) == 6 and 0 < sum(asked.values()) <= g["positions"] and asked["other"] == 0
