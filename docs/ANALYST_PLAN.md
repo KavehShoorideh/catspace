@@ -24263,3 +24263,46 @@ NEXT, not a go: the same problem (goals as the ends, our moves held to the scope
   solver of the layer crate (`cs_tactics::subgoal::proof_number::solve`, as `mate.rs` does), which opens one move of ours at a time; goals in a
   sequence (the knight to f6, then the king to f7); our own threat asked at the other side's positions, so a reply that does not meet it is won
   without being opened.
+
+
+2026-12-23/24: THE GAME GIVEN TO THE PROOF-NUMBER SOLVER, GOALS IN A SEQUENCE, AND THE QUEEN SACRIFICE WON FROM THE FIRST MOVE (stages L and M;
+  SYSTEM_SPEC 9, 'DERIVED FACTS', (20) to (22)). Kaveh: "Okay, then do it.", then "Keep going until this queen puzzle is solved."
+INTERFACES (before the bodies). `rust/threats_reader/src/frame_proof.rs`: `prove(seer, root, goals, scope, moves, most) -> Proof { proven, line,
+  by, verified, opened, spent, refuted, refuted_why }`, the problem given to `cs_tactics::subgoal::proof_number::solve`. The door `Opening {
+  Breadth, Proof }` in `frame_game_by(fen, fuse, scope, threats, setter, opening, moves)`; Python `cs_threats.frame_game(..., by="proof",
+  moves=N, steps=[texts])`. `goals.rs`: `Goals::steps` (`with_steps`; a step `unit:f:t` or `gain:n`, with `@m` its own most moves), `hangs(pos)`.
+  `proof_number.rs`: `Problem::weak` (the door of the sum). `limits.rs`, INVENTED: FRAME_PROOF_MOVES 8, FRAME_PROOF_OPENINGS 20, SEER_ENTRIES 200.
+THE RESULT (`cargo test ... -- --ignored the_queen_sacrifice_is_won`, one run): from `1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P6/K6N w`, goals `mate`, the
+  steps unit:h1:f6@10, gain:-2, gain:1, unit:b2:b5, unit:a1:f7, unit:b2:b6, gain:3, 9 own moves a step, every unit in the game: PROVEN, the
+  whole strategy played over by the rules, the first move Qf8+, the longest defence a mate at the 39th own move; 69088 probes, 186426 nodes
+  opened, 63.4 s. The outside program: Qf8+ is the one winning first move, mate in 30 by its own search.
+  The line: Qf8+ Rxf8 Nf2 Rd8 Nh3 Rh8 Kb1 Rd8 Nf4 Rf8 Kc1 Rd8 Nh5 Rh8 Kd2 Rd8 Nf6 gxf6 g7 f5 Kc1 f4 Kd2 Rg8 Kd3 Rd8 Ke2 Rg8 Kf3 Rd8 Kxf4 ... Kxb3
+  ... b5 ... Kf7 Rg8 b6 Rd8 g8=Q Rf8+ Qxf8#.
+WHAT IS THE ENGINE'S AND WHAT IS A PERSON'S, said plainly. A PERSON'S: the seven steps (the knight to f6, take the pawn that took it, take
+  the pawn on b3, the pawn to b5, the king to f7, the pawn to b6, the last gain); they were read off the outside program's line and corrected
+  three times by what the engine refuted. THE ENGINE'S: that each step is forced against every reply; the first move (Qf8+) as the move that
+  begins the proof; every move between the steps, among them the moves of the king to spare (Kb1, Kc1) without which the knight never arrives,
+  and the knight's fork when the knight is declined (d8=Q+ Rxd8 Nd7+); the refusal of Ng3 for the draw.
+ON THE WAY, each traced before it was changed (one run each):
+  (1) The proof kind on the one goal: the knight to f6 from the position after the queen is taken, every unit in the game: proven within 8 own
+      moves, 3674 probes, then 5791 probes and 4.12 s under the weak sum. With the knight ALONE in the scope: no proof, and rightly: the rook
+      answers in step for ever, and it is a move of the king that breaks the step. The opening breadth first had not reached four moves in 60000.
+  (2) A unit brought to its place counted as the goal met though the move opened a mate at once (the knight leaving the d file): the goal `unit`
+      is met only where the other side has no mate at once.
+  (3) The search did not end: its fuse counted new positions only, and it comes back to a node many times: a second fuse on the makings of
+      children. The own moves left made part of a node's identity (no node is met again on its own path).
+  (4) A probe cost 3.3 ms against 0.12 ms on a line: the one table of questions carried the entries of thousands of positions far apart. Held to
+      a size (begun again past 200 entries): the same chain of three steps 79.5 s before, 19.8 s after, the same answers; at 60 entries 15.4 s.
+      On a line (the rook puzzle's walk, 32 entries) nothing changes.
+  (5) The hand plan, refuted three times: the king to f7 AFTER the pawn to b6 (the a file open, the rook is free to guard f7): reordered. The
+      step after the knight's arrival counted from before the knight was taken: it is `gain:-2`. The knight left hanging for one move counted
+      as kept: a gain stands only with what hangs taken off.
+  (6) The whole chain "not forced" in 108 s with no fuse met was NOT a disproof: the root's numbers were pn 358, dn infinity. The plain sum of
+      proof numbers counts a node once for each line that reaches it; here it met the largest number held. The remedy published for it, weak
+      proof-number search, is a second kind behind `Problem::weak`; the solver's gate (29 tests against its reference) is unchanged.
+NOT SHOWN, said plainly: that the engine FINDS the plan (it proves a plan it is given); that Qf8+ is the ONLY winning first move by its own
+  reasoning (the proof gives a winning move; the other first moves were not each refuted under these goals); fewer positions than a search that
+  knows nothing (no such search of ours decides this position: the mate by proof number was not decided at 2000000 positions opened); the
+  shortest win (39 own moves against the outside program's 30). The limits are invented numbers on a branch.
+NEXT, not a go: who names the steps (the setter's door: mined from the outside program's line, or from the conditions a refuted step names);
+  steps that branch on the other side's choice; the rook puzzle with the king on h7 asked the same way.

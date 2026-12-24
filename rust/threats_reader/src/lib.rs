@@ -22,7 +22,7 @@
 //!        the way "options" (`options.rs`): the kinds borne, check, option, moves, options (what a side can do, and why not the rest)
 //!   forced_line(fen, fuse=FORCED_LINE_FUSE) -> dict   the forced line and the walk under a frame for the side to move (`walk.rs`): won, moves,
 //!        walk_from, blow, unmet, scope, verified, positions, fused, work {kind: (readings, cutoffs)}, entries, microseconds, along
-//!   frame_game(fen, fuse=FRAME_GAME_FUSE, scope="meeting", threats=True, goals=None, their_goals=None) -> dict   (goals: texts of `goals.rs`)   the other side's threat, the moves that meet it, and the game
+//!   frame_game(fen, fuse=FRAME_GAME_FUSE, scope="meeting", threats=True, goals=None, their_goals=None, by="breadth", moves=FRAME_PROOF_MOVES, steps=None) -> dict   (goals: texts of `goals.rs`; by "proof": `frame_proof.rs`)   the other side's threat, the moves that meet it, and the game
 //!        under a frame (`frame_game.rs`): threats, moves, chosen, replies (grouped by threat), won_in, held, line, verified, scope, positions, states
 //! The `why` strings are the Python's word for word. Every function releases the GIL while it reads.
 
@@ -320,20 +320,22 @@ fn py_ask_game<'py>(py: Python<'py>, fen: &str, moves: Vec<String>, kinds: Vec<S
 
 /// THE OTHER SIDE'S GOAL AND ITS REFUTATION, THE GAME UNDER A FRAME for the side to move (`frame_game.rs`, SYSTEM_SPEC 9, 'DERIVED FACTS', (18)).
 #[pyfunction]
-#[pyo3(name = "frame_game", signature = (fen, fuse=limits::FRAME_GAME_FUSE, scope="meeting", threats=true, goals=None, their_goals=None))]
-fn py_frame_game<'py>(py: Python<'py>, fen: &str, fuse: u64, scope: &str, threats: bool, goals: Option<Vec<String>>, their_goals: Option<Vec<String>>) -> PyResult<Bound<'py, PyDict>> {
-    use ask::frame_game::{frame_game_for, Scope, Threats};
+#[pyo3(name = "frame_game", signature = (fen, fuse=limits::FRAME_GAME_FUSE, scope="meeting", threats=true, goals=None, their_goals=None, by="breadth", moves=limits::FRAME_PROOF_MOVES, steps=None))]
+#[allow(clippy::too_many_arguments)]
+fn py_frame_game<'py>(py: Python<'py>, fen: &str, fuse: u64, scope: &str, threats: bool, goals: Option<Vec<String>>, their_goals: Option<Vec<String>>, by: &str, moves: u32, steps: Option<Vec<String>>) -> PyResult<Bound<'py, PyDict>> {
+    use ask::frame_game::{frame_game_by, Opening, Scope, Threats};
+    let opening = match by { "breadth" => Opening::Breadth, "proof" => Opening::Proof, x => return Err(PyValueError::new_err(format!("by is `breadth` or `proof`, not `{x}`"))) };
     use ask::goals::{ByHand, Given, Goal, Goals, Setter};
     // the goals: by hand where none are given; a list given (a person's, later a learned setter's) comes through `Given`
-    let setter: Box<dyn Setter + Send + Sync> = if goals.is_none() && their_goals.is_none() { Box::new(ByHand) } else {
+    let setter: Box<dyn Setter + Send + Sync> = if goals.is_none() && their_goals.is_none() && steps.is_none() { Box::new(ByHand) } else {
         let hand = ByHand.goals(&shakmaty::Chess::default());
         let ours = goals.unwrap_or_else(|| hand.ours.iter().map(Goal::text).collect());
         let theirs = their_goals.unwrap_or_else(|| hand.theirs.iter().map(Goal::text).collect());
-        Box::new(Given(Goals::parse(&ours, &theirs).map_err(PyValueError::new_err)?))
+        Box::new(Given(Goals::parse(&ours, &theirs).and_then(|g| g.with_steps(&steps.unwrap_or_default())).map_err(PyValueError::new_err)?))
     };
     let sc = match scope { "meeting" => Scope::Meeting, "every" => Scope::Every, x => return Err(PyValueError::new_err(format!("scope is `meeting` or `every`, not `{x}`"))) };
     let th = if threats { Threats::Asked } else { Threats::Not };
-    let g = py.allow_threads(|| frame_game_for(fen, fuse, sc, th, setter.as_ref())).map_err(PyValueError::new_err)?;
+    let g = py.allow_threads(|| frame_game_by(fen, fuse, sc, th, setter.as_ref(), opening, moves)).map_err(PyValueError::new_err)?;
     let d = PyDict::new(py);
     d.set_item("threats", g.threats.clone())?;
     let moves = PyList::empty(py);
@@ -359,6 +361,10 @@ fn py_frame_game<'py>(py: Python<'py>, fen: &str, fuse: u64, scope: &str, threat
     d.set_item("won_in", g.won_in)?;
     d.set_item("by", g.by.clone())?;
     d.set_item("setter", &g.setter)?;
+    d.set_item("opening", &g.opening)?;
+    d.set_item("refuted", g.refuted.clone())?;
+    d.set_item("refuted_why", &g.refuted_why)?;
+    d.set_item("steps", g.steps.clone())?;
     d.set_item("ours", g.ours.clone())?;
     d.set_item("their_goals", g.theirs.clone())?;
     d.set_item("held", g.held)?;
@@ -439,6 +445,7 @@ fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_frame_game, m)?)?;
     m.add("FORCED_LINE_FUSE", limits::FORCED_LINE_FUSE)?;
     m.add("FRAME_GAME_FUSE", limits::FRAME_GAME_FUSE)?;
+    m.add("FRAME_PROOF_MOVES", limits::FRAME_PROOF_MOVES)?;
     m.add("ASK_BUDGET", limits::ASK_BUDGET)?;
     m.add("TAKINGS_FUSE", limits::TAKINGS_FUSE)?;
     m.add("FUSE_POSITIONS", limits::FUSE_POSITIONS)?;

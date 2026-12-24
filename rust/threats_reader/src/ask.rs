@@ -141,6 +141,9 @@ pub mod goals;
 #[path = "frame_game.rs"]
 pub mod frame_game;
 
+#[path = "frame_proof.rs"]
+pub mod frame_proof;
+
 /// The one relation of the rows of a position.
 pub const CELL: &str = "cell";
 pub const EXCHANGE: &str = "exchange";

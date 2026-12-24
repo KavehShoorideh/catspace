@@ -43,6 +43,23 @@ pub trait Problem {
     /// heuristic initialisation of df-pn+ (Nagai 2002) and of proof-number search by mobility (Allis 1994, section 2.2.4). They order the reading
     /// only: a proof or a disproof still comes from `status` and the children alone.
     fn first(&self, _n: &Self::Node) -> Numbers { Numbers { pn: 1, dn: 1 } }
+    /// THE DOOR OF THE SUM (2026-12-23, branch `explain`; SYSTEM_SPEC 9, 'DERIVED FACTS', (22)). False, the default: the method's own, the number
+    /// that is summed over the children is their SUM (steps 2 and 3). WHY NOT always: where many lines come to the same node (a graph, not a
+    /// tree) the sum counts that node once for each line, grows without bound and meets the largest number that can be held, which reads as
+    /// decided (traced on a problem of steps: the root gave pn 358 with dn at infinity, and the search ended with nothing proven or disproven).
+    /// True: WEAK PROOF-NUMBER SEARCH (Ueda, Hashimoto, Hashimoto and Iida 2008, "Weak Proof-Number Search", the remedy published for that double
+    /// counting): the number is the LARGEST of the children's plus the count of the children not yet solved less one. The child's threshold
+    /// that follows from it (the node's threshold less that count) is derived here from the formula, not looked up.
+    fn weak(&self) -> bool { false }
+}
+
+/// The number summed over the children (steps 2 and 3), by the kind of `Problem::weak`.
+fn summed(weak: bool, values: impl Iterator<Item = u64> + Clone) -> u64 {
+    if !weak { return values.fold(0u64, add); }
+    let open = values.clone().filter(|v| *v != 0).count() as u64;
+    if open == 0 { return 0; }
+    let most = values.max().unwrap_or(0);
+    if most == INF { INF } else { add(most, open - 1) }
 }
 
 /// What `solve` gives (see the head).
@@ -66,6 +83,7 @@ impl<'a, P: Problem> Search<'a, P> {
         let key = self.problem.key(n);
         let reach = self.problem.reach(n);
         let mover = self.problem.mover(n);
+        let weak = self.problem.weak();
         // STEP 14: a node met again on the path counts as not proven for the asker, and is not stored
         if self.path.contains(&key) { return Out { numbers: Numbers { pn: INF, dn: 0 }, dep: true, lim: false }; }
         // STEP 5 and STEP 6: the table (a node not found has 1 and 1); the call returns where a number is at its threshold, or the node is decided
@@ -116,8 +134,8 @@ impl<'a, P: Problem> Search<'a, P> {
             }
             // STEP 2 and STEP 3
             let (pn, dn) = match mover {
-                Mover::Asker => (kids.iter().map(|k| k.numbers.pn).min().unwrap_or(INF), kids.iter().fold(0u64, |a, k| add(a, k.numbers.dn))),
-                Mover::Defender => (kids.iter().fold(0u64, |a, k| add(a, k.numbers.pn)), kids.iter().map(|k| k.numbers.dn).min().unwrap_or(INF)),
+                Mover::Asker => (kids.iter().map(|k| k.numbers.pn).min().unwrap_or(INF), summed(weak, kids.iter().map(|k| k.numbers.dn))),
+                Mover::Defender => (summed(weak, kids.iter().map(|k| k.numbers.pn)), kids.iter().map(|k| k.numbers.dn).min().unwrap_or(INF)),
             };
             let (disproven, proven) = (dn == 0 && pn == INF, pn == 0 && dn == INF);
             // STEP 9: the node's numbers against its thresholds
@@ -142,9 +160,12 @@ impl<'a, P: Problem> Search<'a, P> {
             for (i, k) in kids.iter().enumerate() { if value(k) < value(&kids[pick]) { pick = i; } }
             let second = kids.iter().enumerate().filter(|(i, _)| *i != pick).map(|(_, k)| value(k)).min().unwrap_or(INF);
             let c = kids[pick].numbers;
+            // under the weak sum the node's number is the largest child's plus the open children less one: the child may rise to the node's
+            // threshold less that count
+            let others = |v: &dyn Fn(&Kid<P::Node, P::Key>) -> u64| (kids.iter().filter(|k| v(k) != 0).count() as u64).saturating_sub(1);
             let (ptc, dtc) = match mover {
-                Mover::Asker => (pt.min(add(second, 1)), shift(dt, dn, c.dn)),
-                Mover::Defender => (shift(pt, pn, c.pn), dt.min(add(second, 1))),
+                Mover::Asker => (pt.min(add(second, 1)), if weak { shift(dt, others(&|k| k.numbers.dn), 0) } else { shift(dt, dn, c.dn) }),
+                Mover::Defender => (if weak { shift(pt, others(&|k| k.numbers.pn), 0) } else { shift(pt, pn, c.pn) }, dt.min(add(second, 1))),
             };
             let out = self.mid(&mut kids[pick].node, ptc, dtc);
             kids[pick].numbers = out.numbers; kids[pick].dep = out.dep; kids[pick].lim = out.lim;

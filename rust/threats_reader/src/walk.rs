@@ -71,15 +71,18 @@ fn along(root: &Chess, moves: &[Move], order: Order) -> Vec<Along> {
 }
 
 /// The one table kept along the search: a position is stepped to by the change of rows between it and the last one asked.
-pub(super) struct Seer { pub(super) t: Table, cells: Vec<Fact>, pub(super) probes: u64, fuse: u64, read: Vec<String>, cut: Vec<String> }
+pub(super) struct Seer { pub(super) t: Table, order: Order, cells: Vec<Fact>, pub(super) probes: u64, fuse: u64, read: Vec<String>, cut: Vec<String> }
 
 impl Seer {
-    pub(super) fn new(pos: &Chess, fuse: u64, order: Order) -> Seer { let mut t = Table::new(); t.order(order); Seer { t, cells: rows_of(pos), probes: 0, fuse, read: vec![], cut: vec![] } }
+    pub(super) fn new(pos: &Chess, fuse: u64, order: Order) -> Seer { let mut t = Table::new(); t.order(order); Seer { t, order, cells: rows_of(pos), probes: 0, fuse, read: vec![], cut: vec![] } }
     pub(super) fn spent(&self) -> bool { self.probes >= self.fuse }
     /// Whether the side to move of `pos` is in check, and its options, as the table answers.
     fn see(&mut self, pos: &Chess) -> (bool, Vec<(Square, Square)>) {
         self.probes += 1;
         let now = rows_of(pos);
+        // THE TABLE IS HELD TO A SIZE (2026-12-23, traced on the proof under a frame: a probe cost 3 ms once the table carried the entries of
+        // thousands of positions far apart, against 0.1 ms on a line): past `limits::SEER_ENTRIES` entries it is begun again, the order kept
+        if self.t.counts().entries > L::SEER_ENTRIES { self.t = Table::new(); self.t.order(self.order); }
         let c = Change::between(&self.cells, &now);
         if !(c.added.is_empty() && c.removed.is_empty()) { self.t.step(c); }
         self.cells = now;

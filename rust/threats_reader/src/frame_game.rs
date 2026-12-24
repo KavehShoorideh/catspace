@@ -39,7 +39,7 @@
 //! NOT IN IT, said: a goal of the other side other than mate in one and having no move (a mate in two of theirs is met only by the graph
 //! finding it); the repetition of a position and the fifty-move count; taking in passing and
 //! castling are followed by the rules but are not questions of the table.
-use super::goals::{balance, ByHand, Goal, Goals, Setter};
+use super::goals::{balance, hangs, ByHand, Goal, Goals, Setter};
 use super::walk::{left, Left, Seer};
 use super::*;
 use crate::rules::{pass, uci};
@@ -49,6 +49,13 @@ use std::collections::BTreeSet;
 /// Which of our units may move in the game (the head).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Scope { #[default] Meeting, Every }
+
+/// THE DOOR OF THE OPENING (2026-12-23, stage L). `Breadth`: every permitted move of ours at every position, the nearest first; it says WON, HELD
+/// and the whole table of our moves (WHY NOT for a win some moves away: about thirty times the probes for each own move of depth, measured).
+/// `Proof`: the win asked of the proof-number solver of the layer crate (`frame_proof.rs`), one move of ours at a time, within `moves` own moves;
+/// it says WON and the line, and of our moves at the start only how each meets the threat. HELD is not asked by it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Opening { #[default] Breadth, Proof }
 
 /// Whether the other side's threat is asked first (the head, (b)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -71,6 +78,13 @@ pub struct Game {
     pub by: Option<String>,
     /// who set the goals, and the goals of each side as texts (`goals.rs`)
     pub setter: String,
+    /// the kind of the opening that answered (`breadth` or `proof`, the door `Opening`)
+    pub opening: String,
+    /// under `Opening::Proof`, not proven and no fuse met: the line that gets furthest before it fails, and why it ends (`frame_proof.rs`)
+    pub refuted: Vec<String>,
+    pub refuted_why: String,
+    /// the steps of ours, in their order (`goals.rs`)
+    pub steps: Vec<String>,
     pub ours: Vec<String>,
     pub theirs: Vec<String>,
     pub held: bool,
@@ -96,10 +110,10 @@ pub(super) struct Graph { pub nodes: Vec<Node>, pub stalemate_is_theirs: bool, p
 
 pub(super) const NEVER: u32 = u32::MAX;
 
-fn same(a: &Move, b: &Move) -> bool { a.from() == b.from() && a.to() == b.to() && a.promotion() == b.promotion() }
+pub(super) fn same(a: &Move, b: &Move) -> bool { a.from() == b.from() && a.to() == b.to() && a.promotion() == b.promotion() }
 
 /// The other side's mates in one were the side to move of `pos` to pass; asked only where it is not in check.
-fn threats_of(seer: &mut Seer, pos: &Chess) -> Vec<Move> {
+pub(super) fn threats_of(seer: &mut Seer, pos: &Chess) -> Vec<Move> {
     let passed = pass(pos);
     let mut out = vec![];
     for t in &passed.legal_moves() {
@@ -140,7 +154,7 @@ impl Graph {
             let (pos, sc, units) = (g.nodes[at].pos.clone(), g.nodes[at].scope.clone(), g.nodes[at].units.clone());
             let (l, chk, _) = left(seer, &pos);
             match l { Left::Mate => { g.nodes[at].state = State::Lost; at += 1; continue; } Left::NoMove => { g.nodes[at].state = State::Drawn; at += 1; continue; } _ => {} }
-            let ahead = at > 0 && !chk && gain.is_some_and(|by| balance(&pos, us) - at_start >= by);
+            let ahead = at > 0 && !chk && gain.is_some_and(|by| balance(&pos, us) - at_start >= by && balance(&pos, us) - at_start - hangs(&pos) >= by);
             let th = if (threats == Threats::Asked || ahead) && !chk { threats_of(seer, &pos) } else { vec![] };
             if seer.spent() { break; }
             if ahead && th.is_empty() { g.nodes[at].state = State::Met; g.nodes[at].threats = Some(th); at += 1; continue; }
@@ -161,7 +175,8 @@ impl Graph {
                     Left::Mate if mate_is_ours => { first = vec![(m.clone(), meets, Err(Out::Won("mate".into())))]; break; }
                     Left::Mate => first.push((m.clone(), meets, Err(Out::Dead("mates, which is no goal given".into())))),
                     Left::NoMove => first.push((m.clone(), meets, Err(Out::Still))),
-                    _ => match places.iter().zip(&units).find(|((_, to), now)| **now == m.from() && m.to() == *to) {
+                    // a unit brought to its place is the goal met only where the other side has no mate at once
+                    _ => match places.iter().zip(&units).find(|((_, to), now)| **now == m.from() && m.to() == *to).filter(|_| !after.legal_moves().iter().any(|r| { let q = play(&after, r); q.is_check() && matches!(left(seer, &q).0, Left::Mate) })) {
                         Some(((f, t), _)) => { first = vec![(m.clone(), meets, Err(Out::Won(Goal::UnitOn { from: *f, to: *t }.text())))]; break; }
                         None => first.push((m.clone(), meets, Ok(after))),
                     },
@@ -316,7 +331,10 @@ impl Graph {
 pub fn frame_game(fen: &str, fuse: u64, scope: Scope, threats: Threats) -> Result<Game, String> { frame_game_for(fen, fuse, scope, threats, &ByHand) }
 
 /// The same with the setter of the goals named (`goals.rs`).
-pub fn frame_game_for(fen: &str, fuse: u64, scope: Scope, threats: Threats, setter: &dyn Setter) -> Result<Game, String> {
+pub fn frame_game_for(fen: &str, fuse: u64, scope: Scope, threats: Threats, setter: &dyn Setter) -> Result<Game, String> { frame_game_by(fen, fuse, scope, threats, setter, Opening::Breadth, L::FRAME_PROOF_MOVES) }
+
+/// The same with the kind of the opening named, and for `Opening::Proof` the most own moves.
+pub fn frame_game_by(fen: &str, fuse: u64, scope: Scope, threats: Threats, setter: &dyn Setter, opening: Opening, moves: u32) -> Result<Game, String> {
     let root = parse_fen(fen)?;
     let goals = setter.goals(&root);
     let t0 = Instant::now();
@@ -334,6 +352,35 @@ pub fn frame_game_for(fen: &str, fuse: u64, scope: Scope, threats: Threats, sett
         v.sort();
         Some(v)
     };
+    if opening == Opening::Breadth && !goals.steps.is_empty() { return Err("steps are read by the opening `proof` only".into()); }
+    if opening == Opening::Proof {
+        let p = super::frame_proof::prove(&mut seer, &root, &goals, sc.clone(), moves, fuse.saturating_mul(L::FRAME_PROOF_OPENINGS));
+        let mut out = Game {
+            threats: standing.iter().map(uci).collect(),
+            scope: sc.as_ref().map_or_else(|| vec!["every unit".to_string()], |v| v.iter().map(|x| x.to_string()).collect()),
+            positions: seer.probes, states: p.opened as usize, fused: p.spent && !p.proven,
+            won_in: p.proven.then_some(p.line.len().div_ceil(2) as u32),
+            by: p.by.clone(), verified: p.verified, chosen: p.line.first().map(uci), line: p.line.iter().map(uci).collect(),
+            setter: setter.name().to_string(), ours: goals.ours.iter().map(Goal::text).collect(), theirs: goals.theirs.iter().map(Goal::text).collect(),
+            refuted: p.refuted.iter().map(uci).collect(), refuted_why: p.refuted_why.clone(),
+            opening: "proof".into(), steps: goals.steps.iter().zip(goals.step_moves.iter().chain(std::iter::repeat(&0))).map(|(g, n)| if *n > 0 { format!("{}@{n}", g.text()) } else { g.text() }).collect(),
+            ..Default::default()
+        };
+        // of our moves at the start: how each meets the standing threat, and the one the proof takes
+        for m in &legal {
+            let after = play(&root, m);
+            let unmet = standing.iter().find(|t| after.legal_moves().iter().find(|x| same(x, t)).is_some_and(|x| matches!(left(&mut seer, &play(&after, x)).0, Left::Mate)));
+            let (meets, comes_to) = match unmet {
+                Some(t) => (vec![], format!("not held: does not meet {}", uci(t))),
+                None => (standing.iter().map(|t| (uci(t), how_met(&root, m, t, &after).to_string())).collect(), if out.chosen.as_deref() == Some(uci(m).as_str()) { format!("won in {}", out.won_in.unwrap_or(0)) } else { "not asked further".to_string() }),
+            };
+            out.moves.push(Answered { uci: uci(m), meets, comes_to });
+        }
+        out.work = seer.t.work();
+        out.entries = seer.t.counts().entries;
+        out.microseconds = t0.elapsed().as_secs_f64() * 1e6;
+        return Ok(out);
+    }
     let g = Graph::of(&mut seer, &root, sc.clone(), threats, &goals);
     let mut out = Game {
         threats: standing.iter().map(uci).collect(),
@@ -344,6 +391,7 @@ pub fn frame_game_for(fen: &str, fuse: u64, scope: Scope, threats: Threats, sett
         won_in: (g.rank[0] != NEVER).then_some(g.rank[0]),
         held: g.safe[0],
         setter: setter.name().to_string(),
+        opening: "breadth".into(),
         ours: goals.ours.iter().map(Goal::text).collect(),
         theirs: goals.theirs.iter().map(Goal::text).collect(),
         ..Default::default()

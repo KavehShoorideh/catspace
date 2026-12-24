@@ -137,3 +137,9 @@ pub const FRAME_GAME_FUSE: u64 = 5_000;
 /// INVENTED. The count by which a side must be ahead of the start, by the standard worths, for the goal `gain` of the setter by hand to be met
 /// (`goals.rs`): a knight or a bishop.
 pub const GAIN_STANDS: i32 = 3;
+/// INVENTED. The most own moves within which `frame_proof.rs` looks for a goal of ours where the caller passes none.
+pub const FRAME_PROOF_MOVES: u32 = 8;
+/// INVENTED. The most entries the one table of questions kept along a search (`walk.rs`, `Seer`) may hold before it is begun again.
+pub const SEER_ENTRIES: usize = 200;
+/// INVENTED. How many times the fuse of probes the proof by proof number may make the children of a node (it comes back to a node many times).
+pub const FRAME_PROOF_OPENINGS: u64 = 20;

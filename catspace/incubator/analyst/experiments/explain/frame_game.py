@@ -5,7 +5,9 @@ What it is: `cs_threats.frame_game` asked of the positions given (the queen sacr
 king on h7, where none is given): the other side's threat were we to pass, each move of ours with how it meets the threat and what it comes to,
 the move chosen, the other side's replies grouped by the threat each makes, and the count of probes with the threat asked first and without.
 Takes: `python -m catspace.incubator.analyst.experiments.explain.frame_game [--fuse N] [--scope meeting|every] [--goals mate,gain:3,unit:h1:f6]
-[<name> "<fen>" ...]`. `--goals` hands our goals in as texts (`goals.rs`); with none the setter by hand names them.
+[--by breadth|proof] [--moves N] [--steps unit:h1:f6,gain:1] [<name> "<fen>" ...]`. `--goals` hands our goals in as texts (`goals.rs`); with
+none the setter by hand names them. `--by proof` asks the win of the proof-number solver (`frame_proof.rs`), `--moves` own moves a step at most,
+`--steps` goals of ours in a sequence.
 Gives: OBS lines; it writes nothing and decides no move. Who calls: a person; `docs/ANALYST_PLAN.md` quotes its lines.
 """
 from __future__ import annotations
@@ -38,7 +40,7 @@ def san_line(fen: str, ucis: list[str]) -> str:
 
 
 def main(argv: list[str]) -> None:
-    fuse, scope, goals = cs_threats.FRAME_GAME_FUSE, "meeting", None
+    fuse, scope, goals, by, moves, steps = cs_threats.FRAME_GAME_FUSE, "meeting", None, "breadth", cs_threats.FRAME_PROOF_MOVES, None
     while argv and argv[0].startswith("--"):
         if argv[0] == "--fuse":
             fuse = int(argv[1])
@@ -46,11 +48,17 @@ def main(argv: list[str]) -> None:
             scope = argv[1]
         elif argv[0] == "--goals":
             goals = argv[1].split(",")
+        elif argv[0] == "--by":
+            by = argv[1]
+        elif argv[0] == "--moves":
+            moves = int(argv[1])
+        elif argv[0] == "--steps":
+            steps = argv[1].split(",")
         argv = argv[2:]
     given = list(zip(argv[0::2], argv[1::2])) or GIVEN
     for name, fen in given:
         t = time.time()
-        g = cs_threats.frame_game(fen, fuse=fuse, scope=scope, goals=goals)
+        g = cs_threats.frame_game(fen, fuse=fuse, scope=scope, goals=goals, by=by, moves=moves, steps=steps)
         secs = time.time() - t
         passed = chess.Board(fen)
         passed.turn = not passed.turn
@@ -67,6 +75,9 @@ def main(argv: list[str]) -> None:
                 print(f"OBS frame_game `{name}`: after {san(fen, g['chosen'])}, replies {[san(b.fen(), u) for u in r['replies']]} threaten {r['threats'] or 'nothing'}; our answers {r['answers']}; {r['comes_to']}")
         if g["line"]:
             print(f"OBS frame_game `{name}`: the line, the longest defence: {san_line(fen, g['line'])}; the whole strategy played over by the rules: {g['verified']}")
+        if by == "proof":
+            print(f"OBS frame_game `{name}`: by proof number, {moves} own moves a step at most, the steps {g['steps']}; {g['states']} nodes opened")
+            continue
         t = time.time()
         h = cs_threats.frame_game(fen, fuse=fuse, scope=scope, threats=False, goals=goals)
         print(f"OBS frame_game `{name}`: every move opened, no threat asked: {h['positions']} probes, {h['states']} positions of ours, won in {h['won_in']}, held {h['held']}, fuse met {h['fused']}, {time.time() - t:.2f} s")

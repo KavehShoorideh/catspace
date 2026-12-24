@@ -47,3 +47,16 @@ def test_goals_are_data_given_through_the_door_and_the_setter_by_hand_stands_whe
         assert "none of" in str(e)
     else:
         raise AssertionError("a goal that is no goal was taken")
+
+
+def test_the_proof_kind_brings_the_knight_to_f6_and_steps_are_read_in_their_order():
+    g = cs_threats.frame_game(QUEEN_TAKEN, by="proof", scope="every", goals=["mate", "gain:3", "unit:h1:f6"], fuse=20000)
+    assert g["opening"] == "proof" and g["won_in"] is not None and g["verified"] and g["chosen"] == "h1f2"
+    late = cs_threats.frame_game("1k1r4/pPpP2P1/P1P5/8/8/1K6/1P6/8 w - - 0 1", by="proof", scope="every", goals=["mate"], steps=["unit:b2:b5", "unit:b3:f7"], moves=6, fuse=20000)
+    assert late["steps"] == ["unit:b2:b5", "unit:b3:f7"] and late["won_in"] is not None and late["verified"]
+    try:
+        cs_threats.frame_game(QUEEN_TAKEN, steps=["gain:1"])
+    except ValueError as e:
+        assert "proof" in str(e)
+    else:
+        raise AssertionError("steps were taken by the opening that does not read them")
