@@ -70,3 +70,16 @@ def test_a_position_is_taken_in_and_a_legal_move_applied_and_the_rules_count_and
         k.apply(u)
     assert "seen 3 times" in k.rules() and "A DRAW MAY BE CLAIMED NOW" in k.rules()
 
+
+def test_a_move_is_in_hand_from_the_start_and_a_limit_of_time_keeps_the_plan_and_plays_what_is_in_hand():
+    # stage U (SYSTEM_SPEC 9, 'DERIVED FACTS', (30))
+    b = chess.Board(AFTER_KING_TAKES)
+    free = Loop("given", steps=STEPS, fuse=20_000).turn(b)
+    assert free.available[0][0] < 0.05 and "nothing read yet" in free.available[0][2]
+    assert free.available[-1][1] == b.san(free.move) and [t for t, _, _ in free.available] == sorted(t for t, _, _ in free.available)
+    # no time at all: the plan is not asked, it is kept, and the move in hand is played
+    loop = Loop("given", steps=STEPS, fuse=20_000)
+    hurried = loop.turn(b, limit=0.0)
+    assert hurried.by != "plan" and hurried.move in b.legal_moves and loop.steps and "it is kept" in dict((n, w) for n, w, _ in hurried.stages)["the plan"]
+    assert cs_threats.frame_game(AFTER_KING_TAKES, by="proof", scope="every", goals=["mate"], steps=STEPS, fuse=20_000, seconds=0.0)["fused"]
+

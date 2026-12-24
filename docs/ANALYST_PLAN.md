@@ -24506,3 +24506,25 @@ BUILT AND HELD (`tests/test_move_loop.py`): a position taken in says its count a
   carries the plan and says what is new; a move that is not legal is refused; a position come back three times is seen and "a draw may be
   claimed now" is said. The games of stage S are played through these two functions.
 NOT SHOWN: a whole championship game read this way (none was); the proofs do not read the counts (it is said beside a plan, nothing more).
+
+
+2026-12-24: A MOVE ALWAYS IN HAND, THE MOVE AGAINST TIME, AND A LIMIT OF TIME (stage U; SYSTEM_SPEC 9, 'DERIVED FACTS', (30)). Kaveh: "we should
+  always have some move available ... log what is the best move, and see how quickly do we switch to the actual best move ... a good debug
+  switch ... analysis mode or game mode".
+INTERFACE (before the body): `Loop.turn(board, limit)`, `Analysis.read(limit)`, `Turn.available` (seconds, move, what gave it), the switch
+  `--trace MS`; `frame_game_within(..., seconds)` and Python `frame_game(seconds=)` (the table counts as spent past its time; checked: a proof
+  given 2.0 s came back in 2.03 s).
+WHAT IT SHOWS, the queen sacrifice, the first move (one run each; the right move is Qf8+, the outside program calls Ng3 a draw):
+  analysis mode (no limit): in hand from 0.0 s the first legal move (Qf8+ by the order of the moves, nothing read); from 0.1 s Ng3 (the
+    reader's best safe move; the strike of the kind before is the same move); from 126.1 s Qf8+ (the plan, proven; the teacher's 20 s and a
+    proof of 100742 probes). Sampled every 100 ms: Ng3 at 1256 of 1258 samples.
+  game mode, 5 s a move: Ng3 played; "no time to ask for a plan (4.1 s left, the teacher takes 20 s)".
+  game mode, 90 s a move: Ng3 played; the plan asked, "not proven in the time given (59730 probes); it is kept".
+  the rook puzzle, the first move: from 0.4 s Bc8, from 0.9 s Bd3+ (a strike of ours, the right move), the plan agreeing at 11.4 s.
+READING, said plainly. The behaviour Kaveh asked for is there: a move from the first instant, each better one replacing it, the time it
+  happened kept, the clock obeyed. What the trace SHOWS is the weakness: on the queen sacrifice the move in hand is a DRAWING move for 126
+  seconds and then the winning one, with nothing between; under any limit below that the draw is played. The proof is all or nothing.
+NOT BUILT, said: the reading going on in the other side's time; with more time, the rest of the position settled move by move; a proof kept
+  between moves (each move proves the plan again).
+NEXT, not a go: what would make the switch earlier: the steps proven one at a time, the first proven step's move in hand at once (the queen
+  to f8 is the first step); the proof kept across moves; the other first moves refused sooner (the mate in 2 the reading misses).

@@ -499,10 +499,10 @@ fn py_steps_of_line(fen: &str, line: Vec<String>) -> PyResult<Vec<String>> {
 
 /// THE OTHER SIDE'S GOAL AND ITS REFUTATION, THE GAME UNDER A FRAME for the side to move (`frame_game.rs`, SYSTEM_SPEC 9, 'DERIVED FACTS', (18)).
 #[pyfunction]
-#[pyo3(name = "frame_game", signature = (fen, fuse=limits::FRAME_GAME_FUSE, scope="meeting", threats=true, goals=None, their_goals=None, by="breadth", moves=limits::FRAME_PROOF_MOVES, steps=None))]
+#[pyo3(name = "frame_game", signature = (fen, fuse=limits::FRAME_GAME_FUSE, scope="meeting", threats=true, goals=None, their_goals=None, by="breadth", moves=limits::FRAME_PROOF_MOVES, steps=None, seconds=None))]
 #[allow(clippy::too_many_arguments)]
-fn py_frame_game<'py>(py: Python<'py>, fen: &str, fuse: u64, scope: &str, threats: bool, goals: Option<Vec<String>>, their_goals: Option<Vec<String>>, by: &str, moves: u32, steps: Option<Vec<String>>) -> PyResult<Bound<'py, PyDict>> {
-    use ask::frame_game::{frame_game_by, Opening, Scope, Threats};
+fn py_frame_game<'py>(py: Python<'py>, fen: &str, fuse: u64, scope: &str, threats: bool, goals: Option<Vec<String>>, their_goals: Option<Vec<String>>, by: &str, moves: u32, steps: Option<Vec<String>>, seconds: Option<f64>) -> PyResult<Bound<'py, PyDict>> {
+    use ask::frame_game::{frame_game_within, Opening, Scope, Threats};
     let opening = match by { "breadth" => Opening::Breadth, "proof" => Opening::Proof, "hold" => Opening::Hold, x => return Err(PyValueError::new_err(format!("by is `breadth`, `proof` or `hold`, not `{x}`"))) };
     use ask::goals::{ByHand, Given, Goal, Goals, Setter};
     // the goals: by hand where none are given; a list given (a person's, later a learned setter's) comes through `Given`
@@ -514,7 +514,7 @@ fn py_frame_game<'py>(py: Python<'py>, fen: &str, fuse: u64, scope: &str, threat
     };
     let sc = match scope { "meeting" => Scope::Meeting, "every" => Scope::Every, x => return Err(PyValueError::new_err(format!("scope is `meeting` or `every`, not `{x}`"))) };
     let th = if threats { Threats::Asked } else { Threats::Not };
-    let g = py.allow_threads(|| frame_game_by(fen, fuse, sc, th, setter.as_ref(), opening, moves)).map_err(PyValueError::new_err)?;
+    let g = py.allow_threads(|| frame_game_within(fen, fuse, sc, th, setter.as_ref(), opening, moves, seconds)).map_err(PyValueError::new_err)?;
     let d = PyDict::new(py);
     d.set_item("threats", g.threats.clone())?;
     let moves = PyList::empty(py);

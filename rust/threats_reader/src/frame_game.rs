@@ -343,10 +343,18 @@ pub fn frame_game_for(fen: &str, fuse: u64, scope: Scope, threats: Threats, sett
 
 /// The same with the kind of the opening named, and for `Opening::Proof` the most own moves.
 pub fn frame_game_by(fen: &str, fuse: u64, scope: Scope, threats: Threats, setter: &dyn Setter, opening: Opening, moves: u32) -> Result<Game, String> {
+    frame_game_within(fen, fuse, scope, threats, setter, opening, moves, None)
+}
+
+/// The same with A LIMIT OF TIME beside the limit of probes (stage U; SYSTEM_SPEC 9, 'DERIVED FACTS', (30)): past `seconds` the search counts
+/// as spent, and the answer says the fuse was met.
+#[allow(clippy::too_many_arguments)]
+pub fn frame_game_within(fen: &str, fuse: u64, scope: Scope, threats: Threats, setter: &dyn Setter, opening: Opening, moves: u32, seconds: Option<f64>) -> Result<Game, String> {
     let root = parse_fen(fen)?;
     let goals = setter.goals(&root);
     let t0 = Instant::now();
     let mut seer = Seer::new(&root, fuse, Order::Above);
+    seer.until = seconds.map(|s| t0 + std::time::Duration::from_secs_f64(s.max(0.0)));
     let standing = if root.is_check() { vec![] } else { threats_of(&mut seer, &root) };
     let legal = root.legal_moves();
     let named: Vec<Square> = goals.ours.iter().filter_map(|x| match x { Goal::UnitOn { from, .. } => Some(*from), _ => None }).collect();

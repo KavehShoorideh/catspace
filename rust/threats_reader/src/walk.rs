@@ -71,11 +71,11 @@ fn along(root: &Chess, moves: &[Move], order: Order) -> Vec<Along> {
 }
 
 /// The one table kept along the search: a position is stepped to by the change of rows between it and the last one asked.
-pub(super) struct Seer { pub(super) t: Table, order: Order, cells: Vec<Fact>, pub(super) probes: u64, fuse: u64, read: Vec<String>, cut: Vec<String> }
+pub(super) struct Seer { pub(super) t: Table, order: Order, cells: Vec<Fact>, pub(super) probes: u64, fuse: u64, /** the time past which it counts as spent (stage U: a limit of time beside the limit of probes) */ pub(super) until: Option<std::time::Instant>, read: Vec<String>, cut: Vec<String> }
 
 impl Seer {
-    pub(super) fn new(pos: &Chess, fuse: u64, order: Order) -> Seer { let mut t = Table::new(); t.order(order); Seer { t, order, cells: rows_of(pos), probes: 0, fuse, read: vec![], cut: vec![] } }
-    pub(super) fn spent(&self) -> bool { self.probes >= self.fuse }
+    pub(super) fn new(pos: &Chess, fuse: u64, order: Order) -> Seer { let mut t = Table::new(); t.order(order); Seer { t, order, cells: rows_of(pos), probes: 0, fuse, until: None, read: vec![], cut: vec![] } }
+    pub(super) fn spent(&self) -> bool { self.probes >= self.fuse || self.until.is_some_and(|t| std::time::Instant::now() >= t) }
     /// Whether the side to move of `pos` is in check, and its options, as the table answers.
     fn see(&mut self, pos: &Chess) -> (bool, Vec<(Square, Square)>) {
         self.probes += 1;
