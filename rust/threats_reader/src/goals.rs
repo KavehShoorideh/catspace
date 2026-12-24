@@ -21,6 +21,16 @@
 //!     `ByHand`: ours `mate` and `gain:GAIN_STANDS`; theirs `mate` and `no move`. Written by hand, the same for every position.
 //!     `Given(Goals)`: the goals handed in from outside (a person today; a LEARNED setter later comes through this door with the same texts).
 //!   `Goal::parse(text)`, `Goal::text()`, `balance(pos, side)`.
+//!   `steps_of_line(root, line) -> Vec<Goal>` (2026-12-24, stage N; SYSTEM_SPEC 9, 'DERIVED FACTS', (23)): THE STEPS READ OFF A LINE, the first
+//!     setter that is not a person. The line is a teacher's (the outside program's, in the learning; no decision reads it). ONE RULE: the line
+//!     is cut where our count of units RISES at a position of ours not in check (a stretch), and at its end where it ends in mate. Each stretch
+//!     gives, in the order they were reached, `unit:<f>:<t>` for each unit of ours that moved in it, t the last place it came to by a move that
+//!     neither took nor promoted nor mated (a taking, a promotion and the mate are the stretch's end, not a place to stand); then `gain:<n>`, n
+//!     the count ahead of where the last of those units arrived, less what hangs; or `mate`. Who calls: `lib.rs`, the Python door
+//!     `cs_threats.steps_of_line(fen, line)`; the steps come back in as texts through `Given`, so that the caller may drop one the proof refutes.
+//!   `mate` MAY BE THE LAST STEP (the same day): the steps before it met, the other side is to be mated within the step's moves.
+//!   A `gain` among `ours`, where there are steps, is counted from where the step now asked began (with no steps that is the start): the way
+//!     out of a plan where the other side departs from the line and gives up units for it.
 //! NOT IN IT, said: a goal of theirs other than `mate` and `no move` (the game refuses it); steps that branch (one plan where the other side does this, another where it does that); steps kept across the moves of a game;
 //! a goal over facts of the table (a pattern a miner would give); the chance or the worth of a goal.
 use super::*;
@@ -67,7 +77,8 @@ impl Goals {
         let both: Vec<(Goal, u32)> = steps.iter().map(split).collect::<Result<_, _>>()?;
         self.steps = both.iter().map(|(g, _)| g.clone()).collect();
         self.step_moves = both.iter().map(|(_, n)| *n).collect();
-        if let Some(x) = self.steps.iter().find(|x| !matches!(x, Goal::Gain { .. } | Goal::UnitOn { .. })) { return Err(format!("a step may be `gain:<n>` or `unit:<f>:<t>`, not `{}`", x.text())); }
+        let n = self.steps.len();
+        if let Some((_, x)) = self.steps.iter().enumerate().find(|(i, x)| !(matches!(x, Goal::Gain { .. } | Goal::UnitOn { .. }) || (**x == Goal::Mate && i + 1 == n))) { return Err(format!("a step may be `gain:<n>` or `unit:<f>:<t>`, and the last may be `mate`, not `{}`", x.text())); }
         Ok(self)
     }
 }
@@ -109,6 +120,44 @@ pub fn hangs(pos: &Chess) -> i32 {
     passed.legal_moves().iter().filter(|m| m.is_capture()).map(|m| crate::reader::exchange_gain(&passed, m)).max().unwrap_or(0).max(0)
 }
 
+/// THE STEPS READ OFF A LINE (the head). `line` is played from `root`; a move that is not legal there is an error.
+pub fn steps_of_line(root: &Chess, line: &[String]) -> Result<Vec<Goal>, String> {
+    let us = root.turn();
+    let mut pos = root.clone();
+    // where each unit of ours stood at the start, by where it stands now
+    let mut began: rustc_hash::FxHashMap<Square, Square> = root.board().by_color(us).into_iter().map(|s| (s, s)).collect();
+    // the places to stand of the stretch: the unit (its place at the start), the place, our count after the move
+    let mut marks: Vec<(Square, Square, i32)> = vec![];
+    let (mut base, mut before, mut rose, mut out) = (balance(root, us), balance(root, us), false, vec![]);
+    let mut flush = |marks: &mut Vec<(Square, Square, i32)>, base: &mut i32, out: &mut Vec<Goal>| {
+        for (from, to, count) in marks.drain(..) { out.push(Goal::UnitOn { from, to }); *base = count; }
+    };
+    for text in line {
+        let m = pos.legal_moves().into_iter().find(|m| &crate::rules::uci(m) == text).ok_or_else(|| format!("`{text}` is not a move of the line's position"))?;
+        let next = crate::rules::play(&pos, &m);
+        if pos.turn() == us {
+            // the unit that moved (for castling, the king) and where it now stands
+            let (from, to) = match &m { Move::Castle { king, .. } => (*king, next.board().king_of(us).unwrap_or(*king)), _ => (m.from().unwrap_or(m.to()), m.to()) };
+            let unit = began.remove(&from).unwrap_or(from);
+            began.insert(to, unit);
+            if !m.is_capture() && !m.is_promotion() && !next.is_checkmate() { marks.retain(|x| x.0 != unit); marks.push((unit, to, balance(&next, us))); }
+        } else {
+            began.remove(&m.to());
+            let now = balance(&next, us);
+            rose |= now > before;
+            if rose && !next.is_check() {
+                flush(&mut marks, &mut base, &mut out);
+                out.push(Goal::Gain { by: now - base - hangs(&next) });
+                (base, rose) = (now, false);
+            }
+            before = now;
+        }
+        pos = next;
+    }
+    if pos.is_checkmate() && pos.turn() != us { flush(&mut marks, &mut base, &mut out); out.push(Goal::Mate); }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,5 +170,19 @@ mod tests {
         let g = ByHand.goals(&Chess::default());
         assert_eq!(g.ours.iter().map(Goal::text).collect::<Vec<_>>(), vec!["mate".to_string(), format!("gain:{}", L::GAIN_STANDS)]);
         assert_eq!(balance(&Chess::default(), Color::White), 0);
+    }
+
+    #[test]
+    fn the_steps_read_off_a_line_are_the_places_units_came_to_stand_then_the_gain_and_at_the_end_the_mate() {
+        use shakmaty::{fen::Fen, CastlingMode};
+        // the queen sacrifice and the outside program's line on it (mate in 30 by its own search, 2026-12-24)
+        let root: Chess = "1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P6/K6N w - - 0 1".parse::<Fen>().unwrap().into_position(CastlingMode::Standard).unwrap();
+        let line = "a3f8 h8f8 h1f2 f8h8 f2h3 h8f8 h3f4 f8h8 f4h5 h8f8 h5f6 g7f6 a1b1 f8h8 b1c1 f6f5 c1d1 f5f4 g6g7 h8g8 d1e2 g8d8 e2f3 d8g8 f3f4 g8d8 f4e3 d8g8 e3d2 g8d8 d2c3 d8g8 c3b3 g8d8 b3c4 d8g8 c4d5 g8d8 d5e6 d8g8 b2b4 g8d8 b4b5 d8g8 b5b6 a7b6 e6f7 g8d8 g7g8q d8g8 f7g8 b8a7 d7d8q a7a6 d8d5 a6a7 d5a2 a7b8 a2a8";
+        let line: Vec<String> = line.split(' ').map(String::from).collect();
+        let steps: Vec<String> = steps_of_line(&root, &line).expect("a line").iter().map(Goal::text).collect();
+        println!("OBS steps of the line: {steps:?}");
+        assert_eq!(steps, ["unit:a3:f8", "unit:h1:f6", "unit:g6:g7", "unit:a1:f3", "gain:1", "unit:a1:c3", "gain:1", "unit:b2:b6", "unit:a1:f7", "gain:3", "gain:7", "unit:d7:a2", "mate"]);
+        assert!(Goals::default().with_steps(&steps).is_ok() && Goals::default().with_steps(&["mate".into(), "gain:1".into()]).is_err());
+        assert!(steps_of_line(&root, &["a3a8".into(), "a1a1".into()]).is_err());
     }
 }

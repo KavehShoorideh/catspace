@@ -12,7 +12,8 @@
 //!   DISPROVEN BY THE LIMIT: no own move is left; no move of the scope meets the standing threat;
 //!   THE STEPS (`goals.rs`, stage M): a node carries how many steps are met and the count of units where the step now asked began. A step met
 //!     that is not the last makes the next the one asked, with the own moves left set again to `moves` (the limit is A STEP'S); the last met is
-//!     PROVEN. A step `unit` is met by the move that brings the unit there, a step `gain` at the position of ours a reply comes to.
+//!     PROVEN. A step `unit` is met by the move that brings the unit there, a step `gain` at the position of ours a reply comes to. A last
+//!     step `mate` (2026-12-24) is met by the mate alone. A `gain` among the goals that end it is counted from where the step now asked began.
 //!   the children at a position of ours: the moves of the scope (and, where `gain` is a goal, a taking or a promotion by any unit) that MEET
 //!     every standing threat of the other side (`frame_game.rs`, (b)), those that give check first; at a position of theirs: every legal move.
 //! Every position is asked through the one table of questions (`walk.rs`, `Seer`), ONCE: what it answered is kept by the position's key, since
@@ -46,7 +47,6 @@ enum Seen { Mate, NoMove, Moves }
 struct Game<'a> {
     seer: &'a mut Seer,
     us: Color,
-    at_start: i32,
     places: Vec<(Square, Square)>,
     gain: Option<i32>,
     mate_is_ours: bool,
@@ -80,10 +80,11 @@ impl Game<'_> {
         self.threats.insert(k, v.clone());
         v
     }
-    /// A gain that stands at a position of ours (`goals.rs`): the count ahead of the start, where the goal is met.
-    fn gained(&mut self, pos: &Chess, chk: bool) -> Option<i32> {
+    /// A gain that stands at a position of ours (`goals.rs`): the count ahead of where the step now asked began (`base`; with no steps, the
+    /// start), where the goal is met.
+    fn gained(&mut self, pos: &Chess, chk: bool, base: i32) -> Option<i32> {
         if chk { return None; }
-        let ahead = balance(pos, self.us) - self.at_start;
+        let ahead = balance(pos, self.us) - base;
         if !self.gain.is_some_and(|by| ahead >= by && ahead - hangs(pos) >= by) { return None; }
         self.threats(pos).is_empty().then_some(ahead)
     }
@@ -98,7 +99,7 @@ impl Game<'_> {
             };
         }
         if seen != Seen::Moves { return (Status::Disproven(Disproof::Rules), None); }
-        if n.by.is_some() { if let Some(ahead) = self.gained(&n.pos, chk) { return (Status::Proven, Some(format!("gain, {ahead} ahead of the start"))); } }
+        if n.by.is_some() { if let Some(ahead) = self.gained(&n.pos, chk, n.base) { return (Status::Proven, Some(format!("gain, {ahead} ahead of {}", if self.steps.is_empty() { "the start" } else { "where the step began" }))); } }
         if n.left == 0 { return (Status::Disproven(Disproof::Limit), None); }
         (Status::Open, None)
     }
@@ -283,9 +284,9 @@ pub fn prove(seer: &mut Seer, root: &Chess, goals: &Goals, scope: Option<Vec<Squ
     let first = goals.step_moves.first().copied().filter(|n| *n > 0).unwrap_or(moves);
     let start = Node { pos: root.clone(), units, scope, left: first, by: None, met: None, stage: 0, base: balance(root, us) };
     let mut g = Game {
-        seer, us, at_start: balance(root, us), places,
+        seer, us, places,
         gain: goals.ours.iter().find_map(|x| match x { Goal::Gain { by } => Some(*by), _ => None }),
-        mate_is_ours: goals.ours.contains(&Goal::Mate), steps, moves, step_moves: goals.step_moves.clone(),
+        mate_is_ours: goals.ours.contains(&Goal::Mate) || goals.steps.last() == Some(&Goal::Mate), steps, moves, step_moves: goals.step_moves.clone(),
         seen: FxHashMap::default(), threats: FxHashMap::default(), opened: 0, kept: FxHashMap::default(), most,
     };
     let mut table: ProofTable<u128> = ProofTable::new();
@@ -355,6 +356,6 @@ mod tests {
         // the king on f7: the last step is a gain of three counted from here, though White is far behind the start of the game
         let h = frame_game_by("1k4r1/1PpP1KP1/PpP5/8/8/8/8/8 w - - 0 1", 5_000, Scope::Every, Threats::Asked, &given(&["mate"], &["gain:3"]), Opening::Proof, 6).expect("a position");
         assert_eq!((h.won_in, h.by.as_deref(), h.verified), (Some(1), Some("the last step, gain:3"), true));
-        assert!(Goals::parse(&["mate".into()], &["mate".into()]).and_then(|g| g.with_steps(&["mate".into()])).is_err());
+        assert!(Goals::parse(&["mate".into()], &["mate".into()]).and_then(|g| g.with_steps(&["mate".into(), "gain:1".into()])).is_err(), "mate may be the last step only");
     }
 }

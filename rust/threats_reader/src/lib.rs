@@ -24,6 +24,7 @@
 //!        walk_from, blow, unmet, scope, verified, positions, fused, work {kind: (readings, cutoffs)}, entries, microseconds, along
 //!   frame_game(fen, fuse=FRAME_GAME_FUSE, scope="meeting", threats=True, goals=None, their_goals=None, by="breadth", moves=FRAME_PROOF_MOVES, steps=None) -> dict   (goals: texts of `goals.rs`; by "proof": `frame_proof.rs`)   the other side's threat, the moves that meet it, and the game
 //!        under a frame (`frame_game.rs`): threats, moves, chosen, replies (grouped by threat), won_in, held, line, verified, scope, positions, states
+//!   steps_of_line(fen, line) -> list[str]   the steps read off a teacher's line (`goals.rs`, `steps_of_line`): texts to hand back in as `steps`
 //! The `why` strings are the Python's word for word. Every function releases the GIL while it reads.
 
 mod ask;
@@ -318,6 +319,15 @@ fn py_ask_game<'py>(py: Python<'py>, fen: &str, moves: Vec<String>, kinds: Vec<S
     Ok(out)
 }
 
+/// THE STEPS READ OFF A LINE (`goals.rs`, `steps_of_line`; SYSTEM_SPEC 9, 'DERIVED FACTS', (23)): the texts of the steps, to hand back as `steps`.
+#[pyfunction]
+#[pyo3(name = "steps_of_line")]
+fn py_steps_of_line(fen: &str, line: Vec<String>) -> PyResult<Vec<String>> {
+    use shakmaty::{fen::Fen, CastlingMode};
+    let root: shakmaty::Chess = fen.parse::<Fen>().map_err(|e| PyValueError::new_err(e.to_string()))?.into_position(CastlingMode::Standard).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    Ok(ask::goals::steps_of_line(&root, &line).map_err(PyValueError::new_err)?.iter().map(ask::goals::Goal::text).collect())
+}
+
 /// THE OTHER SIDE'S GOAL AND ITS REFUTATION, THE GAME UNDER A FRAME for the side to move (`frame_game.rs`, SYSTEM_SPEC 9, 'DERIVED FACTS', (18)).
 #[pyfunction]
 #[pyo3(name = "frame_game", signature = (fen, fuse=limits::FRAME_GAME_FUSE, scope="meeting", threats=true, goals=None, their_goals=None, by="breadth", moves=limits::FRAME_PROOF_MOVES, steps=None))]
@@ -443,6 +453,7 @@ fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_ask_game, m)?)?;
     m.add_function(wrap_pyfunction!(py_forced_line, m)?)?;
     m.add_function(wrap_pyfunction!(py_frame_game, m)?)?;
+    m.add_function(wrap_pyfunction!(py_steps_of_line, m)?)?;
     m.add("FORCED_LINE_FUSE", limits::FORCED_LINE_FUSE)?;
     m.add("FRAME_GAME_FUSE", limits::FRAME_GAME_FUSE)?;
     m.add("FRAME_PROOF_MOVES", limits::FRAME_PROOF_MOVES)?;

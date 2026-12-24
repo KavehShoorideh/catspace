@@ -60,3 +60,26 @@ def test_the_proof_kind_brings_the_knight_to_f6_and_steps_are_read_in_their_orde
         assert "proof" in str(e)
     else:
         raise AssertionError("steps were taken by the opening that does not read them")
+
+
+def test_the_steps_read_off_a_line_come_back_as_texts_and_mate_may_be_the_last_step_only():
+    # stage N (SYSTEM_SPEC 9, 'DERIVED FACTS', (23)): the knight comes to f6 and is taken, the king walks and takes the pawn back
+    line = "h1f2 f8h8 f2h3 h8f8 h3f4 f8h8 f4h5 h8f8 h5f6 g7f6 a1b1 f8h8 b1c1 f6f5 c1d1 f5f4 g6g7 h8g8 d1e2 g8d8 e2f3 d8g8 f3f4 g8d8".split()
+    assert cs_threats.steps_of_line(QUEEN_TAKEN, line) == ["unit:h1:f6", "unit:g6:g7", "unit:a1:f3", "gain:1"]
+    for bad, word in ((dict(fen=QUEEN_TAKEN, line=["h1h8"]), "not a move"),):
+        try:
+            cs_threats.steps_of_line(**bad)
+        except ValueError as e:
+            assert word in str(e)
+        else:
+            raise AssertionError("a line that cannot be played was taken")
+    # a queen and the king: a mate in one given as the only step is the mate
+    g = cs_threats.frame_game("7k/8/5K2/8/8/8/8/6Q1 w - - 0 1", by="proof", scope="every", goals=["mate"], steps=["mate"], moves=3, fuse=5000)
+    assert g["steps"] == ["mate"] and g["verified"], g
+    try:
+        cs_threats.frame_game(QUEEN_TAKEN, by="proof", goals=["mate"], steps=["mate", "gain:1"])
+    except ValueError as e:
+        assert "the last may be `mate`" in str(e)
+    else:
+        raise AssertionError("mate was taken as a step that is not the last")
+

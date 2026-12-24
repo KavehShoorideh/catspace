@@ -24306,3 +24306,39 @@ NOT SHOWN, said plainly: that the engine FINDS the plan (it proves a plan it is 
   shortest win (39 own moves against the outside program's 30). The limits are invented numbers on a branch.
 NEXT, not a go: who names the steps (the setter's door: mined from the outside program's line, or from the conditions a refuted step names);
   steps that branch on the other side's choice; the rook puzzle with the king on h7 asked the same way.
+
+
+2026-12-24: WHO NAMES THE STEPS: READ OFF A TEACHER'S LINE (stage N; SYSTEM_SPEC 9, 'DERIVED FACTS', (23)). Kaveh, on the two things next (the
+  rook puzzle from h7 asked the same way, then the engine naming the steps): "Do it".
+FIRST, THE ROOK PUZZLE WITH THE KING ON H7 (`8/7K/7B/8/8/1B6/pp6/bk6 w`), one run each. My reading before any engine: no win, since every step
+  of the king leaves Black no move and a bishop that leaves h6 must come back at once. The outside program, 8 s: 0.00, a draw (Bf8 Kc1 Bh6+
+  Kb1). The proof kind, goal mate, every unit: within 4 own moves NOT WON and no fuse met, 86201 probes, 71.75 s; within 8 own moves the fuse of
+  200000 probes met, 193.75 s, nothing said. READING: no false win. It does not say DRAW: a win ruled out within n moves costs every move of
+  ours at every turn, and the draw itself is the other kind's word (HELD), which did not settle there either (stage J).
+FOUND BEFORE BUILDING (`piece_index search`: setter goal steps plan refute; outside program teacher line mined demonstration): no piece reads
+  steps off a line. Reused: `Given` (the door), `balance`, `hangs`, the proof kind. `cs_tactics/subgoal/setter.rs` is the layer's older door of
+  one working goal and is not what this branch's game reads.
+INTERFACE (before the body). `goals.rs`: `steps_of_line(root, line) -> Vec<Goal>`; Python `cs_threats.steps_of_line(fen, line) -> list[str]`.
+  `mate` may be the last step. A `gain` among the goals that end the game is counted from where the step now asked began.
+  `experiments/explain/steps_mined.py`: the teacher's one line, the steps, the proof, and a step that is refuted dropped.
+SAID BEFORE THE RESULT: this is NOT the engine naming the steps from its own reasoning, which is what my last message promised ("turns that
+  reason into the next step"). The refuting line says where a plan fails; it does not say what to try in its place, and nothing here reads why.
+  What is built is the smaller thing that can be judged: the steps come from the outside program's line by one rule with no person in it.
+THE RESULTS (`steps_mined`, the teacher 20 s, 9 own moves a step, every unit, one run each; the teacher's line differs from run to run):
+  the queen sacrifice from the first move, the goals that end it mate and gain:3: 15 steps read off (unit:a3:f8, unit:h1:f6, unit:g6:g7,
+    unit:a1:f3, gain:1, unit:a1:c3, gain:0, unit:a1:f7, unit:b2:b6, gain:3, gain:6, gain:7, unit:d7:d3, unit:b7:e5, mate): PROVEN at the first
+    proof, none dropped, played over by the rules, 70260 probes, 269214 nodes opened, 72.0 s. It ends on "gain, 3 ahead of where the step began"
+    at the 42nd own move (the rook taken on g8 from h7, not from f7 as the teacher; the outside program calls that end a mate in 1).
+  the same with NO gain that ends it (`--gain 0`, fuse 400000), the plan held to its last step, the mate: 15 steps (another line of the
+    teacher's, mate in 30): PROVEN at the first proof, none dropped, ends on `mate` at the 46th own move, played over by the rules, 125679
+    probes, 308101 nodes opened, 117.3 s.
+  the rook puzzle after the king takes (`8/8/B6B/8/7K/p7/1p6/bk6 w`): 3 steps (unit:a6:b3, unit:h4:d3, mate): PROVEN, ends on mate at the 12th
+    own move (the teacher's 10), 1340 probes, 0.9 s.
+READING. With the hand taken out of the steps the queen sacrifice is still won from the first move, now to the mate, and the same rule gives a
+  plan on a second position of another kind. NOT SHOWN, said plainly: (1) the engine does not find the plan: the teacher's line holds it, and
+  the first step it gives is the queen to f8, so the first move is the teacher's too; what is the engine's is that the plan is forced against
+  every reply, and the moves between. (2) The rule of repair was never asked: nothing was refuted in three runs, so "a refuted step is dropped"
+  is written and not tested by a case. (3) The lines are longer than the teacher's (42 and 46 own moves against 30 and 31, 12 against 10).
+  (4) Three runs, two positions, both puzzles with few units; the limits are invented numbers on a branch.
+NEXT, not a go: positions where the teacher's line is NOT forced as cut (so the repair is asked); the teacher asked again where the other side
+  departs (steps that branch); the steps from the engine's own readings in place of a teacher.
