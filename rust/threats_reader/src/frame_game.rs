@@ -55,7 +55,7 @@ pub enum Scope { #[default] Meeting, Every }
 /// `Proof`: the win asked of the proof-number solver of the layer crate (`frame_proof.rs`), one move of ours at a time, within `moves` own moves;
 /// it says WON and the line, and of our moves at the start only how each meets the threat. HELD is not asked by it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum Opening { #[default] Breadth, Proof }
+pub enum Opening { #[default] Breadth, Proof, /** the other side holds, one reply to each of our moves (`frame_hold.rs`) */ Hold }
 
 /// Whether the other side's threat is asked first (the head, (b)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -83,6 +83,9 @@ pub struct Game {
     /// under `Opening::Proof`, not proven and no fuse met: the line that gets furthest before it fails, and why it ends (`frame_proof.rs`)
     pub refuted: Vec<String>,
     pub refuted_why: String,
+    /// NEVER WON, under the goals given (stage R): every unit of ours in the game, EVERY position that can be come to opened (no fuse met), and
+    /// the start not among those won: the other side holds for ever. (By proof with no count of moves: disproven with no fuse met.)
+    pub never: bool,
     /// the steps of ours, in their order (`goals.rs`)
     pub steps: Vec<String>,
     pub ours: Vec<String>,
@@ -145,6 +148,9 @@ impl Graph {
         let gain: Option<i32> = goals.ours.iter().find_map(|x| match x { Goal::Gain { by } => Some(*by), _ => None });
         let mate_is_ours = goals.ours.contains(&Goal::Mate);
         let at_start = balance(start, us);
+        // a goal of theirs `gain:<n>` (stage R): met at a position where they are to move, it ends that move of ours against us
+        let their_gain: Option<i32> = goals.theirs.iter().find_map(|x| match x { Goal::Gain { by } => Some(*by), _ => None });
+        let their_start = balance(start, !us);
         let units0: Vec<Option<Square>> = places.iter().map(|(f, _)| Some(*f)).collect();
         let key = |p: &Chess, u: &[Option<Square>]| format!("{} {:?}", p.board(), u);
         let mut g = Graph { nodes: vec![Node { pos: start.clone(), scope, units: units0.clone(), state: State::Unread, threats: None, edges: vec![] }], stalemate_is_theirs: goals.theirs.contains(&Goal::NoMove), rank: vec![], safe: vec![], may: vec![] };
@@ -175,6 +181,8 @@ impl Graph {
                     Left::Mate if mate_is_ours => { first = vec![(m.clone(), meets, Err(Out::Won("mate".into())))]; break; }
                     Left::Mate => first.push((m.clone(), meets, Err(Out::Dead("mates, which is no goal given".into())))),
                     Left::NoMove => first.push((m.clone(), meets, Err(Out::Still))),
+                    _ if !after.is_check() && their_gain.is_some_and(|by| { let ahead = balance(&after, !us) - their_start; ahead >= by && ahead - hangs(&after) >= by }) && threats_of(seer, &after).is_empty() =>
+                        first.push((m.clone(), meets, Err(Out::Dead(format!("the other side's gain stands, {} ahead of the start", balance(&after, !us) - their_start))))),
                     // a unit brought to its place is the goal met only where the other side has no mate at once
                     _ => match places.iter().zip(&units).find(|((_, to), now)| **now == m.from() && m.to() == *to).filter(|_| !after.legal_moves().iter().any(|r| { let q = play(&after, r); q.is_check() && matches!(left(seer, &q).0, Left::Mate) })) {
                         Some(((f, t), _)) => { first = vec![(m.clone(), meets, Err(Out::Won(Goal::UnitOn { from: *f, to: *t }.text())))]; break; }
@@ -353,6 +361,17 @@ pub fn frame_game_by(fen: &str, fuse: u64, scope: Scope, threats: Threats, sette
         Some(v)
     };
     if opening == Opening::Breadth && !goals.steps.is_empty() { return Err("steps are read by the opening `proof` only".into()); }
+    if opening == Opening::Hold {
+        // every legal move of ours is read, whatever the scope: the claim is about all of them
+        let h = super::frame_hold::hold(&mut seer, &root, &goals, &mut |_| None);
+        return Ok(Game {
+            threats: standing.iter().map(uci).collect(), scope: vec!["every unit".to_string()], positions: seer.probes, states: h.ours, fused: h.spent, never: h.holds, verified: h.verified,
+            moves: h.answers.iter().map(|(m, what)| Answered { uci: m.clone(), meets: vec![], comes_to: what.clone() }).collect(),
+            refuted_why: if h.broken { "the other side cannot hold: we win".into() } else { String::new() },
+            setter: setter.name().to_string(), ours: goals.ours.iter().map(Goal::text).collect(), theirs: goals.theirs.iter().map(Goal::text).collect(), opening: "hold".into(),
+            microseconds: t0.elapsed().as_secs_f64() * 1e6, ..Default::default()
+        });
+    }
     if opening == Opening::Proof {
         let p = super::frame_proof::prove(&mut seer, &root, &goals, sc.clone(), moves, fuse.saturating_mul(L::FRAME_PROOF_OPENINGS));
         let mut out = Game {
@@ -362,7 +381,7 @@ pub fn frame_game_by(fen: &str, fuse: u64, scope: Scope, threats: Threats, sette
             won_in: p.proven.then_some(p.line.len().div_ceil(2) as u32),
             by: p.by.clone(), verified: p.verified, chosen: p.line.first().map(uci), line: p.line.iter().map(uci).collect(),
             setter: setter.name().to_string(), ours: goals.ours.iter().map(Goal::text).collect(), theirs: goals.theirs.iter().map(Goal::text).collect(),
-            refuted: p.refuted.iter().map(uci).collect(), refuted_why: p.refuted_why.clone(),
+            refuted: p.refuted.iter().map(uci).collect(), refuted_why: p.refuted_why.clone(), never: p.never,
             opening: "proof".into(), steps: goals.steps.iter().zip(goals.step_moves.iter().chain(std::iter::repeat(&0))).map(|(g, n)| if *n > 0 { format!("{}@{n}", g.text()) } else { g.text() }).collect(),
             ..Default::default()
         };
@@ -388,6 +407,7 @@ pub fn frame_game_by(fen: &str, fuse: u64, scope: Scope, threats: Threats, sette
         positions: seer.probes,
         states: g.nodes.len(),
         fused: seer.spent(),
+        never: !seer.spent() && scope == Scope::Every && g.rank[0] == NEVER && g.nodes.iter().all(|n| n.state != State::Unread),
         won_in: (g.rank[0] != NEVER).then_some(g.rank[0]),
         held: g.safe[0],
         setter: setter.name().to_string(),

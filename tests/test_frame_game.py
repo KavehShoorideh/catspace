@@ -83,3 +83,18 @@ def test_the_steps_read_off_a_line_come_back_as_texts_and_mate_may_be_the_last_s
     else:
         raise AssertionError("mate was taken as a step that is not the last")
 
+
+def test_the_other_side_holds_is_said_of_a_closed_set_walked_again_by_the_rules_and_a_reply_named_from_outside_only_orders_it():
+    # stage R (SYSTEM_SPEC 9, 'DERIVED FACTS', (27)): king and rook pawn on the seventh, the other king in the corner
+    h = cs_threats.holds("k7/P7/K7/8/8/8/8/8 w - - 0 1", their_goals=["mate", "no move", "gain:1"], fuse=5000)
+    assert h["holds"] and h["verified"] and not h["fused"] and not h["broken"] and h["asked_of_replier"] == 0
+    assert dict(h["answers"])["a6b6"] == "the other side has no move"
+    asked = []
+    again = cs_threats.holds("k7/P7/K7/8/8/8/8/8 w - - 0 1", their_goals=["mate", "no move", "gain:1"], fuse=5000, replier=lambda fen: asked.append(fen) or "a8a7")
+    assert again["holds"] and again["verified"] and again["asked_of_replier"] == len(asked) > 0
+    # a mate in one: the other side cannot hold, and nothing is called held
+    won = cs_threats.holds("7k/8/5K2/8/8/8/8/6Q1 w - - 0 1", fuse=5000)
+    assert won["broken"] and not won["holds"] and not won["verified"]
+    g = cs_threats.frame_game("k7/P7/K7/8/8/8/8/8 w - - 0 1", by="hold", goals=["mate"], their_goals=["mate", "no move", "gain:1"])
+    assert g["opening"] == "hold" and g["never"] and g["verified"]
+

@@ -31,7 +31,9 @@
 //!   `mate` MAY BE THE LAST STEP (the same day): the steps before it met, the other side is to be mated within the step's moves.
 //!   A `gain` among `ours`, where there are steps, is counted from where the step now asked began (with no steps that is the start): the way
 //!     out of a plan where the other side departs from the line and gives up units for it.
-//! NOT IN IT, said: a goal of theirs other than `mate` and `no move` (the game refuses it); steps that branch (one plan where the other side does this, another where it does that); steps kept across the moves of a game;
+//!   A GOAL OF THEIRS may be `gain:<n>` (2026-12-24, stage R): at a position where they are to move, not in check, no mate of ours standing
+//!     were they to pass, they are n ahead of the start with what hangs taken off. It ends a line against us, in both kinds of the opening.
+//! NOT IN IT, said: a goal of theirs other than `mate`, `no move` and `gain` (the game refuses it); steps that branch (one plan where the other side does this, another where it does that); steps kept across the moves of a game;
 //! a goal over facts of the table (a pattern a miner would give); the chance or the worth of a goal.
 use super::*;
 
@@ -62,7 +64,7 @@ impl Goals {
     /// From texts; a goal of theirs the game cannot read is refused here.
     pub fn parse(ours: &[String], theirs: &[String]) -> Result<Goals, String> {
         let g = Goals { ours: ours.iter().map(|x| Goal::parse(x)).collect::<Result<_, _>>()?, theirs: theirs.iter().map(|x| Goal::parse(x)).collect::<Result<_, _>>()?, steps: vec![], step_moves: vec![] };
-        if let Some(x) = g.theirs.iter().find(|x| !matches!(x, Goal::Mate | Goal::NoMove)) { return Err(format!("a goal of the other side may be `mate` or `no move` today, not `{}`", x.text())); }
+        if let Some(x) = g.theirs.iter().find(|x| !matches!(x, Goal::Mate | Goal::NoMove | Goal::Gain { .. })) { return Err(format!("a goal of the other side may be `mate`, `no move` or `gain:<n>`, not `{}`", x.text())); }
         Ok(g)
     }
     /// The same with the steps of ours, in their order; a step is `gain:<n>` or `unit:<f>:<t>`.
@@ -166,7 +168,7 @@ mod tests {
     fn a_goal_is_its_text_and_back_and_a_goal_of_theirs_the_game_cannot_read_is_refused() {
         for t in ["mate", "no move", "gain:3", "unit:h1:f6"] { assert_eq!(Goal::parse(t).expect(t).text(), t); }
         assert!(Goal::parse("unit:h1").is_err() && Goal::parse("win").is_err());
-        assert!(Goals::parse(&["mate".into()], &["gain:1".into()]).is_err());
+        assert!(Goals::parse(&["mate".into()], &["gain:1".into()]).is_ok() && Goals::parse(&["mate".into()], &["unit:a1:a2".into()]).is_err());
         let g = ByHand.goals(&Chess::default());
         assert_eq!(g.ours.iter().map(Goal::text).collect::<Vec<_>>(), vec!["mate".to_string(), format!("gain:{}", L::GAIN_STANDS)]);
         assert_eq!(balance(&Chess::default(), Color::White), 0);

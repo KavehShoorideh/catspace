@@ -29,6 +29,8 @@
 //!        (`contrast.rs`): kind, fact, foil, key, won_in, foil_move, same_way, other_ways, rest, near_fact, nearest, probes, microseconds
 //!   foils(fen, fuse=FRAME_GAME_FUSE, moves=FRAME_PROOF_MOVES) -> dict   the foils of a position made by a program (`foils.rs`): won_in, key,
 //!        settled, moves [{uci, comes_to, refused}], positions [{fen, unit, to, ours, won_in, settled, turns}], asked, probes, microseconds
+//!   holds(fen, their_goals=None, fuse=FRAME_GAME_FUSE, replier=None) -> dict   the other side holds, never won (`frame_hold.rs`): holds, broken,
+//!        fused, verified, ours, theirs, answers, their_goals, probes, asked_of_replier, microseconds; `replier(fen) -> uci` orders the reading only
 //! The `why` strings are the Python's word for word. Every function releases the GIL while it reads.
 
 mod ask;
@@ -442,6 +444,40 @@ fn py_foils<'py>(py: Python<'py>, fen: &str, fuse: u64, moves: u32) -> PyResult<
     Ok(d)
 }
 
+/// THE OTHER SIDE HOLDS, NEVER WON (`frame_hold.rs`; SYSTEM_SPEC 9, 'DERIVED FACTS', (27)). `replier`: a function from a position's text to
+/// the reply to try first there (a teacher's; it orders the reading only), or None.
+#[pyfunction]
+#[pyo3(name = "holds", signature = (fen, their_goals=None, fuse=limits::FRAME_GAME_FUSE, replier=None))]
+fn py_holds<'py>(py: Python<'py>, fen: &str, their_goals: Option<Vec<String>>, fuse: u64, replier: Option<Py<PyAny>>) -> PyResult<Bound<'py, PyDict>> {
+    use ask::goals::{ByHand, Given, Goal, Goals, Setter};
+    use shakmaty::{fen::Fen, EnPassantMode};
+    let hand = ByHand.goals(&shakmaty::Chess::default());
+    let theirs = their_goals.unwrap_or_else(|| hand.theirs.iter().map(Goal::text).collect());
+    let setter = Given(Goals::parse(&["mate".to_string()], &theirs).map_err(PyValueError::new_err)?);
+    let mut calls = 0u64;
+    let mut ask = |pos: &shakmaty::Chess| -> Option<shakmaty::Move> {
+        let cb = replier.as_ref()?;
+        calls += 1;
+        let text = Fen::from_position(pos.clone(), EnPassantMode::Legal).to_string();
+        let u: Option<String> = Python::with_gil(|py| cb.call1(py, (text,)).ok().and_then(|x| x.extract::<Option<String>>(py).ok().flatten()));
+        u.and_then(|u| rules::parse_uci(pos, &u).ok())
+    };
+    let (h, probes, micro) = py.allow_threads(|| ask::frame_hold::holds(fen, fuse, &setter, &mut ask)).map_err(PyValueError::new_err)?;
+    let d = PyDict::new(py);
+    d.set_item("holds", h.holds)?;
+    d.set_item("broken", h.broken)?;
+    d.set_item("fused", h.spent)?;
+    d.set_item("verified", h.verified)?;
+    d.set_item("ours", h.ours)?;
+    d.set_item("theirs", h.theirs)?;
+    d.set_item("answers", h.answers.clone())?;
+    d.set_item("their_goals", theirs)?;
+    d.set_item("probes", probes)?;
+    d.set_item("asked_of_replier", calls)?;
+    d.set_item("microseconds", micro)?;
+    Ok(d)
+}
+
 /// THE STEPS READ OFF A LINE (`goals.rs`, `steps_of_line`; SYSTEM_SPEC 9, 'DERIVED FACTS', (23)): the texts of the steps, to hand back as `steps`.
 #[pyfunction]
 #[pyo3(name = "steps_of_line")]
@@ -457,7 +493,7 @@ fn py_steps_of_line(fen: &str, line: Vec<String>) -> PyResult<Vec<String>> {
 #[allow(clippy::too_many_arguments)]
 fn py_frame_game<'py>(py: Python<'py>, fen: &str, fuse: u64, scope: &str, threats: bool, goals: Option<Vec<String>>, their_goals: Option<Vec<String>>, by: &str, moves: u32, steps: Option<Vec<String>>) -> PyResult<Bound<'py, PyDict>> {
     use ask::frame_game::{frame_game_by, Opening, Scope, Threats};
-    let opening = match by { "breadth" => Opening::Breadth, "proof" => Opening::Proof, x => return Err(PyValueError::new_err(format!("by is `breadth` or `proof`, not `{x}`"))) };
+    let opening = match by { "breadth" => Opening::Breadth, "proof" => Opening::Proof, "hold" => Opening::Hold, x => return Err(PyValueError::new_err(format!("by is `breadth`, `proof` or `hold`, not `{x}`"))) };
     use ask::goals::{ByHand, Given, Goal, Goals, Setter};
     // the goals: by hand where none are given; a list given (a person's, later a learned setter's) comes through `Given`
     let setter: Box<dyn Setter + Send + Sync> = if goals.is_none() && their_goals.is_none() && steps.is_none() { Box::new(ByHand) } else {
@@ -497,6 +533,7 @@ fn py_frame_game<'py>(py: Python<'py>, fen: &str, fuse: u64, scope: &str, threat
     d.set_item("opening", &g.opening)?;
     d.set_item("refuted", g.refuted.clone())?;
     d.set_item("refuted_why", &g.refuted_why)?;
+    d.set_item("never", g.never)?;
     d.set_item("steps", g.steps.clone())?;
     d.set_item("ours", g.ours.clone())?;
     d.set_item("their_goals", g.theirs.clone())?;
@@ -578,6 +615,7 @@ fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_frame_game, m)?)?;
     m.add_function(wrap_pyfunction!(py_steps_of_line, m)?)?;
     m.add_function(wrap_pyfunction!(py_contrast, m)?)?;
+    m.add_function(wrap_pyfunction!(py_holds, m)?)?;
     m.add_function(wrap_pyfunction!(py_foils, m)?)?;
     m.add("FORCED_LINE_FUSE", limits::FORCED_LINE_FUSE)?;
     m.add("FRAME_GAME_FUSE", limits::FRAME_GAME_FUSE)?;

@@ -16,6 +16,14 @@
 //!     step `mate` (2026-12-24) is met by the mate alone. A `gain` among the goals that end it is counted from where the step now asked began.
 //!   the children at a position of ours: the moves of the scope (and, where `gain` is a goal, a taking or a promotion by any unit) that MEET
 //!     every standing threat of the other side (`frame_game.rs`, (b)), those that give check first; at a position of theirs: every legal move.
+//!   NO COUNT OF MOVES (stage R, 2026-12-24; SYSTEM_SPEC 9, 'DERIVED FACTS', (27); the kind asked with `moves` 0 and no steps): the own moves
+//!     left are then no part of a node and never run out. What ends a line against us is then: the rules (we are mated, a side has no move);
+//!     A POSITION MET AGAIN ON ITS OWN PATH, which the method itself counts as disproven and never stores (`Disproof::Path`: the other side
+//!     brings the position back, the draw by repetition); and A GOAL OF THEIRS `gain:<n>` (`goals.rs`): at a position where they are to move,
+//!     not in check, no mate of ours standing were they to pass, they are n ahead of the start with what hangs taken off. A root DISPROVEN
+//!     with no fuse met then says more than "not within n moves": THE OTHER SIDE HOLDS, under the goals given (`Proof::never`).
+//!     WHY NOT this kind always: with no count a proof may be long and the search has no bound but its fuse; the kind with a count stays the
+//!     default and is what the steps are read by.
 //! Every position is asked through the one table of questions (`walk.rs`, `Seer`), ONCE: what it answered is kept by the position's key, since
 //! the method comes back to a node many times.
 //!
@@ -47,6 +55,11 @@ enum Seen { Mate, NoMove, Moves }
 struct Game<'a> {
     seer: &'a mut Seer,
     us: Color,
+    /// no count of moves (the head): the moves left are no part of a node
+    unbounded: bool,
+    /// the gain that is a goal of theirs, and their count at the start
+    their_gain: Option<i32>,
+    their_start: i32,
     places: Vec<(Square, Square)>,
     gain: Option<i32>,
     mate_is_ours: bool,
@@ -92,6 +105,11 @@ impl Game<'_> {
         if let Some(what) = &n.met { return (Status::Proven, Some(what.clone())); }
         let (seen, chk) = self.see(&n.pos);
         if n.pos.turn() != self.us {
+            // a goal of theirs, their gain that stands: our win is refuted there
+            if let (Seen::Moves, false, Some(by)) = (seen, chk, self.their_gain) {
+                let ahead = balance(&n.pos, !self.us) - self.their_start;
+                if ahead >= by && ahead - hangs(&n.pos) >= by && self.threats(&n.pos).is_empty() { return (Status::Disproven(Disproof::Rules), Some(format!("their gain, {ahead} ahead of the start"))); }
+            }
             return match seen {
                 Seen::Mate if self.mate_is_ours => (Status::Proven, Some("mate".into())),
                 Seen::Mate | Seen::NoMove => (Status::Disproven(Disproof::Rules), None),
@@ -100,7 +118,7 @@ impl Game<'_> {
         }
         if seen != Seen::Moves { return (Status::Disproven(Disproof::Rules), None); }
         if n.by.is_some() { if let Some(ahead) = self.gained(&n.pos, chk, n.base) { return (Status::Proven, Some(format!("gain, {ahead} ahead of {}", if self.steps.is_empty() { "the start" } else { "where the step began" }))); } }
-        if n.left == 0 { return (Status::Disproven(Disproof::Limit), None); }
+        if n.left == 0 && !self.unbounded { return (Status::Disproven(Disproof::Limit), None); }
         (Status::Open, None)
     }
     /// The children of a node, made once and kept by the node's key: the method comes back to a node many times.
@@ -149,7 +167,7 @@ impl Game<'_> {
             if met.is_some() && after.legal_moves().iter().any(|r| { let q = play(&after, r); q.is_check() && self.see(&q).0 == Seen::Mate }) { met = None; }
             let moved = |x: &Square| if Some(*x) == m.from() { m.to() } else { *x };
             // a step `unit` is met by the move that brings the unit to its place, under the same condition
-            let (mut stage, mut base, mut left_now) = (n.stage, n.base, n.left - 1);
+            let (mut stage, mut base, mut left_now) = (n.stage, n.base, if self.unbounded { n.left } else { n.left - 1 });
             if let Some((Goal::UnitOn { from, to }, i)) = self.steps.get(n.stage).cloned() {
                 if n.units[i] == m.from() && m.to() == to && !after.legal_moves().iter().any(|r| { let q = play(&after, r); q.is_check() && self.see(&q).0 == Seen::Mate }) {
                     if n.stage + 1 == self.steps.len() { met = met.or(Some(format!("the last step, {}", Goal::UnitOn { from, to }.text()))); } else { stage += 1; base = balance(&after, self.us); left_now = self.limit(stage); }
@@ -175,7 +193,7 @@ impl Problem for Game<'_> {
         let mut h = rustc_hash::FxHasher::default();
         // the own moves left are part of the node: the same position with fewer moves left is another question, and no node is then met again on
         // its own path (a move of ours always lowers the count)
-        (&n.units, n.met.is_some(), n.left, n.stage, n.base).hash(&mut h);
+        (&n.units, n.met.is_some(), if self.unbounded { 0 } else { n.left }, n.stage, n.base).hash(&mut h);
         key(&n.pos) ^ ((h.finish() as u128) << 64 | h.finish() as u128)
     }
     fn mover(&self, n: &Node) -> Mover { if n.pos.turn() == self.us { Mover::Asker } else { Mover::Defender } }
@@ -195,14 +213,19 @@ impl Problem for Game<'_> {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct Proof { pub proven: bool, pub line: Vec<Move>, pub by: Option<String>, pub verified: bool, pub opened: u64, pub spent: bool, /** where it is NOT proven and the fuse was not met: the line that gets furthest through the steps before it fails, the other side's refuting reply at each of its turns, and why it ends */ pub refuted: Vec<Move>, pub refuted_why: String }
+pub struct Proof { pub proven: bool, pub line: Vec<Move>, pub by: Option<String>, pub verified: bool, pub opened: u64, pub spent: bool, /** where it is NOT proven and the fuse was not met: the line that gets furthest through the steps before it fails, the other side's refuting reply at each of its turns, and why it ends */ pub refuted: Vec<Move>, pub refuted_why: String, /** asked with no count of moves and disproven with no fuse met: the other side holds, under the goals given */ pub never: bool }
 
 type Told = Option<(u32, Vec<Move>, String)>;
 
 /// The line of the proof below a node: our shortest proving move, their longest defence; None where the node is not proven in the table.
-fn told(g: &mut Game, table: &ProofTable<u128>, n: &Node, memo: &mut FxHashMap<(u128, u32), Told>, whole: &mut bool) -> Told {
+fn told(g: &mut Game, table: &ProofTable<u128>, n: &Node, memo: &mut FxHashMap<(u128, u32), Told>, whole: &mut bool, path: &mut Vec<u128>, cuts: &mut u64) -> Told {
     let k = (g.key(n), n.left);
     if let Some(v) = memo.get(&k) { return v.clone(); }
+    // with no count of moves a proven node may be met again below itself (another proven move of ours leads back): that way is not a line
+    // of the proof; what was told with such a way cut below it is not kept
+    if path.contains(&k.0) { *cuts += 1; return None; }
+    let cuts_before = *cuts;
+    path.push(k.0);
     let out = match g.status_of(n) {
         (Status::Proven, what) => {
             if what.as_deref() == Some("mate") && !n.pos.is_checkmate() { *whole = false; }
@@ -216,7 +239,7 @@ fn told(g: &mut Game, table: &ProofTable<u128>, n: &Node, memo: &mut FxHashMap<(
             let mut all = !kids.is_empty();
             for c in &kids {
                 let proven = c.met.is_some() || table.peek(&g.key(c), c.left).is_some_and(|h| h.numbers.pn == 0) || g.status_of(c).0 == Status::Proven;
-                let t = if proven { told(g, table, c, memo, whole) } else { None };
+                let t = if proven { told(g, table, c, memo, whole, path, cuts) } else { None };
                 match t {
                     Some((len, mut line, by)) => {
                         let len = len + u32::from(ours);
@@ -231,7 +254,8 @@ fn told(g: &mut Game, table: &ProofTable<u128>, n: &Node, memo: &mut FxHashMap<(
             if ours || all { best } else { None }
         }
     };
-    memo.insert(k, out.clone());
+    path.pop();
+    if *cuts == cuts_before { memo.insert(k, out.clone()); }
     out
 }
 
@@ -240,13 +264,15 @@ type Untold = (usize, u32, Vec<Move>, String);
 /// THE LINE THAT REFUTES (2026-12-23, asked for by a plan of steps that failed with no word of where): below a node that is not proven, our
 /// move that gets furthest (the most steps met, then the longest), the other side's reply that is not proven at each of its turns, and why the
 /// line ends. It reads the proof table and the problem only.
-fn untold(g: &mut Game, table: &ProofTable<u128>, n: &Node, memo: &mut FxHashMap<u128, Untold>, depth: u32) -> Untold {
+fn untold(g: &mut Game, table: &ProofTable<u128>, n: &Node, memo: &mut FxHashMap<u128, Untold>, depth: u32, path: &mut Vec<u128>) -> Untold {
     let k = g.key(n);
+    if path.contains(&k) { return (n.stage, 0, vec![], "the position comes back".into()); }
     if let Some(v) = memo.get(&k) { return v.clone(); }
     let ours = n.pos.turn() == g.us;
     let out: Untold = match g.status_of(n) {
         (Status::Proven, _) => (n.stage, 0, vec![], "proven".into()),
         (Status::Disproven(Disproof::Limit), _) => (n.stage, 0, vec![], format!("no own move is left for step {}", n.stage + 1)),
+        (Status::Disproven(_), Some(why)) => (n.stage, 0, vec![], why),
         (Status::Disproven(_), _) => (n.stage, 0, vec![], if ours { "we are mated or have no move".into() } else { "the other side is left no move".into() }),
         (Status::Open, _) if depth > 400 => (n.stage, 0, vec![], "too deep to tell".into()),
         (Status::Open, _) => {
@@ -254,37 +280,48 @@ fn untold(g: &mut Game, table: &ProofTable<u128>, n: &Node, memo: &mut FxHashMap
             if kids.is_empty() { (n.stage, 0, vec![], if ours { format!("no move of the scope meets the threat, at step {}", n.stage + 1) } else { "no reply".into() }) } else {
                 let proven = |g: &mut Game, c: &Node| c.met.is_some() || table.peek(&g.key(c), c.left).is_some_and(|h| h.numbers.pn == 0) || g.status_of(c).0 == Status::Proven;
                 let mut best: Option<Untold> = None;
+                path.push(k);
                 for c in &kids {
                     if proven(g, c) { continue; }
                     // only what the search DISPROVED is followed: a node it never read says nothing
-                    let known = table.peek(&g.key(c), c.left).is_some_and(|h| h.numbers.dn == 0) || matches!(g.status_of(c).0, Status::Disproven(_));
+                    let known = table.peek(&g.key(c), c.left).is_some_and(|h| h.numbers.dn == 0) || matches!(g.status_of(c).0, Status::Disproven(_)) || path.contains(&g.key(c));
                     if !known { if best.is_none() { best = Some((n.stage, 1, vec![c.by.clone().expect("a child is reached by a move")], "not read further by the search".into())); } continue; }
-                    let (st, len, mut line, why) = untold(g, table, c, memo, depth + 1);
+                    let (st, len, mut line, why) = untold(g, table, c, memo, depth + 1, path);
                     line.insert(0, c.by.clone().expect("a child is reached by a move"));
                     let cand = (st, len + 1, line, why);
                     // ours: the furthest; theirs: the first reply not proven is enough
                     if best.as_ref().is_none_or(|b| ours && (cand.0, cand.1) > (b.0, b.1)) { best = Some(cand); }
                     if !ours { break; }
                 }
+                path.pop();
                 best.unwrap_or((n.stage, 0, vec![], "every move here is proven, the table does not say why this is not".into()))
             }
         }
     };
-    memo.insert(k, out.clone());
+    if out.3 != "the position comes back" { memo.insert(k, out.clone()); }
     out
 }
 
 /// A GOAL OF OURS PROVEN UNDER A FRAME (see the head).
 pub fn prove(seer: &mut Seer, root: &Chess, goals: &Goals, scope: Option<Vec<Square>>, moves: u32, most: u64) -> Proof {
+    // the method goes as deep as a line is long, and with no count of moves a line may be thousands of moves: its own thread, with room
+    // (traced 2026-12-24: the first asking with no count ended in the thread's stack overrun)
+    std::thread::scope(|sc| {
+        std::thread::Builder::new().stack_size(L::FRAME_PROOF_STACK).spawn_scoped(sc, || prove_here(seer, root, goals, scope, moves, most)).expect("a thread").join().expect("the proof ends")
+    })
+}
+
+fn prove_here(seer: &mut Seer, root: &Chess, goals: &Goals, scope: Option<Vec<Square>>, moves: u32, most: u64) -> Proof {
     let us = root.turn();
     let places: Vec<(Square, Square)> = goals.ours.iter().filter_map(|x| match x { Goal::UnitOn { from, to } => Some((*from, *to)), _ => None }).collect();
     // the units followed: those of the goals that end it, then one for each step `unit` (its place at the start)
     let mut units: Vec<Option<Square>> = places.iter().map(|(f, _)| Some(*f)).collect();
     let steps: Vec<(Goal, usize)> = goals.steps.iter().map(|x| { if let Goal::UnitOn { from, .. } = x { units.push(Some(*from)); } (x.clone(), units.len().saturating_sub(1)) }).collect();
-    let first = goals.step_moves.first().copied().filter(|n| *n > 0).unwrap_or(moves);
+    let unbounded = moves == 0 && goals.steps.is_empty();
+    let first = if unbounded { 1 } else { goals.step_moves.first().copied().filter(|n| *n > 0).unwrap_or(moves) };
     let start = Node { pos: root.clone(), units, scope, left: first, by: None, met: None, stage: 0, base: balance(root, us) };
     let mut g = Game {
-        seer, us, places,
+        seer, us, unbounded, their_gain: goals.theirs.iter().find_map(|x| match x { Goal::Gain { by } => Some(*by), _ => None }), their_start: balance(root, !us), places,
         gain: goals.ours.iter().find_map(|x| match x { Goal::Gain { by } => Some(*by), _ => None }),
         mate_is_ours: goals.ours.contains(&Goal::Mate) || goals.steps.last() == Some(&Goal::Mate), steps, moves, step_moves: goals.step_moves.clone(),
         seen: FxHashMap::default(), threats: FxHashMap::default(), opened: 0, kept: FxHashMap::default(), most,
@@ -295,13 +332,14 @@ pub fn prove(seer: &mut Seer, root: &Chess, goals: &Goals, scope: Option<Vec<Squ
     let mut out = Proof { proven: a.numbers.pn == 0, opened: g.opened, spent: a.spent || g.seer.spent() || g.opened >= most || (a.numbers.pn != 0 && a.numbers.dn != 0), ..Default::default() };
     if out.proven {
         let mut whole = true;
-        if let Some((_, line, by)) = told(&mut g, &table, &start, &mut FxHashMap::default(), &mut whole) {
+        if let Some((_, line, by)) = told(&mut g, &table, &start, &mut FxHashMap::default(), &mut whole, &mut vec![], &mut 0) {
             out.line = line;
             out.by = Some(by);
             out.verified = whole;
         }
     } else if !out.spent {
-        let (stage, _, line, why) = untold(&mut g, &table, &start, &mut FxHashMap::default(), 0);
+        let (stage, _, line, why) = untold(&mut g, &table, &start, &mut FxHashMap::default(), 0, &mut vec![]);
+        out.never = unbounded;
         out.refuted = line;
         out.refuted_why = format!("{why} ({stage} steps met)");
     }

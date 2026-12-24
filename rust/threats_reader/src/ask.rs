@@ -144,6 +144,10 @@ pub mod frame_game;
 #[path = "frame_proof.rs"]
 pub mod frame_proof;
 
+/// STAGE R: the other side holds, never won.
+#[path = "frame_hold.rs"]
+pub mod frame_hold;
+
 /// STAGE O: the contrast, why this and not that.
 #[path = "contrast.rs"]
 pub mod contrast;

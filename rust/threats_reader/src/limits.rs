@@ -143,5 +143,7 @@ pub const FRAME_PROOF_MOVES: u32 = 8;
 pub const SEER_ENTRIES: usize = 200;
 /// INVENTED. The most moves of its own within which `contrast.rs` looks for a unit's way to a place (the door `Reach::Free`).
 pub const CONTRAST_REACH: u32 = 4;
+/// INVENTED. The bytes of stack the proof by proof number is given (it goes as deep as a line is long).
+pub const FRAME_PROOF_STACK: usize = 1 << 30;
 /// INVENTED. How many times the fuse of probes the proof by proof number may make the children of a node (it comes back to a node many times).
 pub const FRAME_PROOF_OPENINGS: u64 = 20;

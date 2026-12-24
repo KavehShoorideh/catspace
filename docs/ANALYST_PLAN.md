@@ -24420,3 +24420,40 @@ READING, said plainly. The order is a STAND-IN: it is "the smallest change first
 STOPPED HERE by Kaveh's word. LEFT UNBUILT on this line, for whoever comes back to it: a reply of the other side as a foil; the expecting from a
   model of human moves or from people; a language model for the words and as a judge of the order; how far counted under the frame and for
   pawns; a verdict of our own that settles "not won" (the draw); positions near in another sense; any position not seen while this was written.
+
+
+2026-12-24: THE OTHER SIDE HOLDS: NEVER WON (stage R; SYSTEM_SPEC 9, 'DERIVED FACTS', (27)). Kaveh, of the two things the engine lacks (it cannot
+  say a position is not won; it does not find a plan): "ok. lets do the first, then the seocnd".
+FOUND BEFORE BUILDING (`piece_index search`: draw fortress repetition holds not won disproof stalemate insufficient): no piece shows a position
+  is not won. Reused: the table of questions (`Seer`, `left`), the other side's threats, `balance`, `hangs`, the goals as data.
+THREE WAYS TRIED AND TRACED before the one kept (the rook puzzle after Bb3 a2 with the king on h7, a draw by the outside program; one run each):
+  (1) the proof by proof number with NO COUNT of moves (`frame_proof.rs`, `moves` 0: a position met again on the path is the method's own
+      disproof): the king on h4 is WON in 13 own moves, played over by the rules, 1628 probes, 1.3 s. The king on h7: at fuses of 20000 and
+      80000 the probes stopped at 18050 while the openings ran to their cap: it goes round among positions it has read, because a disproof that
+      rests on the path is never stored. I first read that as "every position reached"; it was not. Kept, with this why-not.
+      On the way two defects of mine, traced: the search goes as deep as a line is long and overran the stack (its own thread with room now);
+      the line of a proof was rebuilt through a proven position met again below itself, without end (Kaveh saw python crash four times).
+  (2) breadth first with a gain of theirs as a goal: 90625 positions of ours at 100000 probes, 108.7 s, not closed; and the king on h4 not
+      found won in the same: it follows every reply of theirs.
+  (3) the set grown one reply at a time (`frame_hold.rs`), the reply by the piece's own order: not closed at 200000 probes, 109.9 s; the census
+      by units: 7736 positions of ours where the other side had nothing left but its king. Its order gives the units away.
+INTERFACE (before the body): `frame_hold.rs`, `hold(seer, root, goals, replier) -> Held { holds, broken, spent, ours, theirs, answers,
+  verified }`, `holds(fen, fuse, setter, replier)`; the door `Opening::Hold`; Python `cs_threats.holds(fen, their_goals, fuse, replier)` and
+  `frame_game(by="hold")`, the answer's `never`; a goal of theirs `gain:<n>`; `limits.rs`: FRAME_PROOF_STACK, INVENTED.
+THE RESULT (`experiments/explain/holds.py`, their goals mate, no move, gain:1; the reply tried first named by the outside program at 5000 nodes;
+  one run each):
+  the king on h7: NEVER WON, the other side holds; walked again by the rules; 17 positions of ours opened, 303 of theirs, 507 probes, 293
+    replies asked of the teacher, 2.1 s. Against each move of ours: Bd1, Ba4, Bd2, Be3, Bf4, Bg5, Kg6, Kg7, Kg8, Kh8: the other side has no
+    move; Bxa2+: Kxa2; Bc2+: Kxc2; Bc4, Bd5, Be6, Bf7, Bg8: Kc2; Bc1: bxc1=Q; Bg7, Bf8: Kc1.
+  the bishop on d1 and not b3: NEVER WON; walked again by the rules; 19 positions of ours, 822 probes, 3.0 s.
+  the king on h4 (won): "the other side cannot hold: we win"; 236 positions of ours, 7835 probes, 28.1 s.
+  the king on h3, and the bishop on g5 and not h6 (both not won by the outside program): NOTHING SAID, the fuse of 30000 met (99.1 s, 104.8 s);
+    the king on h3 again at 200000 probes: still nothing, 14798 positions of ours opened, 765.2 s. NOT TRACED why these two grow where h7 closes.
+READING, said plainly. The engine can now say NEVER WON, with a set anyone can walk by the rules, on two of the four drawn boards asked; on the
+  other two it says nothing, and why is not traced. What the answer rests on: (a) the goal of theirs `gain:1` is a rule of thumb set by hand
+  (they are a unit ahead of the start and it stands, so we will not win), not a proof; with the goals `mate` and `no move` alone nothing
+  closes. (b) The replies were named by the outside program: it orders the reading only, and the closed set is checked without it, but with
+  our own order the set did not close. So it is the same shape as the steps: a teacher proposes, the engine proves. (c) Five boards of one
+  puzzle, all known beforehand.
+NEXT, by Kaveh's word: the second thing, that the engine does not find a plan. Open on this one: why h3 and g5 do not close; a reply order
+  of our own; whether `gain:1` as their goal is safe outside this puzzle.
