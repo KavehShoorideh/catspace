@@ -131,3 +131,6 @@ pub const COST_OPTIONS_SUM: u64 = 2;
 /// INVENTED. The most positions `forced_line` may stand on (a probe of the other side's options after a move counts one) where the caller passes
 /// none; past it the line is not found and says so.
 pub const FORCED_LINE_FUSE: u64 = 20_000;
+/// INVENTED. The most positions `frame_game` may stand on (the probes of `walk.rs`) where the caller passes none; past it what is not opened
+/// counts as not won and not held, and the answer says the fuse was met.
+pub const FRAME_GAME_FUSE: u64 = 5_000;

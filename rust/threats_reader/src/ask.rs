@@ -135,6 +135,9 @@ pub mod options;
 #[path = "walk.rs"]
 pub mod walk;
 
+#[path = "frame_game.rs"]
+pub mod frame_game;
+
 /// The one relation of the rows of a position.
 pub const CELL: &str = "cell";
 pub const EXCHANGE: &str = "exchange";

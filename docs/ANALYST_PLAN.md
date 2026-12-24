@@ -24194,3 +24194,38 @@ NOT REACHED, said plainly: positions where Black has two replies (the white king
   the mate there); the walk as arithmetic over every place at once; the fifty-move count; the declined sacrifice; `Order::Above` judged on the
   ways of takings (not run: `gain` reads every place, so it would be read first at every move; this needs the measure before any change of the
   default); several readings remembered for one name.
+
+
+2026-12-23: THE OTHER SIDE'S GOAL AND ITS REFUTATION, THE GAME UNDER A FRAME (stage J; SYSTEM_SPEC 9, 'DERIVED FACTS', (18)). Kaveh, on the queen
+  sacrifice (`1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P6/K6N w`): "the opponent has a goal, and we refute that goal. one is for their rook to enter, the
+  second is for them to give a successful check on the first rank"; then "Ok build it".
+FOUND BEFORE BUILDING (`piece_index search`: threat, refute, race, defence, proof number, attractor): the forced line and its table (`walk.rs`,
+  reused: `Seer`, `left`); the mate by proof number (`mate.rs`, held beside it); the naming of a defence by where a quiet move lands (`ask.rs`,
+  the words reused); nothing that asks the other side's goal of a position or follows every reply under a frame.
+INTERFACE (before the body). `cs_threats.frame_game(fen, fuse=FRAME_GAME_FUSE, scope="meeting"|"every", threats=True) -> dict`
+  (`rust/threats_reader/src/frame_game.rs`): threats (the other side's mates in one were we to pass), moves (each of ours: how it meets each
+  threat, what it comes to), chosen, replies (grouped by threat and by what our answer comes to), won_in, held, line, verified, scope, positions,
+  states, fused. Doors: `Scope { Meeting, Every }`, `Threats { Asked, Not }`. `limits.rs`: FRAME_GAME_FUSE 5000 probes, INVENTED.
+BEFORE IT (one run each): `forced_line` on the queen sacrifice finds nothing at the start (38 probes), after Qf8+ Rxf8 (10 probes) and after Nf2
+  (11 probes). The outside program at 15 s: Qf8+ wins, Qxb3 and d8=R+ draw; after Qf8+ Rxf8, Nf2 is mate in 30, Ng3 a draw (Rf1+ Nxf1 leaves Black
+  no move), d8=R+ loses to a mate in 6. The mate by proof number after Qf8+ Rxf8: not decided at 2000000 positions opened, 2.4 s.
+BUILT, AND WHAT IT SAYS (`experiments/explain/frame_game.py`, fuse 5000, one run):
+  the queen sacrifice after the queen is taken: the threat Rf1#; the units in the game h1 and d7. Nf2 stands between: not settled before the fuse,
+  chosen. Ng3 brings a guard: NOT HELD, "after f8f1 then g3f1 leaves the other side no move". d8=Q+ and d8=R+ give check: not held (after Rxd8 the
+  threat is Rd1#, and Ng3 does not meet it). d8=B and d8=N do not meet Rf1. After Nf2 the 11 replies of the rook fall into three groups: 7 after
+  which we mate at once (the rook left the files it guards), Rxf2 (it threatens Rf1# and we mate first), and Rd8, Rg8, Rh8, answered Nd1, not
+  settled. 5000 probes, 2894 positions of ours met, 5.78 s. With no threat asked: 5000 probes, 6611 positions met, 5.09 s (both met the fuse, so
+  this is not a count of what asking first saves).
+  the rook puzzle after a2, the white king on h7: no threat stands. Kg6, Kg7, Kg8, Kh8 and seven moves of the bishops are NOT HELD: each "leaves
+  the other side no move". Bg7 and Bf8 are held (Kc1, and the bishop comes back). Not won before the fuse: 5000 probes, 16949 positions met.
+READING. The reasoning Kaveh named is there and says the right things at the first move: what Black threatens, which moves meet it and how, and
+  why the natural guard from g3 fails (the draw). The replies do fall into few groups. NOT REACHED, said plainly: neither position is settled.
+  (1) The queen sacrifice: the graph does not close because the rook may leave its post by taking the pawn on d7 and then wander; what punishes
+  that is a GAIN (c6 takes the rook), and our only goal in this game is mate. The win itself (the knight to f6, the g pawn through) is a
+  promotion 30 moves from mate. Both need a goal of ours other than mate: the next stage. (2) The king on h7: CORRECTION to the note above, which
+  said the reason was "two replies". Traced: every step of the king from h7 leaves Black no move, so White must first spend a move of a bishop,
+  and the blow one condition short names only the king as its scope. It is a question of scope before it is a question of replies. A kind of the
+  walk that follows every reply was written and taken out again: it won nothing the walk by one reply does not, and cost 20000 probes there.
+  (3) A probe here costs about 1 ms against 0.12 ms in the forced line (the table is carried across thousands of positions far apart); not traced.
+NEXT, not a go: a goal of ours beside mate (a gain that stands; a promotion one condition short), so that a reply which gives up material ends
+  the line as won for the count; the scope widened by one unit when no step of the scope is held; the probe's cost traced.

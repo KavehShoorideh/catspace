@@ -22,6 +22,8 @@
 //!        the way "options" (`options.rs`): the kinds borne, check, option, moves, options (what a side can do, and why not the rest)
 //!   forced_line(fen, fuse=FORCED_LINE_FUSE) -> dict   the forced line and the walk under a frame for the side to move (`walk.rs`): won, moves,
 //!        walk_from, blow, unmet, scope, verified, positions, fused, work {kind: (readings, cutoffs)}, entries, microseconds, along
+//!   frame_game(fen, fuse=FRAME_GAME_FUSE, scope="meeting", threats=True) -> dict   the other side's threat, the moves that meet it, and the game
+//!        under a frame (`frame_game.rs`): threats, moves, chosen, replies (grouped by threat), won_in, held, line, verified, scope, positions, states
 //! The `why` strings are the Python's word for word. Every function releases the GIL while it reads.
 
 mod ask;
@@ -316,6 +318,52 @@ fn py_ask_game<'py>(py: Python<'py>, fen: &str, moves: Vec<String>, kinds: Vec<S
     Ok(out)
 }
 
+/// THE OTHER SIDE'S GOAL AND ITS REFUTATION, THE GAME UNDER A FRAME for the side to move (`frame_game.rs`, SYSTEM_SPEC 9, 'DERIVED FACTS', (18)).
+#[pyfunction]
+#[pyo3(name = "frame_game", signature = (fen, fuse=limits::FRAME_GAME_FUSE, scope="meeting", threats=true))]
+fn py_frame_game<'py>(py: Python<'py>, fen: &str, fuse: u64, scope: &str, threats: bool) -> PyResult<Bound<'py, PyDict>> {
+    use ask::frame_game::{frame_game, Scope, Threats};
+    let sc = match scope { "meeting" => Scope::Meeting, "every" => Scope::Every, x => return Err(PyValueError::new_err(format!("scope is `meeting` or `every`, not `{x}`"))) };
+    let th = if threats { Threats::Asked } else { Threats::Not };
+    let g = py.allow_threads(|| frame_game(fen, fuse, sc, th)).map_err(PyValueError::new_err)?;
+    let d = PyDict::new(py);
+    d.set_item("threats", g.threats.clone())?;
+    let moves = PyList::empty(py);
+    for m in &g.moves {
+        let x = PyDict::new(py);
+        x.set_item("uci", &m.uci)?;
+        x.set_item("meets", m.meets.clone())?;
+        x.set_item("comes_to", &m.comes_to)?;
+        moves.append(x)?;
+    }
+    d.set_item("moves", moves)?;
+    d.set_item("chosen", g.chosen.clone())?;
+    let replies = PyList::empty(py);
+    for r in &g.replies {
+        let x = PyDict::new(py);
+        x.set_item("threats", r.threats.clone())?;
+        x.set_item("replies", r.replies.clone())?;
+        x.set_item("answers", r.answers.clone())?;
+        x.set_item("comes_to", r.comes_to.clone())?;
+        replies.append(x)?;
+    }
+    d.set_item("replies", replies)?;
+    d.set_item("won_in", g.won_in)?;
+    d.set_item("held", g.held)?;
+    d.set_item("line", g.line.clone())?;
+    d.set_item("verified", g.verified)?;
+    d.set_item("scope", g.scope.clone())?;
+    d.set_item("positions", g.positions)?;
+    d.set_item("states", g.states)?;
+    d.set_item("fused", g.fused)?;
+    let w = PyDict::new(py);
+    for (k, r, c) in &g.work { w.set_item(k, (*r, *c))?; }
+    d.set_item("work", w)?;
+    d.set_item("entries", g.entries)?;
+    d.set_item("microseconds", g.microseconds)?;
+    Ok(d)
+}
+
 /// THE FORCED LINE AND THE WALK UNDER A FRAME for the side to move (`walk.rs`, SYSTEM_SPEC 9, 'DERIVED FACTS', (17)).
 #[pyfunction]
 #[pyo3(name = "forced_line", signature = (fen, fuse=limits::FORCED_LINE_FUSE))]
@@ -376,7 +424,9 @@ fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_ask, m)?)?;
     m.add_function(wrap_pyfunction!(py_ask_game, m)?)?;
     m.add_function(wrap_pyfunction!(py_forced_line, m)?)?;
+    m.add_function(wrap_pyfunction!(py_frame_game, m)?)?;
     m.add("FORCED_LINE_FUSE", limits::FORCED_LINE_FUSE)?;
+    m.add("FRAME_GAME_FUSE", limits::FRAME_GAME_FUSE)?;
     m.add("ASK_BUDGET", limits::ASK_BUDGET)?;
     m.add("TAKINGS_FUSE", limits::TAKINGS_FUSE)?;
     m.add("FUSE_POSITIONS", limits::FUSE_POSITIONS)?;

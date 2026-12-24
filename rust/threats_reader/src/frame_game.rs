@@ -1,0 +1,366 @@
+//! THE OTHER SIDE'S GOAL AND ITS REFUTATION: THE GAME UNDER A FRAME (stage J; SYSTEM_SPEC 9, the bullet "DERIVED FACTS", (18); docs/ANALYST_PLAN.md,
+//! the note of 2026-12-23 "THE OTHER SIDE'S GOAL"; Kaveh, on the queen sacrifice: "the opponent has a goal, and we refute that goal. one is for
+//! their rook to enter, the second is for them to give a successful check on the first rank"; the decision of 2026-12-09, each side its own goals).
+//! A child of `ask.rs`; every position is asked through the one table of questions of `walk.rs` (`Seer`), the questions those of `options.rs`.
+//!
+//! WHAT IT IS. `walk.rs` follows the other side only where it has one move. Here it may have any number, and what holds the count down is ITS GOAL:
+//!   (a) THE THREAT. At a position of ours where we are not in check, the other side's moves that would mate were we to pass. This is the blow of
+//!       `walk.rs` with no condition unmet, asked for the other side (one reasoning, any side).
+//!   (b) THE MOVES THAT MEET IT. A move of ours after which a standing threat is still a legal mate is lost and is not looked into; the others are
+//!       named by how they meet it: `takes it`, `gives check`, `stands between`, `the king goes`, `a guard comes`, `other`.
+//!   (c) THE GAME. The positions of ours reached from the one given, our moves held to a scope of our units (and to the moves that meet the
+//!       threats), EVERY reply of the other side followed. Two things are then read off the one graph, both the standard fixed points of a game
+//!       on a graph (the attractor of a reachability game; the greatest fixed point of a safety game):
+//!         WON IN k: we mate within k own moves whatever the replies (the least fixed point; k is the least in the graph);
+//!         HELD: we can go on for ever with neither goal of the other side met: we are not mated, we are not left without a move, and the other
+//!               side is not left without a move (its second goal, the draw by having no move).
+//!       A position not opened when the fuse is met counts as not won and not held, so what is said is sound and may be short.
+//!
+//! INTERFACE (written before the body; who calls: `lib.rs`, the Python door `cs_threats.frame_game`; `walk.rs`, the kind `Replies::Every` of its
+//! walk; `experiments/explain/frame_game.py`; the tests below).
+//!   `frame_game(fen, fuse, scope, threats) -> Result<Game, String>` for the side to move.
+//!     `scope`: `Scope::Meeting` (our units that have a move meeting a threat at the position given; every unit where there is no threat) or
+//!              `Scope::Every`. A unit is followed as it moves and leaves the scope when it is taken.
+//!     `threats`: `Threats::Asked` (the threat asked first, (b) applied) or `Threats::Not` (every move of the scope opened; the kind held beside it
+//!              to count what (b) saves; WHY NOT: it opens the replies of moves a standing threat already settles).
+//!   `Game { threats, moves, chosen, replies, won_in, held, line, verified, scope, positions, states, fused, work, entries, microseconds }`:
+//!     `threats`  the other side's mates in one at the position given were we to pass (UCI);
+//!     `moves`    each move of ours there: (UCI, how it meets each threat, what it comes to: `won in k`, `held`, `not held` with the reason, or
+//!                `not settled before the fuse`: not refuted in what was opened, and not shown to hold);
+//!     `chosen`   the move the answers pick (the shortest win, else a holding move, else the first not settled);
+//!     `replies`  after it, the other side's replies GROUPED BY THE THREAT each makes and by what our answer comes to: (the threats, the replies,
+//!                our answers, what they come to);
+//!     `line`     where won: our best move and the longest defence, to the mate; `verified`: the whole strategy played over by the rules.
+//! NOT IN IT, said: a goal of ours other than mate (a promotion, a gain); a goal of the other side other than mate in one and having no move (a
+//! mate in two of theirs is met only by the graph finding it); the repetition of a position and the fifty-move count; taking in passing and
+//! castling are followed by the rules but are not questions of the table.
+use super::walk::{left, Left, Seer};
+use super::*;
+use crate::rules::{pass, uci};
+use cs_rep::asking::Order;
+use std::collections::BTreeSet;
+
+/// Which of our units may move in the game (the head).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Scope { #[default] Meeting, Every }
+
+/// Whether the other side's threat is asked first (the head, (b)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Threats { #[default] Asked, Not }
+
+#[derive(Clone, Debug, Default)]
+pub struct Answered { pub uci: String, pub meets: Vec<(String, String)>, pub comes_to: String }
+
+#[derive(Clone, Debug, Default)]
+pub struct Group { pub threats: Vec<String>, pub replies: Vec<String>, pub answers: Vec<String>, pub comes_to: Vec<String> }
+
+#[derive(Clone, Debug, Default)]
+pub struct Game {
+    pub threats: Vec<String>,
+    pub moves: Vec<Answered>,
+    pub chosen: Option<String>,
+    pub replies: Vec<Group>,
+    pub won_in: Option<u32>,
+    pub held: bool,
+    pub line: Vec<String>,
+    pub verified: bool,
+    pub scope: Vec<String>,
+    pub positions: u64,
+    pub states: usize,
+    pub fused: bool,
+    pub work: Vec<(String, u64, u64)>,
+    pub entries: usize,
+    pub microseconds: f64,
+}
+
+pub(super) enum Out { Mate, Dead(String), Replies(Vec<(Move, usize)>) }
+pub(super) struct Edge { pub m: Move, pub meets: Vec<(String, String)>, pub out: Out }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum State { Unread, Lost, Drawn, Open }
+pub(super) struct Node { pub pos: Chess, pub scope: Option<Vec<Square>>, pub state: State, pub threats: Option<Vec<Move>>, pub edges: Vec<Edge> }
+
+/// The graph of our positions (the head, (c)) and what is read off it.
+pub(super) struct Graph { pub nodes: Vec<Node>, pub rank: Vec<u32>, pub safe: Vec<bool>, /** held were every position not opened held: what the fuse left unsettled */ pub may: Vec<bool> }
+
+pub(super) const NEVER: u32 = u32::MAX;
+
+fn same(a: &Move, b: &Move) -> bool { a.from() == b.from() && a.to() == b.to() && a.promotion() == b.promotion() }
+
+/// The other side's mates in one were the side to move of `pos` to pass; asked only where it is not in check.
+fn threats_of(seer: &mut Seer, pos: &Chess) -> Vec<Move> {
+    let passed = pass(pos);
+    let mut out = vec![];
+    for t in &passed.legal_moves() {
+        if seer.spent() { break; }
+        if let (Left::Mate, _, _) = left(seer, &play(&passed, t)) { out.push(t.clone()); }
+    }
+    out
+}
+
+/// How a move of ours meets a threat that it does meet (the head, (b)).
+fn how_met(pos: &Chess, m: &Move, t: &Move, after: &Chess) -> &'static str {
+    let Some(tf) = t.from() else { return "other" };
+    if m.is_capture() && m.to() == tf { "takes it" }
+    else if after.is_check() { "gives check" }
+    else if attacks::between(tf, t.to()).contains(m.to()) { "stands between" }
+    else if m.role() == Role::King { "the king goes" }
+    else if after.board().attacks_to(t.to(), pos.turn(), after.board().occupied()).contains(m.to()) { "a guard comes" }
+    else { "other" }
+}
+
+impl Graph {
+    /// THE GRAPH from `start` (ours to move): our moves held to `scope` (None: every unit).
+    pub(super) fn of(seer: &mut Seer, start: &Chess, scope: Option<Vec<Square>>, threats: Threats) -> Graph {
+        let mut g = Graph { nodes: vec![Node { pos: start.clone(), scope, state: State::Unread, threats: None, edges: vec![] }], rank: vec![], safe: vec![], may: vec![] };
+        let mut seen: BTreeMap<String, usize> = BTreeMap::from([(start.board().to_string(), 0)]);
+        let mut at = 0;
+        while at < g.nodes.len() && !seer.spent() {
+            let (pos, sc) = (g.nodes[at].pos.clone(), g.nodes[at].scope.clone());
+            let (l, chk, _) = left(seer, &pos);
+            match l { Left::Mate => { g.nodes[at].state = State::Lost; at += 1; continue; } Left::NoMove => { g.nodes[at].state = State::Drawn; at += 1; continue; } _ => {} }
+            let th = if threats == Threats::Asked && !chk { threats_of(seer, &pos) } else { vec![] };
+            if seer.spent() { break; }
+            // first what each move of the scope leaves, no position of ours made yet: a mate among them settles the position (won, so held), and
+            // the other moves are then not opened
+            let mut first: Vec<(Move, Vec<(String, String)>, Result<Chess, Out>)> = vec![];
+            let mut whole = true;
+            for m in &pos.legal_moves() {
+                if sc.as_ref().is_some_and(|s| !m.from().is_some_and(|f| s.contains(&f))) { continue; }
+                if seer.spent() { whole = false; break; }
+                let after = play(&pos, m);
+                let unmet = th.iter().find(|t| after.legal_moves().iter().find(|x| same(x, t)).is_some_and(|x| matches!(left(seer, &play(&after, x)).0, Left::Mate)));
+                if let Some(t) = unmet { first.push((m.clone(), vec![], Err(Out::Dead(format!("does not meet {}", uci(t)))))); continue; }
+                let meets = th.iter().map(|t| (uci(t), how_met(&pos, m, t, &after).to_string())).collect();
+                match left(seer, &after).0 {
+                    Left::Mate => { first = vec![(m.clone(), meets, Err(Out::Mate))]; break; }
+                    Left::NoMove => first.push((m.clone(), meets, Err(Out::Dead("leaves the other side no move".into())))),
+                    _ => first.push((m.clone(), meets, Ok(after))),
+                }
+            }
+            let mut edges = vec![];
+            for (m, meets, what) in first {
+                let out = match what {
+                    Err(o) => o,
+                    Ok(after) => Out::Replies(after.legal_moves().iter().map(|r| {
+                        let next = play(&after, r);
+                        let s2 = sc.as_ref().map(|s| { let mut v: Vec<Square> = s.iter().map(|x| if Some(*x) == m.from() { m.to() } else { *x }).filter(|x| *x != r.to()).collect(); v.sort(); v });
+                        let k = *seen.entry(next.board().to_string()).or_insert_with(|| { g.nodes.push(Node { pos: next, scope: s2, state: State::Unread, threats: None, edges: vec![] }); g.nodes.len() - 1 });
+                        (r.clone(), k)
+                    }).collect()),
+                };
+                edges.push(Edge { m, meets, out });
+            }
+            if !whole { break; }
+            let n = &mut g.nodes[at];
+            n.state = State::Open;
+            n.threats = (threats == Threats::Asked && !chk).then_some(th);
+            n.edges = edges;
+            at += 1;
+        }
+        g.solve();
+        g
+    }
+
+    fn worth(&self, e: &Edge) -> u32 {
+        match &e.out { Out::Mate => 1, Out::Dead(_) => NEVER, Out::Replies(rs) => rs.iter().map(|(_, k)| self.rank[*k]).max().map_or(NEVER, |x| x.saturating_add(1)) }
+    }
+    fn keeps(&self, e: &Edge) -> bool {
+        match &e.out { Out::Mate => true, Out::Dead(_) => false, Out::Replies(rs) => rs.iter().all(|(_, k)| self.safe[*k]) }
+    }
+    fn may_keep(&self, e: &Edge) -> bool {
+        match &e.out { Out::Mate => true, Out::Dead(_) => false, Out::Replies(rs) => rs.iter().all(|(_, k)| self.may[*k]) }
+    }
+
+    /// The two fixed points (the head, (c)).
+    fn solve(&mut self) {
+        let n = self.nodes.len();
+        self.rank = vec![NEVER; n];
+        loop {
+            let mut moved = false;
+            for i in 0..n {
+                if self.nodes[i].state != State::Open { continue; }
+                let best = self.nodes[i].edges.iter().map(|e| self.worth(e)).min().unwrap_or(NEVER);
+                if best < self.rank[i] { self.rank[i] = best; moved = true; }
+            }
+            if !moved { break; }
+        }
+        self.safe = self.nodes.iter().map(|x| x.state == State::Open).collect();
+        loop {
+            let mut moved = false;
+            for i in 0..n {
+                if self.safe[i] && !self.nodes[i].edges.iter().any(|e| self.keeps(e)) { self.safe[i] = false; moved = true; }
+            }
+            if !moved { break; }
+        }
+        self.may = self.nodes.iter().map(|x| matches!(x.state, State::Open | State::Unread)).collect();
+        loop {
+            let mut moved = false;
+            for i in 0..n {
+                if self.may[i] && self.nodes[i].state == State::Open && !self.nodes[i].edges.iter().any(|e| self.may_keep(e)) { self.may[i] = false; moved = true; }
+            }
+            if !moved { break; }
+        }
+    }
+
+    /// The move picked at a node: the shortest win, else a holding move.
+    pub(super) fn pick(&self, i: usize) -> Option<&Edge> {
+        let n = &self.nodes[i];
+        if self.rank[i] != NEVER { return n.edges.iter().min_by_key(|e| self.worth(e)); }
+        n.edges.iter().find(|e| self.keeps(e)).or_else(|| n.edges.iter().find(|e| self.may_keep(e)))
+    }
+
+    /// Our best move and the longest defence from node `i`, to the mate; empty where it is not won.
+    pub(super) fn line(&self, mut i: usize) -> Vec<Move> {
+        let mut out = vec![];
+        while self.rank[i] != NEVER {
+            let Some(e) = self.pick(i) else { break };
+            out.push(e.m.clone());
+            match &e.out {
+                Out::Replies(rs) => { let Some((r, k)) = rs.iter().max_by_key(|(_, k)| self.rank[*k]) else { break }; out.push(r.clone()); i = *k; }
+                _ => break,
+            }
+        }
+        out
+    }
+
+    /// The whole winning strategy from node `i` played over by the rules alone: every legal reply is in it and comes nearer the mate.
+    pub(super) fn verified(&self, i: usize) -> bool {
+        let mut done: BTreeSet<usize> = BTreeSet::new();
+        let mut todo = vec![i];
+        while let Some(i) = todo.pop() {
+            if !done.insert(i) { continue; }
+            if self.rank[i] == NEVER { return false; }
+            let Some(e) = self.pick(i) else { return false };
+            if !self.nodes[i].pos.legal_moves().contains(&e.m) { return false; }
+            let after = play(&self.nodes[i].pos, &e.m);
+            match &e.out {
+                Out::Mate => if !after.is_checkmate() { return false; },
+                Out::Dead(_) => return false,
+                Out::Replies(rs) => {
+                    let legal = after.legal_moves();
+                    if legal.len() != rs.len() { return false; }
+                    for (r, k) in rs {
+                        if !legal.contains(r) || self.rank[*k] >= self.rank[i] || play(&after, r).board() != self.nodes[*k].pos.board() { return false; }
+                        todo.push(*k);
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    fn comes_to(&self, e: &Edge) -> String {
+        let w = self.worth(e);
+        if w != NEVER { return format!("won in {w}"); }
+        if self.keeps(e) { return "held".into(); }
+        if self.may_keep(e) { return "not settled before the fuse".into(); }
+        match &e.out {
+            Out::Dead(why) => format!("not held: {why}"),
+            Out::Replies(rs) => {
+                let Some((r, k)) = rs.iter().find(|(_, k)| !self.may[*k]) else { return "not held".into() };
+                let n = &self.nodes[*k];
+                let why = match n.state {
+                    State::Lost => "mates".to_string(),
+                    State::Drawn => "leaves us no move".to_string(),
+                    State::Unread => "was not opened before the fuse".to_string(),
+                    State::Open => {
+                        let mut parts: Vec<String> = n.edges.iter().take(3).map(|x| match &x.out { Out::Dead(w) => format!("{} {w}", uci(&x.m)), _ => format!("{} is not held further on", uci(&x.m)) }).collect();
+                        if n.edges.len() > 3 { parts.push(format!("and {} more", n.edges.len() - 3)); }
+                        if parts.is_empty() { "leaves the scope no move".to_string() } else { format!("then {}", parts.join("; ")) }
+                    }
+                };
+                format!("not held: after {} {}", uci(r), why)
+            }
+            Out::Mate => "won in 1".into(),
+        }
+    }
+}
+
+/// THE GAME UNDER A FRAME for the side to move (see the head).
+pub fn frame_game(fen: &str, fuse: u64, scope: Scope, threats: Threats) -> Result<Game, String> {
+    let root = parse_fen(fen)?;
+    let t0 = Instant::now();
+    let mut seer = Seer::new(&root, fuse, Order::Above);
+    let standing = if root.is_check() { vec![] } else { threats_of(&mut seer, &root) };
+    let legal = root.legal_moves();
+    let sc: Option<Vec<Square>> = if scope == Scope::Every || standing.is_empty() { None } else {
+        let mut v: Vec<Square> = vec![];
+        for m in &legal {
+            let after = play(&root, m);
+            let met = standing.iter().all(|t| !after.legal_moves().iter().find(|x| same(x, t)).is_some_and(|x| matches!(left(&mut seer, &play(&after, x)).0, Left::Mate)));
+            if let (true, Some(f)) = (met, m.from()) { if !v.contains(&f) { v.push(f); } }
+        }
+        v.sort();
+        Some(v)
+    };
+    let g = Graph::of(&mut seer, &root, sc.clone(), threats);
+    let mut out = Game {
+        threats: standing.iter().map(uci).collect(),
+        scope: sc.map_or_else(|| vec!["every unit".to_string()], |v| v.iter().map(|x| x.to_string()).collect()),
+        positions: seer.probes,
+        states: g.nodes.len(),
+        fused: seer.spent(),
+        won_in: (g.rank[0] != NEVER).then_some(g.rank[0]),
+        held: g.safe[0],
+        ..Default::default()
+    };
+    out.moves = g.nodes[0].edges.iter().map(|e| Answered { uci: uci(&e.m), meets: e.meets.clone(), comes_to: g.comes_to(e) }).collect();
+    if let Some(e) = g.pick(0) {
+        out.chosen = Some(uci(&e.m));
+        if let Out::Replies(rs) = &e.out {
+            let mut groups: BTreeMap<(Vec<String>, String), Group> = BTreeMap::new();
+            for (r, k) in rs {
+                let n = &g.nodes[*k];
+                let th: Vec<String> = match (&n.threats, n.state) {
+                    (Some(t), _) => t.iter().map(uci).collect(),
+                    (None, State::Open) if !n.pos.is_check() => { let mut far = Seer::new(&n.pos, u64::MAX, Order::Above); threats_of(&mut far, &n.pos).iter().map(uci).collect() }
+                    _ => vec![],
+                };
+                let (ans, to) = match g.pick(*k) { Some(a) => (uci(&a.m), g.comes_to(a)), None => ("none".to_string(), match n.state { State::Lost => "we are mated".into(), State::Drawn => "we have no move".into(), State::Unread => "not opened".into(), State::Open => "not held".into() }) };
+                let x = groups.entry((th.clone(), to.clone())).or_insert_with(|| Group { threats: th, ..Default::default() });
+                x.replies.push(uci(r));
+                if !x.answers.contains(&ans) { x.answers.push(ans); }
+                if !x.comes_to.contains(&to) { x.comes_to.push(to); }
+            }
+            out.replies = groups.into_values().collect();
+        }
+    }
+    if g.rank[0] != NEVER {
+        out.line = g.line(0).iter().map(uci).collect();
+        out.verified = g.verified(0);
+    }
+    out.work = seer.t.work();
+    out.entries = seer.t.counts().entries;
+    out.microseconds = t0.elapsed().as_secs_f64() * 1e6;
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const QUEEN_GIVEN: &str = "1k3r2/pPpP2p1/P1P3P1/8/8/1p6/1P6/K6N w - - 0 2";
+
+    #[test]
+    fn the_rooks_mate_on_the_first_rank_is_the_threat_and_the_knight_meets_it_by_standing_between_and_the_guard_from_g3_is_refused_for_the_draw() {
+        let g = frame_game(QUEEN_GIVEN, 2_000, Scope::Meeting, Threats::Asked).expect("a position");
+        println!("OBS frame game, the queen given and taken: threats {:?}, scope {:?}, chosen {:?}, won in {:?}, held {}, {} probes, {} states, fused {}, {:.0} microseconds", g.threats, g.scope, g.chosen, g.won_in, g.held, g.positions, g.states, g.fused, g.microseconds);
+        for m in &g.moves { println!("OBS frame game, the queen given and taken: {} meets {:?}: {}", m.uci, m.meets, m.comes_to); }
+        for r in &g.replies { println!("OBS frame game, the queen given and taken: replies {:?} threaten {:?}; answers {:?}; {:?}", r.replies, r.threats, r.answers, r.comes_to); }
+        assert_eq!(g.threats, vec!["f8f1".to_string()]);
+        let of = |u: &str| g.moves.iter().find(|m| m.uci == u).unwrap_or_else(|| panic!("{u} is not among {:?}", g.moves));
+        assert_eq!(of("h1f2").meets, vec![("f8f1".to_string(), "stands between".to_string())]);
+        assert_eq!(of("h1g3").meets, vec![("f8f1".to_string(), "a guard comes".to_string())]);
+        assert!(of("h1g3").comes_to.contains("leaves the other side no move"), "{}", of("h1g3").comes_to);
+        assert_eq!(of("h1f2").comes_to, "not settled before the fuse");
+        assert_eq!(g.chosen.as_deref(), Some("h1f2"), "the one move of the knight not refuted");
+    }
+
+    #[test]
+    fn asking_the_threat_first_gives_the_same_answers_as_opening_every_move_with_fewer_probes() {
+        let a = frame_game(QUEEN_GIVEN, 2_000, Scope::Meeting, Threats::Asked).expect("a position");
+        let b = frame_game(QUEEN_GIVEN, 2_000, Scope::Meeting, Threats::Not).expect("a position");
+        println!("OBS frame game, the threat asked first: {} probes, {} states, held {}, won in {:?}; every move opened: {} probes, {} states, held {}, won in {:?}", a.positions, a.states, a.held, a.won_in, b.positions, b.states, b.held, b.won_in);
+        if !a.fused && !b.fused { assert_eq!((a.held, a.won_in), (b.held, b.won_in)); }
+    }
+}

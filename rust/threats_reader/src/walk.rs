@@ -26,7 +26,7 @@
 //! `positions` counts PROBES: one position of the other side asked its check and its options. The fuse is on them.
 //! NOT IN IT, said: a reply set of more than one move; the walk as arithmetic with no step verified (the lemma over every place at once); the
 //! fifty-move count and the repetition of a position (a line found is short of both on the board as it is; nothing here counts them); a blow that
-//! needs two units to come.
+//! needs two units to come. Every reply of the other side followed is `frame_game.rs` (stage J), which shares the table and the probe of this file.
 use super::options::{options_held, Options, CHECK, OPTIONS};
 use super::*;
 use crate::rules::uci;
@@ -71,11 +71,11 @@ fn along(root: &Chess, moves: &[Move], order: Order) -> Vec<Along> {
 }
 
 /// The one table kept along the search: a position is stepped to by the change of rows between it and the last one asked.
-struct Seer { t: Table, cells: Vec<Fact>, probes: u64, fuse: u64, read: Vec<String>, cut: Vec<String> }
+pub(super) struct Seer { pub(super) t: Table, cells: Vec<Fact>, pub(super) probes: u64, fuse: u64, read: Vec<String>, cut: Vec<String> }
 
 impl Seer {
-    fn new(pos: &Chess, fuse: u64, order: Order) -> Seer { let mut t = Table::new(); t.order(order); Seer { t, cells: rows_of(pos), probes: 0, fuse, read: vec![], cut: vec![] } }
-    fn spent(&self) -> bool { self.probes >= self.fuse }
+    pub(super) fn new(pos: &Chess, fuse: u64, order: Order) -> Seer { let mut t = Table::new(); t.order(order); Seer { t, cells: rows_of(pos), probes: 0, fuse, read: vec![], cut: vec![] } }
+    pub(super) fn spent(&self) -> bool { self.probes >= self.fuse }
     /// Whether the side to move of `pos` is in check, and its options, as the table answers.
     fn see(&mut self, pos: &Chess) -> (bool, Vec<(Square, Square)>) {
         self.probes += 1;
@@ -97,9 +97,9 @@ impl Seer {
 }
 
 /// What a move of the mover leaves the other side: lost (mate), drawn at once (no move, no check), one reply (the reply), or more.
-enum Left { Mate, NoMove, One(Move), More }
+pub(super) enum Left { Mate, NoMove, One(Move), More }
 
-fn left(seer: &mut Seer, after: &Chess) -> (Left, bool, Vec<(Square, Square)>) {
+pub(super) fn left(seer: &mut Seer, after: &Chess) -> (Left, bool, Vec<(Square, Square)>) {
     let (chk, opts) = seer.see(after);
     let legal = after.legal_moves();
     let l = if opts.is_empty() && legal.is_empty() { if chk { Left::Mate } else { Left::NoMove } }
