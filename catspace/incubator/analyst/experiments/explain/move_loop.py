@@ -34,12 +34,21 @@ reader's best safe move, then a strike, then the choice of the kind before, then
 (seconds since the reading began, the move, what gave it). `turn(b, limit=S)` is GAME MODE: the plan's proof is given what is left of S
 seconds and stops there (a plan not proven in the time is KEPT, not dropped), and the move in hand is played; with no limit it is ANALYSIS
 MODE and every stage runs to its end. THE DEBUG SWITCH `--trace MS` prints the move in hand at every MS milliseconds (read off the changes).
+THE PLAN PROVEN IN PARTS (2026-12-24, stage V; SYSTEM_SPEC 9, 'DERIVED FACTS', (31); the trace of stage U: the proof was all or nothing, a
+drawing move in hand for two minutes; Kaveh: "do it"). HOW THE PLAN COMES INTO THE HAND IS A DOOR, `HANDS`: `whole` is the kind before (the move
+of the plan in hand only when every step is proven; kept; why not: nothing of the plan is in hand until the whole proof ends); `steps`, the kind
+asked, proves the FIRST k steps for k = 1, 2, 4, ... (`ladder`) and then all of them, each a proof of its own by the same door
+(`frame_game(by="proof", steps=steps[:k])`), and the move of each part proven goes into the hand at once, said as "k of n steps proven". A PART
+PROVEN IS NOT A WIN PROVEN: it says the first k steps are forced against every reply and nothing of what follows; played at a limit of time it
+rests on whoever set the plan for the rest, and that is said in the choice (`Turn.by` is `plan in part`). A part refuted, or the whole refuted,
+takes the plan's move out of the hand again. The parts are proven afresh, nothing of one proof is kept for the next (the price is measured in
+the plan note).
 Takes: `python -m catspace.incubator.analyst.experiments.explain.move_loop [--planner outside|none] [--secs S] [--fuse N] [--moves N]
-[--most N] [--limit S] [--trace MS] [<name> "<fen>" ...]`: the loop plays the side to move against the outside program (0.2 s a move) for
+[--most N] [--limit S] [--trace MS] [--hand steps|whole] [<name> "<fen>" ...]`: the loop plays the side to move against the outside program (0.2 s a move) for
 `--most` own moves at most; `--limit` seconds a move (game mode).
 Gives: OBS lines, the stages of every move; it writes nothing. Who calls: a person; `docs/ANALYST_PLAN.md` quotes its lines.
 INVENTED numbers, an experiment's: the fuse of 400 probes for what stands, 150000 for a proof, 9 own moves a step, 2 drops, the teacher's 10 s,
-the gain of 3 that ends a line.
+the gain of 3 that ends a line, the ladder of parts (1, 2, 4, ... below half the steps).
 NOT IN IT, said: a belief about their goal beyond what stands at once; a plan of our own making; what is new since the last move (each stage
 is read whole again); a plan kept after it is lost.
 """
@@ -62,13 +71,23 @@ GIVEN = [("the rook puzzle after the king takes", "8/8/B6B/8/7K/p7/1p6/bk6 w - -
          ("the queen sacrifice from the first move", "1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P6/K6N w - - 0 1")]
 STANDS_FUSE, PROOF_FUSE, MOVES, DROPS, GAIN = 400, 150_000, 9, 2, 3
 PLANNERS = ("outside", "given", "none")
+HANDS = ("steps", "whole")
+
+
+def ladder(n: int) -> list:
+    """The parts of a plan of `n` steps proven before the whole: the first 1, 2, 4, ... steps, below half of them (INVENTED, the head)."""
+    out, k = [], 1
+    while 2 * k < n:
+        out.append(k)
+        k *= 2
+    return out
 
 
 @dataclass
 class Turn:
     move: chess.Move
     stages: list = field(default_factory=list)   # (name, words, seconds)
-    by: str = ""                                 # "plan", "strike", "quiet"
+    by: str = ""                                 # "plan", "plan in part", "strike", "quiet"
     available: list = field(default_factory=list)   # (seconds since the reading began, the move in its own writing, what gave it)
 
 
@@ -82,8 +101,10 @@ def san_line(b: chess.Board, ucis: list) -> str:
 class Loop:
     """THE LOOP. `turn(b)` gives the move for the side to move of `b` and the stages said; the plan is held between calls."""
 
-    def __init__(self, planner: str = "outside", steps: list | None = None, player: CP.Player | None = None, eng=None, secs: float = 10.0, fuse: int = PROOF_FUSE, moves: int = MOVES):
+    def __init__(self, planner: str = "outside", steps: list | None = None, player: CP.Player | None = None, eng=None, secs: float = 10.0, fuse: int = PROOF_FUSE, moves: int = MOVES, hand: str = "steps"):
         assert planner in PLANNERS, planner
+        assert hand in HANDS, hand
+        self.hand = hand
         self.planner, self.player, self.eng, self.secs, self.fuse, self.moves = planner, player, eng, secs, fuse, moves
         self.steps: list = list(steps or [])   # the plan held, said for the position `self.root`
         self.root: str | None = None           # the position the steps are said for, and how many moves the board had then
@@ -93,9 +114,11 @@ class Loop:
     def prove(self, fen: str, steps: list, seconds: float | None = None) -> dict:
         return cs_threats.frame_game(fen, fuse=self.fuse, scope="every", goals=["mate", f"gain:{GAIN}"], by="proof", moves=self.moves, steps=steps, seconds=seconds)
 
-    def held(self, b: chess.Board, until: float | None = None) -> tuple[dict | None, str]:
-        """(5): the plan carried and proven again; (the proof, the words). `until`: the time by the clock past which nothing more is begun."""
-        fen, words = b.fen(), []
+    def held(self, b: chess.Board, until: float | None = None, on_part=None) -> tuple[dict | None, str, tuple | None]:
+        """(5): the plan carried and proven again; (the proof of the whole, the words, the part proven where the whole is not: (move, k, n)).
+        `until`: the time by the clock past which nothing more is begun. `on_part(move, k, n)` is called as each part is proven (the kind
+        `steps` of `HANDS`); a part is given back only where nothing refuted the plan past it (the time ran out)."""
+        fen, words, part = b.fen(), [], None
         left = lambda: None if until is None else until - time.time()
         if self.steps and self.root:
             try:
@@ -119,25 +142,42 @@ class Loop:
             self.root, self.at = fen, len(b.move_stack)
         for drop in range(DROPS + 1):
             if not self.steps:
-                return None, "; ".join(words) or "no plan is held"
+                return None, "; ".join(words) or "no plan is held", None
             # THE COUNT FALLS (traced on the first game played, the rook puzzle: a proof found afresh at each move has its whole count again, so
             # a waiting move stayed "proven" and the position came back for ever): the step now asked carries its own moves left, set when
             # it is first asked and one fewer after every move of ours that did not meet it (`steps_after`)
             if "@" not in self.steps[0]:
                 self.steps[0] = f"{self.steps[0]}@{self.moves}"
             if until is not None and left() <= 0:
-                return None, "; ".join(words + ["no time left to prove the plan; it is kept"])
+                return None, "; ".join(words + ["no time left to prove the plan; it is kept"]), part
+            # THE PARTS (the kind `steps`): the first k steps proven, the move of each into the hand; a part not proven ends the ladder and
+            # the whole is asked, which says why and drops
+            n, t0 = len(self.steps), time.time()
+            for k in ladder(n) if self.hand == "steps" and drop == 0 else []:
+                g = self.prove(fen, self.steps[:k], left())
+                if g["won_in"] is None:
+                    if until is not None and left() <= 0:
+                        return None, "; ".join(words + [f"the first {k} of {n} steps were not proven in the time given ({g['positions']} probes); the plan is kept"]), part
+                    part = None
+                    break
+                part = (chess.Move.from_uci(g["chosen"]), k, n)
+                words.append(f"the first {k} of {n} steps proven at {time.time() - t0:.1f} s, by {b.san(part[0])} ({g['positions']} probes)")
+                if on_part is not None:
+                    on_part(*part)
+                if until is not None and left() <= 0:
+                    return None, "; ".join(words + ["no time left for the rest; the plan is kept"]), part
             g = self.prove(fen, self.steps, left())
             if g["won_in"] is None and until is not None and left() <= 0:
-                return None, "; ".join(words + [f"the plan was not proven in the time given ({g['positions']} probes); it is kept"])
+                return None, "; ".join(words + [f"the plan was not proven in the time given ({g['positions']} probes); it is kept"]), part
             if g["won_in"] is not None:
                 self.asked = False
                 words.append(f"the plan stands, {len(self.steps)} steps left, the one now asked `{self.steps[0]}`: proven from here against every reply, the end within {g['won_in']} own moves ({g['positions']} probes)")
-                return g, "; ".join(words)
+                return g, "; ".join(words), None
+            part = None
             words.append(f"`{self.steps[0]}` is not forced from here ({'the fuse met' if g['fused'] else g['refuted_why']})" + (", dropped" if drop < DROPS else ""))
             self.steps = self.steps[1:] if drop < DROPS else []
         words.append("the plan is lost")
-        return None, "; ".join(words)
+        return None, "; ".join(words), None
 
     def turn(self, b: chess.Board, limit: float | None = None) -> Turn:
         fen, out, began, avail = b.fen(), [], time.time(), []
@@ -189,8 +229,12 @@ class Loop:
             have(c.move, "the kind before: " + ("its strike" if c.forced else "its quiet choice"))
         # (5) the plan held
         t = time.time()
-        proof, words = self.held(b, until)
+        before = avail[-1]
+        proof, words, part = self.held(b, until, lambda m, k, n: have(m, f"the plan, {k} of {n} steps proven"))
         stage("the plan", t, words)
+        if proof is None and part is None and avail[-1][1] != before[1]:
+            # a part was in hand and the plan was refuted past it: the plan's move leaves the hand
+            avail.append((time.time() - began, before[1], "the plan refuted past the part proven; back to " + before[2]))
         # (6) the moves that meet what stands
         t = time.time()
         meets, refused = {}, {}
@@ -211,10 +255,18 @@ class Loop:
             stage("the choice", t, f"{b.san(move)}, the move of the plan{short}")
             have(move, "the plan, proven")
             return Turn(move, out, "plan", avail)
+        if part is not None:
+            move, k, n = part
+            stage("the choice", t, f"{b.san(move)}, the move of the plan IN PART: the first {k} of its {n} steps are proven against every reply, the rest is not proven and rests on who set the plan")
+            return Turn(move, out, "plan in part", avail)
         if c is not None:
             why = f"the strike, {c.forced[0]} at stake" if c.forced else "the one best safe move" if c.equal == 1 else f"among {c.equal} equal moves by {[r for r, _ in c.reasons]}"
             stage("the choice", t, f"{b.san(c.move)}, by the kind before: {why}")
             return Turn(c.move, out, "strike" if c.forced else "quiet", avail)
+        if got:
+            # no player was given: the strike in hand is the move played (the move played is always the move in hand)
+            stage("the choice", t, f"{b.san(got[0])}, the strike (no player was given)")
+            return Turn(got[0], out, "strike", avail)
         san, own, theirs, *_ = max(rows, key=lambda r: r[1] - r[2])
         stage("the choice", t, f"{san}, the first of the reader's best safe moves (no player was given)")
         return Turn(b.parse_san(san), out, "quiet", avail)
@@ -279,7 +331,7 @@ class Analysis:
 
 
 def main(argv: list[str]) -> None:
-    planner, secs, fuse, moves, most, limit, trace = "outside", 10.0, PROOF_FUSE, MOVES, 60, None, None
+    planner, secs, fuse, moves, most, limit, trace, hand = "outside", 10.0, PROOF_FUSE, MOVES, 60, None, None, "steps"
     while argv and argv[0].startswith("--"):
         if argv[0] == "--planner":
             planner = argv[1]
@@ -295,13 +347,15 @@ def main(argv: list[str]) -> None:
             limit = float(argv[1])
         elif argv[0] == "--trace":
             trace = int(argv[1])
+        elif argv[0] == "--hand":
+            hand = argv[1]
         argv = argv[2:]
     player = CP.Player(np.array(CP.learn(CP.learning_rows(), L.PLAYER_FAMILY)))
     eng = chess.engine.SimpleEngine.popen_uci("stockfish")
     try:
         eng.configure({"Threads": 8, "Hash": 512})
         for name, fen in list(zip(argv[0::2], argv[1::2])) or GIVEN:
-            a, t0, by = Analysis.take(fen, planner=planner, player=player, eng=eng, secs=secs, fuse=fuse, moves=moves), time.time(), {}
+            a, t0, by = Analysis.take(fen, planner=planner, player=player, eng=eng, secs=secs, fuse=fuse, moves=moves, hand=hand), time.time(), {}
             b = a.board
             for n in range(1, most + 1):
                 if b.is_game_over():
@@ -329,7 +383,7 @@ def main(argv: list[str]) -> None:
                 if b.is_game_over():
                     break
                 a.apply(eng.play(b, chess.engine.Limit(time=0.2)).move)
-            print(f"OBS move_loop `{name}` (planner {planner}, {'analysis mode' if limit is None else f'game mode, {limit:.0f} s a move'}): {b.result(claim_draw=True)} after {(len(b.move_stack) + 1) // 2} own moves, {'mate' if b.is_checkmate() else 'no mate'}; moves chosen by {by}; {time.time() - t0:.1f} s; the game: {chess.Board(fen).variation_san(b.move_stack)}")
+            print(f"OBS move_loop `{name}` (planner {planner}, hand {hand}, {'analysis mode' if limit is None else f'game mode, {limit:.0f} s a move'}): {b.result(claim_draw=True)} after {(len(b.move_stack) + 1) // 2} own moves, {'mate' if b.is_checkmate() else 'no mate'}; moves chosen by {by}; {time.time() - t0:.1f} s; the game: {chess.Board(fen).variation_san(b.move_stack)}")
     finally:
         eng.quit()
 

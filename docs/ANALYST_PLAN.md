@@ -24528,3 +24528,30 @@ NOT BUILT, said: the reading going on in the other side's time; with more time, 
   between moves (each move proves the plan again).
 NEXT, not a go: what would make the switch earlier: the steps proven one at a time, the first proven step's move in hand at once (the queen
   to f8 is the first step); the proof kept across moves; the other first moves refused sooner (the mate in 2 the reading misses).
+
+2026-12-24: THE PLAN PROVEN IN PARTS, EACH PART'S MOVE IN HAND (stage V; SYSTEM_SPEC 9, 'DERIVED FACTS', (31)). Kaveh, on the NEXT of stage U:
+  "Okay, do it."
+SEARCHED FIRST (`piece_index search step prefix partial plan proof anytime incremental`): the proof of steps (`frame_proof.rs`, `Goals::steps`),
+  the steps of a teacher's line (`steps_of_line`), the move loop and its hand (`move_loop.py`). Nothing proves a plan in parts. REUSED whole:
+  the proof's own door, asked with the first k steps; no change in Rust.
+WHAT IT IS. `move_loop.py`, the door `HANDS`: `whole` (the kind before, kept; why not: nothing of the plan in hand until the whole proof ends)
+  and `steps` (asked): the first 1, 2, 4, ... steps proven (`ladder`, below half the steps; INVENTED), then all; each part proven puts its move
+  in hand, said "k of n steps proven". At a limit of time the part's move is played and `Turn.by` is `plan in part`. A part or the whole
+  refuted takes the plan's move out of the hand.
+FOUND ON THE WAY, fixed: with no player given, the last choice passed over a strike in hand (the move played was not the move in hand).
+MEASURED FIRST, by hand, the queen sacrifice, one teacher's line of 13 steps, each part a proof of its own: 1 step 27 probes 0.1 s; 2 steps
+  5072 probes 4.2 s; 3 steps 12607 probes 11.3 s; 4 steps 17180 probes 14.8 s; 6 steps 28259 probes 25.1 s; 8 steps 89293 probes 95.1 s; all
+  13 steps 91951 probes 96.0 s. Every part chose Qf8+. (Doubling to 8 would cost as much as the whole again; hence the ladder stops below half.)
+THE QUEEN SACRIFICE, THE FIRST MOVE (one run each; the teacher's line differs from run to run, 14 or 15 steps; the teacher takes 10 s):
+  analysis mode: from 0.0 s Qf8+ (the first legal move, nothing read); from 0.1 s Ng3 (the reader's best safe move); from 11.0 s Qf8+ (the
+    plan, 1 of 15 steps proven); 2 steps at 4.2 s and 4 steps at 19.6 s after the teacher; the whole proven, 100742 probes, the stage 135.9 s,
+    the move 137.0 s. Sampled every 100 ms: Ng3 at 108 samples, Qf8+ at 1255.
+  game mode, 5 s a move: Ng3 played; "no time to ask for a plan (4.1 s left, the teacher takes 10 s)".
+  game mode, 30 s a move: Qf8+ played, "the first 2 of its 14 steps are proven against every reply, the rest is not proven".
+  game mode, 60 s a move: Qf8+ played, the first 4 of 15 steps proven.
+READING, said plainly. The winning move is in hand from 11 s where it was 126 s, and 10 of those 11 are the teacher. THE PRICE: the whole
+  proof came at 137 s where stage U had it at 126 s (one run each; the parts took about 20 s). WHAT A PART IS WORTH: the first step is "the
+  queen stands on f8", proven in 27 probes because the move itself does it; a queen is given up at 11 s on the word of the teacher and one
+  step. A part proven is not a win proven. Two steps (the knight comes to f6 against every reply) is the first part that says something.
+NOT BUILT, said: nothing of one part's proof is kept for the next (each is proven afresh); without a teacher there is no plan and so no part
+  (the 5 s game); the reading in the other side's time; the rest of the position settled with more time; a proof kept between moves.

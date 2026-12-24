@@ -83,3 +83,28 @@ def test_a_move_is_in_hand_from_the_start_and_a_limit_of_time_keeps_the_plan_and
     assert hurried.by != "plan" and hurried.move in b.legal_moves and loop.steps and "it is kept" in dict((n, w) for n, w, _ in hurried.stages)["the plan"]
     assert cs_threats.frame_game(AFTER_KING_TAKES, by="proof", scope="every", goals=["mate"], steps=STEPS, fuse=20_000, seconds=0.0)["fused"]
 
+
+
+def test_the_plan_is_proven_in_parts_and_each_part_proven_puts_its_move_in_hand():
+    # stage V (SYSTEM_SPEC 9, 'DERIVED FACTS', (31)): the door `HANDS`
+    from catspace.incubator.analyst.experiments.explain.move_loop import ladder
+    assert [ladder(n) for n in (1, 2, 3, 13)] == [[], [], [1], [1, 2, 4]]
+    b = chess.Board(AFTER_KING_TAKES)
+    parts = Loop("given", steps=STEPS, fuse=20_000).turn(b)
+    said = lambda t: dict((n, w) for n, w, _ in t.stages)["the plan"]
+    # (the move in hand here does not change: the reader's strike is the plan's move already, so the part is read off the stage's words)
+    assert "the first 1 of 3 steps proven" in said(parts) and "proven from here against every reply" in said(parts) and parts.by == "plan"
+    whole = Loop("given", steps=STEPS, fuse=20_000, hand="whole").turn(b)
+    assert "steps proven at" not in said(whole) and whole.move == parts.move
+    # no time for the whole: a part proven is played, said as a part
+    part = Loop("given", steps=STEPS, fuse=20_000)
+    got = part.held(b, until=__import__("time").time() + 0.3)
+    assert got[0] is None and (got[2] is None or got[2][1:] == (1, 3))
+    # a part proven and the rest refuted past every drop: the plan's move leaves the hand and the choice is not the plan's. (The proof is
+    # stood in for here: on this board a plan of steps that cannot be met is still proven, by the mate, which ends any plan.)
+    loop = Loop("given", steps=["unit:a6:b3", "unit:h6:f8", "unit:h4:g5", "mate"], fuse=20_000)
+    loop.prove = lambda fen, steps, seconds=None: {"won_in": 1 if len(steps) == 1 and steps[0].startswith("unit:a6") else None, "chosen": "a6f1", "positions": 1, "fused": False, "refuted_why": "stood in"}
+    bad = loop.turn(b)
+    assert "the first 1 of 4 steps proven" in said(bad) and "the plan is lost" in said(bad) and bad.by not in ("plan", "plan in part")
+    moves = [m for _, m, _ in bad.available]
+    assert "Bf1" in moves and moves[-1] == b.san(bad.move) != "Bf1" and "refuted past the part proven" in bad.available[-1][2]
