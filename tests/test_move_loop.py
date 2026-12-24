@@ -11,7 +11,7 @@ from __future__ import annotations
 import chess
 import cs_threats
 
-from catspace.incubator.analyst.experiments.explain.move_loop import Loop
+from catspace.incubator.analyst.experiments.explain.move_loop import Analysis, Loop
 
 AFTER_KING_TAKES = "8/8/B6B/8/7K/p7/1p6/bk6 w - - 0 1"
 STEPS = ["unit:a6:b3", "unit:h4:d3", "mate"]
@@ -45,3 +45,28 @@ def test_the_loop_says_every_stage_holds_the_plan_from_move_to_move_and_mates():
         if not b.is_game_over():
             b.push(next(iter(b.legal_moves)))   # the other side: the first legal move (it has one or two throughout)
     assert b.is_checkmate() and own <= 14, (own, b.fen())
+
+
+def test_a_position_is_taken_in_and_a_legal_move_applied_and_the_rules_count_and_what_is_new_are_said():
+    # stage T (SYSTEM_SPEC 9, 'DERIVED FACTS', (29)): the two functions
+    a = Analysis.take(AFTER_KING_TAKES, planner="given", steps=STEPS, fuse=20_000)
+    first = a.read()
+    assert [s for s, _, _ in first.stages][:4] == ["the rules' count", "their move", "what stands", "what is new"]
+    assert "0 moves of either side" in first.stages[0][1] and "are not known" in first.stages[0][1] and first.stages[3][1] == "nothing was read before"
+    assert a.read() is first, "the reading of a position is made once"
+    a.apply(first.move).apply("b1a2")
+    second = a.read()
+    assert "2 moves of either side" in second.stages[0][1] and "2 moves applied since" in second.stages[0][1]
+    assert second.by == "plan" and second.move.uci() == "d3c4" and second.stages[3][1] != "nothing was read before"
+    try:
+        a.apply("h4h8")
+    except ValueError as e:
+        assert "not a legal move" in str(e)
+    else:
+        raise AssertionError("a move that is not legal was applied")
+    # a position that comes back is the rules' own count once the moves are applied
+    k = Analysis.take("7k/8/8/8/8/8/8/KR6 w - - 0 1", planner="none")
+    for u in ("b1b2", "h8g8", "b2b1", "g8h8", "b1b2", "h8g8", "b2b1", "g8h8"):
+        k.apply(u)
+    assert "seen 3 times" in k.rules() and "A DRAW MAY BE CLAIMED NOW" in k.rules()
+

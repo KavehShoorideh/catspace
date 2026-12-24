@@ -19,6 +19,13 @@ This kind goes in the order Kaveh said, each stage a piece that exists, and says
   (6) THE MOVES THAT MEET WHAT STANDS: each move by how it meets each mate that stands, and the ones refused with the reason.
   (7) THE CHOICE: the move of a plan that is PROVEN from here (it is forced against every reply, so it is played even where the reader counts
       it as giving a unit up, and that is said); else the choice of the kind before (its strike, else its quiet choice).
+THE TWO FUNCTIONS (2026-12-24, stage T; SYSTEM_SPEC 9, 'DERIVED FACTS', (29); Kaveh: "let's have our analysis have basically two functions. One
+function is to take a position in, the other function is to apply a legal move to a position ... we would have to know things about like 50
+move rules"): `Analysis.take(fen)` takes a position in WITH NO KNOWLEDGE OF WHAT CAME BEFORE (the count of moves since a taking or a pawn's
+move is the position's own; the positions seen before are not known, and that is said); `analysis.apply(move)` applies a legal move of either
+side and CARRIES what is known: the moves played, so the count of fifty moves and a position come back are the rules' own; the plan each side
+holds; what stood against a side at its last turn, so that what is NEW since is said. `analysis.read()` is the reading of the position now
+(the stages above for the side to move), with two stages more: THE RULES' COUNT and WHAT IS NEW.
 Takes: `python -m catspace.incubator.analyst.experiments.explain.move_loop [--planner outside|none] [--secs S] [--fuse N] [--moves N]
 [--most N] [<name> "<fen>" ...]`: the loop plays the side to move against the outside program (0.2 s a move) for `--most` own moves at most.
 Gives: OBS lines, the stages of every move; it writes nothing. Who calls: a person; `docs/ANALYST_PLAN.md` quotes its lines.
@@ -182,6 +189,64 @@ class Loop:
         return Turn(b.parse_san(san), out, "quiet")
 
 
+class Analysis:
+    """THE TWO FUNCTIONS (the head): `take` a position in, `apply` a legal move to it; `read` says the position now."""
+
+    def __init__(self, board: chess.Board, known: bool, **loop):
+        self.board, self.known, self.args = board, known, loop
+        self.loops: dict = {}     # the loop of each side, with the plan it holds
+        self.stood: dict = {}     # what stood against each side at its last turn
+        self.now: Turn | None = None
+
+    @classmethod
+    def take(cls, fen: str, **loop) -> "Analysis":
+        """FUNCTION ONE: a position, with no knowledge of what came before it."""
+        return cls(chess.Board(fen), False, **loop)
+
+    def apply(self, move: chess.Move | str) -> "Analysis":
+        """FUNCTION TWO: a legal move of the side to move applied; what is known is carried."""
+        m = move if isinstance(move, chess.Move) else chess.Move.from_uci(move)
+        if m not in self.board.legal_moves:
+            raise ValueError(f"`{m.uci()}` is not a legal move of the position")
+        self.board.push(m)
+        self.now = None
+        return self
+
+    def rules(self) -> str:
+        b = self.board
+        seen = 3 if b.is_repetition(3) else 2 if b.is_repetition(2) else 1
+        said = [f"{b.halfmove_clock} moves of either side since a taking or a pawn's move, a draw may be claimed at 100", f"this position seen {seen} time{'s' if seen > 1 else ''}"]
+        if not self.known:
+            said.append(f"the positions before the one taken in are not known ({len(b.move_stack)} moves applied since)")
+        if b.is_checkmate():
+            said.append("the side to move is mated")
+        elif b.is_stalemate():
+            said.append("the side to move has no move, a draw")
+        elif b.can_claim_fifty_moves() or b.is_repetition(3):
+            said.append("A DRAW MAY BE CLAIMED NOW")
+        return "; ".join(said)
+
+    def read(self) -> Turn:
+        """The reading of the position now, for the side to move."""
+        if self.now is not None:
+            return self.now
+        b, side = self.board, self.board.turn
+        if b.is_game_over():
+            self.now = Turn(chess.Move.null(), [("the rules' count", self.rules(), 0.0)], "over")
+            return self.now
+        loop = self.loops.setdefault(side, Loop(**self.args))
+        turn = loop.turn(b)
+        stands = next(w for n, w, _ in turn.stages if n == "what stands")
+        before = self.stood.get(side)
+        new = "nothing was read before" if before is None else "nothing" if stands == before else f"{stands} (at our last turn: {before})"
+        self.stood[side] = stands
+        # the proof does not read the count of fifty moves: said where the end it proves may fall past it
+        plan = next(w for n, w, _ in turn.stages if n == "the plan")
+        turn.stages = [("the rules' count", self.rules() + ("; the plan's proof does not read this count" if "proven from here" in plan else ""), 0.0), *turn.stages[:2], ("what is new", new, 0.0), *turn.stages[2:]]
+        self.now = turn
+        return turn
+
+
 def main(argv: list[str]) -> None:
     planner, secs, fuse, moves, most = "outside", 10.0, PROOF_FUSE, MOVES, 60
     while argv and argv[0].startswith("--"):
@@ -201,19 +266,20 @@ def main(argv: list[str]) -> None:
     try:
         eng.configure({"Threads": 8, "Hash": 512})
         for name, fen in list(zip(argv[0::2], argv[1::2])) or GIVEN:
-            b, loop, t0, by = chess.Board(fen), Loop(planner, player=player, eng=eng, secs=secs, fuse=fuse, moves=moves), time.time(), {}
+            a, t0, by = Analysis.take(fen, planner=planner, player=player, eng=eng, secs=secs, fuse=fuse, moves=moves), time.time(), {}
+            b = a.board
             for n in range(1, most + 1):
                 if b.is_game_over():
                     break
-                turn = loop.turn(b)
+                turn = a.read()
                 by[turn.by] = by.get(turn.by, 0) + 1
                 print(f"OBS move_loop `{name}`, own move {n}: {b.san(turn.move)} ({sum(s for _, _, s in turn.stages):.1f} s)")
                 for stage, words, s in turn.stages:
                     print(f"OBS move_loop `{name}`, own move {n}:    {stage}: {words}" + (f" [{s:.1f} s]" if s >= 0.1 else ""))
-                b.push(turn.move)
+                a.apply(turn.move)
                 if b.is_game_over():
                     break
-                b.push(eng.play(b, chess.engine.Limit(time=0.2)).move)
+                a.apply(eng.play(b, chess.engine.Limit(time=0.2)).move)
             print(f"OBS move_loop `{name}` (planner {planner}): {b.result(claim_draw=True)} after {(len(b.move_stack) + 1) // 2} own moves, {'mate' if b.is_checkmate() else 'no mate'}; moves chosen by {by}; {time.time() - t0:.1f} s; the game: {chess.Board(fen).variation_san(b.move_stack)}")
     finally:
         eng.quit()

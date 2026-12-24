@@ -24489,3 +24489,20 @@ READING, said plainly. The loop is Kaveh's order, it says every stage, and a pla
   proven, so the fallback and a plan lost were not seen in a game. (6) Two games, both puzzles, both known beforehand.
 NEXT, not a go: the plan's proof kept between moves in place of proven again; the shortest proving move; positions from ordinary games, where
   no plan is proven and the stages (2), (4), (6) must carry the choice; then who makes the plan.
+
+
+2026-12-24: THE ANALYSIS AS TWO FUNCTIONS (stage T; SYSTEM_SPEC 9, 'DERIVED FACTS', (29)). Kaveh: "let's have our analysis have basically two
+  functions. One function is to take a position in, the other function is to apply a legal move to a position".
+ALSO ASKED BY KAVEH the same hour, of the queen sacrifice: are the other first moves draws, is Qf8+ the only win? The outside program (Stockfish;
+  20 s, every first move): Qf8+ wins; Qxb3, Qa2, d8=Q+, d8=R+, Ng3, Nf2 draw; Qb4, Qa5, Qc5, Qd6, Qe7 are mated in 2 (Rxh1+, the queen stands
+  between and is taken with mate); Qa4, Kb1, d8=B, d8=N are mated in 1. OUR OWN reading of the same moves: Qf8+ proven (given the plan); Kb1,
+  Qa4, d8=B, d8=N refused (they do not meet Rxh1#); Nf2 refused (it ends with the other side having no move); the other ten NOT SETTLED. Two
+  gaps seen and NOT TRACED further: the five queen moves that lose to a mate in 2 are "not settled" (what stands is asked as a mate at once
+  only); Ng3 is not settled though Nf2 is refused for the same trick.
+INTERFACE (before the body): `move_loop.py`, `Analysis.take(fen, ...)`, `.apply(move)`, `.read() -> Turn`; found before building: `rust/
+  analyst_core/src/game.rs` (the game context of 2026-10-12, the older core, not what this branch reads); here the rules' counts are the
+  board's own once the moves are applied.
+BUILT AND HELD (`tests/test_move_loop.py`): a position taken in says its count and that what came before is not known; a legal move applied
+  carries the plan and says what is new; a move that is not legal is refused; a position come back three times is seen and "a draw may be
+  claimed now" is said. The games of stage S are played through these two functions.
+NOT SHOWN: a whole championship game read this way (none was); the proofs do not read the counts (it is said beside a plan, nothing more).
