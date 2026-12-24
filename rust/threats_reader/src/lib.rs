@@ -22,7 +22,7 @@
 //!        the way "options" (`options.rs`): the kinds borne, check, option, moves, options (what a side can do, and why not the rest)
 //!   forced_line(fen, fuse=FORCED_LINE_FUSE) -> dict   the forced line and the walk under a frame for the side to move (`walk.rs`): won, moves,
 //!        walk_from, blow, unmet, scope, verified, positions, fused, work {kind: (readings, cutoffs)}, entries, microseconds, along
-//!   frame_game(fen, fuse=FRAME_GAME_FUSE, scope="meeting", threats=True) -> dict   the other side's threat, the moves that meet it, and the game
+//!   frame_game(fen, fuse=FRAME_GAME_FUSE, scope="meeting", threats=True, goals=None, their_goals=None) -> dict   (goals: texts of `goals.rs`)   the other side's threat, the moves that meet it, and the game
 //!        under a frame (`frame_game.rs`): threats, moves, chosen, replies (grouped by threat), won_in, held, line, verified, scope, positions, states
 //! The `why` strings are the Python's word for word. Every function releases the GIL while it reads.
 
@@ -320,12 +320,20 @@ fn py_ask_game<'py>(py: Python<'py>, fen: &str, moves: Vec<String>, kinds: Vec<S
 
 /// THE OTHER SIDE'S GOAL AND ITS REFUTATION, THE GAME UNDER A FRAME for the side to move (`frame_game.rs`, SYSTEM_SPEC 9, 'DERIVED FACTS', (18)).
 #[pyfunction]
-#[pyo3(name = "frame_game", signature = (fen, fuse=limits::FRAME_GAME_FUSE, scope="meeting", threats=true))]
-fn py_frame_game<'py>(py: Python<'py>, fen: &str, fuse: u64, scope: &str, threats: bool) -> PyResult<Bound<'py, PyDict>> {
-    use ask::frame_game::{frame_game, Scope, Threats};
+#[pyo3(name = "frame_game", signature = (fen, fuse=limits::FRAME_GAME_FUSE, scope="meeting", threats=true, goals=None, their_goals=None))]
+fn py_frame_game<'py>(py: Python<'py>, fen: &str, fuse: u64, scope: &str, threats: bool, goals: Option<Vec<String>>, their_goals: Option<Vec<String>>) -> PyResult<Bound<'py, PyDict>> {
+    use ask::frame_game::{frame_game_for, Scope, Threats};
+    use ask::goals::{ByHand, Given, Goal, Goals, Setter};
+    // the goals: by hand where none are given; a list given (a person's, later a learned setter's) comes through `Given`
+    let setter: Box<dyn Setter + Send + Sync> = if goals.is_none() && their_goals.is_none() { Box::new(ByHand) } else {
+        let hand = ByHand.goals(&shakmaty::Chess::default());
+        let ours = goals.unwrap_or_else(|| hand.ours.iter().map(Goal::text).collect());
+        let theirs = their_goals.unwrap_or_else(|| hand.theirs.iter().map(Goal::text).collect());
+        Box::new(Given(Goals::parse(&ours, &theirs).map_err(PyValueError::new_err)?))
+    };
     let sc = match scope { "meeting" => Scope::Meeting, "every" => Scope::Every, x => return Err(PyValueError::new_err(format!("scope is `meeting` or `every`, not `{x}`"))) };
     let th = if threats { Threats::Asked } else { Threats::Not };
-    let g = py.allow_threads(|| frame_game(fen, fuse, sc, th)).map_err(PyValueError::new_err)?;
+    let g = py.allow_threads(|| frame_game_for(fen, fuse, sc, th, setter.as_ref())).map_err(PyValueError::new_err)?;
     let d = PyDict::new(py);
     d.set_item("threats", g.threats.clone())?;
     let moves = PyList::empty(py);
@@ -349,6 +357,10 @@ fn py_frame_game<'py>(py: Python<'py>, fen: &str, fuse: u64, scope: &str, threat
     }
     d.set_item("replies", replies)?;
     d.set_item("won_in", g.won_in)?;
+    d.set_item("by", g.by.clone())?;
+    d.set_item("setter", &g.setter)?;
+    d.set_item("ours", g.ours.clone())?;
+    d.set_item("their_goals", g.theirs.clone())?;
     d.set_item("held", g.held)?;
     d.set_item("line", g.line.clone())?;
     d.set_item("verified", g.verified)?;

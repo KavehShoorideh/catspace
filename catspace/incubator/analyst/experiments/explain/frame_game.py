@@ -4,7 +4,8 @@ sacrifice: "the opponent has a goal, and we refute that goal").
 What it is: `cs_threats.frame_game` asked of the positions given (the queen sacrifice after the queen is taken, and the rook puzzle with the white
 king on h7, where none is given): the other side's threat were we to pass, each move of ours with how it meets the threat and what it comes to,
 the move chosen, the other side's replies grouped by the threat each makes, and the count of probes with the threat asked first and without.
-Takes: `python -m catspace.incubator.analyst.experiments.explain.frame_game [--fuse N] [--scope meeting|every] [<name> "<fen>" ...]`.
+Takes: `python -m catspace.incubator.analyst.experiments.explain.frame_game [--fuse N] [--scope meeting|every] [--goals mate,gain:3,unit:h1:f6]
+[<name> "<fen>" ...]`. `--goals` hands our goals in as texts (`goals.rs`); with none the setter by hand names them.
 Gives: OBS lines; it writes nothing and decides no move. Who calls: a person; `docs/ANALYST_PLAN.md` quotes its lines.
 """
 from __future__ import annotations
@@ -37,22 +38,25 @@ def san_line(fen: str, ucis: list[str]) -> str:
 
 
 def main(argv: list[str]) -> None:
-    fuse, scope = cs_threats.FRAME_GAME_FUSE, "meeting"
+    fuse, scope, goals = cs_threats.FRAME_GAME_FUSE, "meeting", None
     while argv and argv[0].startswith("--"):
         if argv[0] == "--fuse":
             fuse = int(argv[1])
         elif argv[0] == "--scope":
             scope = argv[1]
+        elif argv[0] == "--goals":
+            goals = argv[1].split(",")
         argv = argv[2:]
     given = list(zip(argv[0::2], argv[1::2])) or GIVEN
     for name, fen in given:
         t = time.time()
-        g = cs_threats.frame_game(fen, fuse=fuse, scope=scope)
+        g = cs_threats.frame_game(fen, fuse=fuse, scope=scope, goals=goals)
         secs = time.time() - t
         passed = chess.Board(fen)
         passed.turn = not passed.turn
         threats = [san(passed.fen(), u) for u in g["threats"]]
         print(f"OBS frame_game `{name}` (scope {scope}, fuse {fuse}): the other side's threat were we to pass: {threats or 'none'}; our units in the game: {g['scope']}")
+        print(f"OBS frame_game `{name}`: the goals, set {g['setter']}: ours {g['ours']}, theirs {g['their_goals']}; the goal the line ends on: {g['by']}")
         print(f"OBS frame_game `{name}`: won in {g['won_in']} own moves, held {g['held']}, chosen {g['chosen'] and san(fen, g['chosen'])}; {g['positions']} probes, {g['states']} positions of ours, fuse met {g['fused']}, {secs:.2f} s")
         for m in g["moves"]:
             print(f"OBS frame_game `{name}`: {san(fen, m['uci'])}: meets {m['meets'] or 'no threat standing'}; {m['comes_to']}")
@@ -64,7 +68,7 @@ def main(argv: list[str]) -> None:
         if g["line"]:
             print(f"OBS frame_game `{name}`: the line, the longest defence: {san_line(fen, g['line'])}; the whole strategy played over by the rules: {g['verified']}")
         t = time.time()
-        h = cs_threats.frame_game(fen, fuse=fuse, scope=scope, threats=False)
+        h = cs_threats.frame_game(fen, fuse=fuse, scope=scope, threats=False, goals=goals)
         print(f"OBS frame_game `{name}`: every move opened, no threat asked: {h['positions']} probes, {h['states']} positions of ours, won in {h['won_in']}, held {h['held']}, fuse met {h['fused']}, {time.time() - t:.2f} s")
 
 

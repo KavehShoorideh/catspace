@@ -134,3 +134,6 @@ pub const FORCED_LINE_FUSE: u64 = 20_000;
 /// INVENTED. The most positions `frame_game` may stand on (the probes of `walk.rs`) where the caller passes none; past it what is not opened
 /// counts as not won and not held, and the answer says the fuse was met.
 pub const FRAME_GAME_FUSE: u64 = 5_000;
+/// INVENTED. The count by which a side must be ahead of the start, by the standard worths, for the goal `gain` of the setter by hand to be met
+/// (`goals.rs`): a knight or a bishop.
+pub const GAIN_STANDS: i32 = 3;

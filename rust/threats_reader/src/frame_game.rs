@@ -19,8 +19,9 @@
 //! INTERFACE (written before the body; who calls: `lib.rs`, the Python door `cs_threats.frame_game`; `walk.rs`, the kind `Replies::Every` of its
 //! walk; `experiments/explain/frame_game.py`; the tests below).
 //!   `frame_game(fen, fuse, scope, threats) -> Result<Game, String>` for the side to move.
-//!     `scope`: `Scope::Meeting` (our units that have a move meeting a threat at the position given; every unit where there is no threat) or
-//!              `Scope::Every`. A unit is followed as it moves and leaves the scope when it is taken.
+//!     `scope`: `Scope::Meeting` (the units a goal `unit:f:t` of ours names; where the goals name none, our units that have a move meeting a
+//!              threat at the position given; every unit where there is neither) or `Scope::Every`. A unit is followed as it moves and leaves the scope when it is
+//!              taken. Where `gain` is a goal of ours, a taking or a promotion by ANY unit is a move of the game (a step of that goal).
 //!     `threats`: `Threats::Asked` (the threat asked first, (b) applied) or `Threats::Not` (every move of the scope opened; the kind held beside it
 //!              to count what (b) saves; WHY NOT: it opens the replies of moves a standing threat already settles).
 //!   `Game { threats, moves, chosen, replies, won_in, held, line, verified, scope, positions, states, fused, work, entries, microseconds }`:
@@ -31,9 +32,14 @@
 //!     `replies`  after it, the other side's replies GROUPED BY THE THREAT each makes and by what our answer comes to: (the threats, the replies,
 //!                our answers, what they come to);
 //!     `line`     where won: our best move and the longest defence, to the mate; `verified`: the whole strategy played over by the rules.
-//! NOT IN IT, said: a goal of ours other than mate (a promotion, a gain); a goal of the other side other than mate in one and having no move (a
-//! mate in two of theirs is met only by the graph finding it); the repetition of a position and the fifty-move count; taking in passing and
+//! THE GOALS (stage K, `goals.rs`): the goals of both sides are DATA given by a setter (`frame_game_for(.., setter)`; `frame_game` asks the setter
+//! by hand). WON IN k then says a goal of OURS is forced within k own moves, and `by` names it: `mate`; `unit:f:t` (met by the move that brings
+//! the unit there); a gain that stands (read at a position of ours after the reply: ahead by the count, not in check, no mate of theirs standing;
+//! such a position is not opened further). A win by a gain or a place is a win FOR THE COUNT, not a proof of the game.
+//! NOT IN IT, said: a goal of the other side other than mate in one and having no move (a mate in two of theirs is met only by the graph
+//! finding it); the repetition of a position and the fifty-move count; taking in passing and
 //! castling are followed by the rules but are not questions of the table.
+use super::goals::{balance, ByHand, Goal, Goals, Setter};
 use super::walk::{left, Left, Seer};
 use super::*;
 use crate::rules::{pass, uci};
@@ -61,6 +67,12 @@ pub struct Game {
     pub chosen: Option<String>,
     pub replies: Vec<Group>,
     pub won_in: Option<u32>,
+    /// the goal of ours the line ends on (`mate`, `unit:f:t`, or the gain with its count)
+    pub by: Option<String>,
+    /// who set the goals, and the goals of each side as texts (`goals.rs`)
+    pub setter: String,
+    pub ours: Vec<String>,
+    pub theirs: Vec<String>,
     pub held: bool,
     pub line: Vec<String>,
     pub verified: bool,
@@ -73,14 +85,14 @@ pub struct Game {
     pub microseconds: f64,
 }
 
-pub(super) enum Out { Mate, Dead(String), Replies(Vec<(Move, usize)>) }
+pub(super) enum Out { /** a goal of ours is met by the move: its text */ Won(String), Dead(String), /** the other side is left no move: lost to us only where that is a goal of theirs */ Still, Replies(Vec<(Move, usize)>) }
 pub(super) struct Edge { pub m: Move, pub meets: Vec<(String, String)>, pub out: Out }
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum State { Unread, Lost, Drawn, Open }
-pub(super) struct Node { pub pos: Chess, pub scope: Option<Vec<Square>>, pub state: State, pub threats: Option<Vec<Move>>, pub edges: Vec<Edge> }
+pub(super) enum State { Unread, Lost, Drawn, Open, /** a goal of ours read at a position of ours (a gain that stands) is met */ Met }
+pub(super) struct Node { pub pos: Chess, pub scope: Option<Vec<Square>>, /** where each unit a goal `unit:f:t` follows stands now */ pub units: Vec<Option<Square>>, pub state: State, pub threats: Option<Vec<Move>>, pub edges: Vec<Edge> }
 
 /// The graph of our positions (the head, (c)) and what is read off it.
-pub(super) struct Graph { pub nodes: Vec<Node>, pub rank: Vec<u32>, pub safe: Vec<bool>, /** held were every position not opened held: what the fuse left unsettled */ pub may: Vec<bool> }
+pub(super) struct Graph { pub nodes: Vec<Node>, pub stalemate_is_theirs: bool, pub rank: Vec<u32>, pub safe: Vec<bool>, /** held were every position not opened held: what the fuse left unsettled */ pub may: Vec<bool> }
 
 pub(super) const NEVER: u32 = u32::MAX;
 
@@ -92,7 +104,10 @@ fn threats_of(seer: &mut Seer, pos: &Chess) -> Vec<Move> {
     let mut out = vec![];
     for t in &passed.legal_moves() {
         if seer.spent() { break; }
-        if let (Left::Mate, _, _) = left(seer, &play(&passed, t)) { out.push(t.clone()); }
+        // a mate is a check: a move that gives none is not asked (the rules say so of the move itself; no position is probed for it)
+        let after = play(&passed, t);
+        if !after.is_check() { continue; }
+        if let (Left::Mate, _, _) = left(seer, &after) { out.push(t.clone()); }
     }
     out
 }
@@ -110,31 +125,46 @@ fn how_met(pos: &Chess, m: &Move, t: &Move, after: &Chess) -> &'static str {
 
 impl Graph {
     /// THE GRAPH from `start` (ours to move): our moves held to `scope` (None: every unit).
-    pub(super) fn of(seer: &mut Seer, start: &Chess, scope: Option<Vec<Square>>, threats: Threats) -> Graph {
-        let mut g = Graph { nodes: vec![Node { pos: start.clone(), scope, state: State::Unread, threats: None, edges: vec![] }], rank: vec![], safe: vec![], may: vec![] };
-        let mut seen: BTreeMap<String, usize> = BTreeMap::from([(start.board().to_string(), 0)]);
+    pub(super) fn of(seer: &mut Seer, start: &Chess, scope: Option<Vec<Square>>, threats: Threats, goals: &Goals) -> Graph {
+        let us = start.turn();
+        let places: Vec<(Square, Square)> = goals.ours.iter().filter_map(|x| match x { Goal::UnitOn { from, to } => Some((*from, *to)), _ => None }).collect();
+        let gain: Option<i32> = goals.ours.iter().find_map(|x| match x { Goal::Gain { by } => Some(*by), _ => None });
+        let mate_is_ours = goals.ours.contains(&Goal::Mate);
+        let at_start = balance(start, us);
+        let units0: Vec<Option<Square>> = places.iter().map(|(f, _)| Some(*f)).collect();
+        let key = |p: &Chess, u: &[Option<Square>]| format!("{} {:?}", p.board(), u);
+        let mut g = Graph { nodes: vec![Node { pos: start.clone(), scope, units: units0.clone(), state: State::Unread, threats: None, edges: vec![] }], stalemate_is_theirs: goals.theirs.contains(&Goal::NoMove), rank: vec![], safe: vec![], may: vec![] };
+        let mut seen: BTreeMap<String, usize> = BTreeMap::from([(key(start, &units0), 0)]);
         let mut at = 0;
         while at < g.nodes.len() && !seer.spent() {
-            let (pos, sc) = (g.nodes[at].pos.clone(), g.nodes[at].scope.clone());
+            let (pos, sc, units) = (g.nodes[at].pos.clone(), g.nodes[at].scope.clone(), g.nodes[at].units.clone());
             let (l, chk, _) = left(seer, &pos);
             match l { Left::Mate => { g.nodes[at].state = State::Lost; at += 1; continue; } Left::NoMove => { g.nodes[at].state = State::Drawn; at += 1; continue; } _ => {} }
-            let th = if threats == Threats::Asked && !chk { threats_of(seer, &pos) } else { vec![] };
+            let ahead = at > 0 && !chk && gain.is_some_and(|by| balance(&pos, us) - at_start >= by);
+            let th = if (threats == Threats::Asked || ahead) && !chk { threats_of(seer, &pos) } else { vec![] };
             if seer.spent() { break; }
+            if ahead && th.is_empty() { g.nodes[at].state = State::Met; g.nodes[at].threats = Some(th); at += 1; continue; }
             // first what each move of the scope leaves, no position of ours made yet: a mate among them settles the position (won, so held), and
             // the other moves are then not opened
             let mut first: Vec<(Move, Vec<(String, String)>, Result<Chess, Out>)> = vec![];
             let mut whole = true;
             for m in &pos.legal_moves() {
-                if sc.as_ref().is_some_and(|s| !m.from().is_some_and(|f| s.contains(&f))) { continue; }
+                // a move of the scope, or a step of the goal `gain` (a taking, a promotion) by any unit
+                let gains = gain.is_some() && (m.is_capture() || m.is_promotion());
+                if !gains && sc.as_ref().is_some_and(|s| !m.from().is_some_and(|f| s.contains(&f))) { continue; }
                 if seer.spent() { whole = false; break; }
                 let after = play(&pos, m);
                 let unmet = th.iter().find(|t| after.legal_moves().iter().find(|x| same(x, t)).is_some_and(|x| matches!(left(seer, &play(&after, x)).0, Left::Mate)));
                 if let Some(t) = unmet { first.push((m.clone(), vec![], Err(Out::Dead(format!("does not meet {}", uci(t)))))); continue; }
                 let meets = th.iter().map(|t| (uci(t), how_met(&pos, m, t, &after).to_string())).collect();
                 match left(seer, &after).0 {
-                    Left::Mate => { first = vec![(m.clone(), meets, Err(Out::Mate))]; break; }
-                    Left::NoMove => first.push((m.clone(), meets, Err(Out::Dead("leaves the other side no move".into())))),
-                    _ => first.push((m.clone(), meets, Ok(after))),
+                    Left::Mate if mate_is_ours => { first = vec![(m.clone(), meets, Err(Out::Won("mate".into())))]; break; }
+                    Left::Mate => first.push((m.clone(), meets, Err(Out::Dead("mates, which is no goal given".into())))),
+                    Left::NoMove => first.push((m.clone(), meets, Err(Out::Still))),
+                    _ => match places.iter().zip(&units).find(|((_, to), now)| **now == m.from() && m.to() == *to) {
+                        Some(((f, t), _)) => { first = vec![(m.clone(), meets, Err(Out::Won(Goal::UnitOn { from: *f, to: *t }.text())))]; break; }
+                        None => first.push((m.clone(), meets, Ok(after))),
+                    },
                 }
             }
             let mut edges = vec![];
@@ -144,7 +174,8 @@ impl Graph {
                     Ok(after) => Out::Replies(after.legal_moves().iter().map(|r| {
                         let next = play(&after, r);
                         let s2 = sc.as_ref().map(|s| { let mut v: Vec<Square> = s.iter().map(|x| if Some(*x) == m.from() { m.to() } else { *x }).filter(|x| *x != r.to()).collect(); v.sort(); v });
-                        let k = *seen.entry(next.board().to_string()).or_insert_with(|| { g.nodes.push(Node { pos: next, scope: s2, state: State::Unread, threats: None, edges: vec![] }); g.nodes.len() - 1 });
+                        let u2: Vec<Option<Square>> = units.iter().map(|x| if *x == m.from() { Some(m.to()) } else { *x }).map(|x| x.filter(|q| *q != r.to())).collect();
+                        let k = *seen.entry(key(&next, &u2)).or_insert_with(|| { g.nodes.push(Node { pos: next, scope: s2, units: u2, state: State::Unread, threats: None, edges: vec![] }); g.nodes.len() - 1 });
                         (r.clone(), k)
                     }).collect()),
                 };
@@ -156,25 +187,27 @@ impl Graph {
             n.threats = (threats == Threats::Asked && !chk).then_some(th);
             n.edges = edges;
             at += 1;
+            // a win of the start is a win whatever else is opened: looked for as the positions are opened, and the opening ends on it
+            if at % 32 == 0 { g.solve(); if g.rank[0] != NEVER { return g; } }
         }
         g.solve();
         g
     }
 
     fn worth(&self, e: &Edge) -> u32 {
-        match &e.out { Out::Mate => 1, Out::Dead(_) => NEVER, Out::Replies(rs) => rs.iter().map(|(_, k)| self.rank[*k]).max().map_or(NEVER, |x| x.saturating_add(1)) }
+        match &e.out { Out::Won(_) => 1, Out::Dead(_) | Out::Still => NEVER, Out::Replies(rs) => rs.iter().map(|(_, k)| self.rank[*k]).max().map_or(NEVER, |x| x.saturating_add(1)) }
     }
     fn keeps(&self, e: &Edge) -> bool {
-        match &e.out { Out::Mate => true, Out::Dead(_) => false, Out::Replies(rs) => rs.iter().all(|(_, k)| self.safe[*k]) }
+        match &e.out { Out::Won(_) => true, Out::Dead(_) => false, Out::Still => !self.stalemate_is_theirs, Out::Replies(rs) => rs.iter().all(|(_, k)| self.safe[*k]) }
     }
     fn may_keep(&self, e: &Edge) -> bool {
-        match &e.out { Out::Mate => true, Out::Dead(_) => false, Out::Replies(rs) => rs.iter().all(|(_, k)| self.may[*k]) }
+        match &e.out { Out::Won(_) => true, Out::Dead(_) => false, Out::Still => !self.stalemate_is_theirs, Out::Replies(rs) => rs.iter().all(|(_, k)| self.may[*k]) }
     }
 
     /// The two fixed points (the head, (c)).
     fn solve(&mut self) {
         let n = self.nodes.len();
-        self.rank = vec![NEVER; n];
+        self.rank = self.nodes.iter().map(|x| if x.state == State::Met { 0 } else { NEVER }).collect();
         loop {
             let mut moved = false;
             for i in 0..n {
@@ -184,15 +217,15 @@ impl Graph {
             }
             if !moved { break; }
         }
-        self.safe = self.nodes.iter().map(|x| x.state == State::Open).collect();
+        self.safe = self.nodes.iter().map(|x| matches!(x.state, State::Open | State::Met) || (x.state == State::Drawn && !self.stalemate_is_theirs)).collect();
         loop {
             let mut moved = false;
             for i in 0..n {
-                if self.safe[i] && !self.nodes[i].edges.iter().any(|e| self.keeps(e)) { self.safe[i] = false; moved = true; }
+                if self.safe[i] && self.nodes[i].state == State::Open && !self.nodes[i].edges.iter().any(|e| self.keeps(e)) { self.safe[i] = false; moved = true; }
             }
             if !moved { break; }
         }
-        self.may = self.nodes.iter().map(|x| matches!(x.state, State::Open | State::Unread)).collect();
+        self.may = self.nodes.iter().map(|x| matches!(x.state, State::Open | State::Unread | State::Met) || (x.state == State::Drawn && !self.stalemate_is_theirs)).collect();
         loop {
             let mut moved = false;
             for i in 0..n {
@@ -212,7 +245,7 @@ impl Graph {
     /// Our best move and the longest defence from node `i`, to the mate; empty where it is not won.
     pub(super) fn line(&self, mut i: usize) -> Vec<Move> {
         let mut out = vec![];
-        while self.rank[i] != NEVER {
+        while self.rank[i] != NEVER && self.rank[i] != 0 {
             let Some(e) = self.pick(i) else { break };
             out.push(e.m.clone());
             match &e.out {
@@ -230,12 +263,13 @@ impl Graph {
         while let Some(i) = todo.pop() {
             if !done.insert(i) { continue; }
             if self.rank[i] == NEVER { return false; }
+            if self.nodes[i].state == State::Met { continue; }
             let Some(e) = self.pick(i) else { return false };
             if !self.nodes[i].pos.legal_moves().contains(&e.m) { return false; }
             let after = play(&self.nodes[i].pos, &e.m);
             match &e.out {
-                Out::Mate => if !after.is_checkmate() { return false; },
-                Out::Dead(_) => return false,
+                Out::Won(what) => if what == "mate" && !after.is_checkmate() { return false; },
+                Out::Dead(_) | Out::Still => return false,
                 Out::Replies(rs) => {
                     let legal = after.legal_moves();
                     if legal.len() != rs.len() { return false; }
@@ -263,27 +297,34 @@ impl Graph {
                     State::Lost => "mates".to_string(),
                     State::Drawn => "leaves us no move".to_string(),
                     State::Unread => "was not opened before the fuse".to_string(),
+                    State::Met => "meets a goal of ours".to_string(),
                     State::Open => {
-                        let mut parts: Vec<String> = n.edges.iter().take(3).map(|x| match &x.out { Out::Dead(w) => format!("{} {w}", uci(&x.m)), _ => format!("{} is not held further on", uci(&x.m)) }).collect();
+                        let mut parts: Vec<String> = n.edges.iter().take(3).map(|x| match &x.out { Out::Dead(w) => format!("{} {w}", uci(&x.m)), Out::Still => format!("{} leaves the other side no move", uci(&x.m)), _ => format!("{} is not held further on", uci(&x.m)) }).collect();
                         if n.edges.len() > 3 { parts.push(format!("and {} more", n.edges.len() - 3)); }
                         if parts.is_empty() { "leaves the scope no move".to_string() } else { format!("then {}", parts.join("; ")) }
                     }
                 };
                 format!("not held: after {} {}", uci(r), why)
             }
-            Out::Mate => "won in 1".into(),
+            Out::Still => "not held: leaves the other side no move".into(),
+            Out::Won(_) => "won in 1".into(),
         }
     }
 }
 
-/// THE GAME UNDER A FRAME for the side to move (see the head).
-pub fn frame_game(fen: &str, fuse: u64, scope: Scope, threats: Threats) -> Result<Game, String> {
+/// THE GAME UNDER A FRAME for the side to move, the goals those written by hand (see the head).
+pub fn frame_game(fen: &str, fuse: u64, scope: Scope, threats: Threats) -> Result<Game, String> { frame_game_for(fen, fuse, scope, threats, &ByHand) }
+
+/// The same with the setter of the goals named (`goals.rs`).
+pub fn frame_game_for(fen: &str, fuse: u64, scope: Scope, threats: Threats, setter: &dyn Setter) -> Result<Game, String> {
     let root = parse_fen(fen)?;
+    let goals = setter.goals(&root);
     let t0 = Instant::now();
     let mut seer = Seer::new(&root, fuse, Order::Above);
     let standing = if root.is_check() { vec![] } else { threats_of(&mut seer, &root) };
     let legal = root.legal_moves();
-    let sc: Option<Vec<Square>> = if scope == Scope::Every || standing.is_empty() { None } else {
+    let named: Vec<Square> = goals.ours.iter().filter_map(|x| match x { Goal::UnitOn { from, .. } => Some(*from), _ => None }).collect();
+    let sc: Option<Vec<Square>> = if scope == Scope::Every { None } else if !named.is_empty() { let mut v = named.clone(); v.sort(); v.dedup(); Some(v) } else if standing.is_empty() { None } else {
         let mut v: Vec<Square> = vec![];
         for m in &legal {
             let after = play(&root, m);
@@ -293,7 +334,7 @@ pub fn frame_game(fen: &str, fuse: u64, scope: Scope, threats: Threats) -> Resul
         v.sort();
         Some(v)
     };
-    let g = Graph::of(&mut seer, &root, sc.clone(), threats);
+    let g = Graph::of(&mut seer, &root, sc.clone(), threats, &goals);
     let mut out = Game {
         threats: standing.iter().map(uci).collect(),
         scope: sc.map_or_else(|| vec!["every unit".to_string()], |v| v.iter().map(|x| x.to_string()).collect()),
@@ -302,6 +343,9 @@ pub fn frame_game(fen: &str, fuse: u64, scope: Scope, threats: Threats) -> Resul
         fused: seer.spent(),
         won_in: (g.rank[0] != NEVER).then_some(g.rank[0]),
         held: g.safe[0],
+        setter: setter.name().to_string(),
+        ours: goals.ours.iter().map(Goal::text).collect(),
+        theirs: goals.theirs.iter().map(Goal::text).collect(),
         ..Default::default()
     };
     out.moves = g.nodes[0].edges.iter().map(|e| Answered { uci: uci(&e.m), meets: e.meets.clone(), comes_to: g.comes_to(e) }).collect();
@@ -316,7 +360,7 @@ pub fn frame_game(fen: &str, fuse: u64, scope: Scope, threats: Threats) -> Resul
                     (None, State::Open) if !n.pos.is_check() => { let mut far = Seer::new(&n.pos, u64::MAX, Order::Above); threats_of(&mut far, &n.pos).iter().map(uci).collect() }
                     _ => vec![],
                 };
-                let (ans, to) = match g.pick(*k) { Some(a) => (uci(&a.m), g.comes_to(a)), None => ("none".to_string(), match n.state { State::Lost => "we are mated".into(), State::Drawn => "we have no move".into(), State::Unread => "not opened".into(), State::Open => "not held".into() }) };
+                let (ans, to) = match g.pick(*k) { Some(a) => (uci(&a.m), g.comes_to(a)), None => ("none".to_string(), match n.state { State::Lost => "we are mated".into(), State::Drawn => "we have no move".into(), State::Unread => "not opened".into(), State::Open => "not held".into(), State::Met => format!("a goal of ours is met: gain, {} ahead of the start", balance(&n.pos, root.turn()) - balance(&root, root.turn())) }) };
                 let x = groups.entry((th.clone(), to.clone())).or_insert_with(|| Group { threats: th, ..Default::default() });
                 x.replies.push(uci(r));
                 if !x.answers.contains(&ans) { x.answers.push(ans); }
@@ -326,7 +370,18 @@ pub fn frame_game(fen: &str, fuse: u64, scope: Scope, threats: Threats) -> Resul
         }
     }
     if g.rank[0] != NEVER {
-        out.line = g.line(0).iter().map(uci).collect();
+        let line = g.line(0);
+        // the goal the line ends on: the last move's, or the gain read at the position it comes to
+        let mut i = 0;
+        for pair in line.chunks(2) {
+            let Some(e) = g.nodes[i].edges.iter().find(|e| e.m == pair[0]) else { break };
+            match &e.out {
+                Out::Won(what) => out.by = Some(what.clone()),
+                Out::Replies(rs) => if let Some((_, k)) = pair.get(1).and_then(|r| rs.iter().find(|(x, _)| x == r)) { i = *k; if g.nodes[i].state == State::Met { out.by = Some(format!("gain, {} ahead of the start", balance(&g.nodes[i].pos, root.turn()) - balance(&root, root.turn()))); } },
+                _ => {}
+            }
+        }
+        out.line = line.iter().map(uci).collect();
         out.verified = g.verified(0);
     }
     out.work = seer.t.work();
@@ -354,6 +409,23 @@ mod tests {
         assert!(of("h1g3").comes_to.contains("leaves the other side no move"), "{}", of("h1g3").comes_to);
         assert_eq!(of("h1f2").comes_to, "not settled before the fuse");
         assert_eq!(g.chosen.as_deref(), Some("h1f2"), "the one move of the knight not refuted");
+    }
+
+    #[test]
+    fn a_goal_given_as_data_is_forced_the_knight_to_f6_from_two_moves_away_and_the_rook_that_took_is_taken_for_the_gain() {
+        use super::super::goals::{Given, Goals};
+        let given = |from: &str| Given(Goals::parse(&["mate".into(), "gain:3".into(), format!("unit:{from}:f6")], &["mate".into(), "no move".into()]).expect("goals"));
+        let one = frame_game_for("1k3r2/pPpP2p1/P1P3P1/7N/8/1p6/1P6/K7 w - - 0 6", L::FRAME_GAME_FUSE, Scope::Meeting, Threats::Asked, &given("h5")).expect("a position");
+        let two = frame_game_for("1k5r/pPpP2p1/P1P3P1/8/5N2/1p6/1P6/K7 w - - 0 5", L::FRAME_GAME_FUSE, Scope::Meeting, Threats::Asked, &given("f4")).expect("a position");
+        let took = frame_game("1k6/pPpr2p1/P1P3P1/8/8/1p6/1P3N2/K7 w - - 0 4", L::FRAME_GAME_FUSE, Scope::Meeting, Threats::Asked).expect("a position");
+        for (name, g) in [("one move from f6", &one), ("two moves from f6", &two), ("the rook has taken on d7", &took)] {
+            println!("OBS frame game, goals, {name}: setter {}, ours {:?}, scope {:?}, won in {:?} by {:?}, verified {}, line {:?}, {} probes, {} positions, fused {}", g.setter, g.ours, g.scope, g.won_in, g.by, g.verified, g.line, g.positions, g.states, g.fused);
+        }
+        assert_eq!((one.won_in, one.by.as_deref(), one.verified), (Some(1), Some("unit:h5:f6"), true));
+        assert_eq!((two.won_in, two.by.as_deref(), two.verified), (Some(2), Some("unit:f4:f6"), true));
+        assert_eq!(two.line.first().map(String::as_str), Some("f4h5"));
+        assert_eq!((took.won_in, took.setter.as_str()), (Some(1), "by hand"));
+        assert!(took.by.as_deref().is_some_and(|x| x.starts_with("gain")) && took.line.first().map(String::as_str) == Some("c6d7"), "{:?} {:?}", took.by, took.line);
     }
 
     #[test]

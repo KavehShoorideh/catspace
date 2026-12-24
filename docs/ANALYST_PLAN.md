@@ -24229,3 +24229,37 @@ READING. The reasoning Kaveh named is there and says the right things at the fir
   (3) A probe here costs about 1 ms against 0.12 ms in the forced line (the table is carried across thousands of positions far apart); not traced.
 NEXT, not a go: a goal of ours beside mate (a gain that stands; a promotion one condition short), so that a reply which gives up material ends
   the line as won for the count; the scope widened by one unit when no step of the scope is held; the probe's cost traced.
+
+
+2026-12-23: GOALS BEHIND ONE INTERFACE (stage K; SYSTEM_SPEC 9, 'DERIVED FACTS', (19)). Kaveh: "ok so lets build that", then "go ahead and build
+  the interface, and then hand-populate with some goals, with the potential to switch to learned goals later".
+FOUND BEFORE BUILDING (`piece_index search`: goal setter, goal segments, goal interface, promotion goal, gain stands): no goal interface on this
+  branch; the decision of 2026-12-09 (the setter behind an interface, hand-made now, learned later) stands unbuilt here. Reused: the game under a
+  frame of stage J, the standard worths (`reader::worth`).
+INTERFACE (before the body; `rust/threats_reader/src/goals.rs`). `Goal` is data with a text: `mate`, `no move`, `gain:<n>`, `unit:<f>:<t>`.
+  `Goals { ours, theirs }`. `trait Setter { name, goals(root) }`: `ByHand` (ours mate and gain:GAIN_STANDS, theirs mate and no move), `Given` (a
+  list handed in). `frame_game_for(fen, fuse, scope, threats, setter)`; the Python door `cs_threats.frame_game(..., goals=[texts],
+  their_goals=[texts])`, and the answer says `setter`, `ours`, `their_goals`, `by` (the goal the line ends on). `limits.rs`: GAIN_STANDS 3,
+  INVENTED.
+CHECKED FIRST with the outside program (one run): after the rook takes on d7, cxd7 is mate in 2 (the pawn on c7 is then free, so Black is not
+  left without a move); the winning line after Qf8+ Rxf8 is Nf2 Rh8 Nh3 Rf8 Nf4 Rh8 Nh5 Rf8 Nf6 gxf6 and then the king walks, mate in 29.
+BUILT, AND WHAT IT SAYS (one run each; the goal `unit:..:f6` is HAND-GIVEN, the place a learned setter would fill):
+  the rook has taken on d7, goals by hand: won in 1 by gain, 5 ahead of the start (cxd7 c5), 221 probes, 0.20 s.
+  the knight one move from f6 (on h5): won in 1 by unit:h5:f6, 11 probes, 0.01 s.
+  the knight two moves away (on f4): won in 2, Nh5 Rg8 Nf6, 342 probes, 0.35 s; the whole strategy played over by the rules.
+  the knight three moves away (on h3): won in 3, Nf4 Rh8 Nh5 Rg8 Nf6, 9991 probes, 17.19 s.
+  the knight four moves away (on f2): not won at 60000 probes, 190.54 s. Five moves away (on h1, the puzzle after the queen is taken): not won at
+  20000 probes.
+TRACED on the way (three things, each a general rule now in the piece): (1) a threat is asked only of the other side's moves that give check (a
+  mate is a check; no position is probed for the rest); (2) the positions were mostly those after the pawn on d7 had promoted to a bishop or a
+  knight (a census by material: 1575 and 1169 of 6019 positions met), the pawn being in the game only because its check delays the threat: the
+  scope is now the units our goals name where they name any; (3) the opening went on after the start was won: it now ends there.
+READING. The interface is there and the goals are data: the same game answers "mate", "a gain that stands" and "the knight to f6" with no line of
+  it changed, and a list of goals comes in from outside through one door. NOT REACHED, said plainly: the queen puzzle is not solved. The hand goal
+  is forced from three moves away and not from four or five. The cost grows about thirty times with each own move (11, 342, 9991, more than 60000
+  probes), because the game is opened breadth first over EVERY permitted move of ours where a proof needs ONE. And the goal `unit:h1:f6` is only
+  the first segment: after Nf6 gxf6 the win is a walk of the king of some twenty moves, which no goal here names.
+NEXT, not a go: the same problem (goals as the ends, our moves held to the scope and to those that meet the threat) given to the proof-number
+  solver of the layer crate (`cs_tactics::subgoal::proof_number::solve`, as `mate.rs` does), which opens one move of ours at a time; goals in a
+  sequence (the knight to f6, then the king to f7); our own threat asked at the other side's positions, so a reply that does not meet it is won
+  without being opened.

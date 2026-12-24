@@ -135,6 +135,9 @@ pub mod options;
 #[path = "walk.rs"]
 pub mod walk;
 
+#[path = "goals.rs"]
+pub mod goals;
+
 #[path = "frame_game.rs"]
 pub mod frame_game;
 

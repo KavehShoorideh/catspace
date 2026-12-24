@@ -33,3 +33,17 @@ def test_a_step_of_the_king_that_leaves_the_other_side_no_move_is_refused_with_t
     by = {m["uci"]: m["comes_to"] for m in g["moves"]}
     for step in ("h7g6", "h7g7", "h7g8", "h7h8"):
         assert by[step] == "not held: leaves the other side no move", (step, by[step])
+
+
+def test_goals_are_data_given_through_the_door_and_the_setter_by_hand_stands_where_none_are_given():
+    hand = cs_threats.frame_game("1k6/pPpr2p1/P1P3P1/8/8/1p6/1P3N2/K7 w - - 0 4")
+    assert hand["setter"] == "by hand" and hand["ours"][0] == "mate" and hand["their_goals"] == ["mate", "no move"]
+    assert hand["won_in"] == 1 and hand["by"].startswith("gain") and hand["line"][0] == "c6d7"
+    g = cs_threats.frame_game("1k5r/pPpP2p1/P1P3P1/8/5N2/1p6/1P6/K7 w - - 0 5", goals=["mate", "gain:3", "unit:f4:f6"])
+    assert (g["setter"], g["won_in"], g["by"], g["verified"], g["scope"]) == ("given", 2, "unit:f4:f6", True, ["f4"])
+    try:
+        cs_threats.frame_game(QUEEN_TAKEN, goals=["win"])
+    except ValueError as e:
+        assert "none of" in str(e)
+    else:
+        raise AssertionError("a goal that is no goal was taken")
