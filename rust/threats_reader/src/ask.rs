@@ -148,6 +148,10 @@ pub mod frame_proof;
 #[path = "contrast.rs"]
 pub mod contrast;
 
+/// STAGE P: the foils made by a program.
+#[path = "foils.rs"]
+pub mod foils;
+
 /// The one relation of the rows of a position.
 pub const CELL: &str = "cell";
 pub const EXCHANGE: &str = "exchange";

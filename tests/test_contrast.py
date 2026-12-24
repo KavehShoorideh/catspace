@@ -32,3 +32,19 @@ def test_the_foil_is_one_of_a_position_and_a_move():
         except ValueError:
             continue
         raise AssertionError(f"taken: {bad}")
+
+
+def test_the_foils_of_a_position_are_its_other_moves_and_the_positions_one_unit_one_step_away_each_asked_the_same_question():
+    # stage P (SYSTEM_SPEC 9, 'DERIVED FACTS', (25)): a queen and the king, mate in one by Qg7
+    fen = "7k/8/5K2/8/8/8/8/6Q1 w - - 0 1"
+    f = cs_threats.foils(fen, fuse=400, moves=2)
+    assert f["won_in"] == 1 and f["settled"] and f["key"] in ("g1g7",)
+    # the game under a frame opens no other move where one mates at once, so there are no moves as foils here
+    assert all(m["uci"] != f["key"] for m in f["moves"])
+    assert f["asked"] == len(f["positions"]) > 20
+    for p in f["positions"]:
+        assert p["turns"] == (p["won_in"] is None) and p["fen"].split()[1] == "w"
+    # the queen set on g2 still mates on g7 at once, set on a1 (its line shut by our king) in two; their king set on h7 is a unit of theirs
+    by = {(p["unit"], p["to"]): p for p in f["positions"]}
+    assert by[("g1", "g2")]["won_in"] == 1 and by[("g1", "g2")]["ours"] and by[("g1", "a1")]["won_in"] == 2
+    assert ("h8", "h7") in by and not by[("h8", "h7")]["ours"]

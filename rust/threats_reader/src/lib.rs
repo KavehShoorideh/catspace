@@ -27,6 +27,8 @@
 //!   steps_of_line(fen, line) -> list[str]   the steps read off a teacher's line (`goals.rs`, `steps_of_line`): texts to hand back in as `steps`
 //!   contrast(fact, foil_fen=None, foil_move=None, fact_move=None, fuse=FRAME_GAME_FUSE, moves=FRAME_PROOF_MOVES) -> dict   why this and not that
 //!        (`contrast.rs`): kind, fact, foil, key, won_in, foil_move, same_way, other_ways, rest, near_fact, nearest, probes, microseconds
+//!   foils(fen, fuse=FRAME_GAME_FUSE, moves=FRAME_PROOF_MOVES) -> dict   the foils of a position made by a program (`foils.rs`): won_in, key,
+//!        settled, moves [{uci, comes_to, refused}], positions [{fen, unit, to, ours, won_in, settled, turns}], asked, probes, microseconds
 //! The `why` strings are the Python's word for word. Every function releases the GIL while it reads.
 
 mod ask;
@@ -388,6 +390,45 @@ fn py_contrast<'py>(py: Python<'py>, fact: &str, foil_fen: Option<String>, foil_
     Ok(d)
 }
 
+/// THE FOILS OF A POSITION, MADE BY A PROGRAM (`foils.rs`; SYSTEM_SPEC 9, 'DERIVED FACTS', (25)): the other moves, and the positions one unit one
+/// step away with the same question asked of each.
+#[pyfunction]
+#[pyo3(name = "foils", signature = (fen, fuse=limits::FRAME_GAME_FUSE, moves=limits::FRAME_PROOF_MOVES))]
+fn py_foils<'py>(py: Python<'py>, fen: &str, fuse: u64, moves: u32) -> PyResult<Bound<'py, PyDict>> {
+    use ask::foils::{foils, Nearby, Verdict};
+    let f = py.allow_threads(|| foils(fen, fuse, moves, Nearby::OneStep, Verdict::Proof)).map_err(PyValueError::new_err)?;
+    let d = PyDict::new(py);
+    d.set_item("won_in", f.won_in)?;
+    d.set_item("key", f.key.clone())?;
+    d.set_item("settled", f.settled)?;
+    let ms = PyList::empty(py);
+    for m in &f.moves {
+        let e = PyDict::new(py);
+        e.set_item("uci", &m.uci)?;
+        e.set_item("comes_to", &m.comes_to)?;
+        e.set_item("refused", m.refused)?;
+        ms.append(e)?;
+    }
+    d.set_item("moves", ms)?;
+    let ps = PyList::empty(py);
+    for p in &f.positions {
+        let e = PyDict::new(py);
+        e.set_item("fen", &p.fen)?;
+        e.set_item("unit", &p.unit)?;
+        e.set_item("to", &p.to)?;
+        e.set_item("ours", p.ours)?;
+        e.set_item("won_in", p.won_in)?;
+        e.set_item("settled", p.settled)?;
+        e.set_item("turns", p.turns)?;
+        ps.append(e)?;
+    }
+    d.set_item("positions", ps)?;
+    d.set_item("asked", f.asked)?;
+    d.set_item("probes", f.probes)?;
+    d.set_item("microseconds", f.microseconds)?;
+    Ok(d)
+}
+
 /// THE STEPS READ OFF A LINE (`goals.rs`, `steps_of_line`; SYSTEM_SPEC 9, 'DERIVED FACTS', (23)): the texts of the steps, to hand back as `steps`.
 #[pyfunction]
 #[pyo3(name = "steps_of_line")]
@@ -524,6 +565,7 @@ fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_frame_game, m)?)?;
     m.add_function(wrap_pyfunction!(py_steps_of_line, m)?)?;
     m.add_function(wrap_pyfunction!(py_contrast, m)?)?;
+    m.add_function(wrap_pyfunction!(py_foils, m)?)?;
     m.add("FORCED_LINE_FUSE", limits::FORCED_LINE_FUSE)?;
     m.add("FRAME_GAME_FUSE", limits::FRAME_GAME_FUSE)?;
     m.add("FRAME_PROOF_MOVES", limits::FRAME_PROOF_MOVES)?;

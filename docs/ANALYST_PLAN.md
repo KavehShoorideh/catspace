@@ -24372,3 +24372,30 @@ READING. The sentence Kaveh said is now the engine's: the place, the distance (2
   beforehand and both used while it was written; nothing asked of a position it had not seen. (5) The foils were given by a person.
 NEXT, DECIDED WITH KAVEH (the order): the foils made by a program (the moves refused, the replies off the main line, the positions one unit one
   step away where the answer turns); then ranked by surprise; a language model for the wording and as a judge of the ranking, never in the answer.
+
+
+2026-12-24: THE FOILS MADE BY A PROGRAM (stage P; SYSTEM_SPEC 9, 'DERIVED FACTS', (25)). Kaveh: "Okay, so go on to step 2."
+FOUND BEFORE BUILDING (`piece_index search`: neighbour nearby positions perturb one unit moved counterfactual generate foils): nothing makes
+  positions near a position. Reused: the proof for the verdict, the game under a frame for the moves, `contrast.rs` for the answer.
+INTERFACE (before the body): `foils.rs`, `foils(fen, fuse, moves, nearby, verdict) -> Foils { won_in, key, settled, moves, positions, asked,
+  probes, microseconds }`; the doors `Nearby { OneStep }`, `Verdict { Proof }`; Python `cs_threats.foils`; in the experiment the door `JUDGES`.
+WHAT IT GIVES (`experiments/explain/foils.py`, fuse 5000, 8 own moves, the judge 1 s a position, one run each):
+  the rook puzzle, the king on h4 (won in 7 by Kg5): 20 moves as foils, 10 refused with a reason (Bd1, Ba4, Bd2, Be3, Bf4, Bg5, Kg3, Kh3, Kg4,
+    Kh5); 20 positions one unit one step away, the answer turns at 7, our search settled 0 of them; the outside program agrees with all 7 (our
+    bishop on d1 and not b3; our king on h3 and not h4; our bishop on c1, d2, e3, f4 or g5 and not h6); 57763 probes, 15.8 s.
+    The contrast with the king on h3 (10.7 s): "There the king on h3 is 2 moves from such a place (f4, by g3 f4) against 1 here, and its first
+    step Kg3 is not held: leaves the other side no move." The contrast with the bishop on d1: "In the other position the same is done by Kg5
+    (not settled before the fuse)", and nothing more: the reason (after Kg5 Kc1 the king takes the bishop on d1) is NOT said.
+  the queen sacrifice after the queen is taken: the fact is not found won by our search (mate within 8 own moves), 6 moves as foils, all 6
+    refused (d8=Q+, d8=R+, d8=B, d8=N, Ng3, Kb1); 21 positions, the answer turns at 8 (their rook set off f8, where we mate), all 8 settled; the
+    outside program calls the fact won and so agrees with none: no turn there is real. 65756 probes, 14.1 s.
+TRACED on the way: with "a turn" held to positions settled on both sides, 0 of 22 turned: a position not won is not settled so (13 of 22 met
+  the fuse). A turn is now said with `settled` beside it and judged from outside. Also seen: where one move mates at once the game under a
+  frame opens no other, so there are then no moves as foils.
+READING. The program makes the question Kaveh asked by hand (the king one step further from the diagonal) and others nobody asked (the
+  bishop on d1, the bishop lower on its diagonal). NOT SHOWN, said plainly: (1) WHICH of them a person would ask: no ranking; the two contrasts
+  printed are the first two in the order made. (2) Our own search does not say a foil is not won; the outside program does, as a measurement.
+  (3) The answer to the foil with the bishop on d1 is empty of its reason: the contrast reads what a move does at once, not what the reply
+  then does. (4) On the queen sacrifice the fact itself is beyond the search as asked (it needs the steps), so its position foils say nothing.
+  (5) Two positions, one run each.
+NEXT, DECIDED WITH KAVEH: the ranking by surprise; before or with it, the contrast reading one reply further (the d1 case).
