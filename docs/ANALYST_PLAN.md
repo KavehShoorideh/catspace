@@ -24399,3 +24399,24 @@ READING. The program makes the question Kaveh asked by hand (the king one step f
   then does. (4) On the queen sacrifice the fact itself is beyond the search as asked (it needs the steps), so its position foils say nothing.
   (5) Two positions, one run each.
 NEXT, DECIDED WITH KAVEH: the ranking by surprise; before or with it, the contrast reading one reply further (the d1 case).
+
+
+2026-12-24: THE ORDER OF THE FOILS, WHERE THE LINE PARTS, AND THE LINE OF WORK STOPPED (stage Q; SYSTEM_SPEC 9, 'DERIVED FACTS', (26)). Kaveh:
+  "If you think step 3 is good to go, that's fine. But because there's no users of the product yet, we don't expect to see any data actually
+  anytime soon. So maybe it's a good time to stop progress on this after step 3 and then move on back to the engine itself."
+INTERFACE (before the bodies): `foils.rs`, the door `Expect { Near }`, `MoveFoil::does`, `PositionFoil::far`, both lists given in the order;
+  `contrast.rs`, `Parting { after, not_there, also, lacks }` in `Contrast::parting`.
+WHAT IT GIVES (one run each, fuse 5000):
+  the order, the rook puzzle with the king on h4: the 7 positions where the answer turns, the outside program agreeing with all 7, come out as:
+    our king on h3 and not h4; our bishop on g5 and not h6; our bishop on d1 and not b3; then the bishop on f4, e3, d2, c1. The first is the
+    question Kaveh asked by hand, one step nearer. From the king on g6 the first three are the king on f7, g7 and h7. Of the moves, the second
+    order did nothing there: none of the 10 refused moves does anything about what stands (each is refused because it leaves the other side no
+    move).
+  where the line parts, the bishop on b3 and not d1 (11831 probes, 10.96 s): "In the other position the same is done by Kg5 (not settled
+    before the fuse). Following the winning line there, after 4. Kg5 Kc1 5. Kg4+ the other side has also Kxd1, which takes our unit on d1."
+READING, said plainly. The order is a STAND-IN: it is "the smallest change first", written by me, and nobody's expectation was measured; that it
+  puts the king's step first on this puzzle is one case, seen while it was written. The parting says where the line first differs, not that
+  the difference is why the foil is not won.
+STOPPED HERE by Kaveh's word. LEFT UNBUILT on this line, for whoever comes back to it: a reply of the other side as a foil; the expecting from a
+  model of human moves or from people; a language model for the words and as a judge of the order; how far counted under the frame and for
+  pawns; a verdict of our own that settles "not won" (the draw); positions near in another sense; any position not seen while this was written.

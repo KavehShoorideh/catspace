@@ -48,3 +48,7 @@ def test_the_foils_of_a_position_are_its_other_moves_and_the_positions_one_unit_
     by = {(p["unit"], p["to"]): p for p in f["positions"]}
     assert by[("g1", "g2")]["won_in"] == 1 and by[("g1", "g2")]["ours"] and by[("g1", "a1")]["won_in"] == 2
     assert ("h8", "h7") in by and not by[("h8", "h7")]["ours"]
+    # stage Q: the order: the positions where the answer turns come first, the smallest change first among them
+    turns = [p["turns"] for p in f["positions"]]
+    assert turns == sorted(turns, reverse=True)
+    assert all(m["does"] >= 0 and isinstance(m["refused"], bool) for m in f["moves"]) and all(p["far"] >= 1 for p in f["positions"])

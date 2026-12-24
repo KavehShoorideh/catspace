@@ -17,6 +17,11 @@
 //!   (4) HOW FAR (the door `Reach`): where no move of the foil does it the same way, for each unit of ours the fewest moves of its own to a
 //!       place from which it would, the other side standing still, and what the FIRST of those moves comes to. That last is "no move to spare".
 //!
+//!   (5) WHERE THE LINE PARTS (`Parting`, 2026-12-24, traced on the foil with the bishop on d1 and not b3: the key's move does the same there
+//!       at once and the answer was empty of its reason): the fact's proven line is played on both positions side by side, and the first place
+//!       is given where a move of ours in it is not there in the foil, or where the other side has there a reply it has not here (said with
+//!       what it takes) or lacks one.
+//!
 //! INTERFACE (written before the body; who calls: `lib.rs`, the Python door `cs_threats.contrast`; `experiments/explain/contrast.py` words it).
 //!   `contrast(fact_fen, fact_move, foil, fuse, moves, reach) -> Result<Contrast, String>`
 //!     `fact_move`: the move that works, where the caller names it; else the move the proof takes (`frame_proof.rs`, goal mate, `moves` own
@@ -24,7 +29,7 @@
 //!     `foil`: THE DOOR `Foil { Position(fen), Move(uci) }`. A reply of the other side as the foil is not built.
 //!     `reach`: THE DOOR `Reach { Free }`: a unit's moves by its kind on the board as it stands, a king never onto a place borne on, pawns left
 //!       out; at most `limits::CONTRAST_REACH` moves (INVENTED). A kind that counts under the frame (each step held) is not built.
-//!     `Contrast { kind, fact, foil, key, won_in, foil_move, same_way, other_ways, rest, near_fact, nearest, probes, microseconds }`.
+//!     `Contrast { kind, fact, foil, key, won_in, foil_move, same_way, other_ways, rest, near_fact, nearest, parting, probes, microseconds }`.
 //! THE WORDS are not made here: the answer is data, and who words it is a door of the caller's (a template today, a language model later).
 //! NOT IN IT, said: which contrast a person would ask (the foils are given); a reply as the foil; a key that is neither a threat met nor a
 //! refusal lifted (then the two tables of moves stand side by side and nothing is said to be the difference).
@@ -63,6 +68,34 @@ pub struct Side { pub fen: String, pub threats: Vec<String>, /** the other side 
 #[derive(Clone, Debug)]
 pub struct Near { pub unit: String, pub to: String, pub moves: u32, pub path: Vec<String>, pub first: String, pub first_comes_to: String }
 
+/// Where the fact's proven line parts in the foil (the head, (5)): the moves played on both before it; then one of: a move of ours that is not
+/// there; replies the other side has there and not here (each with the place of the unit of ours it takes, if any), and those it lacks.
+#[derive(Clone, Debug, Default)]
+pub struct Parting { pub after: Vec<String>, pub not_there: Option<String>, pub also: Vec<(String, Option<String>)>, pub lacks: Vec<String> }
+
+/// The fact's line played on both positions until it parts; None where it never does.
+fn parting(fact: &Chess, foil: &Chess, line: &[String]) -> Option<Parting> {
+    let (us, mut a, mut b, mut after) = (fact.turn(), fact.clone(), foil.clone(), vec![]);
+    for u in line {
+        let ma = parse_uci(&a, u).ok()?;
+        if a.turn() != us {
+            // the other side's replies, by where from and where to
+            let of = |p: &Chess| -> Vec<Move> { p.legal_moves().into_iter().collect() };
+            let (ra, rb) = (of(&a), of(&b));
+            let has = |v: &[Move], m: &Move| v.iter().any(|x| x.from() == m.from() && x.to() == m.to() && x.promotion() == m.promotion());
+            let also: Vec<(String, Option<String>)> = rb.iter().filter(|m| !has(&ra, m)).map(|m| (uci(m), m.is_capture().then(|| m.to().to_string()))).collect();
+            let lacks: Vec<String> = ra.iter().filter(|m| !has(&rb, m)).map(uci).collect();
+            if !also.is_empty() || !lacks.is_empty() { return Some(Parting { after, not_there: None, also, lacks }); }
+        }
+        let Some(mb) = b.legal_moves().into_iter().find(|x| x.from() == ma.from() && x.to() == ma.to() && x.promotion() == ma.promotion()) else {
+            return Some(Parting { after, not_there: Some(u.clone()), ..Default::default() });
+        };
+        (a, b) = (play(&a, &ma), play(&b, &mb));
+        after.push(u.clone());
+    }
+    None
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Contrast {
     /// "position" or "move"
@@ -81,6 +114,8 @@ pub struct Contrast {
     /// the moves of the key's unit to its place in the fact (1)
     pub near_fact: u32,
     pub nearest: Vec<Near>,
+    /// where the fact's proven line parts in a foil that is a position
+    pub parting: Option<Parting>,
     pub probes: u64,
     pub microseconds: f64,
 }
@@ -88,7 +123,7 @@ pub struct Contrast {
 fn side_ix(c: Color) -> usize { if c == Color::White { 0 } else { 1 } }
 
 /// The moves the other side is refused were we to pass, each with its reason, read off the table; empty where it has a move or we are in check.
-fn refused(pos: &Chess) -> Vec<(Square, Square, String)> {
+pub(super) fn refused(pos: &Chess) -> Vec<(Square, Square, String)> {
     if pos.is_check() { return vec![]; }
     let passed = pass(pos);
     if !passed.legal_moves().is_empty() || passed.is_check() { return vec![]; }
@@ -112,7 +147,7 @@ fn refused(pos: &Chess) -> Vec<(Square, Square, String)> {
 fn bearers(b: &Board, t: Square, us: Color, f: Square) -> Bitboard { b.attacks_to(t, us, b.occupied() ^ Bitboard::from_square(f)) & b.by_color(us) }
 
 /// The refusals a move of ours lifts (the head, (2)).
-fn lifts(pos: &Chess, m: &Move, refused: &[(Square, Square, String)]) -> Vec<Lift> {
+pub(super) fn lifts(pos: &Chess, m: &Move, refused: &[(Square, Square, String)]) -> Vec<Lift> {
     let (us, after) = (pos.turn(), play(pos, m));
     let legal = after.legal_moves();
     let mut out = vec![];
@@ -213,11 +248,13 @@ pub fn contrast(fact_fen: &str, fact_move: Option<&str>, foil: &Foil, fuse: u64,
     let (fact, fact_pos, fact_game) = side(fact_fen, fuse, moves)?;
     let mut probes = fact_game.positions;
     // the move that works: the caller's, else the proof's, else the game's
+    let mut line: Vec<String> = vec![];
     let (key_uci, won_in) = match fact_move {
         Some(m) => (m.to_string(), None),
         None => {
             let p = frame_game_by(fact_fen, fuse, Scope::Every, Threats::Asked, &ByHand, Opening::Proof, moves)?;
             probes += p.positions;
+            if p.won_in.is_some() { line = p.line.clone(); }
             match (p.won_in, p.chosen, fact_game.chosen.clone()) {
                 (Some(n), Some(m), _) => (m, Some(n)),
                 (_, _, Some(m)) => (m, None),
@@ -227,6 +264,7 @@ pub fn contrast(fact_fen: &str, fact_move: Option<&str>, foil: &Foil, fuse: u64,
     };
     let key = fact.moves.iter().find(|d| d.uci == key_uci).cloned().ok_or_else(|| format!("`{key_uci}` is not a move of the first position"))?;
     let mut out = Contrast { fact: fact.clone(), key: key.clone(), won_in, near_fact: 1, ..Default::default() };
+    let whole = fact_pos.clone();
     let (foil_side, foil_pos) = match foil {
         Foil::Move(m) => {
             out.kind = "move".into();
@@ -251,6 +289,7 @@ pub fn contrast(fact_fen: &str, fact_move: Option<&str>, foil: &Foil, fuse: u64,
     }
     rest.sort_by_key(|(_, v)| std::cmp::Reverse(v.len()));
     out.rest = rest;
+    if out.kind == "position" { out.parting = parting(&whole, &foil_pos, &line); }
     if out.kind == "position" && out.same_way.is_empty() { out.nearest = nearest(&foil_pos, &key, &foil_side.moves); }
     out.foil = foil_side;
     out.probes = probes;
@@ -282,6 +321,16 @@ mod tests {
         assert_eq!((k.moves, k.to.as_str(), k.first.as_str()), (2, "g5", "h7g6"));
         assert!(k.first_comes_to.contains("leaves the other side no move"));
         assert!(c.rest.iter().any(|(what, v)| what.contains("leaves the other side no move") && v.len() >= 8));
+    }
+
+    #[test]
+    fn with_the_bishop_on_d1_the_line_parts_where_the_king_may_take_it() {
+        let c = contrast(H4, None, &Foil::Position("8/8/7B/8/7K/8/pp6/bk1B4 w - - 0 4".into()), 5000, 8, Reach::Free).expect("a contrast");
+        let p = c.parting.expect("the line parts");
+        println!("OBS contrast b3 against d1: the line parts after {:?}: also {:?}, lacks {:?}, not there {:?}", p.after, p.also, p.lacks, p.not_there);
+        assert_eq!(c.same_way.iter().map(|d| d.uci.as_str()).collect::<Vec<_>>(), vec!["h4g5"]);
+        assert_eq!(p.after.first().map(String::as_str), Some("h4g5"));
+        assert!(p.also.contains(&("c1d1".to_string(), Some("d1".to_string()))), "the king takes the bishop: {:?}", p.also);
     }
 
     #[test]

@@ -5,8 +5,8 @@ What it is: `cs_threats.foils` (`rust/threats_reader/src/foils.rs`) gives the th
 other moves, and the positions one unit one step away with the same question asked of each. Here they are printed. WHO JUDGES A TURN IS A DOOR,
 `JUDGES`: `none`, or `outside` (the outside program, a MEASUREMENT: it says of each position whether it is won, since our own search almost
 never settles that a position is not won; no decision and no answer of the contrast reads it). With `--contrast N` the first N positions where
-the answer turns and the judge agrees are answered by `cs_threats.contrast` and worded (`contrast.py`); they are taken IN THE ORDER MADE, which
-is no ranking: the ranking is the next piece.
+the answer turns and the judge agrees are answered by `cs_threats.contrast` and worded (`contrast.py`); they are taken in THE ORDER of `foils.rs` (the door `Expect`, kind `Near`: the answer turns, then the
+smallest change; no model of people and no data is behind it).
 Takes: `python -m catspace.incubator.analyst.experiments.explain.foils [--fuse N] [--moves N] [--judge none|outside] [--secs S] [--contrast N]
 [<name> "<fen>" ...]`.
 Gives: OBS lines; it writes nothing and decides no move. Who calls: a person; `docs/ANALYST_PLAN.md` quotes its lines.
@@ -70,7 +70,7 @@ def main(argv: list[str]) -> None:
         won = f["won_in"] is not None
         print(f"OBS foils `{name}` (fuse {fuse}, {moves} own moves): the fact is {'won in ' + str(f['won_in']) if won else 'not found won'}{'' if f['settled'] else ' (the fuse met)'}, the move {f['key'] and san(fen, f['key'])}; {f['probes']} probes, {f['microseconds'] / 1e6:.1f} s")
         refused = [m for m in f["moves"] if m["refused"]]
-        print(f"OBS foils `{name}`: moves as foils {len(f['moves'])}, refused with a reason {len(refused)}: {[san(fen, m['uci']) for m in refused]}")
+        print(f"OBS foils `{name}`: moves as foils {len(f['moves'])}, refused with a reason {len(refused)}, in the order (those that do something about what stands first, {sum(m['does'] > 0 for m in refused)}): {[san(fen, m['uci']) for m in refused]}")
         turned = [p for p in f["positions"] if p["turns"]]
         print(f"OBS foils `{name}`: positions one unit one step away {f['asked']}; the answer turns at {len(turned)}, of which our search settled {sum(p['settled'] for p in turned)}")
         if not turned:
@@ -78,7 +78,7 @@ def main(argv: list[str]) -> None:
         said = JUDGES[judge](([fen] + [p["fen"] for p in turned]), secs) if JUDGES[judge] else None
         if said is not None:
             agrees = [p for p, w in zip(turned, said[1:]) if w != said[0]]
-            print(f"OBS foils `{name}`: the judge `{judge}` ({secs:.0f} s a position): the fact won {said[0]}; of the {len(turned)} turns it agrees with {len(agrees)}: {[moved(fen, p) for p in agrees]}; it does not agree with {[moved(fen, p) for p in turned if p not in agrees]}")
+            print(f"OBS foils `{name}`: the judge `{judge}` ({secs:.0f} s a position): the fact won {said[0]}; of the {len(turned)} turns it agrees with {len(agrees)}, in the order: {[moved(fen, p) for p in agrees]}; it does not agree with {[moved(fen, p) for p in turned if p not in agrees]}")
             turned = agrees
         for p in turned[:answer]:
             fact, foil = (fen, p["fen"]) if won else (p["fen"], fen)

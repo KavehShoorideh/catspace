@@ -72,6 +72,17 @@ def plain(c: dict) -> list[str]:
         out.append(f"There {unit(foil, n['unit'])} is {n['moves']} moves from such a place ({n['to']}, by {' '.join(n['path'][1:])}) against {c['near_fact']} here, and its first step {san(foil, n['first'])} is {n['first_comes_to']}.")
     if c["other_ways"]:
         out.append("Done another way there: " + "; ".join(f"{san(foil, d['uci'])} ({about(foil, d)}), which is {d['comes_to']}" for d in c["other_ways"]) + ".")
+    pt = c.get("parting")
+    if pt and pt["after"]:
+        b = chess.Board(foil)
+        played = b.variation_san([chess.Move.from_uci(u) for u in pt["after"]])
+        for u in pt["after"]:
+            b.push(chess.Move.from_uci(u))
+        if pt["not_there"]:
+            out.append(f"Following the winning line there, after {played} its next move {pt['not_there']} is not there.")
+        else:
+            also = [f"{b.san(chess.Move.from_uci(u))}" + (f", which takes our unit on {x}" if x else "") for u, x in pt["also"]]
+            out.append(f"Following the winning line there, after {played} the other side" + (f" has also {'; '.join(also)}" if also else "") + (f" lacks {', '.join(pt['lacks'])}" if pt["lacks"] else "") + ".")
     if c["rest"]:
         out.append("The rest there: " + "; ".join(f"{len(v)} moves {what} ({', '.join(san(foil, u) for u in v)})" for what, v in c["rest"]) + ".")
     return out

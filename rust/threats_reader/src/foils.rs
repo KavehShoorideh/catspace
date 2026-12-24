@@ -14,14 +14,19 @@
 //!     22 met the fuse), so a turn is said with `settled` beside it, and "no win found" is never worded as a draw. The caller may have the
 //!     turned positions looked at by a judge from outside (the outside program, a measurement; `experiments/explain/foils.py`).
 //! INTERFACE (written before the body; who calls: `lib.rs`, the Python door `cs_threats.foils`; `experiments/explain/foils.py`).
-//!   `foils(fen, fuse, moves, nearby, verdict) -> Result<Foils, String>`
+//!   `foils(fen, fuse, moves, nearby, verdict, expect) -> Result<Foils, String>`
 //!     `Foils { won_in, key, moves: Vec<MoveFoil>, positions: Vec<PositionFoil>, asked, probes, microseconds }`
-//!     `MoveFoil { uci, comes_to, refused }`; `PositionFoil { fen, unit, to, ours, won_in, settled, turns }`
+//!     `MoveFoil { uci, comes_to, refused, does }`; `PositionFoil { fen, unit, to, ours, won_in, settled, turns, far }`; both lists in THE ORDER
 //!     `nearby`: THE DOOR `Nearby { OneStep }`. Two units moved, a unit taken off, the other side to move: not built.
 //!     `verdict`: THE DOOR `Verdict { Proof }`: the goal mate (and the hand setter's gain) proven by proof number within `moves` own moves and
 //!       `fuse` probes (`frame_proof.rs`): won in n; not won (the search ended); not settled (the fuse met), which is NOT a draw and is said.
 //!   The positions are asked on every core at once (each its own table; nothing is shared).
-//! NOT IN IT, said: the replies of the other side as foils (`contrast.rs` does not answer one); the ranking; a position near in another sense
+//!   THE ORDER (stage Q, 2026-12-24; SYSTEM_SPEC 9, 'DERIVED FACTS', (26); THE DOOR `Expect { Near }`): which foil a person would ask first is
+//!     how much they EXPECTED it with what the engine says of it. `Near` stands in for the expecting WITH NO MODEL OF PEOPLE AND NO DATA, by two
+//!     plain orders and no weight: of the moves, those refused first, among them those that DO something about what stands (a threat met, a
+//!     refusal lifted: they looked right), then as made; of the positions, those where the answer turns first, among them the SMALLEST change
+//!     (the fewest places the unit was moved), then as made. A kind that asks a model of human moves is not built: there is nobody's data yet.
+//! NOT IN IT, said: the replies of the other side as foils (`contrast.rs` does not answer one); a position near in another sense
 //! (the same structure on another file).
 use super::contrast::Foil;
 use super::frame_game::{frame_game_by, Opening, Scope, Threats};
@@ -35,11 +40,14 @@ pub enum Nearby { #[default] OneStep }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Verdict { #[default] Proof }
 
-#[derive(Clone, Debug)]
-pub struct MoveFoil { pub uci: String, pub comes_to: String, pub refused: bool }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Expect { #[default] Near }
 
 #[derive(Clone, Debug)]
-pub struct PositionFoil { pub fen: String, /** the place the unit stands on in the fact, and where it stands in the foil */ pub unit: String, pub to: String, /** a unit of the side to move */ pub ours: bool, pub won_in: Option<u32>, /** false: the fuse was met there, nothing is said */ pub settled: bool, /** won on one side and not found won on the other; read with `settled`: where the fuse was met "not won" is only "no win found" */ pub turns: bool }
+pub struct MoveFoil { pub uci: String, pub comes_to: String, pub refused: bool, /** how many things it does about what stands against us (threats met, refusals lifted) */ pub does: usize }
+
+#[derive(Clone, Debug)]
+pub struct PositionFoil { pub fen: String, /** the place the unit stands on in the fact, and where it stands in the foil */ pub unit: String, pub to: String, /** a unit of the side to move */ pub ours: bool, pub won_in: Option<u32>, /** false: the fuse was met there, nothing is said */ pub settled: bool, /** won on one side and not found won on the other; read with `settled`: where the fuse was met "not won" is only "no win found" */ pub turns: bool, /** how many places the unit was moved (the larger of files and ranks) */ pub far: u32 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Foils { pub won_in: Option<u32>, /** the move the proof takes at the fact, else the game's */ pub key: Option<String>, /** false: the fuse was met at the fact */ pub settled: bool, pub moves: Vec<MoveFoil>, pub positions: Vec<PositionFoil>, pub asked: usize, pub probes: u64, pub microseconds: f64 }
@@ -85,7 +93,7 @@ fn asked(fen: &str, fuse: u64, moves: u32) -> Result<(Option<u32>, bool, Option<
 }
 
 /// THE FOILS OF A POSITION (see the head).
-pub fn foils(fen: &str, fuse: u64, moves: u32, _nearby: Nearby, _verdict: Verdict) -> Result<Foils, String> {
+pub fn foils(fen: &str, fuse: u64, moves: u32, _nearby: Nearby, _verdict: Verdict, _expect: Expect) -> Result<Foils, String> {
     let t0 = Instant::now();
     let pos = parse_fen(fen)?;
     let (won_in, settled, taken, mut probes) = asked(fen, fuse, moves)?;
@@ -93,15 +101,22 @@ pub fn foils(fen: &str, fuse: u64, moves: u32, _nearby: Nearby, _verdict: Verdic
     probes += game.positions;
     let key = taken.or(game.chosen.clone());
     let mut out = Foils { won_in, settled, key: key.clone(), ..Default::default() };
-    out.moves = game.moves.iter().filter(|m| Some(&m.uci) != key.as_ref()).map(|m| MoveFoil { uci: m.uci.clone(), comes_to: m.comes_to.clone(), refused: m.comes_to.starts_with("not held") }).collect();
+    let no = super::contrast::refused(&pos);
+    out.moves = game.moves.iter().filter(|m| Some(&m.uci) != key.as_ref()).map(|m| {
+        let lifted = parse_uci(&pos, &m.uci).map_or(0, |x| super::contrast::lifts(&pos, &x, &no).len());
+        MoveFoil { uci: m.uci.clone(), comes_to: m.comes_to.clone(), refused: m.comes_to.starts_with("not held"), does: m.meets.len() + lifted }
+    }).collect();
     let near = one_step(&pos);
     out.asked = near.len();
     let answers: Vec<Result<(PositionFoil, u64), String>> = near.par_iter().map(|(q, from, to, ours)| {
         let f = text(q);
         let (w, s, _, n) = asked(&f, fuse, moves)?;
-        Ok((PositionFoil { fen: f, unit: from.to_string(), to: to.to_string(), ours: *ours, won_in: w, settled: s, turns: w.is_some() != won_in.is_some() }, n))
+        Ok((PositionFoil { fen: f, unit: from.to_string(), to: to.to_string(), ours: *ours, won_in: w, settled: s, turns: w.is_some() != won_in.is_some(), far: (u32::from(from.file()).abs_diff(u32::from(to.file()))).max(u32::from(from.rank()).abs_diff(u32::from(to.rank()))) }, n))
     }).collect();
     for a in answers { let (p, n) = a?; probes += n; out.positions.push(p); }
+    // THE ORDER (the head, `Expect::Near`); both sorts keep the order made among equals
+    out.moves.sort_by_key(|m| (!m.refused, m.does == 0));
+    out.positions.sort_by_key(|p| (!p.turns, p.far));
     out.probes = probes;
     out.microseconds = t0.elapsed().as_secs_f64() * 1e6;
     Ok(out)
@@ -130,7 +145,7 @@ mod tests {
     #[test]
     fn the_king_two_steps_from_the_diagonal_is_among_the_foils_of_the_king_one_step_from_it_and_the_answer_turns_there() {
         // the king on g6 wins by Kg5; set on h7 (one step away) it does not: the foil a person asked by hand
-        let f = foils("8/8/6KB/8/8/1B6/pp6/bk6 w - - 0 4", 3000, 8, Nearby::OneStep, Verdict::Proof).expect("foils");
+        let f = foils("8/8/6KB/8/8/1B6/pp6/bk6 w - - 0 4", 3000, 8, Nearby::OneStep, Verdict::Proof, Expect::Near).expect("foils");
         let turned: Vec<(&str, &str, bool)> = f.positions.iter().filter(|p| p.turns).map(|p| (p.unit.as_str(), p.to.as_str(), p.ours)).collect();
         println!("OBS foils, the king on g6: won in {:?} by {:?}; {} moves as foils, {} refused; {} positions asked, {} turn: {:?}; not settled {}; {} probes, {:.1} s", f.won_in, f.key, f.moves.len(), f.moves.iter().filter(|m| m.refused).count(), f.asked, turned.len(), turned, f.positions.iter().filter(|p| !p.settled).count(), f.probes, f.microseconds / 1e6);
         assert!(f.won_in.is_some() && f.key.as_deref() == Some("g6g5"));
@@ -139,5 +154,10 @@ mod tests {
         assert!(h7.won_in.is_none(), "the king on h7 does not win");
         // set on h5, still one step from g5, it wins as before
         assert!(f.positions.iter().find(|p| p.unit == "g6" && p.to == "h5").is_some_and(|p| p.won_in.is_some()));
+        // the order: every turn before every position that does not turn, the smallest change first; a refused move before one that is not
+        let first_still = f.positions.iter().position(|p| !p.turns).unwrap_or(f.positions.len());
+        assert!(f.positions[..first_still].iter().all(|p| p.turns) && f.positions[first_still..].iter().all(|p| !p.turns));
+        assert!(f.positions[..first_still].windows(2).all(|w| w[0].far <= w[1].far) && f.positions[0].far == 1);
+        assert!(f.moves.windows(2).all(|w| w[0].refused >= w[1].refused));
     }
 }

@@ -385,6 +385,17 @@ fn py_contrast<'py>(py: Python<'py>, fact: &str, foil_fen: Option<String>, foil_
         near.append(e)?;
     }
     d.set_item("nearest", near)?;
+    match &c.parting {
+        Some(p) => {
+            let e = PyDict::new(py);
+            e.set_item("after", p.after.clone())?;
+            e.set_item("not_there", p.not_there.clone())?;
+            e.set_item("also", p.also.clone())?;
+            e.set_item("lacks", p.lacks.clone())?;
+            d.set_item("parting", e)?;
+        }
+        None => d.set_item("parting", py.None())?,
+    }
     d.set_item("probes", c.probes)?;
     d.set_item("microseconds", c.microseconds)?;
     Ok(d)
@@ -395,8 +406,8 @@ fn py_contrast<'py>(py: Python<'py>, fact: &str, foil_fen: Option<String>, foil_
 #[pyfunction]
 #[pyo3(name = "foils", signature = (fen, fuse=limits::FRAME_GAME_FUSE, moves=limits::FRAME_PROOF_MOVES))]
 fn py_foils<'py>(py: Python<'py>, fen: &str, fuse: u64, moves: u32) -> PyResult<Bound<'py, PyDict>> {
-    use ask::foils::{foils, Nearby, Verdict};
-    let f = py.allow_threads(|| foils(fen, fuse, moves, Nearby::OneStep, Verdict::Proof)).map_err(PyValueError::new_err)?;
+    use ask::foils::{foils, Expect, Nearby, Verdict};
+    let f = py.allow_threads(|| foils(fen, fuse, moves, Nearby::OneStep, Verdict::Proof, Expect::Near)).map_err(PyValueError::new_err)?;
     let d = PyDict::new(py);
     d.set_item("won_in", f.won_in)?;
     d.set_item("key", f.key.clone())?;
@@ -407,6 +418,7 @@ fn py_foils<'py>(py: Python<'py>, fen: &str, fuse: u64, moves: u32) -> PyResult<
         e.set_item("uci", &m.uci)?;
         e.set_item("comes_to", &m.comes_to)?;
         e.set_item("refused", m.refused)?;
+        e.set_item("does", m.does)?;
         ms.append(e)?;
     }
     d.set_item("moves", ms)?;
@@ -420,6 +432,7 @@ fn py_foils<'py>(py: Python<'py>, fen: &str, fuse: u64, moves: u32) -> PyResult<
         e.set_item("won_in", p.won_in)?;
         e.set_item("settled", p.settled)?;
         e.set_item("turns", p.turns)?;
+        e.set_item("far", p.far)?;
         ps.append(e)?;
     }
     d.set_item("positions", ps)?;
