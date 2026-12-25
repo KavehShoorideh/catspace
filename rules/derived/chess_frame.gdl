@@ -19,11 +19,17 @@
 ;;;   (shut_own ?s ?f ?r)           a place one king step from the king of ?s where a unit of ?s stands: "its own unit stands there"
 ;;;   (shut_by ?s ?f ?r ?af ?ar)    a place one king step from the king of ?s, no unit of ?s on it, that the unit of the other side on (af ar) attacks or
 ;;;                                 sweeps: "the place is borne on", with the unit that bears on it in the row
+;;;   (room_off_rank ?s ?f ?r)      a room of the king of ?s on another rank than the king's
+;;;   (rank_bound ?s)               THE KING OF ?s HAS NO ROOM OFF ITS RANK: every free place it has, if any, lies on the rank it stands on. A check along
+;;;                                 that rank then covers every free place at once: the general form of the mate on the back rank (stage AE, 2026-12-24:
+;;;                                 the concept `weak_back_rank` of chess_concepts.gdl asks for the king's own units ahead of it and does NOT hold in the
+;;;                                 queen sacrifice, where a pawn of the other side shuts a2; this word is the king's room, whoever shuts it)
 ;;; NOT READ, said: whether the king's step is a legal move as the turn stands (a king in a double check, the turn); castling.
-;;; Negation is stratified: attack < flight < room; swept_by < swept < room; occupied_by < shut_by.
+;;; Negation is stratified: attack < flight < room < room_off_rank < rank_bound; swept_by < swept < room; occupied_by < shut_by.
 
 (signature swept_by side file rank file rank) (signature swept side file rank) (signature room side file rank)
 (signature shut_own side file rank) (signature shut_by side file rank file rank)
+(signature room_off_rank side file rank) (signature has_room_off_rank side) (signature rank_bound side)
 
 (<= (swept_by ?s ?f ?r ?af ?ar) (true (cell ?kf ?kr ?s king)) (opponent ?s ?o) (true (cell ?af ?ar ?o ?k)) (line_of ?k ?d) (slide ?d ?af ?ar ?kf ?kr) (step ?d ?kf ?kr ?f ?r))
 (<= (swept ?s ?f ?r) (swept_by ?s ?f ?r ?af ?ar))
@@ -31,3 +37,6 @@
 (<= (shut_own ?s ?f ?r) (true (cell ?kf ?kr ?s king)) (king_step ?kf ?kr ?f ?r) (occupied_by ?s ?f ?r))
 (<= (shut_by ?s ?f ?r ?af ?ar) (true (cell ?kf ?kr ?s king)) (king_step ?kf ?kr ?f ?r) (opponent ?s ?o) (attack ?o ?af ?ar ?f ?r) (not (occupied_by ?s ?f ?r)))
 (<= (shut_by ?s ?f ?r ?af ?ar) (swept_by ?s ?f ?r ?af ?ar) (not (occupied_by ?s ?f ?r)))
+(<= (room_off_rank ?s ?f ?r) (room ?s ?f ?r) (true (cell ?kf ?kr ?s king)) (distinct ?r ?kr))
+(<= (rank_bound ?s) (true (cell ?kf ?kr ?s king)) (not (has_room_off_rank ?s)))
+(<= (has_room_off_rank ?s) (room_off_rank ?s ?f ?r))

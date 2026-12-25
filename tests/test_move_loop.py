@@ -34,8 +34,10 @@ def test_the_steps_are_carried_across_the_moves_played():
 def test_the_loop_says_every_stage_holds_the_plan_from_move_to_move_and_mates():
     b, loop = chess.Board(AFTER_KING_TAKES), Loop("given", steps=STEPS, fuse=20_000)
     first = loop.turn(b)
-    assert [s for s, _, _ in first.stages] == ["their move", "what stands", "their goal", "a strike of ours", "the plan", "the moves that meet it", "the choice"]
-    assert first.by == "plan" and first.move.uci() == "a6d3" and "proven from here against every reply" in first.stages[4][1]
+    assert [s for s, _, _ in first.stages] == ["their move", "in words", "what stands", "their goal", "a strike of ours", "the plan", "the moves that meet it", "the choice"]
+    assert first.by == "plan" and first.move.uci() == "a6d3" and "proven from here against every reply" in first.stages[5][1]
+    # stage AE: the first reading is said in the vocabulary's words, each a definition of rule text
+    assert "its king has 2 free places (a2, c2)" in first.stages[1][1] and "the ends:" in first.stages[1][1]
     own = 0
     while not b.is_game_over() and own < 20:
         t = loop.turn(b)
@@ -51,13 +53,13 @@ def test_a_position_is_taken_in_and_a_legal_move_applied_and_the_rules_count_and
     # stage T (SYSTEM_SPEC 9, 'DERIVED FACTS', (29)): the two functions
     a = Analysis.take(AFTER_KING_TAKES, planner="given", steps=STEPS, fuse=20_000)
     first = a.read()
-    assert [s for s, _, _ in first.stages][:4] == ["the rules' count", "their move", "what stands", "what is new"]
-    assert "0 moves of either side" in first.stages[0][1] and "are not known" in first.stages[0][1] and first.stages[3][1] == "nothing was read before"
+    assert [s for s, _, _ in first.stages][:5] == ["the rules' count", "their move", "in words", "what stands", "what is new"]
+    assert "0 moves of either side" in first.stages[0][1] and "are not known" in first.stages[0][1] and first.stages[4][1] == "nothing was read before"
     assert a.read() is first, "the reading of a position is made once"
     a.apply(first.move).apply("b1a2")
     second = a.read()
     assert "2 moves of either side" in second.stages[0][1] and "2 moves applied since" in second.stages[0][1]
-    assert second.by == "plan" and second.move.uci() == "d3c4" and second.stages[3][1] != "nothing was read before"
+    assert second.by == "plan" and second.move.uci() == "d3c4" and second.stages[4][0] == "what is new" and second.stages[4][1] != "nothing was read before"
     try:
         a.apply("h4h8")
     except ValueError as e:

@@ -34,6 +34,28 @@ def test_every_kind_of_fact_is_a_word_and_every_reference_resolves():
     assert V.unresolved() == []
     assert V.kinds_named() - {k for w in V.WORDS for k in w[3]} == set()
     assert all(w[1] in ("rule text", "operation") for w in V.WORDS)
+    # the 58 concepts are rows of the same table; one written as rule text names a relation a rule-text file gives
+    from catspace.incubator.analyst.experiments.macro_states import concepts as C
+    rows = V.words()
+    assert len(rows) == len(V.WORDS) + len(C.CONCEPTS) and all(w[1] in ("rule text", "operation", "python rule") for w in rows)
+    assert set(V.CONCEPT_RULES) <= {c.key for c in C.CONCEPTS} and all(V.file_of(rel) for rel, _ in V.CONCEPT_RULES.values())
+    assert {c.key for c in C.CONCEPTS if c.level == "beginner"} <= set(V.CONCEPT_RULES), "every beginner's concept is rule text"
+
+
+def test_every_concept_written_as_rule_text_equals_its_python_rule():
+    # stage AE (41): the Python rule of 2026-12-19 is the copy, the rule text the meaning; held equal on seeded positions and the queen sacrifice
+    from catspace.incubator.analyst.experiments.macro_states import concepts as C
+    by, seen = {c.key: c for c in C.CONCEPTS}, 0
+    for fen in positions(n_games=12, seed=5):
+        b, got = chess.Board(fen), V.numbers(fen)
+        for (key, white), n in got.items():
+            assert n == by[key].rule(b, white), (key, fen, white, n, by[key].rule(b, white))
+            seen += n > 0
+    assert seen > 2000, seen
+    # the queen sacrifice: by its definition (the king's OWN units ahead of it) white's back rank is NOT weak, a2 being shut by their pawn; what
+    # holds there is the word of the frame, `rank_bound`: the king has no room off its rank
+    assert V.numbers(QUEEN)[("back_rank", True)] == 0 and ("white",) in V.frame_rows(QUEEN)["rank_bound"] and ("black",) in V.frame_rows(QUEEN)["rank_bound"]
+    assert "units hanging: 1" in V.told(QUEEN, True)
 
 
 def test_the_rule_text_of_the_frame_is_what_the_rust_reads():
@@ -53,6 +75,9 @@ def test_the_rule_text_of_the_frame_is_what_the_rust_reads():
         for r in want:
             assert rule[r] == want[r], (r, fen, sorted(rule[r] ^ want[r])[:6])
             seen += len(want[r])
+        # `rank_bound`: every free place the Rust reads for the king lies on the king's own rank
+        bound = {(s["framed"],) for s in rust["sides"] if all(place[1] == s["king"][1] for place, free, _, _ in s["frame"] if free)}
+        assert rule["rank_bound"] == bound, (fen, rule["rank_bound"], bound)
     assert seen > 1000, seen
     # the caveat of `flight` this closes: a king in check from a rook along the rank has no room on that rank behind it
     rows = V.frame_rows("4k3/8/8/8/8/8/8/R3K3 b - - 0 1".replace("R3K3", "4K3").replace("4k3/8", "R3k3/8"))

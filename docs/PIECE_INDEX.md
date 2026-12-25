@@ -4,7 +4,7 @@ MADE BY `python -m catspace.incubator.analyst.piece_index build`; never edited b
 head. Search it with `... piece_index search <words>` (which reads the files as they stand, and `docs/PIECE_MAP.md` first). The capabilities in the
 words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rule 13.
 
-2309 files; 19 have no head and are listed by the names they give.
+2310 files; 19 have no head and are listed by the names they give.
 
 
 ## catspace/approaches/bootstrap_mate
@@ -486,7 +486,7 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 - `trace_shut.py` THE POSITIONS WHERE THE READER SHUT THE BEST MOVE OUT (missed.py): is the material the reader said in the outside line too.
 - `trace_trees.py` THE TREES OF THE MOVER WHOSE FIRST MOVE LOSES A CLASS (tactic_first.py): each with the outside program's line after it and after the best move.
 - `view.py` THE QUIET MISTAKES TO LOOK AT (branch `explain`, 2026-12-18; SYSTEM_SPEC 9, "EXPLAINING IS THE MEASURE"; Kaveh: "Yes" to looking at twenty or thirty of them together before anything is built). GIVES: main
-- `vocabulary.py` THE VOCABULARY: EVERY WORD AN EXPLANATION MAY USE, AND WHERE IT IS DEFINED (branch `explain`, 2026-12-24, stage AD; SYSTEM_SPEC 9, 'DERIVED FACTS', (40); Kaveh: "we should have a GDL file describing all of our chess vocabulary so ... GIVES: kinds_named, unresolved, frame_text, frame_rows, main
+- `vocabulary.py` THE VOCABULARY: EVERY WORD AN EXPLANATION MAY USE, AND WHERE IT IS DEFINED (branch `explain`, 2026-12-24, stage AD; SYSTEM_SPEC 9, 'DERIVED FACTS', (40); Kaveh: "we should have a GDL file describing all of our chess vocabulary so ... GIVES: file_of, concept_words, words, concept_text, number, numbers, told, in_words, kinds_named, unresolved, ...
 - `wish_cases.py` A WISH AS A NAMED THING WITH ITS REASON, READ ON THE QUIET LOSSES ONE BY ONE (branch `explain`, 2026-12-20; SYSTEM_SPEC 9, "TACTICS FIRST, GOAL REGRESSION WHERE THERE IS NONE" and "GOAL REGRESSION FROM A QUIET GOAL"; Kaveh: "These... GIVES: named, told, does, main
 - `wish_reach.py` DOES THE RACE FOR A PAWN HELP TO CHOOSE A MOVE (branch `explain`, 2026-12-20; SYSTEM_SPEC 9, "GOAL REGRESSION FROM A QUIET GOAL"; ANALYST_PLAN, the fourteenth piece, the cheap form of step S2; Kaveh to the exchange reading of the ... GIVES: wishes, marks, said, feat, main
 
@@ -1619,7 +1619,8 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 
 ## rules/derived
 
-- `chess_frame.gdl` rules/derived/chess_frame.gdl -- THE FRAME OF A KING, as rules (branch `explain`, 2026-12-24, stage AD; SYSTEM_SPEC 9, "DERIVED FACTS", (40); Kaveh: "we should have a GDL file describing all of our chess vocabulary so that interpr... GIVES: room, shut_by, shut_own, swept, swept_by
+- `chess_concepts.gdl` rules/derived/chess_concepts.gdl -- THE KNOWN CONCEPTS OF CHESS, as rules (branch `explain`, 2026-12-24, stage AE; SYSTEM_SPEC 9, "DERIVED FACTS", (41); Kaveh: "check what we did about vocab before. we didn't put it in a nice inte... GIVES: back_rank_gap, back_rank_open, bishops_opposite, central_pawn, centre_hit, centre_open, centre_takes, fianchetto, guarded_passed, has_castled, ...
+- `chess_frame.gdl` rules/derived/chess_frame.gdl -- THE FRAME OF A KING, as rules (branch `explain`, 2026-12-24, stage AD; SYSTEM_SPEC 9, "DERIVED FACTS", (40); Kaveh: "we should have a GDL file describing all of our chess vocabulary so that interpr... GIVES: has_room_off_rank, rank_bound, room, room_off_rank, shut_by, shut_own, swept, swept_by
 - `chess_ties.gdl` rules/derived/chess_ties.gdl -- A GUARD THAT CANNOT GUARD, as rules (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS"; ANALYST_PLAN step S1). GIVES: backed, bears, cover_besides, en_prise, false_cover, guard_besides, on_axis, ray_on, sole_cover, tie, ...
 
 ## rules/variants
@@ -2840,6 +2841,6 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 - `test_vocab_maxworth.py` The word `maxworth`: the largest declared value among the pieces on a set of squares (plan 44). GIVES: py_maxworth, test_maxworth_agrees_with_python_on_three_positions, test_maxworth_empty_and_kings_only_is_zero, test_maxworth_of_a_computed_set_and_the_rendering
 - `test_vocab_movecount.py` The words `movecount` (legal moves of the side to move) and `check` (1 when it is in check), plan 47. GIVES: test_movecount_and_check_agree_with_python_on_four_positions, test_a_mated_position_reads_zero_moves_in_check, test_under_after_the_words_read_their_side, test_rendering_and_gloss
 - `test_vocab_worth.py` The word `worth`: the declared value of the piece on a square, whoever owns it (plan 42.2). GIVES: test_worth_reads_the_piece_either_side, test_worth_from_the_other_side_of_the_board, test_worth_renders_in_lean_and_words
-- `test_vocabulary.py` THE VOCABULARY (SYSTEM_SPEC 9, 'DERIVED FACTS', (40); docs/ANALYST_PLAN.md, the note of 2026-12-24 "THE VOCABULARY AS RULE TEXT"). GIVES: positions, test_every_kind_of_fact_is_a_word_and_every_reference_resolves, test_the_rule_text_of_the_frame_is_what_the_rust_reads
+- `test_vocabulary.py` THE VOCABULARY (SYSTEM_SPEC 9, 'DERIVED FACTS', (40); docs/ANALYST_PLAN.md, the note of 2026-12-24 "THE VOCABULARY AS RULE TEXT"). GIVES: positions, test_every_kind_of_fact_is_a_word_and_every_reference_resolves, test_every_concept_written_as_rule_text_equals_its_python_rule, test_the_rule_text_of_the_frame_is_what_the_rust_reads
 - `test_ways.py` Branch `explain` (SYSTEM_SPEC 9, "A SUB-GOAL IS AN UNMET CONDITION OF A WAY TO A GOAL"): the ways to material and what each still needs, and the events beside a mistake. GIVES: way, test_a_taking_that_holds_and_one_that_needs_two_changes, test_one_change_is_named_with_which_change_it_is, test_the_path_of_a_pawn_free_and_safe, test_a_side_in_check_can_still_be_read, test_the_events_beside_a_mistake
 - `test_windows.py` Phase A of ANALYST_PLAN 41.7: observables and the explanation tree. GIVES: test_observable_kinds_on_a_known_game, test_an_even_trade_is_no_shift, test_a_pawn_won_is_one_shift_where_it_settled, test_a_two_ply_exchange_netting_a_piece_is_one_shift, test_tree_has_one_branch_that_avoids_and_one_that_is_same, FakeTeacher, FakeDomain, test_branch_cap_ends_the_backward_walk, test_quiet_on_three_hand_positions, test_settle_runs_through_the_checks_to_the_quiet_position, ...

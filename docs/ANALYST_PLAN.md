@@ -24868,3 +24868,49 @@ NOT BUILT, said: `how far` in the Rust (up to four moves, the unit taken off its
   a second unit must cover has no rule-text definition; the words are not yet used to WORD an explanation (the table points, nothing reads
   it to speak); a gain of material has no word.
 
+2026-12-24: THE 58 KNOWN CONCEPTS BROUGHT INTO THE VOCABULARY, 39 OF THEM WRITTEN AS RULE TEXT AND HELD EQUAL, AND SAID FIRST BY THE READING AND
+  THE MOVE LOOP (stage AE; SYSTEM_SPEC 9, 'DERIVED FACTS', (41)). Kaveh: "check what we did about vocab before. we didn't put it in a nice
+  interface, but the vocab contents were good"; on what I found and proposed: "go and keep going until it works, stopping to check for
+  coherence from time to time."
+WHAT WAS THERE (`piece_index search vocabulary words terms lexicon names glossary concept`): `experiments/macro_states/concepts.py` of
+  2026-12-19, 58 concepts (12 a beginner's, 32 intermediate, 14 advanced), each with how it is said, a definition in English and a rule in
+  Python that reads a whole number; `told` says them. Good contents; the rules are Python, so the logic engine cannot read them, and the
+  table of stage AD did not hold them. Eight had a second definition of a like name in `rules/concepts/chess.gdl` with nothing holding the
+  two together.
+BUILT, in four steps, a coherence check between them:
+  (1) ONE TABLE: `vocabulary.py` `words()` is the 25 words of the reading and the 58 concepts, none written again; a concept not yet written
+      as rule text is `python rule`, a third place a word may live until it is written, said in the table.
+  (2) THE TWINS HELD TOGETHER: hanging, pinned, the bishop pair, passed, isolated and doubled pawns and open files of the rule text EQUAL the
+      Python rules. One word meant two things: `blocked_pawn` of `rules/concepts/chess.gdl` is a pawn that is not passed; the concept people
+      call a blocked pawn (a unit on the square ahead) is written as `pawn_stopped`.
+  (3) RULE TEXT: `rules/derived/chess_concepts.gdl`. A concept is a relation and its number a count of its rows (`CONCEPT_RULES`: the relation
+      and how the number is read: the side's rows, a flag, the distinct files). 39 of the 58 so, every beginner's among them; each EQUAL to
+      its Python rule on the positions of seeded random games (`tests/test_vocabulary.py`; first run of the first 27: 276 positions, none
+      disagreeing; the second 12 the same).
+  (4) SAID: `vocabulary.in_words(fen, side)` (the king's frame, then the concepts, read from the rule text); `ends.py` prints it; the move
+      loop has a stage `in words` after `their move`: what the rule text says of each side and the ends read off the two frames, before
+      anything is searched.
+A GAP THE WORK FOUND, and the word added for it: the concept `a weak back rank` asks for the king's OWN units ahead of it and does NOT hold in
+  the queen sacrifice, where it is their pawn that shuts a2. What holds there is of the frame: `rank_bound` (`rules/derived/chess_frame.gdl`:
+  the king has no room off its rank, so a check along the rank covers every free place), held equal to the Rust's free places. It is the
+  general form Kaveh described in the morning, now a definition.
+WHAT THE MOVE LOOP SAYS FIRST ON THE QUEEN SACRIFICE (one run, the stage `in words`, 14 ms): "of us: its king has 1 free place (b1); its king
+  has no room off its rank: a check along the rank covers every free place; queens: 1; units hanging: 1; loose pieces: 1; has castled: 1;
+  minor pieces not developed: 1; passed pawns: 2; protected passed pawns: 2; isolated pawns: 1; files with doubled pawns: 1; pawns guarded
+  by a pawn: 2; blocked pawns: 5; open files: 3; knights on the rim: 1 | of them: its king has 0 free places; its king has no room off its
+  rank ...; rooks on an open file: 1 | the ends: they mate at once by h8h1; 5 of our 16 moves are not shown to lose or to draw; ours that
+  mate but for one answer: Qf8+, d8=Q+, d8=R+".
+THE COHERENCE CHECKS (three: after the table, after the first 27, after the 39 and the stage): `check_analysis_one_design.py`; the tests
+  that scan every relation name under `rules/` against the translator's source (none of the 55 new relation names is a word of the
+  translator or of another file; `castled` and `frame` were, and are `has_castled` and not used); `test_vocabulary`, `test_ends`,
+  `test_move_loop`, `test_derived_ties`, `test_concepts`, `test_macro_states`, `test_plan78_21`, `test_plan78_24`. The same two older guard
+  tests fail as at stage AD, on files changed before today, and nothing new.
+READING. The vocabulary is one table of 83 words; 55 of them are definitions in rule text, 9 are operations of the tree, 19 concepts are
+  still Python. WHAT IS NOT GOOD YET, said: (a) the first stage says EVERYTHING that holds, with no choosing: "has castled: 1" of a king
+  that never castled (the definition is a king on a wing with no right left) and "open files: 3" of each side are noise beside "no room
+  off its rank"; which words matter is for the learning, as the concepts' own head says, and nothing chooses yet. (b) The words are said;
+  they order nothing and choose no move. (c) The 19 left are the ones whose number is not a count of rows (a difference: the two majorities;
+  a least distance: the king from the centre; a count of squares over the board: space, holes, mobility, stuck, one square) or that need
+  more than a few rules (backward, islands, outposts, bad and wrong bishops, the king's attackers and defenders, the opposition with the
+  turn, the outside and the uncatchable passed pawn, a blocked centre).
+

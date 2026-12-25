@@ -6,7 +6,8 @@ pick one that advances my plans too, then make the best move", then "do it").
 What it is: a second KIND of the player. The kind before it (`claim_player.Player`, kept and called here) reads a strike of its own, then the
 safe moves, and lets a plan break ties among equal moves; it carries almost nothing from move to move and a plan can never give a unit up.
 This kind goes in the order Kaveh said, each stage a piece that exists, and says each stage in words:
-  (1) THEIR MOVE: what the other side just played (a taking, a check).
+  (1) THEIR MOVE: what the other side just played (a taking, a check). Then IN WORDS (stage AE, 2026-12-24): what the vocabulary's rule text says
+      of each side and the ends read off the two kings' frames, said before anything is searched.
   (2) WHAT STANDS AGAINST US, were we to pass: its mates at once (`cs_threats.frame_game`), and the most it wins by a tree of its own threats
       (the reader, `threat_reader.most_at_stake`, asked with the move passed).
   (3) THEIR GOAL, A BELIEF: the heaviest of (2). Nothing further of its plan is read here.
@@ -65,6 +66,7 @@ import numpy as np
 
 from catspace.incubator.analyst.experiments.explain import claim_player as CP
 from catspace.incubator.analyst.experiments.explain import limits as L
+from catspace.incubator.analyst.experiments.explain import vocabulary as V
 from catspace.incubator.analyst.experiments.threats import threat_reader as R
 
 GIVEN = [("the rook puzzle after the king takes", "8/8/B6B/8/7K/p7/1p6/bk6 w - - 0 1"),
@@ -199,6 +201,15 @@ class Loop:
             stage("their move", t, what + (", a check" if b.is_check() else ""))
         else:
             stage("their move", t, "none yet")
+        # (1b) IN WORDS (stage AE; SYSTEM_SPEC 9, 'DERIVED FACTS', (41)): the first reading, before anything is searched: what the rule text says of
+        # each side (`vocabulary.in_words`: the king's frame, then the known concepts), and the ends read off the two frames (`cs_threats.ends`:
+        # their win at once, and how many of our moves it leaves open). Said; nothing is chosen by it yet.
+        t = time.time()
+        e = cs_threats.ends(fen)
+        ours, theirs = (e["sides"][0], e["sides"][1]) if b.turn else (e["sides"][1], e["sides"][0])
+        mates = [l["now"] for l in ours["landings"] if l["now"] and l["mate"]]   # their moves, in the game's own writing
+        near = [b.san(chess.Move.from_uci(l["now"])) for l in theirs["landings"] if l["now"] and l["followed"] and not l["needs"] and not l["mate"] and len(l["answers"]) == 1]
+        stage("in words", t, f"of us: {'; '.join(V.in_words(fen, b.turn))} | of them: {'; '.join(V.in_words(fen, not b.turn))} | the ends: " + (f"they mate at once by {', '.join(mates)}; " if mates else "nothing mates us at once; ") + f"{ours['open'][0]} of our {ours['open'][1]} moves are not shown to lose or to draw" + (f"; ours that mate but for one answer: {', '.join(near)}" if near else ""))
         # A MOVE IN HAND FROM THE START: any legal move, before anything is read; then the reader's best safe move
         have(next(iter(b.legal_moves)), "the first legal move, nothing read yet")
         rows = R.safe_moves(b.copy(stack=False))
@@ -325,7 +336,8 @@ class Analysis:
         self.stood[side] = stands
         # the proof does not read the count of fifty moves: said where the end it proves may fall past it
         plan = next(w for n, w, _ in turn.stages if n == "the plan")
-        turn.stages = [("the rules' count", self.rules() + ("; the plan's proof does not read this count" if "proven from here" in plan else ""), 0.0), *turn.stages[:2], ("what is new", new, 0.0), *turn.stages[2:]]
+        at = next(i for i, (n, _, _) in enumerate(turn.stages) if n == "what stands") + 1
+        turn.stages = [("the rules' count", self.rules() + ("; the plan's proof does not read this count" if "proven from here" in plan else ""), 0.0), *turn.stages[:at], ("what is new", new, 0.0), *turn.stages[at:]]
         self.now = turn
         return turn
 

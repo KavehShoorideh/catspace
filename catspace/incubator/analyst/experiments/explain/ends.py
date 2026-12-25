@@ -22,6 +22,8 @@ import time
 import chess
 import cs_threats
 
+from catspace.incubator.analyst.experiments.explain import vocabulary as V
+
 GIVEN = [("the queen sacrifice", "1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P6/K6N w - - 0 1"),
          ("the queen sacrifice, the queen taken", "1k3r2/pPpP2p1/P1P3P1/8/8/1p6/1P6/K6N w - - 0 2"),
          ("the rook puzzle after the king takes", "8/8/B6B/8/7K/p7/1p6/bk6 w - - 0 1")]
@@ -132,6 +134,9 @@ def main(argv: list[str]) -> None:
         print(f"OBS ends `{name}`: read in {(time.time() - t) * 1000:.1f} ms, {sum(len(s['landings']) for s in e['sides'])} landings")
         for line in words(fen, e):
             print(f"OBS ends `{name}`: {line}")
+        for white in (True, False):
+            # THE WORDS OF THE VOCABULARY (stage AE): what the rule text says of each side, each word a definition one can point at
+            print(f"OBS ends `{name}`: in the words of the vocabulary, of {'white' if white else 'black'}: {'; '.join(V.in_words(fen, white))}")
         came: dict = {}
         for s in e["sides"]:
             for l in s["landings"]:
