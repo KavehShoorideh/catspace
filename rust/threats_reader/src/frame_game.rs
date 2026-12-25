@@ -97,7 +97,7 @@ pub struct Game {
     pub positions: u64,
     pub states: usize,
     /// under `Opening::Proof`: the count of the questions (`frame_proof.rs`, `Census`): for each step, and by the question that asked
-    pub census: (Vec<[u64; 5]>, Vec<(String, u64)>),
+    pub census: (Vec<[u64; 5]>, Vec<(String, u64)>, Vec<[u64; 2]>),
     pub fused: bool,
     pub work: Vec<(String, u64, u64)>,
     pub entries: usize,
@@ -345,13 +345,13 @@ pub fn frame_game_for(fen: &str, fuse: u64, scope: Scope, threats: Threats, sett
 
 /// The same with the kind of the opening named, and for `Opening::Proof` the most own moves.
 pub fn frame_game_by(fen: &str, fuse: u64, scope: Scope, threats: Threats, setter: &dyn Setter, opening: Opening, moves: u32) -> Result<Game, String> {
-    frame_game_within(fen, fuse, scope, threats, setter, opening, moves, None)
+    frame_game_within(fen, fuse, scope, threats, setter, opening, moves, None, super::frame_proof::Try::default())
 }
 
 /// The same with A LIMIT OF TIME beside the limit of probes (stage U; SYSTEM_SPEC 9, 'DERIVED FACTS', (30)): past `seconds` the search counts
 /// as spent, and the answer says the fuse was met.
 #[allow(clippy::too_many_arguments)]
-pub fn frame_game_within(fen: &str, fuse: u64, scope: Scope, threats: Threats, setter: &dyn Setter, opening: Opening, moves: u32, seconds: Option<f64>) -> Result<Game, String> {
+pub fn frame_game_within(fen: &str, fuse: u64, scope: Scope, threats: Threats, setter: &dyn Setter, opening: Opening, moves: u32, seconds: Option<f64>, order: super::frame_proof::Try) -> Result<Game, String> {
     let root = parse_fen(fen)?;
     let goals = setter.goals(&root);
     let t0 = Instant::now();
@@ -383,12 +383,12 @@ pub fn frame_game_within(fen: &str, fuse: u64, scope: Scope, threats: Threats, s
         });
     }
     if opening == Opening::Proof {
-        let p = super::frame_proof::prove(&mut seer, &root, &goals, sc.clone(), moves, fuse.saturating_mul(L::FRAME_PROOF_OPENINGS));
+        let p = super::frame_proof::prove(&mut seer, &root, &goals, sc.clone(), moves, fuse.saturating_mul(L::FRAME_PROOF_OPENINGS), order);
         let mut out = Game {
             threats: standing.iter().map(uci).collect(),
             scope: sc.as_ref().map_or_else(|| vec!["every unit".to_string()], |v| v.iter().map(|x| x.to_string()).collect()),
             positions: seer.probes, states: p.opened as usize, fused: p.spent && !p.proven,
-            census: (p.census.stages.clone(), super::frame_proof::CENSUS_ASKED.iter().zip(p.census.asked).map(|(k, n)| (k.to_string(), n)).collect()),
+            census: (p.census.stages.clone(), super::frame_proof::CENSUS_ASKED.iter().zip(p.census.asked).map(|(k, n)| (k.to_string(), n)).collect(), p.census.boards.clone()),
             won_in: p.proven.then_some(p.line.len().div_ceil(2) as u32),
             by: p.by.clone(), verified: p.verified, chosen: p.line.first().map(uci), line: p.line.iter().map(uci).collect(),
             setter: setter.name().to_string(), ours: goals.ours.iter().map(Goal::text).collect(), theirs: goals.theirs.iter().map(Goal::text).collect(),

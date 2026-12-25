@@ -28,7 +28,7 @@
 //! the method comes back to a node many times.
 //!
 //! INTERFACE (written before the body; who calls: `frame_game.rs`, `frame_game_by` under `Opening::Proof`).
-//!   `prove(seer, root, goals, scope, moves, most) -> Proof { proven, line, by, verified, opened, spent }`
+//!   `prove(seer, root, goals, scope, moves, most, order) -> Proof { proven, line, by, verified, opened, spent }`
 //!     `moves`: the most own moves; `line`: our proving move at each turn and the longest defence in the proof (A proof, not the shortest);
 //!     `by`: the goal the line ends on; `verified`: every legal reply of the other side at every position of the proof is in it, and where the
 //!     end is a mate the rules say mate; `opened`: nodes whose children were made; `refuted`, `refuted_why`: where it is not proven and no fuse was met, the line that
@@ -39,6 +39,19 @@
 //!     one asked: the times the children of a node were made by the method, the distinct positions of ours whose children were made and the
 //!     children they had, the same two for positions of theirs. `asked`: the positions put to the table afresh, by the question that put
 //!     them: `CENSUS_ASKED` names them.
+//!   THE ORDER OF OUR MOVES AT A POSITION, A DOOR, `Try` (stage AH, 2026-12-24; SYSTEM_SPEC 9, 'DERIVED FACTS', (44)): the method takes the first
+//!     of equal numbers, so the order the children are handed in is what it tries first. `Checks`, the kind before, kept: a goal met by the
+//!     move, then a check. `Progress`: a goal met, then THE STEP'S OWN PROGRESS, then a check (the decision of 2026-12-06, the rank on the goal
+//!     orders reading only): at a step `unit`, how many moves of its kind the unit is from its place once the move is made (`ends.rs`, `far`;
+//!     a move of another unit leaves it where it was); at a step `gain`, the count of units after the move less what then hangs, the greatest
+//!     first. It orders, it cuts nothing. WHY NOT `Checks` always: at a step whose unit is many moves from its place it tries about sixteen
+//!     moves a position with nothing saying which unit or where (the census of stage W). WHY NOT `Progress` always, MEASURED (the queen
+//!     sacrifice, the teacher's 13 steps, one run each): 103395 probes and 297286 openings against 91951 and 285183, won in 39 against 44: the
+//!     order does not move the count, so `Checks` stays the default. WHAT DOES, TRACED (`Census::boards`): at the heavy steps a board is opened
+//!     3.7 to 4.8 times, as nodes that differ in the own moves left. A node known by its board alone was TRIED and is not kept: the children
+//!     kept by a node's key then carry a stale count and a disproof by a position met again is never stored, and the search span (3000000
+//!     openings on 3134 positions of ours at one step, nothing proven): the graph-history interaction of the literature (Kishimoto and
+//!     Mueller 2004), to be solved by its method and not by a key.
 //! WHY NOT THE OPENING BREADTH FIRST for this question: it opens every permitted move of ours at every position where a proof needs one; measured
 //! on the queen sacrifice, about thirty times the probes for each own move of depth. It stays for what this kind does not say: HELD, and the
 //! whole table of our moves at the start.
@@ -57,10 +70,14 @@ pub struct Node { pos: Chess, units: Vec<Option<Square>>, scope: Option<Vec<Squa
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Seen { Mate, NoMove, Moves }
 
+/// THE ORDER OF OUR MOVES AT A POSITION (the head).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Try { #[default] Checks, Progress }
+
 /// The questions that put a position to the table afresh, in the order of `Census::asked` (the head).
 pub const CENSUS_ASKED: [&str; 6] = ["a node of the search: mated, no move, or moves", "a move of ours, then their mate that stood: is it still mate", "a unit brought to its place, then each check of theirs: is it mate", "a reply, at a step of gain: does the gain stand", "were the side to pass: what mates at once", "other"];
 #[derive(Clone, Debug, Default)]
-pub struct Census { pub stages: Vec<[u64; 5]>, pub asked: [u64; 6] }
+pub struct Census { pub stages: Vec<[u64; 5]>, pub asked: [u64; 6], /** for each step: the distinct BOARDS among the positions of ours whose children were made, and of theirs (a node is a board with the own moves left and the units followed; stage AH) */ pub boards: Vec<[u64; 2]> }
 
 struct Game<'a> {
     seer: &'a mut Seer,
@@ -86,6 +103,8 @@ struct Game<'a> {
     census: Census,
     /// which question is asking now (an index of `CENSUS_ASKED`)
     why: usize,
+    order: Try,
+    boards: rustc_hash::FxHashSet<(usize, bool, u128)>,
 }
 
 impl Game<'_> {
@@ -146,6 +165,7 @@ impl Game<'_> {
         self.why = 5;
         let ours = n.pos.turn() == self.us;
         self.tally(n.stage, if ours { 1 } else { 3 }, 1);
+        if self.boards.insert((n.stage, ours, key(&n.pos))) { if self.census.boards.len() <= n.stage { self.census.boards.resize(n.stage + 1, [0; 2]); } self.census.boards[n.stage][if ours { 0 } else { 1 }] += 1; }
         self.tally(n.stage, if ours { 2 } else { 4 }, v.len() as u64);
         self.kept.insert(k, v.clone());
         v
@@ -179,7 +199,7 @@ impl Game<'_> {
         self.why = 0;
         let (_, chk) = self.see(pos);
         let th = if chk { vec![] } else { self.threats(pos) };
-        let mut out: Vec<(bool, Node)> = vec![];
+        let mut out: Vec<(bool, i64, Node)> = vec![];
         for m in &pos.legal_moves() {
             let gains = self.gain.is_some() && (m.is_capture() || m.is_promotion());
             if !gains && n.scope.as_ref().is_some_and(|s| !m.from().is_some_and(|f| s.contains(&f))) { continue; }
@@ -198,15 +218,25 @@ impl Game<'_> {
                     if n.stage + 1 == self.steps.len() { met = met.or(Some(format!("the last step, {}", Goal::UnitOn { from, to }.text()))); } else { stage += 1; base = balance(&after, self.us); left_now = self.limit(stage); }
                 }
             }
-            out.push((after.is_check(), Node {
+            // the step's own progress once the move is made (the head, `Try::Progress`); the least first
+            let rank: i64 = if self.order == Try::Checks { 0 } else { match self.steps.get(n.stage) {
+                Some((Goal::UnitOn { to, .. }, i)) => match n.units[*i].map(|x| moved(&x)) {
+                    Some(at) if at == *to => 0,
+                    Some(at) => after.board().role_at(at).and_then(|role| super::ends::far(after.board(), at, role, self.us, *to)).map_or(99, |d| d as i64),
+                    None => 99,
+                },
+                Some((Goal::Gain { .. }, _)) => -((balance(&after, self.us) - after.legal_moves().iter().filter(|x| x.is_capture()).map(|x| crate::reader::exchange_gain(&after, x)).max().unwrap_or(0).max(0)) as i64),
+                _ => 0,
+            } };
+            out.push((after.is_check(), rank, Node {
                 units: n.units.iter().map(|x| x.as_ref().map(moved)).collect(),
                 scope: n.scope.as_ref().map(|s| { let mut v: Vec<Square> = s.iter().map(moved).collect(); v.sort(); v }),
                 pos: after, left: left_now, by: Some(m.clone()), met, stage, base,
             }));
         }
         // a goal met by the move, then a check, first: the method takes the first of equal numbers
-        out.sort_by_key(|(chk, x)| (x.met.is_none(), !*chk));
-        out.into_iter().map(|(_, x)| x).collect()
+        out.sort_by_key(|(chk, rank, x)| (x.met.is_none(), *rank, !*chk));
+        out.into_iter().map(|(_, _, x)| x).collect()
     }
 }
 
@@ -329,15 +359,15 @@ fn untold(g: &mut Game, table: &ProofTable<u128>, n: &Node, memo: &mut FxHashMap
 }
 
 /// A GOAL OF OURS PROVEN UNDER A FRAME (see the head).
-pub fn prove(seer: &mut Seer, root: &Chess, goals: &Goals, scope: Option<Vec<Square>>, moves: u32, most: u64) -> Proof {
+pub fn prove(seer: &mut Seer, root: &Chess, goals: &Goals, scope: Option<Vec<Square>>, moves: u32, most: u64, order: Try) -> Proof {
     // the method goes as deep as a line is long, and with no count of moves a line may be thousands of moves: its own thread, with room
     // (traced 2026-12-24: the first asking with no count ended in the thread's stack overrun)
     std::thread::scope(|sc| {
-        std::thread::Builder::new().stack_size(L::FRAME_PROOF_STACK).spawn_scoped(sc, || prove_here(seer, root, goals, scope, moves, most)).expect("a thread").join().expect("the proof ends")
+        std::thread::Builder::new().stack_size(L::FRAME_PROOF_STACK).spawn_scoped(sc, || prove_here(seer, root, goals, scope, moves, most, order)).expect("a thread").join().expect("the proof ends")
     })
 }
 
-fn prove_here(seer: &mut Seer, root: &Chess, goals: &Goals, scope: Option<Vec<Square>>, moves: u32, most: u64) -> Proof {
+fn prove_here(seer: &mut Seer, root: &Chess, goals: &Goals, scope: Option<Vec<Square>>, moves: u32, most: u64, order: Try) -> Proof {
     let us = root.turn();
     let places: Vec<(Square, Square)> = goals.ours.iter().filter_map(|x| match x { Goal::UnitOn { from, to } => Some((*from, *to)), _ => None }).collect();
     // the units followed: those of the goals that end it, then one for each step `unit` (its place at the start)
@@ -350,7 +380,7 @@ fn prove_here(seer: &mut Seer, root: &Chess, goals: &Goals, scope: Option<Vec<Sq
         seer, us, unbounded, their_gain: goals.theirs.iter().find_map(|x| match x { Goal::Gain { by } => Some(*by), _ => None }), their_start: balance(root, !us), places,
         gain: goals.ours.iter().find_map(|x| match x { Goal::Gain { by } => Some(*by), _ => None }),
         mate_is_ours: goals.ours.contains(&Goal::Mate) || goals.steps.last() == Some(&Goal::Mate), steps, moves, step_moves: goals.step_moves.clone(),
-        seen: FxHashMap::default(), threats: FxHashMap::default(), opened: 0, kept: FxHashMap::default(), most, census: Census::default(), why: 5,
+        seen: FxHashMap::default(), threats: FxHashMap::default(), opened: 0, kept: FxHashMap::default(), most, census: Census::default(), why: 5, order, boards: Default::default(),
     };
     let mut table: ProofTable<u128> = ProofTable::new();
     let a = solve(&mut g, &mut table, start.clone());
@@ -383,6 +413,20 @@ mod tests {
     fn given(ours: &[&str], steps: &[&str]) -> Given {
         let v = |x: &[&str]| x.iter().map(|s| s.to_string()).collect::<Vec<String>>();
         Given(Goals::parse(&v(ours), &v(&["mate", "no move"])).and_then(|g| g.with_steps(&v(steps))).expect("goals"))
+    }
+
+    #[test]
+    fn the_order_by_the_steps_own_progress_proves_the_same() {
+        // stage AH: the door `Try`; the order changes what is tried first, never what is proven
+        use super::super::frame_game::frame_game_within;
+        let goals = given(&["mate"], &["unit:b2:b5", "unit:b3:f7"]);
+        const LATE: &str = "1k1r4/pPpP2P1/P1P5/8/8/1K6/1P6/8 w - - 0 1";
+        let by = |o: Try| frame_game_within(LATE, 20_000, Scope::Every, Threats::Asked, &goals, Opening::Proof, 6, None, o).expect("a position");
+        let (a, b) = (by(Try::Checks), by(Try::Progress));
+        assert!(a.won_in.is_some() && b.won_in.is_some() && a.verified && b.verified, "{:?} {:?}", a.won_in, b.won_in);
+        // the trace: the distinct boards among the positions of ours opened, a step at a time, never more than the positions
+        assert!(a.census.2.iter().zip(&a.census.0).all(|(bd, st)| bd[0] <= st[1] && bd[1] <= st[3]) && !a.census.2.is_empty());
+        println!("OBS proof order, the late position: checks {} probes, progress {} probes", a.positions, b.positions);
     }
 
     #[test]

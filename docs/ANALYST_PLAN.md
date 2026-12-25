@@ -24987,3 +24987,31 @@ READING. Being silent less is not being right more: a class with something said 
   order nothing in the proof.
 NEXT: (d), the facts as the order of the proof's moves on the queen sacrifice, counted by the census; then (c) through `loss` and the
   facts of the position after a move.
+
+2026-12-24, stage AH: THE PROOF'S ORDER OF MOVES MEASURED, AND WHAT ITS COUNT IS MADE OF TRACED (SYSTEM_SPEC 9, 'DERIVED FACTS', (44)).
+COHERENCE CHECK BEFORE: the tree clean at `4ce0b5cc`. The note of stage W was read again: it left "which of (3) carries the most" NOT
+  TRACED, and an idea to measure (the step's unit first). The proof already leaves out our moves that let a standing mate in, so the
+  facts of the ends cut nothing there; what the day's work offers the proof is an ORDER, and the standing decision of 2026-12-06 (the
+  rank on the goal orders reading) names which.
+BUILT: `frame_proof.rs`, the door `Try` (`Checks` the default, `Progress`), `Census::boards`; `ends.rs`, `far` opened to its siblings;
+  `cs_threats.frame_game(order=)`, `census_boards`; a test that both orders prove the same.
+MEASURED (the queen sacrifice, the teacher's 13 steps, 9 own moves a step, one run each; a scratch script):
+  `checks`    won in 44, 91951 probes, 285183 openings, 88.0 s (the count of stage W, met again).
+  `progress`  won in 39, 103395 probes, 297286 openings, 95.5 s. The heavy step is the same (step 7: 108894 openings against 108791).
+  MY IDEA DID NOT HOLD, as the guess of stage W did not: what is tried first is not where the count comes from.
+TRACED INSTEAD (`Census::boards`, order `checks`): the positions of ours whose children were made, and the distinct boards among them:
+  step 5, 4624 and 1325 (3.5 times a board); step 6, 16127 and 4402 (3.7); step 7, 24973 and 5253 (4.8); step 8, 9974 and 3413 (2.9);
+  steps 1, 3, 9 once each. A node is a board WITH its own moves left; the method's table already holds the rule that would share them (a
+  proof at a count holds at a greater one, a disproof by the count at a lesser one: `proof_table.rs`), and the key defeats it by holding
+  the count.
+A FIX TRIED AND NOT KEPT: a node known by its board alone. The search span: 3000000 openings (the cap) on 3134 positions of ours at step
+  2, nothing proven, 14.1 s. Two causes read in the code: the children kept by a node's key (`kept`) then carry the count of the first
+  visit; and a disproof by a position met again on the line is never stored, so the node is opened again each time. This is the
+  graph-history interaction of the literature (Kishimoto and Mueller 2004, a general solution for df-pn); it is to be solved by that
+  method, matched step by step, and not by a key. Also read: `proof_table.rs` `peek` gives a proof at ANY count, where its own head says
+  at a greater one; with the count in the key that is never met, without it it would be a claim of "within n" that is not proven. NOT
+  FIXED: no failing case is in hand, and the file is the layer crate's.
+THE CHOICE LEFT TO KAVEH (the spec is silent and it shapes the proof's interface): is a step's count of own moves part of what is
+  claimed, or only a bound on the search? If only a bound, the node is the board and the count goes; the prize, by the trace, is at most
+  the 3 to 5 times of the heavy steps.
+COHERENCE CHECK AFTER: in the commit.

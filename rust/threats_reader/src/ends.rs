@@ -101,7 +101,7 @@ fn line_of(k: Square, x: Square, checker: Square) -> String {
 }
 
 /// How many moves of its own kind the unit on `from` needs to stand on `to`, the board standing (`Reach::Free`).
-fn far(b: &Board, from: Square, role: Role, us: Color, to: Square) -> Option<u32> {
+pub(super) fn far(b: &Board, from: Square, role: Role, us: Color, to: Square) -> Option<u32> {
     let mut seen = Bitboard::from_square(from);
     let mut edge = vec![from];
     for d in 1..=L::CONTRAST_REACH {
