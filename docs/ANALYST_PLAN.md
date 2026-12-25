@@ -24720,3 +24720,68 @@ WHAT THIS HARNESS CANNOT SAY: whether an idea followed further finds the solutio
   which no hit rate measures. NEXT, not a go: the ideas the reading lacks, by the silence: a gain of material and a move that meets one; then
   the following of an idea to its refutation, measured here by the questions to the solver's move.
 
+2026-12-24: THE FACTS IN THE TABLE: THE READING AS QUESTIONS OF THE ONE TABLE, THE OPERATIONS ON FACTS RUN TO A FIXED POINT, A VERIFIER, AND THE
+  HARNESS ON THEM (stage AB; SYSTEM_SPEC 9, 'DERIVED FACTS', (38)). Kaveh: "I think what we need here is a proposer ... a second proposer
+  proposes facts that are conjunctions or some sort of operation on the facts that are present now to yield more facts, or bounds or
+  statistics ... a verifier verifies that it's correct and logically sound ... recorded as a new fact ... some sort of an auto-regressive
+  thing where we cache along the results"; then "make sure it's coherent with everything else we've built over the past day or two, and then
+  go on and build it. And don't wait for me to confirm anymore ... If you make any changes, you have to do another coherence check."
+WE HAVE BEEN HERE BEFORE, said to Kaveh first (`piece_index search proposer propose conjunction candidate what-if`): three proposers in the
+  older code (`whatif_proposer.py`, 2026-09-28; `discovery/pipeline.py`, proposers then a filter then a verifier with a store the proposers
+  learn from, 2026-10-12; `discovery/proposer.py`, 2026-10-15), and a result of 2026-09-30 (`miss_anatomy.py`): after the proposer, 51 of
+  the 57 misses left had the solution among the candidates and valued below another. The form of 2026-10-12 is the form kept; what flows
+  through it is new.
+THE COHERENCE CHECK, before any line was written. Read: SYSTEM_SPEC 11, the table "THE ANALYSIS CORE, ONE DESIGN"; `cs_rep::asking` (the
+  table of questions, its door `Way`); `options.rs` and `Takings`, `Joint` of `ask.rs` (the ways that exist); `walk.rs` (`Seer`); the
+  stages X to AA of this day. FOUND:
+  (1) A DEBT OF MINE: `ends.rs` was written beside the one memory of an analysis, on the move generator; its facts were not cached, recorded
+      nothing of what they rest on, and could feed no second round. The facts now go INTO the table, each a question.
+  (2) The table already is the loop Kaveh describes: a question that asks another rests on it (recorded as it is asked, never named by
+      hand); an answer changed marks what rests on it; rounds go by ONE key, stake x width / cost; a name asked twice is one entry. So
+      nothing of that is built again.
+  (3) A way may hold the position and say it read the whole board (`Takings` does): the base way does that. Sound; and so every fact is
+      read again after any move, the cutoff by what was read earning nothing yet. Said, not hidden.
+  (4) A SEAM, kept and named: the door `Follow` of stage Y gates what the base reads, a second gate beside the table's own priority. It is
+      to be folded into the stake and the cost of a question; not in this build.
+  (5) `two duties` exists in `rules/derived/chess_ties.gdl` as a fact of geometry (a unit that guards two things). `duties` here counts
+      the mates a unit alone stops. Another question under a like word; the two are not joined.
+  (6) The facts of the positions ahead (36) stay outside: the table holds one position.
+BUILT: `rust/threats_reader/src/facts.rs` (the ways `ends` and `derive`, the door `Propose` with the one kind `All`, the verifier, `facts`),
+  `cs_threats.facts`; `ends.rs` gives two fields more (`moves`, `takable`) and `ends_of`; `ends_bench.py --by facts`; tests in `facts.rs`
+  and `tests/test_ends.py`. The operations: `forced` (every answer met by mate: mate within two), `guard`, `duties`, `open`, `opens`,
+  `exits`, `only_mover`, `starve`, `supply`.
+THE SECOND COHERENCE CHECK, after the changes made while building (the two fields; a class of the harness wrongly read: a check with a
+  place open is asked for its `supply` and has no `landing` entry, so it fell under "a check not named", fixed): `piece_index check`,
+  `check_analysis_one_design.py`, the tests of `ends.rs`, `facts.rs`, `test_ends.py`, `test_frame_game.py`; `cs_threats.ends` gives what it
+  gave (the harness by `ends` unchanged class for class). Nothing else calls what was changed.
+ON THE QUEEN SACRIFICE (the test's OBS line): 32 questions wanted, 216 rounds, 153 entries (86 base, 67 derived), none refused by the
+  verifier, none left not standing, 5614 microseconds (the reading alone: 1.5 ms). `opens()@0` is 5 and rests on the 16 `open`; `open(a3f8)`
+  rests on `tie(h8h1,a3f8)`; `duties(h8)@1` is 3; `only_mover(h8)@1` is 1 and the verifier says the same by the rules.
+THE HARNESS BY THE FACTS, the HELD-OUT set, the first turn, 2000 puzzles a theme (one run; the working set agrees). All themes: 54729
+  units; THE GATE 10796 of 10796; SOUND: 0 solver's moves struck; 0 facts refused by the verifier, 0 left not standing; 41.9 s in all.
+    theme           any check    `mate within two`           `on a guard of two duties`   facts a unit (base, derived)   ms a unit
+    mateIn2           38.3       1058 of 1058, 100  EARNS       0 of 158     BELOW             99.1, 111.0                 9.54
+    backRankMate      61.6       1013 of 1013, 100  EARNS       7 of 103     BELOW            106.9, 110.2                 9.50
+    sacrifice         32.2        406 of  406, 100  EARNS      28 of 193     BELOW             97.6, 116.5                 9.46
+    endgame           30.9        173 of  173, 100  EARNS       6 of 100     BELOW             53.9,  76.6                 4.93
+    middlegame        28.9        158 of  158, 100  EARNS       6 of 108     BELOW             89.4, 120.2                 9.13
+    fork              34.2         44 of   44, 100  EARNS       6 of  61     BELOW             60.1, 102.3                 6.81
+    deflection        29.9         28 of   28, 100  EARNS      28 of 143     BELOW             68.1, 100.0                 7.33
+    mateIn3           35.0        none                         75 of 337     BELOW            113.6, 117.9                10.57
+    defensiveMove     18.3        none                          0 of  59     BELOW             34.2,  56.0                 3.70
+    quietMove         10.6        none                          2 of 192     BELOW             38.6,  64.4                 4.07
+READING, directional (one run a set).
+  (1) THE LOOP HOLDS TOGETHER: about 200 facts a position, every one standing, each with what it rests on, the verifier refusing none in
+      109300 units.
+  (2) ONE DERIVED FACT EARNS, AND WHOLLY: `mate within two` named 1058 moves at mate in two and every one was the solver's. It finds 1058
+      of the 1988 solver's checks there; the other 920 are checks that leave the king a place (`needs`), which this fact does not read.
+      SAID PLAINLY: it is a search of three plies under another name; a plain search for mate in two finds these and the 920 too. What the
+      table adds is that the fact is kept with what it rests on, not that it is found.
+  (3) ONE DERIVED FACT EARNS NOTHING: `on a guard of two duties` is below "any check" in every theme (at deflection 28 of 143). The idea of
+      the overloaded guard, as I wrote it, does not pick the move. Kept, with this as its why-not.
+  (4) THE PRICE: 3.7 to 10.6 ms a unit against 0.3 to 0.5 ms for the reading alone. The table's own keeping is most of it (the same found
+      on the proof at stage W).
+  (5) STILL SILENT where it was: nothing here is about a gain of material or a quiet move.
+NOT BUILT, said: a proposer that chooses (everything allowed is asked); a proposer of what-ifs; the facts ahead in the table; `Follow`
+  folded into the priority; a reading that records less than the whole board; anything learned from the rows.
+

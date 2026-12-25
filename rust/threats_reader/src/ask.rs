@@ -160,6 +160,10 @@ pub mod foils;
 #[path = "ends.rs"]
 pub mod ends;
 
+/// STAGE AB: the facts of the ends as questions of the table, and the operations on them.
+#[path = "facts.rs"]
+pub mod facts;
+
 /// The one relation of the rows of a position.
 pub const CELL: &str = "cell";
 pub const EXCHANGE: &str = "exchange";

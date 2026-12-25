@@ -151,3 +151,7 @@ pub const FRAME_PROOF_OPENINGS: u64 = 20;
 /// INVENTED: how deep a line of the reading of the ends is followed (`ends.rs`, the door `Follow::Within`): what a landing may still lack, the
 /// moves its unit is short and the places a second unit must cover, together. Kaveh: "if we are 2 moves deep, stop", until a chance is learned.
 pub const ENDS_FOLLOW: u32 = 2;
+/// INVENTED: what a reading of a base fact of the ends, and of a fact derived from facts, is expected to spend (`facts.rs`; the table's order
+/// is stake x width / cost, so these only say a derived fact is cheaper than a reading of the board).
+pub const COST_ENDS_BASE: u64 = 8;
+pub const COST_ENDS_DERIVED: u64 = 2;

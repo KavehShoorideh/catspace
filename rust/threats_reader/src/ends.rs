@@ -76,14 +76,14 @@ impl Follow {
 #[derive(Clone, Debug)]
 pub struct Tie { pub landing: String, pub keeps: Vec<String>, pub draws: Vec<String>, pub lets_in: Vec<String>, pub leaves_with_check: Vec<String>, /** the tie's own goal reached: the landing kept from being mate (the head, (7)) */ pub reached: bool }
 #[derive(Clone, Debug, Default)]
-pub struct Side { pub framed: String, pub king: String, pub read: bool, pub frame: Vec<Beside>, pub free: usize, pub landings: Vec<Landing>, pub movers: Vec<(String, usize)>, pub king_moves: usize, pub only_mover: Option<String>, pub ties: Vec<Tie>, pub open: (usize, usize) }
+pub struct Side { pub framed: String, pub king: String, pub read: bool, pub frame: Vec<Beside>, pub free: usize, pub landings: Vec<Landing>, pub movers: Vec<(String, usize)>, pub king_moves: usize, pub only_mover: Option<String>, pub ties: Vec<Tie>, pub open: (usize, usize), /** every legal move of the side framed, where it could be given the move (`read`) */ pub moves: Vec<String>, /** the units of the side framed that the other side can take now, by the rules */ pub takable: Vec<String> }
 #[derive(Clone, Debug)]
 pub struct Ends { pub fen: String, pub sides: Vec<Side> }
 
 fn role_name(r: Role) -> &'static str { match r { Role::Pawn => "pawn", Role::Knight => "knight", Role::Bishop => "bishop", Role::Rook => "rook", Role::Queen => "queen", Role::King => "king" } }
 
 /// The position with `side` to move, the board as it stands (None: the side to move is in check and is not `side`).
-fn to_move(pos: &Chess, side: Color) -> Option<Chess> {
+pub(super) fn to_move(pos: &Chess, side: Color) -> Option<Chess> {
     if pos.turn() == side { return Some(pos.clone()); }
     (!pos.is_check()).then(|| pass(pos))
 }
@@ -167,8 +167,10 @@ fn side(pos: &Chess, s: Color, follow: Follow) -> Side {
         if f == k { out.king_moves = n; } else if n > 0 { out.movers.push((f.to_string(), n)); }
     }
     if out.read && out.king_moves == 0 && out.movers.len() == 1 { out.only_mover = Some(out.movers[0].0.clone()); }
+    out.moves = ms.iter().map(uci).collect();
     // (2) the landings, each asked of the door (5)
     let legal_now: Vec<Move> = a_moves.as_ref().map(|p| p.legal_moves().into_iter().collect()).unwrap_or_default();
+    for m in legal_now.iter().filter(|m| m.is_capture() && !m.is_en_passant()) { let t = m.to().to_string(); if !out.takable.contains(&t) { out.takable.push(t); } }
     let push = |q: Chess, f: Square, role: Role, x: Square, d: u32, now: Option<String>, out: &mut Side| {
         let Some((open, rest)) = answers(&q, k, x) else { return };
         let depth = d - 1 + open.len() as u32;
@@ -242,7 +244,12 @@ fn side(pos: &Chess, s: Color, follow: Follow) -> Side {
 /// THE THREE ENDS (see the head).
 pub fn ends(fen: &str, follow: Follow) -> Result<Ends, String> {
     let pos = parse_fen(fen)?;
-    Ok(Ends { fen: fen.to_string(), sides: vec![side(&pos, Color::White, follow), side(&pos, Color::Black, follow)] })
+    Ok(ends_of(&pos, fen, follow))
+}
+
+/// The same of a position held (who calls: `facts.rs`).
+pub(super) fn ends_of(pos: &Chess, fen: &str, follow: Follow) -> Ends {
+    Ends { fen: fen.to_string(), sides: vec![side(pos, Color::White, follow), side(pos, Color::Black, follow)] }
 }
 
 #[cfg(test)]

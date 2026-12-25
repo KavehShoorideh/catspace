@@ -31,6 +31,8 @@
 //!        settled, moves [{uci, comes_to, refused}], positions [{fen, unit, to, ours, won_in, settled, turns}], asked, probes, microseconds
 //!   ends(fen, follow=ENDS_FOLLOW) -> dict   the three ends read off each king's frame (`ends.rs`): `sides`, white's king framed then black's, each with its frame,
 //!        the landings (a check that covers every free place: unit, at, line, far, now, answers, mate), the movers, the only mover, the ties
+//!   facts(fen, follow=ENDS_FOLLOW) -> dict   the facts of the ends as questions of the one table, with the operations on them run to a fixed
+//!        point (`facts.rs`): `rows` (name, kind, side, args, least, most, how, by, why_not, depends_on, stands, verified), and the counts
 //!   holds(fen, their_goals=None, fuse=FRAME_GAME_FUSE, replier=None) -> dict   the other side holds, never won (`frame_hold.rs`): holds, broken,
 //!        fused, verified, ours, theirs, answers, their_goals, probes, asked_of_replier, microseconds; `replier(fen) -> uci` orders the reading only
 //!   steps_after(fen, steps, line) -> list[str]   the steps of a plan carried across the moves played (`goals.rs`, `steps_after`)
@@ -451,6 +453,36 @@ fn py_ends<'py>(py: Python<'py>, fen: &str, follow: u32) -> PyResult<Bound<'py, 
     Ok(d)
 }
 
+/// THE FACTS OF THE ENDS IN THE ONE TABLE (`facts.rs`; SYSTEM_SPEC 9, 'DERIVED FACTS', (38)).
+#[pyfunction]
+#[pyo3(name = "facts", signature = (fen, follow=limits::ENDS_FOLLOW))]
+fn py_facts<'py>(py: Python<'py>, fen: &str, follow: u32) -> PyResult<Bound<'py, PyDict>> {
+    use ask::facts::{facts, Propose};
+    let f = py.allow_threads(|| facts(fen, ask::ends::Follow::Within(follow), Propose::All)).map_err(PyValueError::new_err)?;
+    let d = PyDict::new(py);
+    let rows = PyList::empty(py);
+    for r in &f.rows {
+        let x = PyDict::new(py);
+        x.set_item("name", &r.name)?;
+        x.set_item("kind", &r.kind)?;
+        x.set_item("side", r.side)?;
+        x.set_item("args", r.args.clone())?;
+        x.set_item("least", r.least)?;
+        x.set_item("most", r.most)?;
+        x.set_item("how", &r.how)?;
+        x.set_item("by", &r.by)?;
+        x.set_item("why_not", r.why_not.clone())?;
+        x.set_item("depends_on", r.depends_on.clone())?;
+        x.set_item("stands", r.stands)?;
+        x.set_item("verified", r.verified)?;
+        rows.append(x)?;
+    }
+    d.set_item("rows", rows)?;
+    for (k, v) in [("wanted", f.wanted as u64), ("rounds", f.rounds), ("entries", f.entries as u64), ("base", f.base as u64), ("derived", f.derived as u64), ("rejected", f.rejected as u64), ("left", f.left as u64)] { d.set_item(k, v)?; }
+    d.set_item("microseconds", f.microseconds)?;
+    Ok(d)
+}
+
 /// THE FOILS OF A POSITION, MADE BY A PROGRAM (`foils.rs`; SYSTEM_SPEC 9, 'DERIVED FACTS', (25)): the other moves, and the positions one unit one
 /// step away with the same question asked of each.
 #[pyfunction]
@@ -679,6 +711,7 @@ fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_contrast, m)?)?;
     m.add_function(wrap_pyfunction!(py_holds, m)?)?;
     m.add_function(wrap_pyfunction!(py_ends, m)?)?;
+    m.add_function(wrap_pyfunction!(py_facts, m)?)?;
     m.add_function(wrap_pyfunction!(py_foils, m)?)?;
     m.add("FORCED_LINE_FUSE", limits::FORCED_LINE_FUSE)?;
     m.add("FRAME_GAME_FUSE", limits::FRAME_GAME_FUSE)?;

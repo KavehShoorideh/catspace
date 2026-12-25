@@ -63,6 +63,21 @@ def test_the_harness_classes_every_move_and_counts_a_unit():
     assert read and len(cls) == 16 and set(cls.values()) <= set(CLASSES) and cls["a3f8"] == "covers all, answered" and cls["h1f2"] == "nothing said"
     assert len(struck) == 11 and "a3f8" not in struck
     # a row: the other side's move first (the rook from h8 to h7), then the solver's
-    row = ("1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P6/1K5N b - - 0 1", "h8h7 a3f8", cs_threats.ENDS_FOLLOW)
+    row = ("1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P6/1K5N b - - 0 1", "h8h7 a3f8", cs_threats.ENDS_FOLLOW, "ends")
     (first, c), = unit(row)
     assert first and c["units"] == 1 and c["moves: BASE any move"] == sum(c["moves: " + k] for k in CLASSES) and c["sol struck"] == 0
+
+
+def test_the_facts_are_questions_of_the_table_each_with_what_it_rests_on():
+    # stage AB (38): `cs_threats.facts`; a derived fact rests on the facts it asked, the verifier refuses none, every question stands
+    f = cs_threats.facts(QUEEN)
+    rows = {r["name"]: r for r in f["rows"]}
+    assert (f["rejected"], f["left"]) == (0, 0) and f["base"] > 0 and f["derived"] > 0 and all(r["stands"] for r in f["rows"])
+    assert rows["opens()@0"]["least"] == 5 and len(rows["opens()@0"]["depends_on"]) == 16
+    assert "tie(h8h1,a3f8)@0" in rows["open(a3f8)@0"]["depends_on"] and rows["open(h1g3)@0"]["least"] == 0
+    assert rows["duties(h8)@1"]["least"] == 3 and rows["only_mover(h8)@1"]["verified"] is True
+    # the harness by the facts: the same strikes as the reading, and the queen's check is on a guard of two duties
+    from catspace.incubator.analyst.experiments.explain.ends_bench import classes, classes_by_facts
+    import chess
+    cls, struck, _, more = classes_by_facts(chess.Board(QUEEN), cs_threats.ENDS_FOLLOW)
+    assert struck == classes(chess.Board(QUEEN), cs_threats.ENDS_FOLLOW)[1] and cls["a3f8"] == "on a guard of two duties" and more["facts: refused by the verifier"] == 0
