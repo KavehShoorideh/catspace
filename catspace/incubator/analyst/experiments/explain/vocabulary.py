@@ -19,6 +19,11 @@ place a word may live UNTIL it is written, and the table says so. `numbers(fen)`
 Takes: `frame_rows(fen)` the relations of `rules/derived/chess_frame.gdl` at a position; `python -m ...vocabulary [<fen>]` prints the table, and
 the frame of a position where one is given. Gives: OBS lines; it writes nothing. Who calls: `tests/test_vocabulary.py` (every kind of fact the code
 names is a word here; every reference resolves; the Rust copy of the frame equals the rule text); a person.
+WHICH WORDS ARE SAID, A DOOR, `SAY` (stage AF; (42); the weakness of stage AE: everything that held was said, the one line that mattered
+beside "has castled"): `support`, the kind now, says A WORD ONLY WHERE A FACT OF THE READING RESTS ON IT. The facts are the questions of the one
+table (`cs_threats.facts`); what a fact rests on is the table's own record (`depends_on`), followed to its end (`support`); each kind of fact is
+said in the word of this table that carries it (`because`). A known concept no fact asks is NOT said, and how many hold unsaid is said. `all`,
+the kind before, kept: the frame and every concept that holds (why not: it chooses nothing).
 NOT IN IT, said: the words of `rules/learned` (a learned vocabulary, held to an older commit); words nobody has defined yet (a gain of material);
 the concepts still in Python only (`words()` lists them).
 """
@@ -28,8 +33,10 @@ import functools
 import json
 import re
 import sys
+from collections import Counter
 
 import cs_engine as CE
+import cs_threats
 
 from catspace.io import paths
 
@@ -44,11 +51,11 @@ GAME, FACTS, ENDS = "rust/threats_reader/src/game_ends.rs", "rust/threats_reader
 # (the word as an explanation says it, where, (file, relation or function), the kinds of fact of `facts.rs` that carry it, the fast copy and whether held equal)
 WORDS = [
     # ---- the words of one position: rule text
-    ("a free place of the king", "rule text", ("rules/derived/chess_frame.gdl", "room"), [], (ENDS, "Beside::free", "held equal: tests/test_vocabulary.py")),
+    ("a free place of the king", "rule text", ("rules/derived/chess_frame.gdl", "room"), ["beside"], (ENDS, "Beside::free", "held equal: tests/test_vocabulary.py")),
     ("a place behind the king on a slider's line", "rule text", ("rules/derived/chess_frame.gdl", "swept"), [], None),
-    ("its own unit stands there", "rule text", ("rules/derived/chess_frame.gdl", "shut_own"), [], (ENDS, "Beside::why", "held equal: tests/test_vocabulary.py")),
-    ("the place is borne on, and by which unit", "rule text", ("rules/derived/chess_frame.gdl", "shut_by"), [], (ENDS, "Beside::by", "held equal: tests/test_vocabulary.py")),
-    ("the king has no room off its rank (a check along the rank covers every free place)", "rule text", ("rules/derived/chess_frame.gdl", "rank_bound"), [], None),
+    ("its own unit stands there", "rule text", ("rules/derived/chess_frame.gdl", "shut_own"), ["beside"], (ENDS, "Beside::why", "held equal: tests/test_vocabulary.py")),
+    ("the place is borne on, and by which unit (now, or once a unit has landed)", "rule text", ("rules/derived/chess_frame.gdl", "shut_by"), ["beside", "covered"], (ENDS, "Beside::by", "held equal: tests/test_vocabulary.py")),
+    ("the king has no room off its rank (a check along the rank covers every free place)", "rule text", ("rules/derived/chess_frame.gdl", "rank_bound"), ["bound"], (FACTS, "BOUND", "held equal: tests/test_vocabulary.py")),
     ("a flight of the king, by geometry alone", "rule text", ("rules/concepts/chess_units.gdl", "flight"), [], None),
     ("a unit attacks a place", "rule text", ("rules/chess.gdl", "attack"), [], None),
     ("a side is in check", "rule text", ("rules/chess.gdl", "check"), [], None),
@@ -69,6 +76,7 @@ WORDS = [
     ("a move still open: it keeps every threat answered; how many are", "operation", (FACTS, "OPEN"), ["open", "opens"], None),
     ("the ways out a guard has: its moves that leave with check", "operation", (FACTS, "EXITS"), ["exits"], None),
     ("how many moves a unit has; the only unit with a move; it can be taken, the side left no move", "operation", (FACTS, "ONLY_MOVER"), ["mover", "only_mover", "takable", "starve"], None),
+    ("a check along the rank of a king with a free place and no room off its rank: the general form of the mate on the back rank", "operation", (FACTS, "RANK_CHECK"), ["rank_check"], None),
     ("a place a second unit must cover, and how long the nearest is", "operation", (FACTS, "SUPPLY"), ["need", "supply"], (ENDS, "suppliers", "chess only: geometry; no rule-text definition yet")),
 ]
 
@@ -152,8 +160,92 @@ def told(fen: str, white: bool) -> list:
     return out
 
 
-def in_words(fen: str, white: bool) -> list:
-    """What the rule text says of a side at a position, the king's frame first, then the concepts: the words an explanation starts from."""
+SAY = ("support", "all")
+
+
+@functools.lru_cache(maxsize=64)
+def table(fen: str) -> dict:
+    """The facts of a position by their names (`cs_threats.facts`: the one table of questions, run to its fixed point)."""
+    return {r["name"]: r for r in cs_threats.facts(fen)["rows"]}
+
+
+def support(rows: dict, name: str) -> list:
+    """Everything the fact rests on, to the end of the chain, by the table's own record; the fact itself left out."""
+    seen, edge = [], [name]
+    while edge:
+        for d in rows.get(edge.pop(), {}).get("depends_on", []):
+            if d not in seen and d != name:
+                seen.append(d)
+                edge.append(d)
+    return [rows[d] for d in sorted(seen) if d in rows]
+
+
+def because(rows: dict, name: str) -> list:
+    """What the fact rests on, each kind of fact in the word that carries it (`WORDS`); the many of one kind as a count."""
+    sup, out = support(rows, name), []
+    if any(r["kind"] == "bound" and r["least"] == 1 for r in sup):
+        out.append("the king has no room off its rank")
+    for r in sup:
+        k, a, why = r["kind"], r["args"], ", ".join(r["why_not"])
+        if k == "beside":
+            out.append(f"{a[0]} is free" if r["least"] == 2 else f"{a[0]} is borne on by {why}" if r["least"] == 1 else f"its own unit stands on {a[0]}")
+        elif k == "covered":
+            out.append(f"{a[1]} is then borne on by {why}")
+        elif k == "answer":
+            out.append(f"{a[1]} answers ({why})")
+        elif k == "mover":
+            out.append(f"the unit on {a[0]} has {r['least']} move{'' if r['least'] == 1 else 's'}")
+        elif k == "takable" and r["least"]:
+            out.append(f"the unit on {a[0]} can be taken")
+    ties = Counter((r["args"][0], r["least"]) for r in sup if r["kind"] == "tie")
+    for land in sorted({l for l, _ in ties}):
+        parts = [f"{ties[(land, v)]} {w}" for v, w in ((0, "let it in"), (1, "come to no move")) if ties[(land, v)]]
+        if parts:
+            out.append(f"against {land} {' and '.join(parts)}")
+    return out
+
+
+def said_of(fen: str, white: bool) -> list:
+    """THE KIND `support` (the head): the facts read of the side's king, each with what it rests on, and how many known concepts hold unsaid."""
+    rows, s = table(fen), 0 if white else 1
+    mine = [r for r in rows.values() if r["side"] == s]
+    now = lambda r: "-" not in r["args"][0]
+    out = []
+    for r in mine:
+        if r["kind"] != "landing" or not now(r) or r["least"] == 0:
+            continue
+        land = r["args"][0]
+        rank = rows.get(f"rank_check({land})@{s}", {}).get("least") == 1
+        guard = [g["args"][1] for g in mine if g["kind"] == "guard" and g["args"][0] == land and g["least"] == 1]
+        head = (f"{land} mates it" if r["least"] == 2 else f"{land} mates within two" if rows.get(f"forced({land})@{s}", {}).get("least") == 1
+                else f"{land} mates but for the answer of the unit on {guard[0]} alone" if guard else None)
+        if head is None:
+            continue
+        forced = because(rows, f"forced({land})@{s}") if r["least"] == 1 and not guard else []
+        why = because(rows, f"guard({land},{guard[0]})@{s}") if guard and r["least"] == 1 else forced
+        why = (["a check along its rank"] if rank else []) + ([w for w in because(rows, f"rank_check({land})@{s}") if "rank" in w] if rank else []) + because(rows, r["name"]) + why
+        out.append(head + (": " + ", ".join(dict.fromkeys(why)) if why else ""))
+    for r in mine:
+        # a check playable now that leaves a place free: what it needs, and how far the nearest unit that could bear on that place is
+        if r["kind"] == "supply" and now(r):
+            needs = [n for n in mine if n["kind"] == "need" and n["args"][0] == r["args"][0]]
+            out.append(f"{r['args'][0]} checks and leaves {', '.join(n['args'][1] for n in needs)} free: " + "; ".join(f"{n['args'][1]} " + (f"could be borne on by {', '.join(n['why_not'])} moves" if n["least"] else "by no unit within reach") for n in needs))
+    opens = rows.get(f"opens()@{s}")
+    if opens and opens["why_not"] and opens["least"] < int(opens["why_not"][0].split()[-1]):
+        out.append(f"{opens['least']} of its {opens['why_not'][0].split()[-1]} moves are not shown to lose or to draw: " + ", ".join(w for w in because(rows, opens["name"]) if w.startswith("against")))
+    for r in mine:
+        if r["kind"] == "only_mover" and r["least"] == 1:
+            starve = rows.get(f"starve()@{s}", {}).get("least") == 1
+            out.append(f"the unit on {r['args'][0]} is the only one with a move" + (", and it can be taken: the side is then left no move" if starve else ""))
+    silent = len(told(fen, white))
+    return (out or ["no check on its king covers every free place now"]) + ([f"{silent} known concepts hold and nothing read rests on them"] if silent else [])
+
+
+def in_words(fen: str, white: bool, say: str = SAY[0]) -> list:
+    """What is said of a side at a position, by the door `SAY` (the head): `support` the facts read and what each rests on; `all` the king's
+    frame then every concept that holds."""
+    if say == "support":
+        return said_of(fen, white)
     f = frame_rows(fen)
     s = "white" if white else "black"
     rooms = sorted(r[1] + r[2] for r in f["room"] if r[0] == s)

@@ -45,10 +45,14 @@
 //!       the side keeps it answered or leaves with check; `Some(false)` where every move lets it in or comes to no move (read to the end by
 //!       the rules, so it is a no and not a limit). What the line leads to (mate, a win) is NOT the signal.
 //!
+//!   (8) WHAT A LANDING RESTS ON IN THE FRAME (stage AF, 2026-12-24; SYSTEM_SPEC 9, 'DERIVED FACTS', (42)): `Landing::covers`, each place of the
+//!       frame that is free now and is borne on once the unit stands there, with the units that then bear on it: the word `shut_by` of
+//!       `rules/derived/chess_frame.gdl` at the position after the move. With the frame it is the whole of why the check leaves the king no step.
+//!
 //! INTERFACE (written before the body; who calls: `cs_threats.ends`, `experiments/explain/ends.py`, the tests below).
 //!   `ends(fen, follow) -> Result<Ends, String>`; `Ends { fen, sides: [Side; 2] }` (white's king framed, then black's);
 //!   `Side { framed, king, read, frame: Vec<Beside>, free, landings: Vec<Landing>, movers: Vec<(place, moves)>, king_moves, only_mover, ties: Vec<Tie>, open: (still open, all) }`
-//!   `Landing { unit, role, at, line, far, now: Option<uci>, needs: Vec<Need>, depth, chance, followed, came_to, answers: Vec<Reply>, mate }`,
+//!   `Landing { covers: Vec<(place, units)>, unit, role, at, line, far, now: Option<uci>, needs: Vec<Need>, depth, chance, followed, came_to, answers: Vec<Reply>, mate }`,
 //!   `Need { place, by: Vec<(unit, how far)> }`, `Reply { uci, how, then }`,
 //!   `Tie { landing: uci, keeps, draws, lets_in, leaves_with_check: Vec<uci> }`. `read` false: the framed side's movers and ties could not be read (the side to
 //!   move is in check and the framed side is the other: no pass is made there); its frame and the landings on it are read all the same.
@@ -65,7 +69,7 @@ pub struct Reply { pub uci: String, /** `takes` or `stands between` */ pub how: 
 #[derive(Clone, Debug)]
 pub struct Need { pub place: String, pub by: Vec<(String, u32)> }
 #[derive(Clone, Debug)]
-pub struct Landing { pub unit: String, pub role: String, pub at: String, pub line: String, pub far: Option<u32>, pub now: Option<String>, pub needs: Vec<Need>, pub depth: u32, pub chance: f64, pub followed: bool, pub came_to: String, /** the line's own goal reached, by the rules (the head, (7)) */ pub reached: Option<bool>, pub answers: Vec<Reply>, pub mate: bool }
+pub struct Landing { /** each place free in the frame now that is borne on once the unit stands there, with the units that then bear on it (stage AF) */ pub covers: Vec<(String, Vec<String>)>, pub unit: String, pub role: String, pub at: String, pub line: String, pub far: Option<u32>, pub now: Option<String>, pub needs: Vec<Need>, pub depth: u32, pub chance: f64, pub followed: bool, pub came_to: String, /** the line's own goal reached, by the rules (the head, (7)) */ pub reached: Option<bool>, pub answers: Vec<Reply>, pub mate: bool }
 
 /// IS A LINE WORTH FOLLOWING (the head, (5)): the chance, by what the line still lacks.
 #[derive(Clone, Copy, Debug)]
@@ -178,7 +182,15 @@ fn side(pos: &Chess, s: Color, follow: Follow) -> Side {
         let chance = follow.chance(depth);
         let followed = chance > 0.0;
         let checker = q.checkers().into_iter().next().unwrap_or(x);
-        let mut l = Landing { unit: f.to_string(), role: role_name(role).into(), at: x.to_string(), line: line_of(k, x, checker), far: Some(d), now, needs: vec![], depth, chance, followed, came_to: "set aside".into(), reached: None, answers: vec![], mate: false };
+        let mut l = Landing { covers: vec![], unit: f.to_string(), role: role_name(role).into(), at: x.to_string(), line: line_of(k, x, checker), far: Some(d), now, needs: vec![], depth, chance, followed, came_to: "set aside".into(), reached: None, answers: vec![], mate: false };
+        if followed {
+            // (8) what the check rests on: each place free now, and the units of A that bear on it with the unit landed (the king off the board)
+            let off = q.board().occupied() ^ Bitboard::from_square(k);
+            for t in attacks::king_attacks(k) {
+                if t == x || !out.frame.iter().any(|x| x.free && x.place == t.to_string()) || open.contains(&t) { continue; }
+                l.covers.push((t.to_string(), (q.board().attacks_to(t, a, off) & q.board().by_color(a)).into_iter().map(|u| u.to_string()).collect()));
+            }
+        }
         if followed && !open.is_empty() {
             l.needs = open.iter().map(|p| Need { place: p.to_string(), by: suppliers(q.board(), a, x, *p) }).collect();
             l.came_to = if l.needs.iter().all(|n| !n.by.is_empty()) { "needs can be met" } else { "needs cannot be met" }.into();

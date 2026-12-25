@@ -20,7 +20,7 @@ WHAT IS PRINTED, by theme and by first turn or later turn:
   THE COST: milliseconds a unit.
 THE FACTS IN THE TABLE (stage AB; (38)): `--by facts` classes the moves by `cs_threats.facts` (`rust/threats_reader/src/facts.rs`: the same
 reading as questions of the one table, with the operations on them run to a fixed point) in place of `cs_threats.ends`. Two classes more, both
-DERIVED facts: `mate within two` (every answer to the check is met by mate) and `on a guard of two duties` (the check's one guard is the one
+DERIVED facts (and, stage AF, `along the rank of a king bound to it, answered`: the fact `rank_check`, taken before the two classes after it): `mate within two` (every answer to the check is met by mate) and `on a guard of two duties` (the check's one guard is the one
 guard of another landing too); a move is struck where its derived `open` is 0. It prints beside the rest, a unit: the facts held (base,
 derived), the facts the verifier refused, the questions left not standing.
 THROUGH THE GAME'S OWN INTERFACE (stage AC; (39)): `--by game` reads the base through `cs_game::Game` alone (`game_ends.rs`; `cs_threats.facts(
@@ -53,7 +53,7 @@ from catspace.io import paths
 
 WORK_ROWS, HELD_ROWS, ERRORS = 200_000, 400_000, 2.0
 THEMES = ["mateIn1", "mateIn2", "mateIn3", "backRankMate", "defensiveMove", "quietMove", "sacrifice", "deflection", "fork", "endgame", "middlegame"]
-CLASSES = ["mate", "mate within two", "on a guard of two duties", "covers all, answered", "needs", "a check, answered", "a quiet threat, answered", "a check not named", "nothing said"]
+CLASSES = ["mate", "mate within two", "along the rank of a king bound to it, answered", "on a guard of two duties", "covers all, answered", "needs", "a check, answered", "a quiet threat, answered", "a check not named", "nothing said"]
 FOLLOW = cs_threats.ENDS_FOLLOW
 
 
@@ -85,6 +85,8 @@ def classes_by_facts(b: chess.Board, follow: int) -> tuple[dict, set, bool, dict
             out[u] = "mate"
         elif rows.get(f"forced({u})@{them}", {}).get("least") == 1:
             out[u] = "mate within two"
+        elif l["least"] == 1 and rows.get(f"rank_check({u})@{them}", {}).get("least") == 1:
+            out[u] = "along the rank of a king bound to it, answered"   # stage AF: the general form of the mate on the back rank
         elif l["least"] == 1:
             g = guards.get(u)
             out[u] = "on a guard of two duties" if g and rows.get(f"duties({g})@{them}", {}).get("least", 0) >= 2 else "covers all, answered"

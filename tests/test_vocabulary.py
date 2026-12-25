@@ -78,7 +78,28 @@ def test_the_rule_text_of_the_frame_is_what_the_rust_reads():
         # `rank_bound`: every free place the Rust reads for the king lies on the king's own rank
         bound = {(s["framed"],) for s in rust["sides"] if all(place[1] == s["king"][1] for place, free, _, _ in s["frame"] if free)}
         assert rule["rank_bound"] == bound, (fen, rule["rank_bound"], bound)
+        # the fact `bound` of the table is the same word (stage AF)
+        said = {(("white", "black")[r["side"]],) for r in cs_threats.facts(fen)["rows"] if r["kind"] == "bound" and r["least"] == 1}
+        assert said == rule["rank_bound"], (fen, said, rule["rank_bound"])
     assert seen > 1000, seen
     # the caveat of `flight` this closes: a king in check from a rook along the rank has no room on that rank behind it
     rows = V.frame_rows("4k3/8/8/8/8/8/8/R3K3 b - - 0 1".replace("R3K3", "4K3").replace("4k3/8", "R3k3/8"))
     assert ("black", "f", "8") in rows["swept"] and ("black", "f", "8") not in rows["room"]
+
+
+def test_a_word_is_said_only_where_a_fact_rests_on_it():
+    """Stage AF, (42): the door `SAY`. `support`: the mate on h1 is said with the frame it rests on, by the table's own record, and no concept
+    is said (nothing read asks one); `all`, the kind before, still says every concept that holds."""
+    rows = V.table(QUEEN)
+    rests = {r["name"] for r in V.support(rows, "landing(h8h1)@0")}
+    assert rests == {"beside(a2)@0", "beside(b1)@0", "beside(b2)@0", "covered(h8h1,b1)@0"}, rests
+    said = V.in_words(QUEEN, True)
+    assert said[0].startswith("h8h1 mates it: a check along its rank, the king has no room off its rank") and "a2 is borne on by b3" in said[0] and "b1 is then borne on by h1" in said[0]
+    assert "against h8h1 9 let it in and 2 come to no move" in said[1]
+    concepts = V.told(QUEEN, True)
+    assert concepts and not any(c in line for c in concepts for line in said) and said[-1] == f"{len(concepts)} known concepts hold and nothing read rests on them"
+    assert V.in_words(QUEEN, True, say="all")[2:] == concepts
+    theirs = V.in_words(QUEEN, False)
+    assert sum("mates but for the answer of the unit on h8 alone" in x for x in theirs) == 3 and "the unit on h8 is the only one with a move" in theirs
+    # a position with no such check says so, and says no concept
+    assert V.in_words(chess.STARTING_FEN, True)[0] == "no check on its king covers every free place now"

@@ -201,15 +201,11 @@ class Loop:
             stage("their move", t, what + (", a check" if b.is_check() else ""))
         else:
             stage("their move", t, "none yet")
-        # (1b) IN WORDS (stage AE; SYSTEM_SPEC 9, 'DERIVED FACTS', (41)): the first reading, before anything is searched: what the rule text says of
-        # each side (`vocabulary.in_words`: the king's frame, then the known concepts), and the ends read off the two frames (`cs_threats.ends`:
-        # their win at once, and how many of our moves it leaves open). Said; nothing is chosen by it yet.
+        # (1b) IN WORDS (stage AE, then AF; SYSTEM_SPEC 9, 'DERIVED FACTS', (41), (42)): the first reading, before anything is searched, said by
+        # the door `vocabulary.SAY`: of each side, the facts read of its king (the one table of questions, `cs_threats.facts`) and what each
+        # rests on, in the words of the vocabulary; a known concept is said only where a fact rests on it. Said; nothing is chosen by it yet.
         t = time.time()
-        e = cs_threats.ends(fen)
-        ours, theirs = (e["sides"][0], e["sides"][1]) if b.turn else (e["sides"][1], e["sides"][0])
-        mates = [l["now"] for l in ours["landings"] if l["now"] and l["mate"]]   # their moves, in the game's own writing
-        near = [b.san(chess.Move.from_uci(l["now"])) for l in theirs["landings"] if l["now"] and l["followed"] and not l["needs"] and not l["mate"] and len(l["answers"]) == 1]
-        stage("in words", t, f"of us: {'; '.join(V.in_words(fen, b.turn))} | of them: {'; '.join(V.in_words(fen, not b.turn))} | the ends: " + (f"they mate at once by {', '.join(mates)}; " if mates else "nothing mates us at once; ") + f"{ours['open'][0]} of our {ours['open'][1]} moves are not shown to lose or to draw" + (f"; ours that mate but for one answer: {', '.join(near)}" if near else ""))
+        stage("in words", t, f"of us: {'; '.join(V.in_words(fen, b.turn))} | of them: {'; '.join(V.in_words(fen, not b.turn))}")
         # A MOVE IN HAND FROM THE START: any legal move, before anything is read; then the reader's best safe move
         have(next(iter(b.legal_moves)), "the first legal move, nothing read yet")
         rows = R.safe_moves(b.copy(stack=False))

@@ -36,8 +36,8 @@ def test_the_loop_says_every_stage_holds_the_plan_from_move_to_move_and_mates():
     first = loop.turn(b)
     assert [s for s, _, _ in first.stages] == ["their move", "in words", "what stands", "their goal", "a strike of ours", "the plan", "the moves that meet it", "the choice"]
     assert first.by == "plan" and first.move.uci() == "a6d3" and "proven from here against every reply" in first.stages[5][1]
-    # stage AE: the first reading is said in the vocabulary's words, each a definition of rule text
-    assert "its king has 2 free places (a2, c2)" in first.stages[1][1] and "the ends:" in first.stages[1][1]
+    # stage AE, then AF: the first reading is said in the vocabulary's words, and a word only where a fact read rests on it
+    assert "of them: a6d3 checks and leaves a2 free" in first.stages[1][1] and "known concepts hold and nothing read rests on them" in first.stages[1][1]
     own = 0
     while not b.is_game_over() and own < 20:
         t = loop.turn(b)

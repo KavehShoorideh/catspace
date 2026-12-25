@@ -20,6 +20,9 @@
 //!       `answer[id,r]@s`  s's answer r to the landing: 2 holds; 1 no move follows (the draw); 0 mate follows.
 //!       `tie[id,y]@s`     s's move y against the landing: 3 keeps it answered; 2 leaves with check; 1 comes to no move; 0 lets the mate in.
 //!       `need[id,p]@s`    the place p the landing leaves open: the moves the nearest unit that could cover it is away; 0 none within reach.
+//!       `beside[p]@s`     the place p beside s's king: 2 free; 1 borne on (the units in the why); 0 its own unit stands there. (stage AF, (42))
+//!       `covered[id,p]@s` the free place p once the landing's unit stands there: how many units then bear on it (which, in the why). A `landing`
+//!                         ASKS `beside` of every place and `covered` of every free one, so what a mate rests on in the frame is the table's record.
 //!       `mover[u]@s`      how many moves the unit of s on u has.     `takable[u]@s`   1 where the other side can take the unit on u now.
 //!   `derive` (THE OPERATIONS: each reads NOTHING of the board, it asks questions and so rests on them):
 //!       `forced[id]@s`    1 where the landing is mate, or every answer to it is met by mate: MATE WITHIN TWO.              (every answer)
@@ -31,6 +34,9 @@
 //!       `only_mover[u]@s` 1 where u has a move and no other unit of s has, the king neither.                               (a conjunction)
 //!       `starve[]@s`      1 where the only mover can be taken now: s is then left no move.                                 (a conjunction)
 //!       `supply[id]@s`    the most moves any need of the landing waits for its nearest unit; 0 where a need cannot be met. (a bound)
+//!       `bound[]@s`       1 where every free place of s's king lies on its rank (`rank_bound` of the rule text).                 (a conjunction of besides)
+//!       `rank_check[id]@s` 1 where the landing covers every free place, lies on the king's rank, the king has a free place and is bound to
+//!                         the rank: the general form of the mate on the back rank.                                              (a conjunction)
 //! WHO NAMES WHAT IS ASKED, A DOOR, `Propose`: `All` asks every derived question the reading allows (exhaustive: the operations are few and each
 //!   is cheap, so nothing is chosen yet; a kind that chooses, and one that proposes what-ifs, are the proposers to come and are never written
 //!   into this one).
@@ -65,6 +71,8 @@ pub const TIE: &str = "tie";
 pub const NEED: &str = "need";
 pub const MOVER: &str = "mover";
 pub const TAKABLE: &str = "takable";
+pub const BESIDE: &str = "beside";
+pub const COVERED: &str = "covered";
 pub const FORCED: &str = "forced";
 pub const GUARD: &str = "guard";
 pub const DUTIES: &str = "duties";
@@ -74,10 +82,12 @@ pub const EXITS: &str = "exits";
 pub const ONLY_MOVER: &str = "only_mover";
 pub const STARVE: &str = "starve";
 pub const SUPPLY: &str = "supply";
+pub const BOUND: &str = "bound";
+pub const RANK_CHECK: &str = "rank_check";
 
 /// The kinds of each way with how many arguments each takes and its widest answer.
-const BASE: [(&str, usize, i64); 6] = [(LANDING, 1, 2), (ANSWER, 2, 2), (TIE, 2, 3), (NEED, 2, 8), (MOVER, 1, 64), (TAKABLE, 1, 1)];
-const DERIVED: [(&str, usize, i64); 9] = [(FORCED, 1, 1), (GUARD, 2, 1), (DUTIES, 1, 64), (OPEN, 1, 1), (OPENS, 0, 256), (EXITS, 1, 256), (ONLY_MOVER, 1, 1), (STARVE, 0, 1), (SUPPLY, 1, 8)];
+const BASE: [(&str, usize, i64); 8] = [(BESIDE, 1, 2), (COVERED, 2, 16), (LANDING, 1, 2), (ANSWER, 2, 2), (TIE, 2, 3), (NEED, 2, 8), (MOVER, 1, 64), (TAKABLE, 1, 1)];
+const DERIVED: [(&str, usize, i64); 11] = [(BOUND, 0, 1), (RANK_CHECK, 1, 1), (FORCED, 1, 1), (GUARD, 2, 1), (DUTIES, 1, 64), (OPEN, 1, 1), (OPENS, 0, 256), (EXITS, 1, 256), (ONLY_MOVER, 1, 1), (STARVE, 0, 1), (SUPPLY, 1, 8)];
 
 fn of(table: &[(&'static str, usize, i64)], q: &Name) -> Option<i64> {
     table.iter().find(|(k, n, _)| *k == q.kind && *n == q.args.len() && q.side < 2 && q.supposing.is_empty()).map(|x| x.2)
@@ -112,6 +122,9 @@ impl Way for EndsWay {
         match q.kind.as_str() {
             LANDING => match s.landings.iter().find(|l| id_of(l) == x) {
                 None => no("no such landing"),
+                // WHAT IT RESTS ON IS ASKED, so the table records it (stage AF): every place beside the king, and of each free one who bears on it after
+                Some(l) if s.frame.iter().map(|p| nm(BESIDE, &[p.place.as_str()], q.side)).chain(l.covers.iter().map(|(p, _)| nm(COVERED, &[x, p.as_str()], q.side))).filter(|n| a.ask(n).how == How::NotAsked).count() > 0 =>
+                    Answer { least: 0, most: 2, how: How::NotAsked, by: ENDS_WAY.to_string(), spent: 0, why_not: vec![PENDING.to_string()] },
                 Some(l) if !l.followed => no("set aside, past the depth followed"),
                 Some(l) if !l.needs.is_empty() => said(0, ENDS_WAY, l.needs.iter().map(|n| format!("needs {} covered", n.place)).collect()),
                 Some(l) => said(if l.mate { 2 } else { 1 }, ENDS_WAY, vec![]),
@@ -124,6 +137,14 @@ impl Way for EndsWay {
             NEED => match s.landings.iter().find(|l| id_of(l) == x).and_then(|l| l.needs.iter().find(|n| n.place == y)) {
                 None => no("no such need"),
                 Some(n) => match n.by.iter().map(|(_, d)| *d).min() { Some(d) => said(d as i64, ENDS_WAY, n.by.iter().map(|(u, d)| format!("{u} in {d}")).collect()), None => no("no unit comes to bear on it within reach") },
+            },
+            BESIDE => match s.frame.iter().find(|p| p.place == x) {
+                None => no("no such place beside the king"),
+                Some(p) => said(if p.free { 2 } else if p.by.is_empty() { 0 } else { 1 }, ENDS_WAY, if p.free { vec![] } else if p.by.is_empty() { vec![p.why.clone()] } else { p.by.clone() }),
+            },
+            COVERED => match s.landings.iter().find(|l| id_of(l) == x).and_then(|l| l.covers.iter().find(|(p, _)| p == y)) {
+                None => no("no such free place covered by that landing"),
+                Some((_, by)) => said(by.len() as i64, ENDS_WAY, by.clone()),
             },
             MOVER => said(if x == s.king { s.king_moves as i64 } else { s.movers.iter().find(|(u, _)| u == x).map_or(0, |(_, n)| *n as i64) }, ENDS_WAY, vec![]),
             _ => said(s.takable.iter().any(|u| u == x) as i64, ENDS_WAY, vec![]),
@@ -155,6 +176,16 @@ impl Way for Derive {
         let mut waits = false;
         let mut get = |a: &mut Asker, n: Name| -> i64 { match Derive::get(a, n) { Some(v) => v, None => { waits = true; 0 } } };
         let out = match q.kind.as_str() {
+            BOUND => {
+                let off: Vec<String> = s.frame.iter().filter(|p| get(a, nm(BESIDE, &[p.place.as_str()], side)) == 2 && p.place[1..] != s.king[1..]).map(|p| p.place.clone()).collect();
+                said((!s.king.is_empty() && off.is_empty()) as i64, DERIVE_WAY, off.iter().map(|p| format!("{p} is free, off the rank")).collect())
+            }
+            RANK_CHECK => {
+                let (l, b) = (get(a, nm(LANDING, &[x], side)), get(a, nm(BOUND, &[], side)));
+                let free = s.frame.iter().filter(|p| get(a, nm(BESIDE, &[p.place.as_str()], side)) == 2).count();
+                let along = s.landings.iter().find(|l| id_of(l) == x).is_some_and(|l| l.line.starts_with("rank "));
+                said((l >= 1 && b == 1 && free > 0 && along) as i64, DERIVE_WAY, vec![])
+            }
             FORCED => {
                 let l = get(a, nm(LANDING, &[x], side));
                 let rs: Vec<String> = s.landings.iter().find(|l| id_of(l) == x).map(|l| l.answers.iter().map(|r| r.uci.clone()).collect()).unwrap_or_default();
@@ -213,8 +244,10 @@ fn proposals(e: &Ends, units: bool) -> Vec<Name> {
     for (side, s) in e.sides.iter().enumerate() {
         out.push(nm(OPENS, &[], side));
         out.push(nm(STARVE, &[], side));
+        if units { out.push(nm(BOUND, &[], side)); }
         for l in s.landings.iter().filter(|l| l.followed) {
             let id = id_of(l);
+            if l.needs.is_empty() && units { out.push(nm(RANK_CHECK, &[id.as_str()], side)); }
             if l.needs.is_empty() { out.push(nm(FORCED, &[id.as_str()], side)); } else { out.push(nm(SUPPLY, &[id.as_str()], side)); }
             if l.now.is_some() && l.needs.is_empty() { out.push(nm(EXITS, &[id.as_str()], side)); }
         }
@@ -310,6 +343,15 @@ mod tests {
         // their mate on h1 is forced (it is mate), ours are not (the rook's answer holds), and the verifier says the same by trying
         assert_eq!((row(&f, "forced(h8h1)@0").least, row(&f, "forced(h8h1)@0").verified), (1, Some(true)));
         assert_eq!((row(&f, "forced(a3f8)@1").least, row(&f, "forced(a3f8)@1").verified), (0, Some(true)));
+        // WHAT THE MATE RESTS ON (stage AF): the frame, each place, and who bears on the one free place once the rook stands on h1
+        let mate = row(&f, "landing(h8h1)@0");
+        for d in ["beside(b1)@0", "beside(a2)@0", "beside(b2)@0", "covered(h8h1,b1)@0"] { assert!(mate.depends_on.iter().any(|x| x == d), "{d}: {mate:?}"); }
+        assert_eq!((row(&f, "beside(b1)@0").least, row(&f, "beside(a2)@0").why_not.clone(), row(&f, "beside(b2)@0").least), (2, vec!["b3".to_string()], 0));
+        assert_eq!(row(&f, "covered(h8h1,b1)@0").why_not, vec!["h1".to_string()]);
+        // the general form: the king has no room off its rank and the check runs along it; ours on their king is no such check (it has no free place)
+        let rc = row(&f, "rank_check(h8h1)@0");
+        assert!(rc.least == 1 && rc.depends_on.iter().any(|d| d == "bound()@0") && row(&f, "bound()@0").least == 1, "{rc:?}");
+        assert_eq!(row(&f, "rank_check(a3f8)@1").least, 0);
         // the guard's one way out against the promotion
         assert_eq!(row(&f, "exits(d7d8q)@1").least, 1);
         println!("OBS facts, the queen sacrifice: {} wanted, {} rounds, {} entries ({} base, {} derived), {} rejected, {:.0} microseconds", f.wanted, f.rounds, f.entries, f.base, f.derived, f.rejected, f.microseconds);

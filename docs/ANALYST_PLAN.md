@@ -24914,3 +24914,37 @@ READING. The vocabulary is one table of 83 words; 55 of them are definitions in 
   more than a few rules (backward, islands, outposts, bad and wrong bishops, the king's attackers and defenders, the opposition with the
   turn, the outside and the uncatchable passed pawn, a blocked centre).
 
+2026-12-24, stage AF: A WORD IS SAID ONLY WHERE A FACT RESTS ON IT (SYSTEM_SPEC 9, 'DERIVED FACTS', (42)). Kaveh: "Continue, after
+  coherence check", on the weakness (a) of stage AE and the proposal made with it.
+COHERENCE CHECK BEFORE: the tree clean at `06d81cf9`; `piece_index check` agrees; `check_analysis_one_design.py` passes; `test_vocabulary`,
+  `test_ends`, `test_move_loop`, `test_piece_index` pass. The piece index searched for support / provenance / reason / relevance / which
+  words are said: nothing returned; what a fact rests on is already the table's record (`cs_rep::asking`, `inputs`; `Row::depends_on` of
+  `facts.rs`), and it is REUSED: no second record is made.
+MEASURED BEFORE BUILDING (a scratch pilot, the WORKING set, 2000 mates in one; one run): what does a mate rest on in the king's frame?
+  the king has no free place at 524; with a free place (1476), every free place lies on the line of the check at 619 (by the rank 420, a
+  file 104, a diagonal 95) and at 857 it does not. So "a check along the line" is NOT the general support of a mate; the general one is:
+  each free place is borne on once the unit has landed, and by which unit. That is what was built; the rank is a second, narrower fact.
+BUILT. `ends.rs`: `Landing::covers`. `facts.rs`: the base facts `beside`, `covered`; a `landing` asks them (it waits where one is not yet
+  answered, the form of the derived way); the derived facts `bound`, `rank_check`. `vocabulary.py`: the door `SAY`, `table`, `support`,
+  `because`, `said_of`; `in_words(fen, side, say=)`. The move loop's stage `in words` and `ends.py` say by the door.
+WHAT IS SAID NOW (printed by `vocabulary.in_words`; the queen sacrifice, of white): "h8h1 mates it: a check along its rank, the king has
+  no room off its rank, a2 is borne on by b3, b1 is free, its own unit stands on b2, b1 is then borne on by h1"; "5 of its 16 moves are
+  not shown to lose or to draw: against h8h1 9 let it in and 2 come to no move"; "15 known concepts hold and nothing read rests on them".
+  Of black: the three checks that mate but for the answer of the unit on h8 alone, each with the frame and the answer; the unit on h8 the
+  only one with a move.
+THE HARNESS, held out, by the facts, one run (54729 units, 43.5 s): the gate whole (10796 of 10796), 0 solver's moves struck, 0 facts
+  refused by the verifier, 0 left not standing; 3.62 to 11.22 ms a unit by theme and turn. The new class `along the rank of a king bound
+  to it, answered` (the fact `rank_check`, taken before `on a guard of two duties`) EARNS over any check in ONE theme of eleven
+  (deflection: the first turn 128 of 345 moves the solver's, 37.1 in 100; later turns 94 of 342, 27.5 in 100) and is below any check or
+  earns nothing in the others (mate in 3, the first turn: 345 of 919, 37.5 in 100, nothing over any check). It was not tried on the
+  working set first: one class, named before the run, nothing tuned to it.
+COHERENCE CHECK AFTER: the checks and tests of the check before, with the Rust tests of `facts` and `ends`; the results in the commit.
+READING. The noise of stage AE is gone by a rule and not by a list: "has castled" is not said because nothing asks it. WHAT IS NOT GOOD
+  YET, said: (a) EVERY concept is silent, because no operation asks one: the 39 written as rule text are defined and unused, and the
+  position's start says only that there is no such check. The rule is right and it shows the gap: the reading has ideas about the king
+  only. (b) Every check that leaves a place free is said, with the units that could come to bear on it: in an opening that is one line
+  a side, of little use. (c) The fact `rank_check` is a word for an explanation; as a signal for which move to try it earns in one theme.
+  (d) Moves are said in the game's own notation (h8h1), not in the words a listener knows. (e) The facts still order nothing in the proof.
+NEXT, in the order that follows from (a) and (e): the first idea about material as operations that ASK the concepts (`hanging`, `loose`,
+  `lesser_hit`), so that those words come to be said by the same rule; then the facts as the order of the proof's moves, counted by the
+  census on the queen sacrifice.

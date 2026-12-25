@@ -65,7 +65,7 @@ fn side<G: Game>(g: &G, s: &G::State, framed: usize) -> Side {
         for m in g.moves(p) {
             let q = g.apply(p, &m);
             let name = g.move_name(p, &m);
-            let blank = |mate: bool, came: &str, answers: Vec<Reply>| Landing { unit: String::new(), role: String::new(), at: String::new(), line: String::new(), far: Some(1), now: Some(name.clone()), needs: vec![], depth: 0, chance: 1.0, followed: true, came_to: came.into(), reached: Some(true), answers, mate };
+            let blank = |mate: bool, came: &str, answers: Vec<Reply>| Landing { covers: vec![], unit: String::new(), role: String::new(), at: String::new(), line: String::new(), far: Some(1), now: Some(name.clone()), needs: vec![], depth: 0, chance: 1.0, followed: true, came_to: came.into(), reached: Some(true), answers, mate };
             match g.outcome(&q) {
                 Some(o) if wins(&o, a) => out.landings.push(blank(true, "mate", vec![])),
                 Some(_) => {}

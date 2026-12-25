@@ -432,6 +432,7 @@ fn py_ends<'py>(py: Python<'py>, fen: &str, follow: u32) -> PyResult<Bound<'py, 
             y.set_item("far", l.far)?;
             y.set_item("now", l.now.clone())?;
             y.set_item("mate", l.mate)?;
+            y.set_item("covers", l.covers.clone())?;
             y.set_item("needs", l.needs.iter().map(|n| (n.place.clone(), n.by.clone())).collect::<Vec<_>>())?;
             y.set_item("depth", l.depth)?;
             y.set_item("chance", l.chance)?;
