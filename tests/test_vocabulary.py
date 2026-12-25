@@ -103,3 +103,14 @@ def test_a_word_is_said_only_where_a_fact_rests_on_it():
     assert sum("mates but for the answer of the unit on h8 alone" in x for x in theirs) == 3 and "the unit on h8 is the only one with a move" in theirs
     # a position with no such check says so, and says no concept
     assert V.in_words(chess.STARTING_FEN, True)[0] == "no check on its king covers every free place now"
+
+
+def test_material_is_said_from_the_questions_that_exist():
+    """Stage AG, (43): the exchange and the unit put where it is lost are the questions of `ask.rs` in the same table; they are words of the
+    vocabulary and are said of the side they are facts of."""
+    rows = V.table(QUEEN)
+    assert rows["exchange(b3)@0"]["least"] == 1 and rows["safe(a3,f8)@0"]["least"] == 9 and rows["exchange(h1)@1"]["least"] == 3
+    said = V.in_words(QUEEN, True)
+    assert "by taking it wins 1 on b3 (the exchange on that place alone)" in said and "by a taking it loses 3 on h1, were the other side to move" in said
+    assert "3 of its 10 moves that take nothing put the unit where it is lost" in said
+    assert {k for w in V.WORDS for k in w[3]} >= {"exchange", "safe", "gain"}

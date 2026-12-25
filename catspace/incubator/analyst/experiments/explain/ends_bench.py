@@ -20,7 +20,7 @@ WHAT IS PRINTED, by theme and by first turn or later turn:
   THE COST: milliseconds a unit.
 THE FACTS IN THE TABLE (stage AB; (38)): `--by facts` classes the moves by `cs_threats.facts` (`rust/threats_reader/src/facts.rs`: the same
 reading as questions of the one table, with the operations on them run to a fixed point) in place of `cs_threats.ends`. Two classes more, both
-DERIVED facts (and, stage AF, `along the rank of a king bound to it, answered`: the fact `rank_check`, taken before the two classes after it): `mate within two` (every answer to the check is met by mate) and `on a guard of two duties` (the check's one guard is the one
+MATERIAL (stage AG): where the king's reading says nothing of a move, the questions of `ask.rs` in the same table class it: `a taking that wins` (the exchange on the place it takes on is above nothing), `a taking that wins nothing`, `puts its unit where it is lost` (`safe` above nothing), `saves a unit` (the unit is lost to a taking where it stands and not where it goes). DERIVED facts (and, stage AF, `along the rank of a king bound to it, answered`: the fact `rank_check`, taken before the two classes after it): `mate within two` (every answer to the check is met by mate) and `on a guard of two duties` (the check's one guard is the one
 guard of another landing too); a move is struck where its derived `open` is 0. It prints beside the rest, a unit: the facts held (base,
 derived), the facts the verifier refused, the questions left not standing.
 THROUGH THE GAME'S OWN INTERFACE (stage AC; (39)): `--by game` reads the base through `cs_game::Game` alone (`game_ends.rs`; `cs_threats.facts(
@@ -53,7 +53,8 @@ from catspace.io import paths
 
 WORK_ROWS, HELD_ROWS, ERRORS = 200_000, 400_000, 2.0
 THEMES = ["mateIn1", "mateIn2", "mateIn3", "backRankMate", "defensiveMove", "quietMove", "sacrifice", "deflection", "fork", "endgame", "middlegame"]
-CLASSES = ["mate", "mate within two", "along the rank of a king bound to it, answered", "on a guard of two duties", "covers all, answered", "needs", "a check, answered", "a quiet threat, answered", "a check not named", "nothing said"]
+AGAINST = {"a taking that wins": "any taking", "a taking that wins nothing": "any taking", "saves a unit": "any move", "puts its unit where it is lost": "any move"}
+CLASSES = ["mate", "mate within two", "along the rank of a king bound to it, answered", "on a guard of two duties", "covers all, answered", "needs", "a check, answered", "a quiet threat, answered", "a taking that wins", "a taking that wins nothing", "saves a unit", "puts its unit where it is lost", "a check not named", "nothing said"]
 FOLLOW = cs_threats.ENDS_FOLLOW
 
 
@@ -94,7 +95,17 @@ def classes_by_facts(b: chess.Board, follow: int) -> tuple[dict, set, bool, dict
             out[u] = "needs" if any(w.startswith("needs") for w in l["why_not"]) else "a check not named"
         if rows.get(f"open({u})@{us}", {}).get("least") == 0:
             struck.add(u)
-    return out, struck, not b.is_check(), {"facts: base": f["base"], "facts: derived": f["derived"], "facts: refused by the verifier": f["rejected"], "facts: left not standing": f["left"]}
+        # MATERIAL (stage AG): where the king's reading says nothing of the move, what the exchange says of it
+        if out[u] in ("nothing said", "a check not named"):
+            q, t = u[:2], u[2:4]
+            x, s = rows.get(f"exchange({t})@{us}"), rows.get(f"safe({q},{t})@{us}")
+            if x is not None and b.is_capture(m):
+                out[u] = "a taking that wins" if x["least"] > 0 else "a taking that wins nothing"
+            elif s is not None and s["least"] > 0:
+                out[u] = "puts its unit where it is lost"
+            elif s is not None and rows.get(f"exchange({q})@{them}", {}).get("least", 0) > 0:
+                out[u] = "saves a unit"
+    return out, struck, not b.is_check(), {"facts: material": f["material"], "facts: base": f["base"], "facts: derived": f["derived"], "facts: refused by the verifier": f["rejected"], "facts: left not standing": f["left"]}
 
 
 def classes_by_game(b: chess.Board, follow: int) -> tuple[dict, set, bool, dict]:
@@ -201,12 +212,15 @@ def report(which: str, theme: str, turn: str, c: Counter) -> None:
             print(f"{tag}: class `{name}`: no move")
             continue
         p = s / m
+        # the baseline a class is held against (stage AG): a taking against any taking, a move that takes nothing and gives no check against any move
+        against = AGAINST.get(name, "any check")
+        base = c["sol: BASE " + against] / c["moves: BASE " + against] if c["moves: BASE " + against] else 0.0
         se = (base * (1 - base) / m) ** 0.5 if 0 < base < 1 else 0.0
-        earns = "" if name == "nothing said" else ("; EARNS, above any check" if se and p - base > ERRORS * se else "; BELOW any check" if se and base - p > ERRORS * se else "; earns nothing over any check")
+        earns = "" if name == "nothing said" else (f"; EARNS, above {against}" if se and p - base > ERRORS * se else f"; BELOW {against}" if se and base - p > ERRORS * se else f"; earns nothing over {against}")
         print(f"{tag}: class `{name}`: {m} moves, {s} of the solver's, hit rate {rate(s, m)}{earns}")
     print(f"{tag}: SILENT: {c['sol: nothing said']} of {n} solver's moves have nothing said of them ({rate(c['sol: nothing said'], n)})")
     if c["facts: base"]:
-        print(f"{tag}: THE TABLE: {c['facts: base'] / n:.1f} base facts and {c['facts: derived'] / n:.1f} derived a unit; {c['facts: refused by the verifier']} refused by the verifier; {c['facts: left not standing']} left not standing")
+        print(f"{tag}: THE TABLE: {c['facts: base'] / n:.1f} base facts, {c['facts: derived'] / n:.1f} derived and {c['facts: material'] / n:.1f} of material a unit; {c['facts: refused by the verifier']} refused by the verifier; {c['facts: left not standing']} left not standing")
 
 
 def main(argv: list[str]) -> None:

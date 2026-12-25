@@ -481,7 +481,7 @@ fn py_facts<'py>(py: Python<'py>, fen: &str, follow: u32, game: Option<String>) 
         rows.append(x)?;
     }
     d.set_item("rows", rows)?;
-    for (k, v) in [("wanted", f.wanted as u64), ("rounds", f.rounds), ("entries", f.entries as u64), ("base", f.base as u64), ("derived", f.derived as u64), ("rejected", f.rejected as u64), ("left", f.left as u64)] { d.set_item(k, v)?; }
+    for (k, v) in [("wanted", f.wanted as u64), ("rounds", f.rounds), ("entries", f.entries as u64), ("base", f.base as u64), ("derived", f.derived as u64), ("material", f.material as u64), ("rejected", f.rejected as u64), ("left", f.left as u64)] { d.set_item(k, v)?; }
     d.set_item("microseconds", f.microseconds)?;
     Ok(d)
 }

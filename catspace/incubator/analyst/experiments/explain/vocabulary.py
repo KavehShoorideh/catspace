@@ -46,6 +46,7 @@ from catspace.incubator.analyst.experiments.macro_states import concepts as C
 ROOT = paths.REPO_ROOT
 RULES = ROOT / "rules"
 FRAME = ("swept_by", "swept", "room", "shut_own", "shut_by", "room_off_rank", "rank_bound")
+ASK = "rust/threats_reader/src/ask.rs"
 GAME, FACTS, ENDS = "rust/threats_reader/src/game_ends.rs", "rust/threats_reader/src/facts.rs", "rust/threats_reader/src/ends.rs"
 
 # (the word as an explanation says it, where, (file, relation or function), the kinds of fact of `facts.rs` that carry it, the fast copy and whether held equal)
@@ -77,6 +78,8 @@ WORDS = [
     ("the ways out a guard has: its moves that leave with check", "operation", (FACTS, "EXITS"), ["exits"], None),
     ("how many moves a unit has; the only unit with a move; it can be taken, the side left no move", "operation", (FACTS, "ONLY_MOVER"), ["mover", "only_mover", "takable", "starve"], None),
     ("a check along the rank of a king with a free place and no room off its rank: the general form of the mate on the back rank", "operation", (FACTS, "RANK_CHECK"), ["rank_check"], None),
+    ("what a taking wins on a place, both sides taking on (the exchange); the most a side wins by one", "operation", (ASK, "EXCHANGE"), ["exchange", "single", "charge", "gain"], None),
+    ("a unit put where it is lost: what the other side wins on the place it goes to", "operation", (ASK, "SAFE"), ["safe"], None),
     ("a place a second unit must cover, and how long the nearest is", "operation", (FACTS, "SUPPLY"), ["need", "supply"], (ENDS, "suppliers", "chess only: geometry; no rule-text definition yet")),
 ]
 
@@ -237,6 +240,17 @@ def said_of(fen: str, white: bool) -> list:
         if r["kind"] == "only_mover" and r["least"] == 1:
             starve = rows.get(f"starve()@{s}", {}).get("least") == 1
             out.append(f"the unit on {r['args'][0]} is the only one with a move" + (", and it can be taken: the side is then left no move" if starve else ""))
+    # MATERIAL (stage AG): the questions of `ask.rs` in the same table; values in pawns by the standard worths
+    wins = sorted((r for r in mine if r["kind"] == "exchange" and r["least"] > 0), key=lambda r: -r["least"])
+    if wins:
+        out.append("by taking it wins " + ", ".join(f"{r['least']} on {r['args'][0]}" for r in wins) + " (the exchange on that place alone)")
+    lost = sorted((r for r in rows.values() if r["side"] != s and r["kind"] == "exchange" and r["least"] > 0), key=lambda r: -r["least"])
+    if lost:
+        out.append("by a taking it loses " + ", ".join(f"{r['least']} on {r['args'][0]}" for r in lost) + ", were the other side to move")
+    safe = [r for r in mine if r["kind"] == "safe"]
+    bad = [r for r in safe if r["least"] > 0]
+    if bad:
+        out.append(f"{len(bad)} of its {len(safe)} moves that take nothing put the unit where it is lost")
     silent = len(told(fen, white))
     return (out or ["no check on its king covers every free place now"]) + ([f"{silent} known concepts hold and nothing read rests on them"] if silent else [])
 

@@ -24948,3 +24948,42 @@ READING. The noise of stage AE is gone by a rule and not by a list: "has castled
 NEXT, in the order that follows from (a) and (e): the first idea about material as operations that ASK the concepts (`hanging`, `loose`,
   `lesser_hit`), so that those words come to be said by the same rule; then the facts as the order of the proof's moves, counted by the
   census on the queen sacrifice.
+
+2026-12-24, stage AG: MATERIAL, FROM THE QUESTIONS THAT EXIST (SYSTEM_SPEC 9, 'DERIVED FACTS', (43)). Kaveh: "keep going autonomously".
+COHERENCE CHECK BEFORE: the tree clean at `4c95502d`. The piece index searched for hanging / loose / material / gain / taking / exchange /
+  capture / fork, several words a search: nothing returned, because a search asks for every word at once; the one word `exchange` finds
+  the map's line of the exchange law. MY MISS, said: one word at a time is the way to search. A line in the words one would ask with
+  (material, hanging, en prise) is added now. The head of `ask.rs` was read: `exchange`,
+  `charge`, `safe`, `save`, `gain`, `loss` are already questions of the one table, with four ways (`swap`, `local`, `takings`, `joint`).
+  So the plan of stage AF ("the first idea about material as operations that ask the concepts") was wrong in its first half: the idea
+  about material is BUILT; what was missing is that the facts of the ends and the facts of material sat in two runs of the same table.
+MEASURED BEFORE BUILDING (a scratch pilot through the door `cs_threats.ask`, the way `joint`; the WORKING set, 300 puzzles a theme, 8
+  themes, one run, 5.6 s): `a taking that wins` holds the solver's move at 36.4 to 58.2 in 100 by theme where any taking holds it at 20.2
+  to 34.3; `puts its unit where it is lost` at 0.1 to 1.3 in 100 where any move holds it at 2.9 to 6.5; no question refused.
+BUILT. `facts.rs`: the way `joint` handed into the run, `material(pos)` the questions wanted, `Facts::material`. `vocabulary.py`: two
+  words (the exchange; a unit put where it is lost), and what is said of a side. `ends_bench.py --by facts`: four classes, taken only
+  where the king's reading says nothing of the move, each held against its own baseline (a taking against any taking; a move that takes
+  nothing against any move).
+THE HARNESS, the working set first (54571 units, 80.0 s) then held out, one run each. Held out, 54729 units, 81.0 s: the gate whole
+  (10796 of 10796), 0 solver's moves struck, 0 facts refused, 0 left not standing; 7.03 to 20.87 ms a unit (was 3.62 to 11.22).
+  `a taking that wins` EARNS over any taking in 12 of the 21 blocks (theme and turn), is below in 8 and earns nothing in 1; the 8 are the
+  mate themes and the first turn of the sacrifices, where the solver's move is the king's or gives material up. In the blocks where it
+  earns: fork, later turns, 1804 of 3495 moves the solver's, 51.6 in 100 (any taking 27.9); endgame, later turns, 946 of 1775, 53.3 in
+  100 (34.9); defensive, the first turn, 420 of 821, 51.2 in 100 (29.5); quiet, later turns, 1086 of 2262, 48.0 in 100 (24.6).
+  `a taking that wins nothing` and `puts its unit where it is lost` are below their baselines in all 21; `saves a unit` earns in 2.
+  SILENCE (the solver's moves with nothing said), before and after, held out: fork, later turns, 59.1 to 5.1 in 100; middlegame, the
+  first turn, 38.6 to 12.6; endgame, later turns, 62.7 to 28.1; deflection, later turns, 41.0 to 6.0; quiet, the first turn, 86.1 to
+  60.3; defensive, later turns, 91.2 to 62.3.
+WHAT IS SAID NOW (the queen sacrifice, of white, after the lines of stage AF): "by taking it wins 1 on b3 (the exchange on that place
+  alone)"; "by a taking it loses 3 on h1, were the other side to move"; "3 of its 10 moves that take nothing put the unit where it is lost".
+READING. Being silent less is not being right more: a class with something said of the solver's move includes `puts its unit where it is
+  lost`, which is said of it and is against it. What the run supports: a taking the exchange calls winning is about twice as often the
+  solver's move as a taking, outside the mates and the sacrifices; a move the exchange calls losing is almost never it. WHAT IS NOT GOOD
+  YET, said: (a) the concepts are still silent: `hanging`, `loose`, `lesser_hit` are not asked by anything. The honest tie is a lemma
+  (a unit that hangs: the exchange on it is its whole worth), checked by the exchange; not built. (b) `gain` of the queen sacrifice is 0
+  while `exchange` of b3 is 1: the gain reads a wider scope (the knight on h1 falls after); both are said as they are, and the wording
+  "the exchange on that place alone" is the guard. (c) A quiet move's effect on the exchanges after it (a fork made, a guard removed) is
+  not read: the table holds one position. The quiet and the defensive themes are still silent at more than half. (d) The facts still
+  order nothing in the proof.
+NEXT: (d), the facts as the order of the proof's moves on the queen sacrifice, counted by the census; then (c) through `loss` and the
+  facts of the position after a move.

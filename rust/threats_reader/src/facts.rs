@@ -37,6 +37,11 @@
 //!       `bound[]@s`       1 where every free place of s's king lies on its rank (`rank_bound` of the rule text).                 (a conjunction of besides)
 //!       `rank_check[id]@s` 1 where the landing covers every free place, lies on the king's rank, the king has a free place and is bound to
 //!                         the rank: the general form of the mate on the back rank.                                              (a conjunction)
+//!   MATERIAL IS NOT WRITTEN AGAIN (stage AG, 2026-12-24; SYSTEM_SPEC 9, 'DERIVED FACTS', (43)): the questions of `ask.rs` (`exchange[p]@s`, what s
+//!     to move wins by taking on p; `safe[q,t]@s`, what the other side wins on t were s's unit on q to stand there; `gain[]@s`) are questions of
+//!     this same table, answered by the way `joint` that exists, which is handed in beside the two ways above (base `Chess` only). What is
+//!     wanted, for the side to move: `gain`; `exchange` of every place it can take on now; `safe` of every move of a unit that takes nothing
+//!     (not the king's, not a promotion); and, where it is not in check, `exchange@other` of each of its units the other side could take.
 //! WHO NAMES WHAT IS ASKED, A DOOR, `Propose`: `All` asks every derived question the reading allows (exhaustive: the operations are few and each
 //!   is cheap, so nothing is chosen yet; a kind that chooses, and one that proposes what-ifs, are the proposers to come and are never written
 //!   into this one).
@@ -236,7 +241,7 @@ pub enum Propose { #[default] All }
 #[derive(Clone, Debug)]
 pub struct Row { pub name: String, pub kind: String, pub side: usize, pub args: Vec<String>, pub least: i64, pub most: i64, pub how: String, pub by: String, pub why_not: Vec<String>, pub depends_on: Vec<String>, pub stands: bool, pub verified: Option<bool> }
 #[derive(Clone, Debug)]
-pub struct Facts { pub fen: String, pub rows: Vec<Row>, pub wanted: usize, pub rounds: u64, pub entries: usize, pub base: usize, pub derived: usize, pub rejected: usize, pub left: usize, pub microseconds: f64 }
+pub struct Facts { /** the facts of material, the kinds of `ask.rs` (stage AG) */ pub material: usize, pub fen: String, pub rows: Vec<Row>, pub wanted: usize, pub rounds: u64, pub entries: usize, pub base: usize, pub derived: usize, pub rejected: usize, pub left: usize, pub microseconds: f64 }
 
 /// The derived questions the reading allows, for both sides (`Propose::All`).
 fn proposals(e: &Ends, units: bool) -> Vec<Name> {
@@ -257,6 +262,23 @@ fn proposals(e: &Ends, units: bool) -> Vec<Name> {
         if !units { continue; }
         for u in &names { out.push(nm(DUTIES, &[u.as_str()], side)); }
         for (u, _) in &s.movers { out.push(nm(ONLY_MOVER, &[u.as_str()], side)); }
+    }
+    out
+}
+
+/// The questions of material wanted for the side to move (the head, stage AG).
+fn material(pos: &Chess) -> Vec<Name> {
+    let (s, us) = (side_of(pos.turn()), pos.turn());
+    let mut out = vec![nm(GAIN, &[], s)];
+    let mut push = |n: Name, out: &mut Vec<Name>| if !out.contains(&n) { out.push(n) };
+    for m in pos.legal_moves() {
+        let (Some(f), t) = (m.from(), m.to()) else { continue };
+        if m.is_en_passant() || m.promotion().is_some() || m.is_castle() { continue; }
+        if m.is_capture() { push(nm(EXCHANGE, &[t.to_string().as_str()], s), &mut out); }
+        else if pos.board().role_at(f) != Some(Role::King) { push(nm(SAFE, &[f.to_string().as_str(), t.to_string().as_str()], s), &mut out); }
+    }
+    if let Some(theirs) = to_move(pos, !us) {
+        for m in theirs.legal_moves().into_iter().filter(|m| m.is_capture() && !m.is_en_passant()) { push(nm(EXCHANGE, &[m.to().to_string().as_str()], 1 - s), &mut out); }
     }
     out
 }
@@ -297,10 +319,12 @@ pub fn facts_by(fen: &str, base: &Base, follow: Follow, _propose: Propose) -> Re
     let cells = rows_of(&pos);
     let idx = FactIndex::new(&cells);
     let mut t = Table::new();
-    let wanted = proposals(&e, *base == Base::Chess);
+    let mut wanted = proposals(&e, *base == Base::Chess);
+    if *base == Base::Chess { wanted.extend(material(&pos)); }
     for n in &wanted { t.want(n.clone(), L::ASK_STAKE); }
     let (read, derive) = (EndsWay { e: e.clone() }, Derive { e: e.clone() });
-    let ways: [&dyn Way; 2] = [&read, &derive];
+    let joint = Joint::new(pos.clone());
+    let ways: Vec<&dyn Way> = if *base == Base::Chess { vec![&read, &derive, &joint] } else { vec![&read, &derive] };
     let ran = t.run(&ways, &idx, L::ASK_BUDGET);
     let mut rows = vec![];
     for n in t.names() {
@@ -309,9 +333,10 @@ pub fn facts_by(fen: &str, base: &Base, follow: Follow, _propose: Propose) -> Re
         rows.push(Row { name: n.text(), kind: n.kind.clone(), side: n.side, args: n.args.clone(), least: a.least, most: a.most, how: a.how.word().to_string(), by: a.by.clone(), why_not: a.why_not.clone(), depends_on: t.inputs(&n).iter().map(|x| x.text()).collect(), stands: t.stands(&n), verified });
     }
     let is_base = |k: &str| BASE.iter().any(|b| b.0 == k);
+    let is_derived = |k: &str| DERIVED.iter().any(|b| b.0 == k);
     Ok(Facts {
         fen: fen.to_string(), wanted: wanted.len(), rounds: ran.rounds.len() as u64, entries: t.counts().entries, left: ran.left.len(),
-        base: rows.iter().filter(|r| is_base(&r.kind)).count(), derived: rows.iter().filter(|r| !is_base(&r.kind)).count(),
+        base: rows.iter().filter(|r| is_base(&r.kind)).count(), derived: rows.iter().filter(|r| is_derived(&r.kind)).count(), material: rows.iter().filter(|r| !is_base(&r.kind) && !is_derived(&r.kind)).count(),
         rejected: rows.iter().filter(|r| r.verified == Some(false)).count(), rows, microseconds: t0.elapsed().as_secs_f64() * 1e6,
     })
 }
@@ -328,7 +353,11 @@ mod tests {
     fn the_queen_sacrifice_as_facts_of_the_table_with_what_each_rests_on() {
         let f = facts(QUEEN, Follow::default(), Propose::All).unwrap();
         assert_eq!((f.left, f.rejected), (0, 0), "every question stands and the verifier refuses none");
-        assert!(f.rows.iter().all(|r| r.stands && r.how == "forced"));
+        let ours = |k: &str| BASE.iter().chain(DERIVED.iter()).any(|b| b.0 == k);
+        assert!(f.rows.iter().filter(|r| ours(&r.kind)).all(|r| r.stands && r.how == "forced"));
+        // MATERIAL, the questions of `ask.rs` in the same table (stage AG): the queen takes the pawn on b3 and wins it; on f8 she is lost
+        assert_eq!((row(&f, "exchange(b3)@0").least, row(&f, "safe(a3,f8)@0").least, row(&f, "safe(h1,g3)@0").least), (1, 9, 0));
+        assert!(f.material > 0 && f.rows.iter().all(|r| r.stands));
         // HOW LIMITING, a count of conjunctions: 5 of our 16 moves open; it rests on `open` of each move, which rests on the ties
         let opens = row(&f, "opens()@0");
         assert_eq!((opens.least, opens.depends_on.len()), (5, 16));
