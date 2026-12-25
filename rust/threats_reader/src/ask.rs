@@ -156,6 +156,10 @@ pub mod contrast;
 #[path = "foils.rs"]
 pub mod foils;
 
+/// STAGE X: the three ends read off each king's frame.
+#[path = "ends.rs"]
+pub mod ends;
+
 /// The one relation of the rows of a position.
 pub const CELL: &str = "cell";
 pub const EXCHANGE: &str = "exchange";

@@ -24588,3 +24588,41 @@ READING. (1) Steps 6 and 7 are 59 in 100 of the openings. (2) MY FIRST GUESS WAS
 NOT TRACED: which of (3) carries the most. NEXT, not a go, an idea to MEASURE: at a step that names a unit, try that unit's moves and the moves
   that meet a threat first or only (a new kind behind a door; it may lose proofs that need a waiting move of another unit).
 
+2026-12-24: THE THREE ENDS READ OFF EACH KING'S FRAME (stage X; SYSTEM_SPEC 9, 'DERIVED FACTS', (33)). Kaveh, over several messages on the
+  queen sacrifice: "we want to see all the threats against us ... what is the scope of the mate ... any check from this direction on the king
+  is mate ... the rook can deliver that check from anywhere on the first rank. This should be simple ... analyzing the frame of the king will
+  tell you"; "threats to their king, the chance of us winning, threats to our king, the chance of us losing, and also threats to draw ... the
+  only piece that can move is the rook. So if the rook is captured, it's stalemate. That's another fact that must remain."
+THE DISCUSSION BEFORE IT, kept short. (a) I had proposed finding the scope of a mate by varying the mating unit's place; Kaveh: the frame gives
+  it with nothing imagined. (b) I had said the knight's first moves draw for a reason unknown; Kaveh: the rook checks on h1, the knight must
+  take, no move is left; checked by the rules and right (I had wrongly thought our queen prevents it: it is the OTHER side that has no move).
+  (c) The design asked for: each side's ideas with what each rests on, so that a foil and what unravels are computed. Looked up, twice, by
+  abstracts only: assumption-based truth maintenance (labels); plans with causal links; relevance zones in game solving (Go, Connect6; no
+  chess use found) and the method of analogy (chess, 1975, for pruning); explanation-based learning from a proof, and its utility problem.
+  The combination, a proof's own dependencies used for both sides as the order of the search and as the explanation, was NOT FOUND, which
+  is not "does not exist". Requirements as agreed in the talk: sound (nothing cut on a stored idea unless the rules confirm it here);
+  dependencies from what was read, never named by hand; one mechanism for both sides; foiling and unravelling computed; orders the search
+  only; checkable words; a move always in hand, counted in questions; no hand rules; tested on positions not studied; an idea must pay for
+  itself. NOT DECIDED by Kaveh: the scope (mate-sized ideas first) and the grain of a dependency (a unit on a place with its lines).
+SEARCHED FIRST (`piece_index search`, earlier this day: threat, options, king, frame, no move): `options.rs` (a unit's options and the reason
+  of each refusal; its two reasons are reused), `frame_game.rs` (the mates at once, one move deep), `contrast.rs` (`Reach::Free`, whose
+  reading of how far is done the same way), `cs_threats.king_squares` (a count only). Nothing reads a line of check off the frame.
+BUILT: `rust/threats_reader/src/ends.rs` (`ends`), `cs_threats.ends`, `experiments/explain/ends.py` (the words), `tests/test_ends.py`. No
+  search; every question is put to the rules on a position made for it.
+WHAT IT SAYS (one run; `ends.py`):
+  the queen sacrifice, read in 1.5 ms, 17 landings.
+    our king a1: free b1; a2 borne on by the pawn b3; b2 our own. A check by the rook on rank 1 covers every free place: h1 (1 move, MATE),
+      e1 f1 (2 moves, MATE), c1 d1 g1 (3 moves, MATE), b1 (3 moves: the king takes, and NO MOVE FOLLOWS). h8h1 can be played now and is mate.
+    their king b8: no free place. a3f8 is mate but for h8f8 takes; d7d8q and d7d8r are mate but for h8d8 takes. THE ROOK IS ITS ONLY MOVER.
+      Against d7d8q the rook's moves: 5 keep it answered (along rank 8), 6 let the mate in (down the h file), 1 leaves with check (h8h1).
+  the queen taken: the same with the rook on f8: f8f1 is mate now; against d7d8q, 5 keep, 6 let in, 1 leaves with check (f8f1).
+  the rook puzzle after the king takes, read in 0.2 ms: NO LANDING for either king (their king has two free places and no one check covers
+    both). The reading says nothing there.
+READING. On the queen sacrifice every fact of the talk comes out of the two frames with no search: the general form of their mate, our two
+  near-mates and the one unit that stops both, the rook tied to its rank and free of it by a check alone, the rook as the only mover, and the
+  taking that leaves no move. WHAT IT DOES NOT DO: it is not asked by the move loop or the proof yet, so it orders nothing and has cut no
+  question; a mate that needs two units to cover the king's places is outside it (the rook puzzle); one puzzle, chosen, and read after the
+  answer was known.
+NEXT, not a go: put the reading in the move loop as its first stage; let it order the proof's moves (a move that lets a landing in is tried
+  last, a move that keeps a tie first) and measure with the census; run it on positions not studied.
+
