@@ -16,7 +16,7 @@ QUEEN = "1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P6/K6N w - - 0 1"
 def test_the_queen_sacrifice_is_read_off_the_two_frames():
     e = cs_threats.ends(QUEEN)
     ours, theirs = e["sides"]
-    assert (ours["king"], ours["free"]) == ("a1", 1) and all(l["role"] == "rook" and l["line"] == "rank 1" for l in ours["landings"])
+    assert (ours["king"], ours["free"]) == ("a1", 1) and all(l["role"] == "rook" and l["line"] == "rank 1" for l in ours["landings"] if l["followed"] and not l["needs"])
     assert [l["now"] for l in ours["landings"] if l["mate"] and l["now"]] == ["h8h1"]
     # the rook come to b1 is taken by the king, and that leaves the other side no move: the draw
     assert next(l for l in ours["landings"] if l["at"] == "b1")["answers"] == [("a1b1", "takes", "no move follows")]
@@ -25,11 +25,19 @@ def test_the_queen_sacrifice_is_read_off_the_two_frames():
     assert near["a3f8"] == [("h8f8", "takes", "holds")] and near["d7d8q"] == [("h8d8", "takes", "holds")]
     tie = {t[0]: t for t in theirs["ties"]}["d7d8q"]
     assert tie[3] == ["h8h1"] and "h8g8" in tie[1] and all(u[2] == "h" for u in tie[2])
+    # stage Y: how limiting (9 of our 16 moves let the mate in, the knight's two come to no move), and every line a row of the log
+    first = {t[0]: t for t in ours["ties"]}["h8h1"]
+    assert (len(first[2]), first[4], tuple(ours["open"])) == (9, ["h1f2", "h1g3"], (5, 16)) and "a3f8" in first[3]
+    assert all((l["chance"] > 0) == l["followed"] and l["came_to"] in ("mate", "answered", "needs can be met", "needs cannot be met", "set aside") for s in e["sides"] for l in s["landings"])
+    assert all(not l["followed"] and l["came_to"] == "set aside" for s in cs_threats.ends(QUEEN, follow=0)["sides"] for l in s["landings"] if l["depth"] > 0)
     said = " | ".join(words(QUEEN, e))
     assert "IT CAN BE PLAYED NOW AND IS MATE: h8h1" in said and "THE ROOK ON H8 IS ITS ONLY MOVER" in said and "1 leave with check (h8h1)" in said
 
 
-def test_a_king_with_room_gives_no_landing():
-    # the rook puzzle: no one check covers both free places of the king; the reading says nothing there, and that is its limit
+def test_a_mate_that_needs_a_unit_is_asked_and_what_came_of_it_is_said():
+    # the rook puzzle: no one check covers both free places of their king; a bishop's check leaves one open, a need of a second unit
     e = cs_threats.ends("8/8/B6B/8/7K/p7/1p6/bk6 w - - 0 1")
-    assert [len(s["landings"]) for s in e["sides"]] == [0, 0] and e["sides"][1]["free"] == 2
+    theirs = e["sides"][1]
+    assert theirs["free"] == 2 and not any(l["followed"] and not l["needs"] for l in theirs["landings"])
+    l = next(l for l in theirs["landings"] if l["now"] == "a6d3")
+    assert l["depth"] == 1 and [p for p, _ in l["needs"]] == ["a2"] and l["came_to"].startswith("needs")

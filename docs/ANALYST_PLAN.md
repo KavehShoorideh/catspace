@@ -24626,3 +24626,34 @@ READING. On the queen sacrifice every fact of the talk comes out of the two fram
 NEXT, not a go: put the reading in the move loop as its first stage; let it order the proof's moves (a move that lets a landing in is tried
   last, a move that keeps a tie first) and measure with the census; run it on positions not studied.
 
+2026-12-24: IS THE LINE WORTH FOLLOWING: A DOOR, A FIXED DEPTH FOR NOW, EVERY LINE LOGGED; A MATE THAT NEEDS A UNIT; HOW LIMITING THE READING IS
+  (stage Y; SYSTEM_SPEC 9, 'DERIVED FACTS', (34)). Kaveh: "a mate that needs a unit then has to be asked the probability of whether that unit
+  can be satisfied ... we feed that value back into the probability ... when we make a mistake, we should go further and keep searching until
+  we find the line the teacher says ... that corrective signal ... for now, let's have a function that says, if we are 2 moves deep, stop ...
+  but leave room for some sort of probabilistic thing where we can log it and close the loop ... is this line of reasoning worth following?
+  And if something comes out of it, if we can get to a more coherent statement or a more limiting statement, then that answer was yes ...
+  We want to be able to find the most limiting logical situation."
+BUILT, in `ends.rs` (the piece of stage X; nothing new beside it): a landing may leave places of the frame open, each a NEED with the units
+  that could cover it and how far; a landing's DEPTH (the moves its unit is short, and its needs); THE DOOR `Follow`, the one kind
+  `Follow::Within(n)`: chance 1 to depth n, 0 past it (`limits::ENDS_FOLLOW` 2, INVENTED); every landing a row of the log with what came of
+  it (`mate`, `answered`, `needs can be met`, `needs cannot be met`, `set aside`); the ties read two replies on, with `draws` (every answer
+  met by mate or leaving the other side no move) and against the landings that are mate now; `Side::open`, the moves not shown to lose or to
+  draw, of all. `ends.py`: `--follow N`, `--log`.
+WHAT IT SAYS (one run, follow 2):
+  the queen sacrifice: against h8h1 our 16 moves: 9 let the mate in (with the five moves of the queen that only block: the block is taken
+    with mate), 2 come to no move (h1f2, h1g3), 3 leave with check (d7d8q, d7d8r, a3f8), 2 keep it answered (a3a2, a3b3). HOW LIMITING: 5 of
+    16 open for us, 5 of 12 for them. Lines asked: 10 answered, 7 mate, 1 set aside. (The outside program at 20 s, stage T: the same 9 lose,
+    the same 2 draw; of the 5 left one wins and four draw.)
+  the queen taken: against f8f1 our 7 moves: h1f2 alone keeps it answered, h1g3 comes to no move, 3 let the mate in, 2 leave with check: 3
+    of 7 open. Lines asked: 3 answered, 6 mate, 3 set aside, 2 needs cannot be met.
+  the rook puzzle after the king takes: 7 lines asked; 6 "needs cannot be met" (a bishop's check leaves a2 open and nothing of ours comes
+    to bear on it within reach); 1 "needs can be met": the bishop's check from a2 (2 moves) needs c2 covered, and the king on h4 comes to
+    bear on it in 4. 19 of 19 and 3 of 3 open: no move is limited.
+READING. On the queen sacrifice the reading cuts our 16 first moves to 5 and, the queen taken, tells the knight's right move from its wrong
+  one, with no search. ON THE ROOK PUZZLE it limits no move, and it names one line whose need can be met: the king
+  coming to cover c2, which is a step of the plan mined from the teacher's line at stage N (`unit:h4:d3`). (First run, before the king was
+  let count as a unit that covers: all 7 "cannot be met"; that was my omission, traced and fixed the same hour.) A line the door sets aside
+  or calls unmeetable where the teacher's line goes through it is the corrective example Kaveh describes; nothing reads the rows back yet.
+NOT BUILT, said: the chance is a fixed rule of depth, nothing is learned; the log is printed, not kept; nothing compares a row with a
+  teacher's line; whether a line "came to a more limiting statement" is not yet a number per line (only `open` for the side).
+

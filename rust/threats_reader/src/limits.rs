@@ -147,3 +147,7 @@ pub const CONTRAST_REACH: u32 = 4;
 pub const FRAME_PROOF_STACK: usize = 1 << 30;
 /// INVENTED. How many times the fuse of probes the proof by proof number may make the children of a node (it comes back to a node many times).
 pub const FRAME_PROOF_OPENINGS: u64 = 20;
+
+/// INVENTED: how deep a line of the reading of the ends is followed (`ends.rs`, the door `Follow::Within`): what a landing may still lack, the
+/// moves its unit is short and the places a second unit must cover, together. Kaveh: "if we are 2 moves deep, stop", until a chance is learned.
+pub const ENDS_FOLLOW: u32 = 2;

@@ -29,7 +29,7 @@
 //!        (`contrast.rs`): kind, fact, foil, key, won_in, foil_move, same_way, other_ways, rest, near_fact, nearest, probes, microseconds
 //!   foils(fen, fuse=FRAME_GAME_FUSE, moves=FRAME_PROOF_MOVES) -> dict   the foils of a position made by a program (`foils.rs`): won_in, key,
 //!        settled, moves [{uci, comes_to, refused}], positions [{fen, unit, to, ours, won_in, settled, turns}], asked, probes, microseconds
-//!   ends(fen) -> dict   the three ends read off each king's frame (`ends.rs`): `sides`, white's king framed then black's, each with its frame,
+//!   ends(fen, follow=ENDS_FOLLOW) -> dict   the three ends read off each king's frame (`ends.rs`): `sides`, white's king framed then black's, each with its frame,
 //!        the landings (a check that covers every free place: unit, at, line, far, now, answers, mate), the movers, the only mover, the ties
 //!   holds(fen, their_goals=None, fuse=FRAME_GAME_FUSE, replier=None) -> dict   the other side holds, never won (`frame_hold.rs`): holds, broken,
 //!        fused, verified, ours, theirs, answers, their_goals, probes, asked_of_replier, microseconds; `replier(fen) -> uci` orders the reading only
@@ -408,9 +408,9 @@ fn py_contrast<'py>(py: Python<'py>, fact: &str, foil_fen: Option<String>, foil_
 
 /// THE THREE ENDS READ OFF EACH KING'S FRAME (`ends.rs`; SYSTEM_SPEC 9, 'DERIVED FACTS', (33)).
 #[pyfunction]
-#[pyo3(name = "ends")]
-fn py_ends<'py>(py: Python<'py>, fen: &str) -> PyResult<Bound<'py, PyDict>> {
-    let e = ask::ends::ends(fen).map_err(PyValueError::new_err)?;
+#[pyo3(name = "ends", signature = (fen, follow=limits::ENDS_FOLLOW))]
+fn py_ends<'py>(py: Python<'py>, fen: &str, follow: u32) -> PyResult<Bound<'py, PyDict>> {
+    let e = ask::ends::ends(fen, ask::ends::Follow::Within(follow)).map_err(PyValueError::new_err)?;
     let d = PyDict::new(py);
     let sides = PyList::empty(py);
     for s in &e.sides {
@@ -430,6 +430,11 @@ fn py_ends<'py>(py: Python<'py>, fen: &str) -> PyResult<Bound<'py, PyDict>> {
             y.set_item("far", l.far)?;
             y.set_item("now", l.now.clone())?;
             y.set_item("mate", l.mate)?;
+            y.set_item("needs", l.needs.iter().map(|n| (n.place.clone(), n.by.clone())).collect::<Vec<_>>())?;
+            y.set_item("depth", l.depth)?;
+            y.set_item("chance", l.chance)?;
+            y.set_item("followed", l.followed)?;
+            y.set_item("came_to", &l.came_to)?;
             y.set_item("answers", l.answers.iter().map(|r| (r.uci.clone(), r.how.clone(), r.then.clone())).collect::<Vec<_>>())?;
             ls.append(y)?;
         }
@@ -437,7 +442,8 @@ fn py_ends<'py>(py: Python<'py>, fen: &str) -> PyResult<Bound<'py, PyDict>> {
         x.set_item("movers", s.movers.clone())?;
         x.set_item("king_moves", s.king_moves)?;
         x.set_item("only_mover", s.only_mover.clone())?;
-        x.set_item("ties", s.ties.iter().map(|t| (t.landing.clone(), t.keeps.clone(), t.lets_in.clone(), t.leaves_with_check.clone())).collect::<Vec<_>>())?;
+        x.set_item("open", s.open)?;
+        x.set_item("ties", s.ties.iter().map(|t| (t.landing.clone(), t.keeps.clone(), t.lets_in.clone(), t.leaves_with_check.clone(), t.draws.clone())).collect::<Vec<_>>())?;
         sides.append(x)?;
     }
     d.set_item("sides", sides)?;
@@ -675,6 +681,7 @@ fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_foils, m)?)?;
     m.add("FORCED_LINE_FUSE", limits::FORCED_LINE_FUSE)?;
     m.add("FRAME_GAME_FUSE", limits::FRAME_GAME_FUSE)?;
+    m.add("ENDS_FOLLOW", limits::ENDS_FOLLOW)?;
     m.add("FRAME_PROOF_MOVES", limits::FRAME_PROOF_MOVES)?;
     m.add("ASK_BUDGET", limits::ASK_BUDGET)?;
     m.add("TAKINGS_FUSE", limits::TAKINGS_FUSE)?;
