@@ -1,0 +1,207 @@
+"""THE ENGINE'S INTERFACE: `Engine`, `Session`, THE LOOP AS A DOOR, THE SLOTS (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47);
+the head of `catspace/engine/__init__.py` says how it is called and that nothing else is the interface).
+
+WHAT IT IS. Two things a caller can do with a position, and one object for doing them step by step:
+  `Engine.analyse(fen, seconds=None, on_event=None) -> record`   ANALYSIS MODE. The position is read (to its end where `seconds` is None, else
+        for that long) and the record `reading/1` is given back; `on_event` gets each event as the reading goes on.
+  `Engine.play(fen, against="self", seconds=5, most=200, engine_plays=None, on_event=None) -> record`   GAME MODE. The engine plays on from
+        the position, `seconds` a move, until the rules end the game or `most` moves were made; the record `game/1`.
+  `Engine.take(fen) -> Session`   a position taken in with no knowledge of what came before; `session.apply(move)` applies a legal move of
+        either side and carries what is known; `session.read(...)` reads the position now; `session.move(...)` reads it and plays the move.
+What comes out is always the formats of `reading.py` and nothing else.
+
+THE LOOP IS A DOOR, `LOOPS`. What reads a position and gives a move is one kind behind `Engine(loop=...)`:
+  `as_built`      the move loop as it was built (`experiments/explain/move_loop.py`, `Analysis`): its stages in a fixed order, cheapest
+                  first. KEPT AND THE DEFAULT, because it is the one that works today. Why it is not the aim: nothing in it decides what to
+                  ask next or how far to go, and one stage of its ten is made from the table of facts (`tests/test_reading.py`).
+  `by_questions`  THE AIM (Kaveh 2026-12-25: "let's look at the threats ... the most immediate threats. And if we see a high value immediate
+                  threat, we focus on that ... two decisions. One is ... what is the next question to ask, and then 2 is how deep to go on
+                  that question ... 2 layers of proposers"). NOT BUILT: asking for it says so. It is the loop below over `SLOTS`.
+
+THE SLOTS of the loop by questions, written here before any body (`SLOTS`: what each takes and gives, and the piece that exists for it):
+    known = {}                                   # the rows of the one table, by name
+    open = slot THREATS(position, both sides, order 0 and 1)       -> questions, each with its stake
+    while open:
+        q = slot NEXT_QUESTION(open, known)      # proposer one: where to spend
+        while slot HOW_DEEP(q, known, spent) says on:              # proposer two: how far on this question
+            known += slot ASK(q)                 # the one table answers, and may open questions
+    move = slot CHOOSE(position, known)          # from what is known; every row it rests on named
+    every step an event of `reading/1`, the words from slot SAY
+A slot is filled by a KIND behind its own door; the kind before is kept with its why-not.
+
+Takes: a position as text (FEN), moves in the board's writing (UCI). Gives: dicts of plain values. Who calls: `__main__.py`, a front end,
+`tests/test_engine.py`. THE OTHER SIDE in game mode is a door too, `AGAINST`: `self` (the engine plays both sides), `stdin` (a person types
+a move), `stockfish` (the outside program, for measuring only; it never enters a decision of ours).
+INVENTED numbers, named: 5 seconds a move and 200 moves at most in game mode, 0.2 s a move for the outside program.
+"""
+from __future__ import annotations
+
+import sys
+
+import chess
+
+from catspace.engine import reading as RD
+
+SECONDS, MOST, OUTSIDE_SECONDS = 5.0, 200, 0.2   # INVENTED (the head)
+
+# THE SLOTS (the head). `state`: EMPTY (no kind is slotted in the loop by questions), and the piece that exists for it and where it lives.
+SLOTS = {
+    "threats": {
+        "takes": "a position, a side, an order (0: it obtains the goal in one move; 1: it threatens to, were the other side to pass)",
+        "gives": "questions: (name, side, order, the most at stake), and the rows of the table already answered on the way",
+        "state": "EMPTY", "exists": "lambda search by order, the published method, goals mate and material",
+        "where": ["catspace/incubator/analyst/experiments/threats/threat_reader.py", "rust/threats_reader/src/lib.rs"]},
+    "next_question": {
+        "takes": "the open questions, and what is known (the rows of the table by name)",
+        "gives": "the one question to spend on next, or none: PROPOSER ONE",
+        "state": "EMPTY", "exists": "a fixed priority of the table's kinds; no choice by what is at stake",
+        "where": ["rust/engine/rep/src/asking.rs", "rust/threats_reader/src/facts.rs"]},
+    "how_deep": {
+        "takes": "a question, what is known, what was spent on it",
+        "gives": "on or stop, with the reason said: PROPOSER TWO",
+        "state": "EMPTY", "exists": "a fixed depth (`Follow`), fixed plies an order (`DEPTH_OF_ORDER`)",
+        "where": ["rust/threats_reader/src/ends.rs", "catspace/incubator/analyst/experiments/threats/limits.py"]},
+    "ask": {
+        "takes": "a question by name",
+        "gives": "its row: least, most, forced or an estimate, what it rests on; and the questions it opens",
+        "state": "EMPTY", "exists": "the one table of questions run to its fixed point (the king's frame, the ends, material by the exchange)",
+        "where": ["rust/engine/rep/src/asking.rs", "rust/threats_reader/src/facts.rs", "rust/threats_reader/src/ask.rs"]},
+    "choose": {
+        "takes": "a position and what is known",
+        "gives": "a move, what chose it, and the names of the rows it rests on",
+        "state": "EMPTY", "exists": "a proven plan's move, else a strike, else the best safe move; none of it from the table",
+        "where": ["catspace/incubator/analyst/experiments/explain/move_loop.py", "catspace/incubator/analyst/experiments/explain/claim_player.py"]},
+    "say": {
+        "takes": "rows of the table",
+        "gives": "the words a person knows for them and where each word is defined",
+        "state": "EMPTY", "exists": "the table of words; 39 concepts and the king's frame as rule text",
+        "where": ["catspace/incubator/analyst/experiments/explain/vocabulary.py", "rules/derived/chess_frame.gdl", "rules/derived/chess_concepts.gdl"]},
+}
+
+
+class NotBuilt(NotImplementedError):
+    """A kind that is written as an interface and has no body yet."""
+
+
+def _as_built(fen: str, options: dict):
+    # the one place the engine reaches the move loop as it was built; it leaves when the loop by questions is slotted
+    from catspace.incubator.analyst.experiments.explain import move_loop as M
+    return M.Analysis.take(fen, **{"planner": "none", **options})
+
+
+def _by_questions(fen: str, options: dict):
+    raise NotBuilt("the loop by questions is not built: its slots are written in `catspace/engine/interface.py` (`SLOTS`) and every one is EMPTY")
+
+
+LOOPS = {"as_built": _as_built, "by_questions": _by_questions}
+AGAINST = ("self", "stdin", "stockfish")
+
+
+class Session:
+    """A POSITION TAKEN IN AND CARRIED. Made by `Engine.take`."""
+
+    def __init__(self, reader):
+        self._r = reader          # the kind of `LOOPS`: `.board`, `.apply(move)`, `.read(limit, on_event) -> turn` with `.record()` and `.move`
+
+    @property
+    def fen(self) -> str:
+        return self._r.board.fen()
+
+    @property
+    def white_to_move(self) -> bool:
+        return self._r.board.turn
+
+    @property
+    def over(self) -> bool:
+        return self._r.board.is_game_over(claim_draw=True)
+
+    @property
+    def result(self) -> str:
+        """`1-0`, `0-1`, `1/2-1/2`, or `*` while the game goes on (a draw that may be claimed counts as claimed)."""
+        return self._r.board.result(claim_draw=True)
+
+    def legal(self) -> list:
+        return [m.uci() for m in self._r.board.legal_moves]
+
+    def apply(self, move: str) -> dict:
+        """A legal move of the side to move applied; what is known is carried. The move both ways. Not legal: ValueError."""
+        mv = RD.move(self._r.board, move) if chess.Move.from_uci(move) in self._r.board.legal_moves else None
+        self._r.apply(move)
+        return mv
+
+    def read(self, seconds: float | None = None, on_event=None) -> dict:
+        """The reading of the position now, for the side to move: the record `reading/1`. `seconds` None: to its end."""
+        return self._r.read(seconds, on_event).record()
+
+    def move(self, seconds: float | None = SECONDS, on_event=None) -> dict:
+        """The position read and the move played; the record of the reading. A game that is over: its record, nothing played."""
+        turn = self._r.read(seconds, on_event)
+        if turn.move:
+            self._r.apply(turn.move)
+        return turn.record()
+
+
+class Engine:
+    """THE ENGINE (the head). `loop`: the kind of `LOOPS`; `options` go to that kind."""
+
+    def __init__(self, loop: str = "as_built", **options):
+        if loop not in LOOPS:
+            raise ValueError(f"no loop `{loop}`: {sorted(LOOPS)}")
+        self.loop, self.options = loop, options
+
+    def take(self, fen: str) -> Session:
+        return Session(LOOPS[self.loop](fen, self.options))
+
+    def analyse(self, fen: str, seconds: float | None = None, on_event=None) -> dict:
+        return self.take(fen).read(seconds, on_event)
+
+    def play(self, fen: str, against: str = "self", seconds: float = SECONDS, most: int = MOST, engine_plays: list | None = None, on_event=None, ask=None) -> dict:
+        """GAME MODE (the head). `engine_plays`: the sides the engine plays, by default both against `self`, else the side to move at
+        the start. `ask(session) -> uci`: the other side's move, in place of the kind of `AGAINST` (a front end, a test)."""
+        if against not in AGAINST:
+            raise ValueError(f"no other side `{against}`: {AGAINST}")
+        s = self.take(fen)
+        ours = engine_plays or (["white", "black"] if against == "self" and ask is None else ["white" if s.white_to_move else "black"])
+        events, outside = [], None
+
+        def emit(e: dict) -> None:
+            events.append(e)
+            if on_event is not None:
+                on_event(e)
+
+        def other() -> str:
+            nonlocal outside
+            if ask is not None:
+                return ask(s)
+            if against == "stdin":
+                while True:
+                    typed = sys.stdin.readline()
+                    if not typed:
+                        raise EOFError("no move was typed")
+                    if typed.strip() in s.legal():
+                        return typed.strip()
+                    print(f"not a legal move here; one of: {' '.join(s.legal())}", file=sys.stderr, flush=True)
+            if against == "stockfish":
+                import chess.engine
+                outside = outside or chess.engine.SimpleEngine.popen_uci("stockfish")
+                return outside.play(chess.Board(s.fen), chess.engine.Limit(time=OUTSIDE_SECONDS)).move.uci()
+            raise ValueError("the engine plays one side against `self`: give `ask`, or let it play both")
+
+        emit(RD.start(fen, ours, against))
+        made, why = 0, "the rules"
+        try:
+            while not s.over:
+                if made >= most:
+                    why = f"{most} moves were made"
+                    break
+                if ("white" if s.white_to_move else "black") in ours:
+                    rec = s.move(seconds, emit)
+                    emit(RD.applied("engine", rec["move"], s.fen))
+                else:
+                    emit(RD.applied("other", s.apply(other()), s.fen))
+                made += 1
+        finally:
+            if outside is not None:
+                outside.quit()
+        emit(RD.over(s.result, why))
+        return RD.fold_game(events)

@@ -25038,3 +25038,28 @@ WHAT IT SHOWS: of the ten stages of a decision one is made from the table of fac
 NOT BUILT: a stage sent before it ends; a page that reads the events; a protocol for other programs; a move in a listener's words.
 ALSO THIS DAY: `docs/REQUIREMENTS.md`, a DRAFT gathering of the project's requirements, not yet read by Kaveh; two lines added for this stage.
 COHERENCE CHECK BEFORE: tree clean, index and design checks pass, 10 tests of the move loop and the vocabulary pass. AFTER: in the commit.
+
+STAGE AJ (2026-12-25): EVERYTHING ON `main`; THE ENGINE'S ONE INTERFACE; THE INVENTORY (SYSTEM_SPEC 9, 'DERIVED FACTS', (47)).
+THE MERGE, at Kaveh's word ("merge everything back to main, delete all the other branches, and just work in main"): `main` moved forward to
+  `explain` (11c36e84), nothing to resolve; 20 branches deleted here and 15 on the remote. Four held commits found nowhere else and are kept
+  as tags: `archive/exp-proof-read-set`, `archive/exp-duty-persistence`, `archive/exp-sf-prune-headroom`, `archive/ccr-ac305a5f-7z96xa`; the
+  `main` of before is `archive/main-before-merge-2026-12-25`. The four guard tests that hold the engine's sources to an older commit
+  (test_plan79_37, 79_40, two of 79_44) fail on `main` as they did on the branch; the certificates were not remade.
+SEARCHED BEFORE BUILDING (one word at a time): uci, server, analysis, play, lambda, threat, cursor, depth, proposer. Found and reused: the
+  two functions of the analysis (`move_loop.Analysis`), behind the interface as the loop `as_built`; the format of stage AI; the lambda
+  search by order (`threat_reader.py`, `rust/threats_reader`), which is what "a lambda search of order 1" asks for and is built: named in
+  the slot `threats`, not written again. Not found: anything that chooses the next question by what is at stake, or how far to go.
+BUILT: `catspace/engine/` (`__init__.py` the head that says this is the interface; `interface.py`: `Engine`, `Session`, `LOOPS`, `SLOTS`,
+  `AGAINST`; `__main__.py`; `reading.py` moved here, with the game's events and `fold_game`; `inventory.py`), `tests/test_engine.py`.
+THE INVENTORY, printed by `python -m catspace.engine.inventory`:
+  OBS inventory: Python files called by the engine 147, not called 1337
+  OBS inventory: tests of called files only 105 of 363
+  OBS inventory: Rust crates called 8 of 18
+  OBS inventory: called files of the older analyst (its top folder and discovery) 106
+WHAT THE COUNT SAYS: of the 147 files the engine reaches, 106 are the older analyst's, reached through the kind before of the player and
+  its strike (`claim_player.py` and what it imports). The engine does not need them to read a position; it reaches them by an import.
+NOT DONE, and why: nothing was moved to an archive. Kaveh, while this was built: "let's iterate on it and let's not kind of take an axe to
+  it". A move today would keep those 106 and be made again once the slots are filled. Order: fill a slot, run the inventory, move what is
+  no longer reached. The first cut that frees most: the strike and the choice taken from the table in place of `claim_player`.
+MY MISS, said: I began to plan a move of 1337 files and their tests in one step before the count showed what was tangled.
+COHERENCE CHECK AFTER: in the commit.

@@ -1,5 +1,5 @@
 """THE READING AS A RECORD, PIECE BY PIECE (SYSTEM_SPEC 9, 'DERIVED FACTS', (45), (46); stage AI): the format `reading/1` of
-`catspace/incubator/analyst/experiments/explain/reading.py` as the move loop sends it. Held here: the events sent as the reading goes on are
+`catspace/engine/reading.py` as the move loop sends it. Held here: the events sent as the reading goes on are
 the ones kept; their fold is the whole record and says the same stages in the same words as the reading did before; a stage made from the
 one table names rows that are in the record with everything they rest on; every kind of fact in the record has its word and where the word
 is defined; the format's fields are the ones written in the spec (a field added or dropped fails here: the format's name must change).
@@ -9,7 +9,7 @@ import json
 import chess
 
 from catspace.incubator.analyst.experiments.explain import move_loop as M
-from catspace.incubator.analyst.experiments.explain import reading as RD
+from catspace.engine import reading as RD
 from catspace.incubator.analyst.experiments.explain import vocabulary as V
 
 BACK_RANK = "6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1"

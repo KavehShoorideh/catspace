@@ -1,4 +1,5 @@
-"""THE READING AS A RECORD, SENT PIECE BY PIECE (branch `explain`, 2026-12-25, stage AI; SYSTEM_SPEC 9, 'DERIVED FACTS', (45), (46); Kaveh:
+"""THE READING AS A RECORD, SENT PIECE BY PIECE (2026-12-25, stage AI; moved here from experiments/explain the same day, stage AJ: the format
+is the engine's, `catspace/engine/__init__.py`; SYSTEM_SPEC 9, 'DERIVED FACTS', (45), (46); Kaveh:
 "do we output some sort of a structured output that can be used by some sort of a front-end UI properly?", then "piece by piece", then
 "we should expect chess knowledge/vocab to be formalized in gdl or something, so we have some mapping between human concepts and machine
 concepts").
@@ -82,4 +83,40 @@ def fold(events: list) -> dict:
             rec["words"] += [w for w in e["words"] if w not in rec["words"]]
         elif e["event"] == "end":
             rec.update(move=e["move"], by=e["by"])
+    return rec
+
+
+# ---- A GAME (stage AJ): the format `game/1`. A game played on from a position is a run of lines: the events of each reading as they are
+# (`reading/1`, unchanged), and between them three events of the game: `start` (the position taken in, who plays which side), `applied`
+# (a legal move applied: whose, the move both ways, the position after) and `over` (the result by the rules, and why the play stopped).
+GAME = "game/1"
+
+
+def start(fen: str, engine_plays: list, against: str) -> dict:
+    return {"format": GAME, "event": "start", "fen": fen, "engine_plays": list(engine_plays), "against": against}
+
+
+def applied(by: str, mv: dict, fen_after: str) -> dict:
+    return {"format": GAME, "event": "applied", "by": by, "move": mv, "fen": fen_after}
+
+
+def over(result: str, why: str) -> dict:
+    return {"format": GAME, "event": "over", "result": result, "why": why}
+
+
+def fold_game(events: list) -> dict:
+    """THE WHOLE GAME from its lines in the order they came: the moves, each move of the engine with the record of the reading it came
+    from (`fold` of the reading's events), the result. Made no other way (`Engine.play` gives this)."""
+    rec = {"format": GAME, "fen": None, "engine_plays": [], "against": None, "moves": [], "result": None, "why": None}
+    held = []
+    for e in events:
+        if e["format"] == FORMAT:
+            held.append(e)
+        elif e["event"] == "start":
+            rec.update(fen=e["fen"], engine_plays=e["engine_plays"], against=e["against"])
+        elif e["event"] == "applied":
+            rec["moves"].append({"by": e["by"], "move": e["move"], "fen": e["fen"], "reading": fold(held) if held and e["by"] == "engine" else None})
+            held = []
+        elif e["event"] == "over":
+            rec.update(result=e["result"], why=e["why"])
     return rec

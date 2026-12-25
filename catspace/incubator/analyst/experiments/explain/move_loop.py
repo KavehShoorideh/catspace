@@ -73,7 +73,7 @@ import numpy as np
 
 from catspace.incubator.analyst.experiments.explain import claim_player as CP
 from catspace.incubator.analyst.experiments.explain import limits as L
-from catspace.incubator.analyst.experiments.explain import reading as RD
+from catspace.engine import reading as RD
 from catspace.incubator.analyst.experiments.explain import vocabulary as V
 from catspace.incubator.analyst.experiments.threats import threat_reader as R
 
