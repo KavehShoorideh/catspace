@@ -24838,3 +24838,33 @@ THE VOCABULARY AS RULE TEXT, Kaveh's fourth word, NOT BUILT YET and what the inv
   `goal`, read by a program of ours and not by the evaluator, or (b) not in rule text at all, as the fixed operations of the game-free
   reading, with only the words of one state in rule text. Kaveh to say.
 
+2026-12-24: THE VOCABULARY AS RULE TEXT, THE FIRST PART (stage AD; SYSTEM_SPEC 9, 'DERIVED FACTS', (40)). Kaveh: "we should have a GDL file
+  describing all of our chess vocabulary so that interpretability actually is well defined, and then we can reference those GDL definitions";
+  and "Ok" to my recommendation of the two ways left open at stage AC: THE WORDS OF THE TREE (a threat, an answer, mate within two, a tie)
+  STAY THE FIXED OPERATIONS of the game-free reading, the same in every game; THE WORDS OF ONE POSITION, which are the chess vocabulary, ARE
+  RULE TEXT.
+THE COHERENCE CHECK. Read: `rules/concepts/chess.gdl`, `chess_units.gdl` (`flight`, with its own caveat written in it: the place behind the
+  king on a slider's line counts as a flight), `chess_scenario.gdl` (`strike`, `go`, `go_within2`, `go_within3`), `rules/derived/
+  chess_ties.gdl` and its door `derived.py` and test (the form followed: a delta composed onto the game's text, additive only, each relation
+  held equal to an oracle); the three tests that scan every relation name under `rules/` against the translator's source (a new relation
+  must not be a word of `gdl_to_rust.py`: `frame` is, so the file's relations are `room`, `swept`, `swept_by`, `shut_own`, `shut_by`).
+  FOUND: (1) `ends.rs` reads the king's free places in Rust and its head named no definition; `flight` was the definition and was not the
+  same thing (the caveat). (2) `rules/concepts` and `rules/learned` are held to an older commit by a test: the new file goes under
+  `rules/derived`.
+BUILT: `rules/derived/chess_frame.gdl` (`swept_by`, `swept`, `room`: a flight that is not swept; `shut_own`; `shut_by` with the unit in the
+  row); `experiments/explain/vocabulary.py` (ONE TABLE, `WORDS`: every word, `rule text` or `operation`, the file and the relation or
+  function, the kinds of fact that carry it, a fast copy where there is one and whether it is held equal; `frame_rows`);
+  `tests/test_vocabulary.py`; the head of `ends.rs` now names the rule text as the meaning of its frame.
+WHAT IT SAYS (`vocabulary.py`, one run): 24 words, 15 of one position in rule text, 9 of the tree as operations; 0 references that do not
+  resolve; no kind of fact named in the code is without a word. The frame by the rule text EQUALS the Rust copy on the queen sacrifice, two
+  positions made for the caveat, and the positions of 20 seeded random games (the test counts more than 1000 rows).
+THE SECOND COHERENCE CHECK, after the build: `piece_index check`, `check_analysis_one_design.py`; `test_vocabulary.py`, `test_ends.py`,
+  `test_derived_ties.py`, `test_plan78_21_concepts.py`, and the tests that scan the rule texts: 126 pass. FOUR FAIL, AND NOT BY THIS: they
+  hold the engine's sources, the manifests and the old certificates to "the commit before the plan" (`test_plan79_37`, `79_40`, `79_44`) and
+  name `Cargo.lock`, `Cargo.toml`, `keeper.rs`, `base/src/logic/*`: files this branch changed before today. None names a file of this day.
+  Said, not fixed: the certificates are to be remade before any merge, as the standing note has it.
+NOT BUILT, said: `how far` in the Rust (up to four moves, the unit taken off its place) is NOT the rule text's `go_within3` and is not held
+  equal; `the one unit that answers a threat` (an operation) and `sole_cover` (rule text, geometry) are two words for near things; the place
+  a second unit must cover has no rule-text definition; the words are not yet used to WORD an explanation (the table points, nothing reads
+  it to speak); a gain of material has no word.
+

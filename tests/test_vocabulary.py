@@ -1,0 +1,59 @@
+"""THE VOCABULARY (SYSTEM_SPEC 9, 'DERIVED FACTS', (40); docs/ANALYST_PLAN.md, the note of 2026-12-24 "THE VOCABULARY AS RULE TEXT").
+
+What it is: every kind of fact the code names is a word of `experiments/explain/vocabulary.py`; every word's reference resolves (a relation its
+rule-text file gives a signature for, an operation its file holds); and THE RULE TEXT IS THE MEANING: the frame of each king read by
+`rules/derived/chess_frame.gdl` equals what `rust/threats_reader/src/ends.rs` reads, on seeded random positions and the queen sacrifice.
+Takes: nothing. Gives: assertions. Who calls: pytest.
+"""
+from __future__ import annotations
+
+import random
+
+import chess
+import cs_threats
+
+from catspace.incubator.analyst.experiments.explain import vocabulary as V
+
+QUEEN = "1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P6/K6N w - - 0 1"
+
+
+def positions(n_games=20, seed=7):
+    rng, out = random.Random(seed), [QUEEN, "4k3/8/8/8/8/8/8/R3K3 b - - 0 1", "3rk3/8/8/8/8/8/8/3QK3 b - - 0 1"]
+    for _ in range(n_games):
+        b = chess.Board()
+        for ply in range(140):
+            if b.is_game_over():
+                break
+            b.push(rng.choice(list(b.legal_moves)))
+            if ply % 5 == 2:
+                out.append(b.fen())
+    return out
+
+
+def test_every_kind_of_fact_is_a_word_and_every_reference_resolves():
+    assert V.unresolved() == []
+    assert V.kinds_named() - {k for w in V.WORDS for k in w[3]} == set()
+    assert all(w[1] in ("rule text", "operation") for w in V.WORDS)
+
+
+def test_the_rule_text_of_the_frame_is_what_the_rust_reads():
+    sq = lambda p: (p[0], p[1])
+    seen = 0
+    for fen in positions():
+        rule, rust = V.frame_rows(fen), cs_threats.ends(fen)
+        want = {r: set() for r in ("room", "shut_own", "shut_by")}
+        for s in rust["sides"]:
+            for place, free, why, by in s["frame"]:
+                if free:
+                    want["room"].add((s["framed"], *sq(place)))
+                elif why == "its own unit stands there":
+                    want["shut_own"].add((s["framed"], *sq(place)))
+                else:
+                    want["shut_by"] |= {(s["framed"], *sq(place), *sq(u)) for u in by}
+        for r in want:
+            assert rule[r] == want[r], (r, fen, sorted(rule[r] ^ want[r])[:6])
+            seen += len(want[r])
+    assert seen > 1000, seen
+    # the caveat of `flight` this closes: a king in check from a rook along the rank has no room on that rank behind it
+    rows = V.frame_rows("4k3/8/8/8/8/8/8/R3K3 b - - 0 1".replace("R3K3", "4K3").replace("4k3/8", "R3k3/8"))
+    assert ("black", "f", "8") in rows["swept"] and ("black", "f", "8") not in rows["room"]

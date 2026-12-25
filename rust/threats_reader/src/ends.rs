@@ -7,7 +7,8 @@
 //!
 //! WHAT IT IS. No search: a reading of the board, each question put to THE RULES on a position made for it. For each side S (its king the one
 //! framed), the other side A:
-//!   (1) THE FRAME: each place beside S's king, FREE, or refused with the reason (`options.rs`: its own unit stands there; the place is borne
+//!   (1) THE FRAME (ITS MEANING IS RULE TEXT, stage AD, 2026-12-24: `rules/derived/chess_frame.gdl`, the relations `room`, `shut_own`,
+//!       `shut_by`; what is read here is a fast copy held equal to them by `tests/test_vocabulary.py`): each place beside S's king, FREE, or refused with the reason (`options.rs`: its own unit stands there; the place is borne
 //!       on, and by which units of A, the king itself taken off the board so that a line through it counts).
 //!   (2) THE LANDINGS: a unit of A standing on a place X from which S's king is in check AND has no step of its own but to take on X: every
 //!       free place of the frame is covered by that one check. Asked of the rules with the unit put on X (a pawn: its own legal moves only,

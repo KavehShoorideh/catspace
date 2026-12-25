@@ -1,0 +1,33 @@
+;;; rules/derived/chess_frame.gdl -- THE FRAME OF A KING, as rules (branch `explain`, 2026-12-24, stage AD; SYSTEM_SPEC 9, "DERIVED FACTS", (40); Kaveh:
+;;; "we should have a GDL file describing all of our chess vocabulary so that interpretability actually is well defined, and then we can reference those
+;;; GDL definitions"). THE DEFINITION of the words of ONE POSITION that the reading of the ends uses for the places beside a king (the words of the TREE,
+;;; a threat, an answer, mate within two, are not rule text: they are the fixed operations of rust/threats_reader/src/game_ends.rs, and
+;;; catspace/incubator/analyst/experiments/explain/vocabulary.py lists every word with where it is defined). A DELTA composed AFTER
+;;; rules/concepts/chess.gdl and rules/concepts/chess_units.gdl onto rules/chess.gdl (cs_gdl::compose), ADDITIVE ONLY: it changes no rule of the game.
+;;; Each definition is held equal to what rust/threats_reader/src/ends.rs reads (tests/test_vocabulary.py): the Rust is a fast copy, THIS is the meaning.
+;;; Squares are the adjacent pair (file rank); ?s is white / black, the side of the king framed; present for BOTH sides whoever is to move.
+;;;
+;;; WHAT IT ADDS TO `flight` (chess_units.gdl), whose caveat it closes: `attack` does not pass through the king itself, so the place BEHIND the king on
+;;; the line of a slider that attacks it counted as a flight. Here that place is `swept`, and `room` is a flight that is not swept.
+;;;
+;;; DERIVED FROM THE STATE
+;;;   (swept_by ?s ?f ?r ?af ?ar)   the unit of the other side on (af ar) slides along a line onto the king of ?s, and (f r) is the next place on that line
+;;;                                 beyond the king: the king stepping there stays on the line
+;;;   (swept ?s ?f ?r)              some unit sweeps (f r)
+;;;   (room ?s ?f ?r)               THE KING OF ?s IS FREE TO STEP TO (f r): a flight (one king step, no unit of ?s there, no attack of the other side on
+;;;                                 it) that is not swept. What "a free place of the king" means wherever an explanation says it.
+;;;   (shut_own ?s ?f ?r)           a place one king step from the king of ?s where a unit of ?s stands: "its own unit stands there"
+;;;   (shut_by ?s ?f ?r ?af ?ar)    a place one king step from the king of ?s, no unit of ?s on it, that the unit of the other side on (af ar) attacks or
+;;;                                 sweeps: "the place is borne on", with the unit that bears on it in the row
+;;; NOT READ, said: whether the king's step is a legal move as the turn stands (a king in a double check, the turn); castling.
+;;; Negation is stratified: attack < flight < room; swept_by < swept < room; occupied_by < shut_by.
+
+(signature swept_by side file rank file rank) (signature swept side file rank) (signature room side file rank)
+(signature shut_own side file rank) (signature shut_by side file rank file rank)
+
+(<= (swept_by ?s ?f ?r ?af ?ar) (true (cell ?kf ?kr ?s king)) (opponent ?s ?o) (true (cell ?af ?ar ?o ?k)) (line_of ?k ?d) (slide ?d ?af ?ar ?kf ?kr) (step ?d ?kf ?kr ?f ?r))
+(<= (swept ?s ?f ?r) (swept_by ?s ?f ?r ?af ?ar))
+(<= (room ?s ?f ?r) (flight ?s ?f ?r) (not (swept ?s ?f ?r)))
+(<= (shut_own ?s ?f ?r) (true (cell ?kf ?kr ?s king)) (king_step ?kf ?kr ?f ?r) (occupied_by ?s ?f ?r))
+(<= (shut_by ?s ?f ?r ?af ?ar) (true (cell ?kf ?kr ?s king)) (king_step ?kf ?kr ?f ?r) (opponent ?s ?o) (attack ?o ?af ?ar ?f ?r) (not (occupied_by ?s ?f ?r)))
+(<= (shut_by ?s ?f ?r ?af ?ar) (swept_by ?s ?f ?r ?af ?ar) (not (occupied_by ?s ?f ?r)))
