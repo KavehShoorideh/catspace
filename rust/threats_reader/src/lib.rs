@@ -435,6 +435,7 @@ fn py_ends<'py>(py: Python<'py>, fen: &str, follow: u32) -> PyResult<Bound<'py, 
             y.set_item("chance", l.chance)?;
             y.set_item("followed", l.followed)?;
             y.set_item("came_to", &l.came_to)?;
+            y.set_item("reached", l.reached)?;
             y.set_item("answers", l.answers.iter().map(|r| (r.uci.clone(), r.how.clone(), r.then.clone())).collect::<Vec<_>>())?;
             ls.append(y)?;
         }
@@ -443,7 +444,7 @@ fn py_ends<'py>(py: Python<'py>, fen: &str, follow: u32) -> PyResult<Bound<'py, 
         x.set_item("king_moves", s.king_moves)?;
         x.set_item("only_mover", s.only_mover.clone())?;
         x.set_item("open", s.open)?;
-        x.set_item("ties", s.ties.iter().map(|t| (t.landing.clone(), t.keeps.clone(), t.lets_in.clone(), t.leaves_with_check.clone(), t.draws.clone())).collect::<Vec<_>>())?;
+        x.set_item("ties", s.ties.iter().map(|t| (t.landing.clone(), t.keeps.clone(), t.lets_in.clone(), t.leaves_with_check.clone(), t.draws.clone(), t.reached)).collect::<Vec<_>>())?;
         sides.append(x)?;
     }
     d.set_item("sides", sides)?;

@@ -7,7 +7,11 @@ field of the data. No search is made and nothing is decided.
 IS A LINE WORTH FOLLOWING, AND THE LOG (stage Y; (34)): `--follow N` is the depth to which the door `Follow::Within` follows a line (a fixed
 number today); `--log` prints EVERY line asked as one row: the side, the unit, where, what it lacks, the chance given, whether followed, what
 came of it. The rows are what a learned chance would be fitted to; nothing is fitted here and no file is written.
-Takes: `python -m catspace.incubator.analyst.experiments.explain.ends [--follow N] [--log] [<name> "<fen>" ...]`; the two puzzles are read where none is given.
+FACTS OF THE POSITIONS AHEAD, SAID NOW (stage Z; (36); Kaveh: "facts about the future ... one line is in the future, some position. Facts about
+that position are relevant now. So those facts about the future should show up in the current analysis"): `--ahead` reads the same ends at the
+position after each move of ours still open and each reply to it, and says them HERE with the path that leads there (`ahead`): what mates us at
+once there, how many of our moves stay open there and which, their only mover. One move and one reply deep; the reading itself is not changed.
+Takes: `python -m catspace.incubator.analyst.experiments.explain.ends [--follow N] [--log] [--ahead] [<name> "<fen>" ...]`; the two puzzles are read where none is given.
 Gives: OBS lines; it writes nothing. Who calls: a person; `docs/ANALYST_PLAN.md` quotes its lines.
 """
 from __future__ import annotations
@@ -69,7 +73,7 @@ def words(fen: str, e: dict) -> list[str]:
             for (how, then), v in notable.items():
                 out.append(f"{who}: not yet playable; answered where {how}, {then}: {', '.join(sorted(v))}")
         out.append(f"{who}: its side's units with a move: {', '.join(f'{unit(fen, p)} ({n})' for p, n in s['movers']) or 'none'}; the king's moves: {s['king_moves']}" + (f"; {unit(fen, s['only_mover']).upper()} IS ITS ONLY MOVER: taken or shut in, the side has no move" if s["only_mover"] else ""))
-        for land, keeps, lets, checks, draws in s["ties"]:
+        for land, keeps, lets, checks, draws, _ in s["ties"]:
             out.append(f"{who}: against {land}, its side's moves: {len(keeps)} keep it answered ({', '.join(keeps)}); {len(draws)} come to no move, the draw ({', '.join(draws)}); {len(lets)} let the mate in ({', '.join(lets)}); {len(checks)} leave with check ({', '.join(checks)})")
         out.append(f"{who}: HOW LIMITING: {s['open'][0]} of its side's {s['open'][1]} moves are not shown to lose or to draw")
     return out
@@ -77,16 +81,51 @@ def words(fen: str, e: dict) -> list[str]:
 
 def log(e: dict) -> list[str]:
     """Every line asked, one row each: what a learned chance would be fitted to."""
-    return [f"king {s['framed']} | {l['role']} {l['unit']} at {l['at']} | far {l['far']} | needs {len(l['needs'])} | depth {l['depth']} | chance {l['chance']:.2f} | followed {int(l['followed'])} | came to: {l['came_to']}" for s in e["sides"] for l in s["landings"]]
+    said = {True: "REACHED", False: "NOT REACHED", None: "not settled"}
+    rows = [f"king {s['framed']} | goal: the check by the {l['role']} of {l['unit']} from {l['at']}, every free place covered | far {l['far']} | needs {len(l['needs'])} | depth {l['depth']} | chance {l['chance']:.2f} | followed {int(l['followed'])} | goal {said[l['reached']]} | came to: {l['came_to']}" for s in e["sides"] for l in s["landings"]]
+    # the goals of the side framed: each landing playable now kept from being mate
+    rows += [f"king {s['framed']} | goal: {t[0]} kept from being mate | goal {said[t[5]]} | by {len(t[1]) + len(t[3])} moves ({', '.join(t[1] + t[3])})" for s in e["sides"] for t in s["ties"]]
+    return rows
+
+
+def ahead(fen: str, e: dict, follow: int) -> list[str]:
+    """The ends read at the position after each open move of the side to move and each reply, said with the path (the head)."""
+    b = chess.Board(fen)
+    us = e["sides"][0 if b.turn else 1]
+    shut = {u for t in us["ties"] for u in t[2] + t[4]}
+    out = []
+    for m in [m for m in b.legal_moves if m.uci() not in shut]:
+        b1 = b.copy(stack=False)
+        b1.push(m)
+        if b1.is_game_over():
+            out.append(f"after {b.san(m)}: the game is over ({b1.result()})")
+            continue
+        rows = []
+        for r in b1.legal_moves:
+            b2 = b1.copy(stack=False)
+            b2.push(r)
+            if b2.is_game_over():
+                rows.append((0, f"{b1.san(r)}: the game is over ({b2.result()})"))
+                continue
+            s = cs_threats.ends(b2.fen(), follow=follow)["sides"][0 if b.turn else 1]
+            mates = [l["now"] for l in s["landings"] if l["now"] and l["mate"]]
+            bad = {u for t in s["ties"] for u in t[2] + t[4]}
+            left = [b2.san(x) for x in b2.legal_moves if x.uci() not in bad]
+            rows.append((len(left), f"{b1.san(r)}: " + (f"{', '.join(mates)} mates us at once; " if mates else "nothing mates us at once; ") + f"{len(left)} of our {b2.legal_moves.count()} moves stay open" + (f" ({', '.join(left)})" if len(left) <= 4 else "")))
+        rows.sort()
+        out.append(f"after {b.san(m)}, {len(rows)} replies; the reply that leaves us least: {rows[0][1]}" + (f"; the reply that leaves us most: {rows[-1][1]}" if len(rows) > 1 else ""))
+    return out
 
 
 def main(argv: list[str]) -> None:
-    follow, rows = cs_threats.ENDS_FOLLOW, False
+    follow, rows, far = cs_threats.ENDS_FOLLOW, False, False
     while argv and argv[0].startswith("--"):
         if argv[0] == "--follow":
             follow, argv = int(argv[1]), argv[2:]
         elif argv[0] == "--log":
             rows, argv = True, argv[1:]
+        elif argv[0] == "--ahead":
+            far, argv = True, argv[1:]
     for name, fen in list(zip(argv[0::2], argv[1::2])) or GIVEN:
         t = time.time()
         e = cs_threats.ends(fen, follow=follow)
@@ -98,6 +137,10 @@ def main(argv: list[str]) -> None:
             for l in s["landings"]:
                 came[l["came_to"]] = came.get(l["came_to"], 0) + 1
         print(f"OBS ends `{name}`: the lines asked (follow {follow}), by what came of them: {came}")
+        goals = [l["reached"] for s in e["sides"] for l in s["landings"]] + [t[5] for s in e["sides"] for t in s["ties"]]
+        print(f"OBS ends `{name}`: THE SIGNAL, each line's own goal: {goals.count(True)} reached, {goals.count(False)} not reached, {goals.count(None)} not settled")
+        for line in ahead(fen, e, follow) if far else []:
+            print(f"OBS ends ahead `{name}`: {line}")
         for row in log(e) if rows else []:
             print(f"OBS ends log `{name}`: {row}")
 

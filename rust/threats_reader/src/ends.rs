@@ -35,6 +35,14 @@
 //!   (6) HOW LIMITING THE READING IS: `Side::open`, the moves of S not shown to lose or to draw by the ties, of all its moves. A tie now reads
 //!       TWO replies on: S's move, the landing, S's answers, A's reply: `lets it in` also where every answer is met by mate; `draws` where
 //!       every answer is met by mate or leaves A no move. The ties are read against the landings that are mate now as well.
+//!   (7) THE SIGNAL IS THE LINE'S OWN GOAL REACHED (stage Z, 2026-12-24; SYSTEM_SPEC 9, 'DERIVED FACTS', (35); Kaveh: "The question is not,
+//!       does the check lead anywhere? The question is, did we reach our goal, which was a check? Did we reach our goal, which was preventing
+//!       the rook from giving a check on the first rank? We might not find the mate, but at least we can do that much. So that should be
+//!       positive signal"). Every line has a goal of its own and `reached` says of THAT goal only, by the rules: a landing's goal is the check
+//!       given from its place with every free place covered: `Some(true)` where it can be played now; `None` (not settled) where its unit is
+//!       moves short, a need is open, or it was set aside. A tie's goal is the landing kept from being mate: `Some(true)` where a move of
+//!       the side keeps it answered or leaves with check; `Some(false)` where every move lets it in or comes to no move (read to the end by
+//!       the rules, so it is a no and not a limit). What the line leads to (mate, a win) is NOT the signal.
 //!
 //! INTERFACE (written before the body; who calls: `cs_threats.ends`, `experiments/explain/ends.py`, the tests below).
 //!   `ends(fen, follow) -> Result<Ends, String>`; `Ends { fen, sides: [Side; 2] }` (white's king framed, then black's);
@@ -56,7 +64,7 @@ pub struct Reply { pub uci: String, /** `takes` or `stands between` */ pub how: 
 #[derive(Clone, Debug)]
 pub struct Need { pub place: String, pub by: Vec<(String, u32)> }
 #[derive(Clone, Debug)]
-pub struct Landing { pub unit: String, pub role: String, pub at: String, pub line: String, pub far: Option<u32>, pub now: Option<String>, pub needs: Vec<Need>, pub depth: u32, pub chance: f64, pub followed: bool, pub came_to: String, pub answers: Vec<Reply>, pub mate: bool }
+pub struct Landing { pub unit: String, pub role: String, pub at: String, pub line: String, pub far: Option<u32>, pub now: Option<String>, pub needs: Vec<Need>, pub depth: u32, pub chance: f64, pub followed: bool, pub came_to: String, /** the line's own goal reached, by the rules (the head, (7)) */ pub reached: Option<bool>, pub answers: Vec<Reply>, pub mate: bool }
 
 /// IS A LINE WORTH FOLLOWING (the head, (5)): the chance, by what the line still lacks.
 #[derive(Clone, Copy, Debug)]
@@ -66,7 +74,7 @@ impl Follow {
     pub fn chance(&self, depth: u32) -> f64 { match self { Follow::Within(n) => if depth <= *n { 1.0 } else { 0.0 } } }
 }
 #[derive(Clone, Debug)]
-pub struct Tie { pub landing: String, pub keeps: Vec<String>, pub draws: Vec<String>, pub lets_in: Vec<String>, pub leaves_with_check: Vec<String> }
+pub struct Tie { pub landing: String, pub keeps: Vec<String>, pub draws: Vec<String>, pub lets_in: Vec<String>, pub leaves_with_check: Vec<String>, /** the tie's own goal reached: the landing kept from being mate (the head, (7)) */ pub reached: bool }
 #[derive(Clone, Debug, Default)]
 pub struct Side { pub framed: String, pub king: String, pub read: bool, pub frame: Vec<Beside>, pub free: usize, pub landings: Vec<Landing>, pub movers: Vec<(String, usize)>, pub king_moves: usize, pub only_mover: Option<String>, pub ties: Vec<Tie>, pub open: (usize, usize) }
 #[derive(Clone, Debug)]
@@ -165,7 +173,7 @@ fn side(pos: &Chess, s: Color, follow: Follow) -> Side {
         let chance = follow.chance(depth);
         let followed = chance > 0.0;
         let checker = q.checkers().into_iter().next().unwrap_or(x);
-        let mut l = Landing { unit: f.to_string(), role: role_name(role).into(), at: x.to_string(), line: line_of(k, x, checker), far: Some(d), now, needs: vec![], depth, chance, followed, came_to: "set aside".into(), answers: vec![], mate: false };
+        let mut l = Landing { unit: f.to_string(), role: role_name(role).into(), at: x.to_string(), line: line_of(k, x, checker), far: Some(d), now, needs: vec![], depth, chance, followed, came_to: "set aside".into(), reached: None, answers: vec![], mate: false };
         if followed && !open.is_empty() {
             l.needs = open.iter().map(|p| Need { place: p.to_string(), by: suppliers(q.board(), a, x, *p) }).collect();
             l.came_to = if l.needs.iter().all(|n| !n.by.is_empty()) { "needs can be met" } else { "needs cannot be met" }.into();
@@ -173,6 +181,7 @@ fn side(pos: &Chess, s: Color, follow: Follow) -> Side {
             l.answers = rest.iter().map(|m| Reply { uci: uci(m), how: if m.to() == x { "takes" } else { "stands between" }.into(), then: then_of(&q, m).into() }).collect();
             l.mate = l.answers.is_empty();
             l.came_to = if l.mate { "mate" } else { "answered" }.into();
+            if l.now.is_some() { l.reached = Some(true); }
         }
         out.landings.push(l);
     };
@@ -206,7 +215,7 @@ fn side(pos: &Chess, s: Color, follow: Follow) -> Side {
     let mut bad: Vec<String> = vec![];
     for l in out.landings.iter().filter(|l| l.now.is_some() && l.followed && l.needs.is_empty()) {
         let land = l.now.clone().expect("filtered");
-        let mut t = Tie { landing: land.clone(), keeps: vec![], draws: vec![], lets_in: vec![], leaves_with_check: vec![] };
+        let mut t = Tie { landing: land.clone(), keeps: vec![], draws: vec![], lets_in: vec![], leaves_with_check: vec![], reached: false };
         for m in &ms {
             let after = play(&s_moves, m);
             let Some(lm) = after.legal_moves().into_iter().find(|x| uci(x) == land) else {
@@ -219,6 +228,7 @@ fn side(pos: &Chess, s: Color, follow: Follow) -> Side {
             else if thens.iter().all(|x| *x != "holds") { t.draws.push(uci(m)); }
             else { t.keeps.push(uci(m)); }
         }
+        t.reached = !t.keeps.is_empty() || !t.leaves_with_check.is_empty();
         bad.extend(t.lets_in.iter().chain(&t.draws).cloned());
         out.ties.push(t);
     }
@@ -253,6 +263,8 @@ mod tests {
         let t1 = w.ties.iter().find(|t| t.landing == "h8h1").unwrap();
         assert_eq!((t1.lets_in.len(), t1.draws.clone(), w.open), (9, vec!["h1f2".to_string(), "h1g3".to_string()], (5, 16)), "{t1:?}");
         assert!(t1.lets_in.contains(&"a3b4".to_string()) && t1.leaves_with_check.contains(&"a3f8".to_string()));
+        // the signal is the line's own goal: their check on h1 can be given (reached), and our goal of keeping it from being mate is reached too
+        assert!(t1.reached && w.landings.iter().find(|l| l.at == "h1").unwrap().reached == Some(true) && w.landings.iter().find(|l| l.at == "g1").unwrap().reached.is_none());
         assert!(w.landings.iter().any(|l| l.at == "h1" && l.now.as_deref() == Some("h8h1") && l.mate));
         // their king: no free place; the pawn's promotion and the queen's check land, each answered by the rook's taking alone
         assert_eq!((b.king.as_str(), b.free, b.king_moves), ("b8", 0, 0));

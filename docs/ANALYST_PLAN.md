@@ -24657,3 +24657,25 @@ READING. On the queen sacrifice the reading cuts our 16 first moves to 5 and, th
 NOT BUILT, said: the chance is a fixed rule of depth, nothing is learned; the log is printed, not kept; nothing compares a row with a
   teacher's line; whether a line "came to a more limiting statement" is not yet a number per line (only `open` for the side).
 
+2026-12-24: THE SIGNAL IS THE LINE'S OWN GOAL REACHED (stage Z; SYSTEM_SPEC 9, 'DERIVED FACTS', (35)). I had asked which of two tests makes a
+  row right (a move of the teacher's line touches what the line names; or the count of open moves shrank). Kaveh chose neither: "If the goal
+  was to give a check, can we give a check? The question is not, does the check lead anywhere? The question is, did we reach our goal ...
+  preventing the rook from giving a check on the first rank? We might not find the mate, but at least we can do that much. So that should be
+  positive signal."
+BUILT, in `ends.rs`: `Landing::reached` (the check given from its place with every free place covered: yes where playable now, else not
+  settled) and `Tie::reached` (the landing kept from being mate: yes where a move keeps it answered or leaves with check; NO where every move
+  lets it in or comes to no move, read to the end by the rules). `ends.py --log` prints the goal of each row and whether it was reached.
+NOT BUILT, said: a goal some moves off is "not settled" and nothing goes on to settle it (that is the search the door is to guide); the rows
+  are not kept; no chance is fitted.
+THE SAME DAY, two more words of Kaveh's while this was built: "We want the signal to be richer than just win or loss ... This is about the
+  search itself", and "facts about the future, about futures that lead from this position ... Facts about that position are relevant now. So
+  those facts about the future should show up in the current analysis". (36) BUILT in `ends.py`, `ahead` (`--ahead`): the same ends read at
+  the position after each move of ours still open and each reply, said HERE with the path. One run:
+  the queen sacrifice: after Qf8+, 1 reply, Rxf8: f8f1 mates us at once, 3 of our 7 moves stay open (Nf2, d8=Q+, d8=R+). After d8=Q+ or
+    d8=R+, 1 reply, Rxd8: d8d1 mates us at once, 4 of our 12 stay open (Qf8, Qd6, Qxb3, Qa2). After Qxb3, 12 replies, the one that leaves us
+    least Rxh1+ (2 of 2 open: Ka2, Qd1). After Qa2, 13 replies, the one that leaves us least Rxh1+ (1 of 1: Qb1).
+  the queen taken: after Nf2, 11 replies; after Rxf2 our d8=Q and d8=R mate. After d8=Q+ or d8=R+, Rxd8: d8d1 mates us at once and 0 OF
+    OUR 3 MOVES STAY OPEN. So of the three moves open at the position, two are shown lost one move and one reply on, and Nf2 is left.
+  NOT BUILT, said: that last step is said and not taken: a move whose every reply leaves us nothing is not yet struck from the open moves
+    (that is a search of the open counts, and the door of (34) is what should say how far it goes); one move and one reply deep only.
+

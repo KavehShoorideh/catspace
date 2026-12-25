@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import cs_threats
 
-from catspace.incubator.analyst.experiments.explain.ends import words
+from catspace.incubator.analyst.experiments.explain.ends import ahead, words
 
 QUEEN = "1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P6/K6N w - - 0 1"
 
@@ -30,6 +30,10 @@ def test_the_queen_sacrifice_is_read_off_the_two_frames():
     assert (len(first[2]), first[4], tuple(ours["open"])) == (9, ["h1f2", "h1g3"], (5, 16)) and "a3f8" in first[3]
     assert all((l["chance"] > 0) == l["followed"] and l["came_to"] in ("mate", "answered", "needs can be met", "needs cannot be met", "set aside") for s in e["sides"] for l in s["landings"])
     assert all(not l["followed"] and l["came_to"] == "set aside" for s in cs_threats.ends(QUEEN, follow=0)["sides"] for l in s["landings"] if l["depth"] > 0)
+    # stage Z: the signal is the line's own goal reached, not what it leads to
+    assert first[5] is True and all(t[5] for t in theirs["ties"])
+    assert {l["now"]: l["reached"] for l in theirs["landings"] if l["now"]} == {"a3f8": True, "d7d8q": True, "d7d8r": True}
+    assert all(l["reached"] is None for s in e["sides"] for l in s["landings"] if not l["now"])
     said = " | ".join(words(QUEEN, e))
     assert "IT CAN BE PLAYED NOW AND IS MATE: h8h1" in said and "THE ROOK ON H8 IS ITS ONLY MOVER" in said and "1 leave with check (h8h1)" in said
 
@@ -41,3 +45,11 @@ def test_a_mate_that_needs_a_unit_is_asked_and_what_came_of_it_is_said():
     assert theirs["free"] == 2 and not any(l["followed"] and not l["needs"] for l in theirs["landings"])
     l = next(l for l in theirs["landings"] if l["now"] == "a6d3")
     assert l["depth"] == 1 and [p for p, _ in l["needs"]] == ["a2"] and l["came_to"].startswith("needs")
+
+
+def test_the_facts_of_the_positions_ahead_are_said_at_the_position_now():
+    # stage Z (36): the queen taken; after the promotion is taken none of our moves stays open, and that is said here, with the path
+    fen = "1k3r2/pPpP2p1/P1P3P1/8/8/1p6/1P6/K6N w - - 0 2"
+    said = ahead(fen, cs_threats.ends(fen), cs_threats.ENDS_FOLLOW)
+    assert len(said) == 3 and said[0].startswith("after Nf2, 11 replies")
+    assert any(line.startswith("after d8=Q+, 1 replies") and "d8d1 mates us at once; 0 of our 3 moves stay open" in line for line in said)
