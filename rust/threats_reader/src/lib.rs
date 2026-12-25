@@ -31,7 +31,7 @@
 //!        settled, moves [{uci, comes_to, refused}], positions [{fen, unit, to, ours, won_in, settled, turns}], asked, probes, microseconds
 //!   ends(fen, follow=ENDS_FOLLOW) -> dict   the three ends read off each king's frame (`ends.rs`): `sides`, white's king framed then black's, each with its frame,
 //!        the landings (a check that covers every free place: unit, at, line, far, now, answers, mate), the movers, the only mover, the ties
-//!   facts(fen, follow=ENDS_FOLLOW) -> dict   the facts of the ends as questions of the one table, with the operations on them run to a fixed
+//!   facts(fen, follow=ENDS_FOLLOW, game=None) -> dict   the facts of the ends as questions of the one table, with the operations on them run to a fixed
 //!        point (`facts.rs`): `rows` (name, kind, side, args, least, most, how, by, why_not, depends_on, stands, verified), and the counts
 //!   holds(fen, their_goals=None, fuse=FRAME_GAME_FUSE, replier=None) -> dict   the other side holds, never won (`frame_hold.rs`): holds, broken,
 //!        fused, verified, ours, theirs, answers, their_goals, probes, asked_of_replier, microseconds; `replier(fen) -> uci` orders the reading only
@@ -455,10 +455,12 @@ fn py_ends<'py>(py: Python<'py>, fen: &str, follow: u32) -> PyResult<Bound<'py, 
 
 /// THE FACTS OF THE ENDS IN THE ONE TABLE (`facts.rs`; SYSTEM_SPEC 9, 'DERIVED FACTS', (38)).
 #[pyfunction]
-#[pyo3(name = "facts", signature = (fen, follow=limits::ENDS_FOLLOW))]
-fn py_facts<'py>(py: Python<'py>, fen: &str, follow: u32) -> PyResult<Bound<'py, PyDict>> {
-    use ask::facts::{facts, Propose};
-    let f = py.allow_threads(|| facts(fen, ask::ends::Follow::Within(follow), Propose::All)).map_err(PyValueError::new_err)?;
+#[pyo3(name = "facts", signature = (fen, follow=limits::ENDS_FOLLOW, game=None))]
+fn py_facts<'py>(py: Python<'py>, fen: &str, follow: u32, game: Option<String>) -> PyResult<Bound<'py, PyDict>> {
+    use ask::facts::{facts_by, Base, Propose};
+    // `game`: None, the chess reading of `ends.rs`; a name ("chess", "kingofthehill", ...), the reading through the game's own interface
+    let base = game.map_or(Base::Chess, Base::Game);
+    let f = py.allow_threads(|| facts_by(fen, &base, ask::ends::Follow::Within(follow), Propose::All)).map_err(PyValueError::new_err)?;
     let d = PyDict::new(py);
     let rows = PyList::empty(py);
     for r in &f.rows {

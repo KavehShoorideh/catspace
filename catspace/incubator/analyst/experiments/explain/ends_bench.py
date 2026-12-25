@@ -23,10 +23,14 @@ reading as questions of the one table, with the operations on them run to a fixe
 DERIVED facts: `mate within two` (every answer to the check is met by mate) and `on a guard of two duties` (the check's one guard is the one
 guard of another landing too); a move is struck where its derived `open` is 0. It prints beside the rest, a unit: the facts held (base,
 derived), the facts the verifier refused, the questions left not standing.
+THROUGH THE GAME'S OWN INTERFACE (stage AC; (39)): `--by game` reads the base through `cs_game::Game` alone (`game_ends.rs`; `cs_threats.facts(
+game="chess")`): a move is then `mate`, `mate within two`, `a check, answered` or `a quiet threat, answered` (a move that is no check and
+after which a pass loses at once). It prints THE AGREEMENT with the chess reading at every unit: the units where the moves struck are the
+same, and the moves said `mate within two` by one reading and not by the other.
 THE TWO SETS: `work`, the first `WORK_ROWS` rows of the file, looked at freely; `held`, the rows after them, run at milestones and never tuned
 on. Each takes the first `--n` puzzles of each theme in its rows, so a run is the same run every time.
 Takes: `python -m catspace.incubator.analyst.experiments.explain.ends_bench [--set work|held] [--n N] [--themes a,b,...] [--follow N]
-[--by ends|facts]`.
+[--by ends|facts|game]`.
 Gives: OBS lines; it writes nothing. Who calls: a person; `docs/ANALYST_PLAN.md` quotes its lines. All cores.
 NOT IN IT, said: whether following an idea further finds the solution (no search reads these facts yet; the measure to add then is the
 questions to the solution with and without a kind of fact); the themes are the file's labels of a whole puzzle, not of a move.
@@ -49,7 +53,7 @@ from catspace.io import paths
 
 WORK_ROWS, HELD_ROWS, ERRORS = 200_000, 400_000, 2.0
 THEMES = ["mateIn1", "mateIn2", "mateIn3", "backRankMate", "defensiveMove", "quietMove", "sacrifice", "deflection", "fork", "endgame", "middlegame"]
-CLASSES = ["mate", "mate within two", "on a guard of two duties", "covers all, answered", "needs", "a check not named", "nothing said"]
+CLASSES = ["mate", "mate within two", "on a guard of two duties", "covers all, answered", "needs", "a check, answered", "a quiet threat, answered", "a check not named", "nothing said"]
 FOLLOW = cs_threats.ENDS_FOLLOW
 
 
@@ -91,6 +95,34 @@ def classes_by_facts(b: chess.Board, follow: int) -> tuple[dict, set, bool, dict
     return out, struck, not b.is_check(), {"facts: base": f["base"], "facts: derived": f["derived"], "facts: refused by the verifier": f["rejected"], "facts: left not standing": f["left"]}
 
 
+def classes_by_game(b: chess.Board, follow: int) -> tuple[dict, set, bool, dict]:
+    """The same through the game's own interface (the head), with the agreement with the chess reading."""
+    f = cs_threats.facts(b.fen(), follow=follow, game="chess")
+    us = 0 if b.turn else 1
+    them = 1 - us
+    rows = {r["name"]: r for r in f["rows"]}
+    out, struck = {}, set()
+    for m in b.legal_moves:
+        u = m.uci()
+        l = rows.get(f"landing({u})@{them}")
+        if l is None:
+            out[u] = "a check not named" if b.gives_check(m) else "nothing said"
+        elif l["least"] == 2:
+            out[u] = "mate"
+        elif rows.get(f"forced({u})@{them}", {}).get("least") == 1:
+            out[u] = "mate within two"
+        else:
+            out[u] = "a check, answered" if b.gives_check(m) else "a quiet threat, answered"
+        if rows.get(f"open({u})@{us}", {}).get("least") == 0:
+            struck.add(u)
+    old, old_struck, _, _ = classes_by_facts(b, follow)
+    two = lambda c: {u for u, v in c.items() if v == "mate within two"}
+    more = {"facts: base": f["base"], "facts: derived": f["derived"], "facts: left not standing": f["left"], "agree: units": 1, "agree: the same moves struck": struck == old_struck,
+            "agree: struck by the game reading only": len(struck - old_struck), "agree: struck by the chess reading only": len(old_struck - struck),
+            "agree: mate within two by the game reading only": len(two(out) - two(old)), "agree: mate within two by the chess reading only": len(two(old) - two(out))}
+    return out, struck, not b.is_check(), more
+
+
 def unit(row: tuple) -> list:
     """One puzzle: for each turn of the solver, (first turn?, counts)."""
     fen, moves, follow, by = row
@@ -98,7 +130,7 @@ def unit(row: tuple) -> list:
     b.push_uci(ms[0])
     for i in range(1, len(ms), 2):
         t0 = time.perf_counter()
-        cls, struck, read, more = (*classes(b, follow), {}) if by == "ends" else classes_by_facts(b, follow)
+        cls, struck, read, more = (*classes(b, follow), {}) if by == "ends" else classes_by_facts(b, follow) if by == "facts" else classes_by_game(b, follow)
         spent = time.perf_counter() - t0
         c: Counter = Counter(more)
         sol = ms[i]
@@ -189,7 +221,7 @@ def main(argv: list[str]) -> None:
         elif argv[0] == "--by":
             by = argv[1]
         argv = argv[2:]
-    assert which in ("work", "held") and by in ("ends", "facts"), (which, by)
+    assert which in ("work", "held") and by in ("ends", "facts", "game"), (which, by)
     t0 = time.time()
     got = rows_of(which, themes, n)
     print(f"OBS ends_bench {which}: {sum(map(len, got.values()))} puzzles of {len(themes)} themes read in {time.time() - t0:.1f} s (follow {follow}, by {by}, at most {n} a theme)")
@@ -207,7 +239,7 @@ def main(argv: list[str]) -> None:
                 report(which, theme, "later turns", sums[False])
             print(f"OBS ends_bench {which} `{theme}`: {len(got[theme])} puzzles in {time.time() - t1:.1f} s")
     g, s = whole["gate: mates by the rules"], whole["gate: said mate"]
-    print(f"OBS ends_bench {which} ALL THEMES (a puzzle of two themes is counted under each): {whole['units']} units; THE GATE {s} of {g} ({g - s} missed: {whole['gate: missed, their frame not read']} where we are in check and their frame is not read, {whole['gate: missed, the king\'s own move']} a move of the king itself, {g - s - whole['gate: missed, their frame not read'] - whole['gate: missed, the king\'s own move']} other); SOUND: {whole['sol struck']} solver's moves struck; " + (f"THE TABLE: {whole['facts: refused by the verifier']} facts refused by the verifier, {whole['facts: left not standing']} left not standing; " if by == "facts" else "") + f"{time.time() - t0:.1f} s in all")
+    print(f"OBS ends_bench {which} ALL THEMES (a puzzle of two themes is counted under each): {whole['units']} units; THE GATE {s} of {g} ({g - s} missed: {whole['gate: missed, their frame not read']} where we are in check and their frame is not read, {whole['gate: missed, the king\'s own move']} a move of the king itself, {g - s - whole['gate: missed, their frame not read'] - whole['gate: missed, the king\'s own move']} other); SOUND: {whole['sol struck']} solver's moves struck; " + (f"THE TABLE: {whole['facts: refused by the verifier']} facts refused by the verifier, {whole['facts: left not standing']} left not standing; " if by == "facts" else "") + (f"THE AGREEMENT with the chess reading: the same moves struck at {whole['agree: the same moves struck']} of {whole['agree: units']} units ({whole['agree: struck by the game reading only']} moves struck by the game reading only, {whole['agree: struck by the chess reading only']} by the chess reading only); mate within two said by the game reading only of {whole['agree: mate within two by the game reading only']} moves, by the chess reading only of {whole['agree: mate within two by the chess reading only']}; " if by == "game" else "") + f"{time.time() - t0:.1f} s in all")
 
 
 if __name__ == "__main__":

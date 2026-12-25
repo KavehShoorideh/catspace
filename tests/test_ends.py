@@ -81,3 +81,18 @@ def test_the_facts_are_questions_of_the_table_each_with_what_it_rests_on():
     import chess
     cls, struck, _, more = classes_by_facts(chess.Board(QUEEN), cs_threats.ENDS_FOLLOW)
     assert struck == classes(chess.Board(QUEEN), cs_threats.ENDS_FOLLOW)[1] and cls["a3f8"] == "on a guard of two duties" and more["facts: refused by the verifier"] == 0
+
+
+def test_the_same_facts_through_the_games_own_interface_and_in_a_game_won_another_way():
+    # stage AC (39): `cs_threats.facts(game=...)`, the base read through `cs_game::Game` alone
+    chess_way = {r["name"]: r for r in cs_threats.facts(QUEEN)["rows"]}
+    game_way = {r["name"]: r for r in cs_threats.facts(QUEEN, game="chess")["rows"]}
+    for name in ("opens()@0", "open(a3f8)@0", "open(h1g3)@0", "forced(h8h1)@0", "forced(a3f8)@1", "forced(d7d8q)@1"):
+        assert chess_way[name]["least"] == game_way[name]["least"], name
+    # king of the hill: the king's step to the middle is a win at once, and is said by the same code
+    hill = {r["name"]: r for r in cs_threats.facts("k7/8/8/8/8/4K3/8/7r w - - 0 1", game="kingofthehill")["rows"]}
+    assert hill["landing(e3e4)@1"]["least"] == 2 and hill["forced(e3d4)@1"]["least"] == 1
+    from catspace.incubator.analyst.experiments.explain.ends_bench import classes_by_game
+    import chess
+    cls, struck, _, more = classes_by_game(chess.Board(QUEEN), cs_threats.ENDS_FOLLOW)
+    assert cls["a3f8"] == "a check, answered" and len(struck) == 11 and more["agree: the same moves struck"]

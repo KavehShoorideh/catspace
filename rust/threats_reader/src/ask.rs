@@ -160,6 +160,10 @@ pub mod foils;
 #[path = "ends.rs"]
 pub mod ends;
 
+/// STAGE AC: the ends read through the game's own interface, no chess in it.
+#[path = "game_ends.rs"]
+pub mod game_ends;
+
 /// STAGE AB: the facts of the ends as questions of the table, and the operations on them.
 #[path = "facts.rs"]
 pub mod facts;

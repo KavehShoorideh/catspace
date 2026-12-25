@@ -24785,3 +24785,56 @@ READING, directional (one run a set).
 NOT BUILT, said: a proposer that chooses (everything allowed is asked); a proposer of what-ifs; the facts ahead in the table; `Follow`
   folded into the priority; a reading that records less than the whole board; anything learned from the rows.
 
+2026-12-24: THE READING WITH NO GAME IN IT, CHESS BEHIND THE GAME'S OWN INTERFACE (stage AC; SYSTEM_SPEC 9, 'DERIVED FACTS', (39)). Kaveh: "how
+  do we make all of this not about chess? how do we use non-game specific signals?"; "if chess must be used, try to put it behind some nice
+  generic game interface, maybe gdl, somehow"; on my saying what I thought first: "ok do it"; and while it was built: "stay on chess but with
+  a nice interface", "you have a gdl-to-rust converter i think", "check your inventory", "we should have a GDL file describing all of our
+  chess vocabulary so that interpretability actually is well defined, and then we can reference those GDL definitions."
+THE COHERENCE CHECK. The interface asked for EXISTS: `cs_game::Game` (the roles, the allowed moves, the state after a move, the end with each
+  role's score, the pass, the units), "the one interface every layer above reads", with the fast binding `kernel::KernelGame` (chess and its
+  variants, certified against the rule text) and the slow reference `GdlGame` (any rule text). `threats_reader` depends on that crate and
+  everything of stages X to AB went past it, on the move generator. So nothing is designed: the reading is written against `Game`. NOT the
+  rule text at run time (the evaluator is the slow reference; the layer stack already uses the fast binding and certifies it).
+BUILT: `rust/threats_reader/src/game_ends.rs` (`ends_by_game<G: Game>`: a win at once, a threat (no pass is given, or a pass loses at
+  once), the answers read one move on, the ties; it names no game and no unit, and fills the structure of `ends.rs`); `facts.rs`, the door
+  `Base { Chess, Game(name) }` (`facts_by`); `cs_threats.facts(game=)`; `ends_bench.py --by game` with THE AGREEMENT; tests.
+  ONE TEST IN ANOTHER GAME, kept though the work stays on chess: king of the hill, where the king's step to the middle wins: the same code
+  says the win at once, and one step further off says the step as a threat with 17 answers of which one holds (the rook to the fourth rank).
+THE SECOND COHERENCE CHECK, after the build: `piece_index check`, `check_analysis_one_design.py`, the tests of `ends.rs`, `facts.rs`,
+  `game_ends.rs`, `test_ends.py`, `test_frame_game.py`; the harness by `ends` and by `facts` unchanged. One thing said differently by the two
+  readings and left so: the rook's move off its rank that mates is "leaves with check" in the chess reading and "keeps" (it wins) in the
+  game's; both strike nothing by it.
+THE HARNESS THROUGH THE INTERFACE, the HELD-OUT set, the first turn, 2000 puzzles a theme (one run; the working set was run at 100 puzzles of
+  one theme only, to see it work). All themes: 54729 units; THE GATE 10796 of 10796; SOUND: 0 solver's moves struck; the same moves struck
+  as the chess reading at 48099 units, 30310 moves struck by this reading only and 0 by the chess reading only; mate within two said by this
+  reading only of 2680 moves, by the chess reading only of 0; 440.8 s in all.
+    theme           `mate within two`        `a quiet threat, answered` (any check)      silent, of 2000 (the chess reading)
+    mateIn2          2000 of 2000, 100          0 of 2098                                      0   (12)
+    backRankMate     1110 of 1110, 100          0 of 9723                                      0   (0)
+    sacrifice         497 of  497, 100         65 of 2030                                    498   (563)
+    endgame           297 of  297, 100         60 of 3791                                    675   (738)
+    middlegame        290 of  290, 100         99 of 9286                                    673   (772)
+    deflection        234 of  234, 100         47 of  858                                    289   (336)
+    fork               83 of   83, 100         42 of  603                                    410   (452)
+    quietMove           7 of    7, 100        289 of  811, 35.6 in 100 (10.6)  EARNS         1426   (1722)
+    defensiveMove       1 of    1, 100        202 of  688, 29.4 in 100 (18.3)  EARNS         1458   (1661)
+    mateIn3          none (the later turns: 2000 of 2000)   53 of 1879                         3   (56)
+  ms a unit, with the chess reading run beside it for the agreement: 17 to 115, and 304 at mateIn1 (where we have a mate, nearly every move
+  of ours "threatens" it: 41644 quiet threats named and each one's answers read; a waste the door of (34) should cut).
+READING, directional (one run). (1) Through the interface the reading says MORE than the chess reading and nothing against it: every move
+  the chess reading strikes it strikes, and 30310 more; no solver's move struck. (2) `mate within two` is now WHOLE at mate in two: all
+  2000, each the solver's, the quiet first moves among them (the chess reading had 1058: the checks that cover every free place). It is
+  still a search of three plies by another name. (3) THE FIRST THING SAID IN THE SILENT THEMES: a quiet threat (a move that is no check and
+  after which a pass loses at once) holds the solver's move 35.6 in 100 at the quiet moves and 29.4 at the defensive ones, above any check
+  there; in the mating themes it is noise. (4) THE PRICE is tens of milliseconds a position.
+THE VOCABULARY AS RULE TEXT, Kaveh's fourth word, NOT BUILT YET and what the inventory says of it: the translator exists
+  (`discovery/gdl_to_rust.py`, reached from tests only); the vocabulary in rule text exists in part (`rules/concepts/chess.gdl`,
+  `chess_units.gdl` with the king's `flight`, `chess_scenario.gdl` with `strike`, `go`, `go_within2`, `go_within3`,
+  `rules/derived/chess_ties.gdl` with `tie`, `sole_cover`, `two_duties`), each tested against an oracle. TWO THINGS I DID THIS DAY AGAINST
+  IT, said: `ends.rs` reads the king's free places, how far a unit is, and the sole guard in Rust, each of which has a definition in that
+  rule text already and none was referenced. AND A CHOICE THAT SHAPES AN INTERFACE, on which the spec is silent, so I stop and say it
+  (AGENTS rule 12): the words of the tree (a threat, an answer, mate within two, a tie) speak of the state AFTER a move, and a relation of
+  the rule text speaks of one state. They can be defined (a) in a second small language over the game's own `legal`, `next`, `terminal`,
+  `goal`, read by a program of ours and not by the evaluator, or (b) not in rule text at all, as the fixed operations of the game-free
+  reading, with only the words of one state in rule text. Kaveh to say.
+

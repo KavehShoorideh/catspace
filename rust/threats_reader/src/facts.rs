@@ -38,8 +38,15 @@
 //!   (`forced`: every legal reply to the move met by a mate, found by trying; `only_mover`: the legal moves of the side) and `Row::verified` is
 //!   that; None where no second way is written. A fact the verifier refuses is counted (`rejected`) and kept, marked.
 //!
+//! WHO READS THE BASE, A DOOR, `Base` (stage AC, 2026-12-24; SYSTEM_SPEC 9, 'DERIVED FACTS', (39); Kaveh: "stay on chess but with a nice
+//!   interface"): `Chess` is `ends.rs` (the frame of the king, by geometry; the kind before, kept; why not always: it is chess, and says only
+//!   a check that covers every free place); `Game(name)` is `game_ends.rs`: the same structure filled through `cs_game::Game` alone (the allowed
+//!   moves, the state after a move, the end, the pass), for the game of that name of the layer stack's fast binding, chess among them. Under
+//!   `Game` a `landing` is A THREAT (a move that must be answered, or after which a pass loses at once); `duties` and `only_mover` are not asked
+//!   (the interface gives a move no unit), and the verifier's second way is not written (None).
+//!
 //! INTERFACE (written before the body; who calls: `cs_threats.facts`, `experiments/explain/ends_bench.py`, the tests below).
-//!   `facts(fen, follow, propose) -> Result<Facts, String>`
+//!   `facts(fen, follow, propose) -> Result<Facts, String>` (the base `Chess`); `facts_by(fen, base, follow, propose)`
 //!   `Facts { fen, rows: Vec<Row>, wanted, rounds, entries, base, derived, rejected, left, microseconds }`
 //!   `Row { name, kind, side, args, least, most, how, by, why_not, depends_on: Vec<name>, stands, verified: Option<bool> }`
 //! NOT IN IT, said: the facts of the positions ahead (the table holds one position; `ends.py` `ahead` stays as it is); the door `Follow` of
@@ -187,6 +194,10 @@ impl Way for Derive {
     fn ask_group(&self, qs: &[Name], a: &mut Asker, allowance: u64) -> Vec<Answer> { qs.iter().map(|q| self.ask(q, a, allowance)).collect() }
 }
 
+/// WHO READS THE BASE (the head).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Base { #[default] Chess, Game(String) }
+
 /// WHO NAMES WHAT IS ASKED (the head).
 #[derive(Clone, Copy, Debug, Default)]
 pub enum Propose { #[default] All }
@@ -197,7 +208,7 @@ pub struct Row { pub name: String, pub kind: String, pub side: usize, pub args: 
 pub struct Facts { pub fen: String, pub rows: Vec<Row>, pub wanted: usize, pub rounds: u64, pub entries: usize, pub base: usize, pub derived: usize, pub rejected: usize, pub left: usize, pub microseconds: f64 }
 
 /// The derived questions the reading allows, for both sides (`Propose::All`).
-fn proposals(e: &Ends) -> Vec<Name> {
+fn proposals(e: &Ends, units: bool) -> Vec<Name> {
     let mut out = vec![];
     for (side, s) in e.sides.iter().enumerate() {
         out.push(nm(OPENS, &[], side));
@@ -207,10 +218,11 @@ fn proposals(e: &Ends) -> Vec<Name> {
             if l.needs.is_empty() { out.push(nm(FORCED, &[id.as_str()], side)); } else { out.push(nm(SUPPLY, &[id.as_str()], side)); }
             if l.now.is_some() && l.needs.is_empty() { out.push(nm(EXITS, &[id.as_str()], side)); }
         }
-        let mut units: Vec<String> = s.landings.iter().flat_map(|l| l.answers.iter().map(|r| r.uci[..2].to_string())).collect();
-        units.sort();
-        units.dedup();
-        for u in &units { out.push(nm(DUTIES, &[u.as_str()], side)); }
+        let mut names: Vec<String> = s.landings.iter().flat_map(|l| l.answers.iter().map(|r| r.uci[..2].to_string())).collect();
+        names.sort();
+        names.dedup();
+        if !units { continue; }
+        for u in &names { out.push(nm(DUTIES, &[u.as_str()], side)); }
         for (u, _) in &s.movers { out.push(nm(ONLY_MOVER, &[u.as_str()], side)); }
     }
     out
@@ -239,22 +251,28 @@ fn verify(pos: &Chess, kind: &str, side: usize, args: &[String], value: i64) -> 
 }
 
 /// THE FACTS OF A POSITION, RUN TO A FIXED POINT (see the head).
-pub fn facts(fen: &str, follow: Follow, _propose: Propose) -> Result<Facts, String> {
+pub fn facts(fen: &str, follow: Follow, propose: Propose) -> Result<Facts, String> { facts_by(fen, &Base::Chess, follow, propose) }
+
+/// The same with the base read by the kind named (the door `Base`).
+pub fn facts_by(fen: &str, base: &Base, follow: Follow, _propose: Propose) -> Result<Facts, String> {
     let t0 = Instant::now();
     let pos = parse_fen(fen)?;
-    let e = Arc::new(ends_of(&pos, fen, follow));
+    let e = Arc::new(match base {
+        Base::Chess => ends_of(&pos, fen, follow),
+        Base::Game(name) => { let g = cs_game::kernel::KernelGame::from_fen(name, fen)?; let s = cs_game::Game::initial(&g); super::game_ends::ends_by_game(&g, &s, fen) }
+    });
     let cells = rows_of(&pos);
     let idx = FactIndex::new(&cells);
     let mut t = Table::new();
-    let wanted = proposals(&e);
+    let wanted = proposals(&e, *base == Base::Chess);
     for n in &wanted { t.want(n.clone(), L::ASK_STAKE); }
-    let (base, derive) = (EndsWay { e: e.clone() }, Derive { e: e.clone() });
-    let ways: [&dyn Way; 2] = [&base, &derive];
+    let (read, derive) = (EndsWay { e: e.clone() }, Derive { e: e.clone() });
+    let ways: [&dyn Way; 2] = [&read, &derive];
     let ran = t.run(&ways, &idx, L::ASK_BUDGET);
     let mut rows = vec![];
     for n in t.names() {
         let Some(a) = t.answer(&n) else { continue };
-        let verified = if a.how == How::Forced { verify(&pos, &n.kind, n.side, &n.args, a.least) } else { None };
+        let verified = if a.how == How::Forced && *base == Base::Chess { verify(&pos, &n.kind, n.side, &n.args, a.least) } else { None };
         rows.push(Row { name: n.text(), kind: n.kind.clone(), side: n.side, args: n.args.clone(), least: a.least, most: a.most, how: a.how.word().to_string(), by: a.by.clone(), why_not: a.why_not.clone(), depends_on: t.inputs(&n).iter().map(|x| x.text()).collect(), stands: t.stands(&n), verified });
     }
     let is_base = |k: &str| BASE.iter().any(|b| b.0 == k);
