@@ -24679,3 +24679,44 @@ THE SAME DAY, two more words of Kaveh's while this was built: "We want the signa
   NOT BUILT, said: that last step is said and not taken: a move whose every reply leaves us nothing is not yet struck from the open moves
     (that is a search of the open counts, and the door of (34) is what should say how far it goes); one move and one reply deep only.
 
+2026-12-24: THE HARNESS OF THE FIRST READING, AND WHAT IT SAYS (stage AA; SYSTEM_SPEC 9, 'DERIVED FACTS', (37)). Kaveh: "I feel like we don't
+  have the proper harness to design this ... how would we make sure that our search finds good facts? We need to label good facts. If they
+  lead to the solution of the puzzle, then that's a good fact"; "I don't want you to be sycophantic ... fact-based"; "measure like 10 times
+  and cut once"; then "Okay, do it."
+WHAT I ANSWERED, kept: "leads to the solution" tests the whole search and would have called the day's most useful facts worthless (the 11 of
+  16 first moves struck are about moves NOT played); it cannot say which fact did the work; and I am a biased labeller. A fact is judged by
+  what it does to the choice, mechanically. A PILOT in the scratchpad, before any building, changed the design four times: (1) the measure
+  I had planned, "the solution is a move the reading names", was empty: the moves named were the checks (1269 of 1269 at mate in two), so
+  EVERY MEASURE GETS A BASELINE; (2) with the baseline the reading's finer class earned little; (3) it is silent on most quiet and defensive
+  solutions, so everything is BY THEME with a count of silence; (4) withholding a fact to see whether the search does worse cannot be run:
+  no search reads these facts yet.
+SEARCHED FIRST (`piece_index search bench harness puzzle lichess themes hit rate baseline`): no harness of this kind; the puzzle file is read
+  elsewhere the same way (`whatif_proposer.py`, `gauge_rank.py`), nothing is reused but the path.
+BUILT: `experiments/explain/ends_bench.py` (the head says the unit, the classes, the baselines, the gate, the rule of two standard errors, the
+  two sets). A DEFECT IT FOUND, traced and fixed the same hour: every mate the reading did not call mate (53 of 10790 on the working set, 52
+  of 10796 held out) was given from a position where we are in check, where `ends.rs` read nothing of their king; it now reads the landings
+  there. After the fix THE GATE is 10790 of 10790 and 10796 of 10796.
+WHAT IT SAYS, the HELD-OUT set (rows 200000 on; 2000 puzzles a theme, 11 themes, 54729 units, 4.5 s in all; one run after the fix; the
+  working set agrees class for class). SOUND: 0 of the solver's moves struck, both sets. The first turn, hit rate in 100:
+    theme            any check   `mate`   `covers all, answered`   `needs`      silent (of 2000)
+    mateIn1            36.3       96.4       0.0  BELOW               0.0  BELOW       0
+    mateIn2            38.3        -        48.0  EARNS              35.0  BELOW      12
+    mateIn3            35.0        -        30.8  BELOW              40.3  EARNS      56
+    backRankMate       61.6       97.7      57.3  BELOW              55.7  BELOW       0
+    defensiveMove      18.3        -         6.0  BELOW              18.4  nothing  1661
+    quietMove          10.6        -         3.3  BELOW              12.2  nothing  1722
+    sacrifice          32.2        -        35.9  EARNS              31.8  nothing   563
+    deflection         29.9        -        21.7  BELOW              32.3  EARNS     336
+    fork               34.2        -        17.8  BELOW              34.9  nothing   452
+    endgame            30.9       95.1      26.1  BELOW              26.2  BELOW     738
+    middlegame         28.9       96.0      22.0  BELOW              23.4  BELOW     772
+READING, directional (one run a set). (1) The reading is SOUND on what it strikes: no solver's move struck in 109300 units. (2) A mate at
+  once it says every time. (3) THE CLASS THE DAY WAS BUILT ON, "a check that covers every free place", EARNS OVER "ANY CHECK" IN TWO THEMES
+  OF ELEVEN (mate in two, sacrifice) and is BELOW it in eight. On puzzles not studied the frame of the king does not pick the solver's check
+  from the other checks. (4) It says nothing of 83 in 100 of the defensive solutions and 86 in 100 of the quiet ones. (5) So what I said of
+  the queen sacrifice (16 moves cut to 5, the knight's two moves told apart) is true of that puzzle and is NOT the common case; it was the
+  puzzle I had studied.
+WHAT THIS HARNESS CANNOT SAY: whether an idea followed further finds the solution; whether the facts are the right WORDS (the explanation),
+  which no hit rate measures. NEXT, not a go: the ideas the reading lacks, by the silence: a gain of material and a move that meets one; then
+  the following of an idea to its refutation, measured here by the questions to the solver's move.
+

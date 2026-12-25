@@ -53,3 +53,16 @@ def test_the_facts_of_the_positions_ahead_are_said_at_the_position_now():
     said = ahead(fen, cs_threats.ends(fen), cs_threats.ENDS_FOLLOW)
     assert len(said) == 3 and said[0].startswith("after Nf2, 11 replies")
     assert any(line.startswith("after d8=Q+, 1 replies") and "d8d1 mates us at once; 0 of our 3 moves stay open" in line for line in said)
+
+
+def test_the_harness_classes_every_move_and_counts_a_unit():
+    # stage AA (37): `ends_bench.py`, on the queen sacrifice as one row of the puzzle file would give it (the other side's move first)
+    from catspace.incubator.analyst.experiments.explain.ends_bench import CLASSES, classes, unit
+    import chess
+    cls, struck, read = classes(chess.Board(QUEEN), cs_threats.ENDS_FOLLOW)
+    assert read and len(cls) == 16 and set(cls.values()) <= set(CLASSES) and cls["a3f8"] == "covers all, answered" and cls["h1f2"] == "nothing said"
+    assert len(struck) == 11 and "a3f8" not in struck
+    # a row: the other side's move first (the rook from h8 to h7), then the solver's
+    row = ("1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P6/1K5N b - - 0 1", "h8h7 a3f8", cs_threats.ENDS_FOLLOW)
+    (first, c), = unit(row)
+    assert first and c["units"] == 1 and c["moves: BASE any move"] == sum(c["moves: " + k] for k in CLASSES) and c["sol struck"] == 0

@@ -49,8 +49,8 @@
 //!   `Side { framed, king, read, frame: Vec<Beside>, free, landings: Vec<Landing>, movers: Vec<(place, moves)>, king_moves, only_mover, ties: Vec<Tie>, open: (still open, all) }`
 //!   `Landing { unit, role, at, line, far, now: Option<uci>, needs: Vec<Need>, depth, chance, followed, came_to, answers: Vec<Reply>, mate }`,
 //!   `Need { place, by: Vec<(unit, how far)> }`, `Reply { uci, how, then }`,
-//!   `Tie { landing: uci, keeps, draws, lets_in, leaves_with_check: Vec<uci> }`. `read` false: the frame could not be read (the side to move is in
-//!   check and the framed side is the other: no pass is made there).
+//!   `Tie { landing: uci, keeps, draws, lets_in, leaves_with_check: Vec<uci> }`. `read` false: the framed side's movers and ties could not be read (the side to
+//!   move is in check and the framed side is the other: no pass is made there); its frame and the landings on it are read all the same.
 //! NOT IN IT, said: a check that covers the free places only with a SECOND unit's help arriving later (two moves of A); a landing by a unit
 //! that must first be promoted; the draw by a position come back or by the count of fifty moves; what a landing is worth where it is not mate.
 use super::options::{BORNE_ON, OWN_UNIT};
@@ -156,15 +156,17 @@ fn side(pos: &Chess, s: Color, follow: Follow) -> Side {
         out.frame.push(Beside { place: t.to_string(), free: !own && by.is_empty(), why: if own { OWN_UNIT.into() } else if by.is_empty() { String::new() } else { BORNE_ON.into() }, by });
     }
     out.free = out.frame.iter().filter(|x| x.free).count();
-    let (Some(s_moves), a_moves) = (to_move(pos, s), to_move(pos, a)) else { return out };
-    out.read = true;
+    // the side framed cannot be given the move where the other is in check: its movers and ties are then not read (`read` false), the
+    // landings are (traced 2026-12-24 on the harness: every mate the reading did not call mate was a mate given from a check)
+    let (s_moves, a_moves) = (to_move(pos, s), to_move(pos, a));
+    out.read = s_moves.is_some();
     // (3) no move
-    let ms = s_moves.legal_moves();
-    for f in b.by_color(s) {
+    let ms: Vec<Move> = s_moves.as_ref().map(|p| p.legal_moves().into_iter().collect()).unwrap_or_default();
+    for f in b.by_color(s).into_iter().filter(|_| out.read) {
         let n = ms.iter().filter(|m| m.from() == Some(f)).count();
         if f == k { out.king_moves = n; } else if n > 0 { out.movers.push((f.to_string(), n)); }
     }
-    if out.king_moves == 0 && out.movers.len() == 1 { out.only_mover = Some(out.movers[0].0.clone()); }
+    if out.read && out.king_moves == 0 && out.movers.len() == 1 { out.only_mover = Some(out.movers[0].0.clone()); }
     // (2) the landings, each asked of the door (5)
     let legal_now: Vec<Move> = a_moves.as_ref().map(|p| p.legal_moves().into_iter().collect()).unwrap_or_default();
     let push = |q: Chess, f: Square, role: Role, x: Square, d: u32, now: Option<String>, out: &mut Side| {
@@ -217,7 +219,8 @@ fn side(pos: &Chess, s: Color, follow: Follow) -> Side {
         let land = l.now.clone().expect("filtered");
         let mut t = Tie { landing: land.clone(), keeps: vec![], draws: vec![], lets_in: vec![], leaves_with_check: vec![], reached: false };
         for m in &ms {
-            let after = play(&s_moves, m);
+            let Some(sp) = &s_moves else { break };
+            let after = play(sp, m);
             let Some(lm) = after.legal_moves().into_iter().find(|x| uci(x) == land) else {
                 if after.is_check() { t.leaves_with_check.push(uci(m)); } else { t.keeps.push(uci(m)); }
                 continue;
