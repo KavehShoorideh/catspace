@@ -45,16 +45,23 @@ rests on whoever set the plan for the rest, and that is said in the choice (`Tur
 takes the plan's move out of the hand again. The parts are proven afresh, nothing of one proof is kept for the next (the price is measured in
 the plan note).
 Takes: `python -m catspace.incubator.analyst.experiments.explain.move_loop [--planner outside|none] [--secs S] [--fuse N] [--moves N]
-[--most N] [--limit S] [--trace MS] [--hand steps|whole] [<name> "<fen>" ...]`: the loop plays the side to move against the outside program (0.2 s a move) for
+[--most N] [--limit S] [--trace MS] [--hand steps|whole] [--json] [<name> "<fen>" ...]`: the loop plays the side to move against the outside program (0.2 s a move) for
 `--most` own moves at most; `--limit` seconds a move (game mode).
 Gives: OBS lines, the stages of every move; it writes nothing. Who calls: a person; `docs/ANALYST_PLAN.md` quotes its lines.
 INVENTED numbers, an experiment's: the fuse of 400 probes for what stands, 150000 for a proof, 9 own moves a step, 2 drops, the teacher's 10 s,
 the gain of 3 that ends a line, the ladder of parts (1, 2, 4, ... below half the steps).
+THE READING AS A RECORD, PIECE BY PIECE (2026-12-25, stage AI; SYSTEM_SPEC 9, 'DERIVED FACTS', (45), (46); Kaveh: "piece by piece"): every
+stage, as it ends, and every change of the move in hand is also an EVENT of the format `reading/1` (`reading.py`, the format's one home):
+`turn(b, limit, on_event=f)` calls `f(event)` as the reading goes on, `Turn.events` keeps them, `Turn.record()` is their fold, the whole
+record. `--json` prints each event as one line of JSON as it comes, and no OBS lines. The sentences are as before and are one field of a
+stage; beside them the stage's moves, its own fields, and, where it was made from the one table, the names of the rows it rests on, the rows
+and the words. TODAY ONLY THE STAGE `in words` IS MADE FROM THE TABLE; the others say `not from the table`, and that is what the record shows.
 NOT IN IT, said: a belief about their goal beyond what stands at once; a plan of our own making; what is new since the last move (each stage
 is read whole again); a plan kept after it is lost.
 """
 from __future__ import annotations
 
+import json
 import sys
 import time
 from dataclasses import dataclass, field
@@ -66,6 +73,7 @@ import numpy as np
 
 from catspace.incubator.analyst.experiments.explain import claim_player as CP
 from catspace.incubator.analyst.experiments.explain import limits as L
+from catspace.incubator.analyst.experiments.explain import reading as RD
 from catspace.incubator.analyst.experiments.explain import vocabulary as V
 from catspace.incubator.analyst.experiments.threats import threat_reader as R
 
@@ -74,6 +82,9 @@ GIVEN = [("the rook puzzle after the king takes", "8/8/B6B/8/7K/p7/1p6/bk6 w - -
 STANDS_FUSE, PROOF_FUSE, MOVES, DROPS, GAIN = 400, 150_000, 9, 2, 3
 PLANNERS = ("outside", "given", "none")
 HANDS = ("steps", "whole")
+NOT_READ = ["a belief about their goal beyond what stands at once", "a plan of our own making (the steps come from a teacher's line or are given)",
+            "what a quiet move does to the exchanges after it", "whether a king's step in a frame is a legal move as the turn stands; castling",
+            "the count of fifty moves and a position come back, inside a proof"]
 
 
 def ladder(n: int) -> list:
@@ -91,6 +102,11 @@ class Turn:
     stages: list = field(default_factory=list)   # (name, words, seconds)
     by: str = ""                                 # "plan", "plan in part", "strike", "quiet"
     available: list = field(default_factory=list)   # (seconds since the reading began, the move in its own writing, what gave it)
+    events: list = field(default_factory=list)   # the same reading as events of `reading/1`, in the order they were sent
+
+    def record(self) -> dict:
+        """The whole record: the fold of the events (`reading.fold`, the one rule of the whole)."""
+        return RD.fold(self.events)
 
 
 def san_line(b: chess.Board, ucis: list) -> str:
@@ -181,31 +197,51 @@ class Loop:
         words.append("the plan is lost")
         return None, "; ".join(words), None
 
-    def turn(self, b: chess.Board, limit: float | None = None) -> Turn:
-        fen, out, began, avail = b.fen(), [], time.time(), []
+    def turn(self, b: chess.Board, limit: float | None = None, on_event=None, around=None, rules: dict | None = None) -> Turn:
+        """`on_event(event)`: called with each event of `reading/1` as it is made. `around(event) -> [events]`: a caller that says stages of
+        its own beside these (`Analysis.read`) gives the events to send in place of one. `rules`: the rules' count as fields, where known."""
+        fen, out, began, avail, ev = b.fen(), [], time.time(), [], []
         until = None if limit is None else began + limit
+
+        def emit(e: dict) -> None:
+            for x in (around(e) if around is not None else [e]):
+                ev.append(x)
+                if on_event is not None:
+                    on_event(x)
 
         def have(move: chess.Move, by: str) -> None:
             if not avail or avail[-1][1] != b.san(move):
                 avail.append((time.time() - began, b.san(move), by))
+                emit(RD.available(avail[-1][0], RD.move(b, move), by))
 
-        def stage(name, t0, words):
-            out.append((name, words, time.time() - t0))
+        def stage(name, t0, said, /, **more):
+            out.append((name, said, time.time() - t0))
+            emit(RD.stage(name, out[-1][2], said, **more))
+
+        def done(move: chess.Move, by: str) -> Turn:
+            emit(RD.end(RD.move(b, move), by))
+            return Turn(move, out, by, avail, ev)
+
+        emit(RD.begin(b, limit, rules, NOT_READ))
 
         # (1) their move
         t = time.time()
         if b.move_stack:
             last = b.pop()
-            what = b.san(last) + (", a taking" if b.is_capture(last) else "")
+            what, mv, took = b.san(last) + (", a taking" if b.is_capture(last) else ""), RD.move(b, last), b.is_capture(last)
             b.push(last)
-            stage("their move", t, what + (", a check" if b.is_check() else ""))
+            stage("their move", t, what + (", a check" if b.is_check() else ""), moves=[mv], taking=took, check=b.is_check())
         else:
             stage("their move", t, "none yet")
         # (1b) IN WORDS (stage AE, then AF; SYSTEM_SPEC 9, 'DERIVED FACTS', (41), (42)): the first reading, before anything is searched, said by
         # the door `vocabulary.SAY`: of each side, the facts read of its king (the one table of questions, `cs_threats.facts`) and what each
         # rests on, in the words of the vocabulary; a known concept is said only where a fact rests on it. Said; nothing is chosen by it yet.
         t = time.time()
-        stage("in words", t, f"of us: {'; '.join(V.in_words(fen, b.turn))} | of them: {'; '.join(V.in_words(fen, not b.turn))}")
+        us, them = V.said_with(fen, b.turn), V.said_with(fen, not b.turn)
+        names = list(dict.fromkeys(n for _, ns in us + them for n in ns))
+        under = V.rows_under(fen, names)
+        stage("in words", t, f"of us: {'; '.join(w for w, _ in us)} | of them: {'; '.join(w for w, _ in them)}", facts=names, rows=under,
+              words=V.words_for({r["kind"] for r in under.values()}), of_us=[{"text": w, "facts": ns} for w, ns in us], of_them=[{"text": w, "facts": ns} for w, ns in them])
         # A MOVE IN HAND FROM THE START: any legal move, before anything is read; then the reader's best safe move
         have(next(iter(b.legal_moves)), "the first legal move, nothing read yet")
         rows = R.safe_moves(b.copy(stack=False))
@@ -221,13 +257,15 @@ class Loop:
             mates = [passed.san(chess.Move.from_uci(u)) for u in g["threats"]]
             stake, _, line, _ = R.most_at_stake(passed.copy(stack=False), passed.turn)
         stands = ([f"it mates by {', '.join(mates)}"] if mates else []) + ([f"it wins {stake} by {san_line(passed, line)}"] if stake > 0 and not mates else [])
-        stage("what stands", t, "we are in check" if b.is_check() else "; ".join(stands) or "nothing at once")
+        stage("what stands", t, "we are in check" if b.is_check() else "; ".join(stands) or "nothing at once", moves=[] if b.is_check() else [RD.move(passed, u) for u in g["threats"]],
+              in_check=b.is_check(), stake=stake, line=[str(u) for u in line])
         # (3) their goal, a belief
-        stage("their goal", time.time(), "to mate" if mates else f"to win {stake}" if stake > 0 else "none read (only what stands at once is read)")
+        stage("their goal", time.time(), "to mate" if mates else f"to win {stake}" if stake > 0 else "none read (only what stands at once is read)", goal="mate" if mates else "gain" if stake > 0 else None, stake=stake)
         # (4) a strike of ours
         t = time.time()
         got = CP.tactic(b, best)
-        stage("a strike of ours", t, f"{b.san(got[0])} wins {got[1]} by {san_line(b, got[3])}" if got else "none above the best safe move")
+        stage("a strike of ours", t, f"{b.san(got[0])} wins {got[1]} by {san_line(b, got[3])}" if got else "none above the best safe move",
+              moves=[RD.move(b, got[0])] if got else [], gain=got[1] if got else 0, line=[str(u) for u in got[3]] if got else [], best_safe=best)
         if got:
             have(got[0], "a strike of ours")
         # the choice of the kind before, in hand before the plan is asked (the plan's proof is the long stage)
@@ -238,10 +276,12 @@ class Loop:
         t = time.time()
         before = avail[-1]
         proof, words, part = self.held(b, until, lambda m, k, n: have(m, f"the plan, {k} of {n} steps proven"))
-        stage("the plan", t, words)
+        stage("the plan", t, words, steps=list(self.steps), proven="whole" if proof is not None else "part" if part is not None else "none",
+              part=None if part is None else {"steps_proven": part[1], "steps": part[2]})
         if proof is None and part is None and avail[-1][1] != before[1]:
             # a part was in hand and the plan was refuted past it: the plan's move leaves the hand
             avail.append((time.time() - began, before[1], "the plan refuted past the part proven; back to " + before[2]))
+            emit(RD.available(avail[-1][0], RD.move(b, b.parse_san(before[1])), avail[-1][2]))
         # (6) the moves that meet what stands
         t = time.time()
         meets, refused = {}, {}
@@ -252,31 +292,31 @@ class Loop:
             if m["comes_to"].startswith("not held"):
                 refused.setdefault(m["comes_to"][10:].split(";")[0], []).append(s)
         said = [f"{', '.join(v)} ({how})" for how, v in meets.items()] + [f"refused, {why}: {', '.join(v)}" for why, v in refused.items()]
-        stage("the moves that meet it", t, "; ".join(said) or "nothing stands, every move is open")
+        stage("the moves that meet it", t, "; ".join(said) or "nothing stands, every move is open", meets=meets, refused=refused)
         # (7) the choice
         t = time.time()
         if proof is not None:
             move = chess.Move.from_uci(proof["chosen"])
             row = next(((own, theirs) for s, own, theirs, *_ in rows if b.parse_san(s) == move), None)
             short = "" if row is None or row[0] - row[1] >= best else f"; the reader alone counts it {best - (row[0] - row[1])} below its best move, and the proof overrides that"
-            stage("the choice", t, f"{b.san(move)}, the move of the plan{short}")
+            stage("the choice", t, f"{b.san(move)}, the move of the plan{short}", moves=[RD.move(b, move)])
             have(move, "the plan, proven")
-            return Turn(move, out, "plan", avail)
+            return done(move, "plan")
         if part is not None:
             move, k, n = part
-            stage("the choice", t, f"{b.san(move)}, the move of the plan IN PART: the first {k} of its {n} steps are proven against every reply, the rest is not proven and rests on who set the plan")
-            return Turn(move, out, "plan in part", avail)
+            stage("the choice", t, f"{b.san(move)}, the move of the plan IN PART: the first {k} of its {n} steps are proven against every reply, the rest is not proven and rests on who set the plan", moves=[RD.move(b, move)])
+            return done(move, "plan in part")
         if c is not None:
             why = f"the strike, {c.forced[0]} at stake" if c.forced else "the one best safe move" if c.equal == 1 else f"among {c.equal} equal moves by {[r for r, _ in c.reasons]}"
-            stage("the choice", t, f"{b.san(c.move)}, by the kind before: {why}")
-            return Turn(c.move, out, "strike" if c.forced else "quiet", avail)
+            stage("the choice", t, f"{b.san(c.move)}, by the kind before: {why}", moves=[RD.move(b, c.move)], equal=c.equal)
+            return done(c.move, "strike" if c.forced else "quiet")
         if got:
             # no player was given: the strike in hand is the move played (the move played is always the move in hand)
-            stage("the choice", t, f"{b.san(got[0])}, the strike (no player was given)")
-            return Turn(got[0], out, "strike", avail)
+            stage("the choice", t, f"{b.san(got[0])}, the strike (no player was given)", moves=[RD.move(b, got[0])])
+            return done(got[0], "strike")
         san, own, theirs, *_ = max(rows, key=lambda r: r[1] - r[2])
-        stage("the choice", t, f"{san}, the first of the reader's best safe moves (no player was given)")
-        return Turn(b.parse_san(san), out, "quiet", avail)
+        stage("the choice", t, f"{san}, the first of the reader's best safe moves (no player was given)", moves=[RD.move(b, b.parse_san(san))])
+        return done(b.parse_san(san), "quiet")
 
 
 class Analysis:
@@ -302,6 +342,12 @@ class Analysis:
         self.now = None
         return self
 
+    def counts(self) -> dict:
+        """The rules' count as fields (the record's `position.rules`)."""
+        b = self.board
+        return {"moves_since_taking_or_pawn_move": b.halfmove_clock, "times_seen": 3 if b.is_repetition(3) else 2 if b.is_repetition(2) else 1, "history_known": self.known,
+                "moves_applied": len(b.move_stack), "mated": b.is_checkmate(), "no_move_draw": b.is_stalemate(), "draw_claimable": bool(b.can_claim_fifty_moves() or b.is_repetition(3))}
+
     def rules(self) -> str:
         b = self.board
         seen = 3 if b.is_repetition(3) else 2 if b.is_repetition(2) else 1
@@ -316,19 +362,41 @@ class Analysis:
             said.append("A DRAW MAY BE CLAIMED NOW")
         return "; ".join(said)
 
-    def read(self, limit: float | None = None) -> Turn:
-        """The reading of the position now, for the side to move; `limit` seconds: game mode (the head)."""
+    def read(self, limit: float | None = None, on_event=None) -> Turn:
+        """The reading of the position now, for the side to move; `limit` seconds: game mode (the head). `on_event`: each event of
+        `reading/1` as it is made; the two stages said here (the rules' count, what is new) are sent in their places."""
         if self.now is not None:
             return self.now
         b, side = self.board, self.board.turn
+        counts = self.counts()
         if b.is_game_over():
-            self.now = Turn(chess.Move.null(), [("the rules' count", self.rules(), 0.0)], "over")
+            ev = [RD.begin(b, limit, counts, NOT_READ), RD.stage("the rules' count", 0.0, self.rules(), **counts), RD.end(None, "over")]
+            for e in ev:
+                if on_event is not None:
+                    on_event(e)
+            self.now = Turn(chess.Move.null(), [("the rules' count", self.rules(), 0.0)], "over", [], ev)
             return self.now
         loop = self.loops.setdefault(side, Loop(**self.args))
-        turn = loop.turn(b, limit)
+        before, late = self.stood.get(side), {}
+        new_of = lambda stands: "nothing was read before" if before is None else "nothing" if stands == before else f"{stands} (at our last turn: {before})"
+        unread = "; the plan's proof does not read this count"
+
+        def around(e: dict) -> list:
+            # the two stages of the analysis, sent where they stand: the count first, what is new after what stands; the count said again
+            # (a stage said again replaces, `reading.py`) once the plan is known to be proven, since the proof does not read it
+            if e["event"] == "begin":
+                return [e, RD.stage("the rules' count", 0.0, self.rules(), **counts)]
+            if e["event"] == "stage" and e["name"] == "what stands":
+                return [e, RD.stage("what is new", 0.0, new_of(e["text"]), since_our_last_turn=before)]
+            if e["event"] == "stage" and e["name"] == "the plan" and "proven from here" in e["text"]:
+                late["count"] = RD.stage("the rules' count", 0.0, self.rules() + unread, **counts)
+            if e["event"] == "end" and late:
+                return [late["count"], e]
+            return [e]
+
+        turn = loop.turn(b, limit, on_event, around, counts)
         stands = next(w for n, w, _ in turn.stages if n == "what stands")
-        before = self.stood.get(side)
-        new = "nothing was read before" if before is None else "nothing" if stands == before else f"{stands} (at our last turn: {before})"
+        new = new_of(stands)
         self.stood[side] = stands
         # the proof does not read the count of fifty moves: said where the end it proves may fall past it
         plan = next(w for n, w, _ in turn.stages if n == "the plan")
@@ -339,8 +407,11 @@ class Analysis:
 
 
 def main(argv: list[str]) -> None:
-    planner, secs, fuse, moves, most, limit, trace, hand = "outside", 10.0, PROOF_FUSE, MOVES, 60, None, None, "steps"
+    planner, secs, fuse, moves, most, limit, trace, hand, as_json = "outside", 10.0, PROOF_FUSE, MOVES, 60, None, None, "steps", False
     while argv and argv[0].startswith("--"):
+        if argv[0] == "--json":
+            as_json, argv = True, argv[1:]
+            continue
         if argv[0] == "--planner":
             planner = argv[1]
         elif argv[0] == "--secs":
@@ -368,8 +439,13 @@ def main(argv: list[str]) -> None:
             for n in range(1, most + 1):
                 if b.is_game_over():
                     break
-                turn = a.read(limit)
+                turn = a.read(limit, (lambda e: print(json.dumps(e), flush=True)) if as_json else None)
                 by[turn.by] = by.get(turn.by, 0) + 1
+                if as_json:
+                    a.apply(turn.move)
+                    if not b.is_game_over():
+                        a.apply(eng.play(b, chess.engine.Limit(time=0.2)).move)
+                    continue
                 print(f"OBS move_loop `{name}`, own move {n}: {b.san(turn.move)} ({sum(s for _, _, s in turn.stages):.1f} s)")
                 print(f"OBS move_loop `{name}`, own move {n}:    the move in hand over time: " + "; ".join(f"from {t:.1f} s {m} ({why})" for t, m, why in turn.available))
                 if trace:
@@ -391,6 +467,8 @@ def main(argv: list[str]) -> None:
                 if b.is_game_over():
                     break
                 a.apply(eng.play(b, chess.engine.Limit(time=0.2)).move)
+            if as_json:
+                continue
             print(f"OBS move_loop `{name}` (planner {planner}, hand {hand}, {'analysis mode' if limit is None else f'game mode, {limit:.0f} s a move'}): {b.result(claim_draw=True)} after {(len(b.move_stack) + 1) // 2} own moves, {'mate' if b.is_checkmate() else 'no mate'}; moves chosen by {by}; {time.time() - t0:.1f} s; the game: {chess.Board(fen).variation_san(b.move_stack)}")
     finally:
         eng.quit()

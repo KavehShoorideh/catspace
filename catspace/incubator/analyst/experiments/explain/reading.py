@@ -1,0 +1,85 @@
+"""THE READING AS A RECORD, SENT PIECE BY PIECE (branch `explain`, 2026-12-25, stage AI; SYSTEM_SPEC 9, 'DERIVED FACTS', (45), (46); Kaveh:
+"do we output some sort of a structured output that can be used by some sort of a front-end UI properly?", then "piece by piece", then
+"we should expect chess knowledge/vocab to be formalized in gdl or something, so we have some mapping between human concepts and machine
+concepts").
+
+What it is: the FORMAT `reading/1` and nothing else. A reading of one position by the move loop (`move_loop.Loop.turn`,
+`move_loop.Analysis.read`) is a run of EVENTS, each a dict of plain values (one line of JSON each), sent as the reading goes on:
+  `begin`      the position (fen, the side to move, the rules' count as fields where it is known), the mode (analysis, or game with its
+               limit in seconds), and what the reading says it does not read;
+  `stage`      one stage as it ends: `name`, `seconds`, `text` (the sentence a person reads, as before), `moves` and `places` it speaks of,
+               `data` (the stage's own fields), `facts` (the NAMES of the rows of the one table it was made from), `rows` (those rows and
+               everything they rest on, by name, as the table holds them, nothing reworded), `words` (THE MAPPING for the kinds of fact in
+               `rows`: the word a person knows, the kinds of fact that carry it, where it is defined: rule text, an operation, a Python rule)
+               and `how`: `forced`, `estimate`, `both`, or `not from the table`;
+  `available`  the move in hand changed: seconds since the reading began, the move, what gave it;
+  `end`        the move and what chose it.
+THE ONE RULE OF THE WHOLE: `fold(events)` is the record of the whole reading, and it is the only way the whole is made (`Turn.record()`
+calls it), so a front end that folds the events as they come holds at the end what a reader of the whole record holds. A stage said AGAIN
+under a name already said REPLACES it where it stood (the rules' count, once the plan is known to be proven); `facts` and `words` of the
+record are the union over its stages.
+Takes: values; `fold` a list of events. Gives: dicts. Who calls: `move_loop.py` (every stage; `--json`), `tests/test_reading.py`.
+It reads no position, asks nothing and decides no move. A move is said both ways: in the board's writing (`uci`) and the game's (`san`).
+NOT IN IT, said: a protocol for other programs; a server; a move in a listener's words; a stage sent before it ends (a long proof is one
+event at its end, its parts seen only as changes of the move in hand).
+"""
+from __future__ import annotations
+
+import re
+
+import chess
+
+FORMAT = "reading/1"
+HOW = ("forced", "estimate", "both", "not from the table")
+
+
+def move(b: chess.Board, m) -> dict:
+    """A move both ways; `b` is the position it is played from."""
+    m = m if isinstance(m, chess.Move) else chess.Move.from_uci(m)
+    return {"uci": m.uci(), "san": b.san(m) if m and m in b.legal_moves else m.uci()}
+
+
+def begin(b: chess.Board, limit: float | None, rules: dict | None, not_read: list) -> dict:
+    return {"format": FORMAT, "event": "begin", "position": {"fen": b.fen(), "side": "white" if b.turn else "black", "rules": rules},
+            "mode": {"kind": "analysis" if limit is None else "game", "limit_seconds": limit}, "not_read": list(not_read)}
+
+
+def stage(name: str, seconds: float, text: str, moves=(), facts=(), rows: dict | None = None, words=(), **data) -> dict:
+    rows = rows or {}
+    hows = {rows[n]["how"] for n in facts if n in rows}
+    how = HOW[3] if not hows else HOW[0] if hows == {"forced"} else HOW[2] if "forced" in hows else HOW[1]
+    places = sorted({sq for n in facts if n in rows for a in rows[n]["args"] for sq in re.findall(r"[a-h][1-8]", a)})
+    return {"format": FORMAT, "event": "stage", "name": name, "seconds": round(seconds, 4), "text": text, "moves": list(moves), "places": places,
+            "data": data, "facts": list(facts), "rows": rows, "words": list(words), "how": how}
+
+
+def available(seconds: float, mv: dict, by: str) -> dict:
+    return {"format": FORMAT, "event": "available", "seconds": round(seconds, 4), "move": mv, "from": by}
+
+
+def end(mv: dict | None, by: str) -> dict:
+    return {"format": FORMAT, "event": "end", "move": mv, "by": by}
+
+
+def fold(events: list) -> dict:
+    """THE WHOLE RECORD from the events in the order they came (the head: the one rule of the whole)."""
+    rec = {"format": FORMAT, "position": None, "mode": None, "move": None, "by": None, "available": [], "stages": [], "facts": {}, "words": [], "not_read": []}
+    at = {}
+    for e in events:
+        assert e["format"] == FORMAT, e["format"]
+        if e["event"] == "begin":
+            rec.update(position=e["position"], mode=e["mode"], not_read=e["not_read"])
+        elif e["event"] == "available":
+            rec["available"].append({k: e[k] for k in ("seconds", "move", "from")})
+        elif e["event"] == "stage":
+            s = {k: e[k] for k in ("name", "seconds", "text", "moves", "places", "data", "facts", "how")}
+            if e["name"] in at:
+                rec["stages"][at[e["name"]]] = s
+            else:
+                at[e["name"]] = len(rec["stages"])
+                rec["stages"].append(s)
+            rec["facts"].update(e["rows"])
+            rec["words"] += [w for w in e["words"] if w not in rec["words"]]
+        elif e["event"] == "end":
+            rec.update(move=e["move"], by=e["by"])
+    return rec

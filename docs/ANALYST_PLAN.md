@@ -25015,3 +25015,26 @@ THE CHOICE LEFT TO KAVEH (the spec is silent and it shapes the proof's interface
   claimed, or only a bound on the search? If only a bound, the node is the board and the count goes; the prize, by the trace, is at most
   the 3 to 5 times of the heavy steps.
 COHERENCE CHECK AFTER: in the commit.
+
+STAGE AI (2026-12-25): THE READING AS A RECORD, SENT PIECE BY PIECE (SYSTEM_SPEC 9, 'DERIVED FACTS', (45), (46); piece: the move loop's output).
+KAVEH: "do we have the proper interfaces for an actual engine? ... an analysis mode and a game mode? ... structured output that can be used by
+  some sort of a front-end UI properly?"; to our own record first and the format shown before a body: "ok"; whole or as it goes: "piece by
+  piece"; "shape is fine for now"; "we should expect chess knowledge/vocab to be formalized in gdl or something, so we have some mapping
+  between human concepts and machine concepts".
+SEARCHED BEFORE BUILDING (one word at a time): uci, server, analysis, play, page, json, frontend, trace, schema, record, format, output. Found:
+  the two modes in `move_loop.py` (`Analysis.take`, `apply`, `read(limit)`), reused whole; the rows of the one table already data
+  (`cs_threats.facts`), reused as they are; the table of words (`vocabulary.WORDS`), reused as the mapping; `uci_engine.py` and the pages of
+  `discovery/` and `research/tools/viz` wrap older engines and are not this one; no format was written anywhere.
+BUILT: `experiments/explain/reading.py`, the format `reading/1` (events `begin`, `stage`, `available`, `end`; `fold`, the whole record and its
+  only maker); `move_loop.py`: `Loop.turn(..., on_event, around, rules)`, `Analysis.read(limit, on_event)`, `Analysis.counts`, `Turn.events`,
+  `Turn.record()`, `--json`; `vocabulary.py`: `said_with` (each thing said with the names of the rows it was made from; `said_of` its words),
+  `rows_under`, `words_for`. The sentences did not change; the tests of the move loop and the vocabulary pass as they were.
+ONE RUN, the queen sacrifice, game mode at 5 s, the planner `none`, printed by the scratch reader of the events:
+  OBS reading: events 14 bytes 42230
+  OBS reading:  stage 'in words' | both | facts 16 rows 127 words 13
+  every other stage: not from the table, facts 0 (the rules' count, their move, what stands, what is new, their goal, a strike of ours, the
+  plan, the moves that meet it, the choice); the move in hand changed twice (the first legal move, then the reader's best safe move).
+WHAT IT SHOWS: of the ten stages of a decision one is made from the table of facts. The record does not mend that; it is where it is now seen.
+NOT BUILT: a stage sent before it ends; a page that reads the events; a protocol for other programs; a move in a listener's words.
+ALSO THIS DAY: `docs/REQUIREMENTS.md`, a DRAFT gathering of the project's requirements, not yet read by Kaveh; two lines added for this stage.
+COHERENCE CHECK BEFORE: tree clean, index and design checks pass, 10 tests of the move loop and the vocabulary pass. AFTER: in the commit.

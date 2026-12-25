@@ -208,8 +208,9 @@ def because(rows: dict, name: str) -> list:
     return out
 
 
-def said_of(fen: str, white: bool) -> list:
-    """THE KIND `support` (the head): the facts read of the side's king, each with what it rests on, and how many known concepts hold unsaid."""
+def said_with(fen: str, white: bool) -> list:
+    """THE KIND `support` (the head): the facts read of the side's king, each with what it rests on, and how many known concepts hold unsaid.
+    Each thing said with the NAMES of the rows of the table it was made from (stage AI, the record `reading.py`): (the words, [names])."""
     rows, s = table(fen), 0 if white else 1
     mine = [r for r in rows.values() if r["side"] == s]
     now = lambda r: "-" not in r["args"][0]
@@ -227,32 +228,54 @@ def said_of(fen: str, white: bool) -> list:
         forced = because(rows, f"forced({land})@{s}") if r["least"] == 1 and not guard else []
         why = because(rows, f"guard({land},{guard[0]})@{s}") if guard and r["least"] == 1 else forced
         why = (["a check along its rank"] if rank else []) + ([w for w in because(rows, f"rank_check({land})@{s}") if "rank" in w] if rank else []) + because(rows, r["name"]) + why
-        out.append(head + (": " + ", ".join(dict.fromkeys(why)) if why else ""))
+        used = [r["name"]] + ([f"rank_check({land})@{s}"] if rank else []) + ([f"guard({land},{guard[0]})@{s}"] if guard and r["least"] == 1 else [f"forced({land})@{s}"] if r["least"] == 1 and not guard else [])
+        out.append((head + (": " + ", ".join(dict.fromkeys(why)) if why else ""), used))
     for r in mine:
         # a check playable now that leaves a place free: what it needs, and how far the nearest unit that could bear on that place is
         if r["kind"] == "supply" and now(r):
             needs = [n for n in mine if n["kind"] == "need" and n["args"][0] == r["args"][0]]
-            out.append(f"{r['args'][0]} checks and leaves {', '.join(n['args'][1] for n in needs)} free: " + "; ".join(f"{n['args'][1]} " + (f"could be borne on by {', '.join(n['why_not'])} moves" if n["least"] else "by no unit within reach") for n in needs))
+            out.append((f"{r['args'][0]} checks and leaves {', '.join(n['args'][1] for n in needs)} free: " + "; ".join(f"{n['args'][1]} " + (f"could be borne on by {', '.join(n['why_not'])} moves" if n["least"] else "by no unit within reach") for n in needs), [r["name"]] + [n["name"] for n in needs]))
     opens = rows.get(f"opens()@{s}")
     if opens and opens["why_not"] and opens["least"] < int(opens["why_not"][0].split()[-1]):
-        out.append(f"{opens['least']} of its {opens['why_not'][0].split()[-1]} moves are not shown to lose or to draw: " + ", ".join(w for w in because(rows, opens["name"]) if w.startswith("against")))
+        out.append((f"{opens['least']} of its {opens['why_not'][0].split()[-1]} moves are not shown to lose or to draw: " + ", ".join(w for w in because(rows, opens["name"]) if w.startswith("against")), [opens["name"]]))
     for r in mine:
         if r["kind"] == "only_mover" and r["least"] == 1:
             starve = rows.get(f"starve()@{s}", {}).get("least") == 1
-            out.append(f"the unit on {r['args'][0]} is the only one with a move" + (", and it can be taken: the side is then left no move" if starve else ""))
+            out.append((f"the unit on {r['args'][0]} is the only one with a move" + (", and it can be taken: the side is then left no move" if starve else ""), [r["name"]] + ([f"starve()@{s}"] if starve else [])))
     # MATERIAL (stage AG): the questions of `ask.rs` in the same table; values in pawns by the standard worths
     wins = sorted((r for r in mine if r["kind"] == "exchange" and r["least"] > 0), key=lambda r: -r["least"])
     if wins:
-        out.append("by taking it wins " + ", ".join(f"{r['least']} on {r['args'][0]}" for r in wins) + " (the exchange on that place alone)")
+        out.append(("by taking it wins " + ", ".join(f"{r['least']} on {r['args'][0]}" for r in wins) + " (the exchange on that place alone)", [r["name"] for r in wins]))
     lost = sorted((r for r in rows.values() if r["side"] != s and r["kind"] == "exchange" and r["least"] > 0), key=lambda r: -r["least"])
     if lost:
-        out.append("by a taking it loses " + ", ".join(f"{r['least']} on {r['args'][0]}" for r in lost) + ", were the other side to move")
+        out.append(("by a taking it loses " + ", ".join(f"{r['least']} on {r['args'][0]}" for r in lost) + ", were the other side to move", [r["name"] for r in lost]))
     safe = [r for r in mine if r["kind"] == "safe"]
     bad = [r for r in safe if r["least"] > 0]
     if bad:
-        out.append(f"{len(bad)} of its {len(safe)} moves that take nothing put the unit where it is lost")
+        out.append((f"{len(bad)} of its {len(safe)} moves that take nothing put the unit where it is lost", [r["name"] for r in bad]))
     silent = len(told(fen, white))
-    return (out or ["no check on its king covers every free place now"]) + ([f"{silent} known concepts hold and nothing read rests on them"] if silent else [])
+    return (out or [("no check on its king covers every free place now", [])]) + ([(f"{silent} known concepts hold and nothing read rests on them", [])] if silent else [])
+
+
+def said_of(fen: str, white: bool) -> list:
+    """The words of `said_with` alone."""
+    return [w for w, _ in said_with(fen, white)]
+
+
+def rows_under(fen: str, names: list) -> dict:
+    """The rows named and everything they rest on, by name, as the table holds them (the record's `facts`)."""
+    rows, out = table(fen), {}
+    for n in names:
+        for r in ([rows[n]] if n in rows else []) + support(rows, n):
+            out[r["name"]] = r
+    return out
+
+
+def words_for(kinds) -> list:
+    """THE MAPPING for the kinds of fact given: each word a person knows, the kinds of fact that carry it, and where it is defined
+    (rule text, an operation, a Python rule), with the fast copy and whether it is held equal to the definition."""
+    return [{"word": w, "kinds": ks, "defined": where, "file": path, "name": name, "copy": None if copy is None else {"file": copy[0], "name": copy[1], "held": copy[2]}}
+            for w, where, (path, name), ks, copy in WORDS if set(ks) & set(kinds)]
 
 
 def in_words(fen: str, white: bool, say: str = SAY[0]) -> list:
