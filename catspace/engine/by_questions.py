@@ -6,9 +6,10 @@ energy at all, then we're done thinking").
 
 What it is: the kind `by_questions` of the engine's loop (`interface.py`, `LOOPS`). ONE READING:
   (1) RAISE (the slot `threats`, kind `lambda`): the first look, `lambda_search.look`: both sides, orders 0 and 1, two own moves. Every
-      row with something at stake becomes a TOPIC: what must be met at once (`must_meet`), what they force within a move (`they_force`),
-      what we obtain at once (`can_take`), what we force (`we_force`); and one topic always: `our_moves`, what each move of ours gives up
-      at once, which the choice needs. A threat a reply meets is said in the first stage and raises no topic.
+      row becomes a TOPIC: what must be met at once (`must_meet`), a move of theirs that pokes at something (`they_threaten`), a check
+      of theirs (`they_check`), what we obtain at once (`can_take`), a move of ours that pokes at something (`we_threaten`), a check of
+      ours (`we_check`); and one topic always: `our_moves`, what each move of ours gives up at once, which the choice needs.
+      THE LOOK READS NO REPLIES (stage AM): a threat is only named, with what it pokes at; a check's stake is not read.
   (2) ROUNDS. Each round THE PROPOSER (the slot `propose`, a door `PROPOSERS`) gives EVERY topic its own word: `spend`, `wait`, or `no`
       with the reason. Then the topic told `spend` is asked its next question (the slot `ask`) and what was learned is kept on it.
       WHEN NO TOPIC IS TOLD `spend`, THE THINKING IS DONE. (A limit of time ends it too, and that is said.)
@@ -16,9 +17,14 @@ What it is: the kind `by_questions` of the engine's loop (`interface.py`, `LOOPS
       gives up at once, less what they then force within a move where that was read; among equals what it forces; and how many moves
       are still its equals is said, since nothing read tells them apart. The topics it rests on are named. A move not read is not chosen.
 THE QUESTIONS A TOPIC CAN BE ASKED, in order (`QUESTIONS`):
-  a threat against us:  `answers` (which of our moves meet it, and what each gives up at once); `returns` (after the moves that meet it
-                        at the least cost: what they then force within a move). Settled when a move meets it and leaves nothing forced.
-  a gain of ours:       `leaves` (after it: what they obtain at once). Settled then.
+  what must be met:     `answers` (which of our legal moves meet it, and what each gives up at once); `returns` (after the moves that
+                        meet it at the least cost: what they then force within a move). Settled when a move meets it and leaves nothing
+                        forced. NOT BUILT, the question that follows where no legal move meets it: a regression from the threat's own
+                        conditions to a move that removes one (Kaveh 2026-12-25: "either have an immediate reply in the legal moves that
+                        we have, or ... a goal regression on how to address that threat").
+  a threat or a check of theirs, were we to pass:  `holds` first (does a reply meet it once it is played: the lambda search WITH the
+                        replies, asked here and not in the look). A reply meets it: settled, it can wait. Else `answers`, `returns`.
+  a gain of ours:       `leaves` (after it: what they obtain at once). A threat or a check of ours: `holds` first, then `leaves`.
   `our_moves`:          `answers` over every move. Settled then.
 THE PROPOSER, kind `plain` (a rule, the first kind; a learned kind comes behind the same door). Topic by topic:
   `no`     it has no question left; or WHAT IS IN HAND ALREADY KEEPS AT LEAST WHAT IS AT STAKE ON IT (the stop rule of the older agenda,
@@ -47,15 +53,19 @@ from catspace.engine import reading as RD
 
 MOST_ROUNDS = 64   # INVENTED (the head)
 PROPOSERS = ("plain",)
-QUESTIONS = {"must_meet": ("answers", "returns"), "they_force": ("answers", "returns"), "can_take": ("leaves",), "we_force": ("leaves",), "our_moves": ("answers",)}
-AGAINST_US = ("must_meet", "they_force")
+QUESTIONS = {"must_meet": ("answers", "returns"), "they_threaten": ("holds", "answers", "returns"), "they_check": ("holds", "answers", "returns"),
+             "can_take": ("leaves",), "we_threaten": ("holds", "leaves"), "we_check": ("holds", "leaves"), "our_moves": ("answers",)}
+AGAINST_US = ("must_meet", "they_threaten", "they_check")
+OURS = ("can_take", "we_threaten", "we_check")
+UNKNOWN = -1   # the stake of a check before its replies are read
 NOT_READ = ["a goal of ours more than two own moves off", "a threat of an order above 1", "the reasons under a threat",
             "what a topic costs to ask", "the count of fifty moves and a position come back"]
-LISTS = (("must_meet", "must be met, or it is lost at once"), ("can_take", "we obtain at once"), ("can_threaten", "we threaten"), ("they_threaten", "they threaten, were we to pass"))
+LISTS = (("must_meet", "must be met, or it is lost at once"), ("can_take", "we obtain at once"), ("can_threaten", "we threaten"), ("can_check", "we can check"),
+         ("they_threaten", "they threaten, were we to pass"), ("they_check", "they can check, were we to pass"))
 
 
 def worth(x: int) -> str:
-    return "mate" if x >= LS.MATE else f"{x}"
+    return "mate" if x >= LS.MATE else "not read" if x == UNKNOWN else f"{x}"
 
 
 @dataclass
@@ -73,8 +83,9 @@ class Topic:
         return None if self.settled else next((q for q in QUESTIONS[self.kind] if q not in self.asked), None)
 
     def said(self) -> str:
-        what = {"must_meet": "they {m}: {w}, at once unless met", "they_force": "they {m}: {w} forced within a move", "can_take": "we {m}: {w} at once",
-                "we_force": "we {m}: {w} forced", "our_moves": "what each of our moves gives up at once"}[self.kind]
+        what = {"must_meet": "they {m}: {w}, at once unless met", "they_threaten": "they {m}, threatening {w}", "they_check": "they {m}, a check: {w}",
+                "can_take": "we {m}: {w} at once", "we_threaten": "we {m}, threatening {w}", "we_check": "we {m}, a check: {w}",
+                "our_moves": "what each of our moves gives up at once"}[self.kind]
         return what.format(m=self.about.get("san", ""), w=worth(self.stake))
 
     def plain(self) -> dict:
@@ -118,7 +129,7 @@ class Questions:
         elif b.is_game_over(claim_draw=False):
             got = {"lost": 0, "forced": 0, "by": [], "mates": False}
         else:
-            rows = LS.threats(b.fen(), not us, order=order, moves=2 if order else 1)["rows"]
+            rows = LS.threats(b.fen(), not us, order=order, moves=2 if order else 1, replies=bool(order))["rows"]
             got = {**got, "mates": False, "lost": max([r["stake"] for r in rows if r["order"] == 0], default=0),
                    "by": [r["san"] for r in rows if r["order"] == 0][:3]}
             if order:
@@ -131,6 +142,19 @@ class Questions:
         """THE SLOT `ask`: the topic's next question answered and kept on it; the words said of it."""
         b, q = self.board, t.next
         t.asked.append(q)
+        if q == "holds":
+            # DOES A REPLY MEET IT: the lambda search with the replies, asked once a side and kept (`lambda_search.threats(replies=True)`)
+            white = b.turn if t.kind in OURS else not b.turn
+            if white not in self._full:
+                self._full[white] = {r["move"]: r for r in LS.threats(b.fen(), white, replies=True)["rows"]}
+            row = self._full[white].get(t.about["move"])
+            forced = row["forced"] if row else 0
+            t.known["forced"], t.known["met_by"] = forced, (row["answers"] if row else [])
+            t.stake = forced
+            if not forced:
+                t.settled = "a reply meets it: nothing is forced" if t.kind in OURS else "a reply meets it once it is played: it can wait"
+                return f"a reply meets it ({len(t.known['met_by'])} replies do)" if t.known["met_by"] else "nothing is forced by it"
+            return f"no reply meets it: {worth(forced)} is forced" + (f", by {' '.join(row['line'])}" if len(row["line"]) > 1 else "")
         if q == "answers":
             rows = {m.uci(): self.after(m.uci(), 0) for m in b.legal_moves}
             if t.kind == "our_moves":
@@ -140,9 +164,9 @@ class Questions:
                 return f"{len(free)} of our {len(rows)} moves give up nothing at once" + (f": {', '.join(free[:8])}{' ...' if len(free) > 8 else ''}" if free and len(free) < len(rows) else "")
             if t.kind == "must_meet":
                 meets = {u: r["lost"] for u, r in rows.items() if r["lost"] < t.stake}
-            else:   # they_force: met by a move after which they force less within a move (their first move is no longer forced to win it)
+            else:   # a threat of theirs that is forced: met by a move of ours after which they force less within a move
                 meets = {u: max(self.after(u, 1)["lost"], self.after(u, 1)["forced"]) for u in rows}
-                meets = {u: v for u, v in meets.items() if v < t.about["forced"]}
+                meets = {u: v for u, v in meets.items() if v < t.known["forced"]}
             t.known[q] = meets
             if not meets:
                 t.settled = "no move of ours meets it"
@@ -164,7 +188,7 @@ class Questions:
         if q == "leaves":
             r = self.after(t.about["move"], 0)
             t.known[q] = r["lost"]
-            t.known["net"] = (LS.MATE if r["mates"] else max(t.about["forced"], t.about["stake"] if t.about["order"] == 0 else 0)) - r["lost"]
+            t.known["net"] = (LS.MATE if r["mates"] else t.stake) - r["lost"]
             t.settled = "what it leaves was read"
             return f"after {t.about['san']} they obtain at once: {worth(r['lost']) if r['lost'] else 'nothing'}" + (f" ({', '.join(r['by'])})" if r["by"] else "") + f"; it nets {worth(t.known['net'])}"
         raise ValueError(q)
@@ -174,7 +198,7 @@ class Questions:
         """Of the moves read so far: (what it obtains at once, less what it gives up at once, less what they then force within a move
         where that was read; what it forces)."""
         gain = {r["move"]: r["stake"] for r in look["can_take"]}
-        force = {r["move"]: r["forced"] for r in look["can_threaten"]}
+        force = dict(self._forces)   # what a move of ours forces, where a topic asked whether a reply meets it
         return {u: (LS.MATE if r.get("mates") else gain.get(u, 0) - r["lost"] - r.get("forced", 0), force.get(u, 0)) for u, r in self._after.items() if "lost" in r}
 
     def choose(self, look: dict):
@@ -187,6 +211,9 @@ class Questions:
         equal = [m.uci() for m in self.board.legal_moves if nets.get(m.uci()) == best]
         return equal[0], best[0], best[1], len(equal)
 
+    def _leaves_forced(self, uci: str):
+        return self._after.get(uci, {}).get("forced")
+
     def propose(self, topics: list, look: dict) -> dict:
         """THE SLOT `propose`, the kind `plain` (the head): for every topic its word and the reason."""
         hand = self.choose(look)
@@ -194,13 +221,15 @@ class Questions:
         for t in topics:
             if t.next is None:
                 words[t.id] = ("no", t.settled or "no question is left")
-            elif hand is not None and t.kind in ("can_take", "we_force") and hand[1] >= max(t.about["forced"], t.about["stake"] if t.about["order"] == 0 else 0):
-                words[t.id] = ("no", f"the move in hand already nets {worth(hand[1])}, as much as is at stake here")
+            elif hand is not None and t.kind in OURS and t.stake != UNKNOWN and hand[1] + hand[2] >= t.stake:
+                words[t.id] = ("no", f"the move in hand already keeps {worth(hand[1])} and forces {worth(hand[2])}: as much as is at stake here")
+            elif hand is not None and t.kind in AGAINST_US and "holds" not in t.asked and t.kind != "must_meet" and t.stake != UNKNOWN and self._leaves_forced(hand[0]) == 0 and "returns" in self._asked_kinds:
+                words[t.id] = ("no", "the move in hand was read through their next move and they force nothing after it")
             elif hand is not None and t.kind in AGAINST_US and "answers" in t.asked and hand[0] in t.known.get("clear", []):
                 words[t.id] = ("no", "the move in hand meets it and nothing forced follows")
         open_ = [t for t in topics if t.id not in words]
         if open_:
-            first = max(open_, key=lambda t: (t.stake, t.kind in AGAINST_US, t.kind != "our_moves"))
+            first = max(open_, key=lambda t: (t.kind == "must_meet", t.stake, t.kind in AGAINST_US, t.kind != "our_moves"))
             for t in open_:
                 words[t.id] = ("spend", f"the heaviest open topic: its next question is `{t.next}`") if t is first else ("wait", f"a heavier topic is open ({first.said()})")
         return words
@@ -209,6 +238,9 @@ class Questions:
     def read(self, limit: float | None = None, on_event=None) -> Turn:
         b, ev, began = self.board, [], time.time()
         self._after: dict = {}
+        self._full: dict = {}       # the lambda search with the replies, by side, once asked
+        self._forces: dict = {}     # our move -> what it forces, once a topic asked
+        self._asked_kinds: set = set()
 
         def emit(e: dict) -> None:
             ev.append(e)
@@ -232,9 +264,11 @@ class Questions:
         look = LS.look(b.fen())
         said = ("we are in check; " if look["in_check"] else "") + "; ".join(f"{words}: " + (", ".join(LS.said(r) for r in look[key]) or "nothing") for key, words in LISTS)
         topics = ([Topic(f"must_meet:{r['move']}", "must_meet", r["stake"], r) for r in look["must_meet"]]
-                  + [Topic(f"they_force:{r['move']}", "they_force", r["forced"], r) for r in look["they_threaten"] if r["forced"]]
+                  + [Topic(f"they_threaten:{r['move']}", "they_threaten", r["stake"], r) for r in look["they_threaten"]]
+                  + [Topic(f"they_check:{r['move']}", "they_check", UNKNOWN, r) for r in look["they_check"]]
                   + [Topic(f"can_take:{r['move']}", "can_take", r["stake"], r) for r in look["can_take"]]
-                  + [Topic(f"we_force:{r['move']}", "we_force", r["forced"], r) for r in look["can_threaten"] if r["forced"]]
+                  + [Topic(f"we_threaten:{r['move']}", "we_threaten", r["stake"], r) for r in look["can_threaten"]]
+                  + [Topic(f"we_check:{r['move']}", "we_check", UNKNOWN, r) for r in look["can_check"]]
                   + [Topic("our_moves", "our_moves", 0, {})])
         emit(RD.stage("threats", time.time() - t0, said, moves=[RD.move(b, r["move"]) for r in look["can_take"] + look["can_threaten"]], slot="threats", kind="lambda",
                       own_moves=look["moves"], raised=[t.said() for t in topics], **{k: look[k] for k in ("order", "in_check", "made", "fused", *[key for key, _ in LISTS])}))
@@ -252,8 +286,12 @@ class Questions:
                 why_done = f"the limit was met ({'the rounds' if n >= MOST_ROUNDS else 'the time'}) with topics still open"
                 break
             t0 = time.time()
+            named = spend.said()   # as it stood when it was given energy: the stake may be learned by the asking
             q, heard = spend.next, self.ask(spend)
-            emit(RD.stage(f"round {n}: {spend.said()}", time.time() - t0, f"{q}: {heard}", slot="ask", kind="lambda", topic=spend.plain(), question=q))
+            self._asked_kinds.add(q)
+            if q == "holds" and spend.kind in OURS:
+                self._forces[spend.about["move"]] = spend.known["forced"]
+            emit(RD.stage(f"round {n}: {named}", time.time() - t0, f"{q}: {heard}", slot="ask", kind="lambda", topic=spend.plain(), question=q))
             got = self.choose(look)
             if got is not None:
                 have(got[0], f"the best of the moves read after round {n}")
@@ -266,7 +304,7 @@ class Questions:
             return Turn(first, ev)
         u, net, forces, equal = got
         move = chess.Move.from_uci(u)
-        rests = [t.id for t in topics if (t.kind in AGAINST_US and u in t.known.get("answers", {})) or (t.kind in ("can_take", "we_force") and t.about.get("move") == u) or t.kind == "our_moves" and t.asked]
+        rests = [t.id for t in topics if (t.kind in AGAINST_US and u in t.known.get("answers", {})) or (t.kind in OURS and t.about.get("move") == u and t.asked) or t.kind == "our_moves" and t.asked]
         unmet = [t.said() for t in topics if t.kind in AGAINST_US and "answers" in t.asked and u not in t.known.get("answers", {})]
         text = (f"{b.san(move)}: it keeps {worth(net)} by what was read" + (f" and forces {worth(forces)}" if forces else "")
                 + (f"; {equal - 1} other moves are its equals and nothing read tells them apart" if equal > 1 else "") + (f"; NOT MET: {'; '.join(unmet)}" if unmet else "")

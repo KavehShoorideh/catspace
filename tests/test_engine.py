@@ -81,29 +81,39 @@ def test_the_loop_by_questions_raises_topics_and_the_proposer_gives_every_topic_
     look = rec["stages"][0]["data"]
     assert look["slot"] == "threats" and look["kind"] == "lambda" and look["own_moves"] == 2
     assert [(r["san"], r["what"]) for r in look["must_meet"]] == [("Rxh1#", "mate")]
-    assert look["raised"][0].startswith("they Rxh1#: mate")
+    # THE LOOK READS NO REPLIES: a threat is named with what it pokes at, a check is only named
+    assert all(r["forced"] is None and r["answers"] == [] for r in look["can_threaten"] + look["they_threaten"] + look["can_check"])
+    assert {r["san"]: r["then_san"] for r in look["can_threaten"]}["Ng3"] == "Qxb3" and [r["san"] for r in look["can_check"]] == ["Qf8+", "d8=Q+", "d8=R+"]
+    assert [r["san"] for r in look["they_threaten"]] == ["Re8", "Rf8"]      # the rook's other moves name nothing new: the mate on h1 stands already
     # round 1: every topic has a word; the mate is the one told spend, the rest wait
     first = rec["stages"][1]["data"]
-    assert set(first["verdicts"]) == {t["id"] for t in first["topics"]} and len(first["topics"]) == 4
+    assert set(first["verdicts"]) == {t["id"] for t in first["topics"]} and len(first["topics"]) == 11
     assert first["verdicts"]["must_meet:h8h1"]["word"] == "spend" and {w["word"] for k, w in first["verdicts"].items() if k != "must_meet:h8h1"} == {"wait"}
     # the mate topic is asked its two questions, then told no, with the reason
     asked = [s for s in rec["stages"] if s["data"].get("slot") == "ask" and s["data"]["topic"]["id"] == "must_meet:h8h1"]
     assert [s["data"]["question"] for s in asked] == ["answers", "returns"]
     assert asked[1]["data"]["topic"]["settled"] == "met, and nothing forced follows"
+    # whether a reply meets a threat of ours is asked of the topic, not read by the look
+    holds = {s["data"]["topic"]["about"]: s["data"]["topic"]["known"]["forced"] for s in rec["stages"] if s["data"].get("question") == "holds"}
+    assert holds["Qd6"] == 0 and holds["Nf2"] == 1 and holds["Qf8+"] == 0
     # THE THINKING IS DONE WHEN NO TOPIC IS GIVEN ENERGY: the last word of every topic is no
     last = [s for s in rec["stages"] if s["data"].get("slot") == "propose"][-1]["data"]
     assert {w["word"] for w in last["verdicts"].values()} == {"no"} and all(w["why"] for w in last["verdicts"].values())
     choice = rec["stages"][-1]["data"]
-    assert rec["by"] == "topics" and rec["move"]["san"] in ("Ng3", "Nf2") and choice["equal"] == 2
+    assert rec["by"] == "topics" and rec["move"]["san"] in ("Ng3", "Nf2")
     assert choice["done"] == "no topic is given energy" and "must_meet:h8h1" in choice["rests_on"] and choice["not_met"] == []
 
 
-def test_the_loop_by_questions_meets_a_threat_forced_within_a_move_and_says_its_equals():
+def test_the_loop_by_questions_asks_whether_a_reply_meets_a_threat_before_it_looks_for_an_answer():
     rec = engine("by_questions").analyse(ROOK)
-    first = rec["stages"][1]["data"]
-    assert first["verdicts"]["they_force:b1c2"]["word"] == "spend"
+    asked = [(s["data"]["topic"]["about"], s["data"]["question"]) for s in rec["stages"] if s["data"].get("slot") == "ask"]
+    # the king's two steps both poke at the queening square; a reply meets one, none meets the other, and only that one is answered
+    assert asked[:4] == [("Ka2", "holds"), ("Kc2", "holds"), ("Kc2", "answers"), ("Kc2", "returns")]
     topic = next(s["data"]["topic"] for s in rec["stages"] if s["data"].get("question") == "returns")
     assert rec["move"]["uci"] in topic["known"]["clear"] and rec["stages"][-1]["data"]["equal"] == len(topic["known"]["clear"])
+    # a check of ours is a topic whose stake is not read by the look: the fork is found when the topic is asked
+    fork = engine("by_questions").analyse("r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1")
+    assert fork["move"]["san"] == "Nc7+" and fork["stages"][-1]["data"]["forces"] == 5
     # in game mode it plays on, a move always in hand
     game = engine("by_questions").play(BACK_RANK, most=1)
     assert [m["move"]["san"] for m in game["moves"]] == ["Ra8#"] and game["result"] == "1-0"

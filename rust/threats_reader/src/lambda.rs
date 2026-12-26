@@ -8,7 +8,13 @@
 //! the trees; this gives EVERY first move of the attacker that is a threat, each with its order, what is at stake, and whether a reply
 //! meets it, by the trees alone and nothing else.
 //!
-//! INTERFACE. `threats(pos, attacker, order, depth, fuse) -> Threats`
+//! THE REPLIES ARE NOT PART OF THE LOOK (stage AM; Kaveh 2026-12-25: "Why does the Lambda search have the responses? Like, I don't want
+//! to go that deep. Like, the Lambda search just should identify the most immediate threats"). `replies` false, the kind asked by the
+//! first look: a row of order 1 says only THAT the move threatens and what it pokes at (`line`: the move, then the move of order 0
+//! that would carry it out): `forced` is -1 (not read), no `answers`, the depth is not used; a check is a row with nothing at stake said. `replies` true, the kind before, kept: the method's whole tree of order 1, asked
+//! by a topic that was given energy ("does a reply meet it"). Why not always: it answers for every threat a question nobody chose to ask.
+//!
+//! INTERFACE. `threats(pos, attacker, order, depth, replies, fuse) -> Threats`
 //!   takes  a position; the attacker; the highest order asked (0 or 1); the depth in plies the trees of order 1 are read to (3 is the
 //!          least: the threat, a reply, the goal; more follows the line of threats on); the most positions the trees may make.
 //!   gives  `passed`: the attacker was not to move, so the side to move was passed (what stands against it were it to pass). `no_pass`:
@@ -55,7 +61,7 @@ fn floors() -> Vec<i32> {
     std::iter::once(L::MATE).chain((1..=L::WORTH.q).rev()).collect()
 }
 
-pub fn threats(pos: &Chess, attacker: Color, order: usize, depth: i32, fuse: u64) -> Threats {
+pub fn threats(pos: &Chess, attacker: Color, order: usize, depth: i32, replies: bool, fuse: u64) -> Threats {
     let mut out = Threats { passed: false, no_pass: false, rows: Vec::new(), made: 0, fused: false };
     let passed_pos;
     let pos = if pos.turn() == attacker {
@@ -102,6 +108,22 @@ pub fn threats(pos: &Chess, attacker: Color, order: usize, depth: i32, fuse: u64
             }
             let check = c.is_check();
             let asked = (|| -> Result<(bool, bool, Vec<String>), Fuse> {
+                if !replies {
+                    // THE LOOK WITHOUT THE REPLIES: only whether the move threatens at this floor. A check has no pass, so what it
+                    // threatens is not defined without the replies: it is a row with nothing at stake said, marked a check.
+                    if check {
+                        return Ok((true, false, Vec::new()));
+                    }
+                    if !t.threatens(&hc, 1, 1)? {
+                        return Ok((false, false, Vec::new()));
+                    }
+                    // WHAT IT POKES AT: the move of order 0 that follows the pass (none where the threat is by the other side
+                    // having no good move, a boxed king)
+                    let passed = pass(&c);
+                    let hp = hc.child(&passed, None);
+                    let v = t.value(&hp, 0, 1)?;
+                    return Ok((true, false, if v.v { v.line.ucis() } else { Vec::new() }));
+                }
                 if found[i].is_none() && !check && !t.threatens(&hc, 1, depth - 2)? {
                     return Ok((false, false, Vec::new()));
                 }
@@ -116,10 +138,15 @@ pub fn threats(pos: &Chess, attacker: Color, order: usize, depth: i32, fuse: u64
                     break 'floors;
                 }
             };
-            if !threat || (check && !forced) {
-                continue; // a check is a threat only by what it forces
+            if !threat || (replies && check && !forced) {
+                continue; // with the replies read, a check is a threat only by what it forces
             }
-            let row = found[i].get_or_insert_with(|| Threat { first: uci(m), order: 1, stake: f, forced: 0, check, line: vec![uci(m)], answers: Vec::new() });
+            let row = found[i].get_or_insert_with(|| Threat { first: uci(m), order: 1, stake: if check && !replies { 0 } else { f }, forced: if replies { 0 } else { -1 }, check, line: vec![uci(m)], answers: Vec::new() });
+            if !replies {
+                row.line.extend(line); // the move that carries it out, where there is one
+                open[i] = false; // found at its heaviest floor: nothing more is asked of it here
+                continue;
+            }
             if forced {
                 row.forced = f;
                 row.line = line;
@@ -131,7 +158,7 @@ pub fn threats(pos: &Chess, attacker: Color, order: usize, depth: i32, fuse: u64
     // the replies that meet a threat not forced: after them nothing of a pawn or more follows at once
     for (i, m) in later.iter().enumerate() {
         let Some(row) = found[i].as_mut() else { continue };
-        if row.forced == 0 && !out.fused {
+        if replies && row.forced == 0 && !out.fused {
             let c = play(pos, m);
             let hc = root.child(&c, Some(m));
             let mut t = Trees::new(attacker, 1, Goal::Win, true, fuse);
@@ -157,7 +184,7 @@ mod tests {
     use crate::rules::parse_fen;
 
     fn of(fen: &str, white: bool, order: usize, depth: i32) -> Threats {
-        threats(&parse_fen(fen).unwrap(), Color::from_white(white), order, depth, 400_000)
+        threats(&parse_fen(fen).unwrap(), Color::from_white(white), order, depth, true, 400_000)
     }
 
     #[test]
@@ -187,6 +214,25 @@ mod tests {
         assert!(!t.rows.iter().any(|r| r.first == "h3g3"), "the g file is shut by its pawn: no threat");
         // asked for order 0 alone, nothing of order 1 is read
         assert!(of(two, true, 0, 3).rows.is_empty());
+    }
+
+    #[test]
+    fn without_the_replies_a_threat_is_only_named() {
+        let p = parse_fen("6k1/5ppp/8/8/8/7R/8/4K3 w - - 0 1").unwrap();
+        let t = threats(&p, Color::White, 1, 3, false, 400_000);
+        let r = t.rows.iter().find(|r| r.first == "h3a3").expect("the lift is a row");
+        assert_eq!((r.order, r.stake, r.forced, r.answers.len()), (1, L::MATE, -1, 0));
+        assert_eq!(r.line, vec!["h3a3".to_string(), "a3a8".to_string()], "the move, then what carries it out");
+        // a pawn pushed that bears on a knight: it pokes at the knight, and the taking is named
+        let k = parse_fen("4k3/8/5n2/8/4P3/8/8/4K3 w - - 0 1").unwrap();
+        let t = threats(&k, Color::White, 1, 3, false, 400_000);
+        let r = t.rows.iter().find(|r| r.first == "e4e5").expect("the push is a row");
+        assert_eq!((r.stake, r.line.clone()), (3, vec!["e4e5".to_string(), "e5f6".to_string()]));
+        // a check is named with nothing at stake said
+        let f = parse_fen("r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1").unwrap();
+        let t = threats(&f, Color::White, 1, 3, false, 400_000);
+        let r = t.rows.iter().find(|r| r.first == "b5c7").expect("the check is a row");
+        assert_eq!((r.check, r.stake, r.forced), (true, 0, -1));
     }
 
     #[test]

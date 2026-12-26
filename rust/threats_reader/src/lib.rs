@@ -114,16 +114,16 @@ fn lowest_order(
 
 /// THE LAMBDA SEARCH, STANDING ALONE (`lambda.rs`, its head): every first move of the attacker that is a threat of order 0 or 1.
 #[pyfunction]
-#[pyo3(signature = (fen, attacker_white, order=1, depth=3, fuse=limits::FUSE_POSITIONS))]
-fn lambda_threats<'py>(py: Python<'py>, fen: &str, attacker_white: bool, order: usize, depth: i32, fuse: u64) -> PyResult<Bound<'py, PyDict>> {
+#[pyo3(signature = (fen, attacker_white, order=1, depth=3, replies=false, fuse=limits::FUSE_POSITIONS))]
+fn lambda_threats<'py>(py: Python<'py>, fen: &str, attacker_white: bool, order: usize, depth: i32, replies: bool, fuse: u64) -> PyResult<Bound<'py, PyDict>> {
     if order > 1 {
         return Err(PyValueError::new_err("the standing lambda search reads orders 0 and 1"));
     }
-    if depth < 3 && order == 1 {
+    if replies && depth < 3 && order == 1 {
         return Err(PyValueError::new_err("a threat of order 1 needs a depth of at least 3 plies: the threat, a reply, the goal"));
     }
     let pos = pos_of(fen)?;
-    let t = py.allow_threads(|| lambda::threats(&pos, Color::from_white(attacker_white), order, depth, fuse));
+    let t = py.allow_threads(|| lambda::threats(&pos, Color::from_white(attacker_white), order, depth, replies, fuse));
     let d = PyDict::new(py);
     d.set_item("passed", t.passed)?;
     d.set_item("no_pass", t.no_pass)?;
@@ -135,7 +135,7 @@ fn lambda_threats<'py>(py: Python<'py>, fen: &str, attacker_white: bool, order: 
         x.set_item("move", r.first)?;
         x.set_item("order", r.order)?;
         x.set_item("stake", r.stake)?;
-        x.set_item("forced", r.forced)?;
+        x.set_item("forced", if r.forced < 0 { None } else { Some(r.forced) })?;
         x.set_item("check", r.check)?;
         x.set_item("line", r.line)?;
         x.set_item("answers", r.answers)?;

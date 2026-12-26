@@ -25115,3 +25115,28 @@ WHAT THE RUN SAYS. Where a threat stands it is met and the reading ends by itsel
 NOT BUILT: the cost of a question; a topic reopened; the reasons under a threat; a plan that raises a far goal; the default loop is still
   `as_built`. THE NEXT STEP, by the count of equals: what tells equal moves apart, and what raises a goal of ours.
 COHERENCE CHECK AFTER: in the commit.
+
+STAGE AM (2026-12-25): THE LOOK WITHOUT THE REPLIES; WHAT A MOVE POKES AT; `holds` A QUESTION OF THE TOPIC (SYSTEM_SPEC 9, (50)).
+KAVEH, to the look of stage AK: "Why does the Lambda search have the responses? ... I don't want to go that deep ... what can capture what";
+  "what can go where and poke at what ... give a check ... a pawn can be pushed and attack my knight"; "for every threat ... either have an
+  immediate reply in the legal moves that we have, or ... a goal regression on how to address that threat".
+WHY THE REPLIES WERE THERE, and that it was a duplication of mine: the method defines a threat of order 1 with the replies inside it, and I
+  asked for all of it; the topic then asked "which moves meet it" again.
+BUILT: `lambda.rs` (`replies`; without them only `Trees::threatens` at each floor and the move of order 0 that follows the pass; a fourth
+  test), `lib.rs`, `lambda_search.py` (`replies`, `then`, `target`, `new`, the lists `can_check`, `they_check`), `by_questions.py` (the topics
+  `they_threaten`, `they_check`, `we_threaten`, `we_check`; the question `holds`), the tests.
+ONE RUN:
+  OBS look `rook` (both sides, mean of 20): order 0: 0.05 ms, 20 positions; the look, no replies: 0.28 ms, 216 positions; with the replies: 0.44 ms, 751 positions
+  OBS look `queen` (both sides, mean of 20): order 0: 0.09 ms, 20 positions; the look, no replies: 0.67 ms, 302 positions; with the replies: 0.86 ms, 1313 positions
+  OBS look `a busy middlegame` (both sides, mean of 20): order 0: 0.11 ms, 20 positions; the look, no replies: 1.98 ms, 888 positions; with the replies: 4.90 ms, 4543 positions
+  OBS look `start` (both sides, mean of 20): order 0: 0.02 ms, 20 positions; the look, no replies: 0.62 ms, 820 positions; with the replies: 0.62 ms, 820 positions
+  OBS by questions `rook`: 6.6 ms a reading (mean of 10); topics raised 5; rounds 8; move Bc8 keeping 0, forcing 0, 3 equals; done: no topic is given energy
+  OBS by questions `queen`: 3.6 ms a reading (mean of 10); topics raised 11; rounds 10; move Nf2 keeping 0, forcing 1, 0 equals; done: no topic is given energy
+  OBS by questions `fork`: 1.6 ms a reading (mean of 10); topics raised 6; rounds 7; move Nc7+ keeping 0, forcing 5, 0 equals; done: no topic is given energy
+  OBS by questions `a busy middlegame`: 12.6 ms a reading (mean of 10); topics raised 18; rounds 19; move Bg5 keeping 0, forcing 0, 31 equals; done: no topic is given energy
+  OBS by questions `start`: 2.4 ms a reading (mean of 10); topics raised 1; rounds 2; move Nh3 keeping 0, forcing 0, 19 equals; done: no topic is given energy
+WHAT IT SAYS: the look is a quarter to four fifths of its cost with the replies; a whole reading costs a little MORE than at stage AL (12.6 ms
+  where 9.8 on the busy middlegame), because every named threat is now a topic and most are asked `holds`: 18 topics, 19 rounds. The saving
+  is real only once the proposer declines topics; the plain one asks nearly all of them. That is the next thing the proposer must learn.
+NOT BUILT: the regression where no legal move meets a threat; the witness of an answer kept; the outcome of a question logged; a check's
+  stake before its replies. COHERENCE CHECK AFTER: in the commit.

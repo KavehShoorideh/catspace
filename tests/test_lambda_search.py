@@ -22,7 +22,11 @@ def test_what_must_be_met_is_the_other_sides_order_0_were_we_to_pass():
 
 
 def test_a_quiet_move_that_threatens_and_the_replies_that_meet_it():
-    rows = {r["san"]: r for r in LS.threats(LIFT, True)["rows"]}
+    # THE LOOK, without the replies: the move, what it pokes at, and nothing of what meets it
+    named = {r["san"]: r for r in LS.threats(LIFT, True)["rows"]}["Ra3"]
+    assert (named["order"], named["stake"], named["forced"], named["answers"], named["then_san"], named["target"]) == (1, LS.MATE, None, [], "Ra8#", "a8")
+    # with the replies, the kind a topic asks
+    rows = {r["san"]: r for r in LS.threats(LIFT, True, replies=True)["rows"]}
     lift = rows["Ra3"]
     assert (lift["order"], lift["stake"], lift["forced"], lift["check"]) == (1, LS.MATE, 0, False)
     assert "h7h6" in lift["answers"] and "g8h8" not in lift["answers"]
@@ -32,8 +36,9 @@ def test_a_quiet_move_that_threatens_and_the_replies_that_meet_it():
 
 def test_a_threat_that_begins_with_a_quiet_move_is_found():
     # the rook puzzle: the other side's king steps off b1 and the pawn then queens; no taking and no check begins it
-    theirs = LS.look(ROOK)["they_threaten"]
-    # 8 is threatened (a queen made, less the pawn); 3 of it stands against every reply within the two own moves
+    assert {r["san"]: (r["stake"], r["then_san"]) for r in LS.look(ROOK)["they_threaten"]} == {"Ka2": (8, "b1=Q"), "Kc2": (8, "b1=Q")}
+    # with the replies: 8 is threatened (a queen made, less the pawn); 3 of it stands against every reply within the two own moves
+    theirs = LS.look(ROOK, replies=True)["they_threaten"]
     assert theirs[0]["san"] == "Kc2" and (theirs[0]["order"], theirs[0]["stake"], theirs[0]["forced"]) == (1, 8, 3)
     assert LS.look(ROOK)["must_meet"] == []
 
@@ -49,10 +54,19 @@ def test_the_heaviest_row_agrees_with_the_readers_own_heaviest_line(fen):
             if b.turn != white:
                 b.push(chess.Move.null())
             stake = cs_threats.most_at_stake(b.fen(), white, since_root=True, mate_proof=0, material_proof=0, by_order=True)[0]
-            rows = LS.threats(fen, white)["rows"]
+            rows = LS.threats(fen, white, replies=True)["rows"]
             assert max([max(r["forced"], r["stake"] if r["order"] == 0 else 0) for r in rows], default=0) == stake, (fen, white)
     finally:
         cs_threats.set_limits(L.MAX_ORDER, [L.DEPTH_OF_ORDER[n] for n in range(L.MAX_ORDER + 1)], L.DRAW_MATE_ORDER, L.DRAW_ORDER, L.NO_MOVE_FREE_MOST)
+
+
+def test_a_pawn_pushed_pokes_at_a_knight_and_a_check_is_only_named():
+    look = LS.look("4k3/8/5n2/8/4P3/8/8/4K3 w - - 0 1")
+    assert [(r["san"], r["stake"], r["then_san"], r["target"]) for r in look["can_threaten"]] == [("e5", 3, "exf6", "f6")]
+    assert [(r["san"], r["stake"]) for r in look["must_meet"]] == [("Nxe4", 1)]
+    assert look["they_threaten"] == []          # the king's steps name nothing new: the pawn can be taken already
+    fork = LS.look("r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1")
+    assert [(r["san"], r["what"], r["forced"]) for r in fork["can_check"]] == [("Nc7+", "a check", None), ("Nd6+", "a check", None)] and fork["can_threaten"] == []
 
 
 def test_how_far_is_counted_in_own_moves():
