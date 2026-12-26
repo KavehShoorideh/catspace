@@ -104,6 +104,31 @@ def test_the_loop_by_questions_raises_topics_and_the_proposer_gives_every_topic_
     assert choice["done"] == "no topic is given energy" and "must_meet:h8h1" in choice["rests_on"] and choice["not_met"] == []
 
 
+def test_a_topic_has_a_range_an_answer_its_witness_and_a_question_its_outcome():
+    rec = engine("by_questions").analyse(QUEEN)
+    asks = [s["data"] for s in rec["stages"] if s["data"].get("slot") == "ask"]
+    mate = [a for a in asks if a["topic"]["id"] == "must_meet:h8h1"]
+    # A CLAIM OPEN, THEN CLOSED: the mate's range is 0 to mate until a move is read that meets it and leaves nothing forced
+    assert mate[0]["outcome"]["range_before"] == [0, 1000] and mate[1]["outcome"]["range_after"] == [0, 0]
+    assert (mate[1]["outcome"]["width_removed"], mate[1]["outcome"]["closed"], mate[1]["topic"]["open"]) == (1000, True, False)
+    # THE WITNESS: every move of ours with what they then obtain and by which move, and whether it meets the threat
+    table = {r["move"]: r for r in mate[0]["witness"]["table"]}
+    assert len(table) == 16 and table["Ng3"] == {"move": "Ng3", "they_then_obtain": 0, "by": [], "meets": True}
+    assert table["Qd6"]["by"][0] == "cxd6" and table["Qd6"]["they_then_obtain"] == 9 and not table["Kb1"]["meets"]
+    assert {r["move"] for r in mate[1]["witness"]["table"]} == {"Ng3", "Nf2"}
+    # a threat of ours that a reply meets: the replies that meet it are its witness
+    qd6 = next(a for a in asks if a["topic"]["about"] == "Qd6")
+    assert qd6["witness"]["replies"] == ["Rd8", "Rxh1+", "cxd6"] and qd6["outcome"]["range_after"] == [0, 0]
+    # THE OUTCOME OF EVERY QUESTION, and their count at the choice
+    assert all(set(a["outcome"]) >= {"range_before", "range_after", "width_removed", "closed", "hand_changed", "seconds"} for a in asks)
+    assert mate[0]["outcome"]["hand_changed"] and not mate[1]["outcome"]["hand_changed"]
+    choice = rec["stages"][-1]["data"]
+    assert choice["outcomes"]["questions"] == len(asks) and choice["outcomes"]["changed_the_move"] == sum(a["outcome"]["hand_changed"] for a in asks)
+    assert [c["topic"] for c in choice["because"]] == choice["rests_on"] and all(c["witness"] for c in choice["because"])
+    # what was declined stays open, and is named
+    assert set(choice["left_open"]) >= {"they_threaten:h8e8", "they_threaten:h8f8"}
+
+
 def test_the_loop_by_questions_asks_whether_a_reply_meets_a_threat_before_it_looks_for_an_answer():
     rec = engine("by_questions").analyse(ROOK)
     asked = [(s["data"]["topic"]["about"], s["data"]["question"]) for s in rec["stages"] if s["data"].get("slot") == "ask"]

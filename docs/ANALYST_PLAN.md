@@ -25140,3 +25140,13 @@ WHAT IT SAYS: the look is a quarter to four fifths of its cost with the replies;
   is real only once the proposer declines topics; the plain one asks nearly all of them. That is the next thing the proposer must learn.
 NOT BUILT: the regression where no legal move meets a threat; the witness of an answer kept; the outcome of a question logged; a check's
   stake before its replies. COHERENCE CHECK AFTER: in the commit.
+
+STAGE AN (2026-12-25): A CLAIM, A TOPIC, A BET; WITNESS AND OUTCOME (SYSTEM_SPEC 9, 'DERIVED FACTS', (51); piece: the loop by questions).
+BUILT in `by_questions.py`: the range of a topic; the witness of each of the four questions; the outcome of every question asked; at the
+  choice, `because`, the count of outcomes and the topics left open. One test more in `tests/test_engine.py`.
+THE QUEEN SACRIFICE, as printed by a scratch reader of the record (one run): 9 questions; the mate's range 0 to mate, closed to 0 by its second
+  question (width removed 1000); two questions changed the move in hand (the first, and the one that found Nf2 forces a pawn), seven closed
+  a topic; left open and named: the two rook lifts of theirs and our two knight moves, each declined by the proposer.
+WHAT IS WEAK, said: the witness of "Nf2 forces a pawn" is the one move Nf2; the three checks close with "nothing is forced" and no replies.
+NOT BUILT: a file of outcomes (waits on Kaveh's word); the proposer reading the range; the regression where no legal move meets a threat.
+COHERENCE CHECK AFTER: in the commit.

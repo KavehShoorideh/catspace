@@ -32,6 +32,13 @@ THE PROPOSER, kind `plain` (a rule, the first kind; a learned kind comes behind 
            nets as much; for a threat, the move in hand meets it and nothing forced follows.
   `spend`  it is the heaviest topic not told `no` (a threat against us before a gain of the same weight).
   `wait`   a heavier topic is open.
+A CLAIM, A TOPIC, A BET (stage AN; SYSTEM_SPEC 9, (51)). A CLAIM is a statement about the position: what it says, the RANGE of what it
+comes to (worst to best, in pawns), and its WITNESS (the line, or the table of every move read, that shows it). A TOPIC is an open claim
+with something at stake: `Topic.range`, closed when its two ends meet. What the proposer gives is not a claim but a BET, that asking
+will close a range the choice depends on; every question asked therefore leaves its OUTCOME beside its answer: the range before and
+after, the width removed, whether the topic closed, whether the move in hand changed, the seconds. The choice names the topics it rests
+on with their witnesses (`because`) and counts the outcomes. Nothing reads the outcomes yet; they are what a learned proposer is to be
+taught from, and they are in the record only, written to no file.
 What it reads and nothing more: the trees of the lambda search at orders 0 and 1 (`lambda_search.py`). No search by proof number, no
 table of facts yet, nothing carried from move to move.
 Takes: a position (`Questions(fen)`), then `apply(move)` and `read(limit, on_event)` as every kind of `LOOPS`. Gives: what the engine's
@@ -64,6 +71,21 @@ LISTS = (("must_meet", "must be met, or it is lost at once"), ("can_take", "we o
          ("they_threaten", "they threaten, were we to pass"), ("they_check", "they can check, were we to pass"))
 
 
+def san_line(start: chess.Board, ucis: list) -> list:
+    """A line in the game's writing from `start`; a pass between two moves of one side is put in where the line needs it."""
+    b, out = start.copy(stack=False), []
+    for u in ucis:
+        m = chess.Move.from_uci(u)
+        if m not in b.legal_moves:
+            b.push(chess.Move.null())
+            if m not in b.legal_moves:
+                return out + [u]
+            out.append("(pass)")
+        out.append(b.san(m))
+        b.push(m)
+    return out
+
+
 def worth(x: int) -> str:
     return "mate" if x >= LS.MATE else "not read" if x == UNKNOWN else f"{x}"
 
@@ -77,6 +99,20 @@ class Topic:
     asked: list = field(default_factory=list)      # the questions answered, in order
     known: dict = field(default_factory=dict)      # what was learned, by question
     settled: str = ""               # why nothing more is asked of it, once that is so
+    lo: int = 0                     # THE RANGE of what the topic comes to with the best play read so far, in pawns: a loss of ours for a
+    hi: int | None = None           # threat against us, a gain for one of ours. `hi` None: not read (a check). Closed: lo == hi.
+    witness: dict = field(default_factory=dict)    # by question: what shows the answer (a line, or a table of every move read)
+
+    def __post_init__(self):
+        self.hi = None if self.stake == UNKNOWN or self.kind == "our_moves" else self.stake
+
+    @property
+    def range(self) -> list:
+        return [self.lo, self.hi]
+
+    @property
+    def width(self) -> int | None:
+        return None if self.hi is None else self.hi - self.lo
 
     @property
     def next(self) -> str | None:
@@ -89,7 +125,8 @@ class Topic:
         return what.format(m=self.about.get("san", ""), w=worth(self.stake))
 
     def plain(self) -> dict:
-        return {"id": self.id, "kind": self.kind, "stake": self.stake, "about": self.about.get("san"), "asked": list(self.asked), "next": self.next, "settled": self.settled, "known": self.known}
+        return {"id": self.id, "kind": self.kind, "stake": self.stake, "about": self.about.get("san"), "asked": list(self.asked), "next": self.next, "settled": self.settled, "range": self.range,
+                "open": self.width != 0, "known": self.known, "witness": self.witness}
 
 
 @dataclass
@@ -151,13 +188,24 @@ class Questions:
             forced = row["forced"] if row else 0
             t.known["forced"], t.known["met_by"] = forced, (row["answers"] if row else [])
             t.stake = forced
+            start = b.copy(stack=False)
+            if t.kind not in OURS:
+                start.push(chess.Move.null())
+            t.lo, t.hi = 0, forced
             if not forced:
                 t.settled = "a reply meets it: nothing is forced" if t.kind in OURS else "a reply meets it once it is played: it can wait"
+                start.push(chess.Move.from_uci(t.about["move"]))
+                t.witness[q] = ({"shows": "the replies that meet it", "after": t.about["san"], "replies": [start.san(chess.Move.from_uci(u)) for u in t.known["met_by"]]} if t.known["met_by"]
+                                else {"shows": "the trees of order 1 give it no value within two own moves: nothing is forced; the replies are not listed", "after": t.about["san"], "replies": None})
                 return f"a reply meets it ({len(t.known['met_by'])} replies do)" if t.known["met_by"] else "nothing is forced by it"
-            return f"no reply meets it: {worth(forced)} is forced" + (f", by {' '.join(row['line'])}" if len(row["line"]) > 1 else "")
+            t.witness[q] = {"shows": "no reply meets it, by the trees of order 1 within two own moves", "line": san_line(start, row["line"])}
+            return f"no reply meets it: {worth(forced)} is forced" + (f", by {' '.join(t.witness[q]['line'])}" if len(row["line"]) > 1 else "")
         if q == "answers":
             rows = {m.uci(): self.after(m.uci(), 0) for m in b.legal_moves}
+            table = lambda val: [{"move": b.san(chess.Move.from_uci(u)), "they_then_obtain": val(u), "by": rows[u]["by"]} for u in rows]
             if t.kind == "our_moves":
+                t.lo, t.hi = 0, 0
+                t.witness[q] = {"shows": "what they obtain at once after each of our moves", "table": table(lambda u: rows[u]["lost"])}
                 t.known[q] = {u: r["lost"] for u, r in rows.items()}
                 free = [b.san(chess.Move.from_uci(u)) for u, r in rows.items() if r["lost"] == 0]
                 t.settled = "every move of ours was read"
@@ -168,10 +216,14 @@ class Questions:
                 meets = {u: max(self.after(u, 1)["lost"], self.after(u, 1)["forced"]) for u in rows}
                 meets = {u: v for u, v in meets.items() if v < t.known["forced"]}
             t.known[q] = meets
+            t.witness[q] = {"shows": "each of our moves, and what they obtain after it: a move meets the threat where that is less than what was at stake",
+                            "table": [{**row, "meets": u in meets} for u, row in zip(rows, table(lambda u: max(rows[u]["lost"], rows[u].get("forced", 0))))]}
             if not meets:
+                t.lo = t.hi
                 t.settled = "no move of ours meets it"
                 return "no move of ours meets it"
             least = min(meets.values())
+            t.lo = least
             best = [u for u, v in meets.items() if v == least]
             t.known["least"] = least
             t.known["best"] = best
@@ -183,6 +235,9 @@ class Questions:
             clear = [u for u, v in back.items() if v == 0]
             t.known["clear"] = clear
             t.settled = "met, and nothing forced follows" if clear and t.known["least"] == 0 else "met at a cost, or something forced follows: the reading here goes no further"
+            t.lo = t.hi = t.known["least"] + (0 if clear else min(back.values(), default=0))
+            t.witness[q] = {"shows": "after each move that meets it at the least cost, what they force within a move",
+                            "table": [{"move": b.san(chess.Move.from_uci(u)), "they_then_force": v, "by": self.after(u, 1).get("forced_by", [])} for u, v in back.items()]}
             sans = ", ".join(b.san(chess.Move.from_uci(u)) for u in (clear or list(back))[:6])
             return (f"after {sans} they force nothing within a move" if clear else f"after every move that meets it they force something within a move ({sans})")
         if q == "leaves":
@@ -190,6 +245,8 @@ class Questions:
             t.known[q] = r["lost"]
             t.known["net"] = (LS.MATE if r["mates"] else t.stake) - r["lost"]
             t.settled = "what it leaves was read"
+            t.lo = t.hi = t.known["net"]
+            t.witness[q] = {"shows": "the move, then the most they obtain at once", "line": [t.about["san"], *r["by"][:1]], "they_then_obtain": r["lost"]}
             return f"after {t.about['san']} they obtain at once: {worth(r['lost']) if r['lost'] else 'nothing'}" + (f" ({', '.join(r['by'])})" if r["by"] else "") + f"; it nets {worth(t.known['net'])}"
         raise ValueError(q)
 
@@ -273,7 +330,7 @@ class Questions:
         emit(RD.stage("threats", time.time() - t0, said, moves=[RD.move(b, r["move"]) for r in look["can_take"] + look["can_threaten"]], slot="threats", kind="lambda",
                       own_moves=look["moves"], raised=[t.said() for t in topics], **{k: look[k] for k in ("order", "in_check", "made", "fused", *[key for key, _ in LISTS])}))
         # (2) ROUNDS: every topic its word; the one told `spend` is asked; none told `spend`: done
-        why_done, n = "no topic is given energy", 0
+        why_done, n, outcomes = "no topic is given energy", 0, []
         while True:
             n += 1
             words = self.propose(topics, look)
@@ -287,12 +344,20 @@ class Questions:
                 break
             t0 = time.time()
             named = spend.said()   # as it stood when it was given energy: the stake may be learned by the asking
+            before, hand_before = (spend.range, spend.width), hand
             q, heard = spend.next, self.ask(spend)
             self._asked_kinds.add(q)
             if q == "holds" and spend.kind in OURS:
                 self._forces[spend.about["move"]] = spend.known["forced"]
-            emit(RD.stage(f"round {n}: {named}", time.time() - t0, f"{q}: {heard}", slot="ask", kind="lambda", topic=spend.plain(), question=q))
             got = self.choose(look)
+            # THE OUTCOME OF THE QUESTION (the proposer's bet, checked): what it removed from the topic's range, whether it closed it,
+            # whether the move in hand changed, what it took
+            outcome = {"question": q, "topic": spend.id, "seconds": round(time.time() - t0, 6), "range_before": before[0], "range_after": spend.range,
+                       "width_removed": None if before[1] is None or spend.width is None else before[1] - spend.width, "learned_the_stake": before[1] is None and spend.width is not None,
+                       "closed": spend.width == 0, "settled": bool(spend.settled), "hand_changed": got is not None and got[0] != hand_before}
+            outcomes.append(outcome)
+            emit(RD.stage(f"round {n}: {named}", outcome["seconds"], f"{q}: {heard}", slot="ask", kind="lambda", topic=spend.plain(), question=q,
+                          witness=spend.witness.get(q), outcome=outcome))
             if got is not None:
                 have(got[0], f"the best of the moves read after round {n}")
         # (3) CHOOSE
@@ -306,9 +371,14 @@ class Questions:
         move = chess.Move.from_uci(u)
         rests = [t.id for t in topics if (t.kind in AGAINST_US and u in t.known.get("answers", {})) or (t.kind in OURS and t.about.get("move") == u and t.asked) or t.kind == "our_moves" and t.asked]
         unmet = [t.said() for t in topics if t.kind in AGAINST_US and "answers" in t.asked and u not in t.known.get("answers", {})]
+        closed = [t for t in topics if t.asked and t.width == 0]
+        told = {"questions": len(outcomes), "changed_the_move": sum(o["hand_changed"] for o in outcomes), "closed_a_topic": sum(o["closed"] for o in outcomes),
+                "width_removed": sum(o["width_removed"] or 0 for o in outcomes), "seconds": round(sum(o["seconds"] for o in outcomes), 6)}
+        because = [{"topic": t.id, "claim": t.said(), "range": t.range, "settled": t.settled, "witness": t.witness} for t in topics if t.id in rests]
         text = (f"{b.san(move)}: it keeps {worth(net)} by what was read" + (f" and forces {worth(forces)}" if forces else "")
                 + (f"; {equal - 1} other moves are its equals and nothing read tells them apart" if equal > 1 else "") + (f"; NOT MET: {'; '.join(unmet)}" if unmet else "")
-                + f"; done because {why_done}; rests on {len(rests)} topics")
-        emit(RD.stage("the choice", 0.0, text, moves=[RD.move(b, move)], slot="choose", kind="from_topics", net=net, forces=forces, equal=equal, rests_on=rests, not_met=unmet, done=why_done, rounds=n))
+                + f"; done because {why_done}; rests on {len(rests)} topics; of {told['questions']} questions asked {told['changed_the_move']} changed the move in hand and {told['closed_a_topic']} closed a topic")
+        emit(RD.stage("the choice", 0.0, text, moves=[RD.move(b, move)], slot="choose", kind="from_topics", net=net, forces=forces, equal=equal, rests_on=rests, because=because, not_met=unmet, done=why_done, rounds=n,
+                      outcomes=told, left_open=[t.id for t in topics if t.width != 0]))
         emit(RD.end(RD.move(b, move), "topics"))
         return Turn(move, ev)
