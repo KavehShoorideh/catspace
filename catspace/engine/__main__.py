@@ -1,7 +1,7 @@
 """THE ENGINE'S COMMAND LINE (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); the head of `catspace/engine/__init__.py`).
 
-    python -m catspace.engine analyse "<fen>" [--seconds S] [--json]
-    python -m catspace.engine play "<fen>" [--against self|stdin|stockfish] [--seconds S] [--most N] [--json]
+    python -m catspace.engine analyse "<fen>" [--loop as_built|by_questions] [--seconds S] [--json]
+    python -m catspace.engine play "<fen>" [--loop ...] [--against self|stdin|stockfish] [--seconds S] [--most N] [--json]
     python -m catspace.engine slots
 
 Takes: a position (FEN; `start` is the game's own first position). Gives: by default lines a person reads, one a stage, a change of the
@@ -16,7 +16,7 @@ import sys
 
 import chess
 
-from catspace.engine import SLOTS, Engine
+from catspace.engine import SLOTS, engine
 from catspace.engine.interface import MOST, SECONDS
 
 
@@ -49,7 +49,7 @@ def main(argv: list[str]) -> int:
         for name, s in SLOTS.items():
             print(f"{name}: {s['state']}\n   takes: {s['takes']}\n   gives: {s['gives']}\n   exists: {s['exists']}\n   where: {', '.join(s['where'])}")
         return 0
-    opt = {"--seconds": None, "--against": "self", "--most": str(MOST)}
+    opt = {"--seconds": None, "--against": "self", "--most": str(MOST), "--loop": "as_built"}
     as_json, rest = False, []
     while argv:
         if argv[0] == "--json":
@@ -72,9 +72,9 @@ def main(argv: list[str]) -> int:
 
     seconds = None if opt["--seconds"] is None else float(opt["--seconds"])
     if what == "analyse":
-        Engine().analyse(fen, seconds, out)
+        engine(opt["--loop"]).analyse(fen, seconds, out)
     else:
-        Engine().play(fen, opt["--against"], SECONDS if seconds is None else seconds, int(opt["--most"]), on_event=out)
+        engine(opt["--loop"]).play(fen, opt["--against"], SECONDS if seconds is None else seconds, int(opt["--most"]), on_event=out)
     return 0
 
 

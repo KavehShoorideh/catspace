@@ -4,24 +4,26 @@ very clear that this is it").
 
 Everything that asks the engine anything comes through here, and through nothing else:
 
-    from catspace.engine import Engine
-    engine = Engine()
-    record = engine.analyse(fen)                       # ANALYSIS MODE: one position read to its end; the record `reading/1`
-    game = engine.play(fen, against="self")            # GAME MODE: play on from a position; the record `game/1`
-    session = engine.take(fen)                         # or step by step: a position taken in and carried
+    from catspace.engine import engine
+    e = engine()                                       # the kind of loop by its name (`LOOPS`); `Engine` is the abstract class
+    record = e.analyse(fen)                            # ANALYSIS MODE: one position read to its end; the record `reading/1`
+    game = e.play(fen, against="self")                 # GAME MODE: play on from a position; the record `game/1`
+    session = e.take(fen)                              # or step by step: a position taken in and carried
     session.apply("e2e4"); session.read(); session.move(seconds=5)
 
     python -m catspace.engine analyse "<fen>" [--seconds S] [--json]
     python -m catspace.engine play "<fen>" [--against self|stdin|stockfish] [--seconds S] [--most N] [--json]
+    (both take `--loop as_built|by_questions`)
 
 WHERE THINGS ARE:
-    `interface.py`   `Engine`, `Session`; the LOOP behind them, a door (`LOOPS`); the SLOTS the loop by questions will fill (`SLOTS`,
+    `interface.py`   `Engine` (abstract), `Session`, `engine()`; the LOOP, a door (`LOOPS`); the SLOTS of the loop by questions (`SLOTS`,
                      each written as what it takes and gives, with the piece that exists for it and where that piece lives today).
+    `by_questions.py`    the loop by questions, as far as it is built.   `lambda_search.py`    the lambda search, standing alone.
     `reading.py`     the format of what comes out: the events and the record `reading/1` of one reading, `game/1` of a game.
     `__main__.py`    the command line above.
 What is NOT here yet is said in `SLOTS`: the pieces live where they were built and are slotted in one at a time (`docs/ENGINE_INVENTORY.md`,
 written by `inventory.py`, counts what the engine calls today and what it does not).
 """
-from catspace.engine.interface import LOOPS, SLOTS, Engine, Session
+from catspace.engine.interface import LOOPS, SLOTS, Engine, Session, engine
 
-__all__ = ["Engine", "Session", "LOOPS", "SLOTS"]
+__all__ = ["engine", "Engine", "Session", "LOOPS", "SLOTS"]

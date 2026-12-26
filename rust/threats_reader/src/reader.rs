@@ -402,7 +402,7 @@ impl Trees {
     /// `threatens`: `h` is after an attacker move: whether that move is of order n (the defender passing, a lower tree has value 1). In check there is
     /// no pass: the defender must answer and the threat stands (ours). NO PASS AGAINST A BOXED KING: every real move of a boxed side is read.
     /// The Python returns the lower tree, ("check", ...) or None; every caller asks only whether it is None.
-    fn threatens(&mut self, h: &Hist, n: usize, d: i32) -> Result<bool, Fuse> {
+    pub(crate) fn threatens(&mut self, h: &Hist, n: usize, d: i32) -> Result<bool, Fuse> {
         let pos = h.pos;
         if pos.is_check() {
             return Ok(true);

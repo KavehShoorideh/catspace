@@ -39,6 +39,7 @@
 //! The `why` strings are the Python's word for word. Every function releases the GIL while it reads.
 
 mod ask;
+mod lambda;
 mod limits;
 mod mate;
 mod measure;
@@ -109,6 +110,39 @@ fn lowest_order(
             .map(|r| (r.order, r.line.ucis(), r.why.text(), r.made))
     });
     r.map_err(|NoDepthOfOrder(n)| PyKeyError::new_err(n))
+}
+
+/// THE LAMBDA SEARCH, STANDING ALONE (`lambda.rs`, its head): every first move of the attacker that is a threat of order 0 or 1.
+#[pyfunction]
+#[pyo3(signature = (fen, attacker_white, order=1, depth=3, fuse=limits::FUSE_POSITIONS))]
+fn lambda_threats<'py>(py: Python<'py>, fen: &str, attacker_white: bool, order: usize, depth: i32, fuse: u64) -> PyResult<Bound<'py, PyDict>> {
+    if order > 1 {
+        return Err(PyValueError::new_err("the standing lambda search reads orders 0 and 1"));
+    }
+    if depth < 3 && order == 1 {
+        return Err(PyValueError::new_err("a threat of order 1 needs a depth of at least 3 plies: the threat, a reply, the goal"));
+    }
+    let pos = pos_of(fen)?;
+    let t = py.allow_threads(|| lambda::threats(&pos, Color::from_white(attacker_white), order, depth, fuse));
+    let d = PyDict::new(py);
+    d.set_item("passed", t.passed)?;
+    d.set_item("no_pass", t.no_pass)?;
+    d.set_item("made", t.made)?;
+    d.set_item("fused", t.fused)?;
+    let rows = PyList::empty(py);
+    for r in t.rows {
+        let x = PyDict::new(py);
+        x.set_item("move", r.first)?;
+        x.set_item("order", r.order)?;
+        x.set_item("stake", r.stake)?;
+        x.set_item("forced", r.forced)?;
+        x.set_item("check", r.check)?;
+        x.set_item("line", r.line)?;
+        x.set_item("answers", r.answers)?;
+        rows.append(x)?;
+    }
+    d.set_item("rows", rows)?;
+    Ok(d)
 }
 
 #[pyfunction]
@@ -696,6 +730,7 @@ fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(no_move, m)?)?;
     m.add_function(wrap_pyfunction!(lowest_order, m)?)?;
     m.add_function(wrap_pyfunction!(most_at_stake, m)?)?;
+    m.add_function(wrap_pyfunction!(lambda_threats, m)?)?;
     m.add_function(wrap_pyfunction!(safe_moves, m)?)?;
     m.add_function(wrap_pyfunction!(forced_no_move, m)?)?;
     m.add_function(wrap_pyfunction!(draws, m)?)?;

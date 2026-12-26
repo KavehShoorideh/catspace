@@ -10,13 +10,17 @@ WHAT IT IS. Two things a caller can do with a position, and one object for doing
         either side and carries what is known; `session.read(...)` reads the position now; `session.move(...)` reads it and plays the move.
 What comes out is always the formats of `reading.py` and nothing else.
 
-THE LOOP IS A DOOR, `LOOPS`. What reads a position and gives a move is one kind behind `Engine(loop=...)`:
+THE ENGINE IS AN ABSTRACT CLASS (stage AK; Kaveh 2026-12-25: "an engine should be an abstract kind of class"). `Engine` holds what every
+engine does the same way (`take`, `analyse`, `play`) and leaves ONE thing to its kinds: `reader(fen)`, what reads a position and gives a
+move. `engine(loop="as_built", **options)` makes one by its name in `LOOPS`; `Engine` itself cannot be made.
+THE LOOP IS A DOOR, `LOOPS`, each kind a class of `Engine`:
   `as_built`      the move loop as it was built (`experiments/explain/move_loop.py`, `Analysis`): its stages in a fixed order, cheapest
                   first. KEPT AND THE DEFAULT, because it is the one that works today. Why it is not the aim: nothing in it decides what to
                   ask next or how far to go, and one stage of its ten is made from the table of facts (`tests/test_reading.py`).
   `by_questions`  THE AIM (Kaveh 2026-12-25: "let's look at the threats ... the most immediate threats. And if we see a high value immediate
                   threat, we focus on that ... two decisions. One is ... what is the next question to ask, and then 2 is how deep to go on
-                  that question ... 2 layers of proposers"). NOT BUILT: asking for it says so. It is the loop below over `SLOTS`.
+                  that question ... 2 layers of proposers"). BUILT AS FAR AS ITS FIRST STEP (`by_questions.py`): the slot `threats` is
+                  filled, every other slot is EMPTY, and nothing chooses its move: the record says so. It is the loop below over `SLOTS`.
 
 THE SLOTS of the loop by questions, written here before any body (`SLOTS`: what each takes and gives, and the piece that exists for it):
     known = {}                                   # the rows of the one table, by name
@@ -37,6 +41,7 @@ INVENTED numbers, named: 5 seconds a move and 200 moves at most in game mode, 0.
 from __future__ import annotations
 
 import sys
+from abc import ABC, abstractmethod
 
 import chess
 
@@ -49,8 +54,8 @@ SLOTS = {
     "threats": {
         "takes": "a position, a side, an order (0: it obtains the goal in one move; 1: it threatens to, were the other side to pass)",
         "gives": "questions: (name, side, order, the most at stake), and the rows of the table already answered on the way",
-        "state": "EMPTY", "exists": "lambda search by order, the published method, goals mate and material",
-        "where": ["catspace/incubator/analyst/experiments/threats/threat_reader.py", "rust/threats_reader/src/lib.rs"]},
+        "state": "FILLED: lambda", "exists": "the lambda search standing alone: every threat of order 0 and 1, two own moves, both sides",
+        "where": ["catspace/engine/lambda_search.py", "rust/threats_reader/src/lambda.rs", "rust/threats_reader/src/reader.rs"]},
     "next_question": {
         "takes": "the open questions, and what is known (the rows of the table by name)",
         "gives": "the one question to spend on next, or none: PROPOSER ONE",
@@ -79,21 +84,6 @@ SLOTS = {
 }
 
 
-class NotBuilt(NotImplementedError):
-    """A kind that is written as an interface and has no body yet."""
-
-
-def _as_built(fen: str, options: dict):
-    # the one place the engine reaches the move loop as it was built; it leaves when the loop by questions is slotted
-    from catspace.incubator.analyst.experiments.explain import move_loop as M
-    return M.Analysis.take(fen, **{"planner": "none", **options})
-
-
-def _by_questions(fen: str, options: dict):
-    raise NotBuilt("the loop by questions is not built: its slots are written in `catspace/engine/interface.py` (`SLOTS`) and every one is EMPTY")
-
-
-LOOPS = {"as_built": _as_built, "by_questions": _by_questions}
 AGAINST = ("self", "stdin", "stockfish")
 
 
@@ -141,16 +131,21 @@ class Session:
         return turn.record()
 
 
-class Engine:
-    """THE ENGINE (the head). `loop`: the kind of `LOOPS`; `options` go to that kind."""
+class Engine(ABC):
+    """THE ENGINE (the head): abstract. A kind gives `reader`; everything a caller uses is here and is the same for every kind."""
 
-    def __init__(self, loop: str = "as_built", **options):
-        if loop not in LOOPS:
-            raise ValueError(f"no loop `{loop}`: {sorted(LOOPS)}")
-        self.loop, self.options = loop, options
+    name = ""
+
+    def __init__(self, **options):
+        self.options = options
+
+    @abstractmethod
+    def reader(self, fen: str):
+        """What reads a position, for this kind: an object with `.board`, `.apply(move)`, and `.read(limit, on_event)` giving a turn
+        with `.move` and `.record()`."""
 
     def take(self, fen: str) -> Session:
-        return Session(LOOPS[self.loop](fen, self.options))
+        return Session(self.reader(fen))
 
     def analyse(self, fen: str, seconds: float | None = None, on_event=None) -> dict:
         return self.take(fen).read(seconds, on_event)
@@ -205,3 +200,34 @@ class Engine:
                 outside.quit()
         emit(RD.over(s.result, why))
         return RD.fold_game(events)
+
+
+class AsBuilt(Engine):
+    """The move loop as it was built (the head, `as_built`). With no planner and no player unless they are given."""
+
+    name = "as_built"
+
+    def reader(self, fen: str):
+        # the one place the engine reaches the move loop as it was built; it leaves when the loop by questions chooses its own move
+        from catspace.incubator.analyst.experiments.explain import move_loop as M
+        return M.Analysis.take(fen, **{"planner": "none", **self.options})
+
+
+class ByQuestions(Engine):
+    """The loop by questions, as far as it is built (the head, `by_questions`; `by_questions.py`)."""
+
+    name = "by_questions"
+
+    def reader(self, fen: str):
+        from catspace.engine.by_questions import Questions
+        return Questions(fen, **self.options)
+
+
+LOOPS = {"as_built": AsBuilt, "by_questions": ByQuestions}
+
+
+def engine(loop: str = "as_built", **options) -> Engine:
+    """An engine by the name of its loop (`LOOPS`)."""
+    if loop not in LOOPS:
+        raise ValueError(f"no loop `{loop}`: {sorted(LOOPS)}")
+    return LOOPS[loop](**options)

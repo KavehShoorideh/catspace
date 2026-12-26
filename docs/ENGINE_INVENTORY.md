@@ -4,8 +4,8 @@ Written by `python -m catspace.engine.inventory`; do not edit by hand. A count b
 made and what it does not read. Nothing was moved. A file not called keeps its head in `docs/PIECE_INDEX.md` and its capability in
 `docs/PIECE_MAP.md`.
 
-OBS inventory: Python files called by the engine 147, not called 1337
-OBS inventory: tests of called files only 106 of 364
+OBS inventory: Python files called by the engine 149, not called 1337
+OBS inventory: tests of called files only 107 of 365
 OBS inventory: Rust crates called 8 of 18
 OBS inventory: called files of the older analyst (its top folder and discovery) 106
 
@@ -14,7 +14,7 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 | Files | Folder |
 |---|---|
 | 3 | `catspace` |
-| 5 | `catspace/engine` |
+| 7 | `catspace/engine` |
 | 1 | `catspace/incubator` |
 | 45 | `catspace/incubator/analyst` |
 | 61 | `catspace/incubator/analyst/discovery` |
@@ -34,8 +34,10 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 - `catspace/__init__.py`: catspace -- the wrapper: it wires the research components together and exposes them to deployment.
 - `catspace/engine/__init__.py`: THE ENGINE: THIS IS THE ONE INTERFACE (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); Kaveh: "a simple interface that, when loads, is abl
 - `catspace/engine/__main__.py`: THE ENGINE'S COMMAND LINE (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); the head of `catspace/engine/__init__.py`).
+- `catspace/engine/by_questions.py`: THE LOOP BY QUESTIONS, ITS FIRST STEP (2026-12-25, stage AK; SYSTEM_SPEC 9, 'DERIVED FACTS', (47), (48); Kaveh: "one iteration of the engine should th
 - `catspace/engine/interface.py`: THE ENGINE'S INTERFACE: `Engine`, `Session`, THE LOOP AS A DOOR, THE SLOTS (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); the head of `c
 - `catspace/engine/inventory.py`: THE INVENTORY: WHAT THE ENGINE CALLS TODAY AND WHAT IT DOES NOT (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); Kaveh: "move everything e
+- `catspace/engine/lambda_search.py`: THE LAMBDA SEARCH, STANDING ALONE: THE THREATS OF A POSITION BY ORDER (2026-12-25, stage AK; SYSTEM_SPEC 9, 'DERIVED FACTS', (48); Kaveh: "a clean int
 - `catspace/engine/reading.py`: THE READING AS A RECORD, SENT PIECE BY PIECE (2026-12-25, stage AI; moved here from experiments/explain the same day, stage AJ: the format is the engi
 - `catspace/incubator/__init__.py`: catspace/incubator -- the dedicated home for code that doesn't have a home yet (Kaveh 2026-07-23: "if there's something that you don't know where it b
 - `catspace/incubator/analyst/__init__.py`: catspace.incubator.analyst -- the layered position analyst (Kaveh 2026-09-04).
@@ -249,6 +251,7 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 - `tests/test_goal_field.py`
 - `tests/test_graph_policy.py`
 - `tests/test_iqe.py`
+- `tests/test_lambda_search.py`
 - `tests/test_least_loss_keeps_material.py`
 - `tests/test_ledger.py`
 - `tests/test_mate_proof.py`

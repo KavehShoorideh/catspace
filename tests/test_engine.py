@@ -10,10 +10,9 @@ import sys
 
 import pytest
 
-from catspace.engine import LOOPS, SLOTS, Engine
+from catspace.engine import LOOPS, SLOTS, Engine, engine
 from catspace.engine import inventory as INV
 from catspace.engine import reading as RD
-from catspace.engine.interface import NotBuilt
 
 BACK_RANK = "6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1"
 TWO = "6k1/5ppp/8/8/8/8/R7/4K3 b - - 0 1"   # black to move first, then the rook mates on the back rank unless black made room
@@ -21,15 +20,15 @@ TWO = "6k1/5ppp/8/8/8/8/R7/4K3 b - - 0 1"   # black to move first, then the rook
 
 def test_analysis_mode_a_position_in_the_record_out():
     sent = []
-    rec = Engine().analyse(BACK_RANK, on_event=sent.append)
+    rec = engine().analyse(BACK_RANK, on_event=sent.append)
     assert rec["format"] == RD.FORMAT and rec["mode"]["kind"] == "analysis" and rec["position"]["fen"] == BACK_RANK
     assert rec["move"]["san"] == "Ra8#" and rec == RD.fold(sent)
-    assert Engine().analyse(BACK_RANK, seconds=3.0)["mode"] == {"kind": "game", "limit_seconds": 3.0}
+    assert engine().analyse(BACK_RANK, seconds=3.0)["mode"] == {"kind": "game", "limit_seconds": 3.0}
 
 
 def test_game_mode_played_on_from_a_position_and_the_record_of_the_game():
     sent = []
-    game = Engine().play(BACK_RANK, against="self", seconds=3.0, on_event=sent.append)
+    game = engine().play(BACK_RANK, against="self", seconds=3.0, on_event=sent.append)
     assert game == RD.fold_game(sent) and game["format"] == RD.GAME
     assert game["result"] == "1-0" and game["why"] == "the rules" and game["engine_plays"] == ["white", "black"]
     assert [m["move"]["san"] for m in game["moves"]] == ["Ra8#"] and game["moves"][0]["by"] == "engine"
@@ -44,14 +43,14 @@ def test_the_other_side_is_asked_for_its_move_and_a_limit_of_moves_stops_the_pla
         asked.append(session.fen)
         return "h7h6"
 
-    game = Engine().play(TWO, seconds=3.0, most=2, engine_plays=["white"], ask=other)
+    game = engine().play(TWO, seconds=3.0, most=2, engine_plays=["white"], ask=other)
     assert asked == [TWO] and [m["by"] for m in game["moves"]] == ["other", "engine"]
     assert game["moves"][0]["reading"] is None and game["moves"][1]["reading"] is not None
     assert game["why"] == "2 moves were made" and game["result"] == "*"
 
 
 def test_a_session_carries_a_position_across_moves_of_either_side():
-    s = Engine().take(TWO)
+    s = engine().take(TWO)
     assert not s.white_to_move and "h7h6" in s.legal() and not s.over and s.result == "*"
     assert s.apply("h7h6") == {"uci": "h7h6", "san": "h6"}
     with pytest.raises(ValueError):
@@ -62,18 +61,33 @@ def test_a_session_carries_a_position_across_moves_of_either_side():
     assert played["move"] and not s.white_to_move       # the move was applied
 
 
-def test_the_loop_is_a_door_and_the_aim_says_it_is_not_built():
-    assert set(LOOPS) == {"as_built", "by_questions"}
-    with pytest.raises(NotBuilt):
-        Engine(loop="by_questions").analyse(BACK_RANK)
+def test_the_engine_is_abstract_and_its_loop_a_door():
+    assert set(LOOPS) == {"as_built", "by_questions"} and all(issubclass(k, Engine) for k in LOOPS.values())
+    with pytest.raises(TypeError):
+        Engine()                                         # abstract: a kind gives `reader`
     with pytest.raises(ValueError):
-        Engine(loop="another")
+        engine(loop="another")
+    assert engine().name == "as_built" and engine("by_questions").name == "by_questions"
+
+
+def test_the_loop_by_questions_begins_with_the_threats_and_says_that_nothing_chooses():
+    rec = engine("by_questions").analyse("1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P6/K6N w - - 0 1")
+    assert [s["name"] for s in rec["stages"]] == ["threats", "the choice"] and rec["by"] == "unchosen"
+    threats = rec["stages"][0]["data"]
+    assert threats["slot"] == "threats" and threats["kind"] == "lambda" and threats["own_moves"] == 2
+    assert [(r["san"], r["what"]) for r in threats["must_meet"]] == [("Rxh1#", "mate")]
+    assert "must be met, or it is lost at once: Rxh1# (mate)" in rec["stages"][0]["text"]
+    assert rec["stages"][1]["data"]["kind"] is None and "nothing chose it" in rec["stages"][1]["text"]
+    # it runs end to end in game mode too, a move always in hand
+    game = engine("by_questions").play(BACK_RANK, most=1)
+    assert len(game["moves"]) == 1 and game["moves"][0]["reading"]["by"] == "unchosen"
 
 
 def test_every_slot_is_written_and_points_at_files_that_exist():
     assert list(SLOTS) == ["threats", "next_question", "how_deep", "ask", "choose", "say"]
+    assert {n: s["state"] for n, s in SLOTS.items() if s["state"] != "EMPTY"} == {"threats": "FILLED: lambda"}
     for name, s in SLOTS.items():
-        assert s["takes"] and s["gives"] and s["exists"] and s["state"] == "EMPTY", name
+        assert s["takes"] and s["gives"] and s["exists"], name
         for path in s["where"]:
             assert (INV.ROOT / path).is_file(), (name, path)
 

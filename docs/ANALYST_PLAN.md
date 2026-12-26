@@ -25063,3 +25063,32 @@ NOT DONE, and why: nothing was moved to an archive. Kaveh, while this was built:
   no longer reached. The first cut that frees most: the strike and the choice taken from the table in place of `claim_player`.
 MY MISS, said: I began to plan a move of 1337 files and their tests in one step before the count showed what was tangled.
 COHERENCE CHECK AFTER: in the commit.
+
+STAGE AK (2026-12-25): THE LAMBDA SEARCH STANDING ALONE; THE ENGINE ABSTRACT; THE FIRST STEP OF THE LOOP BY QUESTIONS (SYSTEM_SPEC 9, (48)).
+WHAT WAS MEASURED BEFORE BUILDING, and my error in reading it. I had timed "the lambda trees" at 100 to 800 ms a position and said the tree
+  made them slow. Kaveh: "if it's covering all the materials and the king, then how is it slower than the Lambda search? That's the part I
+  don't get". Held to the same depth and split (one run, the other side to move after our pass, mean of 5 calls):
+  OBS same depth 2 `rook`: mate proof and material proof as set, order 0: 102.07 ms (stake 1); ... order 1: 103.77 ms (stake 3); no mate proof, order 0: 53.42 ms (stake 1); no mate proof, order 1: 53.47 ms (stake 3); neither proof, order 0: 0.01 ms (stake 0); neither proof, order 1: 0.06 ms (stake 3)
+  OBS same depth 2 `a middlegame position`: mate proof and material proof as set, order 0: 188.90 ms (stake 0); ... order 1: 191.61 ms (stake 0); no mate proof, order 0: 91.60 ms (stake 0); no mate proof, order 1: 92.41 ms (stake 0); neither proof, order 0: 0.03 ms (stake 0); neither proof, order 1: 0.99 ms (stake 0)
+  OBS same depth 2 `start`: mate proof and material proof as set, order 0: 134.74 ms (stake 0); ... order 1: 134.42 ms (stake 0); no mate proof, order 0: 64.15 ms (stake 0); no mate proof, order 1: 66.16 ms (stake 0); neither proof, order 0: 0.02 ms (stake 0); neither proof, order 1: 0.18 ms (stake 0)
+  The cost was the two searches by proof number that `most_at_stake` runs beside the trees at every call (20000 positions each where
+  nothing is found), not the trees. The facts table on the same positions: 2.0, 11.2 and 4.7 ms.
+SEARCHED BEFORE BUILDING: lambda, threat (one word each). Found and reused whole: `reader::Trees` (the method), `stake_of`, `Hist`, `pass`.
+  Not found: a call that gives every threat and not the one heaviest line, or the trees without the proof searches as a call of its own.
+BUILT: `rust/threats_reader/src/lambda.rs` (`threats`; three tests), `reader.rs` (`Trees::threatens` opened to the crate, nothing else),
+  `lib.rs` (`lambda_threats`); `catspace/engine/lambda_search.py` (`threats`, `look`, the command line; how far in own moves, 2 at first);
+  `catspace/engine/by_questions.py`; `interface.py`: `Engine` abstract, `AsBuilt`, `ByQuestions`, `engine()`; the tests.
+THE LOOK OF BOTH SIDES, one run, mean of 10 calls (rows: must meet / can take / we threaten / they threaten). "3 plies" is two own moves:
+  OBS lambda look `rook`: order 0: 0.05 ms, 20 positions, rows 0/0/0/0; orders 0 and 1, 3 plies: 0.45 ms, 751 positions, rows 0/0/1/2; orders 0 and 1, 5 plies: 0.72 ms, 1206 positions; orders 0 and 1, 7 plies: 1.25 ms, 2154 positions
+  OBS lambda look `queen`: order 0: 0.09 ms, 20 positions, rows 1/0/0/0; orders 0 and 1, 3 plies: 0.86 ms, 1313 positions, rows 1/0/4/8; 5 plies: 1.65 ms, 2597 positions; 7 plies: 2.66 ms, 4056 positions
+  OBS lambda look `a middlegame position`: order 0: 0.12 ms, 20 positions, rows 0/0/0/0; orders 0 and 1, 3 plies: 4.36 ms, 4854 positions, rows 0/0/8/8; 5 plies: 18.20 ms, 19390 positions; 7 plies: 96.28 ms, 97411 positions
+  OBS lambda look `start`: order 0: 0.02 ms, 20 positions, rows 0/0/0/0; orders 0 and 1, 3 plies: 0.63 ms, 820 positions, rows 0/0/0/0
+  OBS lambda look `a busy middlegame`: order 0: 0.12 ms, 20 positions, rows 0/0/0/0; orders 0 and 1, 3 plies: 4.95 ms, 4543 positions, rows 0/0/10/6; 5 plies: 18.56 ms, 17494 positions; 7 plies: 80.83 ms, 69296 positions
+  The rows are the same at 3, 5 and 7 plies on these five; the cost grows about four times a step. Kaveh, seeing it: "Depth 3 and 5 is too
+  much. I think depth 2 is probably the most". The door counts own moves and asks 2.
+WHAT IT FINDS THAT THE TABLE DID NOT: on the rook puzzle, the other side's king steps off b1 and the pawn queens (Kc2: 8 threatened, 3 of it
+  against every reply within two own moves). My account of 2026-12-25 that the table "missed what must be answered at once" there was
+  wrong: at once nothing stands; the threat is of order 1.
+NOT BUILT: the threats as rows of the one table; the table's reads as the reasons under a threat; the proof searches behind `how_deep`;
+  the choice. THE NEXT STEP: `choose` from the look (meet what must be met, take what is heaviest), then the inventory again.
+COHERENCE CHECK AFTER: in the commit.
