@@ -25318,3 +25318,40 @@ NOT BUILT: the question `returns` asked of the move in hand (a traced gap, the n
   imitate; anything trained.
 COHERENCE CHECK AFTER: in the commit.
 
+### STAGE AS (2026-12-26): THE MOVE IS A CLAIM WITH TWO BOUNDS; THE READING ENDS BY THE SEPARATION OF B*; THE THREE PROPOSERS NAMED (SYSTEM_SPEC 9, 'DERIVED FACTS', (56))
+HIS WORDS: "copy the B* search part ... for the structure"; of the singular move, "seems like a ad hoc heuristic addition. If there is a
+  nicer mathematical foundation ... I would like to hear that and then decide"; of learning to search, "isn't that what we're trying to
+  do here? ... a reinforcement learning type thing"; the tactics proposer, the plan proposer, the execution proposer; then "all of this
+  has to be arranged in some sort of a graph of positions ... a cache with like an incremental change on top ... in terms of facts";
+  "build on top of what we have if possible, or start fresh ... Your call."
+LOOKED UP, and how far: B* (Berliner 1979) [S, the encyclopedia page only; the paper and the chess programming page could not be
+  opened]: separation (the lower bound of one child at least the upper bound of every other), prove best (the child with the highest
+  upper bound), disprove rest (the second-highest upper bound), disprove rest pointless until the lower bound of the child with the
+  highest upper bound is the highest lower bound, no further guidance in the paper on which to select, Palay's bounds by null-move
+  searches. Singular extensions and verified null-move pruning [S, forum and wiki summaries]. He, Daume, Eisner 2014 [S, the abstract
+  and a later paper's account]: an oracle that expands only nodes holding the best solution, a selection policy and a pruning policy,
+  trained on the learner's own states. PARADISE (Wilkins 1979 to 1982) [S]: productions that raise plans, a tree of tens of nodes that
+  confirms one, no knowledge for positions without tactics. TO DO before calling the match exact: read the paper.
+BUILT: the proposer kind `bstar` in `by_questions.py` (`bounds`, `_bstar`, the topic kind `candidate`, the choice by bounds), now the
+  default of the loop by questions; `plain` kept behind the door with its why-not; `right_trace.py` judges any kind (`--proposer`);
+  one test added to `tests/test_engine.py`; the tests that are about `plain` name it.
+ONE RUN, the same 400 positions as stage AR (seed 1), directions only:
+  OBS right trace, the proposer bstar: 400 positions, 400 judged, 0 not (no move, or the outside program gave no line)
+  OBS bins: fine 295, declined 5, too_shallow 28, no_question 8, missed_gain 31, quiet 33; a loss is 150 centipawns or more by the outside program at depth 14
+  OBS of 105 losses: 33 shown by a question we have (declined or too shallow), 72 by none (no question, a missed gain, or quiet); loss in centipawns median 267
+  OBS too shallow: seen at plies on, [2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 5, 5, 5, 5, 5, 5, 6, 7, 7, 7, 7, 7, 8, 8, 9, 9, 9]
+  OBS questions asked a position: median 5.0, mean 6.00, most 28; in all 2398
+  OBS plain bin -> bstar bin: [((False, False), 100), ((False, True), 21), ((True, False), 5), ((True, True), 274)]   (fine or not, the kind before then this)
+  OBS same move: 309 of 400
+  against the kind before on the same positions: OBS bins: fine 279, declined 0, too_shallow 36, no_question 8, missed_gain 33, quiet 44; 4555 questions.
+WHAT IT SAYS, with care: fewer losses (105 where 121) with about half the questions (2398 where 4555); no loss is seen one ply on any
+  more. 21 positions mended and 5 broken. THE 5 BROKEN, not traced to a line each: in all five the two kinds hold their moves equal
+  within the horizon and this kind plays the one that makes a threat (the highest upper bound: Bxa2, b5, d4, b4, Rb8) where the kind
+  before played the first listed; the loss lies beyond what is read. Whether a move that threatens is the worse pick among equals is
+  not shown by five cases.
+THE TWO POSITIONS WALKED: after 3.Qh5 it asks 3 questions (15 before) and plays g6, the outside program's best; at the fork it asks
+  Bxd5 what follows, reads Ng6, and plays Nxd5.
+NOT BUILT: the plan proposer, the execution proposer; a tree below the root; a read set narrower than the position (the graph of
+  positions with a change of facts a move: decided, built on what exists, not now); anything trained; the paper read.
+COHERENCE CHECK AFTER: in the commit.
+

@@ -193,7 +193,7 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     from catspace.engine import engine
-    e = engine("by_questions")
+    e = engine("by_questions", proposer="plain")
     everything = engine("by_questions", proposer="all")
     for fen in rest:
         fen = chess.STARTING_FEN if fen == "start" else fen

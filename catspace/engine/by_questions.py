@@ -26,7 +26,9 @@ THE QUESTIONS A TOPIC CAN BE ASKED, in order (`QUESTIONS`):
                         replies, asked here and not in the look). A reply meets it: settled, it can wait. Else `answers`, `returns`.
   a gain of ours:       `leaves` (after it: what they obtain at once). A threat or a check of ours: `holds` first, then `leaves`.
   `our_moves`:          `answers` over every move. Settled then.
-THE PROPOSER, kind `plain` (a rule, the first kind; a learned kind comes behind the same door). Topic by topic:
+THE PROPOSER, kind `plain` (a rule, the first kind; KEPT behind the door and no longer the default since stage AS. WHY NOT: it
+  disproves and never proves; three questions of four it asks are wasted and the move it plays is not asked what follows it,
+  SYSTEM_SPEC 9, (55), (56)). Topic by topic:
   `no`     it has no question left; or WHAT IS IN HAND ALREADY KEEPS AT LEAST WHAT IS AT STAKE ON IT (the stop rule of the older agenda,
            `discovery/agenda.py`: "the best claim's value is at least the stake of every open question"): for a gain, the move in hand
            nets as much; for a threat, the move in hand meets it and nothing forced follows.
@@ -39,6 +41,17 @@ THE PROPOSER, kind `all` (stage AO): every topic is asked every question it has,
 THE PROPOSER, kind `listed` (stage AR; SYSTEM_SPEC 9, (55)): it is given a list of (topic, question) and asks exactly those, in that
   order, and nothing else; one that cannot be asked (no such topic, or its topic's next question is another) is passed over. NOT A WAY
   TO PLAY: it is how a reading is made again with one question left out, to find which questions were needed (`right_trace.py`).
+THE PROPOSER, kind `bstar`, THE DEFAULT (stage AS; SYSTEM_SPEC 9, (56); Berliner 1979, read in a secondary summary only). EVERY MOVE OF OURS IS A
+  CLAIM WITH TWO BOUNDS (`Questions.bounds`): the UPPER, what it obtains at once less what it gives up at once, less what they force
+  after it where read, plus what it threatens were they to pass (a check not read: mate), brought down to what it forces once `holds`
+  is asked; the LOWER, open until what they force after it is read (`returns`, asked of the move as a topic of its own, the kind
+  `candidate`), then what it obtains less what it gives up less what they force. The first question gives every move what it gives up
+  at once. Then, each round: SEPARATION (the lower bound of one move at least the upper bound of every other) ends the reading and
+  that move is chosen; else PROVE BEST (the move with the highest upper bound is asked its next question) until its lower bound is
+  the highest lower bound; then DISPROVE REST (the move with the next-highest upper bound still above is asked a question that brings
+  it down). Which of the two is applied when is OUR rule (the paper is said to give none): the place a learned proposer enters. The
+  topics of threats against us are not asked: what they obtain or force after a move is read on the move. WHERE IT DIFFERS from B*:
+  no tree below the root, bounds by a probe of fixed length, so a closed bound is closed within the horizon only.
 THE CONTEST OF AN ANSWER (stage AO; SYSTEM_SPEC 9, (52); `contest`): every answer with a table says over how many moves it was read and
 how many of them are well for the side that answers; from that, how narrowly it held and the SIGNAL, positive where the answer hung on
 the move played (whichever way it came out), negative where it could not have been otherwise. With it how far the reading looked and
@@ -81,11 +94,12 @@ from catspace.engine import reading as RD
 from catspace.engine.memory import Known
 
 MOST_ROUNDS = 64   # INVENTED (the head)
-PROPOSERS = ("plain", "all", "listed")
+PROPOSERS = ("plain", "all", "listed", "bstar")
 BRANCH_ORDER = ("by_stake",)   # which reply of theirs is read first while they think (the head; SYSTEM_SPEC 9, (54) (d))
 ENDED_BY_ITSELF = "no topic is given energy"
 QUESTIONS = {"must_meet": ("answers", "returns"), "they_threaten": ("holds", "answers", "returns"), "they_check": ("holds", "answers", "returns"),
-             "can_take": ("leaves",), "we_threaten": ("holds", "leaves"), "we_check": ("holds", "leaves"), "our_moves": ("answers",)}
+             "can_take": ("leaves",), "we_threaten": ("holds", "leaves"), "we_check": ("holds", "leaves"), "our_moves": ("answers",),
+             "candidate": ("returns",)}   # a move of ours as a claim (the kind `bstar`): what they force after it
 AGAINST_US = ("must_meet", "they_threaten", "they_check")
 OURS = ("can_take", "we_threaten", "we_check")
 UNKNOWN = -1   # the stake of a check before its replies are read
@@ -184,7 +198,7 @@ class Topic:
     def said(self) -> str:
         what = {"must_meet": "they {m}: {w}, at once unless met", "they_threaten": "they {m}, threatening {w}", "they_check": "they {m}, a check: {w}",
                 "can_take": "we {m}: {w} at once", "we_threaten": "we {m}, threatening {w}", "we_check": "we {m}, a check: {w}",
-                "our_moves": "what each of our moves gives up at once"}[self.kind]
+                "our_moves": "what each of our moves gives up at once", "candidate": "we {m}: what it keeps once their reply is read"}[self.kind]
         return what.format(m=self.about.get("san", ""), w=worth(self.stake))
 
     def plain(self) -> dict:
@@ -222,7 +236,7 @@ class Turn:
 
 
 class Questions:
-    def __init__(self, fen: str, proposer: str = "plain", memory: Known | None = None, listed=()):
+    def __init__(self, fen: str, proposer: str = "bstar", memory: Known | None = None, listed=()):
         if proposer not in PROPOSERS:
             raise ValueError(f"no proposer `{proposer}`: {PROPOSERS}")
         self.board, self.proposer = chess.Board(fen), proposer
@@ -293,6 +307,20 @@ class Questions:
         """THE SLOT `ask`: the topic's next question answered and kept on it; the words said of it."""
         b, q = self.board, t.next
         t.asked.append(q)
+        if t.kind == "candidate":
+            # THE MOVE AS A CLAIM (stage AS): what they obtain at once after it and what they force within a move; its lower bound closes
+            u = t.about["move"]
+            r = self.after(u, 1)
+            gain = self._gain.get(u, 0)
+            t.known[q] = {"obtains": gain, "they_obtain": r["lost"], "they_force": r["forced"], "mates": r["mates"]}
+            t.lo = t.hi = LS.MATE if r["mates"] else gain - r["lost"] - r["forced"]
+            t.settled = "read through their reply"
+            t.contest[q] = contest(None, None, False)
+            t.plies[q] = {"read": READ_PLIES[q], "found": 4 if r["forced"] else 2 if r["lost"] else None}
+            t.witness[q] = {"shows": "the move, then what they obtain at once and what they force within a move", "line": [t.about["san"], *r["by"][:1], *r.get("forced_by", [])[:1]],
+                            "they_then_obtain": r["lost"], "they_then_force": r["forced"]}
+            return (f"after {t.about['san']} they obtain {worth(r['lost']) if r['lost'] else 'nothing'} at once and force {worth(r['forced']) if r['forced'] else 'nothing'} within a move"
+                    + (f" ({', '.join(r.get('forced_by', []))})" if r["forced"] else "") + f"; it keeps {worth(t.lo)}")
         if q == "holds":
             # DOES A REPLY MEET IT: the lambda search with the replies, asked once a side and kept (`lambda_search.threats(replies=True)`)
             white = b.turn if t.kind in OURS else not b.turn
@@ -386,9 +414,40 @@ class Questions:
         force = dict(self._forces)   # what a move of ours forces, where a topic asked whether a reply meets it
         return {u: (LS.MATE if r.get("mates") else gain.get(u, 0) - r["lost"] - r.get("forced", 0), force.get(u, 0)) for u, r in self._after.items() if "lost" in r}
 
+    def bounds(self, topics: list) -> dict:
+        """THE TWO BOUNDS OF EVERY MOVE READ (the head, the kind `bstar`): uci -> (lower or None while open, upper)."""
+        threat = {t.about["move"]: t for t in topics if t.kind in ("we_threaten", "we_check")}
+        out = {}
+        for u, r in self._after.items():
+            if "lost" not in r:
+                continue
+            if r.get("mates"):
+                out[u] = (LS.MATE, LS.MATE)
+                continue
+            base, t = self._gain.get(u, 0) - r["lost"], threat.get(u)
+            more = 0 if t is None else t.known["forced"] if "holds" in t.asked else LS.MATE if t.stake == UNKNOWN else t.stake
+            out[u] = (base - r["forced"] if "forced" in r else None, min(LS.MATE, base - r.get("forced", 0) + more))
+        return out
+
+    def _best(self, topics: list):
+        """Of the moves read, by their bounds: (the one with a closed lower bound that is highest, else the highest upper bound; the bounds)."""
+        bd = self.bounds(topics)
+        if not bd:
+            return None, bd
+        order = [m.uci() for m in self.board.legal_moves if m.uci() in bd]
+        return max(order, key=lambda u: (bd[u][0] is not None, bd[u][0] if bd[u][0] is not None else bd[u][1], bd[u][1])), bd
+
     def choose(self, look: dict):
         """THE SLOT `choose`, the kind `from_topics`: (the move, its net, what it forces, how many moves are its equals), or None
-        where no move was read. Among equals the first in the order the rules give the moves: nothing read tells them apart."""
+        where no move was read. Among equals the first in the order the rules give the moves: nothing read tells them apart.
+        Under the proposer `bstar` the move is the one its bounds put first, and its equals are the moves not separated from it."""
+        if self.proposer == "bstar":
+            u, bd = self._best(self._topics)
+            if u is None:
+                return None
+            lo = bd[u][0]
+            keeps = lo if lo is not None else bd[u][1]
+            return u, keeps, self._forces.get(u, 0), sum(1 for v in bd if v == u or lo is None or bd[v][1] > lo or (bd[v][1] == lo and bd[v][0] == lo))
         nets = self.nets(look)
         if not nets:
             return None
@@ -401,6 +460,8 @@ class Questions:
 
     def propose(self, topics: list, look: dict) -> dict:
         """THE SLOT `propose`, the kind `plain` (the head): for every topic its word and the reason."""
+        if self.proposer == "bstar":
+            return self._bstar(topics)
         if self.proposer == "listed":
             words = {t.id: ("no", "not the next in the list") for t in topics}
             while self._todo:
@@ -430,6 +491,63 @@ class Questions:
                 words[t.id] = ("spend", f"the heaviest open topic: its next question is `{t.next}`") if t is first else ("wait", f"a heavier topic is open ({first.said()})")
         return words
 
+    def _bstar(self, topics: list) -> dict:
+        """THE KIND `bstar` (the head): separation, else prove best, else disprove rest. A move asked as a claim gets its topic here."""
+        words = {t.id: ("no", "not asked by this kind: what they obtain or force after a move is read on the move") for t in topics}
+        first = next(t for t in topics if t.kind == "our_moves")
+        if first.next is not None:
+            words[first.id] = ("spend", "every move of ours gets its bounds: what each gives up at once")
+            return words
+        bd = self.bounds(topics)
+        if not bd:
+            return words
+        by_move = {t.about["move"]: t for t in topics if t.kind == "candidate"}
+        threat = {t.about["move"]: t for t in topics if t.kind in ("we_threaten", "we_check")}
+        order = sorted(bd, key=lambda u: (-bd[u][1], -(bd[u][0] if bd[u][0] is not None else -LS.MATE - 1)))   # the highest upper bound first
+        b = order[0]
+        lo_b = bd[b][0]
+
+        def claim(u: str) -> Topic:
+            if u not in by_move:
+                t = Topic(f"candidate:{u}", "candidate", UNKNOWN, {"move": u, "san": self.board.san(chess.Move.from_uci(u))})
+                t.lo, t.hi = -LS.MATE, bd[u][1]
+                by_move[u] = t
+                topics.append(t)
+                words[t.id] = ("no", "")
+            return by_move[u]
+
+        def spend(t: Topic, why: str) -> dict:
+            words[t.id] = ("spend", why)
+            return words
+
+        def lowers(u: str):
+            """A question that can bring the upper bound of `u` down: does a reply meet its threat, else what they force after it."""
+            if u in threat and "holds" not in threat[u].asked:
+                return threat[u]
+            return claim(u) if "forced" not in self._after[u] else None
+
+        if lo_b is not None and all(lo_b >= bd[u][1] for u in order[1:]):
+            for t in topics:
+                if t.kind == "candidate" and t.about["move"] == b:
+                    words[t.id] = ("no", "SEPARATED: its lower bound is at least the upper bound of every other move")
+            return words
+        highest_lo = max((bd[u][0] for u in bd if bd[u][0] is not None), default=None)
+        if lo_b is None or lo_b < highest_lo:
+            # PROVE BEST: the move with the highest upper bound is asked its next question
+            t = claim(b) if "forced" not in self._after[b] else lowers(b)
+            if t is not None:
+                return spend(t, f"PROVE BEST: {self.board.san(chess.Move.from_uci(b))} has the highest upper bound ({worth(bd[b][1])}) and its lower bound is {'open' if lo_b is None else 'not the highest'}")
+        for u in order[1:] if lo_b is not None else order:
+            if lo_b is not None and bd[u][1] <= lo_b:
+                break
+            t = lowers(u)
+            if t is not None:   # DISPROVE REST: the next-highest upper bound that still stands above and can be asked
+                return spend(t, f"DISPROVE REST: {self.board.san(chess.Move.from_uci(u))} could still keep {worth(bd[u][1])}, above what {self.board.san(chess.Move.from_uci(b))} is shown to keep")
+        t = lowers(b)
+        if t is not None:
+            return spend(t, f"the upper bound of {self.board.san(chess.Move.from_uci(b))} is asked: nothing else is left to ask")
+        return words   # not separated, and nothing left to ask within the horizon: said by the choice (its equals)
+
     # ------------------------------------------------------------------------------------------------ one reading
     def read(self, limit: float | None = None, on_event=None) -> Turn:
         b, ev, began = self.board, [], time.time()
@@ -438,6 +556,8 @@ class Questions:
         self._forces: dict = {}     # our move -> what it forces, once a topic asked
         self._asked_kinds: set = set()
         self._todo = list(self.listed)
+        self._gain: dict = {}       # our move -> what it obtains at once (the look)
+        self._topics: list = []
 
         def emit(e: dict) -> None:
             ev.append(e)
@@ -477,11 +597,12 @@ class Questions:
                   + [Topic(f"we_threaten:{r['move']}", "we_threaten", r["stake"], r) for r in look["can_threaten"]]
                   + [Topic(f"we_check:{r['move']}", "we_check", UNKNOWN, r) for r in look["can_check"]]
                   + [Topic("our_moves", "our_moves", 0, {})])
+        self._topics, self._gain = topics, {r["move"]: r["stake"] for r in look["can_take"]}
         emit(RD.stage("threats", time.time() - t0, said, moves=[RD.move(b, r["move"]) for r in look["can_take"] + look["can_threaten"]], slot="threats", kind="lambda",
                       own_moves=look["moves"], raised=[t.said() for t in topics], **{k: look[k] for k in ("order", "in_check", "made", "fused", *[key for key, _ in LISTS])}))
         # (2) ROUNDS: every topic its word; the one told `spend` is asked; none told `spend`: done
         why_done, n, outcomes = ENDED_BY_ITSELF, 0, []
-        most = MOST_ROUNDS if self.proposer == "plain" else sum(len(QUESTIONS[t.kind]) for t in topics) + 1   # `all` ends by itself: its questions are counted
+        most = MOST_ROUNDS if self.proposer == "plain" else 3 * b.legal_moves.count() + len(topics) + 2 if self.proposer == "bstar" else sum(len(QUESTIONS[t.kind]) for t in topics) + 1   # `all` ends by itself: its questions are counted
         while True:
             n += 1
             words = self.propose(topics, look)
@@ -521,7 +642,7 @@ class Questions:
             return Turn(first, ev)
         u, net, forces, equal = got
         move = chess.Move.from_uci(u)
-        rests = [t.id for t in topics if (t.kind in AGAINST_US and u in t.known.get("answers", {})) or (t.kind in OURS and t.about.get("move") == u and t.asked) or t.kind == "our_moves" and t.asked]
+        rests = [t.id for t in topics if (t.kind in AGAINST_US and u in t.known.get("answers", {})) or (t.kind in OURS + ("candidate",) and t.about.get("move") == u and t.asked) or t.kind == "our_moves" and t.asked]
         unmet = [t.said() for t in topics if t.kind in AGAINST_US and "answers" in t.asked and u not in t.known.get("answers", {})]
         closed = [t for t in topics if t.asked and t.width == 0]
         told = {"questions": len(outcomes), "changed_the_move": sum(o["hand_changed"] for o in outcomes), "closed_a_topic": sum(o["closed"] for o in outcomes),

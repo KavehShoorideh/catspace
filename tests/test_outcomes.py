@@ -17,7 +17,7 @@ def test_the_contest_of_an_answer_is_read_off_its_table():
 
 
 def test_a_reading_becomes_rows_with_the_labels_and_a_declined_topic_is_labelled_by_the_shadow(tmp_path):
-    rec = engine("by_questions").analyse(QUEEN)
+    rec = engine("by_questions", proposer="plain").analyse(QUEEN)
     shadow = engine("by_questions", proposer="all").analyse(QUEEN)
     file = str(tmp_path / "outcomes.jsonl")
     assert all(r["hinges"] is None or r["hinges"]["no_past"] for r in O.rows(rec, at=1.0))   # a position given alone: nothing to compare with
@@ -41,7 +41,7 @@ def test_a_reading_becomes_rows_with_the_labels_and_a_declined_topic_is_labelled
 
 
 def test_the_newest_reading_of_a_position_is_the_one_counted_and_the_summary_prints_observations(tmp_path):
-    rec = engine("by_questions").analyse(QUEEN)
+    rec = engine("by_questions", proposer="plain").analyse(QUEEN)
     file = str(tmp_path / "outcomes.jsonl")
     O.append(rec, file, at=1.0, hinge=False)
     second = O.append(rec, file, at=2.0, hinge=False)
@@ -60,7 +60,7 @@ def test_a_record_of_another_loop_is_refused():
 
 def test_a_reading_that_came_with_its_moves_is_compared_with_what_the_game_could_have_reached():
     moves = ["e2e4", "e7e5", "f1c4", "b8c6", "d1h5"]
-    rec = engine("by_questions").analyse("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", moves=moves)
+    rec = engine("by_questions", proposer="plain").analyse("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", moves=moves)
     assert rec["position"]["past"]["moves"] == moves
     got = O.rows(rec, at=1.0)
     assert all(r["past"] == moves for r in got)

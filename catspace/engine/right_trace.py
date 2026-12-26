@@ -25,8 +25,8 @@ What it is: the judge of a reading by the loop by questions, afterward. It decid
         The share of the last three is the measure of the vocabulary. A fall, and what a reading on the line says, are measured
         against THE MATERIAL THE READING CLAIMED: what stood before the move with what it said the move keeps.
 
-    python -m catspace.engine.right_trace one "<fen>" [--moves "..."]            one position, printed
-    python -m catspace.engine.right_trace sample [--n 200] [--from-ply 16] [--to-ply 50] [--seed 1] [--to FILE]    positions of human games
+    python -m catspace.engine.right_trace one "<fen>" [--moves "..."] [--proposer plain|bstar]            one position, printed
+    python -m catspace.engine.right_trace sample [--n 200] [--from-ply 16] [--to-ply 50] [--seed 1] [--to FILE] [--proposer plain|bstar]    positions of human games
     python -m catspace.engine.right_trace summary [--from FILE]                  the counts as OBS lines
 
 Takes: a position with its moves. Gives: dicts of plain values; rows to `paths.experiment("engine_right_trace.jsonl")`.
@@ -75,7 +75,7 @@ def chose(record: dict) -> dict:
 
 def needed(fen: str, moves=()) -> dict:
     full = engine("by_questions", proposer="all").analyse(fen, moves=moves)
-    plain = engine("by_questions").analyse(fen, moves=moves)
+    plain = engine("by_questions", proposer="plain").analyse(fen, moves=moves)
     asked_all, asked_plain, want = trace(full), trace(plain), chose(full)
 
     def again(listed):
@@ -159,7 +159,9 @@ def walk(board: chess.Board, move: chess.Move, line: list, mated: bool = False, 
 
 
 # ---------------------------------------------------------------------------------------------------- one row
-def sort(fen: str, moves=(), orc=None, with_needed: bool = True) -> dict:
+def sort(fen: str, moves=(), orc=None, with_needed: bool = True, proposer: str = "plain") -> dict:
+    """`proposer`: the kind whose move is judged. The needed set is made for the kind `plain` only (its questions are among those
+    the kind that asks everything asks); for another kind the row carries the count of its questions and no labels."""
     own = orc is None
     orc = orc or oracle()
     try:
@@ -167,11 +169,12 @@ def sort(fen: str, moves=(), orc=None, with_needed: bool = True) -> dict:
         for u in moves:
             b.push_uci(u)
         t0 = time.time()
-        n = needed(fen, moves) if with_needed else None
-        plain = n["chose_plain"] if n else chose(engine("by_questions").analyse(fen, moves=moves))
+        n = needed(fen, moves) if with_needed and proposer == "plain" else None
+        mine = None if n else engine("by_questions", proposer=proposer).analyse(fen, moves=moves)
+        plain = n["chose_plain"] if n else chose(mine)
         full = n["chose_all"] if n else chose(engine("by_questions", proposer="all").analyse(fen, moves=moves))
         row = {"format": FORMAT, "fen": b.fen(), "past": {"from": fen, "moves": list(moves)}, "side": "white" if b.turn else "black", "move": plain["move"],
-               "says_keeps": plain["keeps"], "move_by_all": full["move"], "needed": n, "seconds_reading": round(time.time() - t0, 4)}
+               "says_keeps": plain["keeps"], "move_by_all": full["move"], "needed": n, "proposer": proposer, "questions": len(n["asked_plain"]) if n else len(trace(mine)), "seconds_reading": round(time.time() - t0, 4)}
         if plain["move"] is None:
             return {**row, "bin": None}
         move = chess.Move.from_uci(plain["move"])
@@ -209,10 +212,11 @@ def _one(job):
     global _ORC
     if _ORC is None:
         _ORC = oracle()
+    job, proposer = job
     try:
-        return sort(chess.STARTING_FEN, job, _ORC)
+        return sort(chess.STARTING_FEN, job, _ORC, proposer=proposer)
     except Exception as e:   # a position the outside program will not take, a line it gave none for: counted, not hidden
-        return {"format": FORMAT, "past": {"from": chess.STARTING_FEN, "moves": list(job)}, "bin": None, "error": repr(e)[:200]}
+        return {"format": FORMAT, "past": {"from": chess.STARTING_FEN, "moves": list(job)}, "bin": None, "proposer": proposer, "error": repr(e)[:200]}
 
 
 def positions(n: int, lo: int, hi: int, seed: int) -> list:
@@ -229,9 +233,9 @@ def positions(n: int, lo: int, hi: int, seed: int) -> list:
     return out
 
 
-def sample(n: int, lo: int, hi: int, seed: int, to: str, workers: int | None = None, seconds: float = 1800.0) -> int:
+def sample(n: int, lo: int, hi: int, seed: int, to: str, workers: int | None = None, seconds: float = 1800.0, proposer: str = "plain") -> int:
     import multiprocessing as mp
-    jobs, done, end = positions(n, lo, hi, seed), 0, time.time() + seconds
+    jobs, done, end = [(j, proposer) for j in positions(n, lo, hi, seed)], 0, time.time() + seconds
     with mp.Pool(workers or mp.cpu_count()) as pool, open(to, "a") as f:
         for row in pool.imap_unordered(_one, jobs):
             f.write(json.dumps(row) + "\n")
@@ -249,7 +253,8 @@ def load(file: str) -> list:
 
 def summary(rows: list) -> list:
     ok = [r for r in rows if r.get("bin")]
-    out = [f"OBS right trace: {len(rows)} positions, {len(ok)} judged, {len(rows) - len(ok)} not (no move, or the outside program gave no line)"]
+    kinds = sorted({r.get("proposer", "plain") for r in rows})
+    out = [f"OBS right trace, the proposer {' and '.join(kinds)}: {len(rows)} positions, {len(ok)} judged, {len(rows) - len(ok)} not (no move, or the outside program gave no line)"]
     if not ok:
         return out
     out.append("OBS bins: " + ", ".join(f"{k} {sum(r['bin'] == k for r in ok)}" for k in BINS) + f"; a loss is {LOSS} centipawns or more by the outside program at depth {DEPTH}")
@@ -260,6 +265,9 @@ def summary(rows: list) -> list:
     sh = [r["walk"]["seen_at"] for r in ok if r["bin"] == "too_shallow"]
     if sh:
         out.append(f"OBS too shallow: seen at plies on, {sorted(sh)}")
+    qs = [r["questions"] for r in ok if r.get("questions") is not None]
+    if qs:
+        out.append(f"OBS questions asked a position: median {statistics.median(qs)}, mean {statistics.mean(qs):.2f}, most {max(qs)}; in all {sum(qs)}")
     nd = [r["needed"] for r in ok if r.get("needed")]
     if nd:
         lab = [x["label"] for n in nd for x in n["labels"]]
@@ -296,7 +304,7 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     what, argv = argv[0], argv[1:]
-    opt = {"--moves": "", "--n": "200", "--from-ply": "16", "--to-ply": "50", "--seed": "1", "--to": default_file(), "--from": default_file(), "--workers": "0", "--seconds": "1800"}
+    opt = {"--moves": "", "--n": "200", "--from-ply": "16", "--to-ply": "50", "--seed": "1", "--to": default_file(), "--from": default_file(), "--workers": "0", "--seconds": "1800", "--proposer": "plain"}
     rest = []
     while argv:
         if argv[0] in opt:
@@ -306,9 +314,9 @@ def main(argv: list[str]) -> int:
             argv = argv[1:]
     if what == "one":
         fen = chess.STARTING_FEN if not rest or rest[0] == "start" else rest[0]
-        print(said(sort(fen, opt["--moves"].split())))
+        print(said(sort(fen, opt["--moves"].split(), proposer=opt["--proposer"])))
     elif what == "sample":
-        n = sample(int(opt["--n"]), int(opt["--from-ply"]), int(opt["--to-ply"]), int(opt["--seed"]), opt["--to"], int(opt["--workers"]) or None, float(opt["--seconds"]))
+        n = sample(int(opt["--n"]), int(opt["--from-ply"]), int(opt["--to-ply"]), int(opt["--seed"]), opt["--to"], int(opt["--workers"]) or None, float(opt["--seconds"]), opt["--proposer"])
         print(f"OBS sample: {n} rows appended to {opt['--to']}")
     else:
         print("\n".join(summary(load(opt["--from"]))))

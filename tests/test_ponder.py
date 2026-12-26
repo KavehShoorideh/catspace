@@ -30,8 +30,8 @@ def test_pondering_gives_a_conditional_for_every_reply():
     for c in got["conditionals"]:
         assert c["then"] is not None and c["text"].startswith(f"if {c['if']['san']}, then ")
     by = {c["if"]["uci"]: c for c in got["conditionals"]}
-    # if the queen comes to h5, black's move must rest on the threat to f7 that the reading there raises
-    assert any(t.startswith("must_meet") or t.startswith("they_") for t in by["d1h5"]["rests_on"])
+    # if the queen comes to h5, black's move is the one shown to keep everything, and it rests on that move read as a claim
+    assert any(t.startswith("candidate") for t in by["d1h5"]["rests_on"]) and by["d1h5"]["then"]["san"] == "g6"
 
 
 def test_a_position_read_ahead_asks_nothing_and_is_the_reading_a_fresh_engine_gives():

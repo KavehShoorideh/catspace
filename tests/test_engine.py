@@ -75,7 +75,7 @@ ROOK = "8/8/B6B/8/7K/p7/1p6/bk6 w - - 0 1"
 
 
 def test_the_loop_by_questions_raises_topics_and_the_proposer_gives_every_topic_its_word():
-    rec = engine("by_questions").analyse(QUEEN)
+    rec = engine("by_questions", proposer="plain").analyse(QUEEN)
     names = [s["name"] for s in rec["stages"]]
     assert names[0] == "threats" and names[-1] == "the choice" and names[1] == "round 1: the proposer"
     look = rec["stages"][0]["data"]
@@ -105,7 +105,7 @@ def test_the_loop_by_questions_raises_topics_and_the_proposer_gives_every_topic_
 
 
 def test_a_topic_has_a_range_an_answer_its_witness_and_a_question_its_outcome():
-    rec = engine("by_questions").analyse(QUEEN)
+    rec = engine("by_questions", proposer="plain").analyse(QUEEN)
     asks = [s["data"] for s in rec["stages"] if s["data"].get("slot") == "ask"]
     mate = [a for a in asks if a["topic"]["id"] == "must_meet:h8h1"]
     # A CLAIM OPEN, THEN CLOSED: the mate's range is 0 to mate until a move is read that meets it and leaves nothing forced
@@ -130,14 +130,14 @@ def test_a_topic_has_a_range_an_answer_its_witness_and_a_question_its_outcome():
 
 
 def test_the_loop_by_questions_asks_whether_a_reply_meets_a_threat_before_it_looks_for_an_answer():
-    rec = engine("by_questions").analyse(ROOK)
+    rec = engine("by_questions", proposer="plain").analyse(ROOK)
     asked = [(s["data"]["topic"]["about"], s["data"]["question"]) for s in rec["stages"] if s["data"].get("slot") == "ask"]
     # the king's two steps both poke at the queening square; a reply meets one, none meets the other, and only that one is answered
     assert asked[:4] == [("Ka2", "holds"), ("Kc2", "holds"), ("Kc2", "answers"), ("Kc2", "returns")]
     topic = next(s["data"]["topic"] for s in rec["stages"] if s["data"].get("question") == "returns")
     assert rec["move"]["uci"] in topic["known"]["clear"] and rec["stages"][-1]["data"]["equal"] == len(topic["known"]["clear"])
     # a check of ours is a topic whose stake is not read by the look: the fork is found when the topic is asked
-    fork = engine("by_questions").analyse("r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1")
+    fork = engine("by_questions", proposer="plain").analyse("r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1")
     assert fork["move"]["san"] == "Nc7+" and fork["stages"][-1]["data"]["forces"] == 5
     # in game mode it plays on, a move always in hand
     game = engine("by_questions").play(BACK_RANK, most=1)
@@ -146,7 +146,7 @@ def test_the_loop_by_questions_asks_whether_a_reply_meets_a_threat_before_it_loo
 
 def test_every_slot_is_written_and_points_at_files_that_exist():
     assert list(SLOTS) == ["threats", "propose", "ask", "choose", "say"]
-    assert {n: s["state"] for n, s in SLOTS.items()} == {"threats": "FILLED: lambda", "propose": "FILLED: plain", "ask": "FILLED: lambda", "choose": "FILLED: from_topics", "say": "EMPTY"}
+    assert {n: s["state"] for n, s in SLOTS.items()} == {"threats": "FILLED: lambda", "propose": "FILLED: bstar", "ask": "FILLED: lambda", "choose": "FILLED: from_topics", "say": "EMPTY"}
     for name, s in SLOTS.items():
         assert s["takes"] and s["gives"] and s["exists"], name
         for path in s["where"]:
@@ -162,3 +162,23 @@ def test_the_command_line_prints_the_events_as_lines():
 
 def test_the_written_inventory_agrees_with_the_code():
     assert INV.main(["check"]) == 0
+
+
+def test_the_proposer_bstar_ends_by_separation_and_asks_the_move_what_follows_it():
+    # SYSTEM_SPEC 9, (56): every move a claim with two bounds; prove best, disprove rest, separation
+    rec = engine("by_questions").analyse("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", moves=["e2e4", "e7e5", "f1c4", "b8c6", "d1h5"])
+    asks = [(s["data"]["topic"]["id"], s["data"]["question"]) for s in rec["stages"] if s["data"].get("slot") == "ask"]
+    whys = [v["why"] for s in rec["stages"] if s["data"].get("slot") == "propose" for v in s["data"]["verdicts"].values() if v["word"] == "spend"]
+    assert asks[0] == ("our_moves", "answers") and asks[1] == ("candidate:g7g6", "returns")
+    assert whys[1].startswith("PROVE BEST") and any(w.startswith("DISPROVE REST") for w in whys)
+    assert rec["move"]["san"] == "g6" and len(asks) < 6   # the kind before asked 15 and played the first of four equals
+    choice = next(s for s in rec["stages"] if s["name"] == "the choice")["data"]
+    assert "candidate:g7g6" in choice["rests_on"] and choice["net"] == 0
+    # a move that allows mate is never asked what it threatens: its upper bound is below what is in hand
+    assert not any(t.startswith("we_threaten:d8") for t, _ in asks)
+    # the pawn that costs the exchange (13...Bxd5 14.Ng6): the move is asked what they force after it, and is not played
+    fork = engine("by_questions").analyse("r4rk1/pb3pp1/np1q1n1p/2pPN3/8/3P2B1/PP2BPPP/R2QK2R b KQ - 0 13")
+    took = next(s for s in fork["stages"] if s["data"].get("slot") == "ask" and s["data"]["topic"]["id"] == "candidate:b7d5")
+    assert took["data"]["topic"]["known"]["returns"]["they_force"] >= 1 and fork["move"]["uci"] != "b7d5"
+    # the kind before is kept behind the door
+    assert engine("by_questions", proposer="plain").analyse("r4rk1/pb3pp1/np1q1n1p/2pPN3/8/3P2B1/PP2BPPP/R2QK2R b KQ - 0 13")["move"]["uci"] == "b7d5"

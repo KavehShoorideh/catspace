@@ -65,8 +65,8 @@ SLOTS = {
     "propose": {
         "takes": "every topic raised, with what is known of each, and the move in hand",
         "gives": "for EVERY topic its own word: spend, wait, or no, with the reason; no topic told spend: the thinking is done",
-        "state": "FILLED: plain", "exists": "a rule: no where what is in hand keeps as much as is at stake on the topic, spend on the heaviest open one; the kind `all` asks everything, to check the bets of another kind; the log of bets and their labels, read by nothing yet",
-        "where": ["catspace/engine/by_questions.py", "catspace/engine/outcomes.py", "catspace/engine/hinges.py"]},
+        "state": "FILLED: bstar", "exists": "every move a claim with two bounds; prove best, disprove rest, separation ends the reading (B*, matched at the root); the kind before, `plain`, kept behind the door; `all` asks everything and `listed` replays a list, to judge another kind; the log of bets and the right trace, read by nothing yet",
+        "where": ["catspace/engine/by_questions.py", "catspace/engine/outcomes.py", "catspace/engine/hinges.py", "catspace/engine/right_trace.py"]},
     "ask": {
         "takes": "a topic and its next question",
         "gives": "what is learned, kept on the topic: the moves that meet a threat and what each gives up; what follows them; what a gain leaves",
