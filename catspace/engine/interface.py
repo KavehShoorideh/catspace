@@ -10,6 +10,9 @@ WHAT IT IS. Two things a caller can do with a position, and one object for doing
         the position, `seconds` a move, until the rules end the game or `most` moves were made; the record `game/1`.
   `Engine.take(fen, moves=()) -> Session`   a position taken in with no knowledge of what came before; `session.apply(move)` applies a legal move of
         either side and carries what is known; `session.read(...)` reads the position now; `session.move(...)` reads it and plays the move.
+  `session.ponder(seconds=None, on_event=None, stop=None) -> record`   WHILE THE OTHER SIDE IS TO MOVE (stage AQ; SYSTEM_SPEC 9, (54)): the
+        position after each of its replies is read and kept; the record `conditionals/1` (if they play this, we play that). The reading
+        after their move then asks nothing where it was read. In game mode this runs while the other side is asked (`ponder=True`).
 What comes out is always the formats of `reading.py` and nothing else.
 
 THE ENGINE IS AN ABSTRACT CLASS (stage AK; Kaveh 2026-12-25: "an engine should be an abstract kind of class"). `Engine` holds what every
@@ -42,6 +45,7 @@ INVENTED numbers, named: 5 seconds a move and 200 moves at most in game mode, 0.
 from __future__ import annotations
 
 import sys
+import threading
 from abc import ABC, abstractmethod
 
 import chess
@@ -49,6 +53,7 @@ import chess
 from catspace.engine import reading as RD
 
 SECONDS, MOST, OUTSIDE_SECONDS = 5.0, 200, 0.2   # INVENTED (the head)
+PONDER_JOIN = 60.0   # INVENTED: the most the play waits for the pondering to stop once their move is in (one reply's reading, milliseconds)
 
 # THE SLOTS (the head). `state`: EMPTY (no kind is slotted in the loop by questions), and the piece that exists for it and where it lives.
 SLOTS = {
@@ -126,6 +131,24 @@ class Session:
             self._r.apply(turn.move)
         return turn.record()
 
+    @property
+    def ponders(self) -> bool:
+        """Whether this kind of loop reads the other side's replies ahead (the loop by questions does; the loop as built does not)."""
+        return hasattr(self._r, "ponder")
+
+    def ponder(self, seconds: float | None = None, on_event=None, stop=None) -> dict:
+        """WHILE THE OTHER SIDE IS TO MOVE (stage AQ; SYSTEM_SPEC 9, (54)): the position after each of its replies read, each given as
+        a conditional (if they play this, we play that) and kept, so that the reading after their move asks nothing where it was
+        read. To its end, or for `seconds`, or until `stop()` is true. The record `conditionals/1`. A kind with no memory: ValueError."""
+        if not self.ponders:
+            raise ValueError("this kind of loop reads nothing ahead")
+        return self._r.ponder(seconds, on_event, stop)
+
+    @property
+    def foreseen(self) -> dict | None:
+        """Of the last move applied, where its position was pondered on: was it read, its place in the order, of how many."""
+        return getattr(self._r, "last_foreseen", None)
+
 
 class Engine(ABC):
     """THE ENGINE (the head): abstract. A kind gives `reader`; everything a caller uses is here and is the same for every kind."""
@@ -151,9 +174,11 @@ class Engine(ABC):
     def analyse(self, fen: str, seconds: float | None = None, on_event=None, moves=()) -> dict:
         return self.take(fen, moves).read(seconds, on_event)
 
-    def play(self, fen: str, against: str = "self", seconds: float = SECONDS, most: int = MOST, engine_plays: list | None = None, on_event=None, ask=None) -> dict:
+    def play(self, fen: str, against: str = "self", seconds: float = SECONDS, most: int = MOST, engine_plays: list | None = None, on_event=None, ask=None, ponder: bool = True) -> dict:
         """GAME MODE (the head). `engine_plays`: the sides the engine plays, by default both against `self`, else the side to move at
-        the start. `ask(session) -> uci`: the other side's move, in place of the kind of `AGAINST` (a front end, a test)."""
+        the start. `ask(session) -> uci`: the other side's move, in place of the kind of `AGAINST` (a front end, a test).
+        `ponder` (stage AQ): while the other side is asked for its move its replies are read ahead, where the kind of loop can
+        (`Session.ponders`); the pondering is stopped when the move is in, and the `applied` event says whether it was foreseen."""
         if against not in AGAINST:
             raise ValueError(f"no other side `{against}`: {AGAINST}")
         s = self.take(fen)
@@ -166,6 +191,19 @@ class Engine(ABC):
                 on_event(e)
 
         def other() -> str:
+            if not (ponder and s.ponders):
+                return their_move()
+            they_moved = threading.Event()
+            # a board of its own: the session's is asked for the position by whoever gives their move
+            th = threading.Thread(target=lambda: s.ponder(None, emit, they_moved.is_set), daemon=True)
+            th.start()
+            try:
+                return their_move()
+            finally:
+                they_moved.set()
+                th.join(PONDER_JOIN)   # one reply's reading at most is still going
+
+        def their_move() -> str:
             nonlocal outside
             if ask is not None:
                 return ask(s)
@@ -194,7 +232,8 @@ class Engine(ABC):
                     rec = s.move(seconds, emit)
                     emit(RD.applied("engine", rec["move"], s.fen))
                 else:
-                    emit(RD.applied("other", s.apply(other()), s.fen))
+                    mv = s.apply(other())
+                    emit(RD.applied("other", mv, s.fen, s.foreseen))
                 made += 1
         finally:
             if outside is not None:

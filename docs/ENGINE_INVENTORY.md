@@ -4,8 +4,8 @@ Written by `python -m catspace.engine.inventory`; do not edit by hand. A count b
 made and what it does not read. Nothing was moved. A file not called keeps its head in `docs/PIECE_INDEX.md` and its capability in
 `docs/PIECE_MAP.md`.
 
-OBS inventory: Python files called by the engine 149, not called 1339
-OBS inventory: tests of called files only 107 of 367
+OBS inventory: Python files called by the engine 150, not called 1339
+OBS inventory: tests of called files only 108 of 368
 OBS inventory: Rust crates called 8 of 18
 OBS inventory: called files of the older analyst (its top folder and discovery) 106
 
@@ -14,7 +14,7 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 | Files | Folder |
 |---|---|
 | 3 | `catspace` |
-| 7 | `catspace/engine` |
+| 8 | `catspace/engine` |
 | 1 | `catspace/incubator` |
 | 45 | `catspace/incubator/analyst` |
 | 61 | `catspace/incubator/analyst/discovery` |
@@ -38,6 +38,7 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 - `catspace/engine/interface.py`: THE ENGINE'S INTERFACE: `Engine`, `Session`, THE LOOP AS A DOOR, THE SLOTS (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); the head of `c
 - `catspace/engine/inventory.py`: THE INVENTORY: WHAT THE ENGINE CALLS TODAY AND WHAT IT DOES NOT (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); Kaveh: "move everything e
 - `catspace/engine/lambda_search.py`: THE LAMBDA SEARCH, STANDING ALONE: THE THREATS OF A POSITION BY ORDER (2026-12-25, stage AK; SYSTEM_SPEC 9, 'DERIVED FACTS', (48); Kaveh: "a clean int
+- `catspace/engine/memory.py`: THE MEMORY OF THE GAME AT HAND: WHAT WAS READ IS NOT READ AGAIN (2026-12-26, stage AQ; SYSTEM_SPEC 9, 'DERIVED FACTS', (54), and section 11, "there is
 - `catspace/engine/reading.py`: THE READING AS A RECORD, SENT PIECE BY PIECE (2026-12-25, stage AI; moved here from experiments/explain the same day, stage AJ: the format is the engi
 - `catspace/incubator/__init__.py`: catspace/incubator -- the dedicated home for code that doesn't have a home yet (Kaveh 2026-07-23: "if there's something that you don't know where it b
 - `catspace/incubator/analyst/__init__.py`: catspace.incubator.analyst -- the layered position analyst (Kaveh 2026-09-04).
@@ -292,6 +293,7 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 - `tests/test_plan79_36.py`
 - `tests/test_plan79_39.py`
 - `tests/test_plan79_65.py`
+- `tests/test_ponder.py`
 - `tests/test_question_prior.py`
 - `tests/test_reading.py`
 - `tests/test_reasoned.py`

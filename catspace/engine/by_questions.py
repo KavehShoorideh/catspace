@@ -49,9 +49,17 @@ will close a range the choice depends on; every question asked therefore leaves 
 after, the width removed, whether the topic closed, whether the move in hand changed, the seconds. The choice names the topics it rests
 on with their witnesses (`because`) and counts the outcomes. Nothing reads the outcomes into a decision yet; they are what a learned
 proposer is to be taught from. The reading itself writes no file: `outcomes.py` turns a record into rows of a log (stage AO).
+WHAT WAS READ IS NOT READ AGAIN, AND THE OTHER SIDE'S REPLIES ARE READ AHEAD (stage AQ; SYSTEM_SPEC 9, (54)). A reading that ended by
+itself is kept in the memory of the game at hand (`memory.Known`, by the position: its read set is the whole position); `read` at a
+position that is known asks nothing and gives the reading again under a first stage `carried`. `ponder`, called while the other side is
+to move, reads the position after each of their replies, in the order of a door `BRANCH_ORDER` (the kind `by_stake`: their first look,
+what they obtain at once heaviest first, then what they threaten, their checks, the rest as the rules list them), and gives each as a
+CONDITIONAL (`conditionals/1`): if they play this, we play that, what it keeps, the topics it rests on. When their move is applied
+`last_foreseen` says whether it was read and its place in the order: the label of that bet.
 What it reads and nothing more: the trees of the lambda search at orders 0 and 1 (`lambda_search.py`). No search by proof number, no
-table of facts yet, nothing carried from move to move.
-Takes: a position (`Questions(fen)`), then `apply(move)` and `read(limit, on_event)` as every kind of `LOOPS`. Gives: what the engine's
+table of facts yet; a reading does not yet outlive a move that does not touch it (no read set narrower than the position).
+Takes: a position (`Questions(fen)`), then `apply(move)` and `read(limit, on_event)` as every kind of `LOOPS`; and
+`ponder(limit, on_event, stop)`, which this kind has and the loop as built has not. Gives: what the engine's
 `Session` needs: `.board`, and from `read` a turn with `.move` and `.record()` (the fold of the events of `reading/1`).
 Who calls: `interface.ByQuestions`.
 NOT IN IT, said: a goal of ours more than two own moves off (a sacrifice for a pawn that queens: nothing here raises it, so nothing here
@@ -67,9 +75,12 @@ import chess
 
 from catspace.engine import lambda_search as LS
 from catspace.engine import reading as RD
+from catspace.engine.memory import Known
 
 MOST_ROUNDS = 64   # INVENTED (the head)
 PROPOSERS = ("plain", "all")
+BRANCH_ORDER = ("by_stake",)   # which reply of theirs is read first while they think (the head; SYSTEM_SPEC 9, (54) (d))
+ENDED_BY_ITSELF = "no topic is given energy"
 QUESTIONS = {"must_meet": ("answers", "returns"), "they_threaten": ("holds", "answers", "returns"), "they_check": ("holds", "answers", "returns"),
              "can_take": ("leaves",), "we_threaten": ("holds", "leaves"), "we_check": ("holds", "leaves"), "our_moves": ("answers",)}
 AGAINST_US = ("must_meet", "they_threaten", "they_check")
@@ -179,27 +190,90 @@ class Topic:
                 "move": self.about.get("move"), "contest": self.contest, "plies": self.plies}
 
 
+def order_replies(board: chess.Board, kind: str = "by_stake") -> list:
+    """THE DOOR `BRANCH_ORDER`: the legal moves of the side to move on `board` (the other side, while it thinks), in the order they are
+    to be read. `by_stake`: its own first look, what it obtains at once heaviest first, then what it threatens, then its checks, then
+    the rest as the rules list them. The chance of a reply is held flat: a learned chance comes behind this door."""
+    if kind not in BRANCH_ORDER:
+        raise ValueError(f"no order `{kind}`: {BRANCH_ORDER}")
+    legal = [m.uci() for m in board.legal_moves]
+    if not legal:
+        return []
+    look = LS.look(board.fen())
+    first = [r["move"] for key in ("can_take", "can_threaten", "can_check") for r in look[key]]
+    out, ok = [], set(legal)
+    for u in first + legal:
+        if u in ok and u not in out:
+            out.append(u)
+    return out
+
+
 @dataclass
 class Turn:
     move: chess.Move
     events: list = field(default_factory=list)
+    carried: bool = False           # the position was known: nothing was asked now (stage AQ)
 
     def record(self) -> dict:
         return RD.fold(self.events)
 
 
 class Questions:
-    def __init__(self, fen: str, proposer: str = "plain"):
+    def __init__(self, fen: str, proposer: str = "plain", memory: Known | None = None):
         if proposer not in PROPOSERS:
             raise ValueError(f"no proposer `{proposer}`: {PROPOSERS}")
         self.board, self.proposer = chess.Board(fen), proposer
+        self.memory = memory if memory is not None else Known()   # the readings of the game at hand (stage AQ)
+        self._how = "read"            # how a reading of this reader comes into the memory
+        self.pondered = None          # the last pondering: the position, the order of their replies, those read
+        self.last_foreseen = None     # of the last move applied, where it was pondered on: was it read, its place in the order
+
+    @classmethod
+    def at(cls, board: chess.Board, proposer: str, memory: Known, how: str) -> "Questions":
+        """A reader of the same game at another position of it (`board` with its moves), sharing the memory."""
+        q = cls(chess.STARTING_FEN, proposer, memory)
+        q.board, q._how = board, how
+        return q
 
     def apply(self, move) -> "Questions":
         m = move if isinstance(move, chess.Move) else chess.Move.from_uci(move)
         if m not in self.board.legal_moves:
             raise ValueError(f"`{m.uci()}` is not a legal move of the position")
+        p = self.pondered
+        self.last_foreseen = ({"read": m.uci() in p["read"], "rank": p["order"].index(m.uci()), "of": len(p["order"]), "read_in_all": len(p["read"])}
+                              if p is not None and p["fen"] == self.board.fen() else None)
         self.board.push(m)
         return self
+
+    # ------------------------------------------------------------------------------------------------ their replies read ahead
+    def ponder(self, limit: float | None = None, on_event=None, stop=None, order: str = "by_stake") -> dict:
+        """WHILE THE OTHER SIDE IS TO MOVE (the head; SYSTEM_SPEC 9, (54)): the position after each of its replies read, in the order
+        of `BRANCH_ORDER`, each kept in the memory and given as a conditional. To its end, or for `limit` seconds, or until `stop()`
+        says they moved. The board of this reader is not touched (another thread may be asking it for the position)."""
+        b, began = self.board.copy(), time.time()
+        replies = [] if b.is_game_over(claim_draw=False) else order_replies(b, order)
+        self.pondered = {"fen": b.fen(), "order": replies, "read": []}
+        out, done = [], "every reply was read"
+        for i, u in enumerate(replies):
+            if stop is not None and stop():
+                done = "they moved"
+                break
+            if limit is not None and time.time() - began > limit:
+                done = "the limit of time"
+                break
+            child, t0 = b.copy(), time.time()
+            child.push(chess.Move.from_uci(u))
+            known = self.memory.has(child.fen())
+            rec = Questions.at(child, self.proposer, self.memory, "pondered").read(None).record()
+            choice = next((s for s in rec["stages"] if s["name"] == "the choice"), None)
+            data = choice["data"] if choice else {}
+            c = RD.conditional(i, RD.move(b, u), rec["move"], child.result(claim_draw=False) if rec["move"] is None else None, data.get("net"), data.get("rests_on", []),
+                               0 if known else (data.get("outcomes") or {}).get("questions", 0), known, time.time() - t0, child.fen())
+            out.append(c)
+            self.pondered["read"].append(u)
+            if on_event is not None:
+                on_event(c)
+        return RD.fold_conditionals(b, order, out, len(replies), done, time.time() - began)
 
     # ------------------------------------------------------------------------------------------------ what a move of ours leaves
     def after(self, uci: str, order: int) -> dict:
@@ -367,6 +441,16 @@ class Questions:
         if b.is_game_over():
             emit(RD.end(None, "over"))
             return Turn(chess.Move.null(), ev)
+        # WHAT WAS READ IS NOT READ AGAIN (stage AQ): a position that is known gives its reading again and asks nothing
+        key = b.fen()
+        entry = self.memory.get(key)
+        if entry is not None:
+            where = {"read": "at an earlier turn", "pondered": "while the other side was to move"}[entry["how"]]
+            emit(RD.stage("carried", 0.0, f"this position was read {where}: nothing is asked again", slot="memory", kind=entry["read_set"], how_known=entry["how"], questions_asked_now=0))
+            for e in entry["events"]:
+                if e["event"] != "begin" and not (e["event"] == "stage" and e["name"] == "carried"):
+                    emit(e)
+            return Turn(chess.Move.from_uci(ev[-1]["move"]["uci"]), ev, carried=True)
         have(next(iter(b.legal_moves)).uci(), "the first legal move, nothing read yet")
         # (1) RAISE: the first look, and the topics
         t0 = time.time()
@@ -382,7 +466,7 @@ class Questions:
         emit(RD.stage("threats", time.time() - t0, said, moves=[RD.move(b, r["move"]) for r in look["can_take"] + look["can_threaten"]], slot="threats", kind="lambda",
                       own_moves=look["moves"], raised=[t.said() for t in topics], **{k: look[k] for k in ("order", "in_check", "made", "fused", *[key for key, _ in LISTS])}))
         # (2) ROUNDS: every topic its word; the one told `spend` is asked; none told `spend`: done
-        why_done, n, outcomes = "no topic is given energy", 0, []
+        why_done, n, outcomes = ENDED_BY_ITSELF, 0, []
         most = MOST_ROUNDS if self.proposer != "all" else sum(len(QUESTIONS[t.kind]) for t in topics) + 1   # `all` ends by itself: its questions are counted
         while True:
             n += 1
@@ -435,4 +519,6 @@ class Questions:
         emit(RD.stage("the choice", 0.0, text, moves=[RD.move(b, move)], slot="choose", kind="from_topics", net=net, forces=forces, equal=equal, rests_on=rests, because=because, not_met=unmet, done=why_done, rounds=n,
                       outcomes=told, left_open=[t.id for t in topics if t.width != 0]))
         emit(RD.end(RD.move(b, move), "topics"))
+        if why_done == ENDED_BY_ITSELF:   # a reading cut by a limit is not kept: it is read again
+            self.memory.put(key, ev, self._how)
         return Turn(move, ev)

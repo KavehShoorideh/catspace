@@ -10,6 +10,7 @@ Everything that asks the engine anything comes through here, and through nothing
     game = e.play(fen, against="self")                 # GAME MODE: play on from a position; the record `game/1`
     session = e.take(fen)                              # or step by step: a position taken in and carried
     session.apply("e2e4"); session.read(); session.move(seconds=5)
+    session.ponder()                                   # while the OTHER side is to move: its replies read ahead, `conditionals/1`
 
     python -m catspace.engine analyse "<fen>" [--seconds S] [--json]
     python -m catspace.engine play "<fen>" [--against self|stdin|stockfish] [--seconds S] [--most N] [--json]
@@ -21,7 +22,9 @@ WHERE THINGS ARE:
     `by_questions.py`    the loop by questions, as far as it is built.   `lambda_search.py`    the lambda search, standing alone.
     `outcomes.py`    the log of every question asked and what came of it, with the labels of a bet.   `hinges.py`    what an answer hangs
                      on in the position. Neither is part of a reading: they judge one afterward.
-    `reading.py`     the format of what comes out: the events and the record `reading/1` of one reading, `game/1` of a game.
+    `memory.py`      the readings of the game at hand, kept by the position: what was read is not read again.
+    `reading.py`     the format of what comes out: the events and the record `reading/1` of one reading, `game/1` of a game,
+                     `conditionals/1` of the other side's replies read ahead.
     `__main__.py`    the command line above.
 What is NOT here yet is said in `SLOTS`: the pieces live where they were built and are slotted in one at a time (`docs/ENGINE_INVENTORY.md`,
 written by `inventory.py`, counts what the engine calls today and what it does not).

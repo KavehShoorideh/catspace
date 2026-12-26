@@ -2,6 +2,7 @@
 
     python -m catspace.engine analyse "<fen>" [--moves "e2e4 e7e5 ..."] [--loop as_built|by_questions] [--seconds S] [--json]
     python -m catspace.engine play "<fen>" [--loop ...] [--against self|stdin|stockfish] [--seconds S] [--most N] [--json]
+    python -m catspace.engine ponder "<fen>" [--moves "..."] [--seconds S] [--json]     the side to move is the OTHER side: its replies read ahead
     python -m catspace.engine slots
 
 Takes: a position (FEN; `start` is the game's own first position), and with `--moves` the moves played from it, so that the position read
@@ -35,14 +36,17 @@ def said(e: dict) -> str | None:
     if k == "start":
         return f"GAME from {e['fen']}; the engine plays {' and '.join(e['engine_plays'])}, against {e['against']}"
     if k == "applied":
-        return f"## {e['by']} played {e['move']['san']}"
+        f = e.get("foreseen")
+        return f"## {e['by']} played {e['move']['san']}" + ("" if not f else f"   [{'read ahead' if f['read'] else 'not read ahead'}: place {f['rank'] + 1} of {f['of']}]")
+    if k == "conditional":
+        return f"   ?? {e['text']}" + ("   [known already]" if e["known_before"] else f"   [{e['questions']} questions]")
     if k == "over":
         return f"GAME OVER: {e['result']} ({e['why']})"
     return None
 
 
 def main(argv: list[str]) -> int:
-    if not argv or argv[0] not in ("analyse", "play", "slots"):
+    if not argv or argv[0] not in ("analyse", "play", "slots", "ponder"):
         print(__doc__)
         return 2
     what, argv = argv[0], argv[1:]
@@ -74,6 +78,10 @@ def main(argv: list[str]) -> int:
     seconds = None if opt["--seconds"] is None else float(opt["--seconds"])
     if what == "analyse":
         engine(opt["--loop"]).analyse(fen, seconds, out, moves=opt["--moves"].split())
+    elif what == "ponder":   # the side to move is the OTHER side: its replies read ahead (the loop by questions)
+        got = engine("by_questions").take(fen, opt["--moves"].split()).ponder(seconds, out)
+        if not as_json:
+            print(f"== {got['read']} of {got['of']} replies read in {got['seconds']:.2f} s ({got['done']})")
     else:
         engine(opt["--loop"]).play(fen, opt["--against"], SECONDS if seconds is None else seconds, int(opt["--most"]), on_event=out)
     return 0

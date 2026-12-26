@@ -25243,3 +25243,35 @@ MY ERRORS: a test that said a knight on f6 stops the mate on f7 (it does not; th
   threat); a count of black's moves wrong by nine; a bracket slip. All caught by the first run.
 NOT BUILT: the same moves in another order; more than one move back; a reading that uses the past; a stop by stability; a fitted chance.
 COHERENCE CHECK AFTER: in the commit.
+
+### STAGE AQ (2026-12-26): THE GAME AT HAND AS A TREE OF READINGS; THE OTHER SIDE'S REPLIES READ AHEAD AS CONDITIONALS (SYSTEM_SPEC 9, 'DERIVED FACTS', (54))
+HIS WORDS: "while the opponent is thinking, we should be thinking, if they do this, we do that ... a bunch of conditionals ... when they
+  do make a move, then we already have the branch that we thought about ... And we keep going"; then "Make it coherent first, aligned
+  with the project goals".
+SEARCHED BEFORE BUILDING (piece_index: carry, ponder, conditional, resume, cache, branch, read set, diff; the spec; the memory notes):
+  the rule of carrying is DECIDED already (section 4 and 8: carried, updated only where what was read changed; section 11: one tree, a
+  working memory filled by the first read and then a tree of changes, no cache beside it, an entry found again by its read set, the read
+  set recorded and not declared). `discovery/ponder.py` (October, the older engine) thought on the other side's clock, replies ordered
+  by the stake of what each disturbs. `rust/engine/game/src/keeper.rs` and `rust/engine/rep/src/asking.rs` carry by read set one layer
+  down, for the older engine. None of it is behind `catspace/engine`: the loop by questions kept only the board across a move.
+MY ERROR, said: I asked him which rule of carrying to build first. The spec had answered it. The first kind built (the whole position
+  as the read set) is the widest read set of that same rule, not a rule beside it.
+REUSED: the reading itself, unchanged (`Questions.read`); the first look for the other side as the order of its replies (one reasoning,
+  any side); the formats' own way (events, one fold). NEW: `catspace/engine/memory.py` (`Known`), `Questions.ponder`, `order_replies`
+  (door `BRANCH_ORDER`), `Session.ponder`, `Session.foreseen`, `Engine.play(ponder=True)`, the format `conditionals/1`, the stage
+  `carried`, the command `python -m catspace.engine ponder`. `tests/test_ponder.py`, 8 tests.
+ONE RUN (four opening lines, at every turn the side not to move ponders every reply, then the move of the line is applied and the
+  position read; printed by a scratch program, directions only):
+  OBS ponder: 4 lines, 37 turns; replies a turn median 29; seconds to read every reply median 0.232 max 1.146; questions asked ahead a turn median 238
+  OBS after their move: 37 of 37 readings asked nothing; 37 of 37 gave the move a fresh reading gives; a fresh reading there asks median 6 questions; ms carried median 0.117 against fresh median 8.312
+  OBS the order by_stake: place of the move played, median 9 of median 29; in the first 3: 9 of 37; in the first 10: 21 of 37
+  OBS questions ahead against questions saved, a turn: median 238 asked ahead to save median 6
+WHAT IT SAYS, with care: the carrying is sound here (the same move every time) and a position read ahead costs no question. But reading
+  EVERY reply asks about forty times the questions it saves, so by the measure we judge by (the number of questions) pondering
+  everything is a loss; it pays only as far as the replies read first are the ones played. The first order does that poorly: the move
+  played stands at place 9 of 29 at the median, where no order at all would give about 15. Opening moves are mostly quiet, which is
+  where an order by stake says least. So the bet that matters is the chance of a reply, and its label is now recorded (`foreseen`).
+NOT BUILT: a read set narrower than the position (a reading does not outlive a move that does not touch it); a gap edge; more than one
+  reply ahead; the hinges read out of the memory; a learned order of replies; the facts after a move as a difference; a stop of the
+  pondering by the bet (it reads on until they move).
+COHERENCE CHECK AFTER: in the commit.

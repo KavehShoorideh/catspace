@@ -22,6 +22,7 @@ under a name already said REPLACES it where it stood (the rules' count, once the
 record are the union over its stages.
 Takes: values; `fold` a list of events. Gives: dicts. Who calls: `move_loop.py` (every stage; `--json`), `tests/test_reading.py`.
 It reads no position, asks nothing and decides no move. A move is said both ways: in the board's writing (`uci`) and the game's (`san`).
+Beside it, lower in the file: `game/1` (a game) and `conditionals/1` (the other side's replies read ahead, stage AQ).
 NOT IN IT, said: a protocol for other programs; a server; a move in a listener's words; a stage sent before it ends (a long proof is one
 event at its end, its parts seen only as changes of the move in hand).
 """
@@ -100,8 +101,9 @@ def start(fen: str, engine_plays: list, against: str) -> dict:
     return {"format": GAME, "event": "start", "fen": fen, "engine_plays": list(engine_plays), "against": against}
 
 
-def applied(by: str, mv: dict, fen_after: str) -> dict:
-    return {"format": GAME, "event": "applied", "by": by, "move": mv, "fen": fen_after}
+def applied(by: str, mv: dict, fen_after: str, foreseen: dict | None = None) -> dict:
+    """`foreseen` (stage AQ), of a move of the other side where its replies were pondered on: was it read, its place in the order."""
+    return {"format": GAME, "event": "applied", "by": by, "move": mv, "fen": fen_after, "foreseen": foreseen}
 
 
 def over(result: str, why: str) -> dict:
@@ -119,8 +121,27 @@ def fold_game(events: list) -> dict:
         elif e["event"] == "start":
             rec.update(fen=e["fen"], engine_plays=e["engine_plays"], against=e["against"])
         elif e["event"] == "applied":
-            rec["moves"].append({"by": e["by"], "move": e["move"], "fen": e["fen"], "reading": fold(held) if held and e["by"] == "engine" else None})
+            rec["moves"].append({"by": e["by"], "move": e["move"], "fen": e["fen"], "reading": fold(held) if held and e["by"] == "engine" else None, "foreseen": e.get("foreseen")})
             held = []
         elif e["event"] == "over":
             rec.update(result=e["result"], why=e["why"])
     return rec
+
+
+# ---- CONDITIONALS (stage AQ; SYSTEM_SPEC 9, 'DERIVED FACTS', (54)): the format `conditionals/1`. While the other side is to move, the
+# position after each of its replies is read; each is an event `conditional` as it is read: `rank` (its place in the order the replies
+# were read), `if` (their move both ways), `then` (our move there, or None with `over` where the game ends), `keeps` (what our move
+# keeps by what was read, in pawns), `rests_on` (the topics of that reading), `questions` (asked now: 0 where the position was known),
+# `known_before`, `seconds`, `fen` (the position after their move) and `text`. The whole is made by `fold_conditionals` and no other way.
+CONDITIONALS = "conditionals/1"
+
+
+def conditional(rank: int, if_mv: dict, then_mv: dict | None, over: str | None, keeps, rests_on: list, questions: int, known_before: bool, seconds: float, fen: str) -> dict:
+    text = f"if {if_mv['san']}, " + (f"the game is over ({over})" if then_mv is None else f"then {then_mv['san']}" + ("" if keeps is None else f" (it keeps {keeps})"))
+    return {"format": CONDITIONALS, "event": "conditional", "rank": rank, "if": if_mv, "then": then_mv, "over": over, "keeps": keeps, "rests_on": list(rests_on),
+            "questions": questions, "known_before": known_before, "seconds": round(seconds, 4), "fen": fen, "text": text}
+
+
+def fold_conditionals(b: chess.Board, order: str, conditionals: list, of: int, done: str, seconds: float) -> dict:
+    return {"format": CONDITIONALS, "position": {"fen": b.fen(), "side": "white" if b.turn else "black", "past": {"from": b.root().fen(), "moves": [m.uci() for m in b.move_stack]}},
+            "order": order, "conditionals": list(conditionals), "read": len(conditionals), "of": of, "done": done, "seconds": round(seconds, 4)}
