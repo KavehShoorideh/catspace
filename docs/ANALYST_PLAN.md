@@ -25184,3 +25184,36 @@ NOT BUILT: a chance fitted to the labels; the proposer's word from chance times 
   from a threat's hinges; a read set for the trees; near and far other than plies. PRIOR ART: appended below when the lookup is done.
 COHERENCE CHECK AFTER: index and inventory agree, the design check passes, 37 Rust tests of the crate pass (1 ignored), 40 Python tests pass
   (test_engine, test_lambda_search, test_reading, test_piece_index, test_hinges, test_outcomes, test_contrast).
+
+STAGE AO, PRIOR ART (2026-12-25; looked up by an agent on the web, generic queries only; [V] a page opened and read, [S] a secondary
+  source only, [U] not opened, from general knowledge). Nothing here was matched step by step yet; these are the neighbours.
+  THE STOP BY RANGES ("a question is worth asking only if its answer could still change the choice"): B* (Berliner 1979, AI 12) [S]:
+    stop when the lower bound of one child of the root is at least the upper bound of every other; PROVEBEST raises the best child's
+    lower bound, DISPROVEREST lowers the second best's upper bound; the original gives no rule for choosing between the two. B* by
+    probability (Palay 1982 [S]; Berliner and McConnell 1996 [S]). The same rule with a risk level: Kaufmann and Koolen 2017, tree search
+    by best arm identification [V]: stop when the challenger's upper bound less the best's lower bound is under epsilon.
+    OURS DIFFERS: asked per topic, not only at the root.
+  HOW FIRM A VALUE IS: conspiracy numbers (McAllester 1988; Schaeffer 1990) [S]: the least number of leaves that must change their
+    value for the root to take a value; proof-number search (Allis and others 1994) [S] is the two-valued case. OURS DIFFERS: they count
+    leaves of a tree; the hinges count changes of the position, the contest counts moves.
+  FEW GOOD MOVES AS A SIGNAL: singular extensions (Anantharaman, Campbell, Hsu 1990) [U for the exact margin]; Deep Blue (Campbell, Hoane,
+    Hsu 2002) [V]: "the more reasonable moves that are available, the less credit that should be given"; an only legal move extends two
+    plies. OURS DIFFERS: there it extends a line; here it labels a question after the fact.
+  THE VALUE OF A COMPUTATION: Russell and Wefald 1989 [V] (1991 [U]): the gain over taking the default action, less the cost of time;
+    in their own words "a search action that doesn't change the system's preferred move will have had no value", and steps that look
+    worthless "often ... enable other steps to become valuable". Hay, Russell, Tolpin, Shimony 2012 [V]: the one-step rule "has a
+    tendency to stop too early". THE POINT KAVEH MADE IS KNOWN IN THIS FORM: that zero is after the fact; before the answer a check is
+    worth something whenever it could have turned the choice (the value of perfect information as an upper bound: Callaway and others
+    2018 [V]; Sezener and Dayan 2020 [V]). No paper was found that rewards a confirming check as such under aversion to risk.
+  LABELS FROM A FINISHED SEARCH: ENIGMA (Jakubuv and Urban 2017) [V]: what appears in the final proof is positive, the rest negative;
+    imitation of an oracle for search control (He, Daume, Eisner 2014; Gasse and others 2019). OURS DIFFERS: the label is how narrowly
+    an answer held, not membership in the proof, and the proposer is to give a chance scored as a forecast (Brier 1950 [U]; Gneiting
+    and Raftery 2007, record only), not to copy an action.
+  A CHANGED POSITION: relevance zones (Shih, Wu, Wei, Wu 2022 [V]; credited there to Thomsen 2000 [U] and Wu and Lin 2010): a zone such
+    that every position with the same pattern inside it and the same side to move is also won; a PROVED set, where ours is a trial of
+    single changes with no proof. Saliency by taking a piece off (Puri and others 2020, SARFA [V]): it explains a move from an outside
+    engine's values; ours asks our own search and is meant to direct it.
+  NO DIRECT PRIOR ART FOUND, said with care (one lookup): a check valued after the fact by the share of moves that save; a stop rule per
+    topic; single changes of the position used to direct a search rather than to explain it.
+  WHAT FOLLOWS FOR US: the relevance zone is the principled form of the read set the hinges lack; B* gives the stop by ranges its exact
+    rule and should be matched before the proposer reads a range.
