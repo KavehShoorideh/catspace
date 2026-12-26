@@ -25275,3 +25275,46 @@ NOT BUILT: a read set narrower than the position (a reading does not outlive a m
   reply ahead; the hinges read out of the memory; a learned order of replies; the facts after a move as a difference; a stop of the
   pondering by the bet (it reads on until they move).
 COHERENCE CHECK AFTER: in the commit.
+
+### STAGE AR (2026-12-26): THE RIGHT TRACE: THE NEEDED SET, THE LOSS, THE PUNISHING LINE WALKED, THE BINS (SYSTEM_SPEC 9, 'DERIVED FACTS', (55))
+HIS WORDS: "How do we get signal that we stopped short? The signal should be, did we find the best move ... how do we figure out where
+  did we stop short?"; "this ... has to become a harness and a loop ... what should have been the right trace?"; "how do we know if we
+  have the right vocabulary"; "Okay, do that. And let's try it out on a good test position ... where some tactics exist."
+SEARCHED (piece_index: blunder, refutation, oracle, records, lichess, minimal): the adapter of the outside program with its cache
+  (`catspace/incubator/analyst/engine.py`) is REUSED as the judge, with a cache of its own under the experiments folder; `causes.py`
+  and `blunder_origin.py` of September and October ask why a move was an error for the older engine and are not called. The human
+  games are read for their moves only.
+BUILT: the proposer kind `listed` (`by_questions.py`); `catspace/engine/right_trace.py` (`needed`, `judge`, `walk`, `sort`, `sample`,
+  `summary`, the doors `BINS`, `JUDGES`); `tests/test_right_trace.py`, 5 tests.
+MY ERRORS, each found by a check: (1) I had said one tier of needed questions; leaving one out dropped the check that made the move
+  safe; two tiers now. (2) the walk measured against the material that stood and not against what the reading claimed: a loss the
+  reading had itself admitted counted as seen, a gain claimed and lost again did not count as a fall. (3) the walk left out what the
+  other side's reading says it forces. (4) a win not made was called quiet: the bin `missed_gain`. (5) I had told him Nh6 after 3.Qh5
+  loses to d4: by the outside program it is about three quarters of a pawn worse than g6 and loses nothing by force. (6) a plan note
+  sent through the shell unquoted: a word in backticks ran as a command and waited on input; stopped, nothing was written.
+ONE RUN (400 positions of human games, one a game, between ply 16 and 50, seed 1; rows in `artifacts/experiments/engine_right_trace.jsonl`;
+  directions only):
+  OBS right trace: 400 positions, 400 judged, 0 not (no move, or the outside program gave no line)
+  OBS bins: fine 279, declined 0, too_shallow 36, no_question 8, missed_gain 33, quiet 44; a loss is 150 centipawns or more by the outside program at depth 14
+  OBS of 121 losses: 36 shown by a question we have (declined or too shallow), 85 by none (no question, a missed gain, or quiet); loss in centipawns median 267
+  OBS too shallow: seen at plies on, [1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 5, 5, 5, 5, 6, 7, 7, 7, 7, 7, 7, 8, 8, 9, 9]
+  OBS too shallow within 3 plies: 19 of 36
+  OBS questions the plain proposer asked: 4555; needed for the move 323, needed for the proof 678, wasted 3554; a position median 11.0 asked
+  OBS questions it declined: 783; should have been asked 96, rightly declined 687
+  OBS the same move as the reading that asks everything: 399 of 400
+  OBS seconds a position: reading and the needed set median 0.498 (the judging was read from the cache of the run before)
+WHAT IT SAYS, with care: (a) three questions of four the plain proposer asks are wasted by this measure; nearly all are `holds` asked
+  of a threat. (b) asking everything changes the move in 1 position of 400: at this depth the proposer is not what loses. (c) of the
+  losses about three in ten are shown by a question we have, asked further along the line; seven in ten by none: a gain of ours not
+  followed, or a difference no line of material shows. The vocabulary is the larger gap. (d) six losses are seen ONE ply on, by the
+  other side's own reading of what it forces: the question exists (`returns`, what they force after a move) and is asked only of
+  moves that meet a threat, never of a move in hand in a position with nothing to meet.
+THE TEST POSITION (r4rk1/pb3pp1/np1q1n1p/2pPN3/8/3P2B1/PP2BPPP/R2QK2R b): the reading plays Bxd5, a pawn; Ng6 then uncovers the bishop
+  on the queen and wins a rook for a knight. 12 questions asked, 10 wasted; the one that shows it was not asked of the move in hand.
+WEAK, said: a loss seen at ply 5 or more may be another loss than the one the line carries; a line that ends inside an exchange; 96
+  questions "should have been asked" by the proof tier though the move did not change, so that label says the proof was thinner, not
+  that the play was worse; one sample, one seed.
+NOT BUILT: the question `returns` asked of the move in hand (a traced gap, the next thing); the punishing line written as a trace to
+  imitate; anything trained.
+COHERENCE CHECK AFTER: in the commit.
+

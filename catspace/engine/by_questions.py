@@ -36,6 +36,9 @@ THE PROPOSER, kind `all` (stage AO): every topic is asked every question it has,
   question is left. NOT A WAY TO PLAY: it is the reading against which the bets of another kind are checked, since it holds the answer
   to every question that kind declined (`outcomes.py`). Why it is not the kind in use: it spends on everything, which is what a proposer
   is there to avoid.
+THE PROPOSER, kind `listed` (stage AR; SYSTEM_SPEC 9, (55)): it is given a list of (topic, question) and asks exactly those, in that
+  order, and nothing else; one that cannot be asked (no such topic, or its topic's next question is another) is passed over. NOT A WAY
+  TO PLAY: it is how a reading is made again with one question left out, to find which questions were needed (`right_trace.py`).
 THE CONTEST OF AN ANSWER (stage AO; SYSTEM_SPEC 9, (52); `contest`): every answer with a table says over how many moves it was read and
 how many of them are well for the side that answers; from that, how narrowly it held and the SIGNAL, positive where the answer hung on
 the move played (whichever way it came out), negative where it could not have been otherwise. With it how far the reading looked and
@@ -78,7 +81,7 @@ from catspace.engine import reading as RD
 from catspace.engine.memory import Known
 
 MOST_ROUNDS = 64   # INVENTED (the head)
-PROPOSERS = ("plain", "all")
+PROPOSERS = ("plain", "all", "listed")
 BRANCH_ORDER = ("by_stake",)   # which reply of theirs is read first while they think (the head; SYSTEM_SPEC 9, (54) (d))
 ENDED_BY_ITSELF = "no topic is given energy"
 QUESTIONS = {"must_meet": ("answers", "returns"), "they_threaten": ("holds", "answers", "returns"), "they_check": ("holds", "answers", "returns"),
@@ -219,10 +222,11 @@ class Turn:
 
 
 class Questions:
-    def __init__(self, fen: str, proposer: str = "plain", memory: Known | None = None):
+    def __init__(self, fen: str, proposer: str = "plain", memory: Known | None = None, listed=()):
         if proposer not in PROPOSERS:
             raise ValueError(f"no proposer `{proposer}`: {PROPOSERS}")
         self.board, self.proposer = chess.Board(fen), proposer
+        self.listed = [tuple(x) for x in listed]   # the kind `listed`: the questions to ask, in order
         self.memory = memory if memory is not None else Known()   # the readings of the game at hand (stage AQ)
         self._how = "read"            # how a reading of this reader comes into the memory
         self.pondered = None          # the last pondering: the position, the order of their replies, those read
@@ -397,6 +401,15 @@ class Questions:
 
     def propose(self, topics: list, look: dict) -> dict:
         """THE SLOT `propose`, the kind `plain` (the head): for every topic its word and the reason."""
+        if self.proposer == "listed":
+            words = {t.id: ("no", "not the next in the list") for t in topics}
+            while self._todo:
+                tid, q = self._todo.pop(0)
+                t = next((t for t in topics if t.id == tid), None)
+                if t is not None and t.next == q:
+                    words[tid] = ("spend", "the next in the list")
+                    break
+            return words
         hand = self.choose(look)
         words = {}
         for t in topics:
@@ -424,6 +437,7 @@ class Questions:
         self._full: dict = {}       # the lambda search with the replies, by side, once asked
         self._forces: dict = {}     # our move -> what it forces, once a topic asked
         self._asked_kinds: set = set()
+        self._todo = list(self.listed)
 
         def emit(e: dict) -> None:
             ev.append(e)
@@ -467,7 +481,7 @@ class Questions:
                       own_moves=look["moves"], raised=[t.said() for t in topics], **{k: look[k] for k in ("order", "in_check", "made", "fused", *[key for key, _ in LISTS])}))
         # (2) ROUNDS: every topic its word; the one told `spend` is asked; none told `spend`: done
         why_done, n, outcomes = ENDED_BY_ITSELF, 0, []
-        most = MOST_ROUNDS if self.proposer != "all" else sum(len(QUESTIONS[t.kind]) for t in topics) + 1   # `all` ends by itself: its questions are counted
+        most = MOST_ROUNDS if self.proposer == "plain" else sum(len(QUESTIONS[t.kind]) for t in topics) + 1   # `all` ends by itself: its questions are counted
         while True:
             n += 1
             words = self.propose(topics, look)
