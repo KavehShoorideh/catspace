@@ -17,7 +17,9 @@
 //!   `foils(fen, fuse, moves, nearby, verdict, expect) -> Result<Foils, String>`
 //!     `Foils { won_in, key, moves: Vec<MoveFoil>, positions: Vec<PositionFoil>, asked, probes, microseconds }`
 //!     `MoveFoil { uci, comes_to, refused, does }`; `PositionFoil { fen, unit, to, ours, won_in, settled, turns, far }`; both lists in THE ORDER
-//!     `nearby`: THE DOOR `Nearby { OneStep }`. Two units moved, a unit taken off, the other side to move: not built.
+//!     `nearby`: THE DOOR `Nearby { OneStep, TakenOff }`. `TakenOff` (stage AO, 2026-12-25): a unit taken off, never a king; given by `nearby(fen, kind)`,
+//!       the positions alone with nothing asked of them, for a caller with its own question; `foils` itself asks `OneStep` as before. Two units
+//!       moved, the other side to move: not built.
 //!     `verdict`: THE DOOR `Verdict { Proof }`: the goal mate (and the hand setter's gain) proven by proof number within `moves` own moves and
 //!       `fuse` probes (`frame_proof.rs`): won in n; not won (the search ended); not settled (the fuse met), which is NOT a draw and is said.
 //!   The positions are asked on every core at once (each its own table; nothing is shared).
@@ -35,7 +37,7 @@ use super::*;
 use rayon::prelude::*;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Nearby { #[default] OneStep }
+pub enum Nearby { #[default] OneStep, /** a unit taken off the board, never a king (stage AO, 2026-12-25) */ TakenOff }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Verdict { #[default] Proof }
@@ -84,6 +86,37 @@ fn one_step(pos: &Chess) -> Vec<(Chess, Square, Square, bool)> {
     out
 }
 
+/// THE POSITIONS ONE UNIT TAKEN OFF (the door `Nearby::TakenOff`, stage AO): every unit but a king, of either side; kept under the same
+/// rule as `one_step`. The place it stood on is given twice (it goes nowhere).
+fn taken_off(pos: &Chess) -> Vec<(Chess, Square, Square, bool)> {
+    let mut out = vec![];
+    for from in pos.board().occupied() {
+        let Some(p) = pos.board().piece_at(from) else { continue };
+        if p.role == Role::King { continue; }
+        let mut s = pos.clone().into_setup(EnPassantMode::Always);
+        s.board.remove_piece_at(from);
+        s.ep_square = None;
+        let Ok(q) = crate::rules::position_of(s) else { continue };
+        if q.board().kings().count() != 2 || q.legal_moves().is_empty() || (q.board().attacks_to(q.board().king_of(!q.turn()).expect("a king"), q.turn(), q.board().occupied()) & q.board().by_color(q.turn())).any() { continue; }
+        out.push((q, from, from, p.color == pos.turn()));
+    }
+    out
+}
+
+/// One position near the fact: its text, the place the unit stood on, where it stands now (None: taken off), whether it is a unit of the
+/// side to move, how many places it was moved.
+#[derive(Clone, Debug)]
+pub struct Near { pub fen: String, pub unit: String, pub to: Option<String>, pub ours: bool, pub far: u32 }
+
+/// THE NEARBY POSITIONS ALONE, NOTHING ASKED OF THEM (stage AO; SYSTEM_SPEC 9, 'DERIVED FACTS', (52)): the door `Nearby` given to a caller
+/// that asks its own question of each (`catspace/engine/hinges.py`, through `cs_threats.nearby`). The same side to move in every one.
+pub fn nearby(fen: &str, kind: Nearby) -> Result<Vec<Near>, String> {
+    let pos = parse_fen(fen)?;
+    let got = match kind { Nearby::OneStep => one_step(&pos), Nearby::TakenOff => taken_off(&pos) };
+    Ok(got.iter().map(|(q, from, to, ours)| Near { fen: text(q), unit: from.to_string(), to: (from != to).then(|| to.to_string()), ours: *ours,
+        far: (u32::from(from.file()).abs_diff(u32::from(to.file()))).max(u32::from(from.rank()).abs_diff(u32::from(to.rank()))) }).collect())
+}
+
 fn text(pos: &Chess) -> String { Fen::from_position(pos.clone(), EnPassantMode::Legal).to_string() }
 
 /// The door `Verdict::Proof`: own moves to the win, whether the search settled it, the move taken, the probes.
@@ -125,6 +158,17 @@ pub fn foils(fen: &str, fuse: u64, moves: u32, _nearby: Nearby, _verdict: Verdic
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_nearby_positions_alone_one_step_and_a_unit_taken_off() {
+        let fen = "8/8/7B/8/7K/1B6/pp6/bk6 w - - 0 4";
+        let step = nearby(fen, Nearby::OneStep).expect("a position");
+        assert!(!step.is_empty() && step.iter().all(|n| n.to.is_some() && n.far >= 1));
+        let off = nearby(fen, Nearby::TakenOff).expect("a position");
+        // five units that are not kings; one taken off leaves a position the rules allow or it is left out
+        assert!(!off.is_empty() && off.len() <= 5 && off.iter().all(|n| n.to.is_none() && n.far == 0));
+        assert!(off.iter().all(|n| n.fen.split(' ').nth(1) == Some("w")));
+    }
 
     #[test]
     fn the_positions_one_unit_one_step_away_are_allowed_by_the_rules_and_differ_in_one_unit() {

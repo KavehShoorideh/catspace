@@ -25150,3 +25150,37 @@ THE QUEEN SACRIFICE, as printed by a scratch reader of the record (one run): 9 q
 WHAT IS WEAK, said: the witness of "Nf2 forces a pawn" is the one move Nf2; the three checks close with "nothing is forced" and no replies.
 NOT BUILT: a file of outcomes (waits on Kaveh's word); the proposer reading the range; the regression where no legal move meets a threat.
 COHERENCE CHECK AFTER: in the commit.
+
+STAGE AO (2026-12-25): THE LABELS OF A BET, THE LOG OF OUTCOMES, WHAT AN ANSWER HANGS ON (SYSTEM_SPEC 9, 'DERIVED FACTS', (52); pieces: the
+  loop by questions, its log, the door `Nearby` of the foils).
+SEARCHED FIRST (piece index, one word at a time: outcome, bet, log, counterfactual, perturb, hinge, sensitivity, narrowness, limiting,
+  stability, relevance, zone, readset). FOUND AND REUSED: `rust/threats_reader/src/foils.rs`, which already makes the positions one unit one
+  step away and asks each one question (is it won, by proof number): its maker of positions is the one owner, so it got a second kind
+  (`Nearby::TakenOff`) and a way to give the positions alone (`nearby`); nothing in Python makes a position. FOUND, NOT REUSED, with the
+  reason: the read set of a proof (tag `archive/exp-proof-read-set`) belongs to the search by proof number of another crate; the lambda
+  trees keep none, so every unit is changed. `ends.rs` prints a log of lines followed and keeps none; nothing kept outcomes.
+BUILT: `by_questions.py`: `contest` (rows, good, narrow, the signal), `plies`, both in the outcome of every question; `after_move` as a
+  function others call; the proposer kind `all`. `catspace/engine/hinges.py`: a claim asked again of every position one unit away.
+  `catspace/engine/outcomes.py`: rows `outcomes/1`, the shadow reading for declined topics, the file, a summary. `foils.rs` / `lib.rs`:
+  `nearby`. Tests: `tests/test_hinges.py` (4), `tests/test_outcomes.py` (4), one Rust test.
+THE LOG WAS WRITTEN for five positions (rook puzzle, queen puzzle, a fork, a busy middlegame, the start), by Kaveh's yes:
+  `artifacts/experiments/engine_outcomes.jsonl`, 46 rows, ignored by git. ONE RUN, as printed; directions, not facts:
+  OBS outcomes: 5 positions, 41 questions asked, 5 topics left with a question not asked
+  OBS contest over 41 questions: 31 positive, 10 negative, 0 none
+  OBS positive: 4 changed the move in hand, 26 found nothing; negative: 0 changed the move in hand
+  OBS positive and clean: 26 ; narrowness min/median/max 0.0526 0.7922 0.9474
+  OBS hinges: 36 answers asked again; 2 stable; median share turned 0.058 ; of the turned, 65 of 187 are the move no longer playable; ms per answer median 41.7 max 385.2
+  OBS not asked they_threaten / told no: 2 topics; by the shadow reading that asks everything: 2 positive, 0 negative, 0 with no table
+  OBS not asked we_threaten / told no: 2 topics; by the shadow reading that asks everything: 1 positive, 0 negative, 1 with no table
+  OBS the move played: 4 of 5 positions end on the same move as the reading that asks everything
+WHAT IT SAYS, with care: (a) the two-valued signal says little by itself: 31 of 41 are positive, and a table with one bad move in 19 counts
+  as a contest; the GRADE (`narrow`) carries the difference. (b) 26 of the 31 positive answers found nothing: by "found something" they
+  would all have been called wasted; none of the 10 negative ones changed the move in hand. (c) "stable under every change of one unit" is
+  almost never true (2 of 36), so as written it cannot be the stop signal; the share turned (median 0.058) and the size of the turn can.
+  A third of the turns are only the move made unplayable. (d) the plain proposer declined topics the shadow calls contests (3 of 5).
+MY ERRORS THIS STAGE: I told Kaveh the position would be changed only where the answer read it; the trees keep no read set, so every unit
+  is changed, and it costs tens of milliseconds an answer (385 ms the worst). A syntax slip in a patch, caught on the first run.
+NOT BUILT: a chance fitted to the labels; the proposer's word from chance times stake against cost; a stop by stability; the regression
+  from a threat's hinges; a read set for the trees; near and far other than plies. PRIOR ART: appended below when the lookup is done.
+COHERENCE CHECK AFTER: index and inventory agree, the design check passes, 37 Rust tests of the crate pass (1 ignored), 40 Python tests pass
+  (test_engine, test_lambda_search, test_reading, test_piece_index, test_hinges, test_outcomes, test_contrast).

@@ -19,6 +19,8 @@ WHERE THINGS ARE:
     `interface.py`   `Engine` (abstract), `Session`, `engine()`; the LOOP, a door (`LOOPS`); the SLOTS of the loop by questions (`SLOTS`,
                      each written as what it takes and gives, with the piece that exists for it and where that piece lives today).
     `by_questions.py`    the loop by questions, as far as it is built.   `lambda_search.py`    the lambda search, standing alone.
+    `outcomes.py`    the log of every question asked and what came of it, with the labels of a bet.   `hinges.py`    what an answer hangs
+                     on in the position. Neither is part of a reading: they judge one afterward.
     `reading.py`     the format of what comes out: the events and the record `reading/1` of one reading, `game/1` of a game.
     `__main__.py`    the command line above.
 What is NOT here yet is said in `SLOTS`: the pieces live where they were built and are slotted in one at a time (`docs/ENGINE_INVENTORY.md`,

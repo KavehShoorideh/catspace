@@ -29,6 +29,8 @@
 //!        (`contrast.rs`): kind, fact, foil, key, won_in, foil_move, same_way, other_ways, rest, near_fact, nearest, probes, microseconds
 //!   foils(fen, fuse=FRAME_GAME_FUSE, moves=FRAME_PROOF_MOVES) -> dict   the foils of a position made by a program (`foils.rs`): won_in, key,
 //!        settled, moves [{uci, comes_to, refused}], positions [{fen, unit, to, ours, won_in, settled, turns}], asked, probes, microseconds
+//!   nearby(fen, kind="one_step") -> list   the nearby positions alone, nothing asked (`foils.rs`, `nearby`): [{fen, unit, to (None: taken off), ours, far}];
+//!        kind `one_step` or `taken_off`
 //!   ends(fen, follow=ENDS_FOLLOW) -> dict   the three ends read off each king's frame (`ends.rs`): `sides`, white's king framed then black's, each with its frame,
 //!        the landings (a check that covers every free place: unit, at, line, far, now, answers, mate), the movers, the only mover, the ties
 //!   facts(fen, follow=ENDS_FOLLOW, game=None) -> dict   the facts of the ends as questions of the one table, with the operations on them run to a fixed
@@ -520,6 +522,25 @@ fn py_facts<'py>(py: Python<'py>, fen: &str, follow: u32, game: Option<String>) 
     Ok(d)
 }
 
+/// THE NEARBY POSITIONS ALONE (`foils.rs`, `nearby`; SYSTEM_SPEC 9, 'DERIVED FACTS', (52)): `kind` is `one_step` or `taken_off`.
+#[pyfunction]
+#[pyo3(name = "nearby", signature = (fen, kind="one_step"))]
+fn py_nearby<'py>(py: Python<'py>, fen: &str, kind: &str) -> PyResult<Bound<'py, PyList>> {
+    use ask::foils::{nearby, Nearby};
+    let k = match kind { "one_step" => Nearby::OneStep, "taken_off" => Nearby::TakenOff, _ => return Err(PyValueError::new_err("no kind of nearby position: one_step, taken_off")) };
+    let out = PyList::empty(py);
+    for n in nearby(fen, k).map_err(PyValueError::new_err)? {
+        let e = PyDict::new(py);
+        e.set_item("fen", n.fen)?;
+        e.set_item("unit", n.unit)?;
+        e.set_item("to", n.to)?;
+        e.set_item("ours", n.ours)?;
+        e.set_item("far", n.far)?;
+        out.append(e)?;
+    }
+    Ok(out)
+}
+
 /// THE FOILS OF A POSITION, MADE BY A PROGRAM (`foils.rs`; SYSTEM_SPEC 9, 'DERIVED FACTS', (25)): the other moves, and the positions one unit one
 /// step away with the same question asked of each.
 #[pyfunction]
@@ -753,6 +774,7 @@ fn cs_threats(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_ends, m)?)?;
     m.add_function(wrap_pyfunction!(py_facts, m)?)?;
     m.add_function(wrap_pyfunction!(py_foils, m)?)?;
+    m.add_function(wrap_pyfunction!(py_nearby, m)?)?;
     m.add("FORCED_LINE_FUSE", limits::FORCED_LINE_FUSE)?;
     m.add("FRAME_GAME_FUSE", limits::FRAME_GAME_FUSE)?;
     m.add("ENDS_FOLLOW", limits::ENDS_FOLLOW)?;

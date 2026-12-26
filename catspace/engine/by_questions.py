@@ -32,13 +32,22 @@ THE PROPOSER, kind `plain` (a rule, the first kind; a learned kind comes behind 
            nets as much; for a threat, the move in hand meets it and nothing forced follows.
   `spend`  it is the heaviest topic not told `no` (a threat against us before a gain of the same weight).
   `wait`   a heavier topic is open.
+THE PROPOSER, kind `all` (stage AO): every topic is asked every question it has, the heaviest first; it tells `no` only where no
+  question is left. NOT A WAY TO PLAY: it is the reading against which the bets of another kind are checked, since it holds the answer
+  to every question that kind declined (`outcomes.py`). Why it is not the kind in use: it spends on everything, which is what a proposer
+  is there to avoid.
+THE CONTEST OF AN ANSWER (stage AO; SYSTEM_SPEC 9, (52); `contest`): every answer with a table says over how many moves it was read and
+how many of them are well for the side that answers; from that, how narrowly it held and the SIGNAL, positive where the answer hung on
+the move played (whichever way it came out), negative where it could not have been otherwise. With it how far the reading looked and
+how far off the thing found is, in plies (`plies`). Both are in the outcome of the question. What the answer hangs on in the POSITION
+(a unit one step off, a unit gone) is asked by `hinges.py`, apart, because it costs a question a position nearby.
 A CLAIM, A TOPIC, A BET (stage AN; SYSTEM_SPEC 9, (51)). A CLAIM is a statement about the position: what it says, the RANGE of what it
 comes to (worst to best, in pawns), and its WITNESS (the line, or the table of every move read, that shows it). A TOPIC is an open claim
 with something at stake: `Topic.range`, closed when its two ends meet. What the proposer gives is not a claim but a BET, that asking
 will close a range the choice depends on; every question asked therefore leaves its OUTCOME beside its answer: the range before and
 after, the width removed, whether the topic closed, whether the move in hand changed, the seconds. The choice names the topics it rests
-on with their witnesses (`because`) and counts the outcomes. Nothing reads the outcomes yet; they are what a learned proposer is to be
-taught from, and they are in the record only, written to no file.
+on with their witnesses (`because`) and counts the outcomes. Nothing reads the outcomes into a decision yet; they are what a learned
+proposer is to be taught from. The reading itself writes no file: `outcomes.py` turns a record into rows of a log (stage AO).
 What it reads and nothing more: the trees of the lambda search at orders 0 and 1 (`lambda_search.py`). No search by proof number, no
 table of facts yet, nothing carried from move to move.
 Takes: a position (`Questions(fen)`), then `apply(move)` and `read(limit, on_event)` as every kind of `LOOPS`. Gives: what the engine's
@@ -59,7 +68,7 @@ from catspace.engine import lambda_search as LS
 from catspace.engine import reading as RD
 
 MOST_ROUNDS = 64   # INVENTED (the head)
-PROPOSERS = ("plain",)
+PROPOSERS = ("plain", "all")
 QUESTIONS = {"must_meet": ("answers", "returns"), "they_threaten": ("holds", "answers", "returns"), "they_check": ("holds", "answers", "returns"),
              "can_take": ("leaves",), "we_threaten": ("holds", "leaves"), "we_check": ("holds", "leaves"), "our_moves": ("answers",)}
 AGAINST_US = ("must_meet", "they_threaten", "they_check")
@@ -90,6 +99,43 @@ def worth(x: int) -> str:
     return "mate" if x >= LS.MATE else "not read" if x == UNKNOWN else f"{x}"
 
 
+def after_move(board: chess.Board, uci: str, order: int) -> dict:
+    """After the move `uci` of the side to move on `board`: what the other side obtains at once (`lost`, by `by`), and, asked with
+    order 1, what it forces within a move (`forced`, by `forced_by`); `mates` where the move mates. Who calls: `Questions.after`,
+    `hinges.py` (the same question asked of a position nearby)."""
+    b = board.copy(stack=False)
+    us = b.turn
+    b.push(chess.Move.from_uci(uci))
+    if b.is_checkmate():
+        return {"lost": 0, "forced": 0, "by": [], "mates": True}
+    if b.is_game_over(claim_draw=False):
+        return {"lost": 0, "forced": 0, "by": [], "mates": False}
+    rows = LS.threats(b.fen(), not us, order=order, moves=2 if order else 1, replies=bool(order))["rows"]
+    got = {"mates": False, "lost": max([r["stake"] for r in rows if r["order"] == 0], default=0), "by": [r["san"] for r in rows if r["order"] == 0][:3]}
+    if order:
+        got["forced"] = max([r["forced"] for r in rows if r["order"] == 1], default=0)
+        got["forced_by"] = [r["san"] for r in rows if r["order"] == 1 and r["forced"]][:3]
+    return got
+
+
+# HOW FAR THE READING BEHIND AN ANSWER LOOKS, in plies from the position (stage AO): our move and their move at once (2); a threat, a reply,
+# its carrying out (3); our move, then their threat, our reply, its carrying out (4)
+READ_PLIES = {"holds": 3, "leaves": 2, "returns": 4}
+
+
+def contest(rows: int | None, good: int | None, at_stake: bool) -> dict:
+    """THE CONTEST OF AN ANSWER, READ OFF ITS TABLE (stage AO; SYSTEM_SPEC 9, (52); Kaveh 2026-12-25: "if there was an opportunity for a
+    threat but our check found positive or negative either way, but the opportunity was there, then that's a positive signal"; "there's
+    only nothing because we checked"). `rows`: the moves the answer was read over (ours, or their replies); `good`: those of them that
+    are well for the side that answers (they meet the threat, they give up nothing). `narrow` = 1 - good / rows: 0 where every move does,
+    1 where none does; near 1: an only move. `signal`: `positive` where the answer hung on the move played (some do and some do not) or
+    nothing saves and something was at stake; `negative` where every move does, so nothing was to be found whatever was played; None
+    where the answer has no table (a single line)."""
+    if not rows or good is None:
+        return {"rows": rows, "good": good, "narrow": None, "signal": None}
+    return {"rows": rows, "good": good, "narrow": round(1 - good / rows, 4), "signal": "negative" if good == rows or (good == 0 and not at_stake) else "positive"}
+
+
 @dataclass
 class Topic:
     id: str
@@ -102,6 +148,8 @@ class Topic:
     lo: int = 0                     # THE RANGE of what the topic comes to with the best play read so far, in pawns: a loss of ours for a
     hi: int | None = None           # threat against us, a gain for one of ours. `hi` None: not read (a check). Closed: lo == hi.
     witness: dict = field(default_factory=dict)    # by question: what shows the answer (a line, or a table of every move read)
+    contest: dict = field(default_factory=dict)    # by question: `contest(...)`, how the answer hung on the move played
+    plies: dict = field(default_factory=dict)      # by question: how far the reading behind the answer looked, and how far off what it found is
 
     def __post_init__(self):
         self.hi = None if self.stake == UNKNOWN or self.kind == "our_moves" else self.stake
@@ -126,7 +174,8 @@ class Topic:
 
     def plain(self) -> dict:
         return {"id": self.id, "kind": self.kind, "stake": self.stake, "about": self.about.get("san"), "asked": list(self.asked), "next": self.next, "settled": self.settled, "range": self.range,
-                "open": self.width != 0, "known": self.known, "witness": self.witness}
+                "open": self.width != 0, "known": self.known, "witness": self.witness,
+                "move": self.about.get("move"), "contest": self.contest, "plies": self.plies}
 
 
 @dataclass
@@ -158,21 +207,7 @@ class Questions:
         got = self._after.get(uci, {})
         if "lost" in got and (order == 0 or "forced" in got):
             return got
-        b = self.board.copy(stack=False)
-        us = b.turn
-        b.push(chess.Move.from_uci(uci))
-        if b.is_checkmate():
-            got = {"lost": 0, "forced": 0, "by": [], "mates": True}
-        elif b.is_game_over(claim_draw=False):
-            got = {"lost": 0, "forced": 0, "by": [], "mates": False}
-        else:
-            rows = LS.threats(b.fen(), not us, order=order, moves=2 if order else 1, replies=bool(order))["rows"]
-            got = {**got, "mates": False, "lost": max([r["stake"] for r in rows if r["order"] == 0], default=0),
-                   "by": [r["san"] for r in rows if r["order"] == 0][:3]}
-            if order:
-                got["forced"] = max([r["forced"] for r in rows if r["order"] == 1], default=0)
-                got["forced_by"] = [r["san"] for r in rows if r["order"] == 1 and r["forced"]][:3]
-        self._after[uci] = got
+        got = self._after[uci] = {**got, **after_move(self.board, uci, order)}
         return got
 
     def ask(self, t: Topic) -> str:
@@ -192,6 +227,12 @@ class Questions:
             if t.kind not in OURS:
                 start.push(chess.Move.null())
             t.lo, t.hi = 0, forced
+            start.push(chess.Move.from_uci(t.about["move"]))
+            replies = start.legal_moves.count()
+            start.pop()
+            # the replies that are well for the side that answers: those that meet it; where the trees give the threat no value, every one
+            t.contest[q] = contest(replies, 0 if forced else (len(t.known["met_by"]) or replies), bool(forced))
+            t.plies[q] = {"read": READ_PLIES[q], "found": len(row["line"]) if row and forced else None}
             if not forced:
                 t.settled = "a reply meets it: nothing is forced" if t.kind in OURS else "a reply meets it once it is played: it can wait"
                 start.push(chess.Move.from_uci(t.about["move"]))
@@ -209,6 +250,8 @@ class Questions:
                 t.known[q] = {u: r["lost"] for u, r in rows.items()}
                 free = [b.san(chess.Move.from_uci(u)) for u, r in rows.items() if r["lost"] == 0]
                 t.settled = "every move of ours was read"
+                t.contest[q] = contest(len(rows), len(free), any(r["lost"] for r in rows.values()))
+                t.plies[q] = {"read": 2, "found": 2 if len(free) < len(rows) else None}
                 return f"{len(free)} of our {len(rows)} moves give up nothing at once" + (f": {', '.join(free[:8])}{' ...' if len(free) > 8 else ''}" if free and len(free) < len(rows) else "")
             if t.kind == "must_meet":
                 meets = {u: r["lost"] for u, r in rows.items() if r["lost"] < t.stake}
@@ -216,6 +259,8 @@ class Questions:
                 meets = {u: max(self.after(u, 1)["lost"], self.after(u, 1)["forced"]) for u in rows}
                 meets = {u: v for u, v in meets.items() if v < t.known["forced"]}
             t.known[q] = meets
+            t.contest[q] = contest(len(rows), len(meets), True)
+            t.plies[q] = {"read": 2 if t.kind == "must_meet" else 4, "found": 1 if t.kind == "must_meet" else 3}
             t.witness[q] = {"shows": "each of our moves, and what they obtain after it: a move meets the threat where that is less than what was at stake",
                             "table": [{**row, "meets": u in meets} for u, row in zip(rows, table(lambda u: max(rows[u]["lost"], rows[u].get("forced", 0))))]}
             if not meets:
@@ -236,6 +281,8 @@ class Questions:
             t.known["clear"] = clear
             t.settled = "met, and nothing forced follows" if clear and t.known["least"] == 0 else "met at a cost, or something forced follows: the reading here goes no further"
             t.lo = t.hi = t.known["least"] + (0 if clear else min(back.values(), default=0))
+            t.contest[q] = contest(len(back), len(clear), any(back.values()))
+            t.plies[q] = {"read": READ_PLIES[q], "found": 4 if any(back.values()) else None}
             t.witness[q] = {"shows": "after each move that meets it at the least cost, what they force within a move",
                             "table": [{"move": b.san(chess.Move.from_uci(u)), "they_then_force": v, "by": self.after(u, 1).get("forced_by", [])} for u, v in back.items()]}
             sans = ", ".join(b.san(chess.Move.from_uci(u)) for u in (clear or list(back))[:6])
@@ -246,6 +293,8 @@ class Questions:
             t.known["net"] = (LS.MATE if r["mates"] else t.stake) - r["lost"]
             t.settled = "what it leaves was read"
             t.lo = t.hi = t.known["net"]
+            t.contest[q] = contest(None, None, False)   # one line, no table: the contest of a gain is whether a reply meets it (`holds`)
+            t.plies[q] = {"read": READ_PLIES[q], "found": 2 if r["lost"] else None}
             t.witness[q] = {"shows": "the move, then the most they obtain at once", "line": [t.about["san"], *r["by"][:1]], "they_then_obtain": r["lost"]}
             return f"after {t.about['san']} they obtain at once: {worth(r['lost']) if r['lost'] else 'nothing'}" + (f" ({', '.join(r['by'])})" if r["by"] else "") + f"; it nets {worth(t.known['net'])}"
         raise ValueError(q)
@@ -276,6 +325,8 @@ class Questions:
         hand = self.choose(look)
         words = {}
         for t in topics:
+            if self.proposer == "all" and t.next is not None:
+                continue   # the kind `all`: no topic with a question left is told no
             if t.next is None:
                 words[t.id] = ("no", t.settled or "no question is left")
             elif hand is not None and t.kind in OURS and t.stake != UNKNOWN and hand[1] + hand[2] >= t.stake:
@@ -331,6 +382,7 @@ class Questions:
                       own_moves=look["moves"], raised=[t.said() for t in topics], **{k: look[k] for k in ("order", "in_check", "made", "fused", *[key for key, _ in LISTS])}))
         # (2) ROUNDS: every topic its word; the one told `spend` is asked; none told `spend`: done
         why_done, n, outcomes = "no topic is given energy", 0, []
+        most = MOST_ROUNDS if self.proposer != "all" else sum(len(QUESTIONS[t.kind]) for t in topics) + 1   # `all` ends by itself: its questions are counted
         while True:
             n += 1
             words = self.propose(topics, look)
@@ -339,8 +391,8 @@ class Questions:
                           verdicts={t.id: {"word": words[t.id][0], "why": words[t.id][1]} for t in topics}, topics=[t.plain() for t in topics]))
             if spend is None:
                 break
-            if n >= MOST_ROUNDS or (limit is not None and time.time() - began > limit):
-                why_done = f"the limit was met ({'the rounds' if n >= MOST_ROUNDS else 'the time'}) with topics still open"
+            if n >= most or (limit is not None and time.time() - began > limit):
+                why_done = f"the limit was met ({'the rounds' if n >= most else 'the time'}) with topics still open"
                 break
             t0 = time.time()
             named = spend.said()   # as it stood when it was given energy: the stake may be learned by the asking
@@ -354,7 +406,8 @@ class Questions:
             # whether the move in hand changed, what it took
             outcome = {"question": q, "topic": spend.id, "seconds": round(time.time() - t0, 6), "range_before": before[0], "range_after": spend.range,
                        "width_removed": None if before[1] is None or spend.width is None else before[1] - spend.width, "learned_the_stake": before[1] is None and spend.width is not None,
-                       "closed": spend.width == 0, "settled": bool(spend.settled), "hand_changed": got is not None and got[0] != hand_before}
+                       "closed": spend.width == 0, "settled": bool(spend.settled), "hand_changed": got is not None and got[0] != hand_before,
+                       "contest": spend.contest.get(q), "plies": spend.plies.get(q)}
             outcomes.append(outcome)
             emit(RD.stage(f"round {n}: {named}", outcome["seconds"], f"{q}: {heard}", slot="ask", kind="lambda", topic=spend.plain(), question=q,
                           witness=spend.witness.get(q), outcome=outcome))
