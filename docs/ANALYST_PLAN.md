@@ -25092,3 +25092,26 @@ WHAT IT FINDS THAT THE TABLE DID NOT: on the rook puzzle, the other side's king 
 NOT BUILT: the threats as rows of the one table; the table's reads as the reasons under a threat; the proof searches behind `how_deep`;
   the choice. THE NEXT STEP: `choose` from the look (meet what must be met, take what is heaviest), then the inventory again.
 COHERENCE CHECK AFTER: in the commit.
+
+STAGE AL (2026-12-25): TOPICS, THE PROPOSER TOPIC BY TOPIC, THE CHOICE (SYSTEM_SPEC 9, 'DERIVED FACTS', (49); piece: the loop by questions).
+SEARCHED BEFORE BUILDING: agenda, topic, energy (one word each). Found: the older agenda (`discovery/agenda.py`; `rust/analyst_core/src/agenda.rs`,
+  OLDER): questions by stake then cost, and its stop rule, "the best claim's value is at least the stake of every open question". REUSED: the
+  rule, as the proposer's reason for `no` on one topic. Not reused: its code, which reads other objects (schemas and claims of the older analyst).
+MY READING OF THE QUEEN SACRIFICE BEFORE THE ENGINE, then asked by hand through the lambda search (16 moves of ours, printed 16.2 ms): Ng3 and
+  Nf2 meet the mate on h1 and give up nothing; five queen moves meet it and give up the knight; two give up the queen; four do not meet it; the
+  three checks (Qf8+, d8=Q+, d8=R+) do not meet it: after the one reply the mate is back on f1 or d1.
+BUILT: `catspace/engine/by_questions.py` written again whole (`Topic`, `Questions.after`, `ask`, `propose`, `choose`, `read`); `interface.py`
+  (`SLOTS`: threats, propose, ask, choose, say); `tests/test_engine.py` (three tests of the loop).
+ONE RUN, mean of 10 readings each:
+  OBS by questions `rook`: 6.1 ms a reading (mean of 10); topics raised 2; rounds 4; move Bc8 keeping 0, forcing 0, 3 equals; done: no topic is given energy
+  OBS by questions `queen`: 2.9 ms a reading (mean of 10); topics raised 4; rounds 6; move Ng3 keeping 0, forcing 1, 1 equals; done: no topic is given energy
+  OBS by questions `fork`: 1.1 ms a reading (mean of 10); topics raised 2; rounds 3; move Nc7+ keeping 0, forcing 5, 0 equals; done: no topic is given energy
+  OBS by questions `a busy middlegame`: 9.8 ms a reading (mean of 10); topics raised 1; rounds 2; move Bg5 keeping 0, forcing 0, 31 equals; done: no topic is given energy
+  OBS by questions `start`: 2.3 ms a reading (mean of 10); topics raised 1; rounds 2; move Nh3 keeping 0, forcing 0, 19 equals; done: no topic is given energy
+WHAT THE RUN SAYS. Where a threat stands it is met and the reading ends by itself (the queen sacrifice in 6 rounds). Where nothing stands
+  there is one topic and the move is one of 20 or 32 equals: the loop has nothing to say of a quiet position, and says so by the count.
+  ON THE QUEEN SACRIFICE IT DOES NOT FIND THE SACRIFICE and cannot: nothing raises it. A bug found by reading the first output and fixed: the
+  choice did not count what they force after a move, and gave Bg7 on the rook puzzle, a move that leaves a pawn forced; it now counts it.
+NOT BUILT: the cost of a question; a topic reopened; the reasons under a threat; a plan that raises a far goal; the default loop is still
+  `as_built`. THE NEXT STEP, by the count of equals: what tells equal moves apart, and what raises a goal of ours.
+COHERENCE CHECK AFTER: in the commit.

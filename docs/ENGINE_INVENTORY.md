@@ -34,7 +34,7 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 - `catspace/__init__.py`: catspace -- the wrapper: it wires the research components together and exposes them to deployment.
 - `catspace/engine/__init__.py`: THE ENGINE: THIS IS THE ONE INTERFACE (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); Kaveh: "a simple interface that, when loads, is abl
 - `catspace/engine/__main__.py`: THE ENGINE'S COMMAND LINE (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); the head of `catspace/engine/__init__.py`).
-- `catspace/engine/by_questions.py`: THE LOOP BY QUESTIONS, ITS FIRST STEP (2026-12-25, stage AK; SYSTEM_SPEC 9, 'DERIVED FACTS', (47), (48); Kaveh: "one iteration of the engine should th
+- `catspace/engine/by_questions.py`: THE LOOP BY QUESTIONS: TOPICS RAISED, A PROPOSER THAT GIVES OR WITHHOLDS ENERGY TOPIC BY TOPIC, A CHOICE (2026-12-25, stages AK, AL; SYSTEM_SPEC 9, 'D
 - `catspace/engine/interface.py`: THE ENGINE'S INTERFACE: `Engine`, `Session`, THE LOOP AS A DOOR, THE SLOTS (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); the head of `c
 - `catspace/engine/inventory.py`: THE INVENTORY: WHAT THE ENGINE CALLS TODAY AND WHAT IT DOES NOT (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); Kaveh: "move everything e
 - `catspace/engine/lambda_search.py`: THE LAMBDA SEARCH, STANDING ALONE: THE THREATS OF A POSITION BY ORDER (2026-12-25, stage AK; SYSTEM_SPEC 9, 'DERIVED FACTS', (48); Kaveh: "a clean int

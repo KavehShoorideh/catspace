@@ -70,22 +70,48 @@ def test_the_engine_is_abstract_and_its_loop_a_door():
     assert engine().name == "as_built" and engine("by_questions").name == "by_questions"
 
 
-def test_the_loop_by_questions_begins_with_the_threats_and_says_that_nothing_chooses():
-    rec = engine("by_questions").analyse("1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P6/K6N w - - 0 1")
-    assert [s["name"] for s in rec["stages"]] == ["threats", "the choice"] and rec["by"] == "unchosen"
-    threats = rec["stages"][0]["data"]
-    assert threats["slot"] == "threats" and threats["kind"] == "lambda" and threats["own_moves"] == 2
-    assert [(r["san"], r["what"]) for r in threats["must_meet"]] == [("Rxh1#", "mate")]
-    assert "must be met, or it is lost at once: Rxh1# (mate)" in rec["stages"][0]["text"]
-    assert rec["stages"][1]["data"]["kind"] is None and "nothing chose it" in rec["stages"][1]["text"]
-    # it runs end to end in game mode too, a move always in hand
+QUEEN = "1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P6/K6N w - - 0 1"
+ROOK = "8/8/B6B/8/7K/p7/1p6/bk6 w - - 0 1"
+
+
+def test_the_loop_by_questions_raises_topics_and_the_proposer_gives_every_topic_its_word():
+    rec = engine("by_questions").analyse(QUEEN)
+    names = [s["name"] for s in rec["stages"]]
+    assert names[0] == "threats" and names[-1] == "the choice" and names[1] == "round 1: the proposer"
+    look = rec["stages"][0]["data"]
+    assert look["slot"] == "threats" and look["kind"] == "lambda" and look["own_moves"] == 2
+    assert [(r["san"], r["what"]) for r in look["must_meet"]] == [("Rxh1#", "mate")]
+    assert look["raised"][0].startswith("they Rxh1#: mate")
+    # round 1: every topic has a word; the mate is the one told spend, the rest wait
+    first = rec["stages"][1]["data"]
+    assert set(first["verdicts"]) == {t["id"] for t in first["topics"]} and len(first["topics"]) == 4
+    assert first["verdicts"]["must_meet:h8h1"]["word"] == "spend" and {w["word"] for k, w in first["verdicts"].items() if k != "must_meet:h8h1"} == {"wait"}
+    # the mate topic is asked its two questions, then told no, with the reason
+    asked = [s for s in rec["stages"] if s["data"].get("slot") == "ask" and s["data"]["topic"]["id"] == "must_meet:h8h1"]
+    assert [s["data"]["question"] for s in asked] == ["answers", "returns"]
+    assert asked[1]["data"]["topic"]["settled"] == "met, and nothing forced follows"
+    # THE THINKING IS DONE WHEN NO TOPIC IS GIVEN ENERGY: the last word of every topic is no
+    last = [s for s in rec["stages"] if s["data"].get("slot") == "propose"][-1]["data"]
+    assert {w["word"] for w in last["verdicts"].values()} == {"no"} and all(w["why"] for w in last["verdicts"].values())
+    choice = rec["stages"][-1]["data"]
+    assert rec["by"] == "topics" and rec["move"]["san"] in ("Ng3", "Nf2") and choice["equal"] == 2
+    assert choice["done"] == "no topic is given energy" and "must_meet:h8h1" in choice["rests_on"] and choice["not_met"] == []
+
+
+def test_the_loop_by_questions_meets_a_threat_forced_within_a_move_and_says_its_equals():
+    rec = engine("by_questions").analyse(ROOK)
+    first = rec["stages"][1]["data"]
+    assert first["verdicts"]["they_force:b1c2"]["word"] == "spend"
+    topic = next(s["data"]["topic"] for s in rec["stages"] if s["data"].get("question") == "returns")
+    assert rec["move"]["uci"] in topic["known"]["clear"] and rec["stages"][-1]["data"]["equal"] == len(topic["known"]["clear"])
+    # in game mode it plays on, a move always in hand
     game = engine("by_questions").play(BACK_RANK, most=1)
-    assert len(game["moves"]) == 1 and game["moves"][0]["reading"]["by"] == "unchosen"
+    assert [m["move"]["san"] for m in game["moves"]] == ["Ra8#"] and game["result"] == "1-0"
 
 
 def test_every_slot_is_written_and_points_at_files_that_exist():
-    assert list(SLOTS) == ["threats", "next_question", "how_deep", "ask", "choose", "say"]
-    assert {n: s["state"] for n, s in SLOTS.items() if s["state"] != "EMPTY"} == {"threats": "FILLED: lambda"}
+    assert list(SLOTS) == ["threats", "propose", "ask", "choose", "say"]
+    assert {n: s["state"] for n, s in SLOTS.items()} == {"threats": "FILLED: lambda", "propose": "FILLED: plain", "ask": "FILLED: lambda", "choose": "FILLED: from_topics", "say": "EMPTY"}
     for name, s in SLOTS.items():
         assert s["takes"] and s["gives"] and s["exists"], name
         for path in s["where"]:

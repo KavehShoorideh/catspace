@@ -1,16 +1,39 @@
-"""THE LOOP BY QUESTIONS, ITS FIRST STEP (2026-12-25, stage AK; SYSTEM_SPEC 9, 'DERIVED FACTS', (47), (48); Kaveh: "one iteration of the
-engine should therefore start with the lambda search of order 0 and 1").
+"""THE LOOP BY QUESTIONS: TOPICS RAISED, A PROPOSER THAT GIVES OR WITHHOLDS ENERGY TOPIC BY TOPIC, A CHOICE (2026-12-25, stages AK, AL;
+SYSTEM_SPEC 9, 'DERIVED FACTS', (47), (48), (49); Kaveh: "one iteration of the engine should therefore start with the lambda search of
+order 0 and 1"; "the proposer should see all of the things that was raised, and then decide to spend its energy on whichever one ... or
+decide not to spend any more energy"; "the not spending energy has to be on a per topic basis. So when none of the topics get any
+energy at all, then we're done thinking").
 
-What it is: the kind `by_questions` of the engine's loop (`interface.py`, `LOOPS`), as far as it is built. ONE ITERATION today:
-  (1) the slot `threats`, FILLED by the kind `lambda`: `lambda_search.look`, both sides, orders 0 and 1, two own moves. Said as one
-      stage, `threats`, heaviest first: what must be met or is lost at once, what we obtain at once, what we threaten, what they threaten.
-  (2..) the slots `next_question`, `how_deep`, `ask` are EMPTY: nothing is asked beyond the first look.
-  (last) the slot `choose` is EMPTY: NOTHING CHOOSES. A move is always in hand, so the first legal move is given, and the record says in
-      plain words that nothing chose it (`by`: `unchosen`). It is not a move to play; it is there so that the loop runs end to end.
+What it is: the kind `by_questions` of the engine's loop (`interface.py`, `LOOPS`). ONE READING:
+  (1) RAISE (the slot `threats`, kind `lambda`): the first look, `lambda_search.look`: both sides, orders 0 and 1, two own moves. Every
+      row with something at stake becomes a TOPIC: what must be met at once (`must_meet`), what they force within a move (`they_force`),
+      what we obtain at once (`can_take`), what we force (`we_force`); and one topic always: `our_moves`, what each move of ours gives up
+      at once, which the choice needs. A threat a reply meets is said in the first stage and raises no topic.
+  (2) ROUNDS. Each round THE PROPOSER (the slot `propose`, a door `PROPOSERS`) gives EVERY topic its own word: `spend`, `wait`, or `no`
+      with the reason. Then the topic told `spend` is asked its next question (the slot `ask`) and what was learned is kept on it.
+      WHEN NO TOPIC IS TOLD `spend`, THE THINKING IS DONE. (A limit of time ends it too, and that is said.)
+  (3) CHOOSE (the slot `choose`, kind `from_topics`): of the moves read, the one that keeps most: what it obtains at once, less what it
+      gives up at once, less what they then force within a move where that was read; among equals what it forces; and how many moves
+      are still its equals is said, since nothing read tells them apart. The topics it rests on are named. A move not read is not chosen.
+THE QUESTIONS A TOPIC CAN BE ASKED, in order (`QUESTIONS`):
+  a threat against us:  `answers` (which of our moves meet it, and what each gives up at once); `returns` (after the moves that meet it
+                        at the least cost: what they then force within a move). Settled when a move meets it and leaves nothing forced.
+  a gain of ours:       `leaves` (after it: what they obtain at once). Settled then.
+  `our_moves`:          `answers` over every move. Settled then.
+THE PROPOSER, kind `plain` (a rule, the first kind; a learned kind comes behind the same door). Topic by topic:
+  `no`     it has no question left; or WHAT IS IN HAND ALREADY KEEPS AT LEAST WHAT IS AT STAKE ON IT (the stop rule of the older agenda,
+           `discovery/agenda.py`: "the best claim's value is at least the stake of every open question"): for a gain, the move in hand
+           nets as much; for a threat, the move in hand meets it and nothing forced follows.
+  `spend`  it is the heaviest topic not told `no` (a threat against us before a gain of the same weight).
+  `wait`   a heavier topic is open.
+What it reads and nothing more: the trees of the lambda search at orders 0 and 1 (`lambda_search.py`). No search by proof number, no
+table of facts yet, nothing carried from move to move.
 Takes: a position (`Questions(fen)`), then `apply(move)` and `read(limit, on_event)` as every kind of `LOOPS`. Gives: what the engine's
 `Session` needs: `.board`, and from `read` a turn with `.move` and `.record()` (the fold of the events of `reading/1`).
-Who calls: `interface.ByQuestions`. NOT IN IT, said: the limit of time is not read (the first look takes milliseconds); nothing is
-carried from move to move; the threats are not yet rows of the one table, so the stage says `not from the table`.
+Who calls: `interface.ByQuestions`.
+NOT IN IT, said: a goal of ours more than two own moves off (a sacrifice for a pawn that queens: nothing here raises it, so nothing here
+finds it); a threat of an order above 1; the reasons under a threat (the table's local reads); what a topic costs to ask, which the
+proposer does not weigh yet; a topic reopened by a later fact. INVENTED, named: `MOST_ROUNDS`, a guard against a loop that does not end.
 """
 from __future__ import annotations
 
@@ -22,9 +45,40 @@ import chess
 from catspace.engine import lambda_search as LS
 from catspace.engine import reading as RD
 
-NOT_READ = ["anything beyond the first look: threats of order 0 and 1, two own moves", "which move to play: the slot `choose` is empty",
-            "a threat of an order above 1", "the count of fifty moves and a position come back"]
+MOST_ROUNDS = 64   # INVENTED (the head)
+PROPOSERS = ("plain",)
+QUESTIONS = {"must_meet": ("answers", "returns"), "they_force": ("answers", "returns"), "can_take": ("leaves",), "we_force": ("leaves",), "our_moves": ("answers",)}
+AGAINST_US = ("must_meet", "they_force")
+NOT_READ = ["a goal of ours more than two own moves off", "a threat of an order above 1", "the reasons under a threat",
+            "what a topic costs to ask", "the count of fifty moves and a position come back"]
 LISTS = (("must_meet", "must be met, or it is lost at once"), ("can_take", "we obtain at once"), ("can_threaten", "we threaten"), ("they_threaten", "they threaten, were we to pass"))
+
+
+def worth(x: int) -> str:
+    return "mate" if x >= LS.MATE else f"{x}"
+
+
+@dataclass
+class Topic:
+    id: str
+    kind: str
+    stake: int                      # the most at stake on it, in pawns; `MATE` for mate
+    about: dict                     # the row of the look that raised it (empty for `our_moves`)
+    asked: list = field(default_factory=list)      # the questions answered, in order
+    known: dict = field(default_factory=dict)      # what was learned, by question
+    settled: str = ""               # why nothing more is asked of it, once that is so
+
+    @property
+    def next(self) -> str | None:
+        return None if self.settled else next((q for q in QUESTIONS[self.kind] if q not in self.asked), None)
+
+    def said(self) -> str:
+        what = {"must_meet": "they {m}: {w}, at once unless met", "they_force": "they {m}: {w} forced within a move", "can_take": "we {m}: {w} at once",
+                "we_force": "we {m}: {w} forced", "our_moves": "what each of our moves gives up at once"}[self.kind]
+        return what.format(m=self.about.get("san", ""), w=worth(self.stake))
+
+    def plain(self) -> dict:
+        return {"id": self.id, "kind": self.kind, "stake": self.stake, "about": self.about.get("san"), "asked": list(self.asked), "next": self.next, "settled": self.settled, "known": self.known}
 
 
 @dataclass
@@ -37,8 +91,10 @@ class Turn:
 
 
 class Questions:
-    def __init__(self, fen: str):
-        self.board = chess.Board(fen)
+    def __init__(self, fen: str, proposer: str = "plain"):
+        if proposer not in PROPOSERS:
+            raise ValueError(f"no proposer `{proposer}`: {PROPOSERS}")
+        self.board, self.proposer = chess.Board(fen), proposer
 
     def apply(self, move) -> "Questions":
         m = move if isinstance(move, chess.Move) else chess.Move.from_uci(move)
@@ -47,27 +103,174 @@ class Questions:
         self.board.push(m)
         return self
 
+    # ------------------------------------------------------------------------------------------------ what a move of ours leaves
+    def after(self, uci: str, order: int) -> dict:
+        """After our move `uci`: what they obtain at once (`lost`), and, asked with order 1, what they force within a move (`forced`).
+        Kept for the reading: one answer for every topic that asks it."""
+        got = self._after.get(uci, {})
+        if "lost" in got and (order == 0 or "forced" in got):
+            return got
+        b = self.board.copy(stack=False)
+        us = b.turn
+        b.push(chess.Move.from_uci(uci))
+        if b.is_checkmate():
+            got = {"lost": 0, "forced": 0, "by": [], "mates": True}
+        elif b.is_game_over(claim_draw=False):
+            got = {"lost": 0, "forced": 0, "by": [], "mates": False}
+        else:
+            rows = LS.threats(b.fen(), not us, order=order, moves=2 if order else 1)["rows"]
+            got = {**got, "mates": False, "lost": max([r["stake"] for r in rows if r["order"] == 0], default=0),
+                   "by": [r["san"] for r in rows if r["order"] == 0][:3]}
+            if order:
+                got["forced"] = max([r["forced"] for r in rows if r["order"] == 1], default=0)
+                got["forced_by"] = [r["san"] for r in rows if r["order"] == 1 and r["forced"]][:3]
+        self._after[uci] = got
+        return got
+
+    def ask(self, t: Topic) -> str:
+        """THE SLOT `ask`: the topic's next question answered and kept on it; the words said of it."""
+        b, q = self.board, t.next
+        t.asked.append(q)
+        if q == "answers":
+            rows = {m.uci(): self.after(m.uci(), 0) for m in b.legal_moves}
+            if t.kind == "our_moves":
+                t.known[q] = {u: r["lost"] for u, r in rows.items()}
+                free = [b.san(chess.Move.from_uci(u)) for u, r in rows.items() if r["lost"] == 0]
+                t.settled = "every move of ours was read"
+                return f"{len(free)} of our {len(rows)} moves give up nothing at once" + (f": {', '.join(free[:8])}{' ...' if len(free) > 8 else ''}" if free and len(free) < len(rows) else "")
+            if t.kind == "must_meet":
+                meets = {u: r["lost"] for u, r in rows.items() if r["lost"] < t.stake}
+            else:   # they_force: met by a move after which they force less within a move (their first move is no longer forced to win it)
+                meets = {u: max(self.after(u, 1)["lost"], self.after(u, 1)["forced"]) for u in rows}
+                meets = {u: v for u, v in meets.items() if v < t.about["forced"]}
+            t.known[q] = meets
+            if not meets:
+                t.settled = "no move of ours meets it"
+                return "no move of ours meets it"
+            least = min(meets.values())
+            best = [u for u, v in meets.items() if v == least]
+            t.known["least"] = least
+            t.known["best"] = best
+            sans = lambda us: ", ".join(b.san(chess.Move.from_uci(u)) for u in us[:6]) + (" ..." if len(us) > 6 else "")
+            return f"{len(meets)} of our {len(rows)} moves meet it; at the least cost ({worth(least) if least else 'nothing'} given up at once): {sans(best)}"
+        if q == "returns":
+            back = {u: self.after(u, 1)["forced"] for u in t.known.get("best", [])}
+            t.known[q] = back
+            clear = [u for u, v in back.items() if v == 0]
+            t.known["clear"] = clear
+            t.settled = "met, and nothing forced follows" if clear and t.known["least"] == 0 else "met at a cost, or something forced follows: the reading here goes no further"
+            sans = ", ".join(b.san(chess.Move.from_uci(u)) for u in (clear or list(back))[:6])
+            return (f"after {sans} they force nothing within a move" if clear else f"after every move that meets it they force something within a move ({sans})")
+        if q == "leaves":
+            r = self.after(t.about["move"], 0)
+            t.known[q] = r["lost"]
+            t.known["net"] = (LS.MATE if r["mates"] else max(t.about["forced"], t.about["stake"] if t.about["order"] == 0 else 0)) - r["lost"]
+            t.settled = "what it leaves was read"
+            return f"after {t.about['san']} they obtain at once: {worth(r['lost']) if r['lost'] else 'nothing'}" + (f" ({', '.join(r['by'])})" if r["by"] else "") + f"; it nets {worth(t.known['net'])}"
+        raise ValueError(q)
+
+    # ------------------------------------------------------------------------------------------------ the choice and the proposer
+    def nets(self, look: dict) -> dict:
+        """Of the moves read so far: (what it obtains at once, less what it gives up at once, less what they then force within a move
+        where that was read; what it forces)."""
+        gain = {r["move"]: r["stake"] for r in look["can_take"]}
+        force = {r["move"]: r["forced"] for r in look["can_threaten"]}
+        return {u: (LS.MATE if r.get("mates") else gain.get(u, 0) - r["lost"] - r.get("forced", 0), force.get(u, 0)) for u, r in self._after.items() if "lost" in r}
+
+    def choose(self, look: dict):
+        """THE SLOT `choose`, the kind `from_topics`: (the move, its net, what it forces, how many moves are its equals), or None
+        where no move was read. Among equals the first in the order the rules give the moves: nothing read tells them apart."""
+        nets = self.nets(look)
+        if not nets:
+            return None
+        best = max(nets.values())
+        equal = [m.uci() for m in self.board.legal_moves if nets.get(m.uci()) == best]
+        return equal[0], best[0], best[1], len(equal)
+
+    def propose(self, topics: list, look: dict) -> dict:
+        """THE SLOT `propose`, the kind `plain` (the head): for every topic its word and the reason."""
+        hand = self.choose(look)
+        words = {}
+        for t in topics:
+            if t.next is None:
+                words[t.id] = ("no", t.settled or "no question is left")
+            elif hand is not None and t.kind in ("can_take", "we_force") and hand[1] >= max(t.about["forced"], t.about["stake"] if t.about["order"] == 0 else 0):
+                words[t.id] = ("no", f"the move in hand already nets {worth(hand[1])}, as much as is at stake here")
+            elif hand is not None and t.kind in AGAINST_US and "answers" in t.asked and hand[0] in t.known.get("clear", []):
+                words[t.id] = ("no", "the move in hand meets it and nothing forced follows")
+        open_ = [t for t in topics if t.id not in words]
+        if open_:
+            first = max(open_, key=lambda t: (t.stake, t.kind in AGAINST_US, t.kind != "our_moves"))
+            for t in open_:
+                words[t.id] = ("spend", f"the heaviest open topic: its next question is `{t.next}`") if t is first else ("wait", f"a heavier topic is open ({first.said()})")
+        return words
+
+    # ------------------------------------------------------------------------------------------------ one reading
     def read(self, limit: float | None = None, on_event=None) -> Turn:
         b, ev, began = self.board, [], time.time()
+        self._after: dict = {}
 
         def emit(e: dict) -> None:
             ev.append(e)
             if on_event is not None:
                 on_event(e)
 
+        def have(uci: str, by: str) -> None:
+            nonlocal hand
+            if uci != hand:
+                hand = uci
+                emit(RD.available(time.time() - began, RD.move(b, uci), by))
+
+        hand = None
         emit(RD.begin(b, limit, None, NOT_READ))
         if b.is_game_over():
             emit(RD.end(None, "over"))
             return Turn(chess.Move.null(), ev)
-        # (1) THE SLOT `threats`, the kind `lambda`
-        t = time.time()
+        have(next(iter(b.legal_moves)).uci(), "the first legal move, nothing read yet")
+        # (1) RAISE: the first look, and the topics
+        t0 = time.time()
         look = LS.look(b.fen())
         said = ("we are in check; " if look["in_check"] else "") + "; ".join(f"{words}: " + (", ".join(LS.said(r) for r in look[key]) or "nothing") for key, words in LISTS)
-        emit(RD.stage("threats", time.time() - t, said, moves=[RD.move(b, r["move"]) for r in look["can_take"] + look["can_threaten"]],
-                      slot="threats", kind="lambda", own_moves=look["moves"], **{k: look[k] for k in ("order", "in_check", "made", "fused", *[key for key, _ in LISTS])}))
-        # (last) THE SLOT `choose` IS EMPTY: a move in hand that nothing chose
-        first = next(iter(b.legal_moves))
-        emit(RD.available(time.time() - began, RD.move(b, first), "the first legal move: no slot chooses yet"))
-        emit(RD.stage("the choice", 0.0, f"{b.san(first)}, the first legal move: the slot `choose` is empty and nothing chose it", moves=[RD.move(b, first)], slot="choose", kind=None))
-        emit(RD.end(RD.move(b, first), "unchosen"))
-        return Turn(first, ev)
+        topics = ([Topic(f"must_meet:{r['move']}", "must_meet", r["stake"], r) for r in look["must_meet"]]
+                  + [Topic(f"they_force:{r['move']}", "they_force", r["forced"], r) for r in look["they_threaten"] if r["forced"]]
+                  + [Topic(f"can_take:{r['move']}", "can_take", r["stake"], r) for r in look["can_take"]]
+                  + [Topic(f"we_force:{r['move']}", "we_force", r["forced"], r) for r in look["can_threaten"] if r["forced"]]
+                  + [Topic("our_moves", "our_moves", 0, {})])
+        emit(RD.stage("threats", time.time() - t0, said, moves=[RD.move(b, r["move"]) for r in look["can_take"] + look["can_threaten"]], slot="threats", kind="lambda",
+                      own_moves=look["moves"], raised=[t.said() for t in topics], **{k: look[k] for k in ("order", "in_check", "made", "fused", *[key for key, _ in LISTS])}))
+        # (2) ROUNDS: every topic its word; the one told `spend` is asked; none told `spend`: done
+        why_done, n = "no topic is given energy", 0
+        while True:
+            n += 1
+            words = self.propose(topics, look)
+            spend = next((t for t in topics if words[t.id][0] == "spend"), None)
+            emit(RD.stage(f"round {n}: the proposer", 0.0, "; ".join(f"{t.said()}: {words[t.id][0].upper()} ({words[t.id][1]})" for t in topics), slot="propose", kind=self.proposer,
+                          verdicts={t.id: {"word": words[t.id][0], "why": words[t.id][1]} for t in topics}, topics=[t.plain() for t in topics]))
+            if spend is None:
+                break
+            if n >= MOST_ROUNDS or (limit is not None and time.time() - began > limit):
+                why_done = f"the limit was met ({'the rounds' if n >= MOST_ROUNDS else 'the time'}) with topics still open"
+                break
+            t0 = time.time()
+            q, heard = spend.next, self.ask(spend)
+            emit(RD.stage(f"round {n}: {spend.said()}", time.time() - t0, f"{q}: {heard}", slot="ask", kind="lambda", topic=spend.plain(), question=q))
+            got = self.choose(look)
+            if got is not None:
+                have(got[0], f"the best of the moves read after round {n}")
+        # (3) CHOOSE
+        got = self.choose(look)
+        if got is None:
+            first = chess.Move.from_uci(hand)
+            emit(RD.stage("the choice", 0.0, f"{b.san(first)}, the first legal move: no move was read, so nothing chose it ({why_done})", moves=[RD.move(b, first)], slot="choose", kind=None, done=why_done))
+            emit(RD.end(RD.move(b, first), "unchosen"))
+            return Turn(first, ev)
+        u, net, forces, equal = got
+        move = chess.Move.from_uci(u)
+        rests = [t.id for t in topics if (t.kind in AGAINST_US and u in t.known.get("answers", {})) or (t.kind in ("can_take", "we_force") and t.about.get("move") == u) or t.kind == "our_moves" and t.asked]
+        unmet = [t.said() for t in topics if t.kind in AGAINST_US and "answers" in t.asked and u not in t.known.get("answers", {})]
+        text = (f"{b.san(move)}: it keeps {worth(net)} by what was read" + (f" and forces {worth(forces)}" if forces else "")
+                + (f"; {equal - 1} other moves are its equals and nothing read tells them apart" if equal > 1 else "") + (f"; NOT MET: {'; '.join(unmet)}" if unmet else "")
+                + f"; done because {why_done}; rests on {len(rests)} topics")
+        emit(RD.stage("the choice", 0.0, text, moves=[RD.move(b, move)], slot="choose", kind="from_topics", net=net, forces=forces, equal=equal, rests_on=rests, not_met=unmet, done=why_done, rounds=n))
+        emit(RD.end(RD.move(b, move), "topics"))
+        return Turn(move, ev)

@@ -19,18 +19,17 @@ THE LOOP IS A DOOR, `LOOPS`, each kind a class of `Engine`:
                   ask next or how far to go, and one stage of its ten is made from the table of facts (`tests/test_reading.py`).
   `by_questions`  THE AIM (Kaveh 2026-12-25: "let's look at the threats ... the most immediate threats. And if we see a high value immediate
                   threat, we focus on that ... two decisions. One is ... what is the next question to ask, and then 2 is how deep to go on
-                  that question ... 2 layers of proposers"). BUILT AS FAR AS ITS FIRST STEP (`by_questions.py`): the slot `threats` is
-                  filled, every other slot is EMPTY, and nothing chooses its move: the record says so. It is the loop below over `SLOTS`.
+                  that question ... 2 layers of proposers"). BUILT (`by_questions.py`) with a first kind in every slot but `say`: it reads
+                  threats of order 0 and 1 and no further, so it plays what is safe and finds no goal of ours more than two moves off.
 
-THE SLOTS of the loop by questions, written here before any body (`SLOTS`: what each takes and gives, and the piece that exists for it):
-    known = {}                                   # the rows of the one table, by name
-    open = slot THREATS(position, both sides, order 0 and 1)       -> questions, each with its stake
-    while open:
-        q = slot NEXT_QUESTION(open, known)      # proposer one: where to spend
-        while slot HOW_DEEP(q, known, spent) says on:              # proposer two: how far on this question
-            known += slot ASK(q)                 # the one table answers, and may open questions
-    move = slot CHOOSE(position, known)          # from what is known; every row it rests on named
-    every step an event of `reading/1`, the words from slot SAY
+THE SLOTS of the loop by questions (`SLOTS`: what each takes and gives, and the kind in it; the loop itself is `by_questions.py`):
+    topics = slot THREATS(position)              # the first look: both sides, orders 0 and 1; what is raised
+    loop:
+        words = slot PROPOSE(topics, the move in hand)     # EVERY topic its own word: spend, wait, or no with the reason
+        none told spend: done thinking
+        slot ASK(the topic told spend)           # its next question; what is learned is kept on the topic
+    move = slot CHOOSE(what was read)            # with the topics it rests on
+    every step an event of `reading/1`; the words from slot SAY
 A slot is filled by a KIND behind its own door; the kind before is kept with its why-not.
 
 Takes: a position as text (FEN), moves in the board's writing (UCI). Gives: dicts of plain values. Who calls: `__main__.py`, a front end,
@@ -56,26 +55,21 @@ SLOTS = {
         "gives": "questions: (name, side, order, the most at stake), and the rows of the table already answered on the way",
         "state": "FILLED: lambda", "exists": "the lambda search standing alone: every threat of order 0 and 1, two own moves, both sides",
         "where": ["catspace/engine/lambda_search.py", "rust/threats_reader/src/lambda.rs", "rust/threats_reader/src/reader.rs"]},
-    "next_question": {
-        "takes": "the open questions, and what is known (the rows of the table by name)",
-        "gives": "the one question to spend on next, or none: PROPOSER ONE",
-        "state": "EMPTY", "exists": "a fixed priority of the table's kinds; no choice by what is at stake",
-        "where": ["rust/engine/rep/src/asking.rs", "rust/threats_reader/src/facts.rs"]},
-    "how_deep": {
-        "takes": "a question, what is known, what was spent on it",
-        "gives": "on or stop, with the reason said: PROPOSER TWO",
-        "state": "EMPTY", "exists": "a fixed depth (`Follow`), fixed plies an order (`DEPTH_OF_ORDER`)",
-        "where": ["rust/threats_reader/src/ends.rs", "catspace/incubator/analyst/experiments/threats/limits.py"]},
+    "propose": {
+        "takes": "every topic raised, with what is known of each, and the move in hand",
+        "gives": "for EVERY topic its own word: spend, wait, or no, with the reason; no topic told spend: the thinking is done",
+        "state": "FILLED: plain", "exists": "a rule: no where what is in hand keeps as much as is at stake on the topic, spend on the heaviest open one",
+        "where": ["catspace/engine/by_questions.py"]},
     "ask": {
-        "takes": "a question by name",
-        "gives": "its row: least, most, forced or an estimate, what it rests on; and the questions it opens",
-        "state": "EMPTY", "exists": "the one table of questions run to its fixed point (the king's frame, the ends, material by the exchange)",
-        "where": ["rust/engine/rep/src/asking.rs", "rust/threats_reader/src/facts.rs", "rust/threats_reader/src/ask.rs"]},
+        "takes": "a topic and its next question",
+        "gives": "what is learned, kept on the topic: the moves that meet a threat and what each gives up; what follows them; what a gain leaves",
+        "state": "FILLED: lambda", "exists": "three questions answered by the lambda search after each move of ours; the one table of facts is not asked yet",
+        "where": ["catspace/engine/by_questions.py", "catspace/engine/lambda_search.py", "rust/threats_reader/src/facts.rs"]},
     "choose": {
         "takes": "a position and what is known",
         "gives": "a move, what chose it, and the names of the rows it rests on",
-        "state": "EMPTY", "exists": "a proven plan's move, else a strike, else the best safe move; none of it from the table",
-        "where": ["catspace/incubator/analyst/experiments/explain/move_loop.py", "catspace/incubator/analyst/experiments/explain/claim_player.py"]},
+        "state": "FILLED: from_topics", "exists": "of the moves read, the one that keeps most; its equals counted; the topics it rests on named",
+        "where": ["catspace/engine/by_questions.py"]},
     "say": {
         "takes": "rows of the table",
         "gives": "the words a person knows for them and where each word is defined",
