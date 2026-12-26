@@ -40,7 +40,8 @@ THE CONTEST OF AN ANSWER (stage AO; SYSTEM_SPEC 9, (52); `contest`): every answe
 how many of them are well for the side that answers; from that, how narrowly it held and the SIGNAL, positive where the answer hung on
 the move played (whichever way it came out), negative where it could not have been otherwise. With it how far the reading looked and
 how far off the thing found is, in plies (`plies`). Both are in the outcome of the question. What the answer hangs on in the POSITION
-(a unit one step off, a unit gone) is asked by `hinges.py`, apart, because it costs a question a position nearby.
+(stage AP: what the game could have reached had the last move of either side been played otherwise) is asked by `hinges.py`, apart,
+because it costs a question a position compared and needs the moves that led here.
 A CLAIM, A TOPIC, A BET (stage AN; SYSTEM_SPEC 9, (51)). A CLAIM is a statement about the position: what it says, the RANGE of what it
 comes to (worst to best, in pawns), and its WITNESS (the line, or the table of every move read, that shows it). A TOPIC is an open claim
 with something at stake: `Topic.range`, closed when its two ends meet. What the proposer gives is not a claim but a BET, that asking

@@ -6,7 +6,8 @@ concepts").
 
 What it is: the FORMAT `reading/1` and nothing else. A reading of one position by the move loop (`move_loop.Loop.turn`,
 `move_loop.Analysis.read`) is a run of EVENTS, each a dict of plain values (one line of JSON each), sent as the reading goes on:
-  `begin`      the position (fen, the side to move, the rules' count as fields where it is known), the mode (analysis, or game with its
+  `begin`      the position (fen, the side to move, the rules' count as fields where it is known, and `past`: the position the moves
+               were counted from with the moves played since, empty where a position was given alone), the mode (analysis, or game with its
                limit in seconds), and what the reading says it does not read;
   `stage`      one stage as it ends: `name`, `seconds`, `text` (the sentence a person reads, as before), `moves` and `places` it speaks of,
                `data` (the stage's own fields), `facts` (the NAMES of the rows of the one table it was made from), `rows` (those rows and
@@ -41,7 +42,10 @@ def move(b: chess.Board, m) -> dict:
 
 
 def begin(b: chess.Board, limit: float | None, rules: dict | None, not_read: list) -> dict:
-    return {"format": FORMAT, "event": "begin", "position": {"fen": b.fen(), "side": "white" if b.turn else "black", "rules": rules},
+    # THE PAST (stage AP): the position the moves were counted from and the moves played since, where the board holds them; a position
+    # given alone has none. What a reading is compared with had a move been played otherwise (`catspace/engine/hinges.py`) comes from here.
+    past = {"from": b.root().fen(), "moves": [m.uci() for m in b.move_stack]}
+    return {"format": FORMAT, "event": "begin", "position": {"fen": b.fen(), "side": "white" if b.turn else "black", "rules": rules, "past": past},
             "mode": {"kind": "analysis" if limit is None else "game", "limit_seconds": limit}, "not_read": list(not_read)}
 
 

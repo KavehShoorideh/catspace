@@ -22,7 +22,8 @@ or how far something was found"). A bet is labelled by FOUR things kept apart, n
     contest    how the answer hung on the MOVE played (`by_questions.contest`, read off the answer's own table): rows, good, narrow,
                and the signal: positive where there was something to find whichever way it came out, negative where it could not
                have been otherwise. A clean answer that held narrowly is positive: it is clean because it was checked.
-    hinges     how the answer hangs on the POSITION (`hinges.py`): of the positions one unit away, how many turn it and by how much.
+    hinges     how the answer hangs on the PAST (`hinges.py`, the kind `branches`): of the positions the game could have reached by
+               one choice made otherwise, how many turn it and by how much. A position given with no moves has no past: nothing asked.
     plies      how far the reading behind it looked, and how far off the thing found is. Stable and clean at 3 plies says nothing of 5.
 and beside them what the answer did HERE: hand_changed, rests (whether the move played rests on the topic). "Real" and "mattered
 here" are two facts (his words: "whether it was useful in this position to search further", and "did we find something generally
@@ -32,7 +33,7 @@ asks everything: `shadow`, the outcomes of the questions that were declined, `sh
 the level of the position `played_by_all`, the move the shadow reading ends on. With no shadow given these are absent.
 The same position read again is appended again; `latest(rows)` keeps the newest reading of each (position, proposer).
 
-    python -m catspace.engine.outcomes read "<fen>" ["<fen>" ...] [--to FILE]     read each by the loop by questions and by its shadow, append the rows
+    python -m catspace.engine.outcomes read "<fen>" ["<fen>" ...] [--moves "e2e4 e7e5 ..."] [--to FILE]     read each by the loop by questions and by its shadow, append the rows
     python -m catspace.engine.outcomes summary [--from FILE]                       OBS lines: by kind of topic and question
 
 Takes: a record of `reading/1` made by the loop by questions (`rows`), a file (`append`, `load`). Gives: rows as dicts; `summary`
@@ -57,11 +58,11 @@ def default_file() -> str:
     return paths.experiment("engine_outcomes.jsonl")
 
 
-def _hinge(fen: str, topic: dict, claim: str) -> dict | None:
+def _hinge(fen: str, topic: dict, claim: str, past: dict | None) -> dict | None:
     from catspace.engine import hinges as H
     if topic.get("move") is None:
         return None
-    h = H.hinges(fen, topic, claim)
+    h = H.hinges(fen, topic, claim, past=past)
     return {**h, "by": h["by"][:6]}
 
 
@@ -79,7 +80,8 @@ def rows(record: dict, at: float | None = None, shadow: dict | None = None, hing
     base = {"format": FORMAT, "at": round(at, 3), "position": record["position"]["fen"], "proposer": proposals[0]["data"].get("kind", kind),
             "played": (record.get("move") or {}).get("uci")}
     rests = set(choice["data"].get("rests_on", []))
-    fen = record["position"]["fen"]
+    fen, past = record["position"]["fen"], record["position"].get("past")
+    base["past"] = (past or {}).get("moves", [])
     shadowed = defaultdict(list)   # topic -> the outcomes of the shadow reading, in the order asked
     if shadow is not None:
         if shadow["position"]["fen"] != fen:
@@ -101,12 +103,12 @@ def rows(record: dict, at: float | None = None, shadow: dict | None = None, hing
             out.append({**base, "asked": True, "round": n, "topic": t["id"], "kind": t["kind"], "about": t["about"], "stake": was["stake"],
                         "why": verdicts.get(t["id"], {}).get("why"), **{k: o[k] for k in ("question", "range_before", "range_after", "width_removed", "learned_the_stake",
                                                                                            "closed", "settled", "hand_changed", "seconds", "contest", "plies")},
-                        "rests": t["id"] in rests, "hinges": _hinge(fen, t, o["question"]) if hinge else None})
+                        "rests": t["id"] in rests, "hinges": _hinge(fen, t, o["question"], past) if hinge else None})
     for tid, t in before.items():   # as the topics stood at the last word of the proposer: what it declined to go on with
         if t["next"] is not None or not t["asked"]:
             v = verdicts.get(tid, {})
             out.append(row := {**base, "asked": False, "round": n, "topic": tid, "kind": t["kind"], "about": t["about"], "stake": t["stake"], "word": v.get("word"), "why": v.get("why"),
-                        "questions_before": len(t["asked"]), "range": t["range"], "rests": tid in rests, "hinges": _hinge(fen, t, "stands") if hinge else None})
+                        "questions_before": len(t["asked"]), "range": t["range"], "rests": tid in rests, "hinges": _hinge(fen, t, "stands", past) if hinge else None})
             if shadow is not None:
                 more = [o for o in shadowed.get(tid, []) if o["question"] not in t["asked"]]
                 signals = [(o["contest"] or {}).get("signal") for o in more]
@@ -180,6 +182,10 @@ def main(argv: list[str]) -> int:
         else:
             rest.append(argv[0])
             argv = argv[1:]
+    moves = []
+    if "--moves" in rest:
+        i = rest.index("--moves")
+        moves, rest = rest[i + 1].split(), rest[:i] + rest[i + 2:]
     if what == "summary":
         print("\n".join(summary(load(file))))
         return 0
@@ -191,8 +197,9 @@ def main(argv: list[str]) -> int:
     everything = engine("by_questions", proposer="all")
     for fen in rest:
         fen = chess.STARTING_FEN if fen == "start" else fen
-        got = append(e.analyse(fen), file, shadow=everything.analyse(fen))
-        print(f"OBS {fen}: {sum(r['asked'] for r in got)} questions and {sum(not r['asked'] for r in got)} topics not asked appended to {file or default_file()}")
+        rec = e.analyse(fen, moves=moves)
+        got = append(rec, file, shadow=everything.analyse(fen, moves=moves))
+        print(f"OBS {rec['position']['fen']}: {sum(r['asked'] for r in got)} questions and {sum(not r['asked'] for r in got)} topics not asked appended to {file or default_file()}")
     return 0
 
 

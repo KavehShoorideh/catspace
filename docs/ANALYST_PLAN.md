@@ -25217,3 +25217,29 @@ STAGE AO, PRIOR ART (2026-12-25; looked up by an agent on the web, generic queri
     topic; single changes of the position used to direct a search rather than to explain it.
   WHAT FOLLOWS FOR US: the relevance zone is the principled form of the read set the hinges lack; B* gives the stop by ranges its exact
     rule and should be matched before the proposer reads a range.
+
+STAGE AP (2026-12-25): A POSITION COMES WITH ITS PAST; THE HINGES ASKED OF BRANCHES (SYSTEM_SPEC 9, 'DERIVED FACTS', (53); pieces: the
+  engine's interface, the format of a reading, the hinges, the log, the first look).
+WHY: Kaveh, on stage AO: the compared position must be one the game could have reached by a different branch, not an arbitrary change;
+  and a position is always given with its moves. My stage AO compared against a unit taken off or set one step away whatever the game
+  allows: wrong in kind, kept behind the door with that said.
+BUILT: `interface.py` (`take(fen, moves)`, `analyse(..., moves)`), `__main__.py` (`--moves`), `reading.py` (`position.past`),
+  `hinges.py` (`branches`, the kind in use; `ONE_UNIT` kept), `outcomes.py` (the past passed on, `--moves`). Tests: two more in
+  `tests/test_hinges.py`, one more in `tests/test_outcomes.py`, one in `tests/test_lambda_search.py`.
+A FAULT OF THE FIRST LOOK FOUND BY READING THE OUTPUT AND MENDED (`lambda_search.threats`): where two moves take on one place (after 1.e4 e5
+  2.Bc4 Nc6 3.Qh5 the queen mating on f7 and the bishop winning a pawn there) the lesser hid the greater in the table of what stands, so
+  every quiet move of white was named a new threat of mate: 27 topics for nothing. Now the most that stands on a place is kept.
+ONE RUN, four positions given with their moves (the scholar's threat after 3.Qh5; 1.e4 e5 2.Nf3 Nc6 3.Bb5 a6; the Fried Liver position
+  before 6.Nxf7; a Queen's Gambit line after 6.Nxd5), appended to the log; as printed, directions only:
+  OBS branches: 4 positions with a past; 64 questions; 60 answers compared; 4 stable under every one choice otherwise; share turned min/median/max 0.0 0.18885 1.0 ; positions compared per answer median 37.0 ; left out (their reply no longer legal) median 27.0 ; ms per answer median 102.2 max 218.9
+  OBS turned by their last : 181 (of the six largest kept per answer)
+  OBS turned by our last : 78 (of the six largest kept per answer)
+  OBS contest: 57 positive, 7 negative of 64
+WHAT IT SAYS, with care: an answer turns in about a fifth of the branches at the median, far more than under a change of one unit (0.058
+  at stage AO, other positions, so not a like-for-like comparison); most turns come from the other side's last move, as one would expect
+  of a threat just made. Many of our own alternatives are left out because their reply is no longer legal (27 at the median): keeping
+  the reply is a strict reading of "one choice otherwise" and it thins the comparison. About 100 ms an answer.
+MY ERRORS: a test that said a knight on f6 stops the mate on f7 (it does not; the queen can be taken and the mate still stands as a
+  threat); a count of black's moves wrong by nine; a bracket slip. All caught by the first run.
+NOT BUILT: the same moves in another order; more than one move back; a reading that uses the past; a stop by stability; a fitted chance.
+COHERENCE CHECK AFTER: in the commit.

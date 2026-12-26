@@ -75,3 +75,12 @@ def test_how_far_is_counted_in_own_moves():
         LS.threats(QUEEN, True, order=1, moves=1)
     with pytest.raises(ValueError):
         cs_threats.lambda_threats(QUEEN, True, order=2)
+
+
+def test_a_quiet_move_names_nothing_new_where_the_most_on_that_place_already_stands():
+    # after 1.e4 e5 2.Bc4 Nc6 3.Qh5 white takes on f7 two ways, the queen mating and the bishop winning a pawn: a quiet move of white
+    # after which the same mate still stands names nothing new (found 2026-12-25: the lesser of the two had hidden the greater)
+    from catspace.engine import lambda_search as LS
+    look = LS.look("r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3")
+    assert any(r["move"] == "h5f7" and r["stake"] >= LS.MATE for r in look["must_meet"])
+    assert not any(r["stake"] >= LS.MATE for r in look["they_threaten"])

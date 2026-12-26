@@ -2,11 +2,13 @@
 the head of `catspace/engine/__init__.py` says how it is called and that nothing else is the interface).
 
 WHAT IT IS. Two things a caller can do with a position, and one object for doing them step by step:
-  `Engine.analyse(fen, seconds=None, on_event=None) -> record`   ANALYSIS MODE. The position is read (to its end where `seconds` is None, else
+  `Engine.analyse(fen, seconds=None, on_event=None, moves=()) -> record`   ANALYSIS MODE. `moves` (UCI) are first applied to `fen`, so
+        that the position read comes WITH ITS PAST (stage AP: a position is given as a sequence of moves; the record says the past).
+        The position is read (to its end where `seconds` is None, else
         for that long) and the record `reading/1` is given back; `on_event` gets each event as the reading goes on.
   `Engine.play(fen, against="self", seconds=5, most=200, engine_plays=None, on_event=None) -> record`   GAME MODE. The engine plays on from
         the position, `seconds` a move, until the rules end the game or `most` moves were made; the record `game/1`.
-  `Engine.take(fen) -> Session`   a position taken in with no knowledge of what came before; `session.apply(move)` applies a legal move of
+  `Engine.take(fen, moves=()) -> Session`   a position taken in with no knowledge of what came before; `session.apply(move)` applies a legal move of
         either side and carries what is known; `session.read(...)` reads the position now; `session.move(...)` reads it and plays the move.
 What comes out is always the formats of `reading.py` and nothing else.
 
@@ -138,11 +140,16 @@ class Engine(ABC):
         """What reads a position, for this kind: an object with `.board`, `.apply(move)`, and `.read(limit, on_event)` giving a turn
         with `.move` and `.record()`."""
 
-    def take(self, fen: str) -> Session:
-        return Session(self.reader(fen))
+    def take(self, fen: str, moves=()) -> Session:
+        """A position taken in; `moves` (UCI) are applied to it in order, so the session knows its past (stage AP; Kaveh 2026-12-25:
+        "we can assume we'll always be working with sequences of moves so that we know what the past is")."""
+        s = Session(self.reader(fen))
+        for m in moves:
+            s.apply(m)
+        return s
 
-    def analyse(self, fen: str, seconds: float | None = None, on_event=None) -> dict:
-        return self.take(fen).read(seconds, on_event)
+    def analyse(self, fen: str, seconds: float | None = None, on_event=None, moves=()) -> dict:
+        return self.take(fen, moves).read(seconds, on_event)
 
     def play(self, fen: str, against: str = "self", seconds: float = SECONDS, most: int = MOST, engine_plays: list | None = None, on_event=None, ask=None) -> dict:
         """GAME MODE (the head). `engine_plays`: the sides the engine plays, by default both against `self`, else the side to move at

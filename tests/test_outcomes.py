@@ -20,6 +20,7 @@ def test_a_reading_becomes_rows_with_the_labels_and_a_declined_topic_is_labelled
     rec = engine("by_questions").analyse(QUEEN)
     shadow = engine("by_questions", proposer="all").analyse(QUEEN)
     file = str(tmp_path / "outcomes.jsonl")
+    assert all(r["hinges"] is None or r["hinges"]["no_past"] for r in O.rows(rec, at=1.0))   # a position given alone: nothing to compare with
     got = O.append(rec, file, at=1.0, shadow=shadow)
     assert O.load(file) == got and all(r["format"] == O.FORMAT and r["position"] == QUEEN for r in got)
     asked = [r for r in got if r["asked"]]
@@ -30,7 +31,6 @@ def test_a_reading_becomes_rows_with_the_labels_and_a_declined_topic_is_labelled
     assert back["contest"]["signal"] == "negative" and back["closed"]      # it closed the topic, and it could not have been otherwise
     only = [r for r in asked if r["kind"] == "we_threaten" and r["question"] == "holds" and r["range_after"] == [0, 0]]
     assert only and all(r["contest"]["signal"] == "positive" for r in only)   # a threat of ours that is met: found nothing, a contest all the same
-    assert any(r["hinges"] and r["hinges"]["asked"] and r["hinges"]["turned"] for r in asked)
     left = [r for r in got if not r["asked"]]
     assert left and all("shadow" in r and r["word"] in ("no", "wait") for r in left)
     assert any(r["shadow_signal"] == "positive" for r in left)   # the proposer declined a topic where the shadow found a contest
@@ -56,3 +56,13 @@ def test_a_record_of_another_loop_is_refused():
     except ValueError:
         return
     raise AssertionError("a record with no proposer's stage was taken")
+
+
+def test_a_reading_that_came_with_its_moves_is_compared_with_what_the_game_could_have_reached():
+    moves = ["e2e4", "e7e5", "f1c4", "b8c6", "d1h5"]
+    rec = engine("by_questions").analyse("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", moves=moves)
+    assert rec["position"]["past"]["moves"] == moves
+    got = O.rows(rec, at=1.0)
+    assert all(r["past"] == moves for r in got)
+    mate = next(r for r in got if r["asked"] and r["kind"] == "must_meet" and r["stake"] >= 1000)
+    assert mate["hinges"]["asked"] > 0 and mate["hinges"]["turned"] > 0 and not mate["hinges"]["no_past"]

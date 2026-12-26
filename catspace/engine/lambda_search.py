@@ -67,7 +67,10 @@ def threats(fen: str, white: bool, order: int = 1, moves: int = MOVES, replies: 
             r["then_san"] = x.san(chess.Move.from_uci(r["then"]))
     # A NEW THREAT: a move of order 1 after which only what stood already still stands (the same place, no more at stake) names nothing
     # new; it is kept in the rows, marked, and left out of the look's lists
-    stands = {r["target"]: r["stake"] for r in t["rows"] if r["order"] == 0}
+    stands: dict = {}
+    for r in t["rows"]:
+        if r["order"] == 0:   # the MOST that stands on a place: two moves may take there (a queen that mates, a bishop that wins a pawn)
+            stands[r["target"]] = max(stands.get(r["target"], 0), r["stake"])
     for r in t["rows"]:
         r["new"] = not (r["order"] == 1 and r["target"] in stands and stands[r["target"]] >= r["stake"])
     return {"attacker": "white" if white else "black", "order": order, "moves": moves, "replies": replies, **t}
