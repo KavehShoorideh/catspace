@@ -1,0 +1,279 @@
+# ROADMAP: where the project stands, what is open, and the one item being worked
+
+Started 2026-12-27 by the main agent at Kaveh's word: "we need to be a little more methodical in the way we progress in this
+project ... take stock of where we are in the project overall, 30,000 feet, and then let's set a proper plan to move forward,
+break it into items, and then tackle them, and then close each item out and start a new chat session each time ... an issue
+document or something, like a roadmap document, for yourself mostly, not for me."
+
+WHAT THIS FILE IS. The working list of the main agent: one stock-taking, then items. It holds STATE (what is open, what is
+next, what was closed). It does not hold design decisions (those are `docs/SYSTEM_SPEC.md`), run notes (`docs/ANALYST_PLAN.md`,
+append only), requirements (`docs/REQUIREMENTS.md`, a draft) or parked ideas (`docs/IDEAS.md`). Where this file and one of
+those disagree about a decision, that file stands.
+
+HOW IT IS USED (the rule of a session).
+1. A session starts by reading this file, then takes ONE item: the one marked NEXT, or the one Kaveh names.
+2. The session does only that item. A leftover found on the way becomes a new item here, not work done on the side.
+3. The session ends by closing the item here: its state, what was shown (with the plan line that printed it), what it left as
+   new items. Then the commit, then the report to Kaveh, then a new chat for the next item.
+4. An item is CLOSED only when its "done when" line is met. If it cannot be met, it is closed as DROPPED with the reason.
+5. Section 1 (the stock-taking) is dated and is not rewritten; a later stock-taking is appended as a new dated section.
+   Sections 3 to 5 (items, decisions, log) are edited in place.
+6. No number is written here unless a program printed it; each is given with its line in the plan.
+
+---
+
+## 1. Stock-taking of 2026-12-27
+
+How it was made: three readers went over `JOURNAL.md` and `MILESTONES.md`, over `docs/SPEC_LEDGER.md` with sections 1, 12 to
+15 of the spec, and over lines 23004 to 25473 of the plan (2026-12-17 to 2026-12-26); I read `docs/REQUIREMENTS.md`, the map
+and the memory notes. NOT READ whole: the journal before 2026-10 (headings only), spec sections 2 to 10, the plan before
+line 22990.
+
+### 1.1 The aim, and the fact that it is written three ways
+
+| Where | What it says success is |
+|---|---|
+| `MILESTONES.md` (2026-07) | the stack beats a 1200-rated human model under a time control |
+| memory note of 2026-10-13, `docs/REQUIREMENTS.md` A5 | started with only the vocabulary and the machinery, it re-derives what we have, quickly |
+| restated 2026-12-07, spec section 1, `docs/REQUIREMENTS.md` A1 to A3 | a system that explains itself and carries guarantees; reasons like a player: calculates the forced part, then judges; where nothing is forced, holds a subgoal and steers to it |
+
+The third is the one the work of December follows. The first is of an earlier system. The second has never been run. They
+have not been reconciled in any file. See decision D1.
+
+The measure Kaveh set on 2026-12-17: strength at a fixed small number of positions a decision, with what each piece earns;
+the reasoned way is judged by being right, by the number of questions and by how it extends.
+
+### 1.2 The path so far, in seven lines
+
+1. July to August: learned fields and latent search. Ended: the search was the limit, and latent search at depth one was at the floor.
+2. 2026-09-01: paused, then restarted as a layered symbolic analyst.
+3. September to October: frames, rules proved in Lean, an event loop and agenda, the move to Rust.
+4. November: the spec written (2026-11-14); plans 79.x: layer crates that name no chess, the rules from a game description, a means-ends core.
+5. 2026-12-14 to 2026-12-17: the gate and the working-space engine (plans 80 to 88), the last time a score of whole games was measured.
+6. 2026-12-18 to 2026-12-25: threats, explanation, vocabulary as rule text; everything merged to `main` on 2026-12-25.
+7. 2026-12-25 to 2026-12-26: `catspace/engine` (one interface), the loop by questions, the right trace, B*, the plan proposer, the knowledge files.
+
+### 1.3 What exists today
+
+- Rust: the layer crates under `rust/engine` (rules from the game description, tactics, decision, learning with the gate,
+  working space), `rust/threats_reader` (facts, the lambda search, proof-number mate and material).
+- Python: `catspace/engine` (the interface, the loop by questions, memory of the game, outcomes, hinges, the right trace,
+  the door of planners).
+- Rule text: the game, the concepts, the ties, the king's frame, and since 2026-12-26 the knowledge and the advice
+  (`rules/derived/chess_knowledge.gdl`, 7 parts; `rules/derived/chess_advice.gdl`).
+- Indexes that are current: `docs/PIECE_MAP.md`, `docs/PIECE_INDEX.md`, `docs/ENGINE_INVENTORY.md`, the Lean index.
+
+### 1.4 What was last measured (one run each; directions, not verdicts)
+
+The loop by questions on 400 positions of human games, the second sample, losses judged by the outside program
+(plan lines 25400 to 25405, stage AT):
+
+- `OBS bins: fine 322, declined 5, too_shallow 21, no_question 8, missed_gain 28, quiet 16; a loss is 150 centipawns or more by the outside program at depth 14`
+- `OBS questions asked a position: median 6.0, mean 6.56, most 19; in all 2624`
+- `OBS mean loss of the 400, capped at 1000 centipawns: tactics alone 108.7, with the plan 101.4`
+
+And of the losses before the plan proposer (plan line 25341, stage AS):
+
+- `OBS of 105 losses: 33 shown by a question we have (declined or too shallow), 72 by none (no question, a missed gain, or quiet); loss in centipawns median 267`
+
+No score of whole games exists for the engine as it is now. The last one is of the working-space engine, 2026-12-17.
+
+### 1.5 What I think is wrong, said plainly
+
+P1. THERE IS NO ONE ENGINE. The default loop of `catspace/engine` is still `as_built` (the move loop under an experiments
+    folder). The loop that stages AK to AT built and measured, `by_questions`, is not the default. Beside both stand the
+    older Rust wake of plans 79 and the working-space engine of plan 88, each last measured in its own way.
+P2. THERE IS NO STANDING MEASURE. Every stage brought its own harness and its own sample. Nothing is run the same way after
+    each change, so two stages cannot be compared and a regression would not show.
+P3. THE LOSSES ARE MOSTLY WHERE WE HAVE NO QUESTION. About two losses in three are shown by no question the engine can ask
+    (line 25341). That is quiet play: requirement A3, a held subgoal, is NOT MET. The plan proposer of stage AT is a first
+    kind only: goals are a unit or a king square, read three moves ahead, nothing held across moves.
+P4. NOTHING LEARNS. The sleep loop is parked, nothing is trained, the gate is built and reads no candidate that play uses.
+    Requirements D1 and D2 are NOT MET.
+P5. THE NEWEST WORK IS READ BY NOTHING. The knowledge and advice files (stages AU, AV) and the 58 concepts are asked by no
+    part of the engine. They are a vocabulary without a user.
+P6. THE BOOKS ARE BEHIND. The ledger stops at 2026-12-17 and still speaks of branches that are merged. Spec section 12
+    ("what exists") is of 2026-11-16. The journal stops at 2026-12-07. `docs/SWITCHES.md` is of the old Python analyst.
+    `docs/REQUIREMENTS.md` is a draft Kaveh has not read. Spec section 13 holds about twenty questions with no answer.
+P7. DEBTS ON THE TRUNK. Four guard tests fail (certificates not remade). Pieces the engine loads live under experiments
+    folders, against AGENTS rule 3 (the default loop, the planner `wishes`, the slot `say`, the judge's cache). The UCI
+    wrapper is of the older engines. `OBS inventory: Python files called by the engine 147, not called 1337` (line 25055).
+P8. THE WAY OF WORKING. Six stages ran in one chat (AQ to AV), each naming leftovers in a "NOT BUILT" line that no list
+    tracked. Several positions that a change broke were never traced. This is the circling Kaveh named on 2026-11-20,
+    2026-12-14 and 2026-12-17; the ledger was the answer then and it went stale in nine days.
+
+My reading of the whole: the reading of forced play is in fair shape and cheap in questions. The project's own bet, a held
+subgoal in quiet positions that replaces search, is barely started, and it is where the losses are. The last two days built
+vocabulary, which is needed for that bet only once something reads it.
+
+---
+
+## 2. The order I propose
+
+First make progress measurable (R1), then pay the two debts that make every later item slower or less true (R2, R3), then
+go at the losses (R4 to R7), then learning (R8, R9). Explanation and interfaces (R10 to R12) follow a use, not the calendar.
+
+---
+
+## 3. Items
+
+State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED.
+
+| # | Item | State |
+|---|---|---|
+| R0 | This file; the knowledge work of stages AU and AV accounted for | CLOSED 2026-12-27 |
+| R1 | One engine named, one standing measure, one baseline | NEXT |
+| R2 | The engine's pieces out of experiments folders | OPEN |
+| R3 | The four failing guard tests: certificates remade | OPEN |
+| R4 | The positions that a change broke, traced | OPEN |
+| R5 | A first reader of the knowledge: the plan proposer names goals from the advice | OPEN |
+| R6 | A plan held across moves, and goals in sequence | OPEN |
+| R7 | Missed gains and declined takings: the tactical losses that are left | OPEN |
+| R8 | Is the advice good: each saying measured against games | OPEN |
+| R9 | The smallest learning loop that keeps something play uses | WAITS on D1 |
+| R10 | The words of the tree: four shapes, and a reader along a line | WAITS on D3 |
+| R11 | The engine behind UCI, and a score of whole games at a fixed budget | OPEN |
+| R12 | The radio test: a listener judges a position from what is said | OPEN |
+| R13 | The books: ledger, spec section 12, requirements, switches | WAITS on D2 |
+| R14 | The files the engine does not call | WAITS on D4 |
+
+### R0. This file; the knowledge work accounted for. CLOSED 2026-12-27
+
+The knowledge work is BUILT AND TESTED, AND NOT IN USE. Shown: every word of the seven parts equals an independent reading
+of its sentence (`tests/test_chess_knowledge.py`, 7 tests); the concepts equal their older Python rules. Not shown: that
+any saying is good. What it left, now items: nothing reads it (R5); the sayings are unmeasured (R8); triangulation, the
+fortress, perpetual check and the windmill are not written, though they can be (R10).
+
+### R1. One engine named, one standing measure, one baseline. NEXT
+
+Why first: without it no later item can say whether it helped (P1, P2).
+What: (a) say which loop is the engine; I expect `by_questions` to become the default of `catspace/engine`, with `as_built`
+kept behind the door with its why-not. (b) One command that runs the same thing every time: the right trace on fixed
+samples (the two of 400 that exist, plus one never looked at), printing the bins, the questions asked and the mean loss.
+(c) The baseline printed and written into this file, with the seconds it takes.
+Done when: the command exists with a test, the default is named in the spec, and section 6 below holds the baseline.
+Size: one session. Touches the engine's path, so it owes the coherence check.
+Not in it: any change to how the engine plays.
+
+### R2. The engine's pieces out of experiments folders. OPEN
+
+Why: AGENTS rule 3; and each later item would otherwise build on a folder that does not ship (P7).
+What: move what the default engine loads (the planner `wishes` and what it builds on, the slot `say`, the knowledge door,
+the judge's cache) into `catspace/engine` or a shipping package. No change of behaviour.
+Done when: the engine imports nothing from a folder named experiments, a test holds that, and the measure of R1 prints
+the same numbers as its baseline.
+Size: one session, perhaps two. Needs R1.
+
+### R3. The four failing guard tests. OPEN
+
+What: `tests/test_plan79_37.py`, `tests/test_plan79_40.py` and two of `tests/test_plan79_44.py` fail because engine
+sources differ from an older commit. Remake the certificates, or retire a guard that guards nothing now, each with its reason.
+Done when: the four pass or are retired with a written reason, and the full test run is green.
+Size: one session. Needs Kaveh's word where a certificate-hashed file is involved.
+
+### R4. The positions that a change broke, traced. OPEN
+
+What: stage AS mended 21 positions and broke 5; stage AT broke more with the plan (plan lines 25348 and 25412). None was
+traced to a line. Trace each: a defect, or a fair exchange.
+Done when: every such position has a line of code or the words "no defect, because", and each defect found is an item or is mended.
+Size: one session. Needs R1 (to rerun the same sample).
+
+### R5. A first reader of the knowledge. OPEN
+
+Why: this joins P3 and P5. The advice says WHEN a saying speaks and WHAT it asks for; that is the form of a goal.
+What: a second kind of planner behind the door of `catspace/engine/plans.py` that names its goals from `advised` and
+`seeks`. The order among moves the tactics hold equal, never a worth (AGENTS rule 7). The kind `wishes` kept with its why-not.
+Done when: the kind is built, and the measure of R1 says what it does to the bin quiet and to the questions asked, on a
+sample not looked at while building.
+Size: two sessions (the kind, then the measure and the tracing of what it broke). Needs R1, R2.
+Open inside it: which sayings to admit first; I would start with the ones whose word already moves under a single move.
+
+### R6. A plan held across moves, and goals in sequence. OPEN
+
+Why: requirement A3, in Kaveh's words of 2026-11-16; ledger rows 13, 14, 23.
+What: the plan chosen at one move is carried to the next and dropped only for a reason that is said; a goal may be a
+sequence of steps. The memory of the game (`catspace/engine/memory.py`) already carries readings.
+Done when: over a played game the engine says at each move which plan it holds and why it kept or dropped it, and R1 measures it.
+Size: two to three sessions. Needs R5.
+
+### R7. The tactical losses that are left. OPEN
+
+What: the bins `missed_gain`, `declined` and `too_shallow` (line 25400). The plan did not move the missed gains. Take
+them a position at a time, trace, and mend by one general rule each.
+Done when: each position of those bins in the baseline sample is traced, and the mends are measured on another sample.
+Size: open-ended; taken in sessions of about ten positions. Needs R1.
+
+### R8. Is the advice good. OPEN
+
+What: for each saying, over many positions of human games where it speaks: do the moves that follow it lose less by the
+outside program than those that do not. The outside program is allowed here (measurement). Sayings that do harm are marked.
+Done when: one table, saying by saying, printed by a program, with the count of positions each rests on.
+Size: one session to build and one long run. Needs nothing; it gains from R5.
+
+### R9. The smallest learning loop that keeps something play uses. WAITS on D1
+
+Why: P4; requirements D1, D2.
+What, as I see it: the right trace is the source of surprises; a candidate (a saying's rank, a goal) is kept only through
+the gate of `rust/engine/learn`; play reads what was kept. The first candidate could be the order of sayings from R8.
+Done when: one thing proposed by a program, kept by the gate, read by the engine, and measured by R1.
+Size: several sessions; to be broken down when it is next.
+
+### R10. The words of the tree. WAITS on D3
+
+What: (a) the one-position shapes of the windmill, the known fortresses, triangulation and perpetual check, as `squeezed`
+was written; (b) a reader along a line in the knowledge door, so that the words themselves can be defined.
+Done when: (a) four shapes tested as the others; (b) per decision D3.
+Size: one session for (a). Does not move strength; do it when a reader of R5 wants a word.
+
+### R11. The engine behind UCI, and a score of whole games. OPEN
+
+What: `uci_engine.py` wraps older engines. Put the engine of R1 behind it and play it against the outside program held to
+a rating, at a fixed small number of positions a decision, as on 2026-12-17.
+Done when: a score with the positions read a decision, printed, in section 6.
+Size: one session and a long run. Needs R1, R2.
+
+### R12. The radio test. OPEN
+
+What: requirement C1 has never been run. A listener (a program that sees only the said facts) judges positions; compare
+with the outside program.
+Size: one session. Independent of the rest.
+
+### R13. The books. WAITS on D2
+
+What: the ledger, spec section 12, `docs/SWITCHES.md`, the journal, the draft of requirements: bring up to date or mark
+each as closed with a banner that points here.
+Size: one session once D2 is answered.
+
+### R14. The files the engine does not call. WAITS on D4
+
+What: 1337 Python files are not called by the engine (line 25055); 106 older analyst files are reached through one player.
+Archive, or leave.
+
+---
+
+## 4. Decisions that are Kaveh's
+
+| # | Question | My recommendation |
+|---|---|---|
+| D1 | Which of the three statements of success in 1.1 is the criterion now, and is the from-scratch run (A5) still owed? | The third (explains itself, reasons like a player, holds a subgoal), measured as in R1 and R11. Keep A5 as a later test of the learning loop, not of each item. |
+| D2 | The ledger went stale in nine days. Keep it, or let this file carry the state? | Freeze the ledger with a banner. Decisions stay in the spec; state lives here. Two lists of state will not both be kept. |
+| D3 | A reader of rule text along a line of moves, for the words of the tree. Build it? | Yes, but late (R10); the fortress stays with the engine's holding reading. |
+| D4 | Archive the files the engine does not call? | Not now. It changes nothing that is measured. |
+| D5 | `docs/REQUIREMENTS.md` is unread, with four questions at its end. | Read it once; I then name the requirement each item serves. |
+| D6 | Older open points: the rule of a singular move; the B* paper not read while the piece claims to match it. | Read the paper inside R7, since `too_shallow` is the separation's bin. |
+
+Spec section 13 holds about twenty older questions with no answer. I have not sorted which still matter; that is part of R13.
+
+---
+
+## 5. Log of closed items
+
+| Date | Item | Outcome |
+|---|---|---|
+| 2026-12-27 | R0 | This file written. Knowledge work: built and tested, not in use; its leftovers are R5, R8, R10. |
+
+---
+
+## 6. The baseline
+
+Empty until R1 prints it.
