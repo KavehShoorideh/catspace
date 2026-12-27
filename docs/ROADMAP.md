@@ -22,6 +22,58 @@ HOW IT IS USED (the rule of a session).
 
 ---
 
+## 0. Start here, if you come to this file with no memory of the chats before
+
+Written 2026-12-27 after Kaveh asked whether an item holds enough for a wiped chat to know "what we're trying to do and
+where we're going, and what's important to me". Edited in place when any of it changes.
+
+WHAT WE ARE BUILDING. An engine that learns a game from its rules, chess first, and reasons like a player: it calculates
+what is forced, then judges; where nothing is forced it holds a subgoal, says which, and steers to it. It explains itself
+and its reasoning carries guarantees. It is deliberately not the route of a language model or of a deep search. Chess is
+the vehicle; the methods are meant to carry to other planning.
+
+WHAT IS IMPORTANT TO KAVEH (his words where quoted; all decided, most in spec section 1 and 15).
+1. THE NORTH STAR IS THE REASONING, NOT STRENGTH. "A as a metric is good, but not as a North Star."
+2. TWO MEASURES: "human-like reasoning for puzzles, and then strength for the full game." A piece that solves positions
+   and "could not play a game" has fallen into the trap he named.
+3. THE WHOLE REASONING IS INTERPRETABLE: "it's not just the output that is interpretable, it's the entire reasoning."
+   No network, no language model and no outside engine inside a decision; all three are allowed in learning and in measuring.
+4. VOCABULARY IS "the core of the engine". Goals are described in words. The words are defined once, as rule text.
+5. GUARANTEES: proved and estimated are kept apart, and every line of reasoning says why it ended.
+6. AN EXPLANATION IS GOOD WHEN IT RESTS ON "logic and some statistics and carries guarantees". It is SHORT because it
+   answers a question by the difference of two readings ("why did this move not work here?").
+7. REASONING REPLACES SEARCH VOLUME. Judge by being right, by the NUMBER of questions asked and by how it extends; never
+   by the time of one call. Strength is measured at a fixed small number of positions a decision.
+8. A SUBGOAL ORDERS MOVES AND NEVER ADDS TO THE VALUE (AGENTS rule 7).
+9. GENERAL OVER CHESS-ONLY: a chess-only piece is named as one. No second game is tested.
+10. HOW HE WANTS THE WORK DONE: methodical, one item at a time, each closed out; no circling; rigor over flattery; correct
+    him when an instruction does not fit; short plain messages that lead with the outcome; a question is not a go to build.
+
+WHERE THE RULES OF THE WORK ARE. `AGENTS.md` (13 rules; read it). The memory notes, whose index is loaded into every chat.
+Spec sections 1, 11, 12, 14, 15 before any build (AGENTS rule 12). Rules a new chat most often breaks:
+- No AI trailer on a commit, ever. Work on `main` only; commit by path; push to `origin main`.
+- Search `piece_index` one word at a time before building; a new file gets a head; a new piece gets its map line.
+- A number goes into a document only as a line a program printed. One or two runs give no verdict.
+- A change to HOW a piece works is a new kind behind a door, the old kind kept with its why-not.
+- Trace a defect to a line before mending it; a mend is one general rule.
+- Every background job has an expiry; stop the outside program's processes after a run; never write under `data/` or the
+  real store; nothing under any `target/` or `artifacts/` is staged.
+- Certificate-hashed files (the kernel, the game description crate, the ledger of tactics) are not edited without his word.
+
+HOW TO RUN WHAT EXISTS (from the repository root, with `.venv/bin/python`).
+- The engine: `python -m catspace.engine analyse|play|slots|ponder ...`; the loops are named in `catspace/engine/interface.py`
+  (`as_built` is the default today, `by_questions` is the one stages AK to AT built).
+- The right trace: `python -m catspace.engine.right_trace sample --n 400 --seed 1` then `... summary`; its head says the rest.
+- Puzzles with a known answer: `catspace/incubator/analyst/experiments/explain/ends_bench.py` and `puzzle.py` read the
+  Lichess puzzle file; neither has been run on the loop by questions.
+- The design check: `scripts/check_analysis_one_design.py`, must end `RESULT: ALL CHECKS PASS`.
+- Rust: build with `../../.venv/bin/maturin develop --release --offline` from `rust/threats_reader`; always `--offline`.
+- Known red on `main`: four guard tests (item R3). They are not caused by the item at hand.
+
+WHAT A SESSION DOES. Read section 3 for the item marked NEXT, read its block, do it, close it (the rule is at the top).
+
+---
+
 ## 1. Stock-taking of 2026-12-27
 
 How it was made: three readers went over `JOURNAL.md` and `MILESTONES.md`, over `docs/SPEC_LEDGER.md` with sections 1, 12 to
