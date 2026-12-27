@@ -134,8 +134,8 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R10 | The words of the tree: four shapes, and a reader along a line | WAITS on D3 |
 | R11 | The engine behind UCI, and a score of whole games at a fixed budget | OPEN |
 | R12 | The radio test: a listener judges a position from what is said | OPEN |
-| R13 | The books: ledger, spec section 12, requirements, switches | WAITS on D2 |
-| R14 | The files the engine does not call | WAITS on D4 |
+| R13 | The books: spec section 12, switches, the journal (the ledger is frozen) | OPEN |
+| R14 | The files the engine does not call | DROPPED for now 2026-12-27 (D4) |
 
 ### R0. This file; the knowledge work accounted for. CLOSED 2026-12-27
 
@@ -238,13 +238,13 @@ What: requirement C1 has never been run. A listener (a program that sees only th
 with the outside program.
 Size: one session. Independent of the rest.
 
-### R13. The books. WAITS on D2
+### R13. The books. OPEN
 
-What: the ledger, spec section 12, `docs/SWITCHES.md`, the journal, the draft of requirements: bring up to date or mark
-each as closed with a banner that points here.
-Size: one session once D2 is answered.
+Done 2026-12-27: the ledger frozen with a banner (D2). Left: spec section 12, `docs/SWITCHES.md`, the journal: bring up to
+date or mark each with a banner that points here; sort which of the questions of spec section 13 still matter.
+Size: one session.
 
-### R14. The files the engine does not call. WAITS on D4
+### R14. The files the engine does not call. DROPPED for now 2026-12-27 (D4: "not now")
 
 What: 1337 Python files are not called by the engine (line 25055); 106 older analyst files are reached through one player.
 Archive, or leave.
@@ -256,10 +256,10 @@ Archive, or leave.
 | # | Question | My recommendation |
 |---|---|---|
 | D1 | Which of the three statements of success in 1.1 is the criterion now, and is the from-scratch run (A5) still owed? | The third (explains itself, reasons like a player, holds a subgoal), measured as in R1 and R11. Keep A5 as a later test of the learning loop, not of each item. |
-| D2 | The ledger went stale in nine days. Keep it, or let this file carry the state? | Freeze the ledger with a banner. Decisions stay in the spec; state lives here. Two lists of state will not both be kept. |
-| D3 | A reader of rule text along a line of moves, for the words of the tree. Build it? | Yes, but late (R10); the fortress stays with the engine's holding reading. |
-| D4 | Archive the files the engine does not call? | Not now. It changes nothing that is measured. |
-| D5 | `docs/REQUIREMENTS.md` is unread, with four questions at its end. | Read it once; I then name the requirement each item serves. |
+| D2 | The ledger went stale in nine days. Keep it, or let this file carry the state? | ANSWERED 2026-12-27: "freeze the ledger with a banner". Done the same day. |
+| D3 | A reader of rule text along a line of moves, for the words of the tree. Build it? | Kaveh 2026-12-27: "i'm leaning yes", after asking what it is. Not yet a go. My recommendation: yes, but late (R10). |
+| D4 | Archive the files the engine does not call? | ANSWERED 2026-12-27: "not now". |
+| D5 | `docs/REQUIREMENTS.md` is unread, with four questions at its end. | ANSWERED 2026-12-27: he will not read it; the questions are put to him in the chat. The file stays the main agent's gathering and binds nothing. Its open questions: is the explanation work part of the whole; what an explanation must cover to count as enough. |
 | D6 | Older open points: the rule of a singular move; the B* paper not read while the piece claims to match it. | Read the paper inside R7, since `too_shallow` is the separation's bin. |
 
 Spec section 13 holds about twenty older questions with no answer. I have not sorted which still matter; that is part of R13.

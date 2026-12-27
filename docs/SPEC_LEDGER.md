@@ -1,3 +1,8 @@
+> FROZEN 2026-12-27 at Kaveh's word ("freeze the ledger with a banner"). This file is the record of the decisions and their
+> state up to 2026-12-17 and is not updated after that. Decisions are in `docs/SYSTEM_SPEC.md`; the state of the work, the open
+> items and what is next are in `docs/ROADMAP.md`. Labels here that say "on branch" or "not merged" are of before the merge of
+> 2026-12-25: everything is on `main`.
+
 # SPEC LEDGER: what Kaveh decided, and whether it is in the engine that plays
 
 Made 2026-11-20 at Kaveh's word ("we need a system where these things are not forgotten ... we're kind of going in
