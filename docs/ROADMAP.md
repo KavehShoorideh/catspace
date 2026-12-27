@@ -138,6 +138,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R12 | Every step of a decision rests on a rule, a definition or a named statistic: held by a check | OPEN |
 | R13 | The books: spec section 12, switches, the journal (the ledger is frozen) | OPEN |
 | R14 | The files the engine does not call | DROPPED for now 2026-12-27 (D4) |
+| R15 | The last layer: a question about a move answered by the difference of two readings | OPEN |
 
 ### R0. This file; the knowledge work accounted for. CLOSED 2026-12-27
 
@@ -255,6 +256,18 @@ Size: one session.
 
 What: 1337 Python files are not called by the engine (line 25055); 106 older analyst files are reached through one player.
 Archive, or leave.
+
+### R15. The last layer: questions answered by a difference. OPEN
+
+Decided by Kaveh 2026-12-27 (spec section 1): the short, readable explanation is an answer to a question about the analysis,
+the position or a move, and the answer is the difference between the move asked about and the move chosen.
+What: one door, a question in (first kind: "why not this move", "why this move"), the two readings out of the engine of R1,
+their difference said in the words of the vocabulary. It adds no reason the reasoning did not hold.
+Searched: the contrast of two readings and the foils exist (plan stages O and P, 2026-12-24; the map line "the contrast").
+Stage Q, the order of foils made by a program, was stopped by Kaveh; here the foil is the person's question.
+Done when: for a played decision and a move asked about, the answer names only facts that differ between the two readings,
+a test holds that, and R12's check of grounds passes on the answer.
+Size: one to two sessions. Needs R1 and R2; gains from R12.
 
 ---
 

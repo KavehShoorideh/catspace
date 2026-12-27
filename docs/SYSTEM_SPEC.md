@@ -70,6 +70,14 @@ THE NORTH STAR AND THE TWO MEASURES (DECIDED 2026-12-27, Kaveh, when asked which
   step is a rule, a definition or a named statistic, with proved and estimated kept apart. No share of a position that must be covered is set.
   (The last sentence but one is the main agent's reading of his words.)
 - NOT DECIDED: a reader of rule text along a line of moves ("I think we need it, but I'm not sure now ... how it's going to be used").
+- THE LAST LAYER ANSWERS QUESTIONS, AND THAT IS WHAT MAKES IT SHORT (DECIDED 2026-12-27, Kaveh, later the same day): "we need a final layer
+  that is able to answer questions about the analysis and the position and the moves given the grounding. So for example, the question
+  might be, why did this move not work here? And then the answer would be basically based on the difference between the move that was
+  played and the move that was asked about ... that is how the explanation becomes short." So: nothing is summarised unasked; a question
+  names what to compare (the move asked about against the move chosen), and the answer is the DIFFERENCE of the two readings, said from the
+  grounds. The layer reads the reasoning; it adds no reason of its own. The pieces that exist for it are the contrast of two readings and
+  the foils of stages O and P (plan, 2026-12-24); the foil here comes from the person's question, not from a program. Whether the engine
+  needs this layer to function stays NOT DECIDED.
 
 ## 2. The graph (DECIDED 2026-11-14, 2026-11-15)
 
