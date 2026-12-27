@@ -5,7 +5,7 @@ very clear that this is it").
 Everything that asks the engine anything comes through here, and through nothing else:
 
     from catspace.engine import engine
-    e = engine()                                       # the kind of loop by its name (`LOOPS`); `Engine` is the abstract class
+    e = engine()                                       # THE engine: the loop by questions; another kind by its name (`LOOPS`)
     record = e.analyse(fen)                            # ANALYSIS MODE: one position read to its end; the record `reading/1`
     game = e.play(fen, against="self")                 # GAME MODE: play on from a position; the record `game/1`
     session = e.take(fen)                              # or step by step: a position taken in and carried
@@ -14,7 +14,7 @@ Everything that asks the engine anything comes through here, and through nothing
 
     python -m catspace.engine analyse "<fen>" [--seconds S] [--json]
     python -m catspace.engine play "<fen>" [--against self|stdin|stockfish] [--seconds S] [--most N] [--json]
-    (both take `--loop as_built|by_questions`)
+    (both take `--loop by_questions|as_built`; the first is the default)
 
 WHERE THINGS ARE:
     `interface.py`   `Engine` (abstract), `Session`, `engine()`; the LOOP, a door (`LOOPS`); the SLOTS of the loop by questions (`SLOTS`,
@@ -26,6 +26,7 @@ WHERE THINGS ARE:
     `reading.py`     the format of what comes out: the events and the record `reading/1` of one reading, `game/1` of a game,
                      `conditionals/1` of the other side's replies read ahead.
     `__main__.py`    the command line above.
+    `measure.py`     THE STANDING MEASURE of the engine: puzzles, positions of games, one whole game; the same run every time.
 What is NOT here yet is said in `SLOTS`: the pieces live where they were built and are slotted in one at a time (`docs/ENGINE_INVENTORY.md`,
 written by `inventory.py`, counts what the engine calls today and what it does not).
 """

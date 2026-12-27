@@ -17,15 +17,18 @@ What comes out is always the formats of `reading.py` and nothing else.
 
 THE ENGINE IS AN ABSTRACT CLASS (stage AK; Kaveh 2026-12-25: "an engine should be an abstract kind of class"). `Engine` holds what every
 engine does the same way (`take`, `analyse`, `play`) and leaves ONE thing to its kinds: `reader(fen)`, what reads a position and gives a
-move. `engine(loop="as_built", **options)` makes one by its name in `LOOPS`; `Engine` itself cannot be made.
+move. `engine(loop="by_questions", **options)` makes one by its name in `LOOPS`; `Engine` itself cannot be made.
 THE LOOP IS A DOOR, `LOOPS`, each kind a class of `Engine`:
+  `by_questions`  THE ENGINE, AND THE DEFAULT SINCE 2026-12-27 (roadmap item R1; SYSTEM_SPEC 9, 'DERIVED FACTS', (60)). Kaveh 2026-12-25:
+                  "let's look at the threats ... the most immediate threats. And if we see a high value immediate threat, we focus on
+                  that ... two decisions. One is ... what is the next question to ask, and then 2 is how deep to go on that question
+                  ... 2 layers of proposers". BUILT (`by_questions.py`) with a first kind in every slot but `say`: it reads threats of
+                  order 0 and 1 and no further, so it plays what is safe and finds no goal of ours more than two moves off. It is the
+                  one `catspace/engine/measure.py` measures, and it plays a whole game to its end.
   `as_built`      the move loop as it was built (`experiments/explain/move_loop.py`, `Analysis`): its stages in a fixed order, cheapest
-                  first. KEPT AND THE DEFAULT, because it is the one that works today. Why it is not the aim: nothing in it decides what to
-                  ask next or how far to go, and one stage of its ten is made from the table of facts (`tests/test_reading.py`).
-  `by_questions`  THE AIM (Kaveh 2026-12-25: "let's look at the threats ... the most immediate threats. And if we see a high value immediate
-                  threat, we focus on that ... two decisions. One is ... what is the next question to ask, and then 2 is how deep to go on
-                  that question ... 2 layers of proposers"). BUILT (`by_questions.py`) with a first kind in every slot but `say`: it reads
-                  threats of order 0 and 1 and no further, so it plays what is safe and finds no goal of ours more than two moves off.
+                  first. KEPT BEHIND THE DOOR, the default until 2026-12-27. WHY NOT: nothing in it decides what to ask next or how far
+                  to go, one stage of its ten is made from the table of facts (`tests/test_reading.py`), it lives under a folder of
+                  experiments (AGENTS rule 3), and stages AK to AT built and measured the other loop, not this one.
 
 THE SLOTS of the loop by questions (`SLOTS`: what each takes and gives, and the kind in it; the loop itself is `by_questions.py`):
     topics = slot THREATS(position)              # the first look: both sides, orders 0 and 1; what is raised
@@ -255,7 +258,7 @@ class Engine(ABC):
 
 
 class AsBuilt(Engine):
-    """The move loop as it was built (the head, `as_built`). With no planner and no player unless they are given."""
+    """The move loop as it was built (the head, `as_built`; kept behind the door with its why-not). With no planner and no player unless they are given."""
 
     name = "as_built"
 
@@ -266,7 +269,7 @@ class AsBuilt(Engine):
 
 
 class ByQuestions(Engine):
-    """The loop by questions, as far as it is built (the head, `by_questions`; `by_questions.py`)."""
+    """THE ENGINE: the loop by questions, as far as it is built (the head, `by_questions`; `by_questions.py`)."""
 
     name = "by_questions"
 
@@ -275,11 +278,12 @@ class ByQuestions(Engine):
         return Questions(fen, **self.options)
 
 
-LOOPS = {"as_built": AsBuilt, "by_questions": ByQuestions}
+LOOPS = {"by_questions": ByQuestions, "as_built": AsBuilt}
+DEFAULT = "by_questions"   # THE ENGINE (the head; roadmap item R1, 2026-12-27)
 
 
-def engine(loop: str = "as_built", **options) -> Engine:
-    """An engine by the name of its loop (`LOOPS`)."""
+def engine(loop: str = DEFAULT, **options) -> Engine:
+    """An engine by the name of its loop (`LOOPS`); with no name, THE engine (`DEFAULT`)."""
     if loop not in LOOPS:
         raise ValueError(f"no loop `{loop}`: {sorted(LOOPS)}")
     return LOOPS[loop](**options)

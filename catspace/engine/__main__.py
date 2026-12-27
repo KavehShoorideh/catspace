@@ -1,6 +1,6 @@
 """THE ENGINE'S COMMAND LINE (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); the head of `catspace/engine/__init__.py`).
 
-    python -m catspace.engine analyse "<fen>" [--moves "e2e4 e7e5 ..."] [--loop as_built|by_questions] [--seconds S] [--json]
+    python -m catspace.engine analyse "<fen>" [--moves "e2e4 e7e5 ..."] [--loop by_questions|as_built] [--seconds S] [--json]
     python -m catspace.engine play "<fen>" [--loop ...] [--against self|stdin|stockfish] [--seconds S] [--most N] [--json]
     python -m catspace.engine ponder "<fen>" [--moves "..."] [--seconds S] [--json]     the side to move is the OTHER side: its replies read ahead
     python -m catspace.engine slots
@@ -8,7 +8,7 @@
 Takes: a position (FEN; `start` is the game's own first position), and with `--moves` the moves played from it, so that the position read
 is the one after them and its past is known. Gives: by default lines a person reads, one a stage, a change of the
 move in hand, a move applied; with `--json` every event as one line of JSON as it comes (`reading/1`, `game/1`), and nothing else.
-`slots` prints the slots of the loop by questions and what exists for each. Against `stdin` a move is typed in the board's writing (e2e4).
+With no `--loop` the engine is the loop by questions (`interface.DEFAULT`). `slots` prints the slots of the loop by questions and what exists for each. Against `stdin` a move is typed in the board's writing (e2e4).
 It calls `Engine` and nothing else. Who calls: a person, a front end that reads the lines.
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ import sys
 import chess
 
 from catspace.engine import SLOTS, engine
-from catspace.engine.interface import MOST, SECONDS
+from catspace.engine.interface import DEFAULT, MOST, SECONDS
 
 
 def said(e: dict) -> str | None:
@@ -54,7 +54,7 @@ def main(argv: list[str]) -> int:
         for name, s in SLOTS.items():
             print(f"{name}: {s['state']}\n   takes: {s['takes']}\n   gives: {s['gives']}\n   exists: {s['exists']}\n   where: {', '.join(s['where'])}")
         return 0
-    opt = {"--seconds": None, "--against": "self", "--most": str(MOST), "--loop": "as_built", "--moves": ""}
+    opt = {"--seconds": None, "--against": "self", "--most": str(MOST), "--loop": DEFAULT, "--moves": ""}
     as_json, rest = False, []
     while argv:
         if argv[0] == "--json":

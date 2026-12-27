@@ -25471,3 +25471,69 @@ SAID PLAINLY: `squeezed` is narrow (the king must have no move at all); the zugz
 NOT BUILT: a reader of any of this in the engine; zugzwang deeper than one move as a fact; triangulation, the fortress, perpetual check,
   the windmill (words of the tree with no shape on one position worth writing).
 COHERENCE CHECK AFTER: in the commit.
+
+### ROADMAP R1 (2026-12-27): ONE ENGINE NAMED, ONE STANDING MEASURE, ONE BASELINE (SYSTEM_SPEC 1, the two measures; 9, 'DERIVED FACTS', (60))
+HIS WORD: "Do roadmap item R1". The item is `docs/ROADMAP.md`, R1; it serves spec section 1 (the reasoning judged on single positions,
+  and a piece that cannot play a game has not met the aim) and changes nothing in how the engine plays.
+SEARCHED BEFORE BUILDING (`piece_index search` measure, baseline, puzzle, bench, right trace, sample): the right trace and its sampler
+  (`catspace/engine/right_trace.py`) REUSED whole for the positions of games; the puzzle harness `ends_bench.py` measures the first
+  reading of an older reader and scores no move of the loop by questions, so only its way of reading the puzzle file and its split
+  (working rows, held-out rows) were followed; `Engine.play` REUSED for the game. Nothing that runs the engine of today on fixed inputs existed.
+INTERFACE (written before the body): `measure.run(parts, to) -> OBS lines`; `measure.same(a, b) -> differences` (lines of time left
+  out); `measure.solve(row) -> row`, one puzzle; who calls: a person after a change, `tests/test_measure.py`. It decides no move.
+BUILT: `catspace/engine/measure.py`; `interface.DEFAULT = "by_questions"` and `engine()` makes it, the command line follows, `as_built`
+  kept behind `LOOPS` with its why-not in the head; `tests/test_measure.py` (6 tests); two tests that named the old default say the
+  loop they mean; the map line; `docs/ENGINE_BASELINE.txt`.
+THE RUN (one run of each part; a second whole run printed the same lines, `measure same`; directions only):
+  OBS the engine measured: loop by_questions, proposer bstar, planner wishes, standing as_promising
+  OBS puzzles: 400 of the Lichess puzzle file (every 500th of its first 200000 rows); 400 read, 0 not (an error)
+  OBS puzzles right: the whole line 221 of 400; the first move 271 of 400
+  OBS puzzles right by theme, the whole line: mate 103 of 111; no mate 118 of 289
+  OBS puzzles right by the file's rating, the whole line: under 1200 121 of 151; 1200 to 1799 71 of 133; 1800 and over 29 of 116
+  OBS puzzles questions asked a decision: median 5.0, mean 5.55, most 26; in all 3740 over 674 decisions
+  OBS puzzles, the first move, how the answer stands (settled: the reading ended by itself and every topic the choice rests on has one value, not a range): settled and right 250, settled and wrong 127, not settled and right 21, not settled and wrong 2
+  OBS puzzles, the first move, where the reading says it mates: 55; right 55
+  OBS puzzles, the mark `how` the record carries on its stages, by decision: not from the table 674
+  OBS TIME puzzles: seconds a puzzle median 0.033, in all 54.0 (summed over the workers)
+  OBS TIME the part `puzzles`: 5.7 seconds by the clock
+  OBS positions of games, seed 1: right trace, the proposer bstar: 400 positions, 400 judged, 0 not (no move, or the outside program gave no line)
+  OBS positions of games, seed 1: bins: fine 303, declined 6, too_shallow 23, no_question 9, missed_gain 31, quiet 28; a loss is 150 centipawns or more by the outside program at depth 14
+  OBS positions of games, seed 1: of 97 losses: 29 shown by a question we have (declined or too shallow), 68 by none (no question, a missed gain, or quiet); loss in centipawns median 268
+  OBS positions of games, seed 1: too shallow: seen at plies on, [2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 5, 5, 5, 5, 5, 5, 7, 7, 7, 8, 8, 9, 9]
+  OBS positions of games, seed 1: questions asked a position: median 6.0, mean 6.57, most 28; in all 2626
+  OBS positions of games, seed 1: the plan (the planner wishes): asked in 400 positions, picked the move in 126; moves tried 285; questions of their side's readings 1603
+  OBS TIME positions of games, seed 1: seconds a position: reading and the needed set median 0.235, judging median 0.001
+  OBS positions of games, seed 1: mean loss of the 400 judged, capped at 1000 centipawns: 108.6
+  OBS positions of games, seed 2: right trace, the proposer bstar: 400 positions, 400 judged, 0 not (no move, or the outside program gave no line)
+  OBS positions of games, seed 2: bins: fine 322, declined 5, too_shallow 21, no_question 8, missed_gain 28, quiet 16; a loss is 150 centipawns or more by the outside program at depth 14
+  OBS positions of games, seed 2: of 78 losses: 26 shown by a question we have (declined or too shallow), 52 by none (no question, a missed gain, or quiet); loss in centipawns median 319.0
+  OBS positions of games, seed 2: too shallow: seen at plies on, [2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 4, 5, 5, 5, 5, 5, 7, 9, 9]
+  OBS positions of games, seed 2: questions asked a position: median 6.0, mean 6.56, most 19; in all 2624
+  OBS positions of games, seed 2: the plan (the planner wishes): asked in 400 positions, picked the move in 122; moves tried 307; questions of their side's readings 1724
+  OBS TIME positions of games, seed 2: seconds a position: reading and the needed set median 0.200, judging median 0.000
+  OBS positions of games, seed 2: mean loss of the 400 judged, capped at 1000 centipawns: 101.4
+  OBS positions of games, seed 3: right trace, the proposer bstar: 400 positions, 400 judged, 0 not (no move, or the outside program gave no line)
+  OBS positions of games, seed 3: bins: fine 306, declined 7, too_shallow 27, no_question 11, missed_gain 18, quiet 31; a loss is 150 centipawns or more by the outside program at depth 14
+  OBS positions of games, seed 3: of 94 losses: 34 shown by a question we have (declined or too shallow), 60 by none (no question, a missed gain, or quiet); loss in centipawns median 265.0
+  OBS positions of games, seed 3: too shallow: seen at plies on, [2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 5, 5, 5, 5, 6, 7, 7, 9, 9]
+  OBS positions of games, seed 3: questions asked a position: median 6.0, mean 6.58, most 24; in all 2630
+  OBS positions of games, seed 3: the plan (the planner wishes): asked in 400 positions, picked the move in 130; moves tried 361; questions of their side's readings 2250
+  OBS TIME positions of games, seed 3: seconds a position: reading and the needed set median 0.264, judging median 0.000
+  OBS positions of games, seed 3: mean loss of the 400 judged, capped at 1000 centipawns: 109.1
+  OBS TIME the part `positions`: 74.8 seconds by the clock
+  OBS one whole game, the engine against itself from the first position, 5.0 seconds a move at most, 400 moves at most: 86 moves made, every move legal: True; it stopped because: the rules; the result 0-1; the end by the rules: checkmate
+  OBS one whole game, its last position: 2b1k2r/1p2b1pp/2pp4/4pp2/1p6/2q2NP1/7P/rK2RR2 w k - 6 44
+  OBS TIME one whole game: 21.5 seconds in all; the slowest move 0.84 seconds, inside the 5.0 stated: True
+  OBS TIME the part `game`: 21.5 seconds by the clock
+WHAT IT SAYS, with care: seeds 1 and 2 print again the bins and the mean loss of stage AT (lines 25385 and 25400 above), so the
+  standing measure is the run made then, now one command. Seed 3, not seen before, lies beside them. On puzzles the mate themes are
+  mostly right and the rest mostly not, and right falls as the file's rating rises: the reading sees what is two own moves off and
+  no further. Where the reading says it mates it was right each time. Settled is settled within what was read and is no proof: the
+  first move is settled and wrong in about a third of the puzzles.
+THE GAME READ AGAINST THE BOARD (spec section 11, in words): legal throughout and ended by mate, so the loop can play a game. It is
+  not how a player plays: the queen comes out on move 3 and wanders, the white king walks to d1 on move 5 with nothing forcing it,
+  pieces go back and forth. Where no tactic stands nothing orders the moves well: the gap of P3 in the roadmap (R5, R6).
+WEAK, said: one run; the outside program at depth 14 labels the positions; `settled` stands in for a mark of proved or estimated that
+  the record does not carry; the puzzle set is the file's working rows and will be looked at from now on (seed 3 too).
+NOT BUILT: the score of whole games (R11); the mark of proved or estimated (R12); the measure on another kind of the loop.
+COHERENCE CHECK AFTER: `scripts/check_analysis_one_design.py` RESULT: ALL CHECKS PASS; `piece_index check` in the commit.

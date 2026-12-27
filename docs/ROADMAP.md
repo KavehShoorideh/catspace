@@ -62,10 +62,12 @@ Spec sections 1, 11, 12, 14, 15 before any build (AGENTS rule 12). Rules a new c
 
 HOW TO RUN WHAT EXISTS (from the repository root, with `.venv/bin/python`).
 - The engine: `python -m catspace.engine analyse|play|slots|ponder ...`; the loops are named in `catspace/engine/interface.py`
-  (`as_built` is the default today, `by_questions` is the one stages AK to AT built).
+  (`by_questions` is THE engine and the default since R1; `as_built` is kept behind the door).
 - The right trace: `python -m catspace.engine.right_trace sample --n 400 --seed 1` then `... summary`; its head says the rest.
 - Puzzles with a known answer: `catspace/incubator/analyst/experiments/explain/ends_bench.py` and `puzzle.py` read the
-  Lichess puzzle file; neither has been run on the loop by questions.
+  Lichess puzzle file; they measure older readings. The loop by questions is measured on puzzles by the standing measure.
+- THE STANDING MEASURE (R1): `python -m catspace.engine.measure run`, about two minutes; then `... measure same docs/ENGINE_BASELINE.txt
+  artifacts/experiments/engine_measure/obs.txt`. Section 6 holds the baseline. Run it after any change on the engine's path.
 - The design check: `scripts/check_analysis_one_design.py`, must end `RESULT: ALL CHECKS PASS`.
 - Rust: build with `../../.venv/bin/maturin develop --release --offline` from `rust/threats_reader`; always `--offline`.
 - Known red on `main`: four guard tests (item R3). They are not caused by the item at hand.
@@ -181,7 +183,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | # | Item | State |
 |---|---|---|
 | R0 | This file; the knowledge work of stages AU and AV accounted for | CLOSED 2026-12-27 |
-| R1 | One engine named, one standing measure, one baseline | NEXT |
+| R1 | One engine named, one standing measure, one baseline | CLOSED 2026-12-27 |
 | R2 | The engine's pieces out of experiments folders | OPEN |
 | R3 | The four failing guard tests: certificates remade | OPEN |
 | R4 | The positions that a change broke, traced | OPEN |
@@ -191,7 +193,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R8 | Is the advice good: each saying measured against games | OPEN |
 | R9 | The smallest learning loop that keeps something play uses | OPEN |
 | R10 | The words of the tree: four shapes, and a reader along a line | WAITS on D3 |
-| R11 | The engine behind UCI, and a score of whole games at a fixed budget | OPEN |
+| R11 | The engine behind UCI, and a score of whole games at a fixed budget | NEXT |
 | R12 | Every step of a decision rests on a rule, a definition or a named statistic: held by a check | OPEN |
 | R13 | The books: spec section 12, switches, the journal (the ledger is frozen) | OPEN |
 | R14 | The files the engine does not call | DROPPED for now 2026-12-27 (D4) |
@@ -204,7 +206,7 @@ of its sentence (`tests/test_chess_knowledge.py`, 7 tests); the concepts equal t
 any saying is good. What it left, now items: nothing reads it (R5); the sayings are unmeasured (R8); triangulation, the
 fortress, perpetual check and the windmill are not written, though they can be (R10).
 
-### R1. One engine named, one standing measure, one baseline. NEXT
+### R1. One engine named, one standing measure, one baseline. CLOSED 2026-12-27
 
 Why first: without it no later item can say whether it helped (P1, P2).
 What: (a) say which loop is the engine; I expect `by_questions` to become the default of `catspace/engine`, with `as_built`
@@ -219,6 +221,20 @@ Done when: the command exists with a test, the default is named in the spec, one
 line it broke on is named), and section 6 below holds the baseline of both parts.
 Size: one session. Touches the engine's path, so it owes the coherence check.
 Not in it: any change to how the engine plays; the score of whole games, which is R11 and is the second half of the measure (D1).
+CLOSED 2026-12-27 (plan note "ROADMAP R1", SYSTEM_SPEC 9, 'DERIVED FACTS', (60)). Each "done when", met:
+- THE ENGINE IS NAMED: `engine()` with no name is the loop by questions (`interface.DEFAULT`); `as_built` is behind the door with its
+  why-not. Nothing about how either loop plays was changed.
+- THE COMMAND EXISTS WITH A TEST: `python -m catspace.engine.measure run` (`catspace/engine/measure.py`, `tests/test_measure.py`, 6 tests).
+- ONE WHOLE GAME WAS PLAYED TO ITS END: the engine against itself, to checkmate, every move legal, inside the time stated (section 6).
+- THE BASELINE of both parts is in section 6 and in `docs/ENGINE_BASELINE.txt`. A second run gave the same lines (`measure same`).
+SHOWN ON THE WAY: seeds 1 and 2 print the bins of stage AT again line for line (plan lines 25385 and 25400), so the measure is the run
+that was made then. WHAT IT LEFT, each put where it belongs and none worked on here:
+- the record of the loop by questions carries no mark of proved or estimated (`how` is `not from the table` on every stage); the
+  measure prints `settled` in its place. Now part of R12.
+- on puzzles the reading is settled and wrong at the first move far more often than it is unsettled (section 6). Now part of R7.
+- the game it played is legal and ends, and is not how a player plays (the queen out on move 3, the king walked to d1 on move 5 with
+  nothing forcing it; my reading of the game, in words, no number). That is quiet play with no goal held: P3, items R5 and R6; R11
+  will put a score on it.
 
 ### R2. The engine's pieces out of experiments folders. OPEN
 
@@ -263,7 +279,8 @@ Size: two to three sessions. Needs R5.
 
 ### R7. The tactical losses that are left. OPEN
 
-What: the bins `missed_gain`, `declined` and `too_shallow` (line 25400). The plan did not move the missed gains. Take
+What: the bins `missed_gain`, `declined` and `too_shallow` (line 25400), and (added by R1) the puzzles of the baseline whose first move is
+settled and wrong: the reading ended by itself, sure of a move that is not the answer. The plan did not move the missed gains. Take
 them a position at a time, trace, and mend by one general rule each.
 Done when: each position of those bins in the baseline sample is traced, and the mends are measured on another sample.
 Size: open-ended; taken in sessions of about ten positions. Needs R1.
@@ -304,6 +321,8 @@ guarantees". So the test is of the grounds, not of a listener.
 What: a check over a played decision that every step names a rule, a definition in the rule text or a named statistic, and
 says whether it is proved or estimated; it fails on a step that names none. The short, friendly wording is a last layer
 on top and is not judged here.
+Added by R1: today every stage of the loop by questions is marked `how` = `not from the table`, so the record cannot say proved or
+estimated; the check starts there, and the measure's line `settled` is replaced by the true mark once it exists.
 Done when: the check runs on the engine of R1 and prints the share of steps with no ground, and a test holds it.
 Size: one session. Needs R1.
 Not in it: the radio test of 2026-12-19 (a listener judging from what is said); kept as an idea, not owed.
@@ -353,9 +372,57 @@ Spec section 13 holds about twenty older questions with no answer. I have not so
 | Date | Item | Outcome |
 |---|---|---|
 | 2026-12-27 | R0 | This file written. Knowledge work: built and tested, not in use; its leftovers are R5, R8, R10. |
+| 2026-12-27 | R1 | The loop by questions is the engine and the default. One command measures it the same way each time: 400 puzzles, three samples of 400 positions, one whole game. It plays a whole game to mate. Baseline in section 6. Leftovers went into R7 and R12. |
 
 ---
 
 ## 6. The baseline
 
-Empty until R1 prints it.
+Printed by `python -m catspace.engine.measure run` on 2026-12-27 (roadmap item R1), one run, a second run the same; the file is
+`docs/ENGINE_BASELINE.txt`. One run of each part: directions, not verdicts. HOW IT IS USED: after a change on the engine's path, run
+the measure and then `python -m catspace.engine.measure same docs/ENGINE_BASELINE.txt artifacts/experiments/engine_measure/obs.txt`;
+a change that was meant replaces the baseline file and these lines in the same commit. The whole run takes about two minutes.
+THE SECOND HALF, the score of whole games against another player, is empty until R11 prints it.
+
+```
+OBS the engine measured: loop by_questions, proposer bstar, planner wishes, standing as_promising
+OBS puzzles: 400 of the Lichess puzzle file (every 500th of its first 200000 rows); 400 read, 0 not (an error)
+OBS puzzles right: the whole line 221 of 400; the first move 271 of 400
+OBS puzzles right by theme, the whole line: mate 103 of 111; no mate 118 of 289
+OBS puzzles right by the file's rating, the whole line: under 1200 121 of 151; 1200 to 1799 71 of 133; 1800 and over 29 of 116
+OBS puzzles questions asked a decision: median 5.0, mean 5.55, most 26; in all 3740 over 674 decisions
+OBS puzzles, the first move, how the answer stands (settled: the reading ended by itself and every topic the choice rests on has one value, not a range): settled and right 250, settled and wrong 127, not settled and right 21, not settled and wrong 2
+OBS puzzles, the first move, where the reading says it mates: 55; right 55
+OBS puzzles, the mark `how` the record carries on its stages, by decision: not from the table 674
+OBS TIME puzzles: seconds a puzzle median 0.033, in all 54.0 (summed over the workers)
+OBS TIME the part `puzzles`: 5.7 seconds by the clock
+OBS positions of games, seed 1: right trace, the proposer bstar: 400 positions, 400 judged, 0 not (no move, or the outside program gave no line)
+OBS positions of games, seed 1: bins: fine 303, declined 6, too_shallow 23, no_question 9, missed_gain 31, quiet 28; a loss is 150 centipawns or more by the outside program at depth 14
+OBS positions of games, seed 1: of 97 losses: 29 shown by a question we have (declined or too shallow), 68 by none (no question, a missed gain, or quiet); loss in centipawns median 268
+OBS positions of games, seed 1: too shallow: seen at plies on, [2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 5, 5, 5, 5, 5, 5, 7, 7, 7, 8, 8, 9, 9]
+OBS positions of games, seed 1: questions asked a position: median 6.0, mean 6.57, most 28; in all 2626
+OBS positions of games, seed 1: the plan (the planner wishes): asked in 400 positions, picked the move in 126; moves tried 285; questions of their side's readings 1603
+OBS TIME positions of games, seed 1: seconds a position: reading and the needed set median 0.235, judging median 0.001
+OBS positions of games, seed 1: mean loss of the 400 judged, capped at 1000 centipawns: 108.6
+OBS positions of games, seed 2: right trace, the proposer bstar: 400 positions, 400 judged, 0 not (no move, or the outside program gave no line)
+OBS positions of games, seed 2: bins: fine 322, declined 5, too_shallow 21, no_question 8, missed_gain 28, quiet 16; a loss is 150 centipawns or more by the outside program at depth 14
+OBS positions of games, seed 2: of 78 losses: 26 shown by a question we have (declined or too shallow), 52 by none (no question, a missed gain, or quiet); loss in centipawns median 319.0
+OBS positions of games, seed 2: too shallow: seen at plies on, [2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 4, 5, 5, 5, 5, 5, 7, 9, 9]
+OBS positions of games, seed 2: questions asked a position: median 6.0, mean 6.56, most 19; in all 2624
+OBS positions of games, seed 2: the plan (the planner wishes): asked in 400 positions, picked the move in 122; moves tried 307; questions of their side's readings 1724
+OBS TIME positions of games, seed 2: seconds a position: reading and the needed set median 0.200, judging median 0.000
+OBS positions of games, seed 2: mean loss of the 400 judged, capped at 1000 centipawns: 101.4
+OBS positions of games, seed 3: right trace, the proposer bstar: 400 positions, 400 judged, 0 not (no move, or the outside program gave no line)
+OBS positions of games, seed 3: bins: fine 306, declined 7, too_shallow 27, no_question 11, missed_gain 18, quiet 31; a loss is 150 centipawns or more by the outside program at depth 14
+OBS positions of games, seed 3: of 94 losses: 34 shown by a question we have (declined or too shallow), 60 by none (no question, a missed gain, or quiet); loss in centipawns median 265.0
+OBS positions of games, seed 3: too shallow: seen at plies on, [2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 5, 5, 5, 5, 6, 7, 7, 9, 9]
+OBS positions of games, seed 3: questions asked a position: median 6.0, mean 6.58, most 24; in all 2630
+OBS positions of games, seed 3: the plan (the planner wishes): asked in 400 positions, picked the move in 130; moves tried 361; questions of their side's readings 2250
+OBS TIME positions of games, seed 3: seconds a position: reading and the needed set median 0.264, judging median 0.000
+OBS positions of games, seed 3: mean loss of the 400 judged, capped at 1000 centipawns: 109.1
+OBS TIME the part `positions`: 74.8 seconds by the clock
+OBS one whole game, the engine against itself from the first position, 5.0 seconds a move at most, 400 moves at most: 86 moves made, every move legal: True; it stopped because: the rules; the result 0-1; the end by the rules: checkmate
+OBS one whole game, its last position: 2b1k2r/1p2b1pp/2pp4/4pp2/1p6/2q2NP1/7P/rK2RR2 w k - 6 44
+OBS TIME one whole game: 21.5 seconds in all; the slowest move 0.84 seconds, inside the 5.0 stated: True
+OBS TIME the part `game`: 21.5 seconds by the clock
+```

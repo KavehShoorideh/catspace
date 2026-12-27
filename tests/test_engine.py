@@ -11,6 +11,7 @@ import sys
 import pytest
 
 from catspace.engine import LOOPS, SLOTS, Engine, engine
+from catspace.engine.interface import DEFAULT
 from catspace.engine import inventory as INV
 from catspace.engine import reading as RD
 
@@ -56,7 +57,11 @@ def test_a_session_carries_a_position_across_moves_of_either_side():
     with pytest.raises(ValueError):
         s.apply("a2a2")                                 # not a move
     rec = s.read()
-    assert rec["position"]["rules"]["moves_applied"] == 1 and rec["position"]["rules"]["history_known"] is False
+    assert rec["position"]["past"] == {"from": TWO, "moves": ["h7h6"]}   # the engine (the loop by questions) says the past
+    old = engine("as_built").take(TWO)                  # the loop as built says the rules' count
+    old.apply("h7h6")
+    rules = old.read()["position"]["rules"]
+    assert rules["moves_applied"] == 1 and rules["history_known"] is False
     played = s.move(seconds=3.0)
     assert played["move"] and not s.white_to_move       # the move was applied
 
@@ -67,7 +72,8 @@ def test_the_engine_is_abstract_and_its_loop_a_door():
         Engine()                                         # abstract: a kind gives `reader`
     with pytest.raises(ValueError):
         engine(loop="another")
-    assert engine().name == "as_built" and engine("by_questions").name == "by_questions"
+    # THE ENGINE is the loop by questions (roadmap item R1, 2026-12-27; SYSTEM_SPEC 9, 'DERIVED FACTS', (60)); the loop as built is kept behind the door
+    assert DEFAULT == "by_questions" and engine().name == "by_questions" and engine("as_built").name == "as_built"
 
 
 QUEEN = "1k5r/pPpP2p1/P1P3P1/8/8/Qp6/1P6/K6N w - - 0 1"

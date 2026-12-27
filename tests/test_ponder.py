@@ -87,7 +87,7 @@ def test_a_reading_cut_by_a_limit_is_not_kept_and_the_memory_knows_no_game():
 
 
 def test_the_loop_as_built_reads_nothing_ahead_and_says_so():
-    s = engine().take(START)
+    s = engine("as_built").take(START)
     assert s.ponders is False
     with pytest.raises(ValueError):
         s.ponder()
