@@ -111,7 +111,9 @@ vocabulary, which is needed for that bet only once something reads it.
 ## 2. The order I propose
 
 First make progress measurable (R1), then pay the two debts that make every later item slower or less true (R2, R3), then
-go at the losses (R4 to R7), then learning (R8, R9). Explanation and interfaces (R10 to R12) follow a use, not the calendar.
+go at the losses (R4 to R7), then learning (R8, R9).
+AMENDED 2026-12-27 after D1: the measure has two halves, the reasoning on single positions and strength over whole games.
+So R11 (the engine plays whole games and is scored) moves up to right after R2, and R1 leaves room for its number.
 
 ---
 
@@ -130,10 +132,10 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R6 | A plan held across moves, and goals in sequence | OPEN |
 | R7 | Missed gains and declined takings: the tactical losses that are left | OPEN |
 | R8 | Is the advice good: each saying measured against games | OPEN |
-| R9 | The smallest learning loop that keeps something play uses | WAITS on D1 |
+| R9 | The smallest learning loop that keeps something play uses | OPEN |
 | R10 | The words of the tree: four shapes, and a reader along a line | WAITS on D3 |
 | R11 | The engine behind UCI, and a score of whole games at a fixed budget | OPEN |
-| R12 | The radio test: a listener judges a position from what is said | OPEN |
+| R12 | Every step of a decision rests on a rule, a definition or a named statistic: held by a check | OPEN |
 | R13 | The books: spec section 12, switches, the journal (the ledger is frozen) | OPEN |
 | R14 | The files the engine does not call | DROPPED for now 2026-12-27 (D4) |
 
@@ -153,7 +155,7 @@ samples (the two of 400 that exist, plus one never looked at), printing the bins
 (c) The baseline printed and written into this file, with the seconds it takes.
 Done when: the command exists with a test, the default is named in the spec, and section 6 below holds the baseline.
 Size: one session. Touches the engine's path, so it owes the coherence check.
-Not in it: any change to how the engine plays.
+Not in it: any change to how the engine plays; the score of whole games, which is R11 and is the second half of the measure (D1).
 
 ### R2. The engine's pieces out of experiments folders. OPEN
 
@@ -210,7 +212,7 @@ outside program than those that do not. The outside program is allowed here (mea
 Done when: one table, saying by saying, printed by a program, with the count of positions each rests on.
 Size: one session to build and one long run. Needs nothing; it gains from R5.
 
-### R9. The smallest learning loop that keeps something play uses. WAITS on D1
+### R9. The smallest learning loop that keeps something play uses. OPEN
 
 Why: P4; requirements D1, D2.
 What, as I see it: the right trace is the source of surprises; a candidate (a saying's rank, a goal) is kept only through
@@ -232,11 +234,16 @@ a rating, at a fixed small number of positions a decision, as on 2026-12-17.
 Done when: a score with the positions read a decision, printed, in section 6.
 Size: one session and a long run. Needs R1, R2.
 
-### R12. The radio test. OPEN
+### R12. The grounds of an explanation, held by a check. OPEN
 
-What: requirement C1 has never been run. A listener (a program that sees only the said facts) judges positions; compare
-with the outside program.
-Size: one session. Independent of the rest.
+Restated 2026-12-27 after D1. Kaveh: an explanation is good when "it's based on logic and some statistics and carries
+guarantees". So the test is of the grounds, not of a listener.
+What: a check over a played decision that every step names a rule, a definition in the rule text or a named statistic, and
+says whether it is proved or estimated; it fails on a step that names none. The short, friendly wording is a last layer
+on top and is not judged here.
+Done when: the check runs on the engine of R1 and prints the share of steps with no ground, and a test holds it.
+Size: one session. Needs R1.
+Not in it: the radio test of 2026-12-19 (a listener judging from what is said); kept as an idea, not owed.
 
 ### R13. The books. OPEN
 
@@ -255,9 +262,9 @@ Archive, or leave.
 
 | # | Question | My recommendation |
 |---|---|---|
-| D1 | Which of the three statements of success in 1.1 is the criterion now, and is the from-scratch run (A5) still owed? | The third (explains itself, reasons like a player, holds a subgoal), measured as in R1 and R11. Keep A5 as a later test of the learning loop, not of each item. |
+| D1 | Which of the three statements of success in 1.1 is the criterion now? | ANSWERED 2026-12-27: the third is the north star (reasoning that explains itself, with guarantees). Strength is a measure and not the north star. Two measures: the reasoning on single positions and puzzles, strength over whole games; a piece that cannot play a game has not met the aim. The from-scratch run is a measure too, not owed now. Written in spec section 1. |
 | D2 | The ledger went stale in nine days. Keep it, or let this file carry the state? | ANSWERED 2026-12-27: "freeze the ledger with a banner". Done the same day. |
-| D3 | A reader of rule text along a line of moves, for the words of the tree. Build it? | Kaveh 2026-12-27: "i'm leaning yes", after asking what it is. Not yet a go. My recommendation: yes, but late (R10). |
+| D3 | A reader of rule text along a line of moves, for the words of the tree. Build it? | NOT DECIDED 2026-12-27: "I think we need it, but I'm not sure now ... how it's going to be used". R10 waits until a user of it is named. |
 | D4 | Archive the files the engine does not call? | ANSWERED 2026-12-27: "not now". |
 | D5 | `docs/REQUIREMENTS.md` is unread, with four questions at its end. | ANSWERED 2026-12-27: he will not read it; the questions are put to him in the chat. The file stays the main agent's gathering and binds nothing. Its open questions: is the explanation work part of the whole; what an explanation must cover to count as enough. |
 | D6 | Older open points: the rule of a singular move; the B* paper not read while the piece claims to match it. | Read the paper inside R7, since `too_shallow` is the separation's bin. |

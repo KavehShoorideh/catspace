@@ -52,6 +52,25 @@ is part of the check of a build (section 11). The judge stays outside: it puts n
 rule of thumb or pattern (sections 5 and 15), and nothing it says is read by the wake or the sleep. It tells the
 builders what is wrong; the mending comes from the graph, the reasoning and the sleep.
 
+THE NORTH STAR AND THE TWO MEASURES (DECIDED 2026-12-27, Kaveh, when asked which of three written statements of success stands).
+- THE NORTH STAR is the reasoning: the system explains itself and carries guarantees; it calculates the forced part and then judges; where
+  nothing is forced it holds a subgoal and steers to it. His words: "I agree with C, and the guarantee part is actually, I like that."
+- STRENGTH IS A MEASURE, NOT THE NORTH STAR ("A as a metric is good, but not as a North Star"), and so is re-deriving from scratch.
+- TWO MEASURES FOR TWO USES: "human-like reasoning for puzzles, and then strength for the full game ... we don't want to fall down the trap"
+  of the planning programs that could reason about one position and "could not play a game". Asked for the best move at a position, the
+  engine answers by its reasoning and is judged on being right and on the reasoning. Over a whole game it is judged on strength. A piece
+  that solves positions and cannot play a game has not met the aim.
+- THE REASONING ITSELF IS INTERPRETABLE, NOT ONLY WHAT IS SAID: "the engine's own reasoning has to be based on interpretable logic. So it's
+  not just the output that is interpretable, it's the entire reasoning". Interpretability and the vocabulary are "the core of the engine";
+  goals are described in words ("or tokens ... some sort of an interpretable thing").
+- WHAT IS SAID IS SHORT AND FRIENDLY TO A PERSON: "there's got to be some final layer". Whether the engine needs that layer to function is
+  NOT DECIDED ("I cannot say yet").
+- WHAT MAKES AN EXPLANATION GOOD: "if it's based on logic and some statistics and carries guarantees, then that is the explanation. Whereas
+  if it's based on some opaque learning algorithm, then you know you can't say really why." So an explanation is held to its grounds: every
+  step is a rule, a definition or a named statistic, with proved and estimated kept apart. No share of a position that must be covered is set.
+  (The last sentence but one is the main agent's reading of his words.)
+- NOT DECIDED: a reader of rule text along a line of moves ("I think we need it, but I'm not sure now ... how it's going to be used").
+
 ## 2. The graph (DECIDED 2026-11-14, 2026-11-15)
 
 - **One place for everything.** Units are graph nodes in the same band as the facts, the claims and the
