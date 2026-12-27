@@ -4,7 +4,7 @@ Written by `python -m catspace.engine.inventory`; do not edit by hand. A count b
 made and what it does not read. Nothing was moved. A file not called keeps its head in `docs/PIECE_INDEX.md` and its capability in
 `docs/PIECE_MAP.md`.
 
-OBS inventory: Python files called by the engine 150, not called 1340
+OBS inventory: Python files called by the engine 151, not called 1340
 OBS inventory: tests of called files only 108 of 369
 OBS inventory: Rust crates called 8 of 18
 OBS inventory: called files of the older analyst (its top folder and discovery) 106
@@ -14,7 +14,7 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 | Files | Folder |
 |---|---|
 | 3 | `catspace` |
-| 8 | `catspace/engine` |
+| 9 | `catspace/engine` |
 | 1 | `catspace/incubator` |
 | 45 | `catspace/incubator/analyst` |
 | 61 | `catspace/incubator/analyst/discovery` |
@@ -39,6 +39,7 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 - `catspace/engine/inventory.py`: THE INVENTORY: WHAT THE ENGINE CALLS TODAY AND WHAT IT DOES NOT (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); Kaveh: "move everything e
 - `catspace/engine/lambda_search.py`: THE LAMBDA SEARCH, STANDING ALONE: THE THREATS OF A POSITION BY ORDER (2026-12-25, stage AK; SYSTEM_SPEC 9, 'DERIVED FACTS', (48); Kaveh: "a clean int
 - `catspace/engine/memory.py`: THE MEMORY OF THE GAME AT HAND: WHAT WAS READ IS NOT READ AGAIN (2026-12-26, stage AQ; SYSTEM_SPEC 9, 'DERIVED FACTS', (54), and section 11, "there is
+- `catspace/engine/plans.py`: THE PLAN PROPOSER, AS A DOOR (2026-12-26, stage AT; SYSTEM_SPEC 9, 'DERIVED FACTS', (57); Kaveh: "in quiet positions, then we basically make a plan, a
 - `catspace/engine/reading.py`: THE READING AS A RECORD, SENT PIECE BY PIECE (2026-12-25, stage AI; moved here from experiments/explain the same day, stage AJ: the format is the engi
 - `catspace/incubator/__init__.py`: catspace/incubator -- the dedicated home for code that doesn't have a home yet (Kaveh 2026-07-23: "if there's something that you don't know where it b
 - `catspace/incubator/analyst/__init__.py`: catspace.incubator.analyst -- the layered position analyst (Kaveh 2026-09-04).

@@ -34,6 +34,8 @@ THE SLOTS of the loop by questions (`SLOTS`: what each takes and gives, and the 
         none told spend: done thinking
         slot ASK(the topic told spend)           # its next question; what is learned is kept on the topic
     move = slot CHOOSE(what was read)            # with the topics it rests on
+    where more than one move stands: slot PLAN(position) names the plan of each side; slot EXECUTE orders the standing moves
+        that serve it and asks WHAT IF of each (the tactics on the move, their reply by our tactics reading, the plan after it)
     every step an event of `reading/1`; the words from slot SAY
 A slot is filled by a KIND behind its own door; the kind before is kept with its why-not.
 
@@ -76,6 +78,16 @@ SLOTS = {
         "takes": "a position and what is known",
         "gives": "a move, what chose it, and the names of the rows it rests on",
         "state": "FILLED: from_topics", "exists": "of the moves read, the one that keeps most; its equals counted; the topics it rests on named",
+        "where": ["catspace/engine/by_questions.py"]},
+    "plan": {
+        "takes": "a position where the tactics leave more than one move standing, with the moves made",
+        "gives": "the plan of each side in words, who is first, and the margin: the moves their nearest plan needs less the moves ours needs",
+        "state": "FILLED: wishes", "exists": "the nearest wish of a side: a unit that falls once the units that can arrive bear on it, such a unit that cannot run, a square by the king; a planner may be given from outside",
+        "where": ["catspace/engine/plans.py", "catspace/incubator/analyst/experiments/explain/plan_wide.py"]},
+    "execute": {
+        "takes": "the plan, the standing moves with their bounds",
+        "gives": "the standing moves that serve the plan in order, and of each tried: what the tactics say of it, their reply, the margin after it, kept or dropped; the first kept is the move",
+        "state": "FILLED: what_if", "exists": "the greater margin first, then the greater threat; the reply of the other side is our own tactics reading made for them; a move is kept where the plan outlasts the reply",
         "where": ["catspace/engine/by_questions.py"]},
     "say": {
         "takes": "rows of the table",

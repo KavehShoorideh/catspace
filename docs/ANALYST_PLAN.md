@@ -25355,3 +25355,63 @@ NOT BUILT: the plan proposer, the execution proposer; a tree below the root; a r
   positions with a change of facts a move: decided, built on what exists, not now); anything trained; the paper read.
 COHERENCE CHECK AFTER: in the commit.
 
+### STAGE AT (2026-12-26): THE PLAN PROPOSER AND THE EXECUTION PROPOSER, A FIRST KIND OF EACH (SYSTEM_SPEC 9, 'DERIVED FACTS', (57))
+HIS WORDS: "Okay, go ahead and build it. Let's see how it does." Asked which of the three things named as not built: the plan and the
+  execution.
+SEARCHED (piece_index: plan, goal, battery, quiet, execution, subgoal): the plan of each side as its nearest wish, with the race of the
+  two plans, EXISTS (`experiments/explain/plan.py`, `plan_wide.py`, `wish_cases.py`, `pawn_race.py`; the fifteenth and sixteenth
+  pieces) and is REUSED as the first kind of the planner; its measure then was about one point of a fitted quiet choice. The goals as
+  data and the steps of a plan proven against every reply (`rust/threats_reader/src/goals.rs`, `frame_proof.rs`) and the move loop as
+  built (`move_loop.py`) exist and are NOT called here: their steps are given by hand or by a teacher's line. A goal as a hint among
+  equal moves (plan 78.78) is the same rule of entry.
+BUILT: `catspace/engine/plans.py` (the door `PLANNERS`, `Planner`, the kind `wishes`); in `by_questions.py` `Questions._execute`, the
+  doors `EXECUTORS` and `STANDING`, the stages `the plan` and `the execution`, the choice carrying what the plan picked;
+  `right_trace.py` takes `--planner` and `--standing`; two slots more in `interface.py`; `tests/test_plans.py`, 6 tests.
+TWO KINDS OF WHICH MOVES STAND, AND HOW THE SECOND CAME: the first run (not_shown_worse, seed 1) left the losses level and, of the 17
+  positions it broke, several had a check or a threat of the tactics replaced by a quiet move. The second kind (as_promising) keeps
+  such a move. It was chosen on seed 1 after seeing it, so all three were then run on seed 2, not seen before.
+RUNS (400 positions of human games each, ply 16 to 50, one run each, directions only; a loss is 150 centipawns or more by the outside
+  program at depth 14; rows of the kind asked in `artifacts/experiments/engine_right_trace_plan_seed1.jsonl` and `_seed2.jsonl`):
+  seed 1, the tactics alone (stage AS): OBS bins: fine 295, declined 5, too_shallow 28, no_question 8, missed_gain 31, quiet 33
+  seed 1, not_shown_worse:
+  OBS bins: fine 294, declined 9, too_shallow 22, no_question 10, missed_gain 33, quiet 32; a loss is 150 centipawns or more by the outside program at depth 14
+  OBS questions asked a position: median 6.0, mean 6.97, most 28; in all 2787
+  OBS the plan (the planner wishes): asked in 400 positions, picked the move in 192; moves tried 513; questions of their side's readings 2697
+  OBS tactics alone, with the plan, the move: [(('fine', 'fine', 'other move'), 81), (('fine', 'fine', 'same move'), 197), (('fine', 'lost', 'other move'), 17), (('lost', 'fine', 'other move'), 16), (('lost', 'lost', 'other move'), 23), (('lost', 'lost', 'same move'), 66)]
+  OBS where the move changed (137): loss before less loss after, capped at 1000 centipawns: median 9, mean 1.3; better 77, worse 60, equal 0
+  OBS mean loss of the 400, capped at 1000 centipawns: tactics alone 115.9, with the plan 115.5
+  seed 1, as_promising:
+  OBS bins: fine 303, declined 6, too_shallow 23, no_question 9, missed_gain 31, quiet 28; a loss is 150 centipawns or more by the outside program at depth 14
+  OBS questions asked a position: median 6.0, mean 6.57, most 28; in all 2626
+  OBS the plan (the planner wishes): asked in 400 positions, picked the move in 126; moves tried 285; questions of their side's readings 1603
+  OBS tactics alone, with the plan, the move: [(('fine', 'fine', 'other move'), 54), (('fine', 'fine', 'same move'), 235), (('fine', 'lost', 'other move'), 6), (('lost', 'fine', 'other move'), 14), (('lost', 'lost', 'other move'), 20), (('lost', 'lost', 'same move'), 71)]
+  OBS where the move changed (94): loss before less loss after, capped at 1000 centipawns: median 33.0, mean 31.0; better 61, worse 33, equal 0
+  OBS mean loss of the 400, capped at 1000 centipawns: tactics alone 115.9, with the plan 108.6
+  seed 2, the tactics alone:
+  OBS bins: fine 308, declined 4, too_shallow 27, no_question 9, missed_gain 27, quiet 25; a loss is 150 centipawns or more by the outside program at depth 14
+  OBS questions asked a position: median 5.0, mean 5.94, most 19; in all 2375
+  seed 2, not_shown_worse:
+  OBS bins: fine 320, declined 3, too_shallow 20, no_question 8, missed_gain 30, quiet 19; a loss is 150 centipawns or more by the outside program at depth 14
+  OBS questions asked a position: median 6.0, mean 6.97, most 19; in all 2788
+  OBS the plan (the planner wishes): asked in 400 positions, picked the move in 201; moves tried 534; questions of their side's readings 2902
+  OBS where the move changed (143): loss before less loss after, capped at 1000 centipawns: median 11, mean 10.2; better 83, worse 59, equal 1
+  OBS mean loss of the 400, capped at 1000 centipawns: tactics alone 108.7, with the plan 105.0
+  seed 2, as_promising (the kind asked, on positions not seen when it was chosen):
+  OBS bins: fine 322, declined 5, too_shallow 21, no_question 8, missed_gain 28, quiet 16; a loss is 150 centipawns or more by the outside program at depth 14
+  OBS questions asked a position: median 6.0, mean 6.56, most 19; in all 2624
+  OBS the plan (the planner wishes): asked in 400 positions, picked the move in 122; moves tried 307; questions of their side's readings 1724
+  OBS tactics alone, with the plan, the move: [(('fine', 'fine', 'other move'), 54), (('fine', 'fine', 'same move'), 249), (('fine', 'lost', 'other move'), 5), (('lost', 'fine', 'other move'), 19), (('lost', 'lost', 'other move'), 10), (('lost', 'lost', 'same move'), 63)]
+  OBS where the move changed (88): loss before less loss after, capped at 1000 centipawns: median 14.5, mean 33.3; better 56, worse 32, equal 0
+  OBS mean loss of the 400, capped at 1000 centipawns: tactics alone 108.7, with the plan 101.4
+WHAT IT SAYS, with care: with the kind asked the losses fall on both samples (105 to 97, 92 to 78) and the bin `quiet` is where they
+  fall (33 to 28, 25 to 16); `missed_gain` does not move (31 and 31, 27 and 28): a win of ours not followed is not what a wish names.
+  Where the move changes it is better about twice as often as worse. The cost is the other side's readings: about 1600 to 1700
+  questions on 400 positions beside the 2600 of our own. Two samples, one run each: a direction.
+WEAK, said: the wish reader counts moves as if the other side did nothing and reads three moves ahead at most; the plan's move is asked
+  one question by the tactics, so a loss beyond it comes through (5 and 6 positions broken); their reply is read with no plan of
+  theirs; the positions the plan broke are not traced to a line each.
+NOT BUILT: a goal that is no unit and no square by the king (a battery as a goal of its own, a pawn to queen, a file); several goals in
+  a sequence; the plan held by the engine across our moves; a tree of what-ifs; a learned planner or order; the wish reader moved out
+  of the folder of experiments.
+COHERENCE CHECK AFTER: in the commit.
+

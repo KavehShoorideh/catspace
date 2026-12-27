@@ -145,8 +145,8 @@ def test_the_loop_by_questions_asks_whether_a_reply_meets_a_threat_before_it_loo
 
 
 def test_every_slot_is_written_and_points_at_files_that_exist():
-    assert list(SLOTS) == ["threats", "propose", "ask", "choose", "say"]
-    assert {n: s["state"] for n, s in SLOTS.items()} == {"threats": "FILLED: lambda", "propose": "FILLED: bstar", "ask": "FILLED: lambda", "choose": "FILLED: from_topics", "say": "EMPTY"}
+    assert list(SLOTS) == ["threats", "propose", "ask", "choose", "plan", "execute", "say"]
+    assert {n: s["state"] for n, s in SLOTS.items()} == {"threats": "FILLED: lambda", "propose": "FILLED: bstar", "ask": "FILLED: lambda", "choose": "FILLED: from_topics", "plan": "FILLED: wishes", "execute": "FILLED: what_if", "say": "EMPTY"}
     for name, s in SLOTS.items():
         assert s["takes"] and s["gives"] and s["exists"], name
         for path in s["where"]:
