@@ -4,7 +4,7 @@ MADE BY `python -m catspace.incubator.analyst.piece_index build`; never edited b
 head. Search it with `... piece_index search <words>` (which reads the files as they stand, and `docs/PIECE_MAP.md` first). The capabilities in the
 words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rule 13.
 
-2330 files; 19 have no head and are listed by the names they give.
+2334 files; 19 have no head and are listed by the names they give.
 
 
 ## catspace/approaches/bootstrap_mate
@@ -476,6 +476,7 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 - `goal_reach.py` HOW A MOVE STANDS TO A GOAL: REACHES, THREATENS, ALLOWS, DENIES (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM IS A CONDITIONAL GOAL"; Kaveh: "claims basically become goals, conditional goals", and to handing them to the s... GIVES: ways, stands, feat, said, main
 - `holds.py` THE OTHER SIDE HOLDS: NEVER WON, ASKED WITH A TEACHER NAMING THE REPLIES (branch `explain`, 2026-12-24, stage R; SYSTEM_SPEC 9, 'DERIVED FACTS', (27); Kaveh, on what the engine lacks, "lets do the first": it could not say a positi... GIVES: main
 - `kinds_table.py` THE KINDS OF THE READER SIDE BY SIDE ON THE SAME MISTAKES (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "MATERIAL BY PROOF NUMBER, COUNTED ONLY WHERE THE POSITION IS SETTLED"; the standing rule: where several methods compete they ... GIVES: main
+- `knowledge.py` THE DOOR OF THE CHESS KNOWLEDGE WRITTEN AS RULE TEXT (2026-12-26, stage AU; SYSTEM_SPEC 9, 'DERIVED FACTS', (58); Kaveh: "a GDL file that defines all of the human chess knowledge, like pins and things like that ... aside from the ... GIVES: text, rows, made, advice, signatures, meaning, index, main
 - `ladder.py` THE LADDER OF CLAIMS, AND THE CONTEXT OF A CLAIM (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM ABOUT THE FUTURE"; Kaveh: "claims basically become goals, conditional goals, right?", and "Okay, do it"). GIVES: Frame, frame, parts, events, held, main
 - `leads_to.py` WHEN A FACT BECOMES TRUE, A FACT ABOUT THE FUTURE: the first measurement (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM ABOUT THE FUTURE"; Kaveh: "We need some way to claim 'if fact becomes true, then fact about the future... GIVES: vector, changes, future, Table, safe, table, said, main
 - `limits.py` THE ONE LIMITS FILE of the experiment `explain` (branch `explain`, 2026-12-18).
@@ -1633,8 +1634,10 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 
 ## rules/derived
 
+- `chess_advice.gdl` rules/derived/chess_advice.gdl -- WHAT A PLAYER IS TAUGHT TO DO, kept apart from what is so (2026-12-26, stage AU; SYSTEM_SPEC 9, "DERIVED FACTS", (58); Kaveh: "you can put the advice into a separate file"). GIVES: has_knight, has_rook, late, some_open_file
 - `chess_concepts.gdl` rules/derived/chess_concepts.gdl -- THE KNOWN CONCEPTS OF CHESS, as rules (branch `explain`, 2026-12-24, stage AE; SYSTEM_SPEC 9, "DERIVED FACTS", (41); Kaveh: "check what we did about vocab before. we didn't put it in a nice inte... GIVES: back_rank_gap, back_rank_open, bishops_opposite, central_pawn, centre_hit, centre_open, centre_takes, fianchetto, guarded_passed, has_castled, ...
 - `chess_frame.gdl` rules/derived/chess_frame.gdl -- THE FRAME OF A KING, as rules (branch `explain`, 2026-12-24, stage AD; SYSTEM_SPEC 9, "DERIVED FACTS", (40); Kaveh: "we should have a GDL file describing all of our chess vocabulary so that interpr... GIVES: has_room_off_rank, rank_bound, room, room_off_rank, shut_by, shut_own, swept, swept_by
+- `chess_knowledge.gdl` rules/derived/chess_knowledge.gdl -- WHAT A PLAYER KNOWS OF A POSITION BEYOND THE RULES, THE WORDS THAT WERE NOT YET RULE TEXT (2026-12-26, stage AU; SYSTEM_SPEC 9, "DERIVED FACTS", (58); Kaveh: "a GDL file that defines all of the... GIVES: backward_pawn, bad_bishop, battery, bishop_dark, bishop_light, blockaded, carlsbad, centre_blocked, centre_dist, centre_nearer, ...
 - `chess_ties.gdl` rules/derived/chess_ties.gdl -- A GUARD THAT CANNOT GUARD, as rules (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS"; ANALYST_PLAN step S1). GIVES: backed, bears, cover_besides, en_prise, false_cover, guard_besides, on_axis, ray_on, sole_cover, tie, ...
 
 ## rules/variants
@@ -2574,6 +2577,7 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 - `test_board.py` (NO HEAD) GIVES: test_sq_rc_roundtrip, test_chebyshev, test_king_moves, test_knight_moves, test_rook_slides_blocked, test_rook_attacks
 - `test_cascade.py` tests/test_cascade.py — DecisionCascade (planner/cascade.py, phase B). GIVES: flat_reach, cand, test_mate_in_1_certifies_at_coarse_tier, test_uncertifiable_falls_back_to_point_estimate_within_budget, test_checkmated_root_resigns, test_certified_draw_ceiling_offers_draw, test_leader_selection_point_estimate_and_pov, test_leader_selection_certified_dominance, test_single_candidate_not_vacuously_certified
 - `test_chain.py` (NO HEAD) GIVES: chain, test_csr_pointers_monotone, test_every_live_state_has_a_move, test_out_flat_in_range, test_exact_P_row_stochastic, test_empirical_P_row_stochastic_and_visited_mask
+- `test_chess_knowledge.py` The chess knowledge written as rule text (SYSTEM_SPEC 9, 'DERIVED FACTS', (58); stage AU): GIVES: sq, positions, lines, rank, oracle, test_every_word_of_lines_guards_and_structures_equals_its_sentence, test_every_concept_is_rule_text_and_equals_its_python_rule_where_endings_are_reached, test_a_motif_of_a_move_is_the_difference_of_the_rows, test_the_advice_reads_and_asks_only_for_words_that_exist, test_the_index_is_the_one_the_program_makes
 - `test_competence.py` CompetenceMap (Method 2): kNN reliability field over embedding space. GIVES: test_competence_map_recovers_a_planted_field, test_competence_map_save_load_roundtrip
 - `test_concepts.py` Branch `explain` (SYSTEM_SPEC 9, "WHAT A MACRO STATE IS"): the known concepts of chess as rules. GIVES: v, test_every_concept_has_a_level_a_saying_and_a_definition_and_reads_the_start, test_beginner, test_pawns, test_files_pieces_and_centre, test_the_king_and_the_ending, test_what_is_told_reads_as_english
 - `test_cone.py` (NO HEAD) GIVES: test_sm_matvec_matches_dense_on_small_chain, test_rank_error_monotone_on_exact_krk, test_reach_matches_exact_reach_at_rank_64

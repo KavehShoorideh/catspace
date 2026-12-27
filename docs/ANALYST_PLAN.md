@@ -25415,3 +25415,32 @@ NOT BUILT: a goal that is no unit and no square by the king (a battery as a goal
   of the folder of experiments.
 COHERENCE CHECK AFTER: in the commit.
 
+### STAGE AU (2026-12-26): WHAT A PLAYER KNOWS BEYOND THE RULES, AS RULE TEXT: THE FACTS IN ONE FILE, THE ADVICE IN ANOTHER (SYSTEM_SPEC 9, 'DERIVED FACTS', (58))
+HIS WORDS: "a GDL file that defines all of the human chess knowledge, like pins and things like that ... aside from the rules"; "you can put
+  the advice into a separate file"; "don't forget about advanced structures like" the Maroczy bind.
+SEARCHED FIRST (rule 13; the words vocabulary, glossary, motif, concept): about a hundred relations were rule text already, in
+  rules/concepts (held to an older text by a test) and rules/derived (the concepts of stage AE, the ties, the king's frame); 19 of the 58
+  concepts were a Python rule only; the motif list of tactic_motifs.py is Python. REUSED: all of those files as they are, the logic engine,
+  the glossary and its test. NOT REUSED: nothing was written again.
+BUILT: rules/derived/chess_knowledge.gdl in three parts: LINES AND GUARDS (the x-ray, skewer, battery, a discovery that stands, double check,
+  a double attack with worths, the guard that can be hit, a trapped piece, a smothered king), THE CONCEPTS that were Python only (backward
+  pawn, islands, majorities, outside passed pawn, bad bishop, outpost, hole, mobility, blocked centre, space, the king's attackers and
+  defenders, its steps from the centre, the opposition held, the pawn the king cannot catch, the wrong bishop, stuck pieces), STRUCTURES WITH
+  A NAME (phalanx, hanging pawns, the base and head of a chain, a blockaded passed pawn, the Maroczy bind, the stonewall, the Carlsbad, the
+  hedgehog). rules/derived/chess_advice.gdl: 30 sayings, each as when it speaks and what it asks for. The door knowledge.py; the index made
+  by the program; tests/test_chess_knowledge.py (5 tests).
+PRINTED:
+  OBS knowledge index: 187 relations of 7 files written to rules/derived/chess_knowledge_index.md
+  OBS vocabulary: 86 words: 74 of one position in rule text, 12 of the tree as operations, 0 concepts still a Python rule only; of the 58 concepts 58 are rule text; 0 references that do not resolve; kinds of fact named in the code and not a word here: []
+  OBS knowledge: 209 rows of 42 relations in 1.62 ms      (one position, a Maroczy bind, read once)
+HOW IT IS HELD TRUE: the lines, guards and structures against a python-chess oracle of each sentence on seeded positions and one named
+  position each; the concepts against their Python rules on a sample that reaches endings; three of the words (target, double attack, the
+  guard hit) stand on the ties and take the ties' rows as given.
+WHAT IS NOT SHOWN: that any saying of the advice is good; that the sentences taken for the loosely used names are the ones a given book
+  means; the sayings were written from memory, not looked up one by one.
+SAID PLAINLY: `discovery` is geometry alone, so a pawn between a rook and a pawn on a file is a row; whether the unit in front has a move
+  off the line is not said. `trapped` reads the position as it stands.
+NOT BUILT: a reader of the facts or the sayings in the engine (the plan proposer names its goals from the wish reader still); zugzwang, the
+  initiative, a tempo; advice that needs a count of worth.
+COHERENCE CHECK AFTER: in the commit.
+

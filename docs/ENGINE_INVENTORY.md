@@ -4,8 +4,8 @@ Written by `python -m catspace.engine.inventory`; do not edit by hand. A count b
 made and what it does not read. Nothing was moved. A file not called keeps its head in `docs/PIECE_INDEX.md` and its capability in
 `docs/PIECE_MAP.md`.
 
-OBS inventory: Python files called by the engine 151, not called 1340
-OBS inventory: tests of called files only 108 of 369
+OBS inventory: Python files called by the engine 152, not called 1340
+OBS inventory: tests of called files only 109 of 370
 OBS inventory: Rust crates called 8 of 18
 OBS inventory: called files of the older analyst (its top folder and discovery) 106
 
@@ -18,7 +18,7 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 | 1 | `catspace/incubator` |
 | 45 | `catspace/incubator/analyst` |
 | 61 | `catspace/incubator/analyst/discovery` |
-| 17 | `catspace/incubator/analyst/experiments/explain` |
+| 18 | `catspace/incubator/analyst/experiments/explain` |
 | 2 | `catspace/incubator/analyst/experiments/macro_states` |
 | 4 | `catspace/incubator/analyst/experiments/threats` |
 | 2 | `catspace/io` |
@@ -115,6 +115,7 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 - `catspace/incubator/analyst/experiments/explain/claims_choose.py`: DO THE CLAIMS CHOOSE A MOVE: the stop-or-go test of `leads_to.py` (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM ABOUT THE FUTURE"; Kaveh: "Do
 - `catspace/incubator/analyst/experiments/explain/derived.py`: DERIVED FACTS FROM THE RULE TEXT: THE DOOR OF THE EXPERIMENT `explain` (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS"; ANALYST_PLAN ste
 - `catspace/incubator/analyst/experiments/explain/goal_reach.py`: HOW A MOVE STANDS TO A GOAL: REACHES, THREATENS, ALLOWS, DENIES (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM IS A CONDITIONAL GOAL"; Kaveh: 
+- `catspace/incubator/analyst/experiments/explain/knowledge.py`: THE DOOR OF THE CHESS KNOWLEDGE WRITTEN AS RULE TEXT (2026-12-26, stage AU; SYSTEM_SPEC 9, 'DERIVED FACTS', (58); Kaveh: "a GDL file that defines all 
 - `catspace/incubator/analyst/experiments/explain/leads_to.py`: WHEN A FACT BECOMES TRUE, A FACT ABOUT THE FUTURE: the first measurement (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM ABOUT THE FUTURE"; Kav
 - `catspace/incubator/analyst/experiments/explain/limits.py`: THE ONE LIMITS FILE of the experiment `explain` (branch `explain`, 2026-12-18). Every number is named here. INVENTED marks a number nobody derived: a 
 - `catspace/incubator/analyst/experiments/explain/missed.py`: WHAT WAS MISSED WHERE THE PLAYER LOST A CLASS (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM IS A CONDITIONAL GOAL, AND A PLAYER ON CLAIMS"; K
@@ -294,6 +295,7 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 - `tests/test_plan79_36.py`
 - `tests/test_plan79_39.py`
 - `tests/test_plan79_65.py`
+- `tests/test_plans.py`
 - `tests/test_ponder.py`
 - `tests/test_question_prior.py`
 - `tests/test_reading.py`

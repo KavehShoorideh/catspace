@@ -85,9 +85,10 @@ WORDS = [
 
 
 CONCEPTS_PY = "catspace/incubator/analyst/experiments/macro_states/concepts.py"
-CONCEPT_FILES = ("rules/derived/chess_concepts.gdl", "rules/concepts/chess.gdl", "rules/concepts/chess_units.gdl")
+CONCEPT_FILES = ("rules/derived/chess_concepts.gdl", "rules/concepts/chess.gdl", "rules/concepts/chess_units.gdl", "rules/derived/chess_knowledge.gdl")
 # a concept written as rule text: its relation, and how its number is read off the relation's rows: `rows` the rows of the side; `flag` 1 where the
-# side has a row; `files` the distinct files of the side's rows; `rows0`, `flag0` the same of a relation with no side
+# side has a row; `files` the distinct files of the side's rows; `rows0`, `flag0` the same of a relation with no side; `lead` the rows of the side
+# less the rows of the other side; `dist` the distance the side's one row names (stage AU, the concepts of `rules/derived/chess_knowledge.gdl`)
 CONCEPT_RULES = {
     "queens_off": ("queens_off", "flag0"), "queen": ("queen_of", "rows"), "bishop_pair": ("bishop_pair", "flag"), "hanging": ("hanging", "rows"),
     "attacked_by_lesser": ("lesser_hit", "rows"), "loose": ("loose", "rows"), "castled": ("has_castled", "flag"), "can_castle": ("may_castle", "flag"),
@@ -101,6 +102,12 @@ CONCEPT_RULES = {
     "centre_control": ("centre_hit", "rows"), "doubled_rooks": ("rooks_doubled", "flag"), "connected_rooks": ("rooks_linked", "flag"),
     "opposite_bishops": ("bishops_opposite", "flag0"), "opposite_castling": ("kings_opposite_wings", "flag0"), "rook_behind_passed": ("rook_behind", "rows"),
     "king_open_files": ("king_file_bare", "rows"), "king_shield": ("king_shield", "rows"), "pawn_storm": ("storming", "rows"),
+    "outside_passed": ("outside_passed", "rows"), "backward": ("backward_pawn", "rows"), "islands": ("island_start", "rows"),
+    "queen_side_majority": ("queen_half_pawn", "lead"), "king_side_majority": ("king_half_pawn", "lead"), "bad_bishop": ("bad_bishop", "rows"),
+    "outpost": ("outpost", "rows"), "mobility": ("mobile", "rows"), "centre_blocked": ("centre_blocked", "flag0"), "space": ("space_square", "rows"),
+    "king_attackers": ("king_attacker", "rows"), "king_defenders": ("king_defender", "rows"), "king_centre_distance": ("king_centre", "dist"),
+    "opposition": ("holds_opposition", "flag"), "uncatchable_passed": ("uncatchable", "rows"), "wrong_bishop": ("wrong_bishop", "rows"),
+    "holes": ("hole", "rows"), "stuck": ("stuck", "rows"), "one_square": ("one_square", "rows"),
 }
 
 
@@ -128,10 +135,8 @@ def words() -> list:
 
 @functools.lru_cache(maxsize=1)
 def concept_text() -> str:
-    t = (RULES / "chess.gdl").read_text()
-    for delta in ((RULES / "concepts" / "chess.gdl").read_text(), (RULES / "concepts" / "chess_units.gdl").read_text(), D.outweighs_text(), (RULES / "derived" / "chess_concepts.gdl").read_text()):
-        t = CE.compose(t, delta)
-    return t
+    from catspace.incubator.analyst.experiments.explain import knowledge as K
+    return K.text()   # the one place that composes the files of what a player knows (stage AU)
 
 
 def number(how: str, rows: set, white: bool) -> int:
@@ -139,6 +144,10 @@ def number(how: str, rows: set, white: bool) -> int:
     if how in ("flag0", "rows0"):
         return int(bool(rows)) if how == "flag0" else len(rows)
     mine = [r for r in rows if r[0] == ("white" if white else "black")]
+    if how == "lead":
+        return 2 * len(mine) - len(rows)
+    if how == "dist":
+        return int(mine[0][1][1:])
     return int(bool(mine)) if how == "flag" else len({r[1] for r in mine}) if how == "files" else len(mine)
 
 

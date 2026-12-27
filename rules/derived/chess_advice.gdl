@@ -1,0 +1,71 @@
+;;; rules/derived/chess_advice.gdl -- WHAT A PLAYER IS TAUGHT TO DO, kept apart from what is so (2026-12-26, stage AU; SYSTEM_SPEC 9, "DERIVED FACTS", (58);
+;;; Kaveh: "you can put the advice into a separate file"). A DELTA composed after rules/derived/chess_knowledge.gdl; ADDITIVE ONLY.
+;;; A PIECE OF ADVICE IS NOT A FACT OF THE POSITION AND IS NOT SHOWN TRUE HERE. A definition makes a word mean something; it cannot make a saying good.
+;;; Each saying is written as two things a program can read: WHEN it speaks to a side (`advised`, a rule over the facts) and WHAT it asks for (`seeks`,
+;;; one row: a way, whose units, and a word of the knowledge files). Whether following it wins is to be measured against games, and is not measured.
+;;; WHERE IT IS MEANT TO ENTER: as goals the plan proposer may name (SYSTEM_SPEC (57)), an order among moves the tactics hold equal, never a worth
+;;; (AGENTS rule 7). READ BY NOTHING YET but the door catspace/incubator/analyst/experiments/explain/knowledge.py (`advice`) and its test.
+;;; The sayings are the common ones of the teaching books (Steinitz, Tarrasch, Nimzowitsch, Capablanca), written from memory and not looked up one by one.
+;;;
+;;;   (seeks ?a ?way ?whose ?word)   the saying ?a asks, of the relation ?word read for `own` side or for `theirs`:
+;;;        more      more rows of it                     fewer     fewer rows of it               hold      the rows it has now kept
+;;;        attack    more units bearing on its units     advance   its units moved forward        nearer    its number made smaller (a distance)
+;;;   (advised ?s ?a)                the saying ?a speaks to ?s at this position
+;;; NOT WRITTEN, because the facts cannot say when: trade units when ahead and pawns when behind (no count of worth in the rule text); a unit moved twice
+;;; in the opening and the queen out early (the past, not the position); opposite bishops favour the attacker and draw the ending (a claim, not an aim).
+
+(sort advice develop castle take_the_centre knight_off_the_rim guard_the_loose rook_to_the_open_file rook_to_the_seventh double_the_rooks
+      rook_behind_the_passed_pawn knight_to_the_outpost keep_the_bishop_pair free_the_bad_bishop break_the_pin push_the_passed_pawn
+      blockade_the_passed_pawn blockade_the_isolated_pawn attack_the_base attack_the_hanging_pawns press_the_backward_pawn mend_the_back_rank
+      keep_the_shield king_out_of_the_open_centre king_to_the_centre storm_the_other_wing minority_attack keep_the_bind take_the_opposition
+      hit_the_guard hit_the_overloaded play_the_discovery)
+(sort way more fewer hold attack advance nearer)
+(sort whose own theirs)
+(sort word undeveloped has_castled central_pawn knight_rim loose rook_open rook_seventh rooks_doubled rook_behind outpost bishop_pair bad_bishop tie
+      passed_pawn blockaded queen_pawn_isolated chain_base hanging_pawns backward_pawn weak_back_rank king_shield king_central king_centre storming
+      queen_half_pawn maroczy_bind holds_opposition guard_hit two_duties discovery)
+(signature seeks advice way whose word) (signature advised side advice)
+(signature has_rook side) (signature has_knight side) (signature some_open_file) (signature late)
+
+(<= (has_rook ?s) (true (cell ?f ?r ?s rook)))
+(<= (has_knight ?s) (true (cell ?f ?r ?s knight)))
+(<= (some_open_file) (open_file ?f))
+(<= (late) (queens_off))
+
+;;; the opening
+(seeks develop fewer own undeveloped)                      (<= (advised ?s develop) (undeveloped ?s ?f ?r))
+(seeks castle more own has_castled)                        (<= (advised ?s castle) (may_castle ?s))
+(seeks take_the_centre more own central_pawn)              (<= (advised ?s take_the_centre) (undeveloped ?s ?f ?r))
+(seeks knight_off_the_rim fewer own knight_rim)            (<= (advised ?s knight_off_the_rim) (knight_rim ?s ?f ?r))
+;;; the pieces
+(seeks guard_the_loose fewer own loose)                    (<= (advised ?s guard_the_loose) (loose ?s ?f ?r))
+(seeks rook_to_the_open_file more own rook_open)           (<= (advised ?s rook_to_the_open_file) (has_rook ?s) (some_open_file))
+(seeks rook_to_the_seventh more own rook_seventh)          (<= (advised ?s rook_to_the_seventh) (has_rook ?s))
+(seeks double_the_rooks more own rooks_doubled)            (<= (advised ?s double_the_rooks) (rook_open ?s ?f ?r))
+(seeks rook_behind_the_passed_pawn more own rook_behind)   (<= (advised ?s rook_behind_the_passed_pawn) (has_rook ?s) (passed_pawn ?s ?f ?r))
+(seeks knight_to_the_outpost more own outpost)             (<= (advised ?s knight_to_the_outpost) (has_knight ?s) (opponent ?s ?o) (hole ?o ?f ?r))
+(seeks keep_the_bishop_pair hold own bishop_pair)          (<= (advised ?s keep_the_bishop_pair) (bishop_pair ?s))
+(seeks free_the_bad_bishop fewer own bad_bishop)           (<= (advised ?s free_the_bad_bishop) (bad_bishop ?s ?f ?r))
+(seeks break_the_pin fewer own tie)                        (<= (advised ?s break_the_pin) (tie ?s ?f ?r ?fb ?rb ?fa ?ra ?l))
+;;; the pawns
+(seeks push_the_passed_pawn advance own passed_pawn)       (<= (advised ?s push_the_passed_pawn) (passed_pawn ?s ?f ?r))
+(seeks blockade_the_passed_pawn more theirs blockaded)     (<= (advised ?s blockade_the_passed_pawn) (opponent ?s ?o) (passed_pawn ?o ?f ?r))
+(seeks blockade_the_isolated_pawn attack theirs queen_pawn_isolated)   (<= (advised ?s blockade_the_isolated_pawn) (opponent ?s ?o) (queen_pawn_isolated ?o ?f ?r))
+(seeks attack_the_base attack theirs chain_base)           (<= (advised ?s attack_the_base) (opponent ?s ?o) (chain_base ?o ?f ?r))
+(seeks attack_the_hanging_pawns attack theirs hanging_pawns)   (<= (advised ?s attack_the_hanging_pawns) (opponent ?s ?o) (hanging_pawns ?o ?f1 ?f2 ?r))
+(seeks press_the_backward_pawn attack theirs backward_pawn)    (<= (advised ?s press_the_backward_pawn) (opponent ?s ?o) (backward_pawn ?o ?f ?r))
+(seeks minority_attack advance own queen_half_pawn)        (<= (advised ?s minority_attack) (carlsbad ?s))
+(seeks keep_the_bind hold own maroczy_bind)                (<= (advised ?s keep_the_bind) (maroczy_bind ?s))
+;;; the king
+(seeks mend_the_back_rank fewer own weak_back_rank)        (<= (advised ?s mend_the_back_rank) (weak_back_rank ?s))
+(seeks keep_the_shield hold own king_shield)               (<= (advised ?s keep_the_shield) (king_shield ?s ?f ?r))
+(seeks king_out_of_the_open_centre fewer own king_central) (<= (advised ?s king_out_of_the_open_centre) (king_central ?s) (centre_open) (not (late)))
+(seeks king_to_the_centre nearer own king_centre)          (<= (advised ?s king_to_the_centre) (role ?s) (late))
+(seeks storm_the_other_wing more theirs storming)          (<= (advised ?s storm_the_other_wing) (role ?s) (kings_opposite_wings) (not (late)))
+(seeks take_the_opposition more own holds_opposition)      (<= (advised ?s take_the_opposition) (role ?s) (absent white queen) (absent black queen)
+                                                               (absent white rook) (absent black rook) (absent white bishop) (absent black bishop)
+                                                               (absent white knight) (absent black knight))
+;;; the tactics that stand ready
+(seeks hit_the_guard attack theirs guard_hit)              (<= (advised ?s hit_the_guard) (opponent ?s ?o) (guard_hit ?o ?f ?r ?fb ?rb))
+(seeks hit_the_overloaded attack theirs two_duties)        (<= (advised ?s hit_the_overloaded) (opponent ?s ?o) (two_duties ?o ?f ?r))
+(seeks play_the_discovery more own discovery)              (<= (advised ?s play_the_discovery) (discovery_check ?s ?f ?r ?fa ?ra))

@@ -1,0 +1,226 @@
+;;; rules/derived/chess_knowledge.gdl -- WHAT A PLAYER KNOWS OF A POSITION BEYOND THE RULES, THE WORDS THAT WERE NOT YET RULE TEXT (2026-12-26, stage AU;
+;;; SYSTEM_SPEC 9, "DERIVED FACTS", (58); Kaveh: "a GDL file that defines all of the human chess knowledge, like pins and things like that ... this is
+;;; what humans know about chess, aside from the rules", then "don't forget about advanced structures like" the Maroczy bind).
+;;; A DELTA composed LAST, after rules/concepts/chess.gdl, rules/concepts/chess_units.gdl, the relation `outweighs` (data, from rules/given/chess/worth.json),
+;;; rules/derived/chess_concepts.gdl and rules/derived/chess_ties.gdl, onto rules/chess.gdl. ADDITIVE ONLY: it changes no rule of the game.
+;;; THE KNOWLEDGE IS SEVERAL FILES AND ONE INDEX: the two older folders are held to their text by a test, so the words already written stay where they are
+;;; and are USED from there (pinned, fork, hanging, loose, passed, isolated, doubled, the open file, the weak back rank, the tie which is the relative pin,
+;;; two_duties which is the overloaded unit, the king's room, the opposition); rules/derived/chess_knowledge_index.md, made by
+;;; catspace/incubator/analyst/experiments/explain/knowledge.py, lists every word and the file that defines it.
+;;; ONLY FACTS OF ONE POSITION ARE HERE. Advice (what is good to do) is rules/derived/chess_advice.gdl. A MOTIF OF A MOVE (a discovered attack played, a
+;;; deflection, a decoy, an interference, a clearance, an in-between move) is a fact here that holds after the move and not before it: the door reads it
+;;; as the difference of the rows (`made`), no rule is written for it. NOT A FACT OF ONE POSITION, named and not written: zugzwang, the initiative, a tempo.
+;;; HELD TRUE BY: tests/test_chess_knowledge.py (every word of PART 1 and PART 3 equal to an independent python-chess oracle of its sentence here, on
+;;; seeded positions) and tests/test_vocabulary.py (every word of PART 2 equal to the Python rule of the concept, 2026-12-19).
+;;; Squares are the adjacent pair (file rank); ?s is white / black; `attack` is the game's (geometry alone); `bears` is the ties' (a tied unit bears only
+;;; along its line). A word whose meaning players do not agree on says so and says the meaning taken.
+;;;
+;;; PART 1, LINES AND GUARDS (the tactics that are a fact of the position)
+;;;   (lead ?d)                                 four of the eight directions, one of each axis, so that a pair on a line is one row and not two
+;;;   (through ?s ?f ?r ?fm ?rm ?f2 ?r2)        THE X-RAY: the slider of ?s on (f r) would bear on (f2 r2) were the one unit on (fm rm) lifted
+;;;   (skewer ?s ?f ?r ?fb ?rb ?fa ?ra)         the unit of ?s on (f r) is borne on by the slider of the other side on (fa ra), and behind it on that line
+;;;                                             (nothing between) stands the unit of ?s on (fb rb) of LESS worth: the front one must move and the back one falls.
+;;;                                             The tie of rules/derived/chess_ties.gdl is the other order (the one behind is worth more)
+;;;   (battery ?s ?f1 ?r1 ?f2 ?r2 ?l)           two units of ?s that both slide along the axis ?l stand on one line of it with nothing between
+;;;   (discovery ?s ?f ?r ?fa ?ra ?fb ?rb)      A DISCOVERED ATTACK IS THERE TO BE PLAYED: the unit of ?s on (f r) is the one unit between the slider of ?s
+;;;                                             on (fa ra) and the unit of the other side on (fb rb). Whether it has a move off the line is not said
+;;;   (discovery_check ?s ?f ?r ?fa ?ra)        the same, the unit behind being the other side's king
+;;;   (double_check ?s)                         two units of the other side attack the king of ?s
+;;;   (target ?s ?f ?r ?f2 ?r2)                 the unit of ?s on (f r) bears on a unit of the other side on (f2 r2) that is its king, outweighs it, or is en prise
+;;;   (double_attack ?s ?f ?r)                  the unit of ?s on (f r) has two targets. Wider than `fork` of rules/concepts/chess.gdl, which had no worths
+;;;   (guard_hit ?s ?f ?r ?fb ?rb)              REMOVING THE GUARD IS THERE: the unit of ?s on (f r) is the sole cover of (fb rb) and the other side bears on it
+;;;   (haven ?s ?f ?r ?f2 ?r2)                  the piece of ?s on (f r) attacks (f2 r2), may land there, and the other side does not attack that square now
+;;;   (shut_in ?s ?f ?r)                        a knight, bishop, rook or queen of ?s with no haven
+;;;   (trapped ?s ?f ?r)                        a piece that is shut in and is hanging or borne on by a unit of less worth. Read on the position as it stands:
+;;;                                             a square that opens once the piece has left its own is not counted
+;;;   (smothered ?s)                            every square next to the king of ?s holds a unit of ?s
+;;; PART 2, THE CONCEPTS THAT WERE A PYTHON RULE ONLY (catspace/incubator/analyst/experiments/macro_states/concepts.py), held equal to it
+;;;   (backward_pawn ?s ?f ?r)                  a pawn of ?s with no pawn of ?s on a file beside standing level with it or behind it, whose next square a pawn
+;;;                                             of the other side bears on
+;;;   (island_start ?s ?f)                      a file with a pawn of ?s and none of ?s on the file to its left: one row a pawn island
+;;;   (queen_half_pawn ?s ?f ?r) (king_half_pawn ?s ?f ?r)   a pawn of ?s on the a to d files, on the e to h files. THE MAJORITY on a half is the rows of the
+;;;                                             side less the rows of the other side
+;;;   (outside_passed ?s ?f ?r)                 a passed pawn of ?s, there being another pawn and every other pawn of both sides on the other half. No one
+;;;                                             agreed meaning; this is the one the concepts took
+;;;   (bad_bishop ?s ?f ?r)                     a bishop of ?s with two or more pawns of ?s on the c to f files that stand on its colour with a unit ahead
+;;;   (outpost ?s ?f ?r)                        a knight or bishop of ?s in the other side's half, guarded by a pawn, that no pawn of the other side can ever bear on
+;;;   (hole ?s ?f ?r)                           a square on the c to f files on the third or fourth rank of ?s that no pawn of ?s can ever bear on
+;;;   (mobile ?s ?f ?r ?f2 ?r2)                 a piece of ?s on (f r) bears on (f2 r2), which holds no unit of ?s and which no pawn of the other side bears on:
+;;;                                             MOBILITY is the count of the rows
+;;;   (centre_blocked)                          there is a pawn on the d or e file, and every one has a unit ahead of it and bears on no unit of the other side
+;;;   (space_square ?s ?f ?r)                   a square on the c to f files on the second to fourth rank of ?s with no pawn of ?s on it and no pawn of the other
+;;;                                             side bearing on it: SPACE is the count
+;;;   (king_ring ?s ?f ?r)                      the square of the king of ?s or one next to it
+;;;   (king_attacker ?s ?f ?r)                  a piece of the OTHER side on (f r) that bears on the king ring of ?s
+;;;   (king_defender ?s ?f ?r)                  a piece of ?s on (f r) that bears on its own king's ring
+;;;   (king_centre ?s ?d)                       the fewest king steps from the king of ?s to d4, e4, d5 or e5
+;;;   (holds_opposition ?s)                     the kings face each other with one square between and it is the OTHER side's move
+;;;   (uncatchable ?s ?f ?r)                    a passed pawn of ?s the other king cannot catch by the rule of the square, the move and the double step counted
+;;;   (wrong_bishop ?s ?f ?r)                   a pawn of ?s on the a or h file whose promotion square is of a colour no bishop of ?s stands on, ?s having a bishop
+;;;   (stuck ?s ?f ?r)                          a piece of ?s that bears on no square free of the units of ?s
+;;;   (one_square ?s ?f ?r)                     a piece of ?s that bears on exactly one such square
+;;; PART 3, PAWN STRUCTURES WITH A NAME. Players use these names loosely; each sentence here is the meaning taken, and the ranks are counted from the side
+;;;   (phalanx ?s ?f1 ?f2 ?r)                   two pawns of ?s side by side: on the files ?f1 and the next, ?f2, on one rank
+;;;   (hanging_pawns ?s ?f1 ?f2 ?r)             a phalanx with no pawn of ?s on the file to either side of it and no pawn of the other side on its two files
+;;;   (chain_base ?s ?f ?r)                     a pawn of ?s that guards a pawn of ?s and is guarded by none
+;;;   (chain_head ?s ?f ?r)                     a pawn of ?s that a pawn of ?s guards and that guards none
+;;;   (blockaded ?s ?f ?r)                      a passed pawn of ?s with a unit of the other side on the square ahead of it
+;;;   (maroczy_bind ?s)                         pawns of ?s on the c and e files on its fourth rank, no pawn of ?s on the d file, no pawn of the other side on the c file
+;;;   (stonewall ?s)                            pawns of ?s on the d and f files on its fourth rank and on the e file on its third
+;;;   (carlsbad ?s)                             ?s is the side with the half-open c file: its d pawn on its fourth rank, an e pawn, no c pawn; the other side's
+;;;                                             d pawn on ITS fourth rank and c pawn on its third, and no e pawn (the structure of the minority attack)
+;;;   (hedgehog ?s)                             pawns of ?s on the a, b, d and e files on its third rank and no pawn of ?s on the c file
+;;;   The isolated queen's pawn is `queen_pawn_isolated`, the pawn chain `pawn_guarded`, tension `pawn_takes`, all of rules/derived/chess_concepts.gdl.
+;;; Negation is stratified: every relation negated here is defined above its use and none is negated through itself.
+
+(signature lead direction) (signature through side file rank file rank file rank) (signature skewer side file rank file rank file rank)
+(signature battery side file rank file rank axis) (signature discovery side file rank file rank file rank) (signature discovery_check side file rank file rank)
+(signature double_check side) (signature target side file rank file rank) (signature double_attack side file rank)
+(signature guard_hit side file rank file rank) (signature officer kind) (signature haven side file rank file rank) (signature has_haven side file rank)
+(signature shut_in side file rank) (signature trapped side file rank) (signature king_gap side) (signature smothered side)
+(signature pawn_at side file rank) (signature pawn_backing side file rank) (signature backward_pawn side file rank)
+(signature left_pawn side file) (signature right_pawn side file) (signature island_start side file)
+(signature queen_half_file file) (signature king_half_file file) (signature queen_half_pawn side file rank) (signature king_half_pawn side file rank)
+(signature other_pawn file rank) (signature half_mate file rank) (signature outside_passed side file rank)
+(signature stopped_dark side file rank) (signature stopped_light side file rank) (signature two_stopped_dark side) (signature two_stopped_light side)
+(signature bad_bishop side file rank) (signature drivable side file rank) (signature outpost side file rank)
+(signature hole_rank side rank) (signature pawn_may_cover side file rank) (signature hole side file rank)
+(signature pawn_hit side file rank) (signature mobile side file rank file rank)
+(signature centre_file file) (signature centre_pawn_free) (signature centre_pawn) (signature centre_blocked)
+(signature space_rank side rank) (signature space_square side file rank)
+(signature king_ring side file rank) (signature king_attacker side file rank) (signature king_defender side file rank)
+(signature centre_dist side distance) (signature centre_nearer side distance) (signature king_centre side distance)
+(signature holds_opposition side) (signature dist_succ distance distance) (signature pawn_steps side file rank distance)
+(signature king_steps side file rank distance) (signature uncatchable side file rank)
+(signature bishop_dark side) (signature bishop_light side) (signature wrong_bishop side file rank)
+(signature free_to side file rank file rank) (signature two_free side file rank) (signature has_free side file rank)
+(signature stuck side file rank) (signature one_square side file rank)
+(signature third_rank side rank) (signature fourth_rank side rank)
+(signature phalanx side file file rank) (signature hanging_pawns side file file rank) (signature guards_pawn side file rank)
+(signature chain_base side file rank) (signature chain_head side file rank) (signature blockaded side file rank)
+(signature maroczy_bind side) (signature stonewall side) (signature carlsbad side) (signature hedgehog side)
+
+;;; ------------------------------------------------------------------------------------------------------------------ PART 1, lines and guards
+(lead north) (lead east) (lead northeast) (lead southeast)
+(officer knight) (officer bishop) (officer rook) (officer queen)
+
+(<= (through ?s ?f ?r ?fm ?rm ?f2 ?r2) (true (cell ?f ?r ?s ?k)) (line_of ?k ?d) (slide ?d ?f ?r ?fm ?rm) (occupied ?fm ?rm) (slide ?d ?fm ?rm ?f2 ?r2))
+(<= (skewer ?s ?f ?r ?fb ?rb ?fa ?ra) (opponent ?s ?o) (through ?o ?fa ?ra ?f ?r ?fb ?rb) (true (cell ?f ?r ?s ?k)) (true (cell ?fb ?rb ?s ?kb)) (outweighs ?k ?kb))
+(<= (battery ?s ?f1 ?r1 ?f2 ?r2 ?l) (lead ?d) (true (cell ?f1 ?r1 ?s ?k1)) (line_of ?k1 ?d) (slide ?d ?f1 ?r1 ?f2 ?r2) (true (cell ?f2 ?r2 ?s ?k2)) (line_of ?k2 ?d) (axis_of ?d ?l))
+(<= (discovery ?s ?f ?r ?fa ?ra ?fb ?rb) (through ?s ?fa ?ra ?f ?r ?fb ?rb) (true (cell ?f ?r ?s ?k)) (opponent ?s ?o) (true (cell ?fb ?rb ?o ?j)))
+(<= (discovery_check ?s ?f ?r ?fa ?ra) (through ?s ?fa ?ra ?f ?r ?fb ?rb) (true (cell ?f ?r ?s ?k)) (opponent ?s ?o) (true (cell ?fb ?rb ?o king)))
+(<= (double_check ?s) (true (cell ?kf ?kr ?s king)) (opponent ?s ?o) (attack ?o ?f1 ?r1 ?kf ?kr) (attack ?o ?f2 ?r2 ?kf ?kr) (distinct ?f1 ?f2))
+(<= (double_check ?s) (true (cell ?kf ?kr ?s king)) (opponent ?s ?o) (attack ?o ?f1 ?r1 ?kf ?kr) (attack ?o ?f2 ?r2 ?kf ?kr) (distinct ?r1 ?r2))
+
+(<= (target ?s ?f ?r ?f2 ?r2) (bears ?s ?f ?r ?f2 ?r2) (opponent ?s ?o) (true (cell ?f2 ?r2 ?o king)))
+(<= (target ?s ?f ?r ?f2 ?r2) (bears ?s ?f ?r ?f2 ?r2) (true (cell ?f ?r ?s ?k)) (opponent ?s ?o) (true (cell ?f2 ?r2 ?o ?j)) (outweighs ?j ?k))
+(<= (target ?s ?f ?r ?f2 ?r2) (bears ?s ?f ?r ?f2 ?r2) (opponent ?s ?o) (en_prise ?o ?f2 ?r2))
+(<= (double_attack ?s ?f ?r) (target ?s ?f ?r ?f1 ?r1) (target ?s ?f ?r ?f2 ?r2) (distinct ?f1 ?f2))
+(<= (double_attack ?s ?f ?r) (target ?s ?f ?r ?f1 ?r1) (target ?s ?f ?r ?f2 ?r2) (distinct ?r1 ?r2))
+(<= (guard_hit ?s ?f ?r ?fb ?rb) (sole_cover ?s ?f ?r ?fb ?rb) (opponent ?s ?o) (bears ?o ?fx ?rx ?f ?r))
+
+(<= (haven ?s ?f ?r ?f2 ?r2) (officer ?k) (attack_by ?k ?s ?f ?r ?f2 ?r2) (may_land ?s ?f2 ?r2) (opponent ?s ?o) (not (attacked ?o ?f2 ?r2)))
+(<= (has_haven ?s ?f ?r) (haven ?s ?f ?r ?f2 ?r2))
+(<= (shut_in ?s ?f ?r) (officer ?k) (true (cell ?f ?r ?s ?k)) (not (has_haven ?s ?f ?r)))
+(<= (trapped ?s ?f ?r) (shut_in ?s ?f ?r) (hanging ?s ?f ?r))
+(<= (trapped ?s ?f ?r) (shut_in ?s ?f ?r) (lesser_hit ?s ?f ?r))
+(<= (king_gap ?s) (true (cell ?kf ?kr ?s king)) (king_step ?kf ?kr ?f ?r) (not (occupied_by ?s ?f ?r)))
+(<= (smothered ?s) (true (cell ?kf ?kr ?s king)) (not (king_gap ?s)))
+
+;;; ------------------------------------------------------------------------------------------------------------------ PART 2, the concepts
+(<= (pawn_at ?s ?f ?r) (true (cell ?f ?r ?s pawn)))
+(<= (pawn_backing ?s ?f ?r) (true (cell ?f ?r ?s pawn)) (adjacent_file ?f ?f2) (true (cell ?f2 ?r ?s pawn)))
+(<= (pawn_backing ?s ?f ?r) (true (cell ?f ?r ?s pawn)) (adjacent_file ?f ?f2) (true (cell ?f2 ?r2 ?s pawn)) (ahead ?s ?r2 ?r))
+(<= (pawn_hit ?s ?f ?r) (attack_by pawn ?s ?f1 ?r1 ?f ?r))
+(<= (backward_pawn ?s ?f ?r) (true (cell ?f ?r ?s pawn)) (forward ?s ?d) (step ?d ?f ?r ?f ?r2) (opponent ?s ?o) (pawn_hit ?o ?f ?r2) (not (pawn_backing ?s ?f ?r)))
+
+(<= (left_pawn ?s ?f) (file_succ ?f0 ?f) (pawn_file ?s ?f0))
+(<= (right_pawn ?s ?f) (file_succ ?f ?f1) (pawn_file ?s ?f1))
+(<= (island_start ?s ?f) (pawn_file ?s ?f) (not (left_pawn ?s ?f)))
+
+(queen_half_file a) (queen_half_file b) (queen_half_file c) (queen_half_file d)
+(king_half_file e) (king_half_file f) (king_half_file g) (king_half_file h)
+(<= (queen_half_pawn ?s ?f ?r) (true (cell ?f ?r ?s pawn)) (queen_half_file ?f))
+(<= (king_half_pawn ?s ?f ?r) (true (cell ?f ?r ?s pawn)) (king_half_file ?f))
+(<= (other_pawn ?f ?r) (true (cell ?f ?r ?s pawn)) (true (cell ?f2 ?r2 ?s2 pawn)) (distinct ?f ?f2))
+(<= (other_pawn ?f ?r) (true (cell ?f ?r ?s pawn)) (true (cell ?f2 ?r2 ?s2 pawn)) (distinct ?r ?r2))
+(<= (half_mate ?f ?r) (true (cell ?f ?r ?s pawn)) (queen_half_file ?f) (true (cell ?f2 ?r2 ?s2 pawn)) (queen_half_file ?f2) (distinct ?f ?f2))
+(<= (half_mate ?f ?r) (true (cell ?f ?r ?s pawn)) (queen_half_file ?f) (true (cell ?f2 ?r2 ?s2 pawn)) (queen_half_file ?f2) (distinct ?r ?r2))
+(<= (half_mate ?f ?r) (true (cell ?f ?r ?s pawn)) (king_half_file ?f) (true (cell ?f2 ?r2 ?s2 pawn)) (king_half_file ?f2) (distinct ?f ?f2))
+(<= (half_mate ?f ?r) (true (cell ?f ?r ?s pawn)) (king_half_file ?f) (true (cell ?f2 ?r2 ?s2 pawn)) (king_half_file ?f2) (distinct ?r ?r2))
+(<= (outside_passed ?s ?f ?r) (passed_pawn ?s ?f ?r) (other_pawn ?f ?r) (not (half_mate ?f ?r)))
+
+(<= (stopped_dark ?s ?f ?r) (pawn_stopped ?s ?f ?r) (wide_file ?f) (dark ?f ?r))
+(<= (stopped_light ?s ?f ?r) (pawn_stopped ?s ?f ?r) (wide_file ?f) (light ?f ?r))
+(<= (two_stopped_dark ?s) (stopped_dark ?s ?f1 ?r1) (stopped_dark ?s ?f2 ?r2) (distinct ?f1 ?f2))
+(<= (two_stopped_dark ?s) (stopped_dark ?s ?f ?r1) (stopped_dark ?s ?f ?r2) (distinct ?r1 ?r2))
+(<= (two_stopped_light ?s) (stopped_light ?s ?f1 ?r1) (stopped_light ?s ?f2 ?r2) (distinct ?f1 ?f2))
+(<= (two_stopped_light ?s) (stopped_light ?s ?f ?r1) (stopped_light ?s ?f ?r2) (distinct ?r1 ?r2))
+(<= (bad_bishop ?s ?f ?r) (true (cell ?f ?r ?s bishop)) (dark ?f ?r) (two_stopped_dark ?s))
+(<= (bad_bishop ?s ?f ?r) (true (cell ?f ?r ?s bishop)) (light ?f ?r) (two_stopped_light ?s))
+
+(<= (drivable ?s ?f ?r) (true (cell ?f ?r ?s ?k)) (opponent ?s ?o) (adjacent_file ?f ?f2) (true (cell ?f2 ?r2 ?o pawn)) (ahead ?s ?r ?r2))
+(<= (outpost ?s ?f ?r) (true (cell ?f ?r ?s knight)) (far_rank ?s ?r) (pawn_hit ?s ?f ?r) (not (drivable ?s ?f ?r)))
+(<= (outpost ?s ?f ?r) (true (cell ?f ?r ?s bishop)) (far_rank ?s ?r) (pawn_hit ?s ?f ?r) (not (drivable ?s ?f ?r)))
+
+(hole_rank white 3) (hole_rank white 4) (hole_rank black 6) (hole_rank black 5)
+(<= (pawn_may_cover ?s ?f ?r) (wide_file ?f) (hole_rank ?s ?r) (adjacent_file ?f ?f2) (true (cell ?f2 ?r2 ?s pawn)) (ahead ?s ?r2 ?r))
+(<= (hole ?s ?f ?r) (wide_file ?f) (hole_rank ?s ?r) (not (pawn_may_cover ?s ?f ?r)))
+
+(<= (mobile ?s ?f ?r ?f2 ?r2) (officer ?k) (attack_by ?k ?s ?f ?r ?f2 ?r2) (opponent ?s ?o) (not (occupied_by ?s ?f2 ?r2)) (not (pawn_hit ?o ?f2 ?r2)))
+
+(centre_file d) (centre_file e)
+(<= (centre_pawn) (true (cell ?f ?r ?s pawn)) (centre_file ?f))
+(<= (centre_pawn_free) (true (cell ?f ?r ?s pawn)) (centre_file ?f) (not (pawn_stopped ?s ?f ?r)))
+(<= (centre_pawn_free) (centre_file ?f) (attack_by pawn ?s ?f ?r ?f2 ?r2) (opponent ?s ?o) (occupied_by ?o ?f2 ?r2))
+(<= (centre_blocked) (centre_pawn) (not (centre_pawn_free)))
+
+(space_rank white 2) (space_rank white 3) (space_rank white 4) (space_rank black 7) (space_rank black 6) (space_rank black 5)
+(<= (space_square ?s ?f ?r) (wide_file ?f) (space_rank ?s ?r) (opponent ?s ?o) (not (pawn_at ?s ?f ?r)) (not (pawn_hit ?o ?f ?r)))
+
+(<= (king_ring ?s ?f ?r) (true (cell ?f ?r ?s king)))
+(<= (king_ring ?s ?f ?r) (true (cell ?kf ?kr ?s king)) (king_step ?kf ?kr ?f ?r))
+(<= (king_attacker ?s ?f ?r) (opponent ?s ?o) (officer ?k) (attack_by ?k ?o ?f ?r ?f2 ?r2) (king_ring ?s ?f2 ?r2))
+(<= (king_defender ?s ?f ?r) (officer ?k) (attack_by ?k ?s ?f ?r ?f2 ?r2) (king_ring ?s ?f2 ?r2))
+
+(<= (centre_dist ?s ?d) (true (cell ?kf ?kr ?s king)) (centre_square ?f ?r) (file_gap ?kf ?f ?a) (rank_gap ?kr ?r ?b) (dist_max ?a ?b ?d))
+(<= (centre_nearer ?s ?d) (centre_dist ?s ?d2) (closer ?d2 ?d))
+(<= (king_centre ?s ?d) (centre_dist ?s ?d) (not (centre_nearer ?s ?d)))
+
+(<= (holds_opposition ?s) (opposition) (opponent ?s ?o) (true (control ?o)))
+
+(dist_succ d0 d1) (dist_succ d1 d2) (dist_succ d2 d3) (dist_succ d3 d4) (dist_succ d4 d5) (dist_succ d5 d6) (dist_succ d6 d7)
+(<= (pawn_steps ?s ?f ?r ?d) (to_promote ?s ?f ?r ?d) (not (pawn_start ?s ?r)))
+(<= (pawn_steps ?s ?f ?r ?d) (to_promote ?s ?f ?r ?d1) (pawn_start ?s ?r) (dist_succ ?d ?d1))
+(<= (king_steps ?s ?f ?r ?d) (true (cell ?f ?r ?s pawn)) (last_rank ?s ?lr) (opponent ?s ?o) (true (cell ?kf ?kr ?o king))
+    (file_gap ?kf ?f ?a) (rank_gap ?kr ?lr ?b) (dist_max ?a ?b ?d) (true (control ?s)))
+(<= (king_steps ?s ?f ?r ?d) (true (cell ?f ?r ?s pawn)) (last_rank ?s ?lr) (opponent ?s ?o) (true (cell ?kf ?kr ?o king))
+    (file_gap ?kf ?f ?a) (rank_gap ?kr ?lr ?b) (dist_max ?a ?b ?d1) (true (control ?o)) (dist_succ ?d ?d1))
+(<= (uncatchable ?s ?f ?r) (passed_pawn ?s ?f ?r) (pawn_steps ?s ?f ?r ?dp) (king_steps ?s ?f ?r ?dk) (closer ?dp ?dk))
+
+(<= (bishop_dark ?s) (true (cell ?f ?r ?s bishop)) (dark ?f ?r))
+(<= (bishop_light ?s) (true (cell ?f ?r ?s bishop)) (light ?f ?r))
+(<= (wrong_bishop ?s ?f ?r) (true (cell ?f ?r ?s pawn)) (rim_file ?f) (last_rank ?s ?lr) (dark ?f ?lr) (bishop_light ?s) (not (bishop_dark ?s)))
+(<= (wrong_bishop ?s ?f ?r) (true (cell ?f ?r ?s pawn)) (rim_file ?f) (last_rank ?s ?lr) (light ?f ?lr) (bishop_dark ?s) (not (bishop_light ?s)))
+
+(<= (free_to ?s ?f ?r ?f2 ?r2) (officer ?k) (attack_by ?k ?s ?f ?r ?f2 ?r2) (not (occupied_by ?s ?f2 ?r2)))
+(<= (has_free ?s ?f ?r) (free_to ?s ?f ?r ?f2 ?r2))
+(<= (two_free ?s ?f ?r) (free_to ?s ?f ?r ?f1 ?r1) (free_to ?s ?f ?r ?f2 ?r2) (distinct ?f1 ?f2))
+(<= (two_free ?s ?f ?r) (free_to ?s ?f ?r ?f1 ?r1) (free_to ?s ?f ?r ?f1 ?r2) (distinct ?r1 ?r2))
+(<= (stuck ?s ?f ?r) (officer ?k) (true (cell ?f ?r ?s ?k)) (not (has_free ?s ?f ?r)))
+(<= (one_square ?s ?f ?r) (has_free ?s ?f ?r) (not (two_free ?s ?f ?r)))
+
+;;; ------------------------------------------------------------------------------------------------------------------ PART 3, structures with a name
+(third_rank white 3) (third_rank black 6) (fourth_rank white 4) (fourth_rank black 5)
+(<= (phalanx ?s ?f1 ?f2 ?r) (file_succ ?f1 ?f2) (true (cell ?f1 ?r ?s pawn)) (true (cell ?f2 ?r ?s pawn)))
+(<= (hanging_pawns ?s ?f1 ?f2 ?r) (phalanx ?s ?f1 ?f2 ?r) (opponent ?s ?o) (not (left_pawn ?s ?f1)) (not (right_pawn ?s ?f2))
+    (not (pawn_file ?o ?f1)) (not (pawn_file ?o ?f2)))
+(<= (guards_pawn ?s ?f ?r) (attack_by pawn ?s ?f ?r ?f2 ?r2) (true (cell ?f2 ?r2 ?s pawn)))
+(<= (chain_base ?s ?f ?r) (guards_pawn ?s ?f ?r) (not (pawn_guarded ?s ?f ?r)))
+(<= (chain_head ?s ?f ?r) (pawn_guarded ?s ?f ?r) (not (guards_pawn ?s ?f ?r)))
+(<= (blockaded ?s ?f ?r) (passed_pawn ?s ?f ?r) (forward ?s ?d) (step ?d ?f ?r ?f ?r2) (opponent ?s ?o) (occupied_by ?o ?f ?r2))
+(<= (maroczy_bind ?s) (fourth_rank ?s ?r) (true (cell c ?r ?s pawn)) (true (cell e ?r ?s pawn)) (opponent ?s ?o) (not (pawn_file ?s d)) (not (pawn_file ?o c)))
+(<= (stonewall ?s) (fourth_rank ?s ?r) (true (cell d ?r ?s pawn)) (true (cell f ?r ?s pawn)) (third_rank ?s ?r3) (true (cell e ?r3 ?s pawn)))
+(<= (carlsbad ?s) (fourth_rank ?s ?r) (true (cell d ?r ?s pawn)) (pawn_file ?s e) (opponent ?s ?o) (fourth_rank ?o ?ro) (true (cell d ?ro ?o pawn))
+    (third_rank ?o ?r3) (true (cell c ?r3 ?o pawn)) (not (pawn_file ?s c)) (not (pawn_file ?o e)))
+(<= (hedgehog ?s) (third_rank ?s ?r) (true (cell a ?r ?s pawn)) (true (cell b ?r ?s pawn)) (true (cell d ?r ?s pawn)) (true (cell e ?r ?s pawn)) (not (pawn_file ?s c)))
