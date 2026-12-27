@@ -113,7 +113,12 @@ vocabulary, which is needed for that bet only once something reads it.
 First make progress measurable (R1), then pay the two debts that make every later item slower or less true (R2, R3), then
 go at the losses (R4 to R7), then learning (R8, R9).
 AMENDED 2026-12-27 after D1: the measure has two halves, the reasoning on single positions and strength over whole games.
-So R11 (the engine plays whole games and is scored) moves up to right after R2, and R1 leaves room for its number.
+So R11 (the engine plays whole games and is scored) moves up, and R1 leaves room for its number.
+AMENDED again 2026-12-27 after a check of the first steps against the direction (Kaveh: "the first few steps of the plan
+coherent with the overall direction?"). THE FIRST STEPS, IN ORDER: R1, R11, R2, R5. Both halves of the measure get a
+baseline before anything is moved or changed (R1, R11); then the one debt the next step stands on (R2); then the first
+item that tests the project's own bet (R5). R3 and R4 follow; they are debts and change no measure. The plan is not
+set in stone: an item is re-ordered here, with a line saying why.
 
 ---
 
@@ -151,10 +156,15 @@ fortress, perpetual check and the windmill are not written, though they can be (
 
 Why first: without it no later item can say whether it helped (P1, P2).
 What: (a) say which loop is the engine; I expect `by_questions` to become the default of `catspace/engine`, with `as_built`
-kept behind the door with its why-not. (b) One command that runs the same thing every time: the right trace on fixed
-samples (the two of 400 that exist, plus one never looked at), printing the bins, the questions asked and the mean loss.
+kept behind the door with its why-not. (b) One command that runs the same thing every time, in two parts. PUZZLES, where the answer
+is known (the measure D1 names for single positions): a fixed set, each scored right or wrong, with the questions asked and
+whether the answer was proved or estimated. POSITIONS OF GAMES: the right trace on fixed samples (the two of 400 that exist,
+plus one never looked at), printing the bins, the questions asked and the mean loss. (b2) THE NAMED ENGINE PLAYS ONE WHOLE
+GAME TO ITS END, legally and inside a stated time: named here because a loop measured only on single positions may not be
+able to play, and D1 says such a piece has not met the aim. If it cannot, that is the finding of R1 and the next item.
 (c) The baseline printed and written into this file, with the seconds it takes.
-Done when: the command exists with a test, the default is named in the spec, and section 6 below holds the baseline.
+Done when: the command exists with a test, the default is named in the spec, one whole game was played to its end (or the
+line it broke on is named), and section 6 below holds the baseline of both parts.
 Size: one session. Touches the engine's path, so it owes the coherence check.
 Not in it: any change to how the engine plays; the score of whole games, which is R11 and is the second half of the measure (D1).
 
@@ -165,7 +175,7 @@ What: move what the default engine loads (the planner `wishes` and what it build
 the judge's cache) into `catspace/engine` or a shipping package. No change of behaviour.
 Done when: the engine imports nothing from a folder named experiments, a test holds that, and the measure of R1 prints
 the same numbers as its baseline.
-Size: one session, perhaps two. Needs R1.
+Size: one session, perhaps two. Needs R1 and R11, so that both baselines can show nothing changed.
 
 ### R3. The four failing guard tests. OPEN
 
@@ -233,7 +243,7 @@ Size: one session for (a). Does not move strength; do it when a reader of R5 wan
 What: `uci_engine.py` wraps older engines. Put the engine of R1 behind it and play it against the outside program held to
 a rating, at a fixed small number of positions a decision, as on 2026-12-17.
 Done when: a score with the positions read a decision, printed, in section 6.
-Size: one session and a long run. Needs R1, R2.
+Size: one session and a long run. Needs R1. (R2 no longer before it: the baseline comes first, 2026-12-27.)
 
 ### R12. The grounds of an explanation, held by a check. OPEN
 
