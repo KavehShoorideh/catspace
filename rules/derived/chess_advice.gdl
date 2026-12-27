@@ -11,26 +11,40 @@
 ;;;        more      more rows of it                     fewer     fewer rows of it               hold      the rows it has now kept
 ;;;        attack    more units bearing on its units     advance   its units moved forward        nearer    its number made smaller (a distance)
 ;;;   (advised ?s ?a)                the saying ?a speaks to ?s at this position
-;;; NOT WRITTEN, because the facts cannot say when: trade units when ahead and pawns when behind (no count of worth in the rule text); a unit moved twice
-;;; in the opening and the queen out early (the past, not the position); opposite bishops favour the attacker and draw the ending (a claim, not an aim).
+;;; STAGE AV (SYSTEM_SPEC (59); Kaveh: "all of that advice that needs a material account, zugzwang, all of this advanced concepts should be there"): the
+;;; sayings that need a count (ahead, behind, more space, a lead in development, a majority) and the sayings of the squeeze and of the named endings,
+;;; over PART 4 to PART 7 of rules/derived/chess_knowledge.gdl. NOT WRITTEN, because one position cannot say when: a unit moved twice in the opening
+;;; (the past); that opposite bishops draw the ending (a claim, not an aim).
 
 (sort advice develop castle take_the_centre knight_off_the_rim guard_the_loose rook_to_the_open_file rook_to_the_seventh double_the_rooks
       rook_behind_the_passed_pawn knight_to_the_outpost keep_the_bishop_pair free_the_bad_bishop break_the_pin push_the_passed_pawn
       blockade_the_passed_pawn blockade_the_isolated_pawn attack_the_base attack_the_hanging_pawns press_the_backward_pawn mend_the_back_rank
       keep_the_shield king_out_of_the_open_centre king_to_the_centre storm_the_other_wing minority_attack keep_the_bind take_the_opposition
-      hit_the_guard hit_the_overloaded play_the_discovery)
+      hit_the_guard hit_the_overloaded play_the_discovery
+      trade_pieces_when_ahead trade_pawns_when_behind keep_the_pieces_when_behind keep_the_pieces_with_space trade_when_cramped
+      open_with_the_lead_in_development open_for_the_bishop_pair queen_not_early second_weakness make_a_passed_pawn keep_the_spare_move
+      put_them_in_zugzwang restrict_the_piece king_to_the_key_square cut_the_king_off build_the_bridge hold_the_third_rank keep_the_initiative
+      trade_the_attackers attack_with_opposite_bishops counter_in_the_centre)
 (sort way more fewer hold attack advance nearer)
 (sort whose own theirs)
 (sort word undeveloped has_castled central_pawn knight_rim loose rook_open rook_seventh rooks_doubled rook_behind outpost bishop_pair bad_bishop tie
       passed_pawn blockaded queen_pawn_isolated chain_base hanging_pawns backward_pawn weak_back_rank king_shield king_central king_centre storming
-      queen_half_pawn maroczy_bind holds_opposition guard_hit two_duties discovery)
+      queen_half_pawn maroczy_bind holds_opposition guard_hit two_duties discovery
+      piece_unit pawn_at lever queen_early weak_pawn spare_move squeezed mobile king_on_key cut_off philidor initiative king_attacker)
 (signature seeks advice way whose word) (signature advised side advice)
 (signature has_rook side) (signature has_knight side) (signature some_open_file) (signature late)
+(signature behind side) (signature has_majority side) (signature has_weak side) (signature has_key side) (signature pressed side)
 
 (<= (has_rook ?s) (true (cell ?f ?r ?s rook)))
 (<= (has_knight ?s) (true (cell ?f ?r ?s knight)))
 (<= (some_open_file) (open_file ?f))
 (<= (late) (queens_off))
+(<= (behind ?s) (opponent ?s ?o) (material_lead ?o ?d))
+(<= (has_majority ?s) (queen_majority ?s))
+(<= (has_majority ?s) (king_majority ?s))
+(<= (has_weak ?s) (weak_pawn ?s ?f ?r))
+(<= (has_key ?s) (key_square ?s ?f ?r ?f2 ?r2))
+(<= (pressed ?s) (king_attacker ?s ?f ?r))
 
 ;;; the opening
 (seeks develop fewer own undeveloped)                      (<= (advised ?s develop) (undeveloped ?s ?f ?r))
@@ -69,3 +83,26 @@
 (seeks hit_the_guard attack theirs guard_hit)              (<= (advised ?s hit_the_guard) (opponent ?s ?o) (guard_hit ?o ?f ?r ?fb ?rb))
 (seeks hit_the_overloaded attack theirs two_duties)        (<= (advised ?s hit_the_overloaded) (opponent ?s ?o) (two_duties ?o ?f ?r))
 (seeks play_the_discovery more own discovery)              (<= (advised ?s play_the_discovery) (discovery_check ?s ?f ?r ?fa ?ra))
+;;; the count (stage AV)
+(seeks trade_pieces_when_ahead fewer theirs piece_unit)    (<= (advised ?s trade_pieces_when_ahead) (material_lead ?s ?d))
+(seeks trade_pawns_when_behind fewer theirs pawn_at)       (<= (advised ?s trade_pawns_when_behind) (behind ?s))
+(seeks keep_the_pieces_when_behind hold own piece_unit)    (<= (advised ?s keep_the_pieces_when_behind) (behind ?s))
+(seeks keep_the_pieces_with_space hold own piece_unit)     (<= (advised ?s keep_the_pieces_with_space) (space_lead ?s ?d))
+(seeks trade_when_cramped fewer theirs piece_unit)         (<= (advised ?s trade_when_cramped) (opponent ?s ?o) (space_lead ?o ?d))
+(seeks open_with_the_lead_in_development more own lever)   (<= (advised ?s open_with_the_lead_in_development) (development_lead ?s ?d))
+(seeks open_for_the_bishop_pair more own lever)            (<= (advised ?s open_for_the_bishop_pair) (bishop_pair ?s) (opponent ?s ?o) (not (bishop_pair ?o)))
+(seeks queen_not_early fewer own queen_early)              (<= (advised ?s queen_not_early) (queen_early ?s))
+(seeks second_weakness more theirs weak_pawn)              (<= (advised ?s second_weakness) (opponent ?s ?o) (has_weak ?o) (not (two_weaknesses ?o)))
+(seeks make_a_passed_pawn more own passed_pawn)            (<= (advised ?s make_a_passed_pawn) (has_majority ?s))
+(seeks keep_the_initiative hold own initiative)            (<= (advised ?s keep_the_initiative) (initiative ?s))
+(seeks trade_the_attackers fewer own king_attacker)        (<= (advised ?s trade_the_attackers) (pressed ?s))
+(seeks attack_with_opposite_bishops more theirs king_attacker)   (<= (advised ?s attack_with_opposite_bishops) (role ?s) (bishops_opposite) (not (late)))
+(seeks counter_in_the_centre more own lever)               (<= (advised ?s counter_in_the_centre) (storming ?s ?f ?r) (not (centre_blocked)))
+;;; the squeeze and the endings (stage AV)
+(seeks keep_the_spare_move hold own spare_move)            (<= (advised ?s keep_the_spare_move) (pawn_ending) (spare_move ?s ?f ?r))
+(seeks put_them_in_zugzwang more theirs squeezed)          (<= (advised ?s put_them_in_zugzwang) (role ?s) (late))
+(seeks restrict_the_piece fewer theirs mobile)             (<= (advised ?s restrict_the_piece) (opponent ?s ?o) (one_square ?o ?f ?r))
+(seeks king_to_the_key_square more own king_on_key)        (<= (advised ?s king_to_the_key_square) (pawn_ending) (has_key ?s))
+(seeks cut_the_king_off more theirs cut_off)               (<= (advised ?s cut_the_king_off) (rook_ending) (has_rook ?s) (has_pawn ?s))
+(seeks build_the_bridge advance own passed_pawn)           (<= (advised ?s build_the_bridge) (lucena ?s))
+(seeks hold_the_third_rank more own philidor)              (<= (advised ?s hold_the_third_rank) (rook_ending) (opponent ?s ?o) (pawn_lead ?o ?d))

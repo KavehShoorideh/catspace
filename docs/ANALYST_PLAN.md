@@ -25444,3 +25444,30 @@ NOT BUILT: a reader of the facts or the sayings in the engine (the plan proposer
   initiative, a tempo; advice that needs a count of worth.
 COHERENCE CHECK AFTER: in the commit.
 
+### STAGE AV (2026-12-26): THE COUNT IN THE RULE TEXT, ZUGZWANG, THE TEMPO, THE INITIATIVE, THE NAMED ENDINGS, AND THE ADVICE THAT NEEDED THEM (SYSTEM_SPEC 9, 'DERIVED FACTS', (59))
+ASKED (Kaveh): "all of that advice that needs a material account, zugzwang, all of this advanced concepts should be there."
+SEARCHED FIRST (AGENTS rule 13): the piece index for zugzwang, material, tempo, initiative, count, successor. Found: the null move and
+  zugzwang of catspace/incubator/analyst/dynamics.py (the older reading, not rule text); the one move of the other side in the sheets;
+  no count in any rule text. REUSED: the sort `clock` and `count_succ` of rules/chess.gdl (the game's own numbers), `legal` of the game,
+  the worth file rules/given/chess/worth.json, the older words (target, undeveloped, space_square, hole, bad_bishop, trapped, battery).
+BUILT, all in the files of stage AU: rules/derived/chess_knowledge.gdl PART 4 (the count: scores, total, lead_in, level; material and who
+  is ahead, the exchange, leads in pawns, pieces, development, space, a majority, the initiative as a shape, the classes of ending),
+  PART 5 (the squeeze: safe_move, squeezed, spare_move, trebuchet, distant_opposition), PART 6 (key squares, the king cut off, Lucena,
+  Philidor), PART 7 (lever, weak pawn, two weaknesses, a weak colour, two rooks on the seventh, three heavy units on a file, knight over
+  bad bishop, desperado, the queen out early); rules/derived/chess_advice.gdl, 21 more sayings; the door knowledge.py: `worth_text`,
+  `every_move` (zugzwang one move deep, by the facts); tests/test_chess_knowledge.py, 2 more tests.
+DECIDED, in the spec: zugzwang, the tempo and the initiative stay words of the tree; one position gives the shape and says so.
+PRINTED:
+  OBS knowledge index: 251 relations of 7 files written to rules/derived/chess_knowledge_index.md
+  OBS knowledge stage AV: 42 new relations of 4 new parts; one position read: the 42 older words 1.65 ms, the 42 new words 8.33 ms, all 8.66 ms; 51 sayings in the advice file
+  OBS zugzwang one move deep at the trebuchet: every move begins ['en_prise', 'hanging'] in 14.2 ms
+HOW IT IS HELD TRUE: every word of the four new parts against a python-chess reading of its sentence on seeded positions and on named
+  positions; ten of the oracles take the rows of older words as given (the words the sentences are written over).
+WHAT IS NOT SHOWN: that a saying is good; that the Lucena and Philidor shapes are won and drawn (the shape is checked, the theory is not);
+  that `squeezed` or `initiative` agree with what a player would call zugzwang or the initiative on real games.
+SAID PLAINLY: `squeezed` is narrow (the king must have no move at all); the zugzwangs of king and pawn endings are `holds_opposition`,
+  `trebuchet` and the key squares, not `squeezed`. `every_move` looks one move deep and reads no worth. A sum past 100 gives no row.
+  The sayings were written from memory, not looked up one by one. The count costs about five times the older words when it is asked.
+NOT BUILT: a reader of any of this in the engine; zugzwang deeper than one move as a fact; triangulation, the fortress, perpetual check,
+  the windmill (words of the tree with no shape on one position worth writing).
+COHERENCE CHECK AFTER: in the commit.

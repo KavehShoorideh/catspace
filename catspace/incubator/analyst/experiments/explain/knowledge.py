@@ -9,11 +9,13 @@ REUSED, searched first (AGENTS rule 13): the logic engine that names no game thr
 
 INTERFACE (written before the body).
   `FILES`                               the rule-text files in the order they are composed onto the game; `ADVICE_FILE` the advice, composed last.
-  `PARTS`                               the words of `rules/derived/chess_knowledge.gdl` by its three parts (its helpers left out).
+  `PARTS`                               the words of `rules/derived/chess_knowledge.gdl` by its seven parts (its helpers left out).
   `text(advice=False) -> str`           the composed rule text.
   `rows(fen, names) -> {name: set}`     the rows of the relations asked for at a position; sides as white / black, a square as its file and its rank.
   `made(fen, uci, names) -> (begun, ended)`   THE MOTIF OF A MOVE: the rows that hold after it and not before, and those that held and hold no more.
   `advice(fen) -> [(side, saying, way, whose, word)]`   the sayings that speak to each side there and what each asks for.
+  `every_move(fen, names) -> set`       ZUGZWANG ONE MOVE DEEP (stage AV, (59)): the relations in which every move of the side to move begins a row of
+                                        that side (by default a unit left to be taken). `worth_text()` the worth of a kind as data for the count.
   `index() -> str`                      every relation of every file with the sentence its file gives it; `python -m ...knowledge index` writes it to
                                         `rules/derived/chess_knowledge_index.md`, and `tests/test_chess_knowledge.py` fails when it is behind.
   `python -m catspace.incubator.analyst.experiments.explain.knowledge <fen>`   the facts of the three parts and the advice at a position, and the time.
@@ -47,8 +49,24 @@ PARTS = {
                  "centre_blocked", "space_square", "king_ring", "king_attacker", "king_defender", "king_centre", "holds_opposition", "uncatchable",
                  "wrong_bishop", "stuck", "one_square"),
     "structures": ("phalanx", "hanging_pawns", "chain_base", "chain_head", "blockaded", "maroczy_bind", "stonewall", "carlsbad", "hedgehog"),
+    # stage AV (SYSTEM_SPEC (59)): the count written in the rule text, and what it lets a player say
+    "counting and material": ("scores", "total", "lead_in", "level", "material", "material_lead", "material_level", "pawn_lead", "officer_lead",
+                              "exchange_up", "development_lead", "space_lead", "queen_majority", "king_majority", "initiative", "piece_unit",
+                              "pawn_ending", "rook_ending", "minor_ending", "queen_ending", "opposite_bishop_ending", "lone_king"),
+    "the squeeze and the tempo": ("safe_move", "squeezed", "spare_move", "trebuchet", "distant_opposition"),
+    "endings": ("key_square", "king_on_key", "cut_off", "lucena", "philidor"),
+    "more shapes": ("lever", "weak_pawn", "two_weaknesses", "dark_weak", "light_weak", "two_rooks_seventh", "heavy_tripled", "knight_over_bishop",
+                    "desperado", "queen_early"),
 }
-QUIET = ("through", "haven", "mobile", "king_ring", "space_square", "target", "queen_half_pawn", "king_half_pawn")   # wide relations, not printed by the command line
+QUIET = ("through", "haven", "mobile", "king_ring", "space_square", "target", "queen_half_pawn", "king_half_pawn", "scores", "total", "lead_in",
+         "level", "piece_unit", "safe_move", "spare_move", "key_square", "weak_pawn")   # wide relations, not printed by the command line
+LOSSES = ("hanging", "en_prise", "trapped")   # the words `every_move` is asked with when none is given: a unit of the mover left to be taken
+
+
+def worth_text() -> str:
+    """`(worth k n)`: the worth given to every kind but the royal one (`rules/given/chess/worth.json`), as data the count of material reads."""
+    worth = json.loads((RULES / "given" / "chess" / "worth.json").read_text())["heads"]["odds_effect"]["kind_values"]
+    return "\n".join(f"(worth {k} {v})" for k, v in worth.items()) + "\n"
 
 
 @functools.lru_cache(maxsize=2)
@@ -57,6 +75,8 @@ def text(advice: bool = False) -> str:
     for f in FILES[1:] + ((ADVICE_FILE,) if advice else ()):
         if f == "rules/derived/chess_concepts.gdl":
             t = CE.compose(t, D.outweighs_text())
+        if f == "rules/derived/chess_knowledge.gdl":
+            t = CE.compose(t, worth_text())
         t = CE.compose(t, (paths.REPO_ROOT / f).read_text())
     return t
 
@@ -75,6 +95,22 @@ def made(fen: str, uci: str, names) -> tuple:
     b.push(chess.Move.from_uci(uci))
     after = rows(b.fen(), names)
     return ({n: after[n] - before[n] for n in names if after[n] - before[n]}, {n: before[n] - after[n] for n in names if before[n] - after[n]})
+
+
+def every_move(fen: str, names=LOSSES) -> set:
+    """ZUGZWANG ONE MOVE DEEP, BY THE FACTS: the relations of `names` in which EVERY legal move of the side to move begins a row of that side. Empty
+    where it has no move, is in check, or some move begins none. No worth is read and nothing past one move: the word itself is the engine's reading."""
+    b = chess.Board(fen)
+    if b.is_check():
+        return set()
+    side, out = ("white" if b.turn else "black"), None
+    for m in list(b.legal_moves):
+        begun, _ = made(fen, m.uci(), names)
+        hit = {n for n, rows_ in begun.items() if any(r[:1] == (side,) for r in rows_)}
+        out = hit if out is None else out & hit
+        if not out:
+            return set()
+    return out or set()
 
 
 def advice(fen: str) -> list:

@@ -9,7 +9,14 @@
 ;;; catspace/incubator/analyst/experiments/explain/knowledge.py, lists every word and the file that defines it.
 ;;; ONLY FACTS OF ONE POSITION ARE HERE. Advice (what is good to do) is rules/derived/chess_advice.gdl. A MOTIF OF A MOVE (a discovered attack played, a
 ;;; deflection, a decoy, an interference, a clearance, an in-between move) is a fact here that holds after the move and not before it: the door reads it
-;;; as the difference of the rows (`made`), no rule is written for it. NOT A FACT OF ONE POSITION, named and not written: zugzwang, the initiative, a tempo.
+;;; as the difference of the rows (`made`), no rule is written for it.
+;;; ZUGZWANG, THE TEMPO AND THE INITIATIVE (stage AV, SYSTEM_SPEC (59); Kaveh: "zugzwang, all of this advanced concepts should be there") are words of the
+;;; tree: the side to move would do better to pass; a move that costs the other side a move; the side whose moves must be answered. What one position
+;;; can say of each is written in PART 4 and PART 5 (`squeezed`, `trebuchet`, `spare_move`, `initiative`) and each sentence says it is the shape and not
+;;; the word. One move deep the door reads the word itself: `every_move` of catspace/incubator/analyst/experiments/explain/knowledge.py, the loss every
+;;; move of the side begins. A gain of tempo is the motif of a move that begins a `target` row. Deeper than one move is the reading of the engine.
+;;; COUNTING IS WRITTEN IN THE RULE TEXT (PART 4): the language has no arithmetic, so a number is a constant of the game's own sort `clock` (0 to 100) and
+;;; adding is its successor relation `count_succ`, the standard way of the game description language. A sum past 100 gives no row (nine queens).
 ;;; HELD TRUE BY: tests/test_chess_knowledge.py (every word of PART 1 and PART 3 equal to an independent python-chess oracle of its sentence here, on
 ;;; seeded positions) and tests/test_vocabulary.py (every word of PART 2 equal to the Python rule of the concept, 2026-12-19).
 ;;; Squares are the adjacent pair (file rank); ?s is white / black; `attack` is the game's (geometry alone); `bears` is the ties' (a tied unit bears only
@@ -71,6 +78,57 @@
 ;;;                                             d pawn on ITS fourth rank and c pawn on its third, and no e pawn (the structure of the minority attack)
 ;;;   (hedgehog ?s)                             pawns of ?s on the a, b, d and e files on its third rank and no pawn of ?s on the c file
 ;;;   The isolated queen's pawn is `queen_pawn_isolated`, the pawn chain `pawn_guarded`, tension `pawn_takes`, all of rules/derived/chess_concepts.gdl.
+;;; PART 4, COUNTING AND MATERIAL (stage AV). The worth of a kind is data, `(worth ?k ?n)` from rules/given/chess/worth.json, composed by the door
+;;;   (scores ?m ?s ?f ?r ?w)                   WHAT IS COUNTED: under the measure ?m the square (f r) gives ?s the number ?w. The ten measures: worth (the
+;;;                                             worth of the unit there), pawns, minors, rooks, officers (one a unit), lag (an undeveloped piece), threats
+;;;                                             (a unit with a target), room (a space square), queen_wing and king_wing (a pawn on that half)
+;;;   (total ?m ?s ?n)                          the sum of the measure over the board, walked square by square (`tally`, `sq_next`, `add`)
+;;;   (lead_in ?m ?s ?d)                        ?s has ?d more of the measure than the other side, ?d at least 1; (level ?m) the two sums are equal
+;;;   (material ?s ?n)                          the worth of the units of ?s, the king left out
+;;;   (material_lead ?s ?d)                     ?s IS AHEAD by ?d; (material_level) neither is
+;;;   (pawn_lead ?s ?d) (officer_lead ?s ?d)    ?s has ?d more pawns; ?d more knights, bishops, rooks and queens together
+;;;   (exchange_up ?s)                          ?s has more rooks and the other side has more minor pieces. THE EXCHANGE, the meaning taken; a rook for
+;;;                                             two minor pieces reads the same
+;;;   (development_lead ?s ?d)                  the other side has ?d more undeveloped pieces than ?s
+;;;   (space_lead ?s ?d)                        ?s has ?d more space squares
+;;;   (queen_majority ?s) (king_majority ?s)    ?s has more pawns on the a to d files; on the e to h files
+;;;   (initiative ?s)                           ?s has more units with a target than the other side and is not in check. THE SHAPE of the initiative on
+;;;                                             one position; the word is of the tree
+;;;   (piece_unit ?s ?f ?r)                     a knight, bishop, rook or queen of ?s
+;;;   (pawn_ending)                             neither side has a piece; (rook_ending) no queen, bishop or knight and a rook on the board;
+;;;   (minor_ending)                            no queen or rook and a knight or bishop on the board; (queen_ending) queens and pawns only, a queen on the board
+;;;   (opposite_bishop_ending)                  one bishop a side on squares of different colours and no other piece
+;;;   (lone_king ?s)                            ?s has its king alone
+;;; PART 5, THE SQUEEZE AND THE TEMPO (stage AV)
+;;;   (safe_move ?s ?f ?r ?f2 ?r2)              a legal move of ?s that is a king move, or lands on a square the other side does not attack now
+;;;   (squeezed ?s)                             THE SHAPE OF ZUGZWANG: ?s is to move, is not in check, has a move and has no safe move: its king cannot
+;;;                                             move and every other move lands on an attacked square. Not the word: a move onto an attacked square may be
+;;;                                             good, and a side with safe moves may still be in zugzwang (see `holds_opposition`, `trebuchet`)
+;;;   (spare_move ?s ?f ?r)                     A TEMPO IN HAND: a pawn of ?s whose next square is empty and borne on by no pawn of the other side
+;;;   (trebuchet ?f ?r)                         THE MUTUAL ZUGZWANG OF THE PAWN ENDING: a white pawn on (f r) and a black pawn on the square ahead of it, the
+;;;                                             white king beside the black pawn on its rank, the black king beside the white pawn on its rank, no piece
+;;;                                             on the board: the side to move loses its pawn
+;;;   (distant_opposition)                      the kings on one file or one rank with three or five squares between
+;;; PART 6, THE ENDINGS A PLAYER KNOWS BY NAME (stage AV). Each is the meaning taken; the theory of each says more than the shape
+;;;   (key_square ?s ?f ?r ?f2 ?r2)             (f2 r2) is a key square of the pawn of ?s on (f r), not on the a or h file: on its file or one beside,
+;;;                                             two ranks ahead; for a pawn on its fifth or sixth rank also one rank ahead
+;;;   (king_on_key ?s ?f ?r)                    the king of ?s stands on a key square of its pawn on (f r)
+;;;   (cut_off ?s ?fc)                          the king of ?s is cut off: a rook of the other side on the file ?fc, which lies strictly between the king's
+;;;                                             file and the file of a pawn of the other side
+;;;   (lucena ?s)                               a rook ending, a pawn of ?s on its seventh rank not on the a or h file, the king of ?s on the square it
+;;;                                             promotes on, and the other king cut off
+;;;   (philidor ?s)                             ?s DEFENDS: a rook ending, the king of ?s on the last rank of a pawn of the other side on its file or one
+;;;                                             beside, a rook of ?s on its own third rank, and that pawn and the other king both short of that rank
+;;; PART 7, MORE SHAPES WITH A NAME (stage AV)
+;;;   (lever ?s ?f ?r ?f2 ?r2)                  A PAWN BREAK IS THERE: the pawn of ?s on (f r) may step one square and would then bear on the pawn of the
+;;;                                             other side on (f2 r2). The double step is not counted
+;;;   (weak_pawn ?s ?f ?r)                      an isolated or a backward pawn of ?s; (two_weaknesses ?s) one on the a to d files and one on the e to h files
+;;;   (dark_weak ?s) (light_weak ?s)            A WEAK COLOUR: ?s has a hole on a square of the colour, no bishop of the colour, and the other side has one
+;;;   (two_rooks_seventh ?s)                    two rooks of ?s on the seventh rank
+;;;   (heavy_tripled ?s ?f)                     three of the rooks and queens of ?s on the file ?f with nothing between (the gun, whatever the order)
+;;;   (knight_over_bishop ?s)                   ?s has a knight and no bishop, the other side a bad bishop and no knight
+;;;   (desperado ?s ?f ?r ?f2 ?r2)              the trapped piece of ?s on (f r) attacks the unit of the other side on (f2 r2): lost, it may sell itself
+;;;   (queen_early ?s)                          the queen of ?s is off its first rank while a knight or bishop of ?s is still on it
 ;;; Negation is stratified: every relation negated here is defined above its use and none is negated through itself.
 
 (signature lead direction) (signature through side file rank file rank file rank) (signature skewer side file rank file rank file rank)
@@ -224,3 +282,121 @@
 (<= (carlsbad ?s) (fourth_rank ?s ?r) (true (cell d ?r ?s pawn)) (pawn_file ?s e) (opponent ?s ?o) (fourth_rank ?o ?ro) (true (cell d ?ro ?o pawn))
     (third_rank ?o ?r3) (true (cell c ?r3 ?o pawn)) (not (pawn_file ?s c)) (not (pawn_file ?o e)))
 (<= (hedgehog ?s) (third_rank ?s ?r) (true (cell a ?r ?s pawn)) (true (cell b ?r ?s pawn)) (true (cell d ?r ?s pawn)) (true (cell e ?r ?s pawn)) (not (pawn_file ?s c)))
+
+;;; ------------------------------------------------------------------------------------------------------------------ PART 4, counting and material
+(sort measure worth pawns minors rooks officers lag threats room queen_wing king_wing)
+(signature worth kind clock) (signature counted measure) (signature small clock) (signature add clock clock clock) (signature sq_next file rank file rank)
+(signature scores measure side file rank clock) (signature scored measure side file rank) (signature tally measure side file rank clock)
+(signature total measure side clock) (signature drain measure clock clock) (signature lead_in measure side clock) (signature level measure)
+(signature minor kind) (signature threatening side file rank) (signature piece_unit side file rank)
+(signature material side clock) (signature material_lead side clock) (signature material_level) (signature pawn_lead side clock)
+(signature officer_lead side clock) (signature exchange_up side) (signature development_lead side clock) (signature space_lead side clock)
+(signature queen_majority side) (signature king_majority side) (signature initiative side)
+(signature has_officer side) (signature has_pawn side) (signature no_minor side) (signature pawn_ending) (signature rook_ending) (signature minor_ending)
+(signature queen_ending) (signature opposite_bishop_ending) (signature lone_king side)
+
+(counted worth) (counted pawns) (counted minors) (counted rooks) (counted officers) (counted lag) (counted threats) (counted room)
+(counted queen_wing) (counted king_wing)
+(small 1) (small 2) (small 3) (small 4) (small 5) (small 6) (small 7) (small 8) (small 9)
+(minor knight) (minor bishop)
+(<= (add 0 ?a ?a) (count_succ ?a ?x))
+(<= (add ?w1 ?a ?c1) (add ?w ?a ?c) (count_succ ?w ?w1) (small ?w1) (count_succ ?c ?c1))
+(<= (sq_next ?f ?r ?f2 ?r) (file_succ ?f ?f2) (rank ?r))
+(<= (sq_next h ?r a ?r2) (rank_succ ?r ?r2))
+
+(<= (threatening ?s ?f ?r) (target ?s ?f ?r ?f2 ?r2))
+(<= (piece_unit ?s ?f ?r) (officer ?k) (true (cell ?f ?r ?s ?k)))
+(<= (scores worth ?s ?f ?r ?w) (true (cell ?f ?r ?s ?k)) (worth ?k ?w))
+(<= (scores pawns ?s ?f ?r 1) (true (cell ?f ?r ?s pawn)))
+(<= (scores minors ?s ?f ?r 1) (minor ?k) (true (cell ?f ?r ?s ?k)))
+(<= (scores rooks ?s ?f ?r 1) (true (cell ?f ?r ?s rook)))
+(<= (scores officers ?s ?f ?r 1) (piece_unit ?s ?f ?r))
+(<= (scores lag ?s ?f ?r 1) (undeveloped ?s ?f ?r))
+(<= (scores threats ?s ?f ?r 1) (threatening ?s ?f ?r))
+(<= (scores room ?s ?f ?r 1) (space_square ?s ?f ?r))
+(<= (scores queen_wing ?s ?f ?r 1) (queen_half_pawn ?s ?f ?r))
+(<= (scores king_wing ?s ?f ?r 1) (king_half_pawn ?s ?f ?r))
+(<= (scored ?m ?s ?f ?r) (scores ?m ?s ?f ?r ?w))
+(<= (tally ?m ?s a 1 ?w) (scores ?m ?s a 1 ?w))
+(<= (tally ?m ?s a 1 0) (counted ?m) (role ?s) (not (scored ?m ?s a 1)))
+(<= (tally ?m ?s ?f2 ?r2 ?c) (sq_next ?f ?r ?f2 ?r2) (tally ?m ?s ?f ?r ?a) (scores ?m ?s ?f2 ?r2 ?w) (add ?w ?a ?c))
+(<= (tally ?m ?s ?f2 ?r2 ?a) (sq_next ?f ?r ?f2 ?r2) (tally ?m ?s ?f ?r ?a) (not (scored ?m ?s ?f2 ?r2)))
+(<= (total ?m ?s ?n) (tally ?m ?s h 8 ?n))
+(<= (drain ?m ?a ?b) (total ?m white ?a) (total ?m black ?b))
+(<= (drain ?m ?a ?b) (drain ?m ?a1 ?b1) (count_succ ?a ?a1) (count_succ ?b ?b1))
+(<= (lead_in ?m white ?d) (drain ?m ?d 0) (count_succ ?x ?d))
+(<= (lead_in ?m black ?d) (drain ?m 0 ?d) (count_succ ?x ?d))
+(<= (level ?m) (drain ?m 0 0))
+
+(<= (material ?s ?n) (total worth ?s ?n))
+(<= (material_lead ?s ?d) (lead_in worth ?s ?d))
+(<= (material_level) (level worth))
+(<= (pawn_lead ?s ?d) (lead_in pawns ?s ?d))
+(<= (officer_lead ?s ?d) (lead_in officers ?s ?d))
+(<= (exchange_up ?s) (lead_in rooks ?s ?d) (opponent ?s ?o) (lead_in minors ?o ?d2))
+(<= (development_lead ?s ?d) (opponent ?s ?o) (lead_in lag ?o ?d))
+(<= (space_lead ?s ?d) (lead_in room ?s ?d))
+(<= (queen_majority ?s) (lead_in queen_wing ?s ?d))
+(<= (king_majority ?s) (lead_in king_wing ?s ?d))
+(<= (initiative ?s) (lead_in threats ?s ?d) (not (check ?s)))
+
+(<= (has_officer ?s) (piece_unit ?s ?f ?r))
+(<= (has_pawn ?s) (pawn_file ?s ?f))
+(<= (no_minor ?s) (absent ?s bishop) (absent ?s knight))
+(<= (pawn_ending) (not (has_officer white)) (not (has_officer black)))
+(<= (rook_ending) (queens_off) (no_minor white) (no_minor black) (true (cell ?f ?r ?s rook)))
+(<= (minor_ending) (queens_off) (absent white rook) (absent black rook) (minor ?k) (true (cell ?f ?r ?s ?k)))
+(<= (queen_ending) (no_minor white) (no_minor black) (absent white rook) (absent black rook) (true (cell ?f ?r ?s queen)))
+(<= (opposite_bishop_ending) (bishops_opposite) (queens_off) (absent white rook) (absent black rook) (absent white knight) (absent black knight))
+(<= (lone_king ?s) (role ?s) (not (has_officer ?s)) (not (has_pawn ?s)))
+
+;;; ------------------------------------------------------------------------------------------------------------------ PART 5, the squeeze and the tempo
+(signature safe_move side file rank file rank) (signature has_safe_move side) (signature squeezed side) (signature spare_move side file rank)
+(signature trebuchet file rank) (signature distant_opposition)
+(<= (safe_move ?s ?f ?r ?f2 ?r2) (legal ?s (move ?f ?r ?f2 ?r2)) (true (cell ?f ?r ?s king)))
+(<= (safe_move ?s ?f ?r ?f2 ?r2) (legal ?s (move ?f ?r ?f2 ?r2)) (opponent ?s ?o) (not (attacked ?o ?f2 ?r2)))
+(<= (safe_move ?s ?f ?r ?f2 ?r2) (legal ?s (promote ?f ?r ?f2 ?r2 ?k)) (opponent ?s ?o) (not (attacked ?o ?f2 ?r2)))
+(<= (has_safe_move ?s) (safe_move ?s ?f ?r ?f2 ?r2))
+(<= (squeezed ?s) (true (control ?s)) (not (check ?s)) has_move (not (has_safe_move ?s)))
+(<= (spare_move ?s ?f ?r) (true (cell ?f ?r ?s pawn)) (fwd ?s ?r ?r1) (empty ?f ?r1) (opponent ?s ?o) (not (pawn_hit ?o ?f ?r1)))
+(<= (trebuchet ?f ?r) (pawn_ending) (true (cell ?f ?r white pawn)) (rank_succ ?r ?r2) (true (cell ?f ?r2 black pawn))
+    (adjacent_file ?f ?fw) (true (cell ?fw ?r2 white king)) (adjacent_file ?f ?fb) (true (cell ?fb ?r black king)))
+(<= (distant_opposition) (true (cell ?f ?r1 white king)) (true (cell ?f ?r2 black king)) (rank_gap ?r1 ?r2 d4))
+(<= (distant_opposition) (true (cell ?f ?r1 white king)) (true (cell ?f ?r2 black king)) (rank_gap ?r1 ?r2 d6))
+(<= (distant_opposition) (true (cell ?f1 ?r white king)) (true (cell ?f2 ?r black king)) (file_gap ?f1 ?f2 d4))
+(<= (distant_opposition) (true (cell ?f1 ?r white king)) (true (cell ?f2 ?r black king)) (file_gap ?f1 ?f2 d6))
+
+;;; ------------------------------------------------------------------------------------------------------------------ PART 6, the endings a player knows
+(signature fwd side rank rank) (signature key_square side file rank file rank) (signature king_on_key side file rank)
+(signature file_left file file) (signature file_between file file file) (signature cut_off side file) (signature lucena side) (signature philidor side)
+(<= (fwd ?s ?r ?r1) (forward ?s ?d) (step ?d a ?r a ?r1))
+(<= (key_square ?s ?f ?r ?f2 ?r2) (true (cell ?f ?r ?s pawn)) (not (rim_file ?f)) (near_file ?f ?f2) (fwd ?s ?r ?r1) (fwd ?s ?r1 ?r2))
+(<= (key_square ?s ?f ?r ?f2 ?r2) (true (cell ?f ?r ?s pawn)) (not (rim_file ?f)) (near_file ?f ?f2) (to_promote ?s ?f ?r d3) (fwd ?s ?r ?r2))
+(<= (key_square ?s ?f ?r ?f2 ?r2) (true (cell ?f ?r ?s pawn)) (not (rim_file ?f)) (near_file ?f ?f2) (to_promote ?s ?f ?r d2) (fwd ?s ?r ?r2))
+(<= (king_on_key ?s ?f ?r) (key_square ?s ?f ?r ?f2 ?r2) (true (cell ?f2 ?r2 ?s king)))
+(<= (file_left ?a ?b) (file_succ ?a ?b))
+(<= (file_left ?a ?c) (file_succ ?a ?b) (file_left ?b ?c))
+(<= (file_between ?a ?m ?b) (file_left ?a ?m) (file_left ?m ?b))
+(<= (file_between ?a ?m ?b) (file_left ?b ?m) (file_left ?m ?a))
+(<= (cut_off ?s ?fc) (true (cell ?kf ?kr ?s king)) (opponent ?s ?o) (true (cell ?fc ?rr ?o rook)) (true (cell ?fp ?rp ?o pawn)) (file_between ?kf ?fc ?fp))
+(<= (lucena ?s) (rook_ending) (true (cell ?f ?r ?s pawn)) (to_promote ?s ?f ?r d1) (not (rim_file ?f)) (last_rank ?s ?lr) (true (cell ?f ?lr ?s king))
+    (opponent ?s ?o) (cut_off ?o ?fc))
+(<= (philidor ?s) (rook_ending) (opponent ?s ?o) (true (cell ?fp ?rp ?o pawn)) (last_rank ?o ?lr) (true (cell ?kf ?lr ?s king)) (near_file ?kf ?fp)
+    (third_rank ?s ?r3) (true (cell ?fr ?r3 ?s rook)) (true (cell ?okf ?okr ?o king)) (ahead ?o ?okr ?r3) (ahead ?o ?rp ?r3))
+
+;;; ------------------------------------------------------------------------------------------------------------------ PART 7, more shapes with a name
+(signature lever side file rank file rank) (signature weak_pawn side file rank) (signature two_weaknesses side) (signature dark_weak side)
+(signature light_weak side) (signature two_rooks_seventh side) (signature heavy_tripled side file) (signature knight_over_bishop side)
+(signature desperado side file rank file rank) (signature queen_early side)
+(<= (lever ?s ?f ?r ?f2 ?r2) (true (cell ?f ?r ?s pawn)) (fwd ?s ?r ?r1) (empty ?f ?r1) (pawn_diagonal ?s ?d) (step ?d ?f ?r1 ?f2 ?r2)
+    (opponent ?s ?o) (true (cell ?f2 ?r2 ?o pawn)))
+(<= (weak_pawn ?s ?f ?r) (isolated_pawn ?s ?f ?r))
+(<= (weak_pawn ?s ?f ?r) (backward_pawn ?s ?f ?r))
+(<= (two_weaknesses ?s) (weak_pawn ?s ?f1 ?r1) (queen_half_file ?f1) (weak_pawn ?s ?f2 ?r2) (king_half_file ?f2))
+(<= (dark_weak ?s) (hole ?s ?f ?r) (dark ?f ?r) (not (bishop_dark ?s)) (opponent ?s ?o) (bishop_dark ?o))
+(<= (light_weak ?s) (hole ?s ?f ?r) (light ?f ?r) (not (bishop_light ?s)) (opponent ?s ?o) (bishop_light ?o))
+(<= (two_rooks_seventh ?s) (rook_seventh ?s ?f1 ?r) (rook_seventh ?s ?f2 ?r) (distinct ?f1 ?f2))
+(<= (heavy_tripled ?s ?f) (battery ?s ?f ?r1 ?f ?r2 vertical) (battery ?s ?f ?r2 ?f ?r3 vertical))
+(<= (knight_over_bishop ?s) (true (cell ?f ?r ?s knight)) (absent ?s bishop) (opponent ?s ?o) (bad_bishop ?o ?f2 ?r2) (absent ?o knight))
+(<= (desperado ?s ?f ?r ?f2 ?r2) (trapped ?s ?f ?r) (attack ?s ?f ?r ?f2 ?r2) (opponent ?s ?o) (occupied_by ?o ?f2 ?r2))
+(<= (queen_early ?s) (true (cell ?f ?r ?s queen)) (home_rank ?s ?hr) (distinct ?r ?hr) (undeveloped ?s ?f2 ?r2))

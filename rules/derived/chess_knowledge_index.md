@@ -189,6 +189,65 @@ Made by the program; do not edit by hand. Rebuild: python -m catspace.incubator.
 - stonewall: pawns of ?s on the d and f files on its fourth rank and on the e file on its third
 - carlsbad: ?s is the side with the half-open c file: its d pawn on its fourth rank, an e pawn, no c pawn; the other side's
 - hedgehog: pawns of ?s on the a, b, d and e files on its third rank and no pawn of ?s on the c file
+- worth: a helper
+- counted: a helper
+- small: a helper
+- add: a helper
+- sq_next: a helper
+- scores: WHAT IS COUNTED: under the measure ?m the square (f r) gives ?s the number ?w. The ten measures: worth (the
+- scored: a helper
+- tally: a helper
+- total: the sum of the measure over the board, walked square by square (`tally`, `sq_next`, `add`)
+- drain: a helper
+- lead_in: ?s has ?d more of the measure than the other side, ?d at least 1; (level ?m) the two sums are equal
+- level: the two sums are equal
+- minor: a helper
+- threatening: a helper
+- piece_unit: a knight, bishop, rook or queen of ?s
+- material: the worth of the units of ?s, the king left out
+- material_lead: ?s IS AHEAD by ?d; (material_level) neither is
+- material_level: neither is
+- pawn_lead: (officer_lead ?s ?d) ?s has ?d more pawns; ?d more knights, bishops, rooks and queens together
+- officer_lead: ?s has ?d more pawns; ?d more knights, bishops, rooks and queens together
+- exchange_up: ?s has more rooks and the other side has more minor pieces. THE EXCHANGE, the meaning taken; a rook for
+- development_lead: the other side has ?d more undeveloped pieces than ?s
+- space_lead: ?s has ?d more space squares
+- queen_majority: (king_majority ?s) ?s has more pawns on the a to d files; on the e to h files
+- king_majority: ?s has more pawns on the a to d files; on the e to h files
+- initiative: ?s has more units with a target than the other side and is not in check. THE SHAPE of the initiative on
+- has_officer: a helper
+- has_pawn: a helper
+- no_minor: a helper
+- pawn_ending: neither side has a piece; (rook_ending) no queen, bishop or knight and a rook on the board;
+- rook_ending: no queen, bishop or knight and a rook on the board;
+- minor_ending: no queen or rook and a knight or bishop on the board; (queen_ending) queens and pawns only, a queen on the board
+- queen_ending: queens and pawns only, a queen on the board
+- opposite_bishop_ending: one bishop a side on squares of different colours and no other piece
+- lone_king: ?s has its king alone
+- safe_move: a legal move of ?s that is a king move, or lands on a square the other side does not attack now
+- has_safe_move: a helper
+- squeezed: THE SHAPE OF ZUGZWANG: ?s is to move, is not in check, has a move and has no safe move: its king cannot
+- spare_move: A TEMPO IN HAND: a pawn of ?s whose next square is empty and borne on by no pawn of the other side
+- trebuchet: THE MUTUAL ZUGZWANG OF THE PAWN ENDING: a white pawn on (f r) and a black pawn on the square ahead of it, the
+- distant_opposition: the kings on one file or one rank with three or five squares between
+- fwd: a helper
+- key_square: (f2 r2) is a key square of the pawn of ?s on (f r), not on the a or h file: on its file or one beside,
+- king_on_key: the king of ?s stands on a key square of its pawn on (f r)
+- file_left: a helper
+- file_between: a helper
+- cut_off: the king of ?s is cut off: a rook of the other side on the file ?fc, which lies strictly between the king's
+- lucena: a rook ending, a pawn of ?s on its seventh rank not on the a or h file, the king of ?s on the square it
+- philidor: ?s DEFENDS: a rook ending, the king of ?s on the last rank of a pawn of the other side on its file or one
+- lever: A PAWN BREAK IS THERE: the pawn of ?s on (f r) may step one square and would then bear on the pawn of the
+- weak_pawn: an isolated or a backward pawn of ?s; (two_weaknesses ?s) one on the a to d files and one on the e to h files
+- two_weaknesses: one on the a to d files and one on the e to h files
+- dark_weak: (light_weak ?s) A WEAK COLOUR: ?s has a hole on a square of the colour, no bishop of the colour, and the other side has one
+- light_weak: A WEAK COLOUR: ?s has a hole on a square of the colour, no bishop of the colour, and the other side has one
+- two_rooks_seventh: two rooks of ?s on the seventh rank
+- heavy_tripled: three of the rooks and queens of ?s on the file ?f with nothing between (the gun, whatever the order)
+- knight_over_bishop: ?s has a knight and no bishop, the other side a bad bishop and no knight
+- desperado: the trapped piece of ?s on (f r) attacks the unit of the other side on (f2 r2): lost, it may sell itself
+- queen_early: the queen of ?s is off its first rank while a knight or bishop of ?s is still on it
 
 ## rules/derived/chess_frame.gdl
 
@@ -209,3 +268,8 @@ Made by the program; do not edit by hand. Rebuild: python -m catspace.incubator.
 - has_knight: a helper
 - some_open_file: a helper
 - late: a helper
+- behind: a helper
+- has_majority: a helper
+- has_weak: a helper
+- has_key: a helper
+- pressed: a helper

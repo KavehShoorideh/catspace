@@ -5,7 +5,7 @@ made and what it does not read. Nothing was moved. A file not called keeps its h
 `docs/PIECE_MAP.md`.
 
 OBS inventory: Python files called by the engine 152, not called 1340
-OBS inventory: tests of called files only 109 of 370
+OBS inventory: tests of called files only 110 of 371
 OBS inventory: Rust crates called 8 of 18
 OBS inventory: called files of the older analyst (its top folder and discovery) 106
 
@@ -234,6 +234,7 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 - `tests/test_analyst_threats.py`
 - `tests/test_analyst_transitions.py`
 - `tests/test_binder_rust.py`
+- `tests/test_chess_knowledge.py`
 - `tests/test_concepts.py`
 - `tests/test_cost61.py`
 - `tests/test_curriculum_band.py`
