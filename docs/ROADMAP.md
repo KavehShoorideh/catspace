@@ -61,12 +61,14 @@ Spec sections 1, 11, 12, 14, 15 before any build (AGENTS rule 12). Rules a new c
 - Certificate-hashed files (the kernel, the game description crate, the ledger of tactics) are not edited without his word.
 
 HOW TO RUN WHAT EXISTS (from the repository root, with `.venv/bin/python`).
+- The engine behind UCI, for a match runner or a board program: `python -m catspace.engine.uci`.
 - The engine: `python -m catspace.engine analyse|play|slots|ponder ...`; the loops are named in `catspace/engine/interface.py`
   (`by_questions` is THE engine and the default since R1; `as_built` is kept behind the door).
 - The right trace: `python -m catspace.engine.right_trace sample --n 400 --seed 1` then `... summary`; its head says the rest.
 - Puzzles with a known answer: `catspace/incubator/analyst/experiments/explain/ends_bench.py` and `puzzle.py` read the
   Lichess puzzle file; they measure older readings. The loop by questions is measured on puzzles by the standing measure.
-- THE STANDING MEASURE (R1): `python -m catspace.engine.measure run`, about two minutes; then `... measure same docs/ENGINE_BASELINE.txt
+- THE STANDING MEASURE (R1, R11): `python -m catspace.engine.measure run`, about six and a half minutes with the match
+  (`--parts puzzles,positions,game` for the two minutes that must stay the same); then `... measure same docs/ENGINE_BASELINE.txt
   artifacts/experiments/engine_measure/obs.txt`. Section 6 holds the baseline. Run it after any change on the engine's path.
 - The design check: `scripts/check_analysis_one_design.py`, must end `RESULT: ALL CHECKS PASS`.
 - Rust: build with `../../.venv/bin/maturin develop --release --offline` from `rust/threats_reader`; always `--offline`.
@@ -184,7 +186,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 |---|---|---|
 | R0 | This file; the knowledge work of stages AU and AV accounted for | CLOSED 2026-12-27 |
 | R1 | One engine named, one standing measure, one baseline | CLOSED 2026-12-27 |
-| R2 | The engine's pieces out of experiments folders | OPEN |
+| R2 | The engine's pieces out of experiments folders | NEXT |
 | R3 | The four failing guard tests: certificates remade | OPEN |
 | R4 | The positions that a change broke, traced | OPEN |
 | R5 | A first reader of the knowledge: the plan proposer names goals from the advice | OPEN |
@@ -193,11 +195,12 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R8 | Is the advice good: each saying measured against games | OPEN |
 | R9 | The smallest learning loop that keeps something play uses | OPEN |
 | R10 | The words of the tree: four shapes, and a reader along a line | WAITS on D3 |
-| R11 | The engine behind UCI, and a score of whole games at a fixed budget | NEXT |
+| R11 | The engine behind UCI, and a score of whole games at a fixed budget | CLOSED 2026-12-27 |
 | R12 | Every step of a decision rests on a rule, a definition or a named statistic: held by a check | OPEN |
 | R13 | The books: spec section 12, switches, the journal (the ledger is frozen) | OPEN |
 | R14 | The files the engine does not call | DROPPED for now 2026-12-27 (D4) |
 | R15 | The last layer: a question about a move answered by the difference of two readings | OPEN |
+| R16 | Games drawn by repetition while ahead: the engine does not know it repeats | OPEN |
 
 ### R0. This file; the knowledge work accounted for. CLOSED 2026-12-27
 
@@ -307,12 +310,33 @@ was written; (b) a reader along a line in the knowledge door, so that the words 
 Done when: (a) four shapes tested as the others; (b) per decision D3.
 Size: one session for (a). Does not move strength; do it when a reader of R5 wants a word.
 
-### R11. The engine behind UCI, and a score of whole games. OPEN
+### R11. The engine behind UCI, and a score of whole games. CLOSED 2026-12-27
 
 What: `uci_engine.py` wraps older engines. Put the engine of R1 behind it and play it against the outside program held to
 a rating, at a fixed small number of positions a decision, as on 2026-12-17.
 Done when: a score with the positions read a decision, printed, in section 6.
 Size: one session and a long run. Needs R1. (R2 no longer before it: the baseline comes first, 2026-12-27.)
+CLOSED 2026-12-27 (plan note "ROADMAP R11", SYSTEM_SPEC 9, 'DERIVED FACTS', (61)). The "done when", met: the score with what a
+decision cost is printed and is in section 6. Built: `catspace/engine/uci.py`, a UCI shell around `engine()` (`tests/test_uci.py`, 5
+tests); the part `match` of the standing measure, 200 games against the outside program held to 1320, our side played through the
+shell. Two matches of the same engine were played, and they differ by more than one standard error of either: the score is read
+against that noise. The other three parts printed the lines of R1's baseline again both times.
+TWO THINGS DONE OTHERWISE THAN THE ITEM SAID, each said in the spec:
+- "Put the engine of R1 behind it": the shell that existed (`catspace-uci`, the deployment folder) is of the summer's engine and its
+  container. It was left as it is and a second shell written. Which one the name should mean is decision D7.
+- "At a fixed small number of positions a decision": the loop by questions has no such limit to set; it stops by itself. The match
+  prints what a decision cost and fixes nothing. Whether a limit is wanted as a kind of the loop is decision D8.
+WHAT IT LEFT: in the second match 9 of the 33 games drawn by repetition ended with ours ahead by 3 or more in material: item R16.
+Most games are lost, and lost by mate: no new item, it is the whole of R5 to R7.
+
+### R16. Games drawn by repetition while ahead. OPEN
+
+Found by R11 (section 6, the line of the games drawn by repetition). The memory of the game carries readings; nothing in the choice
+asks whether a move brings a position back.
+What: trace three such games to the line where the move that repeats is chosen; then one general rule (a position come back is
+a fact the choice reads), not a special case.
+Done when: the games are traced, the rule is in, and the match's line of draws by repetition while ahead is printed again.
+Size: one session. Needs nothing; R6 (a plan held across moves) may make part of it fall away, so look at R6's state first.
 
 ### R12. The grounds of an explanation, held by a check. OPEN
 
@@ -361,6 +385,8 @@ Size: one to two sessions. Needs R1 and R2; gains from R12.
 | D3 | A reader of rule text along a line of moves, for the words of the tree. Build it? | NOT DECIDED 2026-12-27: "I think we need it, but I'm not sure now ... how it's going to be used". R10 waits until a user of it is named. |
 | D4 | Archive the files the engine does not call? | ANSWERED 2026-12-27: "not now". |
 | D5 | `docs/REQUIREMENTS.md` is unread, with four questions at its end. | ANSWERED 2026-12-27: he will not read it; the questions are put to him in the chat. The file stays the main agent's gathering and binds nothing. Its open questions: is the explanation work part of the whole; what an explanation must cover to count as enough. |
+| D7 | Two UCI shells now exist: `catspace-uci` (the summer's engine, with its container) and `python -m catspace.engine.uci` (the engine of today). Which should the script name and the container mean? | Point the name at the engine of today and keep the older shell under another name; nothing is lost. Not done without his word, since it changes what the container runs. |
+| D8 | His measure of 2026-12-17 is strength at a fixed small number of positions a decision. The loop by questions stops by itself and has no limit to set. Build a limit as a kind of the loop? | Not now: print the cost beside the score, as R11 does, until a piece needs the limit. |
 | D6 | Older open points: the rule of a singular move; the B* paper not read while the piece claims to match it. | Read the paper inside R7, since `too_shallow` is the separation's bin. |
 
 Spec section 13 holds about twenty older questions with no answer. I have not sorted which still matter; that is part of R13.
@@ -372,6 +398,7 @@ Spec section 13 holds about twenty older questions with no answer. I have not so
 | Date | Item | Outcome |
 |---|---|---|
 | 2026-12-27 | R0 | This file written. Knowledge work: built and tested, not in use; its leftovers are R5, R8, R10. |
+| 2026-12-27 | R11 | A UCI shell around the engine of today, and a match of 200 games against the outside program held to 1320 as the fourth part of the measure. Two matches: 0.278 and 0.320, with about 6 questions and 12000 to 13000 positions a decision on average. Leftovers: R16, D7, D8. |
 | 2026-12-27 | R1 | The loop by questions is the engine and the default. One command measures it the same way each time: 400 puzzles, three samples of 400 positions, one whole game. It plays a whole game to mate. Baseline in section 6. Leftovers went into R7 and R12. |
 
 ---
@@ -382,7 +409,10 @@ Printed by `python -m catspace.engine.measure run` on 2026-12-27 (roadmap item R
 `docs/ENGINE_BASELINE.txt`. One run of each part: directions, not verdicts. HOW IT IS USED: after a change on the engine's path, run
 the measure and then `python -m catspace.engine.measure same docs/ENGINE_BASELINE.txt artifacts/experiments/engine_measure/obs.txt`;
 a change that was meant replaces the baseline file and these lines in the same commit. The whole run takes about two minutes.
-THE SECOND HALF, the score of whole games against another player, is empty until R11 prints it.
+THE SECOND HALF, the score of whole games (R11), is the lines `OBS MATCH`. The other player plays by chance, so they differ from run to
+run and `same` leaves them out: a later score is read against the standard error printed, and against the first match played the
+same day, which gave SCORE 0.278 (won 28, drawn 53, lost 117; one standard error 0.026) where the one below gives 0.320. With the
+match the whole run takes about six and a half minutes.
 
 ```
 OBS the engine measured: loop by_questions, proposer bstar, planner wishes, standing as_promising
@@ -394,7 +424,7 @@ OBS puzzles questions asked a decision: median 5.0, mean 5.55, most 26; in all 3
 OBS puzzles, the first move, how the answer stands (settled: the reading ended by itself and every topic the choice rests on has one value, not a range): settled and right 250, settled and wrong 127, not settled and right 21, not settled and wrong 2
 OBS puzzles, the first move, where the reading says it mates: 55; right 55
 OBS puzzles, the mark `how` the record carries on its stages, by decision: not from the table 674
-OBS TIME puzzles: seconds a puzzle median 0.033, in all 54.0 (summed over the workers)
+OBS TIME puzzles: seconds a puzzle median 0.032, in all 53.7 (summed over the workers)
 OBS TIME the part `puzzles`: 5.7 seconds by the clock
 OBS positions of games, seed 1: right trace, the proposer bstar: 400 positions, 400 judged, 0 not (no move, or the outside program gave no line)
 OBS positions of games, seed 1: bins: fine 303, declined 6, too_shallow 23, no_question 9, missed_gain 31, quiet 28; a loss is 150 centipawns or more by the outside program at depth 14
@@ -402,7 +432,7 @@ OBS positions of games, seed 1: of 97 losses: 29 shown by a question we have (de
 OBS positions of games, seed 1: too shallow: seen at plies on, [2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 5, 5, 5, 5, 5, 5, 7, 7, 7, 8, 8, 9, 9]
 OBS positions of games, seed 1: questions asked a position: median 6.0, mean 6.57, most 28; in all 2626
 OBS positions of games, seed 1: the plan (the planner wishes): asked in 400 positions, picked the move in 126; moves tried 285; questions of their side's readings 1603
-OBS TIME positions of games, seed 1: seconds a position: reading and the needed set median 0.235, judging median 0.001
+OBS TIME positions of games, seed 1: seconds a position: reading and the needed set median 0.227, judging median 0.001
 OBS positions of games, seed 1: mean loss of the 400 judged, capped at 1000 centipawns: 108.6
 OBS positions of games, seed 2: right trace, the proposer bstar: 400 positions, 400 judged, 0 not (no move, or the outside program gave no line)
 OBS positions of games, seed 2: bins: fine 322, declined 5, too_shallow 21, no_question 8, missed_gain 28, quiet 16; a loss is 150 centipawns or more by the outside program at depth 14
@@ -410,7 +440,7 @@ OBS positions of games, seed 2: of 78 losses: 26 shown by a question we have (de
 OBS positions of games, seed 2: too shallow: seen at plies on, [2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 4, 5, 5, 5, 5, 5, 7, 9, 9]
 OBS positions of games, seed 2: questions asked a position: median 6.0, mean 6.56, most 19; in all 2624
 OBS positions of games, seed 2: the plan (the planner wishes): asked in 400 positions, picked the move in 122; moves tried 307; questions of their side's readings 1724
-OBS TIME positions of games, seed 2: seconds a position: reading and the needed set median 0.200, judging median 0.000
+OBS TIME positions of games, seed 2: seconds a position: reading and the needed set median 0.202, judging median 0.001
 OBS positions of games, seed 2: mean loss of the 400 judged, capped at 1000 centipawns: 101.4
 OBS positions of games, seed 3: right trace, the proposer bstar: 400 positions, 400 judged, 0 not (no move, or the outside program gave no line)
 OBS positions of games, seed 3: bins: fine 306, declined 7, too_shallow 27, no_question 11, missed_gain 18, quiet 31; a loss is 150 centipawns or more by the outside program at depth 14
@@ -418,11 +448,20 @@ OBS positions of games, seed 3: of 94 losses: 34 shown by a question we have (de
 OBS positions of games, seed 3: too shallow: seen at plies on, [2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 5, 5, 5, 5, 6, 7, 7, 9, 9]
 OBS positions of games, seed 3: questions asked a position: median 6.0, mean 6.58, most 24; in all 2630
 OBS positions of games, seed 3: the plan (the planner wishes): asked in 400 positions, picked the move in 130; moves tried 361; questions of their side's readings 2250
-OBS TIME positions of games, seed 3: seconds a position: reading and the needed set median 0.264, judging median 0.000
+OBS TIME positions of games, seed 3: seconds a position: reading and the needed set median 0.265, judging median 0.001
 OBS positions of games, seed 3: mean loss of the 400 judged, capped at 1000 centipawns: 109.1
-OBS TIME the part `positions`: 74.8 seconds by the clock
+OBS TIME the part `positions`: 74.5 seconds by the clock
 OBS one whole game, the engine against itself from the first position, 5.0 seconds a move at most, 400 moves at most: 86 moves made, every move legal: True; it stopped because: the rules; the result 0-1; the end by the rules: checkmate
 OBS one whole game, its last position: 2b1k2r/1p2b1pp/2pp4/4pp2/1p6/2q2NP1/7P/rK2RR2 w k - 6 44
-OBS TIME one whole game: 21.5 seconds in all; the slowest move 0.84 seconds, inside the 5.0 stated: True
+OBS TIME one whole game: 21.5 seconds in all; the slowest move 0.83 seconds, inside the 5.0 stated: True
 OBS TIME the part `game`: 21.5 seconds by the clock
+OBS MATCH whole games: 200 against the outside program held to the rating 1320, 0.05 seconds a move for it, 2 random plies first, colours in turn; 198 ended by the rules, 2 not ended at 300 plies (each counted a half), 0 broken (an error, left out)
+OBS MATCH whole games: SCORE 0.320 of 200 games (won 45, drawn 36, lost 117); one standard error 0.029
+OBS MATCH whole games, ours white: score 0.255 of 100 (won 18, drawn 15, lost 67)
+OBS MATCH whole games, ours black: score 0.385 of 100 (won 27, drawn 21, lost 50)
+OBS MATCH whole games, a decision of ours (9977 decisions): questions asked median 5, mean 5.96, most 43; positions made by the lambda search median 7632, mean 13136, most 667759; seconds median 0.056, most 3.43
+OBS MATCH whole games, how the games ended: checkmate 162, insufficient material 1, not ended 2, stalemate 2, threefold repetition 33; plies a game median 89.5
+OBS MATCH whole games, the 33 drawn by repetition, by the material at the end (ours less theirs, the standard worths): ours ahead by 3 or more 9, within 2 either way 7, theirs ahead by 3 or more 17
+OBS MATCH whole games, the 117 lost: plies a game median 89, the shortest 34
+OBS TIME the part `match`: 279.7 seconds by the clock
 ```

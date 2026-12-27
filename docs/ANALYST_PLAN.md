@@ -25537,3 +25537,45 @@ WEAK, said: one run; the outside program at depth 14 labels the positions; `sett
   the record does not carry; the puzzle set is the file's working rows and will be looked at from now on (seed 3 too).
 NOT BUILT: the score of whole games (R11); the mark of proved or estimated (R12); the measure on another kind of the loop.
 COHERENCE CHECK AFTER: `scripts/check_analysis_one_design.py` RESULT: ALL CHECKS PASS; `piece_index check` in the commit.
+
+### ROADMAP R11 (2026-12-27): THE ENGINE BEHIND UCI, AND A SCORE OF WHOLE GAMES (SYSTEM_SPEC 1, strength over whole games; 9, 'DERIVED FACTS', (61))
+HIS WORD: "Okay, I don't need a new chat. Continue with R11."
+SEARCHED BEFORE BUILDING (`piece_index search` uci, match, gauntlet, rating, whole games, elo): `catspace/deployment/server/uci_engine.py`
+  is the shell of the summer's engine (the field, its search, the approach `bootstrap_mate`) and of the container: LEFT AS IT IS, a
+  second shell written (said in the spec; decision D7 of the roadmap). The older match harnesses (`player.py`, the gauntlet harness,
+  the `*_play.py` files of plans 78 and 79) each play an older player; from `player.py` the way the outside program is held to a rating
+  was taken (`UCI_LimitStrength`, `UCI_Elo` 1320), and from plan 88 the form of the match (200 games, 50 ms a move, two random plies).
+  REUSED: `Engine.take`, `Session.apply` and `read`; `right_trace.trace` for the count of questions; `right_trace.material`.
+INTERFACE (written before the body): `uci.Shell.handle(line) -> lines`; `uci.info_line`, `uci.read_info`; `measure.play_one(i) -> row`;
+  `measure.match(to, games) -> OBS lines`. Who calls: a match runner, `measure.run`, the tests.
+BUILT: `catspace/engine/uci.py`; `lambda_search.MADE`, a count of positions that enters no decision; the part `match` of
+  `catspace/engine/measure.py` with its lines left out of `same`; `tests/test_uci.py` (5 tests), two tests more in `tests/test_measure.py`.
+THE BUDGET, said: the loop by questions has no limit on positions to fix; it stops by itself. The cost of a decision is printed.
+THE FIRST MATCH (before the two lines on repetition and on lost games were added):
+  OBS MATCH whole games: SCORE 0.278 of 200 games (won 28, drawn 53, lost 117); one standard error 0.026
+  OBS MATCH whole games, ours white: score 0.265 of 100 (won 12, drawn 28, lost 59)
+  OBS MATCH whole games, ours black: score 0.290 of 100 (won 16, drawn 25, lost 58)
+  OBS MATCH whole games, a decision of ours (10270 decisions): questions asked median 5.0, mean 5.67, most 38; positions made by the lambda search median 7101.5, mean 12259, most 761548; seconds median 0.051, most 3.52
+  OBS MATCH whole games, how the games ended: checkmate 145, not ended 2, threefold repetition 53; plies a game median 89.0
+THE SECOND MATCH, the same engine (the baseline file):
+  OBS MATCH whole games: 200 against the outside program held to the rating 1320, 0.05 seconds a move for it, 2 random plies first, colours in turn; 198 ended by the rules, 2 not ended at 300 plies (each counted a half), 0 broken (an error, left out)
+  OBS MATCH whole games: SCORE 0.320 of 200 games (won 45, drawn 36, lost 117); one standard error 0.029
+  OBS MATCH whole games, ours white: score 0.255 of 100 (won 18, drawn 15, lost 67)
+  OBS MATCH whole games, ours black: score 0.385 of 100 (won 27, drawn 21, lost 50)
+  OBS MATCH whole games, a decision of ours (9977 decisions): questions asked median 5, mean 5.96, most 43; positions made by the lambda search median 7632, mean 13136, most 667759; seconds median 0.056, most 3.43
+  OBS MATCH whole games, how the games ended: checkmate 162, insufficient material 1, not ended 2, stalemate 2, threefold repetition 33; plies a game median 89.5
+  OBS MATCH whole games, the 33 drawn by repetition, by the material at the end (ours less theirs, the standard worths): ours ahead by 3 or more 9, within 2 either way 7, theirs ahead by 3 or more 17
+  OBS MATCH whole games, the 117 lost: plies a game median 89, the shortest 34
+  OBS TIME the part `match`: 279.7 seconds by the clock
+THE OTHER THREE PARTS printed the lines of R1's baseline again in both runs (`measure same`: THE SAME).
+WHAT IT SAYS, with care: two matches of one engine, 0.278 and 0.320, apart by more than one standard error of either; the wins and the
+  draws moved between them and the losses did not (117 and 117). So a change is to be read against a spread of about this size, and
+  one match decides little. Most games are lost and most end in mate. A decision costs about six questions; the positions made are
+  some thousands at the median with a long tail. In the second match, of the 33 games drawn by repetition ours was ahead by 3 or more
+  in material in 9: the engine repeats where it stands better (roadmap item R16). Beside the working-space engine of 2026-12-17
+  (line 23161 above: 0.310 and 0.347 in two matches at 4504 positions a decision) the score is of the same size; the two were not
+  played on the same day's opponent and no more is said.
+WEAK, said: one opponent at one setting; its play is by chance and cannot be seeded from here; a game not ended counts a half; the
+  count of positions leaves out what the planner's own reading makes; the games were not read against the board one by one.
+NOT BUILT: a rating; other opponents; a limit on positions as a kind of the loop; the older shell moved or renamed.
+COHERENCE CHECK AFTER: `scripts/check_analysis_one_design.py` and `piece_index check` in the commit.

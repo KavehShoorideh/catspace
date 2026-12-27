@@ -43,6 +43,7 @@ import chess
 import cs_threats
 
 MATE = cs_threats.MATE
+MADE = [0]   # THE COUNT of positions made by every search asked since the process began: read before and after a decision by who measures it (`uci.py`); it enters no decision
 MOVES = 2   # the attacker's own moves a threat of order 1 is read to: the least there is for order 1, and the most asked at first (the head)
 
 
@@ -51,6 +52,7 @@ def threats(fen: str, white: bool, order: int = 1, moves: int = MOVES, replies: 
     if moves < 1 or (order == 1 and moves < 2):
         raise ValueError("order 0 is one own move; a threat of order 1 needs two")
     t = cs_threats.lambda_threats(fen, white, order=order, depth=2 * moves - 1 if order else 3, replies=replies)
+    MADE[0] += t["made"]
     b = chess.Board(fen)
     if t["passed"]:
         b.push(chess.Move.null())

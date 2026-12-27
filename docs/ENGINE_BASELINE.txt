@@ -7,7 +7,7 @@ OBS puzzles questions asked a decision: median 5.0, mean 5.55, most 26; in all 3
 OBS puzzles, the first move, how the answer stands (settled: the reading ended by itself and every topic the choice rests on has one value, not a range): settled and right 250, settled and wrong 127, not settled and right 21, not settled and wrong 2
 OBS puzzles, the first move, where the reading says it mates: 55; right 55
 OBS puzzles, the mark `how` the record carries on its stages, by decision: not from the table 674
-OBS TIME puzzles: seconds a puzzle median 0.033, in all 54.0 (summed over the workers)
+OBS TIME puzzles: seconds a puzzle median 0.032, in all 53.7 (summed over the workers)
 OBS TIME the part `puzzles`: 5.7 seconds by the clock
 OBS positions of games, seed 1: right trace, the proposer bstar: 400 positions, 400 judged, 0 not (no move, or the outside program gave no line)
 OBS positions of games, seed 1: bins: fine 303, declined 6, too_shallow 23, no_question 9, missed_gain 31, quiet 28; a loss is 150 centipawns or more by the outside program at depth 14
@@ -15,7 +15,7 @@ OBS positions of games, seed 1: of 97 losses: 29 shown by a question we have (de
 OBS positions of games, seed 1: too shallow: seen at plies on, [2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 5, 5, 5, 5, 5, 5, 7, 7, 7, 8, 8, 9, 9]
 OBS positions of games, seed 1: questions asked a position: median 6.0, mean 6.57, most 28; in all 2626
 OBS positions of games, seed 1: the plan (the planner wishes): asked in 400 positions, picked the move in 126; moves tried 285; questions of their side's readings 1603
-OBS TIME positions of games, seed 1: seconds a position: reading and the needed set median 0.235, judging median 0.001
+OBS TIME positions of games, seed 1: seconds a position: reading and the needed set median 0.227, judging median 0.001
 OBS positions of games, seed 1: mean loss of the 400 judged, capped at 1000 centipawns: 108.6
 OBS positions of games, seed 2: right trace, the proposer bstar: 400 positions, 400 judged, 0 not (no move, or the outside program gave no line)
 OBS positions of games, seed 2: bins: fine 322, declined 5, too_shallow 21, no_question 8, missed_gain 28, quiet 16; a loss is 150 centipawns or more by the outside program at depth 14
@@ -23,7 +23,7 @@ OBS positions of games, seed 2: of 78 losses: 26 shown by a question we have (de
 OBS positions of games, seed 2: too shallow: seen at plies on, [2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 4, 5, 5, 5, 5, 5, 7, 9, 9]
 OBS positions of games, seed 2: questions asked a position: median 6.0, mean 6.56, most 19; in all 2624
 OBS positions of games, seed 2: the plan (the planner wishes): asked in 400 positions, picked the move in 122; moves tried 307; questions of their side's readings 1724
-OBS TIME positions of games, seed 2: seconds a position: reading and the needed set median 0.200, judging median 0.000
+OBS TIME positions of games, seed 2: seconds a position: reading and the needed set median 0.202, judging median 0.001
 OBS positions of games, seed 2: mean loss of the 400 judged, capped at 1000 centipawns: 101.4
 OBS positions of games, seed 3: right trace, the proposer bstar: 400 positions, 400 judged, 0 not (no move, or the outside program gave no line)
 OBS positions of games, seed 3: bins: fine 306, declined 7, too_shallow 27, no_question 11, missed_gain 18, quiet 31; a loss is 150 centipawns or more by the outside program at depth 14
@@ -31,10 +31,19 @@ OBS positions of games, seed 3: of 94 losses: 34 shown by a question we have (de
 OBS positions of games, seed 3: too shallow: seen at plies on, [2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 5, 5, 5, 5, 6, 7, 7, 9, 9]
 OBS positions of games, seed 3: questions asked a position: median 6.0, mean 6.58, most 24; in all 2630
 OBS positions of games, seed 3: the plan (the planner wishes): asked in 400 positions, picked the move in 130; moves tried 361; questions of their side's readings 2250
-OBS TIME positions of games, seed 3: seconds a position: reading and the needed set median 0.264, judging median 0.000
+OBS TIME positions of games, seed 3: seconds a position: reading and the needed set median 0.265, judging median 0.001
 OBS positions of games, seed 3: mean loss of the 400 judged, capped at 1000 centipawns: 109.1
-OBS TIME the part `positions`: 74.8 seconds by the clock
+OBS TIME the part `positions`: 74.5 seconds by the clock
 OBS one whole game, the engine against itself from the first position, 5.0 seconds a move at most, 400 moves at most: 86 moves made, every move legal: True; it stopped because: the rules; the result 0-1; the end by the rules: checkmate
 OBS one whole game, its last position: 2b1k2r/1p2b1pp/2pp4/4pp2/1p6/2q2NP1/7P/rK2RR2 w k - 6 44
-OBS TIME one whole game: 21.5 seconds in all; the slowest move 0.84 seconds, inside the 5.0 stated: True
+OBS TIME one whole game: 21.5 seconds in all; the slowest move 0.83 seconds, inside the 5.0 stated: True
 OBS TIME the part `game`: 21.5 seconds by the clock
+OBS MATCH whole games: 200 against the outside program held to the rating 1320, 0.05 seconds a move for it, 2 random plies first, colours in turn; 198 ended by the rules, 2 not ended at 300 plies (each counted a half), 0 broken (an error, left out)
+OBS MATCH whole games: SCORE 0.320 of 200 games (won 45, drawn 36, lost 117); one standard error 0.029
+OBS MATCH whole games, ours white: score 0.255 of 100 (won 18, drawn 15, lost 67)
+OBS MATCH whole games, ours black: score 0.385 of 100 (won 27, drawn 21, lost 50)
+OBS MATCH whole games, a decision of ours (9977 decisions): questions asked median 5, mean 5.96, most 43; positions made by the lambda search median 7632, mean 13136, most 667759; seconds median 0.056, most 3.43
+OBS MATCH whole games, how the games ended: checkmate 162, insufficient material 1, not ended 2, stalemate 2, threefold repetition 33; plies a game median 89.5
+OBS MATCH whole games, the 33 drawn by repetition, by the material at the end (ours less theirs, the standard worths): ours ahead by 3 or more 9, within 2 either way 7, theirs ahead by 3 or more 17
+OBS MATCH whole games, the 117 lost: plies a game median 89, the shortest 34
+OBS TIME the part `match`: 279.7 seconds by the clock

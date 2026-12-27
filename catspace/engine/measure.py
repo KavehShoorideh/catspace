@@ -1,9 +1,10 @@
-"""THE STANDING MEASURE OF THE ENGINE: THE SAME RUN EVERY TIME, IN THREE PARTS (2026-12-27, roadmap item R1; SYSTEM_SPEC 1, 'THE NORTH STAR
-AND THE TWO MEASURES', and 9, 'DERIVED FACTS', (60); Kaveh: "human-like reasoning for puzzles, and then strength for the full game").
+"""THE STANDING MEASURE OF THE ENGINE: THE SAME RUN EVERY TIME, IN FOUR PARTS (2026-12-27, roadmap items R1 and R11; SYSTEM_SPEC 1, 'THE
+NORTH STAR AND THE TWO MEASURES', and 9, 'DERIVED FACTS', (60), (61); Kaveh: "human-like reasoning for puzzles, and then strength for the
+full game").
 
 What it is: one command that measures THE engine (`engine()`, the default of `interface.LOOPS`) on fixed inputs and prints OBS lines.
-It decides no move and nothing reads it into a decision. It is the half of the measure for SINGLE POSITIONS, with one whole game played
-to show the engine can play one; the score of whole games against another player is not here (roadmap item R11).
+It decides no move and nothing reads it into a decision. The first three parts are the half of the measure for SINGLE POSITIONS, with
+one whole game played to show the engine can play one; the part `match` is the other half, the score of WHOLE GAMES.
   `puzzles`    PUZZLES WITH A KNOWN ANSWER: `PUZZLES` rows of the Lichess puzzle file, every `STRIDE`th of its first `ROWS` rows (the
                working rows of `ends_bench.py`; its held-out rows are not touched). The puzzle's first move is applied, then the engine is
                asked for each of our moves in turn, the puzzle's own reply applied between. RIGHT: every move of ours is the solution's,
@@ -17,18 +18,30 @@ to show the engine can play one; the score of whole games against another player
   `game`       ONE WHOLE GAME, the engine against itself from the first position, `GAME_SECONDS` a move, `GAME_MOST` moves at most:
                did it end by the rules, was every move legal (checked on a board of our own, not the session's), the slowest move.
 
-    python -m catspace.engine.measure run [--parts puzzles,positions,game] [--to DIR]     the OBS lines, printed and written to DIR/obs.txt
+  `match`      WHOLE GAMES AGAINST ANOTHER PLAYER (R11): `GAMES` games against the outside program held to the rating `RATING` (its own
+               setting `UCI_Elo`), `THEIR_SECONDS` a move for it, as the matches of 2026-12-17 were played; `OPENING` random plies first
+               from the game's seed, colours in turn. OUR SIDE IS THE ENGINE BEHIND ITS UCI SHELL (`uci.py`), one process a worker, so
+               the shell is what is measured. The engine reads each position TO ITS OWN END (`GAME_SECONDS` is a limit it does not
+               meet); what a decision cost is printed beside the score: the questions asked and the positions the lambda search made
+               (Kaveh 2026-12-17: strength at a small number of positions a decision). A game not ended at `MATCH_MOST` plies counts a
+               half. THE OUTSIDE PROGRAM HELD TO A RATING PLAYS BY CHANCE, so this part differs from run to run: its lines begin
+               `OBS MATCH`, carry one standard error, and are left out by `same`.
+
+    python -m catspace.engine.measure run [--parts puzzles,positions,game,match] [--to DIR]     the OBS lines, printed and written to DIR/obs.txt
     python -m catspace.engine.measure same FILE_A FILE_B                                  the OBS lines that differ (those of time left out)
 
-`run(parts, to) -> lines`; `same(a, b) -> differences`: two runs are THE SAME where every OBS line but those beginning `OBS TIME` is equal.
+`run(parts, to) -> lines`; `same(a, b) -> differences`: two runs are THE SAME where every OBS line but those beginning `OBS TIME` or
+`OBS MATCH` is equal.
 Takes: nothing but the fixed inputs named here. Gives: OBS lines; rows under `paths.experiment("engine_measure", ...)`.
 Who calls: a person after a change to the engine; `tests/test_measure.py`. The baseline is `docs/ENGINE_BASELINE.txt` (roadmap section 6).
 THE KIND MEASURED is `KIND`, and a test holds that it is what `engine()` makes with no option.
 THE OUTSIDE PROGRAM labels the positions of games (the door `right_trace.JUDGES`) and enters no decision; its answers are kept in the
 cache of the right trace, so a second run asks it only where a move changed.
-INVENTED, named: `PUZZLES`, `STRIDE`, `ROWS`, `N`, `SEEDS`, the plies 16 to 50, `CAP`, `GAME_SECONDS`, `GAME_MOST`, `EXPIRES`.
+INVENTED, named: `PUZZLES`, `STRIDE`, `ROWS`, `N`, `SEEDS`, the plies 16 to 50, `CAP`, `GAME_SECONDS`, `GAME_MOST`, `EXPIRES`, `GAMES`,
+`RATING` (the lowest the outside program takes), `THEIR_SECONDS`, `OPENING`, `MATCH_MOST`, `MATCH_SEED`.
 NOT IN IT, said: a mark of proved or estimated on the answer (the record of the loop by questions carries `how` = `not from the table`
-on every stage, so `settled` is the nearest thing it says; roadmap item R12); a score of whole games (R11); any check that an
+on every stage, so `settled` is the nearest thing it says; roadmap item R12); a rating of the engine (one opponent at one setting
+gives a score, not a rating); a limit on the positions of a decision (the loop has none: it stops by itself); any check that an
 explanation is good; more than one run (one run of each part: directions, not verdicts).
 """
 from __future__ import annotations
@@ -56,7 +69,9 @@ PUZZLES, STRIDE, ROWS = 400, 500, 200000          # INVENTED (the head): 400 puz
 N, SEEDS, FROM_PLY, TO_PLY, CAP = 400, (1, 2, 3), 16, 50, 1000   # INVENTED (the head)
 GAME_SECONDS, GAME_MOST = 5.0, 400                # INVENTED (the head)
 EXPIRES = 1800.0                                  # INVENTED: seconds after which a part stops and says so; what is done is kept
-PARTS = ("puzzles", "positions", "game")
+GAMES, RATING, THEIR_SECONDS, OPENING, MATCH_MOST, MATCH_SEED = 200, 1320, 0.05, 2, 300, 110000   # INVENTED (the head); the first four as on 2026-12-17
+PARTS = ("puzzles", "positions", "game", "match")
+NOT_COMPARED = ("OBS TIME", "OBS MATCH")          # the lines `same` leaves out: of time, and of the match (the other player plays by chance)
 # THE KIND MEASURED: the options of the loop by questions as `engine()` makes it (`tests/test_measure.py` holds the two equal)
 KIND = {"loop": "by_questions", "proposer": "bstar", "planner": "wishes", "standing": "as_promising"}
 BANDS = ((0, 1200, "under 1200"), (1200, 1800, "1200 to 1799"), (1800, 9999, "1800 and over"))
@@ -221,6 +236,110 @@ def game(to: str | None = None, fen: str = chess.STARTING_FEN, seconds: float = 
             f"OBS TIME one whole game: {time.time() - t0:.1f} seconds in all; the slowest move {max(took, default=0):.2f} seconds, inside the {seconds} stated: {max(took, default=0) <= seconds}"]
 
 
+# ---------------------------------------------------------------------------------------------------- whole games against another player
+_OURS = _THEIRS = None
+
+
+def _players():
+    """One process of our engine behind its shell and one of the outside program, kept by the worker."""
+    global _OURS, _THEIRS
+    import chess.engine
+    if _OURS is None:
+        _OURS = chess.engine.SimpleEngine.popen_uci([sys.executable, "-m", "catspace.engine.uci"], timeout=60)
+        _THEIRS = chess.engine.SimpleEngine.popen_uci("stockfish")
+        _THEIRS.configure({"UCI_LimitStrength": True, "UCI_Elo": RATING, "Threads": 1, "Hash": 16})
+    return _OURS, _THEIRS
+
+
+def play_one(i: int) -> dict:
+    """ONE GAME of the match (the head): game `i`, ours white where `i` is even. The row with every decision of ours counted."""
+    import random
+
+    import chess.engine
+
+    from catspace.engine import uci as UCI
+    row = {"game": i, "ours": "white" if i % 2 == 0 else "black", "decisions": [], "error": None}
+    b = chess.Board()
+    try:
+        ours, theirs = _players()
+        rng = random.Random(MATCH_SEED + i)
+        for _ in range(OPENING):
+            b.push(rng.choice(sorted(b.legal_moves, key=lambda m: m.uci())))
+        while not b.is_game_over(claim_draw=True) and len(b.move_stack) < MATCH_MOST:
+            if (b.turn == chess.WHITE) == (row["ours"] == "white"):
+                got = ours.play(b, chess.engine.Limit(time=GAME_SECONDS), info=chess.engine.INFO_ALL)
+                d = UCI.read_info(got.info.get("string", ""))
+                if d is None:
+                    raise ValueError(f"our engine gave no count: {got.info.get('string')!r}")
+                row["decisions"].append(d)
+            else:
+                got = theirs.play(b, chess.engine.Limit(time=THEIR_SECONDS))
+            if got.move is None:
+                raise ValueError("no move was given")
+            b.push(got.move)
+    except Exception as e:   # counted, not hidden; the players are made again for the next game
+        global _OURS, _THEIRS
+        row["error"] = repr(e)[:200]
+        for x in (_OURS, _THEIRS):
+            try:
+                x.quit()
+            except Exception:
+                pass
+        _OURS = _THEIRS = None
+    end = b.outcome(claim_draw=True)
+    us = row["ours"] == "white"
+    row.update(material=RT.material(b, us), plies=len(b.move_stack), ended=end.termination.name.lower() if end else None,
+               points=0.5 if end is None or end.winner is None else 1.0 if end.winner == us else 0.0, san=chess.Board().variation_san(b.move_stack))
+    return row
+
+
+def match_lines(rows: list) -> list:
+    tag = "OBS MATCH whole games"
+    ok = [r for r in rows if not r["error"]]
+    out = [f"{tag}: {len(rows)} against the outside program held to the rating {RATING}, {THEIR_SECONDS} seconds a move for it, {OPENING} random plies first, colours in turn; "
+           f"{sum(r['ended'] is not None for r in ok)} ended by the rules, {sum(r['ended'] is None for r in ok)} not ended at {MATCH_MOST} plies (each counted a half), {len(rows) - len(ok)} broken (an error, left out)"]
+    if not ok:
+        return out
+    count = lambda rs: f"won {sum(r['points'] == 1.0 and r['ended'] is not None for r in rs)}, drawn {sum(r['points'] == 0.5 and r['ended'] is not None for r in rs)}, lost {sum(r['points'] == 0.0 for r in rs)}"
+    pts = [r["points"] for r in ok]
+    err = statistics.stdev(pts) / len(pts) ** 0.5 if len(pts) > 1 else 0.0
+    out.append(f"{tag}: SCORE {statistics.mean(pts):.3f} of {len(ok)} games ({count(ok)}); one standard error {err:.3f}")
+    for side in ("white", "black"):
+        rs = [r for r in ok if r["ours"] == side]
+        if rs:
+            out.append(f"{tag}, ours {side}: score {statistics.mean(r['points'] for r in rs):.3f} of {len(rs)} ({count(rs)})")
+    ds = [d for r in ok for d in r["decisions"]]
+    if ds:
+        q, p, t = [d["questions"] for d in ds], [d["positions"] for d in ds], [d["seconds"] for d in ds]
+        out.append(f"{tag}, a decision of ours ({len(ds)} decisions): questions asked median {statistics.median(q)}, mean {statistics.mean(q):.2f}, most {max(q)}; "
+                   f"positions made by the lambda search median {statistics.median(p)}, mean {statistics.mean(p):.0f}, most {max(p)}; seconds median {statistics.median(t):.3f}, most {max(t):.2f}")
+    ends = Counter(r["ended"] or "not ended" for r in ok)
+    out.append(f"{tag}, how the games ended: " + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in sorted(ends.items())) + f"; plies a game median {statistics.median(r['plies'] for r in ok)}")
+    rep = [r for r in ok if r["ended"] in ("threefold_repetition", "fivefold_repetition") and "material" in r]
+    if rep:
+        out.append(f"{tag}, the {len(rep)} drawn by repetition, by the material at the end (ours less theirs, the standard worths): ours ahead by 3 or more {sum(r['material'] >= 3 for r in rep)}, "
+                   f"within 2 either way {sum(abs(r['material']) <= 2 for r in rep)}, theirs ahead by 3 or more {sum(r['material'] <= -3 for r in rep)}")
+    lost = [r for r in ok if r["points"] == 0.0]
+    if lost:
+        out.append(f"{tag}, the {len(lost)} lost: plies a game median {statistics.median(r['plies'] for r in lost)}, the shortest {min(r['plies'] for r in lost)}")
+    return out
+
+
+def match(to: str | None = None, games: int = GAMES, workers: int | None = None, seconds: float = EXPIRES) -> list:
+    import multiprocessing as mp
+    rows, end = [], time.time() + seconds
+    with mp.Pool(workers or mp.cpu_count()) as pool:
+        for row in pool.imap(play_one, range(games)):
+            rows.append(row)
+            if time.time() > end:   # the part expires: what is done is kept, and the first line says how many were played
+                break
+        pool.terminate()   # the workers' players read the end of their input and stop
+    if to:
+        with open(os.path.join(to, "match.jsonl"), "w") as f:
+            f.writelines(json.dumps(r) + "\n" for r in rows)
+    return match_lines(rows)
+
+
 # ---------------------------------------------------------------------------------------------------- the run, and two runs compared
 def run(parts=PARTS, to: str | None = None) -> list:
     to = to or folder()
@@ -229,7 +348,7 @@ def run(parts=PARTS, to: str | None = None) -> list:
     lines = [f"OBS the engine measured: {', '.join(f'{k} {v}' for k, v in kind.items())}" + ("" if kind == KIND else f"; NOT the kind this file names ({KIND})")]
     for p in parts:
         t0 = time.time()
-        got = {"puzzles": puzzles, "positions": positions, "game": game}[p](to)
+        got = {"puzzles": puzzles, "positions": positions, "game": game, "match": match}[p](to)
         got.append(f"OBS TIME the part `{p}`: {time.time() - t0:.1f} seconds by the clock")
         for line in got:
             print(line, flush=True)
@@ -241,8 +360,8 @@ def run(parts=PARTS, to: str | None = None) -> list:
 
 
 def obs(text: str) -> list:
-    """The OBS lines of a text that are not lines of time."""
-    return [x.strip() for x in text.splitlines() if x.strip().startswith("OBS ") and not x.strip().startswith("OBS TIME")]
+    """The OBS lines of a text that are compared: not those of time, not those of the match (`NOT_COMPARED`)."""
+    return [x.strip() for x in text.splitlines() if x.strip().startswith("OBS ") and not x.strip().startswith(NOT_COMPARED)]
 
 
 def same(a: str, b: str) -> list:
@@ -261,7 +380,7 @@ def main(argv: list[str]) -> int:
             return 2
         with open(argv[1]) as fa, open(argv[2]) as fb:
             diff = same(fa.read(), fb.read())
-        print("\n".join(diff) if diff else "THE SAME: every OBS line but those of time is equal")
+        print("\n".join(diff) if diff else "THE SAME: every OBS line but those of time and of the match is equal")
         return 1 if diff else 0
     opt = {"--parts": ",".join(PARTS), "--to": ""}
     argv = argv[1:]
