@@ -25745,3 +25745,17 @@ WEAK, said: one match each against a player that plays by chance; the slowest de
 NOT BUILT: R19; the draw wanted by a side behind; a position their reply brings back.
 COHERENCE CHECK AFTER: in the commit.
 
+## ROADMAP R16, a correction (2026-12-27)
+
+WRONG ABOVE: "unfinished at 300 plies, 5 without and 12 with. The engine no longer gives the draw away; it does not yet know how to
+win what it holds." I read the count without looking at the games. Looked at (a scratch program over the baseline `match.jsonl`):
+  OBS match rows: 200 ; unfinished at 300 plies: 12 ; material ours less theirs in those: [-18, -14, -14, -8, -7, -6, -5, -5, -5, -4, -4, 0]
+  so in 11 of the 12 ours is behind (a lone king against a rook, against a queen and a rook, against two queens ...): the other
+  player, held to its rating, did not mate.
+WHERE OURS WAS AHEAD AND DID NOT WIN, from the same file (the pieces at the end, ours then theirs, the kings left out):
+  drawn by repetition: PPPPPR against nothing (ahead by 10); NNPPPPR against PPQ (4); PPPPRR against PPQ (3)
+  drawn by the fifty moves: PQ against nothing (10)
+  stalemate: BPPPPR against nothing (12); NPR against nothing (9)
+  That is about 6 of 200. It is real (a lone king is not mated with a queen in hand) and small beside 130 lost.
+WHAT FOLLOWS: the next item is not chosen from this. Roadmap R20 asks where the lost games are lost.
+

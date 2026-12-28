@@ -195,7 +195,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R3 | The four failing guard tests: certificates remade | OPEN |
 | R4 | The positions that a change broke, traced | OPEN |
 | R5 | A first reader of the knowledge: the plan proposer names goals from the advice | CLOSED 2026-12-27 |
-| R6 | A plan held across moves, and goals in sequence | NEXT |
+| R6 | A plan held across moves, and goals in sequence | OPEN |
 | R7 | Missed gains and declined takings: the tactical losses that are left | OPEN |
 | R8 | Is the advice good: each saying measured against games | OPEN |
 | R9 | The smallest learning loop that keeps something play uses | OPEN |
@@ -207,6 +207,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R15 | The last layer: a question about a move answered by the difference of two readings | OPEN |
 | R16 | Games drawn by repetition while ahead: the engine does not know it repeats | CLOSED 2026-12-27 |
 | R19 | The shell under a real clock: a reading checks the time only between rounds | OPEN |
+| R20 | Where the games against the outside program are lost: the first losing decision of each, sorted | NEXT |
 | R17 | The engine's pieces under `catspace/incubator`: the wheel leaves that folder out | OPEN |
 | R18 | The match sees only large changes: four matches of one engine spread from 0.240 to 0.320 | CLOSED 2026-12-27 |
 
@@ -385,9 +386,13 @@ A SECOND DEFECT, found by the review and larger than the first: every runner end
 repetition, before the side to move had chosen. Mended by one rule (`interface.ended`). So the counts of repetition draws written
 before this item (R11's 33 and 53, R2's 26 and 50, R18's 328 of 400) are mostly that defect and are not to be leaned on.
 THE BASELINE IS REPLACED (section 6): the default changed (meant), the end rule changed, three counts of questions moved by 1 to 9.
-WHAT IT LEFT: with the rule, 12 of 200 games against the outside program reach 300 plies unfinished, and 3 are still drawn by
-repetition while ahead: the engine keeps what it has and does not know how to win it. That is R6 (a plan held, goals in sequence),
-now next. A side that is behind and should want the draw: a line in R6. The shell under a real clock: R19.
+WHAT IT LEFT. CORRECTED the same day, after the games were looked at (plan note "ROADMAP R16, a correction"): I first wrote that
+the 12 games unfinished at 300 plies were ours ahead and not won. They are not: in 11 of the 12 ours is BEHIND and the other
+player did not finish. Games where ours held a won ending and did not win it are about 6 of 200 (a rook and five pawns against a
+lone king drawn by repetition; a queen and a pawn against a lone king drawn by the fifty moves; two stalemates with ours far
+ahead). That is real and belongs to R6, and it is small beside the 130 games lost. So R6 is NOT taken next on this evidence:
+the next item is R20, which asks where the lost games are lost. A side that is behind and should want the draw: a line in R6.
+The shell under a real clock: R19.
 
 ### R17. The engine's pieces under `catspace/incubator`. OPEN
 
@@ -424,6 +429,17 @@ they were short.
 WHAT IT LEFT: the kind named to the UCI shell by `setoption`, so that two kinds can also each be scored against the outside
 program (small; taken when a kind other than the default is to be scored there); the logic engine's own table of word lists is
 not bounded (worked around; a line in R17, where the engine's older pieces are gone through).
+
+### R20. Where the games against the outside program are lost. OPEN
+
+Why: 130 of 200 games are lost, 175 end in mate, and the order of the next items (R6 a plan held, R7 the tactical losses) was
+set from positions of games PEOPLE played, not from the games the engine loses. Re-ordered here 2026-12-27 for that reason.
+What: for every lost game of the baseline match, the first decision of ours after which the outside program (at full strength, a
+measurement) says the game has turned by 150 centipawns or more from a position not yet lost; that position sorted by the right
+trace into its bins (declined, too shallow, no question, missed gain, quiet). Then what was on the board: the ply, the material.
+Done when: one table printed by a program: the bins of the first losing decision over the lost games, and the same for the
+decisions after it (is a game lost once or many times), with the item it points at named next.
+Size: one session. Measuring only. Budget: one outside program a worker, every core but two.
 
 ### R19. The shell under a real clock. OPEN
 
