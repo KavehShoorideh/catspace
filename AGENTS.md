@@ -73,6 +73,30 @@ approach and never reaches into a component directly.
     line a capability in the words one would ask with, its paths and its state. The commit that adds or renames a piece adds its
     map line and runs `... piece_index build`; `... piece_index check` fails when either is behind (Kaveh 2026-12-22).
 
+## Working habits
+
+For every agent and sub-agent. They come from a review of one long session's mistakes (Kaveh 2026-12-27 and
+2026-12-28). The one behind all of them: do not move to the next item while the last one holds something unverified.
+
+1. **A surprising number is a defect until traced.** Before it goes into a doc or a report, open the games or rows
+   behind it. Do not infer what happened in a game from a count.
+
+2. **Find where the time goes before designing around it.** Profile one decision or one run first; do not assume
+   which piece is the cost.
+
+3. **Measure cost in the same step as strength.** Every strength number is reported with the positions a decision and
+   the seconds beside it, in the same report and the same commit.
+
+4. **An independent review after each item, not after several.** A defect found late withdraws every number measured
+   on top of it.
+
+5. **Do not carry a known gap from item to item.** A suite that has not run, or a "done when" only partly met, is
+   mended or made a roadmap item before the next item starts.
+
+6. **Every job has a budget.** State the processor, memory and storage budget of a run before starting it, for
+   yourself and for each sub-agent, and keep to it. Run it in one process and watch its memory before going across
+   cores. One hungry job at a time (`catspace/engine/budget.py` holds the worker count and the check).
+
 ## Commands
 
 ```bash
