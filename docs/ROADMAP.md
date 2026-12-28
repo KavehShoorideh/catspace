@@ -219,6 +219,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R20 | Where the games against the outside program are lost: the first losing decision of each, sorted | CLOSED 2026-12-27 |
 | R17 | The engine's pieces under `catspace/incubator`: the wheel leaves that folder out | OPEN |
 | R18 | The match sees only large changes: four matches of one engine spread from 0.240 to 0.320 | CLOSED 2026-12-27 |
+| R22 | The loop's choices of where and how far to read, each behind a written interface, in the inventory | OPEN (added 2026-12-28) |
 
 ### R0. This file; the knowledge work accounted for. CLOSED 2026-12-27
 
@@ -520,6 +521,28 @@ THE DEFAULT STAYS `wishes`. WHAT IT LEFT, as lines of R6 and not new items: 346 
 sides with little to do still go back and forth: before a move that brings a position back is played, a move not yet read that
 goes forward should be asked. And more than half of a decision's time buys 0.024 of score against no planner: the reader in
 Python is the first thing to make cheaper, or to replace, when R6 rebuilds the plan.
+
+### R22. The loop's choices of where and how far to read, each behind a written interface. OPEN (added 2026-12-28)
+
+Why: Kaveh 2026-12-28: "In any place where we're not sure what the approach should be, but we're fairly confident of what
+the piece ought to deliver, then we should write a nice interface and record it in the inventory and in the repo docs";
+asked of the rules for where and how deep to search, which a learning program should be able to replace. AGENTS.md rule 14.
+WHAT IS THERE TODAY (read in the code 2026-12-28): `interface.py` names seven slots with what each takes and gives. Only the
+planner is a piece that can be given from outside (`plans.Planner`). The kinds of the proposer are branches inside the loop
+(`by_questions.py`); the doors `FURTHER`, `AGAIN` and `STANDING` are names tested inside the loop and are not in `SLOTS`; how
+far a reading goes is no slot at all: it is the numbers `lambda_search.MOVES`, `FURTHER_MOVES` and `MOST_ROUNDS`. The
+engine loads nothing learned. `docs/ENGINE_INVENTORY.md` lists files, not slots.
+What: (a) a slot for HOW FAR: it takes the position, the move asked about, what is known of it and the positions left,
+and gives how many own moves the question is read to, or that it is not asked; its first kind gives today's numbers, so
+nothing changes; the further question of R7 becomes a call of it. (b) the proposer, the rule on a position that comes
+back, and the rule on which moves stand, each a piece with that written contract that can be given from outside as the
+planner is, the kinds of today kept. (c) `SLOTS` holds every one; the inventory prints the table of slots (what each
+takes and gives, its kinds, the default, whether a kind can be given from outside) and its check fails when a slot of
+the code is not in the written file; a line in `docs/PIECE_MAP.md`; the decision in the spec.
+Done when: with the default kinds `measure same` prints THE SAME (no behaviour changed); a test gives a made-up kind from
+outside into each slot and sees it called; the inventory's check holds the table.
+Size: one to two sessions. Needs nothing. R9's first candidate (learning when the further question is worth its
+positions) needs it. Its place against R6 is Kaveh's to say; R6 adds a held plan to the same loop, so it is cheaper after this.
 
 ### R12. The grounds of an explanation, held by a check. OPEN
 

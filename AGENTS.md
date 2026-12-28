@@ -73,6 +73,12 @@ approach and never reaches into a component directly.
     line a capability in the words one would ask with, its paths and its state. The commit that adds or renames a piece adds its
     map line and runs `... piece_index build`; `... piece_index check` fails when either is behind (Kaveh 2026-12-22).
 
+14. **Where the approach is unsure and what the piece must deliver is known, write the interface.** The piece becomes a
+    slot with a written contract (what it takes, what it gives, who calls it); the approach of today is its first kind, and
+    another (a learned one, say) can be given in its place without touching the caller. A choice the code makes by a fixed
+    number or a branch on a name is not yet such a slot. Record every slot where the next agent will look: `SLOTS` in
+    `catspace/engine/interface.py`, `docs/ENGINE_INVENTORY.md`, a line in `docs/PIECE_MAP.md`, and the spec (Kaveh 2026-12-28).
+
 ## Working habits
 
 For every agent and sub-agent. They come from a review of one long session's mistakes (Kaveh 2026-12-27 and
