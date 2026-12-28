@@ -323,7 +323,8 @@ def match_lines(rows: list) -> list:
     if ds:
         q, p, t = [d["questions"] for d in ds], [d["positions"] for d in ds], [d["seconds"] for d in ds]
         out.append(f"{tag}, a decision of ours ({len(ds)} decisions): questions asked median {statistics.median(q)}, mean {statistics.mean(q):.2f}, most {max(q)}; "
-                   f"positions made by the lambda search median {statistics.median(p)}, mean {statistics.mean(p):.0f}, most {max(p)}; seconds median {statistics.median(t):.3f}, most {max(t):.2f}")
+                   f"positions made by the lambda search median {statistics.median(p)}, mean {statistics.mean(p):.0f}, most {max(p)}; seconds median {statistics.median(t):.3f}, most {max(t):.2f}; "
+                   f"of all the seconds of our decisions, the plan and its execution took {100 * sum(d.get('plan', 0.0) for d in ds) / max(sum(t), 1e-9):.0f} in a hundred (its reader's positions are not in the count)")
     ends = Counter(r["ended"] or "not ended" for r in ok)
     out.append(f"{tag}, how the games ended: " + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in sorted(ends.items())) + f"; plies a game median {statistics.median(r['plies'] for r in ok)}")
     rep = [r for r in ok if r["ended"] in ("threefold_repetition", "fivefold_repetition") and "material" in r]

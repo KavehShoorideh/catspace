@@ -63,7 +63,7 @@ def test_two_runs_are_the_same_where_every_line_but_those_of_time_is_equal():
 
 
 def test_the_lines_of_the_match_count_what_the_rows_say():
-    d = {"questions": 4, "positions": 100, "seconds": 0.01}
+    d = {"questions": 4, "positions": 100, "seconds": 0.01, "plan": 0.004}
     rows = [{"game": 0, "ours": "white", "decisions": [d, d], "error": None, "plies": 40, "ended": "checkmate", "points": 1.0},
             {"game": 1, "ours": "black", "decisions": [d], "error": None, "plies": 60, "ended": "checkmate", "points": 0.0},
             {"game": 2, "ours": "white", "decisions": [d], "error": None, "plies": 80, "ended": "threefold_repetition", "points": 0.5},
@@ -75,4 +75,5 @@ def test_the_lines_of_the_match_count_what_the_rows_say():
     assert "SCORE 0.500 of 4 games (won 1, drawn 1, lost 1)" in lines[1]
     assert "differ by chance by up to about" in lines[1]   # R18: what one match can and cannot tell is said beside the score
     assert "ours white: score 0.750 of 2" in lines[2] and "ours black: score 0.250 of 2" in lines[3]
+    assert "the plan and its execution took 40 in a hundred" in lines[4]
     assert "(5 decisions): questions asked median 4" in lines[4] and "checkmate 2, not ended 1, threefold repetition 1" in lines[5]

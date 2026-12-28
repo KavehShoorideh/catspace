@@ -31,15 +31,17 @@ NAME = "catspace engine (the loop by questions)"
 SHARE = 30   # INVENTED (the head)
 
 
-def info_line(questions: int, positions: int, seconds: float) -> str:
-    return f"info string questions {questions} positions {positions} seconds {seconds:.4f}"
+def info_line(questions: int, positions: int, seconds: float, plan: float = 0.0) -> str:
+    """`plan`: the seconds of the decision that were the plan and its execution (roadmap R21: the planner's own reading makes
+    positions the count of the lambda search does not hold, so its share of the time is said beside it)."""
+    return f"info string questions {questions} positions {positions} seconds {seconds:.4f} plan {plan:.4f}"
 
 
 def read_info(text: str) -> dict | None:
     """The counts of a decision from the line `info_line` wrote (a match runner's side of it). Not such a line: None."""
     w = text.split()
-    if len(w) == 6 and w[0] == "questions" and w[2] == "positions" and w[4] == "seconds":
-        return {"questions": int(w[1]), "positions": int(w[3]), "seconds": float(w[5])}
+    if len(w) in (6, 8) and w[0] == "questions" and w[2] == "positions" and w[4] == "seconds" and (len(w) == 6 or w[6] == "plan"):
+        return {"questions": int(w[1]), "positions": int(w[3]), "seconds": float(w[5]), "plan": float(w[7]) if len(w) == 8 else 0.0}
     return None
 
 
@@ -112,7 +114,8 @@ class Shell:
         made, t0 = LS.MADE[0], time.time()
         rec = self.session.read(self._limit(words))
         move = (rec["move"] or {}).get("uci")
-        return [info_line(len(RT.trace(rec)), LS.MADE[0] - made, time.time() - t0), f"bestmove {move or '0000'}"]
+        plan = sum(s["seconds"] for s in rec["stages"] if s["data"].get("slot") in ("plan", "execute"))
+        return [info_line(len(RT.trace(rec)), LS.MADE[0] - made, time.time() - t0, plan), f"bestmove {move or '0000'}"]
 
     def handle(self, line: str) -> list:
         words = line.split()

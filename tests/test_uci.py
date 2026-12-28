@@ -27,7 +27,8 @@ def test_go_gives_the_engines_own_move_with_the_count_of_the_decision():
     assert best == "bestmove a1a8" and best.split()[1] == engine().analyse(BACK_RANK)["move"]["uci"]
     d = U.read_info(info[len("info string "):])
     assert d["questions"] >= 0 and d["positions"] > 0 and d["seconds"] >= 0
-    assert U.read_info(U.info_line(6, 1234, 0.25)[len("info string "):]) == {"questions": 6, "positions": 1234, "seconds": 0.25}
+    assert U.read_info(U.info_line(6, 1234, 0.25)[len("info string "):]) == {"questions": 6, "positions": 1234, "seconds": 0.25, "plan": 0.0}
+    assert U.read_info(U.info_line(6, 1234, 0.25, 0.2)[len("info string "):])["plan"] == 0.2 and U.read_info("questions 6 positions 1234 seconds 0.25")["plan"] == 0.0
     assert U.read_info("something else") is None
     # the game is over after the move: no move is given
     s.handle(f"position fen {BACK_RANK} moves a1a8")

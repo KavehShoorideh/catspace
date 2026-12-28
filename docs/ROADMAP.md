@@ -195,7 +195,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R3 | The four failing guard tests: certificates remade | OPEN |
 | R4 | The positions that a change broke, traced | OPEN |
 | R5 | A first reader of the knowledge: the plan proposer names goals from the advice | CLOSED 2026-12-27 |
-| R6 | A plan held across moves, and goals in sequence | OPEN |
+| R6 | A plan held across moves, and goals in sequence | OPEN (lines added by R16 and R21) |
 | R7 | The tactical losses, the bin too shallow first (re-ordered by R20) | NEXT |
 | R8 | Is the advice good: each saying measured against games | OPEN |
 | R9 | The smallest learning loop that keeps something play uses | OPEN |
@@ -207,7 +207,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R15 | The last layer: a question about a move answered by the difference of two readings | OPEN |
 | R16 | Games drawn by repetition while ahead: the engine does not know it repeats | CLOSED 2026-12-27 |
 | R19 | The shell under a real clock: a reading checks the time only between rounds | CLOSED 2026-12-27 |
-| R21 | The planner `wishes` is most of a decision's time, in Python, and its positions are not counted | OPEN |
+| R21 | The planner `wishes` is most of a decision's time, in Python, and its positions are not counted | CLOSED 2026-12-27 |
 | R20 | Where the games against the outside program are lost: the first losing decision of each, sorted | CLOSED 2026-12-27 |
 | R17 | The engine's pieces under `catspace/incubator`: the wheel leaves that folder out | OPEN |
 | R18 | The match sees only large changes: four matches of one engine spread from 0.240 to 0.320 | CLOSED 2026-12-27 |
@@ -486,7 +486,7 @@ NOT DONE, said: a whole game under a clock of a few seconds was not played, whic
 single decisions. `go infinite` still answers at once.
 WHAT IT LEFT: R21.
 
-### R21. The planner `wishes` is most of a decision's time. OPEN
+### R21. The planner `wishes` is most of a decision's time. CLOSED 2026-12-27
 
 Found by R19. Profiled, one decision: of 3.87 seconds, 3.84 were the plan and its execution; its reader made about 370 thousand
 positions in Python where the lambda search made 15 thousand. The count of positions a decision that the match prints leaves the
@@ -497,6 +497,16 @@ against `advice` with `versus`, and say whether the default planner should chang
 the numbers; the kinds stay behind the door either way.
 Done when: the match's line of cost includes the planner, and the three kinds are scored against each other.
 Size: one session.
+CLOSED 2026-12-27 (plan note "ROADMAP R21"). What was done and what was not:
+- THE COST IS SAID, as time and not as positions: the shell's count carries the seconds of the plan and its execution, and the
+  match prints their share: 57 in a hundred of all the seconds of our decisions. The reader's positions are still not counted
+  (it is Python walking a board; counting them means a counter inside the older analyst: not done).
+- `wishes` AGAINST NO PLANNER, 200 openings both colours: 0.524, one standard error 0.008. It earns its place, by a little.
+- `advice` against `wishes` was not played again: R18's run (0.514, level) was before R16 and R7 changed the engine.
+THE DEFAULT STAYS `wishes`. WHAT IT LEFT, as lines of R6 and not new items: 346 of those 400 games ended by repetition, so two
+sides with little to do still go back and forth: before a move that brings a position back is played, a move not yet read that
+goes forward should be asked. And more than half of a decision's time buys 0.024 of score against no planner: the reader in
+Python is the first thing to make cheaper, or to replace, when R6 rebuilds the plan.
 
 ### R12. The grounds of an explanation, held by a check. OPEN
 
@@ -558,6 +568,7 @@ Spec section 13 holds about twenty older questions with no answer. I have not so
 | Date | Item | Outcome |
 |---|---|---|
 | 2026-12-27 | R0 | This file written. Knowledge work: built and tested, not in use; its leftovers are R5, R8, R10. |
+| 2026-12-27 | R21 | The plan and its execution are 57 in a hundred of the seconds of our decisions (now printed by the match). `wishes` against no planner: 0.524 over 400 games, one standard error 0.008: kept as the default. 346 of those 400 games ended by repetition: lines for R6. |
 | 2026-12-27 | R19 | A reading keeps its limit of time: a number of positions enforced by the search's fuse, and a plan that does not begin a piece it has no time for. 0.05 seconds asked: 0.09 at most taken. The slowest decision of the match 5.10 seconds (14.01). Found: the planner `wishes` is most of a decision's time and is not counted (R21). |
 | 2026-12-27 | R7 step 1 | The door `FURTHER`: the move in hand asked what they force within three of their moves; where it falls the proposer is asked again. Against the old kind 0.569 over 400 games; against the outside program 0.362 where it was 0.287; mean loss down on all three samples. Cost: about 3.7 times the positions a decision, and a decision can overstep its time (R19). R7 stays open. |
 | 2026-12-27 | R20 | `lost_games.py`: every decision of the 130 lost games sorted. A lost game holds 12 losing decisions at the median; from positions not yet lost, 7 in 10 losing decisions are tactical, `too_shallow` the largest (187 of 503); from ply 21 to 60, 39 decisions in a hundred lose 150 centipawns or more. R7 is next, R6 after. |

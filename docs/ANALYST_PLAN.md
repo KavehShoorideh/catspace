@@ -25862,3 +25862,25 @@ WHAT IT SAYS, with care: the limit is kept to about a tenth of a second where it
 WEAK, said: `RATE` is invented and of this machine; no whole game under a real clock was played; the planner's own positions are
   still not counted (roadmap R21).
 
+## ROADMAP R21 (2026-12-27): what the planner `wishes` costs and earns
+
+BUILT: the shell's line of a decision carries `plan`, the seconds of the stages of the plan and its execution; the match prints
+  their share. `wishes` AGAINST NO PLANNER, 200 openings both colours:
+  OBS VERSUS `planner=wishes` (A) against `planner=none` (B): 200 openings, each played twice with the colours changed; 200 whole pairs, 0 left out (an error, or one game missing)
+  OBS VERSUS `planner=wishes` (A) against `planner=none` (B): SCORE OF A 0.524 of 400 games (won 33, drawn 353, lost 14); one standard error 0.008, taken over the pairs; a lead under 0.016 is not told from level
+  OBS VERSUS `planner=wishes` (A) against `planner=none` (B), A white: score 0.502 of 200
+  OBS VERSUS `planner=wishes` (A) against `planner=none` (B), A black: score 0.545 of 200
+  OBS VERSUS `planner=wishes` (A) against `planner=none` (B), the pairs: A took both games in 0, B both in 0, level in 155
+  OBS VERSUS `planner=wishes` (A) against `planner=none` (B), how the games ended: checkmate 47, fifty moves 1, not ended 3, stalemate 3, threefold repetition 346; plies a game median 49.0
+  OBS VERSUS `planner=wishes` (A) against `planner=none` (B), questions asked a decision: A median 8, mean 8.44 over 11419; B median 7.0, mean 7.77 over 11370
+  OBS TIME versus: the slowest decision 5.03 seconds
+  OBS TIME versus: 622.0 seconds by the clock; the openings: the first 8 plies of 200 games people played, seed 1
+ONE MATCH for the line of cost (the engine as it is; the third match since R7's first step, after 0.362 and 0.370):
+  OBS MATCH whole games: SCORE 0.385 of 200 games (won 59, drawn 25, lost 105); one standard error 0.031; two matches of this size differ by chance by up to about 0.09 (two standard errors of their difference)
+  OBS MATCH whole games, a decision of ours (12712 decisions): questions asked median 7.0, mean 8.01, most 56; positions made by the lambda search median 18706.5, mean 43215, most 1500001; seconds median 0.098, most 5.20; of all the seconds of our decisions, the plan and its execution took 57 in a hundred (its reader's positions are not in the count)
+WHAT IT SAYS, with care: the plan is more than half of the time of a decision and earns about 0.024 of score against its absence
+  in games between two of our own engines (three standard errors). 346 of the 400 games ended by repetition and half ended by
+  ply 49: where neither side has anything to do the game goes back and forth, the rule of R16 notwithstanding, since that rule
+  orders only among moves already read. Lines for R6.
+WEAK, said: the share is of seconds, in a match that runs a process a core; the reader's positions are not counted.
+
