@@ -9,7 +9,7 @@ import pytest
 
 from catspace.engine import engine
 from catspace.engine import plans as PLN
-from catspace.engine.by_questions import AGAIN, STANDING, Questions
+from catspace.engine.by_questions import AGAIN, FURTHER, STANDING, Questions
 
 OPEN = "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
 FORK = "r4rk1/pb3pp1/np1q1n1p/2pPN3/8/3P2B1/PP2BPPP/R2QK2R b KQ - 0 13"
@@ -122,7 +122,7 @@ def test_after_their_reply_the_kind_advice_reads_again_only_what_the_move_moved(
 
 
 def test_the_kind_advice_in_the_loop_orders_only_standing_moves_and_says_the_sayings():
-    rec = engine("by_questions", planner="advice").analyse(START)
+    rec = engine("by_questions", planner="advice", further="two_moves").analyse(START)   # nothing asked further: the plan is named once
     plan = stages(rec, "plan")
     assert len(plan) == 1 and plan[0]["data"]["kind"] == "advice" and "develop" in plan[0]["data"]["mine"]
     tried = [s["data"] for s in stages(rec, "execute") if "move" in s["data"]]
@@ -164,3 +164,23 @@ def test_a_reply_that_takes_back_what_the_move_did_for_a_saying_lowers_the_margi
     assert ("take the centre", "served, central_pawn 0 to 1") in P.does(b, e4, before)["words"] and P.does(b, e4, before)["margin"] == 1
     assert P.after_reply(b, e4, chess.Move.from_uci("d5e4"), before) == 0      # the pawn is taken: the saying is served no more
     assert P.after_reply(b, e4, chess.Move.from_uci("g8f6"), before) == 1      # a reply that leaves it: the plan outlasts it
+
+
+SHALLOW = "r1bq1rk1/p1ppnpbp/2p3p1/5P2/2B1P3/8/PPP3PP/RNBQ1RK1 b - - 0 9"   # ...d6 loses the bishop's pawn cover to f6 two moves on (a position of the baseline, seed 1)
+
+
+def test_the_move_in_hand_is_asked_one_move_further_and_a_move_that_falls_sends_the_reading_back():
+    """Roadmap R7; SYSTEM_SPEC 9, (67): the door `FURTHER`."""
+    assert FURTHER == ("hand_three", "two_moves")
+    with pytest.raises(ValueError):
+        Questions(SHALLOW, further="ten")
+    old = engine(further="two_moves").analyse(SHALLOW)
+    assert old["move"]["uci"] == "d7d6" and not [s for s in old["stages"] if s["data"].get("question") == "returns_further"]
+    new = engine().analyse(SHALLOW)
+    asked = [s for s in new["stages"] if s["data"].get("question") == "returns_further"]
+    assert [s["data"]["topic"]["about"]["move"] for s in asked][0] == "d7d6" and asked[0]["data"]["outcome"]["width_removed"] == 2
+    assert "it stands" in asked[-1]["text"] and asked[-1]["data"]["topic"]["about"]["move"] == new["move"]["uci"] != "d7d6"
+    assert len({s["data"]["topic"]["about"]["move"] for s in asked}) == len(asked)        # a move is asked further once
+    from catspace.engine.by_questions import after_move
+    import chess as C
+    assert after_move(C.Board(SHALLOW), "d7d6", 1)["forced"] == 0 and after_move(C.Board(SHALLOW), "d7d6", 1, 3)["forced"] == 2

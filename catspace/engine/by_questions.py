@@ -75,6 +75,17 @@ past is not read. WHY NOT: traced in three games (plan note "ROADMAP R16"), a si
 draw, because the check's promise put it alone above every other move at each turn; with itself the engine drew 328 of 400 games so.
 NOT IN IT, named: a side that is behind and should want the draw (nothing here says who is ahead: the bounds are of what a move
 changes); a position their reply brings back; the fifty-move count.
+THE MOVE IN HAND ASKED FURTHER (2026-12-27, roadmap R7; SYSTEM_SPEC 9, (67); the door `FURTHER`). The reading asks of a move what the
+other side obtains at once and what it forces WITHIN A MOVE: their threat, our reply, its carrying out (two own moves of theirs, the
+depth of the first look). The kind `hand_three` (asked): once the reading has ended by itself and a move is in hand, THAT move alone
+is asked what they force within THREE own moves of theirs (the same lambda search, order 1, one own move further; `after_move(...,
+moves=3)`), one question more. Where that is more than was known, the move keeps less by it, the choice is made again among the
+moves read, and the new move in hand is asked the same; it ends where a move in hand has been asked and stands. No count limits
+it: a move is asked once, so it ends within the moves read. This is the verification of the choice of B* taken one step further for the one move that is to be played,
+never for every move. The kind `two_moves` (kept): nothing is asked further. WHY NOT: in the engine's own lost games the largest
+bin of losses is `too shallow`, the reading seeing the loss two or three plies after the move (roadmap R20); asked three moves on
+after the move played, the lambda search says they force something in 25 of 71 such decisions of the baseline samples, against 5.
+NOT IN IT, named: the moves not in hand (a move that looks worse by two moves and is better by three is not found); four moves on.
 THE CONTEST OF AN ANSWER (stage AO; SYSTEM_SPEC 9, (52); `contest`): every answer with a table says over how many moves it was read and
 how many of them are well for the side that answers; from that, how narrowly it held and the SIGNAL, positive where the answer hung on
 the move played (whichever way it came out), negative where it could not have been otherwise. With it how far the reading looked and
@@ -121,6 +132,8 @@ MOST_ROUNDS = 64   # INVENTED (the head)
 PROPOSERS = ("plain", "all", "listed", "bstar")
 BRANCH_ORDER = ("by_stake",)   # which reply of theirs is read first while they think (the head; SYSTEM_SPEC 9, (54) (d))
 EXECUTORS = ("what_if",)   # how the moves toward a plan are ordered and tried (the head; SYSTEM_SPEC 9, (57))
+FURTHER = ("hand_three", "two_moves")   # how far the move in hand is asked what they force (the head, R7)
+FURTHER_MOVES = 3                        # INVENTED (the head): their own moves in the further question
 AGAIN = ("promise_spent", "blind")   # what the choice makes of a move that brings back a position of this game (the head, R16)
 STANDING = ("as_promising", "not_shown_worse")   # which moves the plan may pick among (the head); the first is the one asked
 ENDED_BY_ITSELF = "no topic is given energy"
@@ -155,7 +168,7 @@ def worth(x: int) -> str:
     return "mate" if x >= LS.MATE else "not read" if x == UNKNOWN else f"{x}"
 
 
-def after_move(board: chess.Board, uci: str, order: int) -> dict:
+def after_move(board: chess.Board, uci: str, order: int, moves: int = 2) -> dict:
     """After the move `uci` of the side to move on `board`: what the other side obtains at once (`lost`, by `by`), and, asked with
     order 1, what it forces within a move (`forced`, by `forced_by`); `mates` where the move mates. Who calls: `Questions.after`,
     `hinges.py` (the same question asked of a position nearby)."""
@@ -166,7 +179,7 @@ def after_move(board: chess.Board, uci: str, order: int) -> dict:
         return {"lost": 0, "forced": 0, "by": [], "mates": True}
     if b.is_game_over(claim_draw=False):
         return {"lost": 0, "forced": 0, "by": [], "mates": False}
-    rows = LS.threats(b.fen(), not us, order=order, moves=2 if order else 1, replies=bool(order))["rows"]
+    rows = LS.threats(b.fen(), not us, order=order, moves=moves if order else 1, replies=bool(order))["rows"]
     got = {"mates": False, "lost": max([r["stake"] for r in rows if r["order"] == 0], default=0), "by": [r["san"] for r in rows if r["order"] == 0][:3]}
     if order:
         got["forced"] = max([r["forced"] for r in rows if r["order"] == 1], default=0)
@@ -263,7 +276,10 @@ class Turn:
 
 
 class Questions:
-    def __init__(self, fen: str, proposer: str = "bstar", memory: Known | None = None, listed=(), planner="wishes", standing: str = STANDING[0], again: str = AGAIN[0]):
+    def __init__(self, fen: str, proposer: str = "bstar", memory: Known | None = None, listed=(), planner="wishes", standing: str = STANDING[0], again: str = AGAIN[0], further: str = FURTHER[0]):
+        if further not in FURTHER:
+            raise ValueError(f"no kind `{further}` of asking the move in hand further: {FURTHER}")
+        self.further = further
         if again not in AGAIN:
             raise ValueError(f"no kind `{again}` of a position come back: {AGAIN}")
         self.again = again
@@ -283,9 +299,9 @@ class Questions:
         self.last_foreseen = None     # of the last move applied, where it was pondered on: was it read, its place in the order
 
     @classmethod
-    def at(cls, board: chess.Board, proposer: str, memory: Known, how: str, planner="none", again: str = AGAIN[0]) -> "Questions":
+    def at(cls, board: chess.Board, proposer: str, memory: Known, how: str, planner="none", again: str = AGAIN[0], further: str = FURTHER[0]) -> "Questions":
         """A reader of the same game at another position of it (`board` with its moves), sharing the memory."""
-        q = cls(chess.STARTING_FEN, proposer, memory, planner=planner, again=again)
+        q = cls(chess.STARTING_FEN, proposer, memory, planner=planner, again=again, further=further)
         q.board, q._how = board, how   # the board comes with its moves, so the past is read there as here
         return q
 
@@ -318,7 +334,7 @@ class Questions:
             child, t0 = b.copy(), time.time()
             child.push(chess.Move.from_uci(u))
             known = self.memory.has(child.fen())
-            rec = Questions.at(child, self.proposer, self.memory, "pondered", self.planner or "none", self.again).read(None).record()
+            rec = Questions.at(child, self.proposer, self.memory, "pondered", self.planner or "none", self.again, self.further).read(None).record()
             choice = next((s for s in rec["stages"] if s["name"] == "the choice"), None)
             data = choice["data"] if choice else {}
             c = RD.conditional(i, RD.move(b, u), rec["move"], child.result(claim_draw=False) if rec["move"] is None else None, data.get("net"), data.get("rests_on", []),
@@ -639,7 +655,7 @@ class Questions:
             child.push(chess.Move.from_uci(v))
             reply, asked = None, 0
             if not child.is_game_over(claim_draw=False):
-                rec = Questions.at(child, self.proposer, self._imagined, "read", again=self.again).read(None).record()
+                rec = Questions.at(child, self.proposer, self._imagined, "read", again=self.again, further=self.further).read(None).record()
                 reply, asked = (rec["move"] or {}).get("uci"), sum(1 for x in rec["stages"] if x["data"].get("slot") == "ask")
             m2 = P.after_reply(b, chess.Move.from_uci(v), chess.Move.from_uci(reply) if reply is not None else None, before)
             kept = m2 > before["margin"]
@@ -740,31 +756,53 @@ class Questions:
             if got is not None:
                 have(got[0], f"the best of the moves read after {label}")
 
-        while True:
-            n += 1
-            words = self.propose(topics, look)
-            spend = next((t for t in topics if words[t.id][0] == "spend"), None)
-            emit(RD.stage(f"round {n}: the proposer", 0.0, "; ".join(f"{t.said()}: {words[t.id][0].upper()} ({words[t.id][1]})" for t in topics), slot="propose", kind=self.proposer,
-                          verdicts={t.id: {"word": words[t.id][0], "why": words[t.id][1]} for t in topics}, topics=[t.plain() for t in topics]))
-            if spend is None:
+        asked_further: set = set()
+
+        def ask_further(u: str) -> bool:
+            """THE MOVE IN HAND ASKED FURTHER (the head, the door `FURTHER`): one question; True where the move keeps less by it."""
+            asked_further.add(u)
+            t0, was = time.time(), self._after[u]["forced"]
+            deep = after_move(b, u, 1, FURTHER_MOVES)
+            now = max(was, deep["forced"])
+            if now > was:
+                self._after[u] = {**self._after[u], "forced": now, "forced_by": deep["forced_by"]}
+            outcome = {"question": "returns_further", "topic": f"further:{u}", "seconds": round(time.time() - t0, 6), "hand_changed": False, "closed": True, "width_removed": now - was}
+            outcomes.append(outcome)
+            emit(RD.stage(f"the move in hand asked further: {b.san(chess.Move.from_uci(u))}", time.time() - t0,
+                          f"within {FURTHER_MOVES} moves of theirs they force {worth(now)} (by {', '.join(deep['forced_by']) or 'a line'}), more than the {worth(was)} read within a move: it keeps less by it, and the proposer is asked again"
+                          if now > was else f"within {FURTHER_MOVES} moves of theirs they force no more than was read ({worth(was)}): it stands",
+                          moves=[RD.move(b, u)], slot="ask", kind="lambda", question="returns_further", topic={"id": f"further:{u}", "kind": "further", "about": {"move": u}}, outcome=outcome))
+            return now > was
+
+        while True:   # the rounds; then the move in hand asked further, and where it keeps less by that the proposer is asked again
+            while True:
+                n += 1
+                words = self.propose(topics, look)
+                spend = next((t for t in topics if words[t.id][0] == "spend"), None)
+                emit(RD.stage(f"round {n}: the proposer", 0.0, "; ".join(f"{t.said()}: {words[t.id][0].upper()} ({words[t.id][1]})" for t in topics), slot="propose", kind=self.proposer,
+                              verdicts={t.id: {"word": words[t.id][0], "why": words[t.id][1]} for t in topics}, topics=[t.plain() for t in topics]))
+                if spend is None:
+                    break
+                if n >= most or (limit is not None and time.time() - began > limit):
+                    why_done = f"the limit was met ({'the rounds' if n >= most else 'the time'}) with topics still open"
+                    break
+                ask_one(spend, f"round {n}")
+            # (3) CHOOSE
+            got = self.choose(look)
+            if got is None:
+                first = chess.Move.from_uci(hand)
+                emit(RD.stage("the choice", 0.0, f"{b.san(first)}, the first legal move: no move was read, so nothing chose it ({why_done})", moves=[RD.move(b, first)], slot="choose", kind=None, done=why_done))
+                emit(RD.end(RD.move(b, first), "unchosen"))
+                return Turn(first, ev)
+            u, net, forces, equal = got
+            # (3b) THE PLAN AND ITS EXECUTION (stage AT): among the moves the tactics leave standing
+            plan = self._execute(u, topics, emit, ask_one) if self.planner is not None and self.proposer == "bstar" and why_done == ENDED_BY_ITSELF else None
+            if plan is not None:
+                u, net, forces = plan["move"], plan["keeps"], self._forces.get(plan["move"], 0)
+                have(u, "the plan, among the moves the tactics leave standing")
+            if not (self.further == "hand_three" and self.proposer == "bstar" and why_done == ENDED_BY_ITSELF) or u in asked_further \
+                    or "forced" not in self._after.get(u, {}) or self._after[u].get("mates") or not ask_further(u):
                 break
-            if n >= most or (limit is not None and time.time() - began > limit):
-                why_done = f"the limit was met ({'the rounds' if n >= most else 'the time'}) with topics still open"
-                break
-            ask_one(spend, f"round {n}")
-        # (3) CHOOSE
-        got = self.choose(look)
-        if got is None:
-            first = chess.Move.from_uci(hand)
-            emit(RD.stage("the choice", 0.0, f"{b.san(first)}, the first legal move: no move was read, so nothing chose it ({why_done})", moves=[RD.move(b, first)], slot="choose", kind=None, done=why_done))
-            emit(RD.end(RD.move(b, first), "unchosen"))
-            return Turn(first, ev)
-        u, net, forces, equal = got
-        # (3b) THE PLAN AND ITS EXECUTION (stage AT): among the moves the tactics leave standing
-        plan = self._execute(u, topics, emit, ask_one) if self.planner is not None and self.proposer == "bstar" and why_done == ENDED_BY_ITSELF else None
-        if plan is not None:
-            u, net, forces = plan["move"], plan["keeps"], self._forces.get(plan["move"], 0)
-            have(u, "the plan, among the moves the tactics leave standing")
         move = chess.Move.from_uci(u)
         rests = [t.id for t in topics if (t.kind in AGAINST_US and u in t.known.get("answers", {})) or (t.kind in OURS + ("candidate",) and t.about.get("move") == u and t.asked) or t.kind == "our_moves" and t.asked]
         unmet = [t.said() for t in topics if t.kind in AGAINST_US and "answers" in t.asked and u not in t.known.get("answers", {})]

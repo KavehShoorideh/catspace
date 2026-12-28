@@ -25782,3 +25782,57 @@ WEAK, said: the judge at depth 14; a loss of 150 is a line drawn by hand; "alrea
   right trace's and carry its own weak points (a quiet loss is whatever is no fall on the line).
 WHAT FOLLOWS: roadmap R7 before R6, the bin too shallow first.
 
+## ROADMAP R7, step 1 (2026-12-27): the move in hand asked further (SYSTEM_SPEC 9, 'DERIVED FACTS', (67))
+
+TRACED (the 23 too shallow decisions of the baseline, seed 1; the eight seen soonest printed and read): the fall is seen by our own
+  reading 2 or 3 plies after the move (2: 4 decisions, 3: 5, 4: 1, 5: 6, 7 to 9: 7). One read stage by stage:
+  r1bq1rk1/p1ppnpbp/2p3p1/5P2/2B1P3/8/PPP3PP/RNBQ1RK1 b: ...d6 "keeps 0" ("after d6 they obtain nothing at once and force nothing
+  within a move"); then f6 wins a piece's worth two moves on. THE LINE: `after_move`, which asks the lambda search with `moves=2`.
+ASKED OF THE LAMBDA SEARCH (a scratch program over the three baseline samples, the position after the move the engine played):
+  OBS their forcing read after our move, 2 own moves of theirs: positions made a decision mean 1711, seconds mean 0.002; says they force something: fine 47 of 929, too_shallow 5 of 71, missed_gain 7 of 77, quiet 1 of 75, no_question 2 of 28, declined 2 of 18
+  OBS their forcing read after our move, 3 own moves of theirs: positions made a decision mean 7315, seconds mean 0.008; says they force something: fine 70 of 929, too_shallow 25 of 71, missed_gain 9 of 77, quiet 6 of 75, no_question 7 of 28, declined 6 of 18
+  OBS their forcing read after our move, 4 own moves of theirs: positions made a decision mean 39204, seconds mean 0.043; says they force something: fine 87 of 929, too_shallow 30 of 71, missed_gain 11 of 77, quiet 10 of 75, no_question 10 of 28, declined 8 of 18
+  so three moves is where most of what there is to gain is, for about a fifth of the positions four cost.
+BUILT: the door `FURTHER` in `catspace/engine/by_questions.py`; a test in `tests/test_plans.py`. A FIRST FORM WAS WRONG and was put
+  right before any measure: it chose again among the moves already read, and so walked down a list of unverified moves; now a
+  move that falls sends the reading back to its proposer. On the position above the move is then ...d5, the judge's own.
+MEASURED. The old kind against the new, 200 openings both colours:
+  OBS VERSUS `further=hand_three` (A) against `further=two_moves` (B): 200 openings, each played twice with the colours changed; 200 whole pairs, 0 left out (an error, or one game missing)
+  OBS VERSUS `further=hand_three` (A) against `further=two_moves` (B): SCORE OF A 0.569 of 400 games (won 144, drawn 167, lost 89); one standard error 0.018, taken over the pairs; a lead under 0.037 is not told from level
+  OBS VERSUS `further=hand_three` (A) against `further=two_moves` (B), A white: score 0.573 of 200
+  OBS VERSUS `further=hand_three` (A) against `further=two_moves` (B), A black: score 0.565 of 200
+  OBS VERSUS `further=hand_three` (A) against `further=two_moves` (B), the pairs: A took both games in 25, B both in 10, level in 72
+  OBS VERSUS `further=hand_three` (A) against `further=two_moves` (B), how the games ended: checkmate 233, not ended 8, stalemate 2, threefold repetition 157; plies a game median 115.5
+  OBS VERSUS `further=hand_three` (A) against `further=two_moves` (B), questions asked a decision: A median 8.0, mean 8.93 over 23594; B median 6, mean 7.22 over 23567
+  OBS TIME versus: the slowest decision 13.96 seconds
+  OBS TIME versus: 2130.4 seconds by the clock; the openings: the first 8 plies of 200 games people played, seed 1
+THE WHOLE MEASURE (the new baseline file), its lines of result:
+  OBS puzzles right: the whole line 225 of 400; the first move 272 of 400
+  OBS puzzles questions asked a decision: median 6, mean 6.48, most 33; in all 4384 over 677 decisions
+  OBS positions of games, seed 1: bins: fine 310, declined 6, too_shallow 20, no_question 7, missed_gain 30, quiet 27; a loss is 150 centipawns or more by the outside program at depth 14
+  OBS positions of games, seed 1: questions asked a position: median 7.0, mean 7.90, most 35; in all 3161
+  OBS positions of games, seed 1: mean loss of the 400 judged, capped at 1000 centipawns: 101.0
+  OBS positions of games, seed 2: bins: fine 330, declined 2, too_shallow 15, no_question 7, missed_gain 30, quiet 16; a loss is 150 centipawns or more by the outside program at depth 14
+  OBS positions of games, seed 2: questions asked a position: median 7.0, mean 7.79, most 30; in all 3118
+  OBS positions of games, seed 2: mean loss of the 400 judged, capped at 1000 centipawns: 93.9
+  OBS positions of games, seed 3: bins: fine 317, declined 5, too_shallow 17, no_question 12, missed_gain 19, quiet 30; a loss is 150 centipawns or more by the outside program at depth 14
+  OBS positions of games, seed 3: questions asked a position: median 7.0, mean 7.75, most 26; in all 3101
+  OBS positions of games, seed 3: mean loss of the 400 judged, capped at 1000 centipawns: 97.2
+  OBS one whole game, the engine against itself from the first position, 5.0 seconds a move at most, 400 moves at most: 102 moves made, every move legal: True; it stopped because: the rules; the result 1/2-1/2; the end by the rules: threefold_repetition
+  OBS MATCH whole games: 200 against the outside program held to the rating 1320, 0.05 seconds a move for it, 2 random plies first, colours in turn; 194 ended by the rules, 6 not ended at 300 plies (each counted a half), 0 broken (an error, left out)
+  OBS MATCH whole games: SCORE 0.362 of 200 games (won 62, drawn 15, lost 117); one standard error 0.032; two matches of this size differ by chance by up to about 0.09 (two standard errors of their difference)
+  OBS MATCH whole games, ours white: score 0.335 of 100 (won 28, drawn 9, lost 61)
+  OBS MATCH whole games, ours black: score 0.390 of 100 (won 34, drawn 6, lost 56)
+  OBS MATCH whole games, a decision of ours (13041 decisions): questions asked median 7, mean 7.98, most 53; positions made by the lambda search median 21107, mean 44756, most 2547257; seconds median 0.122, most 14.01
+  OBS MATCH whole games, how the games ended: checkmate 179, fifty moves 3, insufficient material 1, not ended 6, stalemate 7, threefold repetition 4; plies a game median 119.0
+  OBS MATCH whole games, the 4 drawn by repetition, by the material at the end (ours less theirs, the standard worths): ours ahead by 3 or more 2, within 2 either way 2, theirs ahead by 3 or more 0
+  OBS MATCH whole games, the 117 lost: plies a game median 122, the shortest 26
+WHAT IT SAYS, with care: one run each, and the three samples were looked at while the rule was made. Head to head it wins by
+  about four standard errors; every sample moved the same way; the match rose by 0.075, which a match alone cannot tell from
+  chance. The whole game the engine plays against itself now ends by repetition after 102 moves (it was a mate in 86).
+THE COST: in the match a decision asks 7.98 questions at the mean (5.79) and the lambda search makes 44756 positions (11990);
+  the slowest decision took 14.01 seconds against a limit of 5.
+WEAK, said: no sample not looked at was run for this step; the limit of time is overstepped (R19); 7 games of the match ended in
+  stalemate and 3 by the fifty moves, where ours was often far ahead (R6).
+NOT BUILT: named in the spec item.
+
