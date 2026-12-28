@@ -63,7 +63,7 @@ from catspace.engine import engine
 from catspace.engine import lambda_search as LS
 from catspace.engine import right_trace as RT
 from catspace.engine.by_questions import ENDED_BY_ITSELF, Questions
-from catspace.engine.interface import DEFAULT
+from catspace.engine.interface import DEFAULT, ended
 from catspace.io import paths
 
 PUZZLES, STRIDE, ROWS = 400, 500, 200000          # INVENTED (the head): 400 puzzles, every 500th of the first 200000 rows
@@ -74,14 +74,14 @@ GAMES, RATING, THEIR_SECONDS, OPENING, MATCH_MOST, MATCH_SEED = 200, 1320, 0.05,
 PARTS = ("puzzles", "positions", "game", "match")
 NOT_COMPARED = ("OBS TIME", "OBS MATCH")          # the lines `same` leaves out: of time, and of the match (the other player plays by chance)
 # THE KIND MEASURED: the options of the loop by questions as `engine()` makes it (`tests/test_measure.py` holds the two equal)
-KIND = {"loop": "by_questions", "proposer": "bstar", "planner": "wishes", "standing": "as_promising"}
+KIND = {"loop": "by_questions", "proposer": "bstar", "planner": "wishes", "standing": "as_promising", "again": "promise_spent"}
 BANDS = ((0, 1200, "under 1200"), (1200, 1800, "1200 to 1799"), (1800, 9999, "1800 and over"))
 
 
 def default_kind() -> dict:
     """What `engine()` makes with no option, read off the code: the loop's name and the loop's own defaults."""
     sig = inspect.signature(Questions.__init__).parameters
-    return {"loop": DEFAULT, **{k: sig[k].default for k in ("proposer", "planner", "standing")}}
+    return {"loop": DEFAULT, **{k: sig[k].default for k in ("proposer", "planner", "standing", "again")}}
 
 
 def folder() -> str:
@@ -114,6 +114,7 @@ def decision(rec: dict) -> dict:
 
 def solve(job) -> dict:
     """ONE PUZZLE (the head): the row with each decision of ours and whether it was right. An error is a row that says so."""
+    BG.check("the puzzles")
     pid, fen, moves, rating, themes = job
     row = {"id": pid, "fen": fen, "moves": moves, "rating": rating, "themes": themes, "decisions": [], "right": False, "error": None}
     try:
@@ -226,19 +227,25 @@ def game(to: str | None = None, fen: str = chess.STARTING_FEN, seconds: float = 
             legal = False
             break
         b.push(mv)
-    ended = b.outcome(claim_draw=True)
+    end = ended(b)
     san = chess.Board(fen).variation_san(b.move_stack)
     if to:
         with open(os.path.join(to, "game.json"), "w") as f:
             json.dump({"fen": fen, "san": san, "result": g["result"], "why": g["why"], "seconds_a_move": [round(x, 4) for x in took]}, f)
     return [f"OBS one whole game, the engine against itself from {'the first position' if fen == chess.STARTING_FEN else fen}, {seconds} seconds a move at most, {most} moves at most: "
-            f"{len(g['moves'])} moves made, every move legal: {legal}; it stopped because: {g['why']}; the result {g['result']}; the end by the rules: {ended.termination.name.lower() if ended else 'none, the game is not over'}",
+            f"{len(g['moves'])} moves made, every move legal: {legal}; it stopped because: {g['why']}; the result {g['result']}; the end by the rules: {end.termination.name.lower() if end else 'none, the game is not over'}",
             f"OBS one whole game, its last position: {b.fen()}",
             f"OBS TIME one whole game: {time.time() - t0:.1f} seconds in all; the slowest move {max(took, default=0):.2f} seconds, inside the {seconds} stated: {max(took, default=0) <= seconds}"]
 
 
 # ---------------------------------------------------------------------------------------------------- whole games against another player
 _OURS = _THEIRS = None
+MATCH_KIND: dict = {}   # the kinds named to our shell for the match (`--kind`); empty: the engine with no option
+
+
+def _kind(kind: dict) -> None:
+    MATCH_KIND.clear()
+    MATCH_KIND.update(kind)
 
 
 def _players():
@@ -247,6 +254,8 @@ def _players():
     import chess.engine
     if _OURS is None:
         _OURS = chess.engine.SimpleEngine.popen_uci([sys.executable, "-m", "catspace.engine.uci"], timeout=60)
+        if MATCH_KIND:
+            _OURS.configure(MATCH_KIND)
         _THEIRS = chess.engine.SimpleEngine.popen_uci("stockfish")
         _THEIRS.configure({"UCI_LimitStrength": True, "UCI_Elo": RATING, "Threads": 1, "Hash": 16})
     return _OURS, _THEIRS
@@ -259,6 +268,7 @@ def play_one(i: int) -> dict:
     import chess.engine
 
     from catspace.engine import uci as UCI
+    BG.check("the match")   # the worker's own memory; the shell checks its own (`uci.py`)
     row = {"game": i, "ours": "white" if i % 2 == 0 else "black", "decisions": [], "error": None}
     b = chess.Board()
     try:
@@ -266,7 +276,7 @@ def play_one(i: int) -> dict:
         rng = random.Random(MATCH_SEED + i)
         for _ in range(OPENING):
             b.push(rng.choice(sorted(b.legal_moves, key=lambda m: m.uci())))
-        while not b.is_game_over(claim_draw=True) and len(b.move_stack) < MATCH_MOST:
+        while ended(b) is None and len(b.move_stack) < MATCH_MOST:
             if (b.turn == chess.WHITE) == (row["ours"] == "white"):
                 got = ours.play(b, chess.engine.Limit(time=GAME_SECONDS), info=chess.engine.INFO_ALL)
                 d = UCI.read_info(got.info.get("string", ""))
@@ -287,7 +297,7 @@ def play_one(i: int) -> dict:
             except Exception:
                 pass
         _OURS = _THEIRS = None
-    end = b.outcome(claim_draw=True)
+    end = ended(b)
     us = row["ours"] == "white"
     row.update(material=RT.material(b, us), plies=len(b.move_stack), ended=end.termination.name.lower() if end else None,
                points=0.5 if end is None or end.winner is None else 1.0 if end.winner == us else 0.0, san=chess.Board().variation_san(b.move_stack))
@@ -326,10 +336,10 @@ def match_lines(rows: list) -> list:
     return out
 
 
-def match(to: str | None = None, games: int = GAMES, workers: int | None = None, seconds: float = EXPIRES) -> list:
+def match(to: str | None = None, games: int = GAMES, workers: int | None = None, seconds: float = EXPIRES, kind: dict | None = None) -> list:
     import multiprocessing as mp
     rows, end = [], time.time() + seconds
-    with mp.Pool(workers or BG.WORKERS) as pool:
+    with mp.Pool(workers or BG.WORKERS, initializer=_kind, initargs=(kind or {},)) as pool:
         for row in pool.imap(play_one, range(games)):
             rows.append(row)
             if time.time() > end:   # the part expires: what is done is kept, and the first line says how many were played
@@ -338,18 +348,18 @@ def match(to: str | None = None, games: int = GAMES, workers: int | None = None,
     if to:
         with open(os.path.join(to, "match.jsonl"), "w") as f:
             f.writelines(json.dumps(r) + "\n" for r in rows)
-    return match_lines(rows)
+    return ([f"OBS MATCH whole games: OUR SIDE IS NOT THE ENGINE WITH NO OPTION but the kind {kind}"] if kind else []) + match_lines(rows)
 
 
 # ---------------------------------------------------------------------------------------------------- the run, and two runs compared
-def run(parts=PARTS, to: str | None = None) -> list:
+def run(parts=PARTS, to: str | None = None, match_kind: dict | None = None) -> list:
     to = to or folder()
     os.makedirs(to, exist_ok=True)
     kind = default_kind()
     lines = [f"OBS the engine measured: {', '.join(f'{k} {v}' for k, v in kind.items())}" + ("" if kind == KIND else f"; NOT the kind this file names ({KIND})")]
     for p in parts:
         t0 = time.time()
-        got = {"puzzles": puzzles, "positions": positions, "game": game, "match": match}[p](to)
+        got = match(to, kind=match_kind) if p == "match" else {"puzzles": puzzles, "positions": positions, "game": game}[p](to)
         got.append(f"OBS TIME the part `{p}`: {time.time() - t0:.1f} seconds by the clock")
         for line in got:
             print(line, flush=True)
@@ -383,7 +393,7 @@ def main(argv: list[str]) -> int:
             diff = same(fa.read(), fb.read())
         print("\n".join(diff) if diff else "THE SAME: every OBS line but those of time and of the match is equal")
         return 1 if diff else 0
-    opt = {"--parts": ",".join(PARTS), "--to": ""}
+    opt = {"--parts": ",".join(PARTS), "--to": "", "--kind": ""}   # `--kind again=blind`: the match alone, with that kind named to our shell
     argv = argv[1:]
     while argv:
         if argv[0] not in opt or len(argv) < 2:
@@ -394,7 +404,11 @@ def main(argv: list[str]) -> int:
     if any(p not in PARTS for p in parts):
         print(f"no such part; the parts: {PARTS}")
         return 2
-    run(parts, opt["--to"] or None)
+    kind = dict(x.split("=", 1) for x in opt["--kind"].split(",") if x)
+    if kind and parts != ["match"]:
+        print("`--kind` is for the match alone (`--parts match`): the other parts measure the engine with no option")
+        return 2
+    run(parts, opt["--to"] or None, kind or None)
     return 0
 
 

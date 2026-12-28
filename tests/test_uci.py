@@ -3,6 +3,7 @@ the protocol's first words; a position is taken with its moves and `go` gives th
 before it; a game that goes on is carried in the session held and a new one is taken afresh; a game that is over gives no move; the
 line of the count is read back as it was written; the limit of time comes from the words of `go`. Who runs it: pytest; one test starts
 the shell as a process and speaks to it through python-chess, as a match runner does. No outside program is called."""
+import pytest
 import sys
 
 import chess
@@ -59,3 +60,53 @@ def test_the_shell_as_a_process_plays_a_move_for_a_match_runner():
         assert e.id["name"] == U.NAME
         got = e.play(chess.Board(BACK_RANK), chess.engine.Limit(time=2.0), info=chess.engine.INFO_ALL)
         assert got.move == chess.Move.from_uci("a1a8") and U.read_info(got.info["string"]) is not None
+
+
+def test_a_position_that_is_refused_leaves_nothing_held_and_a_go_after_it_gives_no_older_move():
+    """Found by the review of 2026-12-27: after a refused `position` the shell answered for the position before it."""
+    from catspace.engine import uci as U
+    s = U.Shell()
+    s.handle("position fen 6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1")
+    assert s.handle("go movetime 2000")[-1] == "bestmove a1a8"
+    with pytest.raises(ValueError):
+        s.handle("position startpos moves e2e4 e7e5 e1e3")            # the king cannot go there
+    assert s.session is None and s.moves == []
+    with pytest.raises(ValueError):
+        s.handle("go movetime 2000")                                   # nothing is held: no move of the older position
+    # a move list that extends the held game and then breaks: the next good list is taken whole again
+    s.handle("position startpos moves e2e4")
+    with pytest.raises(ValueError):
+        s.handle("position startpos moves e2e4 e7e5 e1e3")
+    s.handle("position startpos moves e2e4 e7e5 g1f3")
+    assert s.session.fen.startswith("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b")
+
+
+def test_a_game_is_over_where_a_position_has_stood_three_times_and_not_where_a_move_would_bring_it():
+    """Roadmap R16, the one rule `interface.ended`: until it, a game counted as drawn before the side to move had chosen."""
+    import chess
+    from catspace.engine import uci as U
+    from catspace.engine.interface import ended
+    b = chess.Board()
+    for u in "g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1".split():
+        b.push_uci(u)
+    assert b.is_game_over(claim_draw=True) and ended(b) is None       # a move WOULD bring the third time: the game goes on
+    s = U.Shell()
+    s.handle("position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1")
+    assert s.handle("go movetime 2000")[-1] != "bestmove 0000"
+    b.push_uci("f6g8")
+    assert ended(b).termination == chess.Termination.THREEFOLD_REPETITION and ended(b).result() == "1/2-1/2"
+    assert ended(chess.Board("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")).termination == chess.Termination.STALEMATE
+    assert ended(chess.Board("7k/8/6K1/8/8/8/8/R7 w - - 100 80")).termination == chess.Termination.FIFTY_MOVES
+
+
+def test_a_runner_names_a_kind_of_the_engine_and_a_wrong_one_is_refused():
+    from catspace.engine import uci as U
+    s = U.Shell()
+    said = s.handle("uci")
+    assert "option name again type combo default promise_spent var promise_spent var blind" in said and said[-1] == "uciok"
+    s.handle("setoption name again value blind")
+    s.handle("setoption name planner value none")
+    s.handle("position startpos")
+    assert s.engine.options == {"again": "blind", "planner": "none"} and s.handle("go movetime 2000")[-1].startswith("bestmove ")
+    with pytest.raises(ValueError):
+        s.handle("setoption name again value never")

@@ -175,6 +175,17 @@ def test_the_engine_imports_nothing_from_a_folder_named_experiments():
     function counts), lives outside every folder named experiments; and an old name of a moved piece gives the very module that moved."""
     called = INV.called()
     assert len(called) > 100 and [p for p in called if "experiments" in p.split("/")] == []
+    # the inventory starts from the engine's own door; the runners beside it (the measure, the shell, versus, the right trace ...) are
+    # followed here from EVERY file of the folder (added after the review of 2026-12-27)
+    seen, edge = set(), [str(p.relative_to(INV.ROOT)) for p in (INV.ROOT / "catspace" / "engine").rglob("*.py")]
+    assert len(edge) > 40
+    while edge:
+        f = edge.pop()
+        if f in seen:
+            continue
+        seen.add(f)
+        edge += [g for g in (INV.module_file(m) for m in INV.imports(f)) if g is not None]
+    assert [f for f in seen if "experiments" in f.split("/")] == []
     import catspace.engine.explain.plan_wide as new
     import catspace.incubator.analyst.experiments.explain.plan_wide as old
     from catspace.incubator.analyst.experiments.threats import limits as old_limits

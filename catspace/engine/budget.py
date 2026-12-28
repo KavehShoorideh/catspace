@@ -6,7 +6,8 @@ What it is: the one place the runners of `catspace/engine` (the standing measure
 number of workers from and ask whether a process has grown past what it may hold. An expiry in time does not stop a run that
 grows; this does.
 INTERFACE.
-  `WORKERS`           the workers a run across the cores starts by default: every core but `SPARE`, so the person's own programs go on.
+  `WORKERS`           the workers a run across the cores starts by default: every core but `SPARE`, so the person's own programs go on;
+                      the environment's `CATSPACE_WORKERS` sets it lower where another run or a sub-agent works beside this one.
   `WORKER_MIB`        the most one process of a run may hold, in MiB. With `WORKERS` it is the memory budget of the run.
   `TASKS_A_WORKER`    a worker is replaced by a fresh one after this many tasks, so that what a library keeps is given back.
   `held_mib() -> float`     the most this process has held so far.
@@ -22,7 +23,7 @@ import resource
 import sys
 
 SPARE = 2                                               # INVENTED: cores left to the person
-WORKERS = max(1, (os.cpu_count() or 1) - SPARE)
+WORKERS = int(os.environ.get("CATSPACE_WORKERS") or max(1, (os.cpu_count() or 1) - SPARE))   # fewer where something else runs beside
 WORKER_MIB = 1500.0                                     # INVENTED: a process of the engine holds about 400 MiB over many games (measured 2026-12-27)
 TASKS_A_WORKER = 25                                     # INVENTED
 

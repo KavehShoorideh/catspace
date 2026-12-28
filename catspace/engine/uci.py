@@ -43,16 +43,32 @@ def read_info(text: str) -> dict | None:
     return None
 
 
+# THE KINDS A RUNNER MAY NAME (`setoption`): the option of `engine()` and its kinds, the first the one asked with no option.
+KINDS = {"planner": ("wishes", "none", "advice"), "again": ("promise_spent", "blind"), "standing": ("as_promising", "not_shown_worse")}
+
+
 class Shell:
     """The state of the shell: the engine, the session it holds and the moves that led to it. `handle(line) -> lines to say`."""
 
     def __init__(self):
-        self.engine, self.session, self.root, self.moves = None, None, chess.STARTING_FEN, []
+        self.engine, self.session, self.root, self.moves, self.refused = None, None, chess.STARTING_FEN, [], False
+        self.options: dict = {}   # the kinds named by `setoption`; none: the engine with no option
+
+    def _option(self, words: list) -> None:
+        """`setoption name <option> value <kind>`: a kind of the engine named by the runner (R18's leftover, done 2026-12-27). The
+        engine is made again and the session dropped; a wrong option or kind is an error said on the stream."""
+        from catspace.engine import engine
+        from catspace.engine.interface import DEFAULT
+        name, value = words[words.index("name") + 1].lower(), words[words.index("value") + 1]
+        if name not in KINDS or value not in KINDS[name]:
+            raise ValueError(f"no option `{name}` with the kind `{value}`: {KINDS}")
+        self.options[name] = value
+        self.engine, self.session, self.moves = engine(DEFAULT, **self.options), None, []
 
     def _position(self, words: list) -> None:
         from catspace.engine import engine
         from catspace.engine.interface import DEFAULT
-        self.engine = self.engine or engine(DEFAULT)
+        self.engine = self.engine or engine(DEFAULT, **self.options)
         if words[:1] == ["startpos"]:
             root, rest = chess.STARTING_FEN, words[1:]
         elif words[:1] == ["fen"]:
@@ -61,12 +77,16 @@ class Shell:
         else:
             raise ValueError("position startpos|fen <fen> [moves ...]")
         moves = rest[1:] if rest[:1] == ["moves"] else []
-        if self.session is not None and root == self.root and moves[:len(self.moves)] == self.moves:
-            for u in moves[len(self.moves):]:   # the game goes on: what was read is carried
-                self.session.apply(u)
-        else:
-            self.session = self.engine.take(root, moves)
-        self.root, self.moves = root, list(moves)
+        try:
+            if self.session is not None and root == self.root and moves[:len(self.moves)] == self.moves:
+                for u in moves[len(self.moves):]:   # the game goes on: what was read is carried
+                    self.session.apply(u)
+            else:
+                self.session = self.engine.take(root, moves)
+        except Exception:   # a position that cannot be taken (a move not legal, a FEN not one): nothing is held, so that the next
+            self.session, self.root, self.moves, self.refused = None, chess.STARTING_FEN, [], True   # `go` cannot answer for an older position
+            raise
+        self.root, self.moves, self.refused = root, list(moves), False
 
     def _limit(self, words: list) -> float:
         from catspace.engine.interface import SECONDS
@@ -81,6 +101,8 @@ class Shell:
     def _go(self, words: list) -> list:
         from catspace.engine import lambda_search as LS
         from catspace.engine import right_trace as RT
+        if self.session is None and self.refused:
+            raise ValueError("no position is held: the last `position` was refused")
         if self.session is None:
             self._position(["startpos"])
         if self.session.over:
@@ -97,11 +119,14 @@ class Shell:
         if not words:
             return []
         if words[0] == "uci":
-            return [f"id name {NAME}", "id author catspace", "uciok"]
+            return [f"id name {NAME}", "id author catspace"] + [f"option name {k} type combo default {v[0]} " + " ".join(f"var {x}" for x in v) for k, v in KINDS.items()] + ["uciok"]
         if words[0] == "isready":
             return ["readyok"]
         if words[0] == "ucinewgame":
-            self.session, self.moves = None, []
+            self.session, self.moves, self.refused = None, [], False
+            return []
+        if words[0] == "setoption":
+            self._option(words[1:])
             return []
         if words[0] == "position":
             self._position(words[1:])

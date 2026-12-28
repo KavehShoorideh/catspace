@@ -11,11 +11,12 @@ from the same openings, the games are the same games every time. Nothing here is
 which the seed fixes.
 What it is: `openings` openings, each the first `plies` plies of a game people played (the sampler of `right_trace.positions`); each
 opening is played TWICE, the kind A white and then the kind B white, each side a session of its own that carries what it read. A
-game ends by the rules (a draw that may be claimed is claimed) or at `MOST` plies, which counts a half.
+game ends by the one rule of `interface.ended` (the rules' own ends; a position that HAS stood three times; fifty moves complete) or at
+`MOST` plies, which counts a half.
 What it prints (OBS lines): the score of A with one standard error taken over the PAIRS of games of one opening (the two games of
 an opening are not two draws from a hat), the games won, drawn and lost, by colour, how the games ended, what a decision of each kind
 cost in questions, the slowest decision against the limit, and the smallest lead it can tell from level (two standard errors).
-Takes: two kinds as `option=value[,option=value]` (the options of `engine()`: loop, proposer, planner, standing; an empty word is the
+Takes: two kinds as `option=value[,option=value]` (the options of `engine()`: loop, proposer, planner, standing, again; an empty word is the
 engine with no option). Gives: the rows (one a game) in FILE as JSON lines, and the OBS lines.
 INTERFACE: `kind(text) -> options`; `play_pair(job) -> [row, row]`; `lines(rows, a, b) -> OBS lines`; `run(a, b, openings, seed, plies, to) -> OBS lines`.
 Who calls: a person, after a change that is a kind behind a door; `tests/test_versus.py`.
@@ -41,10 +42,11 @@ import chess
 from catspace.engine import budget as BG
 from catspace.engine import engine
 from catspace.engine import right_trace as RT
+from catspace.engine.interface import ended
 from catspace.io import paths
 
 OPENINGS, SEED, PLIES, MOST, SECONDS, EXPIRES = 200, 1, 8, 300, 5.0, 3600.0   # INVENTED: the size of a run, the length of an opening, the limits
-OPTIONS = ("loop", "proposer", "planner", "standing")
+OPTIONS = ("loop", "proposer", "planner", "standing", "again")
 
 
 def default_file() -> str:
@@ -71,7 +73,7 @@ def play_game(opening: list, white: dict, black: dict, seconds: float = SECONDS,
         b.push_uci(u)
     side = {True: _make(white).take(chess.STARTING_FEN, opening), False: _make(black).take(chess.STARTING_FEN, opening)}
     cost, slow = {True: [], False: []}, 0.0
-    while not b.is_game_over(claim_draw=True) and len(b.move_stack) < most:
+    while ended(b) is None and len(b.move_stack) < most:
         t0 = time.time()
         rec = side[b.turn].read(seconds)
         slow = max(slow, time.time() - t0)
@@ -82,7 +84,7 @@ def play_game(opening: list, white: dict, black: dict, seconds: float = SECONDS,
         b.push_uci(u)
         for s in side.values():
             s.apply(u)
-    end = b.outcome(claim_draw=True)
+    end = ended(b)
     return {"plies": len(b.move_stack), "ended": end.termination.name.lower() if end else None,
             "white_points": 0.5 if end is None or end.winner is None else 1.0 if end.winner else 0.0,
             "questions_white": cost[True], "questions_black": cost[False], "slowest": round(slow, 3), "material_white": RT.material(b, True),
@@ -139,12 +141,15 @@ def run(a: str, b: str, openings: int = OPENINGS, seed: int = SEED, plies: int =
     import multiprocessing as mp
     ka, kb = kind(a), kind(b)
     jobs = [(i, o, ka, kb, a_move, most) for i, o in enumerate(RT.positions(openings, plies, plies, seed))]
-    rows, end, t0 = [], time.time() + seconds, time.time()
+    rows, end, t0, stopped = [], time.time() + seconds, time.time(), None
     with mp.Pool(workers or BG.WORKERS, maxtasksperchild=BG.TASKS_A_WORKER) as pool:
-        for pair in pool.imap_unordered(play_pair, jobs):
-            rows += pair
-            if time.time() > end:   # the run expires: what is done is kept, and the first line says how many pairs are whole
-                break
+        try:
+            for pair in pool.imap_unordered(play_pair, jobs):
+                rows += pair
+                if time.time() > end:   # the run expires: what is done is kept, and the first line says how many pairs are whole
+                    break
+        except MemoryError as e:   # a worker over its budget stops the run; the pairs that were whole are kept and written first
+            stopped = e
         pool.terminate()
     rows.sort(key=lambda r: (r["opening"], r["a_is"] != "white"))
     if to:
@@ -152,6 +157,9 @@ def run(a: str, b: str, openings: int = OPENINGS, seed: int = SEED, plies: int =
         with open(to, "w") as f:
             f.write(json.dumps({"a": a, "b": b, "openings": openings, "seed": seed, "plies": plies}) + "\n")
             f.writelines(json.dumps(r) + "\n" for r in rows)
+    if stopped is not None:
+        print("\n".join(lines(rows, a, b)), flush=True)
+        raise stopped
     return lines(rows, a, b) + [f"OBS TIME versus: {time.time() - t0:.1f} seconds by the clock; the openings: the first {plies} plies of {openings} games people played, seed {seed}"]
 
 

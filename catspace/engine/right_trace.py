@@ -216,6 +216,8 @@ def _one(job):
     if _ORC is None:
         _ORC = oracle()
     job, proposer, planner, standing = job
+    from catspace.engine import budget as BG
+    BG.check("the right trace")
     try:
         return sort(chess.STARTING_FEN, job, _ORC, proposer=proposer, planner=planner, standing=standing)
     except Exception as e:   # a position the outside program will not take, a line it gave none for: counted, not hidden

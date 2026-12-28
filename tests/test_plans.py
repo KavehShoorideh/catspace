@@ -9,7 +9,7 @@ import pytest
 
 from catspace.engine import engine
 from catspace.engine import plans as PLN
-from catspace.engine.by_questions import STANDING, Questions
+from catspace.engine.by_questions import AGAIN, STANDING, Questions
 
 OPEN = "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
 FORK = "r4rk1/pb3pp1/np1q1n1p/2pPN3/8/3P2B1/PP2BPPP/R2QK2R b KQ - 0 13"
@@ -127,3 +127,40 @@ def test_the_kind_advice_in_the_loop_orders_only_standing_moves_and_says_the_say
     assert len(plan) == 1 and plan[0]["data"]["kind"] == "advice" and "develop" in plan[0]["data"]["mine"]
     tried = [s["data"] for s in stages(rec, "execute") if "move" in s["data"]]
     assert tried and choice(rec)["plan"] is not None and rec["move"]["uci"] == next(t["move"] for t in tried if t["kept"])
+
+
+BACK = ["g1f3", "g8f6", "f3g1", "f6g8"]   # both knights out and home: the first position stands again, and Nf3 would bring back the one after it
+
+
+def test_a_move_that_brings_a_position_back_is_a_fact_and_its_promise_is_not_counted():
+    """Roadmap R16; SYSTEM_SPEC 9, (65): the door `AGAIN`."""
+    assert AGAIN == ("promise_spent", "blind")
+    with pytest.raises(ValueError):
+        Questions(START, again="never")
+    q, blind = Questions(START, planner="none"), Questions(START, planner="none", again="blind")
+    for u in BACK:
+        q.apply(u), blind.apply(u)
+    assert q.came_back() == {"g1f3"} and blind.came_back() == set()
+    assert Questions(START).came_back() == set()                      # with no past nothing has stood before
+    turn = q.read(None)
+    bd = q.bounds(q._topics)
+    assert all(lo is None or hi == lo for u, (lo, hi) in bd.items() if u in q._back)   # what it promises is not counted
+    assert turn.move.uci() != "g1f3"                                  # other moves keep as much: one that reaches a new position is before it
+    # the reading made for another position of the game reads the past there too
+    assert Questions.at(q.board.copy(), "bstar", q.memory, "read", again="promise_spent").came_back() == {"g1f3"}
+
+
+def test_the_engine_takes_the_kind_of_a_position_come_back_as_an_option():
+    rec = engine(planner="none", again="blind").analyse(START, moves=BACK)
+    new = engine(planner="none").analyse(START, moves=BACK)
+    assert rec["move"]["uci"] in [m.uci() for m in chess.Board().legal_moves] and new["move"]["uci"] != "g1f3"
+
+
+def test_a_reply_that_takes_back_what_the_move_did_for_a_saying_lowers_the_margin_after_it():
+    """Added after the review of 2026-12-27: the test before passed with their reply ignored."""
+    P, b = PLN.planner("advice"), chess.Board()
+    b.push_uci("a2a3"), b.push_uci("d7d5")
+    before, e4 = P.read(b), chess.Move.from_uci("e2e4")
+    assert ("take the centre", "served, central_pawn 0 to 1") in P.does(b, e4, before)["words"] and P.does(b, e4, before)["margin"] == 1
+    assert P.after_reply(b, e4, chess.Move.from_uci("d5e4"), before) == 0      # the pawn is taken: the saying is served no more
+    assert P.after_reply(b, e4, chess.Move.from_uci("g8f6"), before) == 1      # a reply that leaves it: the plan outlasts it

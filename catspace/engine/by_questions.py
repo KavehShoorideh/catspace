@@ -65,6 +65,16 @@ THE PLAN AND THE EXECUTION (stage AT; SYSTEM_SPEC 9, (57)). Where the tactics pr
   threatens is never given up for one that does not; `not_shown_worse` (the first kind, kept): the lower bound alone. WHY NOT the
   first kind: in its one run it replaced a check or a threat of the tactics with a quiet move in several of the positions it broke. A reading cut by a limit, or one that mates,
   is not planned.
+A POSITION COME BACK (2026-12-27, roadmap R16; SYSTEM_SPEC 9, (65); the door `AGAIN`). A move of ours after which the position has
+stood before in this game is a FACT the choice reads (`_back`, from the moves the reader was given). The kind `promise_spent` (asked):
+(1) what such a move PROMISES is not counted: its upper bound is its lower bound, since what it threatens was threatened when the
+position stood before and the game came back here; (2) among moves the bounds do not tell apart, one that reaches a new position is
+before one that brings a position back; (3) a plan is not served by going back: such a move does not stand for the plan. It keeps
+what it keeps; where every move brings a position back, or the others keep less, it is still played. The kind `blind` (kept): the
+past is not read. WHY NOT: traced in three games (plan note "ROADMAP R16"), a side ahead by a queen checked back and forth until the
+draw, because the check's promise put it alone above every other move at each turn; with itself the engine drew 328 of 400 games so.
+NOT IN IT, named: a side that is behind and should want the draw (nothing here says who is ahead: the bounds are of what a move
+changes); a position their reply brings back; the fifty-move count.
 THE CONTEST OF AN ANSWER (stage AO; SYSTEM_SPEC 9, (52); `contest`): every answer with a table says over how many moves it was read and
 how many of them are well for the side that answers; from that, how narrowly it held and the SIGNAL, positive where the answer hung on
 the move played (whichever way it came out), negative where it could not have been otherwise. With it how far the reading looked and
@@ -111,6 +121,7 @@ MOST_ROUNDS = 64   # INVENTED (the head)
 PROPOSERS = ("plain", "all", "listed", "bstar")
 BRANCH_ORDER = ("by_stake",)   # which reply of theirs is read first while they think (the head; SYSTEM_SPEC 9, (54) (d))
 EXECUTORS = ("what_if",)   # how the moves toward a plan are ordered and tried (the head; SYSTEM_SPEC 9, (57))
+AGAIN = ("promise_spent", "blind")   # what the choice makes of a move that brings back a position of this game (the head, R16)
 STANDING = ("as_promising", "not_shown_worse")   # which moves the plan may pick among (the head); the first is the one asked
 ENDED_BY_ITSELF = "no topic is given energy"
 QUESTIONS = {"must_meet": ("answers", "returns"), "they_threaten": ("holds", "answers", "returns"), "they_check": ("holds", "answers", "returns"),
@@ -252,7 +263,11 @@ class Turn:
 
 
 class Questions:
-    def __init__(self, fen: str, proposer: str = "bstar", memory: Known | None = None, listed=(), planner="wishes", standing: str = STANDING[0]):
+    def __init__(self, fen: str, proposer: str = "bstar", memory: Known | None = None, listed=(), planner="wishes", standing: str = STANDING[0], again: str = AGAIN[0]):
+        if again not in AGAIN:
+            raise ValueError(f"no kind `{again}` of a position come back: {AGAIN}")
+        self.again = again
+        self._back: set = set()       # the moves that bring a position of this game back, read at each reading
         if proposer not in PROPOSERS:
             raise ValueError(f"no proposer `{proposer}`: {PROPOSERS}")
         if standing not in STANDING:
@@ -268,10 +283,10 @@ class Questions:
         self.last_foreseen = None     # of the last move applied, where it was pondered on: was it read, its place in the order
 
     @classmethod
-    def at(cls, board: chess.Board, proposer: str, memory: Known, how: str, planner="none") -> "Questions":
+    def at(cls, board: chess.Board, proposer: str, memory: Known, how: str, planner="none", again: str = AGAIN[0]) -> "Questions":
         """A reader of the same game at another position of it (`board` with its moves), sharing the memory."""
-        q = cls(chess.STARTING_FEN, proposer, memory, planner=planner)
-        q.board, q._how = board, how
+        q = cls(chess.STARTING_FEN, proposer, memory, planner=planner, again=again)
+        q.board, q._how = board, how   # the board comes with its moves, so the past is read there as here
         return q
 
     def apply(self, move) -> "Questions":
@@ -303,7 +318,7 @@ class Questions:
             child, t0 = b.copy(), time.time()
             child.push(chess.Move.from_uci(u))
             known = self.memory.has(child.fen())
-            rec = Questions.at(child, self.proposer, self.memory, "pondered", self.planner or "none").read(None).record()
+            rec = Questions.at(child, self.proposer, self.memory, "pondered", self.planner or "none", self.again).read(None).record()
             choice = next((s for s in rec["stages"] if s["name"] == "the choice"), None)
             data = choice["data"] if choice else {}
             c = RD.conditional(i, RD.move(b, u), rec["move"], child.result(claim_draw=False) if rec["move"] is None else None, data.get("net"), data.get("rests_on", []),
@@ -447,7 +462,21 @@ class Questions:
                 continue
             base, t = self._gain.get(u, 0) - r["lost"], threat.get(u)
             more = 0 if t is None else t.known["forced"] if "holds" in t.asked else LS.MATE if t.stake == UNKNOWN else t.stake
+            if u in self._back:   # a position come back: what the move promises was promised before (the head, `AGAIN`)
+                more = 0
             out[u] = (base - r["forced"] if "forced" in r else None, min(LS.MATE, base - r.get("forced", 0) + more))
+        return out
+
+    def came_back(self) -> set:
+        """The legal moves after which the position has stood before in this game (the moves the reader was given). Empty for the kind `blind`."""
+        if self.again == "blind":
+            return set()
+        out, b = set(), self.board
+        for m in list(b.legal_moves):
+            b.push(m)
+            if b.is_repetition(2):
+                out.add(m.uci())
+            b.pop()
         return out
 
     def _best(self, topics: list):
@@ -456,7 +485,7 @@ class Questions:
         if not bd:
             return None, bd
         order = [m.uci() for m in self.board.legal_moves if m.uci() in bd]
-        return max(order, key=lambda u: (bd[u][0] is not None, bd[u][0] if bd[u][0] is not None else bd[u][1], bd[u][1])), bd
+        return max(order, key=lambda u: (bd[u][0] is not None, bd[u][0] if bd[u][0] is not None else bd[u][1], bd[u][1], u not in self._back)), bd
 
     def choose(self, look: dict):
         """THE SLOT `choose`, the kind `from_topics`: (the move, its net, what it forces, how many moves are its equals), or None
@@ -583,7 +612,7 @@ class Questions:
             return None
         order = [m.uci() for m in b.legal_moves]
         most = bd[u][1] if self.standing == "as_promising" else lo_u   # as_promising: the move must also threaten as much as the move in hand
-        stand = [v for v in order if v in bd and bd[v][1] >= most and (bd[v][0] is None or bd[v][0] >= lo_u)]
+        stand = [v for v in order if v in bd and bd[v][1] >= most and (bd[v][0] is None or bd[v][0] >= lo_u) and (v == u or v not in self._back)]
         if len(stand) < 2:
             emit(RD.stage("the plan", 0.0, "one move stands by the tactics: there is nothing for a plan to order, and none is named", slot="plan", kind=P.name, standing=len(stand), named=False))
             return None
@@ -610,7 +639,7 @@ class Questions:
             child.push(chess.Move.from_uci(v))
             reply, asked = None, 0
             if not child.is_game_over(claim_draw=False):
-                rec = Questions.at(child, self.proposer, self._imagined, "read").read(None).record()
+                rec = Questions.at(child, self.proposer, self._imagined, "read", again=self.again).read(None).record()
                 reply, asked = (rec["move"] or {}).get("uci"), sum(1 for x in rec["stages"] if x["data"].get("slot") == "ask")
             m2 = P.after_reply(b, chess.Move.from_uci(v), chess.Move.from_uci(reply) if reply is not None else None, before)
             kept = m2 > before["margin"]
@@ -643,6 +672,7 @@ class Questions:
         self._todo = list(self.listed)
         self._gain: dict = {}       # our move -> what it obtains at once (the look)
         self._topics: list = []
+        self._back = self.came_back()   # the fact of the door `AGAIN`: read once, from the past the reader was given
 
         def emit(e: dict) -> None:
             ev.append(e)

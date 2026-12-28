@@ -103,6 +103,23 @@ SLOTS = {
 AGAINST = ("self", "stdin", "stockfish")
 
 
+def ended(board: chess.Board):
+    """THE END OF A GAME, ONE RULE FOR EVERY RUNNER (2026-12-27, roadmap R16; SYSTEM_SPEC 9, (65)): the outcome, or None while the game
+    goes on. The ends the rules give by themselves (mate, stalemate, too little material, five times, seventy-five moves), and the two
+    draws a player may claim ONCE THEY ARE ON THE BOARD: the position has stood three times; fifty moves are complete. NOT an end: a
+    position from which some move WOULD bring the third time. Until this rule the runners asked the library whether a draw "may be
+    claimed", which is already true there, so games were scored drawn before the side to move had chosen (found by the review of
+    2026-12-27: in a match, all 26 games counted as drawn by repetition had no position standing three times)."""
+    out = board.outcome(claim_draw=False)
+    if out is not None:
+        return out
+    if board.is_repetition(3):
+        return chess.Outcome(chess.Termination.THREEFOLD_REPETITION, None)
+    if board.is_fifty_moves():
+        return chess.Outcome(chess.Termination.FIFTY_MOVES, None)
+    return None
+
+
 class Session:
     """A POSITION TAKEN IN AND CARRIED. Made by `Engine.take`."""
 
@@ -119,12 +136,13 @@ class Session:
 
     @property
     def over(self) -> bool:
-        return self._r.board.is_game_over(claim_draw=True)
+        return ended(self._r.board) is not None
 
     @property
     def result(self) -> str:
-        """`1-0`, `0-1`, `1/2-1/2`, or `*` while the game goes on (a draw that may be claimed counts as claimed)."""
-        return self._r.board.result(claim_draw=True)
+        """`1-0`, `0-1`, `1/2-1/2`, or `*` while the game goes on (the one rule `ended`)."""
+        out = ended(self._r.board)
+        return "*" if out is None else out.result()
 
     def legal(self) -> list:
         return [m.uci() for m in self._r.board.legal_moves]

@@ -40,3 +40,11 @@ def test_the_lines_count_what_the_rows_say_and_the_error_is_over_the_pairs():
     assert "A took both games in 1, B both in 0, level in 2" in lines[4]
     assert "checkmate 4, not ended 1, threefold repetition 1" in lines[5] and "A median 4" in lines[6] and "B median 6" in lines[6]
     assert all(x.startswith("OBS ") for x in lines)
+
+
+def test_a_game_that_ends_gives_each_kind_its_own_points_and_the_kind_asked_is_the_kind_made():
+    """Added after the review of 2026-12-27: the tests before passed with the points of white given to A in both games, and with the kind ignored."""
+    rows = V.play_pair((0, ["f2f3", "e7e5", "g2g4"], {}, {}, 5.0, 40))      # black mates at once in both games
+    assert [r["ended"] for r in rows] == ["checkmate", "checkmate"] and [r["a_points"] for r in rows] == [0.0, 1.0]
+    assert V._make({"planner": "none", "again": "blind"}).options == {"planner": "none", "again": "blind"}
+    assert V._make({"loop": "as_built"}).name == "as_built" and V._make({}).name == "by_questions"

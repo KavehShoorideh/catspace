@@ -25679,3 +25679,69 @@ WEAK, said: two kinds of one engine share their blind spots; the budget's number
   disk budget is said in heads and enforced by nothing.
 NOT BUILT: `setoption` in the shell; the logic engine's table bounded.
 
+## ROADMAP R16 (2026-12-27): a position come back; the end of a game; the review's findings (SYSTEM_SPEC 9, 'DERIVED FACTS', (65))
+
+TRACED (three games of the run `advice` against `wishes` drawn by repetition with one side ahead by 5 or more; a scratch program):
+  opening 41, 39 plies, white ahead by 7: at r5n1/2q2kbQ/ppn2pN1/2p5/P2p1P2/2NP4/1PP3PP/R1B2RK1 w - - 6 20 the moves before were
+    Ng6 Kf7 Nh8+ Kf8 Ng6 Kf7; "one move stands by the tactics", the choice Nh8+ "keeps 0"; 1 of 38 legal moves brings a position back.
+  openings 154 and 163 (one game twice), 45 plies, black ahead by 21: at r1b1k1nr/pp3ppp/4p3/3pq3/1b6/8/P1NN1PP1/3K1R2 b kq - 9 22
+    the queen checks e5, h5, e5, h5; again one move stands, Qh5+, keeps 0; 1 of 46 legal moves brings a position back.
+  THE LINE: `Questions.bounds`: the check's upper bound holds what it threatens, so no other move stands beside it (`as_promising`)
+    and the same check is chosen each time the position comes back. Not a tie among equals.
+BUILT: the door `AGAIN` (`promise_spent`, `blind`) in `catspace/engine/by_questions.py`; opening 41 played on from ply 34 with the
+  rule: 87 plies, checkmate, 1-0 (without: 39 plies, drawn).
+THE REVIEW (a sub-agent, read and run only, one process, on the five commits R1 to R18). Its findings and what was done:
+  1. every runner ended a game where a draw "may be claimed", true as soon as some move would bring the third time: in the match
+     file of R2, 26 games counted as drawn by repetition, none with a position standing three times. MENDED: `interface.ended`.
+  2. the shell after a refused `position` answered for the position before it. MENDED, with a test.
+  3. the time limit of a reading is checked between rounds only (0.05 seconds asked, 3.27 taken). NOT MENDED: roadmap R19.
+  4. the budget was asked by versus and the shell only, and versus lost its finished pairs when stopped. MENDED.
+  5. the kind `advice`: nothing wrong in the orders the loop uses; `margin` depends on the plan last named, which its head now says.
+  claims: "two tests more" was one; the test of R2 did not follow the runners beside the engine's door (now it does, from every
+     file of the folder); the standard error of versus set beside the match's compared 400 games with 200. Corrected in the roadmap.
+  tests that passed with the behaviour broken: three named; two now have a test that fails (`after_reply` with a reply that takes
+     the pawn back; versus with a game that ends); the third (a puzzle right at its first move and wrong at its second) has none yet.
+  the move of R2: nothing found (all 24 files differ only in names; 24 of 24 pointers give one object).
+  also said by it: the judge of the right trace keeps the outside program's table between positions, so the positions part is the
+     same every time only through its kept answers; a fresh cache may label a position otherwise. Not mended; said here.
+MEASURED, the rule against no rule, 200 openings both colours, under the mended end rule:
+  OBS VERSUS `again=promise_spent` (A) against `again=blind` (B): 200 openings, each played twice with the colours changed; 200 whole pairs, 0 left out (an error, or one game missing)
+  OBS VERSUS `again=promise_spent` (A) against `again=blind` (B): SCORE OF A 0.542 of 400 games (won 101, drawn 232, lost 67); one standard error 0.011, taken over the pairs; a lead under 0.021 is not told from level
+  OBS VERSUS `again=promise_spent` (A) against `again=blind` (B), A white: score 0.552 of 200
+  OBS VERSUS `again=promise_spent` (A) against `again=blind` (B), A black: score 0.532 of 200
+  OBS VERSUS `again=promise_spent` (A) against `again=blind` (B), the pairs: A took both games in 2, B both in 0, level in 130
+  OBS VERSUS `again=promise_spent` (A) against `again=blind` (B), how the games ended: checkmate 168, stalemate 5, threefold repetition 227; plies a game median 92.0
+  OBS VERSUS `again=promise_spent` (A) against `again=blind` (B), questions asked a decision: A median 7.0, mean 7.49 over 18296; B median 7.0, mean 7.42 over 18286
+  OBS TIME versus: the slowest decision 4.97 seconds
+  OBS TIME versus: 1204.1 seconds by the clock; the openings: the first 8 plies of 200 games people played, seed 1
+  (the same run before the end rule was mended: SCORE OF A 0.532 of 400 games (won 89, drawn 248, lost 63); one standard error 0.010, taken over the pairs; a lead under 0.020 is not told from level)
+THE MATCH, the engine with the rule (the new baseline file):
+  OBS MATCH whole games: 200 against the outside program held to the rating 1320, 0.05 seconds a move for it, 2 random plies first, colours in turn; 188 ended by the rules, 12 not ended at 300 plies (each counted a half), 0 broken (an error, left out)
+  OBS MATCH whole games: SCORE 0.287 of 200 games (won 45, drawn 13, lost 130); one standard error 0.030; two matches of this size differ by chance by up to about 0.08 (two standard errors of their difference)
+  OBS MATCH whole games, ours white: score 0.275 of 100 (won 22, drawn 9, lost 67)
+  OBS MATCH whole games, ours black: score 0.300 of 100 (won 23, drawn 4, lost 63)
+  OBS MATCH whole games, a decision of ours (12524 decisions): questions asked median 5.0, mean 5.79, most 36; positions made by the lambda search median 6839.5, mean 11990, most 369824; seconds median 0.051, most 3.39
+  OBS MATCH whole games, how the games ended: checkmate 175, fifty moves 2, insufficient material 2, not ended 12, stalemate 3, threefold repetition 6; plies a game median 102.0
+  OBS MATCH whole games, the 6 drawn by repetition, by the material at the end (ours less theirs, the standard worths): ours ahead by 3 or more 3, within 2 either way 3, theirs ahead by 3 or more 0
+  OBS MATCH whole games, the 130 lost: plies a game median 98.5, the shortest 36
+THE MATCH, the kind `again=blind`, the same end rule:
+  OBS MATCH whole games: OUR SIDE IS NOT THE ENGINE WITH NO OPTION but the kind {'again': 'blind'}
+  OBS MATCH whole games: 200 against the outside program held to the rating 1320, 0.05 seconds a move for it, 2 random plies first, colours in turn; 195 ended by the rules, 5 not ended at 300 plies (each counted a half), 0 broken (an error, left out)
+  OBS MATCH whole games: SCORE 0.275 of 200 games (won 44, drawn 17, lost 134); one standard error 0.029; two matches of this size differ by chance by up to about 0.08 (two standard errors of their difference)
+  OBS MATCH whole games, ours white: score 0.245 of 100 (won 18, drawn 11, lost 69)
+  OBS MATCH whole games, ours black: score 0.305 of 100 (won 26, drawn 6, lost 65)
+  OBS MATCH whole games, a decision of ours (11007 decisions): questions asked median 5, mean 5.77, most 42; positions made by the lambda search median 7394, mean 12614, most 386725; seconds median 0.048, most 4.35
+  OBS MATCH whole games, how the games ended: checkmate 178, fifty moves 1, insufficient material 1, not ended 5, stalemate 1, threefold repetition 14; plies a game median 90.0
+  OBS MATCH whole games, the 14 drawn by repetition, by the material at the end (ours less theirs, the standard worths): ours ahead by 3 or more 13, within 2 either way 0, theirs ahead by 3 or more 1
+  OBS MATCH whole games, the 134 lost: plies a game median 90.0, the shortest 37
+THE OTHER THREE PARTS against R1's baseline (`measure same`): four lines differ: the first line names the option `again`, and
+  seed 2 "in all 2624" to 2623; seed 3 "in all 2630" to 2633, "moves tried 361; questions of their side's readings 2250" to 363 and 2259.
+WHAT IT SAYS, with care: one run each. Head to head the rule wins by about four standard errors. Against the outside program the
+  two scores are not told apart; what moved there is how games end: drawn by repetition with ours ahead by 3 or more, 13 without the
+  rule and 3 with it, and unfinished at 300 plies, 5 without and 12 with. The engine no longer gives the draw away; it does not yet
+  know how to win what it holds. Most games are still lost by mate (175 of 200).
+WEAK, said: one match each against a player that plays by chance; the slowest decision in versus was 4.97 seconds against a limit
+  of 5, so a decision may have been cut by the clock there; a side that is behind is not helped by the rule.
+NOT BUILT: R19; the draw wanted by a side behind; a position their reply brings back.
+COHERENCE CHECK AFTER: in the commit.
+

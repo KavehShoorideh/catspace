@@ -47,6 +47,8 @@ another, since none has been measured, roadmap R8). It is 0 where the plan is na
 the plan outlasts their reply where it is still above 0 after it. An order among moves the tactics hold equal, never a worth (AGENTS
 rule 7). WHY NOT `wishes` (kept behind the door): its goals are a unit that falls or a square by the king, so where nothing can be
 won it names none. WHY NOT this kind alone, said: it reads no unit that falls; the two are not yet joined.
+HELD STATE, said (the review of 2026-12-27): `margin`, `does` and `after_reply` are of the plan LAST NAMED by `read` (or by a
+`margin` asked for the other side); the loop always names the plan first. They are not functions of the board alone.
 NOT IN IT, named: the sayings of the other side as a plan to stop; a saying weighed by what it earns; a goal held across moves (R6).
 NOT IN `wishes`, named: a goal that is no unit and no square by the king (a pawn to queen, a file, a square for a knight); a plan of more
 than one goal in a sequence (the steps of `rust/threats_reader/src/goals.rs` are not asked here); a learned setter.
