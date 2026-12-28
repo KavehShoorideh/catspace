@@ -338,6 +338,11 @@ slowest decision 14 seconds against a limit of 5 (R19, now more pressing). The b
 LEFT IN R7: the too shallow losses three moves do not show (46 of 71 in the baseline samples); missed gains (the largest bin left
 on positions of people's games: 30, 30, 19); no question; declined; the puzzles settled and wrong. `lost_games` is to be run again
 on the new baseline match before the next step is chosen.
+RUN AGAIN 2026-12-27 on the match after step 1 (plan note "ROADMAP R7, the table after step 1"; 114 lost games): from positions
+not yet lost, 525 losing decisions: too shallow 176, quiet 172, missed gain 94, no question 49, declined 34. The first losing
+decision of a game is quiet in 58 of 109, at ply 15 at the median. From ply 21 to 60 still 43 decisions in a hundred lose, and
+too shallow leads there (109 of 276). So: STEP 2 of R7 is too shallow again (what three moves on the move in hand does not
+show: the same question of the moves not in hand, or four moves), and the quiet first mistake of the opening is R6's.
 
 ### R8. Is the advice good. OPEN
 

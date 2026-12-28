@@ -25884,3 +25884,23 @@ WHAT IT SAYS, with care: the plan is more than half of the time of a decision an
   orders only among moves already read. Lines for R6.
 WEAK, said: the share is of seconds, in a match that runs a process a core; the reader's positions are not counted.
 
+## ROADMAP R7, the table after step 1 (2026-12-27)
+
+`python -m catspace.engine.lost_games run` on the match of the baseline after R19 (0.370; 114 games lost):
+  OBS LOST GAMES: 114 games ours lost, 114 read; 7423 decisions of ours read again, 7423 judged, 0 not (an error, or no move); the decision read again is the move of the game in 7407 of 7423
+  OBS LOST GAMES, every decision: fine 5682, too_shallow 847, quiet 384, missed_gain 186, no_question 180, declined 144; a loss is 150 centipawns or more by the outside program at depth 14
+  OBS LOST GAMES, THE FIRST LOSING DECISION of a game (the first loss from a position the judge held above -300 for us): found in 109 of 114 games; its bins: quiet 58, missed_gain 17, too_shallow 17, declined 11, no_question 6
+  OBS LOST GAMES, the first losing decision: ply median 15, the earliest 3; the judge's score before it, centipawns for us, median -70; its loss median 217 (capped at 1000)
+  OBS LOST GAMES, losing decisions a game: median 14.5, most 35; games with none 0, with one 0, with five or more 112
+  OBS LOST GAMES, the losing decisions AFTER the first of their game: 1561; their bins: too_shallow 791, quiet 308, no_question 168, missed_gain 164, declined 130
+  OBS LOST GAMES, all 1741 losing decisions by what the judge held before them: not yet lost (above -300) 525, already lost 1216
+  OBS LOST GAMES, the 525 losing decisions made from a position not yet lost: their bins: too_shallow 176, quiet 172, missed_gain 94, no_question 49, declined 34
+  OBS LOST GAMES, decisions from a position not yet lost, to ply 20: 996, of them losing 133 (13 in a hundred); their bins: quiet 66, missed_gain 28, too_shallow 20, declined 10, no_question 9
+  OBS LOST GAMES, decisions from a position not yet lost, ply 21 to 60: 639, of them losing 276 (43 in a hundred); their bins: too_shallow 109, quiet 89, missed_gain 40, no_question 25, declined 13
+  OBS LOST GAMES, decisions from a position not yet lost, after ply 60: 260, of them losing 116 (45 in a hundred); their bins: too_shallow 47, missed_gain 26, quiet 17, no_question 15, declined 11
+  OBS TIME lost games: 709.6 seconds by the clock
+WHAT IT SAYS, with care: one match. Beside the table before step 1 (130 lost games): fewer games are lost; in those that are, the
+  share of decisions that lose is not lower (39 and 43 in a hundred from ply 21 to 60), and too shallow is still the largest bin
+  there. The first losing decision is more often quiet (58 of 109; it was 52 of 127). 16 of 7423 decisions read again differ from
+  the game (a reading the clock cut).
+
