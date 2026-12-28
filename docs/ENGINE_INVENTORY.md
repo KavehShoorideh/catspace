@@ -4,17 +4,37 @@ Written by `python -m catspace.engine.inventory`; do not edit by hand. A count b
 made and what it does not read. Nothing was moved. A file not called keeps its head in `docs/PIECE_INDEX.md` and its capability in
 `docs/PIECE_MAP.md`.
 
-OBS inventory: Python files called by the engine 155, not called 1369
+OBS inventory: Python files called by the engine 157, not called 1369
 OBS inventory: tests of called files only 101 of 375
 OBS inventory: Rust crates called 8 of 18
 OBS inventory: called files of the older analyst (its top folder and discovery) 106
+OBS inventory: slots of the loop by questions 11, a kind given from outside in 6
+
+## The slots of the loop by questions: what can be replaced, and by what
+
+From `SLOTS` of `catspace/engine/interface.py`. A slot with a contract takes a kind by its name or as an object of the contract's
+class given from outside, through the option named; the loop is not touched. The first kind is the one the engine asks.
+
+| Slot | Takes | Gives | Kinds | A kind from outside |
+|---|---|---|---|---|
+| `threats` | a position, a side, an order (0: it obtains the goal in one move; 1: it threatens to, were the other side to pass) | questions: (name, side, order, the most at stake), and the rows of the table already answered on the way | `lambda` | not yet: one kind, inside the loop |
+| `propose` | every topic raised, with what is known of each, and the move in hand | for EVERY topic its own word: spend, wait, or no, with the reason; no topic told spend: the thinking is done | `bstar`, `plain`, `all`, `listed` | yes: the option `proposer`, an object of `catspace.engine.slots.Proposer` |
+| `ask` | a topic and its next question | what is learned, kept on the topic: the moves that meet a threat and what each gives up; what follows them; what a gain leaves | `lambda` | not yet: one kind, inside the loop |
+| `how_far` | the reader (the position, the bounds of every move, what was read after a move) and a move of ours | within how many own moves of the other side the move is asked what they force: at first, and once the reading stands on it (or that it is not asked again) | `hand_three`, `two_moves` | yes: the option `further`, an object of `catspace.engine.slots.HowFar` |
+| `choose` | a position and what is known | a move, what chose it, and the names of the rows it rests on | `from_topics` | not yet: one kind, inside the loop |
+| `again` | the position with the moves of the game | the legal moves whose promise is spent: after them a position stands that stood before in this game | `promise_spent`, `blind` | yes: the option `again`, an object of `catspace.engine.slots.Again` |
+| `plan` | a position where the tactics leave more than one move standing, with the moves made | the plan of each side in words, who is first, and the margin: the moves their nearest plan needs less the moves ours needs | `wishes`, `none`, `advice` | yes: the option `planner`, an object of `catspace.engine.plans.Planner` |
+| `standing` | the legal moves in the rules' order, the two bounds of each, the move in hand, the moves whose promise is spent | the moves the plan may pick among, the move in hand among them | `as_promising`, `not_shown_worse` | yes: the option `standing`, an object of `catspace.engine.slots.Standing` |
+| `execute` | the plan, the standing moves with their bounds | the standing moves that serve the plan in order, and of each tried: what the tactics say of it, their reply, the margin after it, kept or dropped; the first kept is the move | `what_if` | not yet: one kind, inside the loop |
+| `replies` | the position with the other side to move, while it thinks | its legal moves, each once, in the order their answers are read ahead | `by_stake` | yes: the option `replies`, an object of `catspace.engine.slots.Replies` |
+| `say` | rows of the table | the words a person knows for them and where each word is defined | none | not yet: one kind, inside the loop |
 
 ## Called, by folder
 
 | Files | Folder |
 |---|---|
 | 3 | `catspace` |
-| 9 | `catspace/engine` |
+| 11 | `catspace/engine` |
 | 19 | `catspace/engine/explain` |
 | 3 | `catspace/engine/macro_states` |
 | 5 | `catspace/engine/threats` |
@@ -32,6 +52,7 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 ## Called, every file
 
 - `catspace/__init__.py`: catspace -- the wrapper: it wires the research components together and exposes them to deployment.
+- `catspace/engine/SLOTS.py`: THE CONTRACTS OF THE LOOP'S CHOICES: WHERE IT READS AND HOW FAR, EACH A SLOT A KIND IS GIVEN INTO (2026-12-28, roadmap R22; SYSTEM_SPEC 9, 'DERIVED FA
 - `catspace/engine/__init__.py`: THE ENGINE: THIS IS THE ONE INTERFACE (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); Kaveh: "a simple interface that, when loads, is abl
 - `catspace/engine/__main__.py`: THE ENGINE'S COMMAND LINE (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); the head of `catspace/engine/__init__.py`).
 - `catspace/engine/by_questions.py`: THE LOOP BY QUESTIONS: TOPICS RAISED, A PROPOSER THAT GIVES OR WITHHOLDS ENERGY TOPIC BY TOPIC, A CHOICE (2026-12-25, stages AK, AL; SYSTEM_SPEC 9, 'D
@@ -63,6 +84,7 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 - `catspace/engine/memory.py`: THE MEMORY OF THE GAME AT HAND: WHAT WAS READ IS NOT READ AGAIN (2026-12-26, stage AQ; SYSTEM_SPEC 9, 'DERIVED FACTS', (54), and section 11, "there is
 - `catspace/engine/plans.py`: THE PLAN PROPOSER, AS A DOOR (2026-12-26, stage AT; SYSTEM_SPEC 9, 'DERIVED FACTS', (57); Kaveh: "in quiet positions, then we basically make a plan, a
 - `catspace/engine/reading.py`: THE READING AS A RECORD, SENT PIECE BY PIECE (2026-12-25, stage AI; moved here from experiments/explain the same day, stage AJ: the format is the engi
+- `catspace/engine/slots.py`: THE CONTRACTS OF THE LOOP'S CHOICES: WHERE IT READS AND HOW FAR, EACH A SLOT A KIND IS GIVEN INTO (2026-12-28, roadmap R22; SYSTEM_SPEC 9, 'DERIVED FA
 - `catspace/engine/threats/__init__.py`: THE THREAT READER IN PYTHON (the oracle of the Rust kind), ITS RECORD, STORES AND LIMITS, as the engine loads them. MOVED HERE 2026-12-27 from `catspa
 - `catspace/engine/threats/limits.py`: THE ONE LIMITS FILE of the experiment `threats` (branch `threats`, 2026-12-18). Every number of the reader is named here. INVENTED marks a number nobo
 - `catspace/engine/threats/stores.py`: THE TWO STORES (branch `threats`, 2026-12-18; Kaveh: "we should have two stores ... One is our store of general chess knowledge, and then the other is

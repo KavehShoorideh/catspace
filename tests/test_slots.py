@@ -1,0 +1,148 @@
+"""THE SLOTS OF THE LOOP TAKE A KIND FROM OUTSIDE (roadmap R22; SYSTEM_SPEC 9, 'DERIVED FACTS', (69), (70); `catspace/engine/slots.py`).
+Each test gives a made-up kind into one slot through the engine's own options and sees the loop call it and follow what it says; the
+kinds of today give the same reading by their name and as an object. Who runs it: pytest."""
+import chess
+import pytest
+
+from catspace.engine import SLOTS, engine
+from catspace.engine import by_questions as BQ
+from catspace.engine import inventory as INV
+from catspace.engine import plans as PLN
+from catspace.engine import slots as SL
+from catspace.engine.by_questions import Questions
+
+START = chess.STARTING_FEN
+SHALLOW = "r1bq1rk1/p1ppnpbp/2p3p1/5P2/2B1P3/8/PPP3PP/RNBQ1RK1 b - - 0 9"   # the move read within two of their moves falls within three (R7)
+
+
+def stages(turn, slot):
+    return [e for e in turn.events if e["event"] == "stage" and e["data"].get("slot") == slot]
+
+
+def test_every_given_slot_names_a_contract_and_the_kinds_of_the_loop():
+    assert INV.slots_behind() == []
+    given = {n: s for n, s in SLOTS.items() if s["given"]}
+    assert set(given) == {"propose", "how_far", "again", "plan", "standing", "replies"}
+    assert {s["option"] for s in given.values()} == {"proposer", "further", "again", "planner", "standing", "replies"}
+    for n, kinds in BQ.KINDS.items():
+        assert issubclass(SL.CONTRACTS[n], SL.Slot) and all(issubclass(k, SL.CONTRACTS[n]) and k.name == name for name, k in kinds.items()), n
+
+
+def test_the_check_fails_where_a_contract_has_no_written_slot(monkeypatch):
+    class Other(SL.Slot):
+        pass
+    monkeypatch.setitem(SL.CONTRACTS, "other", Other)
+    assert any("Other" in line for line in INV.slots_behind()) and INV.main(["check"]) == 1
+
+
+def test_a_name_that_is_no_kind_and_an_object_of_another_slot_are_refused():
+    with pytest.raises(ValueError):
+        Questions(START, further="ten")
+    with pytest.raises(ValueError):
+        Questions(START, further=BQ.Blind())   # a piece of the slot `again` given where a piece of `how_far` is asked
+
+
+def test_a_proposer_from_outside_decides_what_is_asked():
+    class Silent(SL.Proposer):
+        name, calls = "silent", 0
+
+        def words(self, reader, topics, look):
+            self.calls += 1
+            return {t.id: ("no", "this kind asks nothing") for t in topics}
+    mine = Silent()
+    turn = Questions(START, proposer=mine, planner="none").read(None)
+    assert mine.calls == 1 and not stages(turn, "ask")                       # nothing was asked, as the kind said
+    assert stages(turn, "propose")[0]["data"]["kind"] == "silent"            # and the record carries its name
+    assert turn.move == next(iter(chess.Board(START).legal_moves))           # no move was read, so the first legal move
+
+
+def test_how_far_from_outside_is_asked_of_every_move_and_of_the_move_the_reading_stands_on():
+    class Far(SL.HowFar):
+        name = "far"
+
+        def __init__(self, further):
+            self.first, self.asked, self._further = [], [], further
+
+        def moves(self, reader, move):
+            self.first.append(move)
+            return 2
+
+        def further(self, reader, move):
+            self.asked.append((move, reader.known(move).get("forced")))
+            return self._further
+    three, none = Far(3), Far(None)
+    by_name = {k: Questions(SHALLOW, planner="none", further=k).read(None) for k in ("hand_three", "two_moves")}
+    got = {"hand_three": Questions(SHALLOW, planner="none", further=three).read(None), "two_moves": Questions(SHALLOW, planner="none", further=none).read(None)}
+    for k in by_name:   # the same numbers from outside give the reading the kind of that name gives
+        assert got[k].move == by_name[k].move and len(stages(got[k], "ask")) == len(stages(by_name[k], "ask")), k
+    assert by_name["hand_three"].move != by_name["two_moves"].move           # and here the two differ: the slot decides the move
+    assert three.first and max(three.first.count(u) for u in set(three.first)) <= 2   # asked at each reading of a move: what they obtain at once, what they force
+    assert len(none.asked) == 1 and len(three.asked) >= 2                    # told None the loop asks no more; told 3, the next move in hand too
+    assert all(forced is not None for _, forced in three.asked)              # what the kind may read of the reader was there
+
+
+def test_again_from_outside_says_which_promises_are_spent():
+    class Never(SL.Again):
+        name, calls = "never", 0
+
+        def spent(self, board):
+            self.calls += 1
+            return {"g1f3"}
+    mine = Never()
+    q = Questions(START, planner="none", again=mine)
+    q.read(None)
+    assert mine.calls == 1 and q.came_back() == {"g1f3"} and q.again == "never"
+
+
+def test_standing_and_a_planner_from_outside_are_called_by_the_plan():
+    class OnlyTheHand(SL.Standing):
+        name, calls = "only_the_hand", 0
+
+        def stand(self, order, bounds, hand, spent):
+            self.calls += 1
+            assert hand in order and bounds[hand][0] is not None
+            return [hand]
+
+    class Counted(PLN.Planner):
+        name, far, reads = "counted", 9, 0
+
+        def read(self, board):
+            self.reads += 1
+            return {"state": "level", "mine": [], "theirs": [], "margin": 0, "text": "no plan is named by this kind"}
+
+        def margin(self, board, side):
+            return 0
+
+        def does(self, board, move, before):
+            return {"margin": 0, "words": []}
+    stand, plan = OnlyTheHand(), Counted()
+    turn = Questions(START, planner=plan, standing=stand).read(None)
+    assert stand.calls == 1 and plan.reads == 0                              # one move stands, so the planner is not asked
+    assert stages(turn, "plan")[0]["data"]["named"] is False
+    plan2 = Counted()
+    turn = Questions(START, planner=plan2).read(None)                         # the standing of today leaves more than one move: the planner is asked
+    assert plan2.reads == 1 and stages(turn, "plan")[0]["data"]["kind"] == "counted"
+
+
+def test_the_order_of_their_replies_from_outside():
+    class Backwards(SL.Replies):
+        name = "backwards"
+
+        def order(self, board):
+            return [m.uci() for m in board.legal_moves][::-1]
+    q = Questions(START, planner="none", replies=Backwards())
+    q.ponder(stop=lambda: True)
+    assert q.pondered["order"] == [m.uci() for m in chess.Board(START).legal_moves][::-1] and q.pondered["read"] == []
+    assert BQ.order_replies(chess.Board(START)) == Questions(START).slot_replies.order(chess.Board(START))
+
+
+def test_the_engine_takes_a_piece_through_its_options():
+    class Blindly(SL.Again):
+        name, calls = "blindly", 0
+
+        def spent(self, board):
+            self.calls += 1
+            return set()
+    mine = Blindly()
+    engine(again=mine, planner="none").analyse(START)
+    assert mine.calls >= 1

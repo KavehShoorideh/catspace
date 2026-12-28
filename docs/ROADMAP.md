@@ -188,6 +188,7 @@ after that step has quiet and too shallow level, and the first losing decision o
 plan held across moves (R6) is the item that goes at those and gives a move a reason a person would know; R12 and R15
 are the items that carry the second half of the aim. R9 (learning from experience) is under discussion with Kaveh, who
 asked on the same day where the loop that learns is; its place in the order is not yet decided.
+R22 (the loop's choices as slots) was placed before R6 by Kaveh the same day and is closed; R6 is next.
 
 ---
 
@@ -219,7 +220,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R20 | Where the games against the outside program are lost: the first losing decision of each, sorted | CLOSED 2026-12-27 |
 | R17 | The engine's pieces under `catspace/incubator`: the wheel leaves that folder out | OPEN |
 | R18 | The match sees only large changes: four matches of one engine spread from 0.240 to 0.320 | CLOSED 2026-12-27 |
-| R22 | The loop's choices of where and how far to read, each behind a written interface, in the inventory | OPEN (added 2026-12-28) |
+| R22 | The loop's choices of where and how far to read, each behind a written interface, in the inventory | CLOSED 2026-12-28 |
 
 ### R0. This file; the knowledge work accounted for. CLOSED 2026-12-27
 
@@ -522,7 +523,7 @@ sides with little to do still go back and forth: before a move that brings a pos
 goes forward should be asked. And more than half of a decision's time buys 0.024 of score against no planner: the reader in
 Python is the first thing to make cheaper, or to replace, when R6 rebuilds the plan.
 
-### R22. The loop's choices of where and how far to read, each behind a written interface. OPEN (added 2026-12-28)
+### R22. The loop's choices of where and how far to read, each behind a written interface. CLOSED 2026-12-28
 
 Why: Kaveh 2026-12-28: "In any place where we're not sure what the approach should be, but we're fairly confident of what
 the piece ought to deliver, then we should write a nice interface and record it in the inventory and in the repo docs";
@@ -543,6 +544,21 @@ Done when: with the default kinds `measure same` prints THE SAME (no behaviour c
 outside into each slot and sees it called; the inventory's check holds the table.
 Size: one to two sessions. Needs nothing. R9's first candidate (learning when the further question is worth its
 positions) needs it. Its place against R6 is Kaveh's to say; R6 adds a held plan to the same loop, so it is cheaper after this.
+PLACED FIRST by Kaveh 2026-12-28 ("i wanna go with your recommendation but i want things to be modular"), and BUILT the same day
+(plan note "ROADMAP R22"; SYSTEM_SPEC 9, 'DERIVED FACTS', (70)). WHAT WAS SHOWN:
+- `catspace/engine/slots.py` holds five contracts (`Proposer`, `HowFar`, `Again`, `Standing`, `Replies`); the plan's is `plans.Planner`.
+  The loop calls each only through its contract; the kinds of today are classes at the foot of `by_questions.py`. An option of
+  `engine(...)` takes the name of a kind or a piece given from outside.
+- no behaviour changed: the fixed parts of the standing measure (puzzles, positions, the one game) printed THE SAME as
+  `docs/ENGINE_BASELINE.txt`, by `measure same`. The match was not run: it is left out of `same` and nothing in it was touched.
+- `tests/test_slots.py`: a made-up kind given into each of the six slots is called and followed; a name that is no kind and a piece
+  of another slot are refused; the inventory's check fails where a contract has no written slot.
+- recorded: `SLOTS` (11 slots, a kind from outside in 6), the table in `docs/ENGINE_INVENTORY.md`, a line in `docs/PIECE_MAP.md`.
+LEFT, said, and not items yet: four slots have one kind inside the loop and no contract (the first look, how a question is answered,
+the choice, the order in which the plan's moves are tried); the questions not about one move of ours are read to the fixed two own
+moves whatever `HowFar` says; how far is asked once of a move, so a kind that deepens in steps needs a change to the loop; a kind
+reads the reader through five named things, and the reader's other state is not fenced off from it. Each is taken up when a kind
+that needs it is built (R9), not before.
 
 ### R12. The grounds of an explanation, held by a check. OPEN
 
@@ -607,6 +623,7 @@ Spec section 13 holds about twenty older questions with no answer. I have not so
 | 2026-12-27 | R21 | The plan and its execution are 57 in a hundred of the seconds of our decisions (now printed by the match). `wishes` against no planner: 0.524 over 400 games, one standard error 0.008: kept as the default. 346 of those 400 games ended by repetition: lines for R6. |
 | 2026-12-27 | R19 | A reading keeps its limit of time: a number of positions enforced by the search's fuse, and a plan that does not begin a piece it has no time for. 0.05 seconds asked: 0.09 at most taken. The slowest decision of the match 5.10 seconds (14.01). Found: the planner `wishes` is most of a decision's time and is not counted (R21). |
 | 2026-12-27 | R7 step 1 | The door `FURTHER`: the move in hand asked what they force within three of their moves; where it falls the proposer is asked again. Against the old kind 0.569 over 400 games; against the outside program 0.362 where it was 0.287; mean loss down on all three samples. Cost: about 3.7 times the positions a decision, and a decision can overstep its time (R19). R7 stays open. |
+| 2026-12-28 | R22 | `slots.py`: the loop's choices of where and how far to read are contracts a kind is given into by name or from outside (proposer, how far, a position come back, which moves stand, the order of replies; the plan as before). The kinds of today moved out of the loop unchanged: the fixed parts of the measure printed THE SAME. The table of slots is in the inventory and its check holds it. Nothing learned is in a slot yet. |
 | 2026-12-27 | R20 | `lost_games.py`: every decision of the 130 lost games sorted. A lost game holds 12 losing decisions at the median; from positions not yet lost, 7 in 10 losing decisions are tactical, `too_shallow` the largest (187 of 503); from ply 21 to 60, 39 decisions in a hundred lose 150 centipawns or more. R7 is next, R6 after. |
 | 2026-12-27 | R16 | The door `AGAIN`: what a move that brings a position back promises is not counted. Against no rule: 0.542 over 400 games. The review found that every runner ended games before a third repetition stood: mended by one rule, older counts of repetition draws withdrawn. Baseline replaced. Leftovers: R6 (games ahead that are not won), R19. |
 | 2026-12-27 | REVIEW | A sub-agent checked R1, R11, R2, R5, R18 (read and run, nothing changed). Defects mended inside R16: the end of a game, the shell after a refused position, the budget asked by every runner, weak tests. Not mended, now R19: the time limit under a real clock. Claims corrected below. |

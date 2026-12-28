@@ -41,6 +41,12 @@ THE SLOTS of the loop by questions (`SLOTS`: what each takes and gives, and the 
         that serve it and asks WHAT IF of each (the tactics on the move, their reply by our tactics reading, the plan after it)
     every step an event of `reading/1`; the words from slot SAY
 A slot is filled by a KIND behind its own door; the kind before is kept with its why-not.
+A SLOT WHOSE APPROACH IS NOT SETTLED HAS A WRITTEN CONTRACT AND TAKES A KIND FROM OUTSIDE (2026-12-28, roadmap R22; (69), (70); AGENTS.md
+rule 14): `SLOTS[name]["contract"]` names the class a kind is an object of, `"kinds"` the kinds there are (the first is the one asked),
+`"option"` the option of `engine(...)` that takes a name of them or such an object, `"given": True` that the loop calls the slot only
+through the contract. So `engine(further=MyHowFar())` puts a learned rule of how far to read in the place of the fixed number, and the
+loop is not touched. The contracts: `catspace/engine/slots.py` (where, how far, a position come back, which moves stand, the order
+of their replies) and `catspace/engine/plans.py` (the plan). `given: False`: one kind, inside the loop; said of each.
 
 Takes: a position as text (FEN), moves in the board's writing (UCI). Gives: dicts of plain values. Who calls: `__main__.py`, a front end,
 `tests/test_engine.py`. THE OTHER SIDE in game mode is a door too, `AGAINST`: `self` (the engine plays both sides), `stdin` (a person types
@@ -61,41 +67,73 @@ SECONDS, MOST, OUTSIDE_SECONDS = 5.0, 200, 0.2   # INVENTED (the head)
 PONDER_JOIN = 60.0   # INVENTED: the most the play waits for the pondering to stop once their move is in (one reply's reading, milliseconds)
 
 # THE SLOTS (the head). `state`: EMPTY (no kind is slotted in the loop by questions), and the piece that exists for it and where it lives.
+# `contract`, `kinds`, `option`, `given`: the head. The table is printed into `docs/ENGINE_INVENTORY.md` by `inventory.py`.
 SLOTS = {
     "threats": {
         "takes": "a position, a side, an order (0: it obtains the goal in one move; 1: it threatens to, were the other side to pass)",
         "gives": "questions: (name, side, order, the most at stake), and the rows of the table already answered on the way",
         "state": "FILLED: lambda", "exists": "the lambda search standing alone: every threat of order 0 and 1, two own moves, both sides",
+        "contract": None, "kinds": ("lambda",), "option": None, "given": False,
         "where": ["catspace/engine/lambda_search.py", "rust/threats_reader/src/lambda.rs", "rust/threats_reader/src/reader.rs"]},
     "propose": {
         "takes": "every topic raised, with what is known of each, and the move in hand",
         "gives": "for EVERY topic its own word: spend, wait, or no, with the reason; no topic told spend: the thinking is done",
         "state": "FILLED: bstar", "exists": "every move a claim with two bounds; prove best, disprove rest, separation ends the reading (B*, matched at the root); the kind before, `plain`, kept behind the door; `all` asks everything and `listed` replays a list, to judge another kind; the log of bets and the right trace, read by nothing yet",
-        "where": ["catspace/engine/by_questions.py", "catspace/engine/outcomes.py", "catspace/engine/hinges.py", "catspace/engine/right_trace.py"]},
+        "contract": "catspace.engine.slots.Proposer", "kinds": ("bstar", "plain", "all", "listed"), "option": "proposer", "given": True,
+        "where": ["catspace/engine/by_questions.py", "catspace/engine/slots.py", "catspace/engine/outcomes.py", "catspace/engine/hinges.py", "catspace/engine/right_trace.py"]},
     "ask": {
         "takes": "a topic and its next question",
         "gives": "what is learned, kept on the topic: the moves that meet a threat and what each gives up; what follows them; what a gain leaves",
         "state": "FILLED: lambda", "exists": "three questions answered by the lambda search after each move of ours; the one table of facts is not asked yet",
+        "contract": None, "kinds": ("lambda",), "option": None, "given": False,
         "where": ["catspace/engine/by_questions.py", "catspace/engine/lambda_search.py", "rust/threats_reader/src/facts.rs"]},
+    "how_far": {
+        "takes": "the reader (the position, the bounds of every move, what was read after a move) and a move of ours",
+        "gives": "within how many own moves of the other side the move is asked what they force: at first, and once the reading stands on it (or that it is not asked again)",
+        "state": "FILLED: hand_three", "exists": "a fixed number: every move within two of their moves, the move the reading stands on within three (roadmap R7); `two_moves`, no move asked further, kept; nothing here is learned, and a rule that says where the depth is worth its positions is another kind",
+        "contract": "catspace.engine.slots.HowFar", "kinds": ("hand_three", "two_moves"), "option": "further", "given": True,
+        "where": ["catspace/engine/by_questions.py", "catspace/engine/slots.py", "catspace/engine/lambda_search.py"]},
     "choose": {
         "takes": "a position and what is known",
         "gives": "a move, what chose it, and the names of the rows it rests on",
         "state": "FILLED: from_topics", "exists": "of the moves read, the one that keeps most; its equals counted; the topics it rests on named",
+        "contract": None, "kinds": ("from_topics",), "option": None, "given": False,
         "where": ["catspace/engine/by_questions.py"]},
+    "again": {
+        "takes": "the position with the moves of the game",
+        "gives": "the legal moves whose promise is spent: after them a position stands that stood before in this game",
+        "state": "FILLED: promise_spent", "exists": "the moves that bring a position back are found by the board's own count; what such a move threatens leaves its upper bound and a move that goes somewhere new is preferred (roadmap R16); `blind`, the past not read, kept",
+        "contract": "catspace.engine.slots.Again", "kinds": ("promise_spent", "blind"), "option": "again", "given": True,
+        "where": ["catspace/engine/by_questions.py", "catspace/engine/slots.py"]},
     "plan": {
         "takes": "a position where the tactics leave more than one move standing, with the moves made",
         "gives": "the plan of each side in words, who is first, and the margin: the moves their nearest plan needs less the moves ours needs",
         "state": "FILLED: wishes", "exists": "the nearest wish of a side: a unit that falls once the units that can arrive bear on it, such a unit that cannot run, a square by the king; a second kind, `advice`, names its goals from the sayings of the advice file that speak (kept behind the door, level with `wishes` on one sample); a planner may be given from outside",
+        "contract": "catspace.engine.plans.Planner", "kinds": ("wishes", "none", "advice"), "option": "planner", "given": True,
         "where": ["catspace/engine/plans.py", "catspace/engine/explain/plan_wide.py"]},
+    "standing": {
+        "takes": "the legal moves in the rules' order, the two bounds of each, the move in hand, the moves whose promise is spent",
+        "gives": "the moves the plan may pick among, the move in hand among them",
+        "state": "FILLED: as_promising", "exists": "a move stands where it could keep as much as the move in hand could and is not shown to keep less; `not_shown_worse` kept",
+        "contract": "catspace.engine.slots.Standing", "kinds": ("as_promising", "not_shown_worse"), "option": "standing", "given": True,
+        "where": ["catspace/engine/by_questions.py", "catspace/engine/slots.py"]},
     "execute": {
         "takes": "the plan, the standing moves with their bounds",
         "gives": "the standing moves that serve the plan in order, and of each tried: what the tactics say of it, their reply, the margin after it, kept or dropped; the first kept is the move",
         "state": "FILLED: what_if", "exists": "the greater margin first, then the greater threat; the reply of the other side is our own tactics reading made for them; a move is kept where the plan outlasts the reply",
+        "contract": None, "kinds": ("what_if",), "option": None, "given": False,
         "where": ["catspace/engine/by_questions.py"]},
+    "replies": {
+        "takes": "the position with the other side to move, while it thinks",
+        "gives": "its legal moves, each once, in the order their answers are read ahead",
+        "state": "FILLED: by_stake", "exists": "its own first look: what it obtains at once heaviest first, then what it threatens, its checks, the rest; the chance of a reply is held flat, a learned chance is another kind",
+        "contract": "catspace.engine.slots.Replies", "kinds": ("by_stake",), "option": "replies", "given": True,
+        "where": ["catspace/engine/by_questions.py", "catspace/engine/slots.py"]},
     "say": {
         "takes": "rows of the table",
         "gives": "the words a person knows for them and where each word is defined",
         "state": "EMPTY", "exists": "the table of words; 39 concepts and the king's frame as rule text",
+        "contract": None, "kinds": (), "option": None, "given": False,
         "where": ["catspace/engine/explain/vocabulary.py", "rules/derived/chess_frame.gdl", "rules/derived/chess_concepts.gdl"]},
 }
 

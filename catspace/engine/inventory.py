@@ -101,10 +101,19 @@ def text() -> tuple[str, list]:
            f"OBS inventory: tests of called files only {len(kept)} of {len(tests)}",
            f"OBS inventory: Rust crates called {len(cr)} of {len(all_crates)}",
            f"OBS inventory: called files of the older analyst (its top folder and discovery) {len(via_old)}"]
+    from catspace.engine.interface import SLOTS
+    cell = lambda s: str(s).replace("|", "/")
+    slot_rows = [f"| `{n}` | {cell(s['takes'])} | {cell(s['gives'])} | {', '.join(f'`{k}`' for k in s['kinds']) or 'none'} | "
+                 + (f"yes: the option `{s['option']}`, an object of `{s['contract']}`" if s["given"] else "not yet: one kind, inside the loop") + " |" for n, s in SLOTS.items()]
+    obs.append(f"OBS inventory: slots of the loop by questions {len(SLOTS)}, a kind given from outside in {sum(s['given'] for s in SLOTS.values())}")
     L = ["# ENGINE INVENTORY: what the engine calls today, and what it does not", "",
          "Written by `python -m catspace.engine.inventory`; do not edit by hand. A count by a program, not a judgment: its head says how it is",
          "made and what it does not read. Nothing was moved. A file not called keeps its head in `docs/PIECE_INDEX.md` and its capability in",
-         "`docs/PIECE_MAP.md`.", "", *obs, "", "## Called, by folder", "", "| Files | Folder |", "|---|---|",
+         "`docs/PIECE_MAP.md`.", "", *obs, "",
+         "## The slots of the loop by questions: what can be replaced, and by what", "",
+         "From `SLOTS` of `catspace/engine/interface.py`. A slot with a contract takes a kind by its name or as an object of the contract's",
+         "class given from outside, through the option named; the loop is not touched. The first kind is the one the engine asks.", "",
+         "| Slot | Takes | Gives | Kinds | A kind from outside |", "|---|---|---|---|---|", *slot_rows, "", "## Called, by folder", "", "| Files | Folder |", "|---|---|",
          *[f"| {n} | `{d}` |" for d, n in sorted(by_use.items())], "", "## Called, every file", ""]
     L += [f"- `{p}`: {head_line(p)}" for p in sorted(use)]
     L += ["", "## Rust crates", "", "| Crate | Called |", "|---|---|", *[f"| `{c}` | {'yes' if c in cr else 'no'} |" for c in all_crates],
@@ -113,8 +122,32 @@ def text() -> tuple[str, list]:
     return "\n".join(L), obs
 
 
+def slots_behind() -> list:
+    """What `interface.SLOTS` does not say of the code: a contract of `slots.py` with no slot, a slot whose contract or kinds are not
+    those of the loop. Empty where the written slots are the code's."""
+    import importlib
+
+    from catspace.engine import by_questions as BQ
+    from catspace.engine import slots as SL
+    from catspace.engine.interface import SLOTS
+    out = [f"the contract `{c.__name__}` of slots.py is the slot `{n}`, which SLOTS does not hold as given" for n, c in SL.CONTRACTS.items() if not SLOTS.get(n, {}).get("given")]
+    for n, s in SLOTS.items():
+        if not s["given"]:
+            continue
+        mod, cls = s["contract"].rsplit(".", 1)
+        if not hasattr(importlib.import_module(mod), cls):
+            out.append(f"the slot `{n}` names the contract `{s['contract']}`, which is not there")
+        if n in BQ.KINDS and (sorted(BQ.KINDS[n]) != sorted(s["kinds"]) or next(iter(s["kinds"])) != s["state"].split(": ")[-1]):
+            out.append(f"the slot `{n}` lists the kinds {s['kinds']} and the state `{s['state']}`; the loop has {tuple(BQ.KINDS[n])}")
+    return out
+
+
 def main(argv: list[str]) -> int:
     body, obs = text()
+    behind = slots_behind()
+    if behind:
+        print("inventory: `SLOTS` of catspace/engine/interface.py is behind the code: " + "; ".join(behind))
+        return 1
     if argv[:1] == ["check"]:
         if not OUT.is_file() or OUT.read_text() != body:
             print("inventory: docs/ENGINE_INVENTORY.md is behind the code; run `python -m catspace.engine.inventory`")

@@ -52,7 +52,9 @@ def main(argv: list[str]) -> int:
     what, argv = argv[0], argv[1:]
     if what == "slots":
         for name, s in SLOTS.items():
-            print(f"{name}: {s['state']}\n   takes: {s['takes']}\n   gives: {s['gives']}\n   exists: {s['exists']}\n   where: {', '.join(s['where'])}")
+            print(f"{name}: {s['state']}\n   takes: {s['takes']}\n   gives: {s['gives']}\n   exists: {s['exists']}\n   kinds: {', '.join(s['kinds']) or 'none'}\n   "
+                  + (f"a kind from outside: the option `{s['option']}`, an object of `{s['contract']}`" if s["given"] else "a kind from outside: not yet, one kind inside the loop")
+                  + f"\n   where: {', '.join(s['where'])}")
         return 0
     opt = {"--seconds": None, "--against": "self", "--most": str(MOST), "--loop": DEFAULT, "--moves": ""}
     as_json, rest = False, []

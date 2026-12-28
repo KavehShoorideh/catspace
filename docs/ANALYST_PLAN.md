@@ -25904,3 +25904,20 @@ WHAT IT SAYS, with care: one match. Beside the table before step 1 (130 lost gam
   there. The first losing decision is more often quiet (58 of 109; it was 52 of 127). 16 of 7423 decisions read again differ from
   the game (a reading the clock cut).
 
+
+## ROADMAP R22 (2026-12-28): the loop's choices of where and how far to read, each a slot with a written contract
+
+Serves: SYSTEM_SPEC 9, 'DERIVED FACTS', (69) and (70); AGENTS.md rule 14. Kaveh: "In any place where we're not sure what the approach
+should be, but we're fairly confident of what the piece ought to deliver, then we should write a nice interface and record it in the
+inventory and in the repo docs"; then "i wanna go with your recommendation but i want things to be modular".
+SEARCHED (`piece_index search slot`, `door`): `interface.SLOTS` named seven slots with what each takes and gives; `plans.Planner` was
+the one piece given from outside; the map line "is a line of reasoning worth following (a door that gives a chance; a fixed depth
+now, a learned probability later)" is the older analyst's and is not called by the engine. REUSED: the form of `plans.planner(kind)`
+(a name or an object), `SLOTS`, the inventory's check.
+THE INTERFACE, written before the bodies: `catspace/engine/slots.py` (its head).
+BUILT: the proposer's four kinds, the two of how far, of a position come back and of standing, and the order of replies are classes
+of those contracts; the loop holds no branch on a kind's name. `Questions` takes a name or a piece for each and passes its pieces to
+the readers it makes for the other side.
+CHECKED: `measure run --parts puzzles,positions,game` then `measure same` against `docs/ENGINE_BASELINE.txt`: THE SAME. The engine's
+test files, 73 passed, with `tests/test_slots.py` new (9 tests).
+NOT DONE, said in the roadmap item: four slots without a contract; depth of the questions not about one move; how far asked once.
