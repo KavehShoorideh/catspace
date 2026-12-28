@@ -25836,3 +25836,29 @@ WEAK, said: no sample not looked at was run for this step; the limit of time is 
   stalemate and 3 by the fifty moves, where ours was often far ahead (R6).
 NOT BUILT: named in the spec item.
 
+## ROADMAP R19 (2026-12-27): a reading keeps its limit of time (SYSTEM_SPEC 9, 'DERIVED FACTS', (68))
+
+MEASURED FIRST (a scratch program): OBS the lambda search, positions made a second (one process, 150 positions of seed 3, three own moves with replies): in all 1010483; of the calls over 5000 positions, median 1014738, the slowest 687283, the fastest 1458481
+BUILT, first the search's part (a number of positions as the fuse). It did not hold the limit:
+  OBS the shell on the 12 slowest positions of seed 3, 0.05 seconds asked: seconds taken median 1.172, most 1.650
+PROFILED, one decision under 0.05 seconds: `info string questions 9 positions 15001 seconds 3.8711`; of 3.872 seconds, 3.837 in
+  `_execute`; `regress.can_run` 3.435 (287 calls), under it 370916 pushes of python-chess. THE LINE: the planner `wishes`, whose
+  reader is Python, is asked with no clock. MENDED: `_execute` is given the time left and does not begin a piece that took longer before.
+  OBS the shell on the 12 slowest positions of seed 3, 0.05 seconds asked: seconds taken median 0.060, most 0.090
+  OBS the shell on the 12 slowest positions of seed 3, 0.5 seconds asked: seconds taken median 0.485, most 0.527
+  OBS the shell on the 12 slowest positions of seed 3, 5.0 seconds asked: seconds taken median 1.362, most 3.318
+THE WHOLE MEASURE AFTER: `measure same` against the baseline of R7's first step: THE SAME: every OBS line but those of time and of the match is equal
+  the match (now in the baseline file):
+  OBS MATCH whole games: 200 against the outside program held to the rating 1320, 0.05 seconds a move for it, 2 random plies first, colours in turn; 184 ended by the rules, 16 not ended at 300 plies (each counted a half), 0 broken (an error, left out)
+  OBS MATCH whole games: SCORE 0.370 of 200 games (won 62, drawn 8, lost 114); one standard error 0.032; two matches of this size differ by chance by up to about 0.09 (two standard errors of their difference)
+  OBS MATCH whole games, ours white: score 0.355 of 100 (won 33, drawn 1, lost 62)
+  OBS MATCH whole games, ours black: score 0.385 of 100 (won 29, drawn 7, lost 52)
+  OBS MATCH whole games, a decision of ours (13362 decisions): questions asked median 6.0, mean 7.82, most 51; positions made by the lambda search median 18389.5, mean 41614, most 1277856; seconds median 0.107, most 5.10
+  OBS MATCH whole games, how the games ended: checkmate 176, fifty moves 2, not ended 16, stalemate 2, threefold repetition 4; plies a game median 107.0
+  OBS MATCH whole games, the 4 drawn by repetition, by the material at the end (ours less theirs, the standard worths): ours ahead by 3 or more 4, within 2 either way 0, theirs ahead by 3 or more 0
+  OBS MATCH whole games, the 114 lost: plies a game median 116.0, the shortest 35
+WHAT IT SAYS, with care: the limit is kept to about a tenth of a second where it was seconds. The match's score is one more draw
+  from the same engine (0.362 before, 0.370 now); nothing is read into it.
+WEAK, said: `RATE` is invented and of this machine; no whole game under a real clock was played; the planner's own positions are
+  still not counted (roadmap R21).
+

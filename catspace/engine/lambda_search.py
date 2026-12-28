@@ -44,6 +44,13 @@ import cs_threats
 
 MATE = cs_threats.MATE
 MADE = [0]   # THE COUNT of positions made by every search asked since the process began: read before and after a decision by who measures it (`uci.py`); it enters no decision
+# THE POSITIONS A READING MAY STILL MAKE (2026-12-27, roadmap R19; SYSTEM_SPEC 9, (68)). `LEFT[0]` None: no limit, each search has
+# the fuse of the Rust (`limits.rs`). A number: every search is given what is left as its fuse and what it made is taken off; a
+# search the fuse stopped sets `FUSED[0]`, and its rows are what it had found by then. Set and cleared by the reading that owns the
+# limit (`Questions.read`); one reading at a time owns it. `RATE`: positions a second a reading is trusted to make, by which a limit
+# of time becomes a number of positions. INVENTED and low on purpose: the search alone made about a million a second in one
+# process on the day; a decision also words its rows, and a match runs a process a core.
+LEFT, FUSED, RATE = [None], [False], 300_000
 MOVES = 2   # the attacker's own moves a threat of order 1 is read to: the least there is for order 1, and the most asked at first (the head)
 
 
@@ -51,7 +58,12 @@ def threats(fen: str, white: bool, order: int = 1, moves: int = MOVES, replies: 
     """Every threat of the side `white` as the attacker (the head). The rows heaviest first."""
     if moves < 1 or (order == 1 and moves < 2):
         raise ValueError("order 0 is one own move; a threat of order 1 needs two")
-    t = cs_threats.lambda_threats(fen, white, order=order, depth=2 * moves - 1 if order else 3, replies=replies)
+    if LEFT[0] is None:
+        t = cs_threats.lambda_threats(fen, white, order=order, depth=2 * moves - 1 if order else 3, replies=replies)
+    else:
+        t = cs_threats.lambda_threats(fen, white, order=order, depth=2 * moves - 1 if order else 3, replies=replies, fuse=max(1, int(LEFT[0])))
+        LEFT[0] -= t["made"]
+        FUSED[0] = FUSED[0] or bool(t["fused"])
     MADE[0] += t["made"]
     b = chess.Board(fen)
     if t["passed"]:

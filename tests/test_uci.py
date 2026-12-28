@@ -110,3 +110,24 @@ def test_a_runner_names_a_kind_of_the_engine_and_a_wrong_one_is_refused():
     assert s.engine.options == {"again": "blind", "planner": "none"} and s.handle("go movetime 2000")[-1].startswith("bestmove ")
     with pytest.raises(ValueError):
         s.handle("setoption name again value never")
+
+
+HEAVY = "r1bq1rk1/p1ppnpbp/2p3p1/5P2/2B1P3/8/PPP3PP/RNBQ1RK1 b - - 0 9"
+
+
+def test_a_reading_keeps_its_limit_of_time_and_gives_the_limit_back():
+    """Roadmap R19; SYSTEM_SPEC 9, (68): the limit is kept inside the search (a number of positions) and by the plan (a piece of it
+    is not begun where the time left is less than such a piece took before). Before it, 0.05 seconds asked took seconds."""
+    import time
+    from catspace.engine import lambda_search as LS
+    from catspace.engine import uci as U
+    s = U.Shell()
+    s.handle("position fen " + HEAVY)
+    s.handle("go movetime 3000")                       # the plan is named once, so the game knows what a piece of it takes
+    s.handle("position fen " + HEAVY + " moves d7d5 c4d3")
+    t0 = time.time()
+    said = s.handle("go movetime 50")
+    took = time.time() - t0
+    assert said[-1].startswith("bestmove ") and said[-1] != "bestmove 0000" and took < 0.5   # loose: a loaded machine; it was seconds
+    assert LS.LEFT[0] is None and LS.FUSED[0] is False                                     # the reading gave its limit back
+    assert s.handle("go wtime 1500 btime 1500")[-1].startswith("bestmove ")

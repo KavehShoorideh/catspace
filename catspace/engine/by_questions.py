@@ -284,6 +284,7 @@ class Questions:
             raise ValueError(f"no kind `{again}` of a position come back: {AGAIN}")
         self.again = again
         self._back: set = set()       # the moves that bring a position of this game back, read at each reading
+        self._plan_cost = 0.0         # the longest one piece of the plan took in this game, in seconds (`_execute`)
         if proposer not in PROPOSERS:
             raise ValueError(f"no proposer `{proposer}`: {PROPOSERS}")
         if standing not in STANDING:
@@ -615,10 +616,13 @@ class Questions:
         return words   # not separated, and nothing left to ask within the horizon: said by the choice (its equals)
 
     # ------------------------------------------------------------------------------------------------ the plan and its execution
-    def _execute(self, u: str, topics: list, emit, ask_one) -> dict | None:
+    def _execute(self, u: str, topics: list, emit, ask_one, left=lambda: None) -> dict | None:
         """THE STAGES `the plan` AND `the execution` (the head). `u`: the move of the tactics. Gives None where the plan picks no
-        other move, else {"move", "keeps", "plan", "does", "reply", "margin": [before, after the move, after their reply]}."""
+        other move, else {"move", "keeps", "plan", "does", "reply", "margin": [before, after the move, after their reply]}.
+        `left()`: the seconds left of the reading's limit, or None. THE PLAN KEEPS THE LIMIT (roadmap R19): a piece of it is not begun
+        where the time left is less than the longest such piece took in this game (`_plan_cost`); what was not asked is not served."""
         b, P = self.board, self.planner
+        short = lambda: left() is not None and left() < self._plan_cost
         bd = self.bounds(topics)
         if bd[u][0] is None:   # the move in hand is asked what follows it before anything is set against it
             ask_one(self._claim(u, topics, bd), "the execution asks the tactics")
@@ -632,17 +636,28 @@ class Questions:
         if len(stand) < 2:
             emit(RD.stage("the plan", 0.0, "one move stands by the tactics: there is nothing for a plan to order, and none is named", slot="plan", kind=P.name, standing=len(stand), named=False))
             return None
+        if short():
+            emit(RD.stage("the plan", 0.0, "not named: the time left is less than a plan took before in this game", slot="plan", kind=P.name, standing=len(stand), named=False, why="time"))
+            return None
         t0 = time.time()
         before = P.read(b)
+        self._plan_cost = max(self._plan_cost, time.time() - t0)
         emit(RD.stage("the plan", time.time() - t0, before["text"], slot="plan", kind=P.name, state=before["state"], mine=before["mine"], theirs=before["theirs"],
                       margin=before["margin"], standing=len(stand)))
-        t0 = time.time()
-        does = {v: P.does(b, chess.Move.from_uci(v), before) for v in stand}
-        serve = sorted((v for v in stand if does[v]["margin"] > before["margin"]), key=lambda v: (-does[v]["margin"], -bd[v][1], stand.index(v)))
+        t0, does = time.time(), {}
+        for v in stand:
+            if short():   # the moves not asked are not served
+                break
+            t1 = time.time()
+            does[v] = P.does(b, chess.Move.from_uci(v), before)
+            self._plan_cost = max(self._plan_cost, time.time() - t1)
+        serve = sorted((v for v in stand if v in does and does[v]["margin"] > before["margin"]), key=lambda v: (-does[v]["margin"], -bd[v][1], stand.index(v)))
         emit(RD.stage("the execution: the order", time.time() - t0,
                       (", ".join(f"{b.san(chess.Move.from_uci(v))} (margin {does[v]['margin']})" for v in serve) or "no standing move serves a plan") + f"; the margin now is {before['margin']}",
                       moves=[RD.move(b, v) for v in serve], slot="execute", kind=EXECUTORS[0], margin=before["margin"], order=[{"move": v, "margin": does[v]["margin"], "upper": bd[v][1], "does": does[v]["words"]} for v in serve]))
         for v in serve:
+            if LS.FUSED[0] or short():   # the reading's positions or its time are spent: no more moves are tried for the plan
+                break
             t0, san = time.time(), b.san(chess.Move.from_uci(v))
             if self.bounds(topics)[v][0] is None:
                 ask_one(self._claim(v, topics, self.bounds(topics)), "the execution asks the tactics")
@@ -680,6 +695,20 @@ class Questions:
 
     # ------------------------------------------------------------------------------------------------ one reading
     def read(self, limit: float | None = None, on_event=None) -> Turn:
+        """THE READING. `limit` seconds, or None: to its end. THE LIMIT IS KEPT INSIDE THE SEARCH (roadmap R19; SYSTEM_SPEC 9, (68)): a
+        reading with a limit owns a number of positions (`lambda_search.LEFT`, the limit times `RATE`), every search under it (its own
+        and those of the readings it makes for the other side) is given what is left as its fuse, and a search the fuse stopped ends
+        the reading with the move in hand. Before this the clock was asked between questions only and one question could run seconds."""
+        owns = limit is not None and LS.LEFT[0] is None
+        if owns:
+            LS.LEFT[0], LS.FUSED[0] = LS.RATE * limit, False
+        try:
+            return self._read(limit, on_event)
+        finally:
+            if owns:
+                LS.LEFT[0], LS.FUSED[0] = None, False
+
+    def _read(self, limit: float | None = None, on_event=None) -> Turn:
         b, ev, began = self.board, [], time.time()
         self._after: dict = {}
         self._full: dict = {}       # the lambda search with the replies, by side, once asked
@@ -783,8 +812,8 @@ class Questions:
                               verdicts={t.id: {"word": words[t.id][0], "why": words[t.id][1]} for t in topics}, topics=[t.plain() for t in topics]))
                 if spend is None:
                     break
-                if n >= most or (limit is not None and time.time() - began > limit):
-                    why_done = f"the limit was met ({'the rounds' if n >= most else 'the time'}) with topics still open"
+                if n >= most or (limit is not None and time.time() - began > limit) or LS.FUSED[0]:
+                    why_done = f"the limit was met ({'the rounds' if n >= most else 'the positions' if LS.FUSED[0] else 'the time'}) with topics still open"
                     break
                 ask_one(spend, f"round {n}")
             # (3) CHOOSE
@@ -796,10 +825,13 @@ class Questions:
                 return Turn(first, ev)
             u, net, forces, equal = got
             # (3b) THE PLAN AND ITS EXECUTION (stage AT): among the moves the tactics leave standing
-            plan = self._execute(u, topics, emit, ask_one) if self.planner is not None and self.proposer == "bstar" and why_done == ENDED_BY_ITSELF else None
+            plan = self._execute(u, topics, emit, ask_one, lambda: None if limit is None else limit - (time.time() - began)) if self.planner is not None and self.proposer == "bstar" and why_done == ENDED_BY_ITSELF else None
             if plan is not None:
                 u, net, forces = plan["move"], plan["keeps"], self._forces.get(plan["move"], 0)
                 have(u, "the plan, among the moves the tactics leave standing")
+            if LS.FUSED[0] or (limit is not None and time.time() - began > limit):   # the limit met after the rounds (the plan, the further question): the move in hand is played
+                why_done = why_done if why_done != ENDED_BY_ITSELF else "the limit was met (the positions or the time) after the rounds"
+                break
             if not (self.further == "hand_three" and self.proposer == "bstar" and why_done == ENDED_BY_ITSELF) or u in asked_further \
                     or "forced" not in self._after.get(u, {}) or self._after[u].get("mates") or not ask_further(u):
                 break
