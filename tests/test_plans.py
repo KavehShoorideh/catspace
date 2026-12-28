@@ -1,7 +1,9 @@
 """The plan proposer and the execution proposer of the loop by questions (SYSTEM_SPEC 9, 'DERIVED FACTS', (57), stage AT;
 `catspace/engine/plans.py`, `catspace/engine/by_questions.py`): the plan orders only moves the tactics leave standing, a move is kept
 only where the plan outlasts the reply our own tactics reading gives the other side, a planner may be given from outside, and
-with no planner the move is the move of the tactics."""
+with no planner the move is the move of the tactics. THE KIND `advice` (roadmap R5; (63)): its goals are the sayings that speak, a
+move serves or hurts a saying by the count of its word, a saying a move makes speak is counted, and after the reply only what the
+move moved is read again."""
 import chess
 import pytest
 
@@ -39,7 +41,7 @@ def choice(rec):
 
 
 def test_the_doors_are_named_and_a_wrong_name_is_refused():
-    assert PLN.PLANNERS == ("none", "wishes") and STANDING == ("as_promising", "not_shown_worse")
+    assert PLN.PLANNERS == ("none", "wishes", "advice") and STANDING == ("as_promising", "not_shown_worse")
     assert PLN.planner("none") is None and isinstance(PLN.planner(Centre()), Centre)
     with pytest.raises(ValueError):
         PLN.planner("dreams")
@@ -86,3 +88,42 @@ def test_under_as_promising_a_move_that_threatens_less_than_the_move_in_hand_doe
     a = stages(engine("by_questions", standing="as_promising").analyse(OPEN), "plan")[0]["data"]["standing"]
     b = stages(engine("by_questions", standing="not_shown_worse").analyse(OPEN), "plan")[0]["data"]["standing"]
     assert a <= b
+
+
+START = chess.STARTING_FEN
+
+
+def test_the_kind_advice_names_the_sayings_that_speak_and_counts_what_a_move_does_to_each():
+    P, b = PLN.planner("advice"), chess.Board()
+    before = P.read(b)
+    assert before["margin"] == 0 and "develop" in before["mine"] and "develop" in before["theirs"]
+    assert "knight_off_the_rim" not in before["mine"]          # no knight is on the rim: the saying does not speak yet
+    assert all(g[1] in PLN.READ for g in before["held"]["goals"])
+    good, rim = P.does(b, chess.Move.from_uci("g1f3"), before), P.does(b, chess.Move.from_uci("g1h3"), before)
+    assert ("develop", "served, undeveloped 4 to 3") in good["words"] and good["margin"] == 1
+    # the same development to the rim makes a saying begin to speak: it is hurt, by the one rule
+    assert ("knight off the rim", "hurt, knight_rim 0 to 1") in rim["words"] and rim["margin"] == good["margin"] - 1
+    assert P._moved("more", 1, 2) == 1 and P._moved("more", 2, 1) == -1 and P._moved("fewer", 2, 1) == 1 and P._moved("fewer", 1, 2) == -1
+    assert P._moved("hold", 2, 1) == -1 and P._moved("hold", 2, 3) == 0 and P._moved("hold", 2, 2) == 0
+    assert len(P.every()) == 41 and {r[1] for r in P.every()} == set(PLN.READ)
+
+
+def test_after_their_reply_the_kind_advice_reads_again_only_what_the_move_moved():
+    P, b = PLN.planner("advice"), chess.Board()
+    before = P.read(b)
+    nf3 = chess.Move.from_uci("g1f3")
+    # their own development is theirs whichever move we make: it does not undo ours
+    assert P.after_reply(b, nf3, chess.Move.from_uci("g8f6"), before) == P.does(b, nf3, before)["margin"] == 1
+    assert P.after_reply(b, nf3, None, before) == 1
+    # a kind that does not say otherwise reads the margin of the position reached, as before
+    C, e4 = Centre(), chess.Move.from_uci("e2e4")
+    x = b.copy(); x.push(e4); x.push(chess.Move.from_uci("e7e5"))
+    assert C.after_reply(b, e4, chess.Move.from_uci("e7e5"), C.read(b)) == C.margin(x, chess.WHITE) == 0
+
+
+def test_the_kind_advice_in_the_loop_orders_only_standing_moves_and_says_the_sayings():
+    rec = engine("by_questions", planner="advice").analyse(START)
+    plan = stages(rec, "plan")
+    assert len(plan) == 1 and plan[0]["data"]["kind"] == "advice" and "develop" in plan[0]["data"]["mine"]
+    tried = [s["data"] for s in stages(rec, "execute") if "move" in s["data"]]
+    assert tried and choice(rec)["plan"] is not None and rec["move"]["uci"] == next(t["move"] for t in tried if t["kept"])

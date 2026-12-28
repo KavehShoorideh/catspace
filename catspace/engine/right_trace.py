@@ -25,8 +25,8 @@ What it is: the judge of a reading by the loop by questions, afterward. It decid
         The share of the last three is the measure of the vocabulary. A fall, and what a reading on the line says, are measured
         against THE MATERIAL THE READING CLAIMED: what stood before the move with what it said the move keeps.
 
-    python -m catspace.engine.right_trace one "<fen>" [--moves "..."] [--proposer plain|bstar] [--planner none|wishes] [--standing as_promising|not_shown_worse]            one position, printed
-    python -m catspace.engine.right_trace sample [--n 200] [--from-ply 16] [--to-ply 50] [--seed 1] [--to FILE] [--proposer plain|bstar] [--planner none|wishes] [--standing ...]    positions of human games
+    python -m catspace.engine.right_trace one "<fen>" [--moves "..."] [--proposer plain|bstar] [--planner none|wishes|advice] [--standing as_promising|not_shown_worse]            one position, printed
+    python -m catspace.engine.right_trace sample [--n 200] [--from-ply 16] [--to-ply 50] [--seed 1] [--to FILE] [--proposer plain|bstar] [--planner none|wishes|advice] [--standing ...]    positions of human games
     python -m catspace.engine.right_trace summary [--from FILE]                  the counts as OBS lines
 
 Takes: a position with its moves. Gives: dicts of plain values; rows to `paths.experiment("engine_right_trace.jsonl")`.

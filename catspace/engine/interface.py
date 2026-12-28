@@ -85,7 +85,7 @@ SLOTS = {
     "plan": {
         "takes": "a position where the tactics leave more than one move standing, with the moves made",
         "gives": "the plan of each side in words, who is first, and the margin: the moves their nearest plan needs less the moves ours needs",
-        "state": "FILLED: wishes", "exists": "the nearest wish of a side: a unit that falls once the units that can arrive bear on it, such a unit that cannot run, a square by the king; a planner may be given from outside",
+        "state": "FILLED: wishes", "exists": "the nearest wish of a side: a unit that falls once the units that can arrive bear on it, such a unit that cannot run, a square by the king; a second kind, `advice`, names its goals from the sayings of the advice file that speak (kept behind the door, level with `wishes` on one sample); a planner may be given from outside",
         "where": ["catspace/engine/plans.py", "catspace/engine/explain/plan_wide.py"]},
     "execute": {
         "takes": "the plan, the standing moves with their bounds",

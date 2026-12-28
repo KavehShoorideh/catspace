@@ -31,7 +31,24 @@ other king that more units bear on than guard. The count of moves is the low end
 That reader lived in a folder of experiments until 2026-12-27 (roadmap R2; (62)); it is loaded here by name when the kind is asked, as
 the loop as built is loaded in `interface.py`. A battery (two units on one
 line toward a place) is not a wish of its own: it is read only as two units that bear on one target.
-NOT IN IT, named: a goal that is no unit and no square by the king (a pawn to queen, a file, a square for a knight); a plan of more
+THE KIND `advice` (2026-12-27, roadmap R5; SYSTEM_SPEC 9, 'DERIVED FACTS', (63)): THE FIRST READER OF THE KNOWLEDGE. The goals of a side
+are the SAYINGS that speak to it at the position (`advised` of `rules/derived/chess_advice.gdl`, read through the knowledge door
+`catspace/engine/explain/knowledge.py`), each with what it asks for (`seeks`: a way, whose units, a word of the knowledge files). REUSED,
+not written again: the rule text and its door. A saying is READ here where its way is a count of rows: `more`, `fewer`, `hold`
+(41 of the 51 sayings); the ways `attack`, `advance` and `nearer` are named and not read yet (`NOT_READ`). The plan is named once, at a
+position, with the count of every such word there. A later position SERVES a saying where the count has moved the way the saying asks,
+and HURTS it where it has moved the other way (for `hold`: fewer rows than were held). THE SAYINGS COUNTED at a later position are those
+that spoke where the plan was named AND those that speak there: a move that makes a saying begin to speak (a knight put on the rim, a
+unit left loose) has hurt it, by the same rule and with no case of its own. AFTER THEIR REPLY (`after_reply`) only the sayings the MOVE
+moved are read again: the plan outlasts the reply where what the move did for the sayings still stands. What their reply does of its
+own (their units come out, so they are less shut in) is theirs whichever move we make, and is not set against ours. THE MARGIN is the sayings
+served less the sayings hurt, each saying one, whatever the number of rows (INVENTED: one saying one; no saying is weighed above
+another, since none has been measured, roadmap R8). It is 0 where the plan is named; a move serves the plan where it is above 0 and
+the plan outlasts their reply where it is still above 0 after it. An order among moves the tactics hold equal, never a worth (AGENTS
+rule 7). WHY NOT `wishes` (kept behind the door): its goals are a unit that falls or a square by the king, so where nothing can be
+won it names none. WHY NOT this kind alone, said: it reads no unit that falls; the two are not yet joined.
+NOT IN IT, named: the sayings of the other side as a plan to stop; a saying weighed by what it earns; a goal held across moves (R6).
+NOT IN `wishes`, named: a goal that is no unit and no square by the king (a pawn to queen, a file, a square for a knight); a plan of more
 than one goal in a sequence (the steps of `rust/threats_reader/src/goals.rs` are not asked here); a learned setter.
 """
 from __future__ import annotations
@@ -40,7 +57,8 @@ from abc import ABC, abstractmethod
 
 import chess
 
-PLANNERS = ("none", "wishes")
+PLANNERS = ("none", "wishes", "advice")
+READ, NOT_READ = ("more", "fewer", "hold"), ("attack", "advance", "nearer")   # the ways of `seeks` (the head)
 
 
 class Planner(ABC):
@@ -55,6 +73,15 @@ class Planner(ABC):
 
     @abstractmethod
     def does(self, board: chess.Board, move: chess.Move, before: dict) -> dict: ...
+
+    def after_reply(self, board: chess.Board, move: chess.Move, reply: chess.Move | None, before: dict) -> int:
+        """The margin once they have replied to `move`, for the mover: the plan outlasts the reply where it is above the margin before.
+        As every kind had it until 2026-12-27: the margin of the position reached. A kind may read it otherwise (`Advice`)."""
+        x = board.copy()
+        x.push(move)
+        if reply is not None:
+            x.push(reply)
+        return self.margin(x, board.turn)
 
 
 class Wishes(Planner):
@@ -89,9 +116,83 @@ class Wishes(Planner):
         return {"margin": self.margin(x, board.turn), "words": self._pw.does(board, move, self._kind, before["held"])["words"]}
 
 
+class Advice(Planner):
+    name = "advice"
+
+    def __init__(self):
+        from catspace.engine.explain import knowledge as K
+        self._k, self._goals, self._side, self._base, self._all = K, [], None, {}, None
+
+    @staticmethod
+    def _name(side: bool) -> str:
+        return "white" if side else "black"
+
+    def goals(self, board: chess.Board, side: bool) -> list:
+        """[(saying, way, whose, word)]: the sayings that speak to `side` here and whose way is read (`READ`)."""
+        return [(a, way, whose, word) for s, a, way, whose, word in self._k.advice(board.fen()) if s == self._name(side) and way in READ]
+
+    def every(self) -> list:
+        """Every saying of the advice file whose way is read, speaking or not (the rows of `seeks`, the same at every position)."""
+        if self._all is None:
+            self._all = sorted(r for r in self._k.rows(chess.STARTING_FEN, ("seeks",), advice=True)["seeks"] if r[1] in READ)
+        return self._all
+
+    def counts(self, board: chess.Board, side: bool, goals: list) -> dict:
+        """{saying: the rows of its word that are of the side it asks about} at the position."""
+        got = self._k.rows(board.fen(), sorted({g[3] for g in goals}), advice=True)
+        who = {"own": self._name(side), "theirs": self._name(not side)}
+        return {a: sum(1 for r in got[word] if r[:1] == (who[whose],)) for a, way, whose, word in goals}
+
+    @staticmethod
+    def _moved(way: str, was: int, now: int) -> int:
+        """+1 served, -1 hurt, 0 as it was."""
+        d = now - was
+        return 0 if d == 0 else (1 if d > 0 else -1) if way == "more" else (1 if d < 0 else -1) if way == "fewer" else (-1 if d < 0 else 0)
+
+    def _set(self, board: chess.Board, side: bool) -> None:
+        self._side, self._goals = side, self.goals(board, side)
+        self._base = self.counts(board, side, self.every())
+
+    def _each(self, board: chess.Board) -> list:
+        speak = sorted(set(self._goals) | set(self.goals(board, self._side)))   # spoke where the plan was named, or speaks here (the head)
+        now = self.counts(board, self._side, speak)
+        return [(a, way, word, self._base[a], now[a], self._moved(way, self._base[a], now[a])) for a, way, whose, word in speak]
+
+    def after_reply(self, board: chess.Board, move: chess.Move, reply: chess.Move | None, before: dict) -> int:
+        x = board.copy()
+        x.push(move)
+        moved = {e[0] for e in self._each(x) if e[5]}
+        if reply is not None:
+            x.push(reply)
+        return sum(e[5] for e in self._each(x) if e[0] in moved)
+
+    def margin(self, board: chess.Board, side: bool) -> int:
+        """Against the goals held since `read`; a side that holds none is read afresh, and its margin there is 0."""
+        if side != self._side:
+            self._set(board, side)
+        return sum(x[5] for x in self._each(board))
+
+    def read(self, board: chess.Board) -> dict:
+        me = board.turn
+        theirs = sorted({a for a, *_ in self.goals(board, not me)})
+        self._set(board, me)
+        mine = sorted(a for a, *_ in self._goals)
+        say = lambda names: ", ".join(n.replace("_", " ") for n in names) or "no saying speaks"
+        state = "sayings speak to us" if mine else "no saying speaks to us"
+        return {"state": state, "mine": mine, "theirs": theirs, "margin": 0, "held": {"goals": list(self._goals), "base": {a: self._base[a] for a, *_ in self._goals}},
+                "text": f"the sayings that speak to us: {say(mine)}; to them: {say(theirs)}"}
+
+    def does(self, board: chess.Board, move: chess.Move, before: dict) -> dict:
+        x = board.copy()
+        x.push(move)
+        each = self._each(x)
+        return {"margin": sum(e[5] for e in each),
+                "words": [(a.replace("_", " "), f"{'served' if m > 0 else 'hurt'}, {word} {was} to {now}") for a, way, word, was, now, m in each if m]}
+
+
 def planner(kind) -> Planner | None:
     if isinstance(kind, Planner):
         return kind
     if kind not in PLANNERS:
         raise ValueError(f"no planner `{kind}`: {PLANNERS}")
-    return None if kind == "none" else Wishes()
+    return None if kind == "none" else Advice() if kind == "advice" else Wishes()

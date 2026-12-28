@@ -612,10 +612,7 @@ class Questions:
             if not child.is_game_over(claim_draw=False):
                 rec = Questions.at(child, self.proposer, self._imagined, "read").read(None).record()
                 reply, asked = (rec["move"] or {}).get("uci"), sum(1 for x in rec["stages"] if x["data"].get("slot") == "ask")
-            then = child.copy()
-            if reply is not None:
-                then.push(chess.Move.from_uci(reply))
-            m2 = P.margin(then, b.turn)
+            m2 = P.after_reply(b, chess.Move.from_uci(v), chess.Move.from_uci(reply) if reply is not None else None, before)
             kept = m2 > before["margin"]
             emit(RD.stage(f"the execution: what if {san}", time.time() - t0,
                           f"{'; '.join(f'{a}: {w}' for a, w in does[v]['words']) or 'the margin grows'}; they would reply {child.san(chess.Move.from_uci(reply)) if reply else 'nothing'} "

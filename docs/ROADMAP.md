@@ -190,7 +190,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R2 | The engine's pieces out of experiments folders | CLOSED 2026-12-27 |
 | R3 | The four failing guard tests: certificates remade | OPEN |
 | R4 | The positions that a change broke, traced | OPEN |
-| R5 | A first reader of the knowledge: the plan proposer names goals from the advice | NEXT |
+| R5 | A first reader of the knowledge: the plan proposer names goals from the advice | CLOSED 2026-12-27 |
 | R6 | A plan held across moves, and goals in sequence | OPEN |
 | R7 | Missed gains and declined takings: the tactical losses that are left | OPEN |
 | R8 | Is the advice good: each saying measured against games | OPEN |
@@ -203,7 +203,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R15 | The last layer: a question about a move answered by the difference of two readings | OPEN |
 | R16 | Games drawn by repetition while ahead: the engine does not know it repeats | OPEN |
 | R17 | The engine's pieces under `catspace/incubator`: the wheel leaves that folder out | OPEN |
-| R18 | The match sees only large changes: four matches of one engine spread from 0.240 to 0.320 | OPEN |
+| R18 | The match sees only large changes: four matches of one engine spread from 0.240 to 0.320 | NEXT |
 
 ### R0. This file; the knowledge work accounted for. CLOSED 2026-12-27
 
@@ -277,9 +277,10 @@ Size: one session. Needs Kaveh's word where a certificate-hashed file is involve
 What: stage AS mended 21 positions and broke 5; stage AT broke more with the plan (plan lines 25348 and 25412). None was
 traced to a line. Trace each: a defect, or a fair exchange.
 Done when: every such position has a line of code or the words "no defect, because", and each defect found is an item or is mended.
+Added by R5: on seed 4 the planner `advice` is worse than no planner by more than 20 centipawns in 38 positions, and `wishes` in 27.
 Size: one session. Needs R1 (to rerun the same sample).
 
-### R5. A first reader of the knowledge. OPEN
+### R5. A first reader of the knowledge. CLOSED 2026-12-27
 
 Why: this joins P3 and P5. The advice says WHEN a saying speaks and WHAT it asks for; that is the form of a goal.
 What: a second kind of planner behind the door of `catspace/engine/plans.py` that names its goals from `advised` and
@@ -288,6 +289,18 @@ Done when: the kind is built, and the measure of R1 says what it does to the bin
 sample not looked at while building.
 Size: two sessions (the kind, then the measure and the tracing of what it broke). Needs R1, R2.
 Open inside it: which sayings to admit first; I would start with the ones whose word already moves under a single move.
+CLOSED 2026-12-27 (plan note "ROADMAP R5", SYSTEM_SPEC 9, 'DERIVED FACTS', (63)). The "done when", met:
+- THE KIND IS BUILT: `advice` behind the door `PLANNERS` (`catspace/engine/plans.py`, `tests/test_plans.py`, 3 tests more). Its goals
+  are the sayings that speak; it reads the 41 sayings whose way is a count of rows. `wishes` is kept and stays the default.
+- THE MEASURE ON A SAMPLE NOT LOOKED AT (seed 4, 400 positions, one run; the plan note holds the lines): the bin quiet 29 with no
+  planner, 30 with `wishes`, 25 with `advice`; questions a position, mean 6.24, 6.85, 6.62; mean loss 116.5, 113.6, 113.1.
+  Position by position, where the moves differ, `advice` against `wishes`: mean -1.4 centipawns with one standard error 13.6.
+WHAT IT SAYS, with care: on single positions judged by the outside program the two planners are level, and NEITHER is told apart
+from no planner at all on 400 positions (each within one standard error). So the default was not changed. Whether a planner earns
+anything is a question for whole games, where an opening played by the sayings may count; the match cannot say yet (R18).
+WHAT IT LEFT: the comparison over whole games (R18, which gains the way to name a kind to the shell); the 38 positions where
+`advice` is worse than no planner by more than 20 centipawns, not traced (now part of R4); the two kinds joined, and the three
+ways not read (`attack`, `advance`, `nearer`): to be taken up inside R6, where the plan is held across moves.
 
 ### R6. A plan held across moves, and goals in sequence. OPEN
 
@@ -433,6 +446,7 @@ Spec section 13 holds about twenty older questions with no answer. I have not so
 | Date | Item | Outcome |
 |---|---|---|
 | 2026-12-27 | R0 | This file written. Knowledge work: built and tested, not in use; its leftovers are R5, R8, R10. |
+| 2026-12-27 | R5 | The planner kind `advice`: goals named from the sayings that speak, a move serving or hurting each. Built and tested, kept behind the door. On an unseen sample of 400 positions it is level with `wishes`, and neither is told apart from no planner. Leftovers into R18, R4, R6. |
 | 2026-12-27 | R2 | 24 files the engine loads moved out of the experiments folders into `catspace/engine`, the old names kept as pointers; a test holds that the engine imports nothing from such a folder; the three fixed parts of the measure printed the baseline again. Leftovers: R17 (the incubator folder does not ship), R18 (the match is too coarse). |
 | 2026-12-27 | R11 | A UCI shell around the engine of today, and a match of 200 games against the outside program held to 1320 as the fourth part of the measure. Two matches: 0.278 and 0.320, with about 6 questions and 12000 to 13000 positions a decision on average. Leftovers: R16, D7, D8. |
 | 2026-12-27 | R1 | The loop by questions is the engine and the default. One command measures it the same way each time: 400 puzzles, three samples of 400 positions, one whole game. It plays a whole game to mate. Baseline in section 6. Leftovers went into R7 and R12. |

@@ -25603,3 +25603,41 @@ WEAK, said: the full test suite was not run (it does not finish inside 25 minute
   pointers were tried by import and by one run as a program, not by every old command.
 NOT DONE: the files under `catspace/incubator` that the engine calls (roadmap R17); piece split from program in the moved files.
 COHERENCE CHECK AFTER: `scripts/check_analysis_one_design.py` RESULT: ALL CHECKS PASS; `piece_index check` and `inventory check` agree.
+
+## ROADMAP R5 (2026-12-27): a first reader of the knowledge, the planner kind `advice` (SYSTEM_SPEC 9, 'DERIVED FACTS', (63))
+
+SEARCHED FIRST (`piece_index search` advice, saying, goal, setter): the advice file and its door exist and nothing reads them; the
+door of planners exists with one kind. REUSED: `knowledge.advice`, `knowledge.rows`, the door `Planner`, the execution of the loop.
+BUILT: `Advice` in `catspace/engine/plans.py`; `Planner.after_reply`, whose body for the kinds that say nothing is what the loop
+did before; one line of `Questions._execute` calls it. Three tests more in `tests/test_plans.py` (9 passed).
+TWO THINGS FOUND WHILE BUILDING, each mended by a rule and not a case:
+- a knight to the rim was held as good as a knight to the middle, since the saying against it did not yet speak: the sayings counted
+  are those that spoke OR speak after the move.
+- with that, every first move was dropped: their reply brings their own units out, which hurt `restrict the piece` whichever move
+  we made. After the reply only the sayings the move moved are read again.
+MEASURED on seed 4 (never run before today; `right_trace sample --n 400 --seed 4 --proposer bstar --standing as_promising`), one run each:
+  no planner:
+  OBS bins: fine 303, declined 6, too_shallow 20, no_question 9, missed_gain 33, quiet 29; a loss is 150 centipawns or more by the outside program at depth 14
+  OBS questions asked a position: median 6.0, mean 6.24, most 29; in all 2497
+  OBS positions of games, seed 4: mean loss of the 400 judged, capped at 1000 centipawns: 116.5
+  wishes:
+  OBS bins: fine 306, declined 11, too_shallow 15, no_question 7, missed_gain 31, quiet 30; a loss is 150 centipawns or more by the outside program at depth 14
+  OBS questions asked a position: median 6.0, mean 6.85, most 30; in all 2741
+  OBS the plan (the planner wishes): asked in 400 positions, picked the move in 125; moves tried 310; questions of their side's readings 1589
+  OBS positions of games, seed 4: mean loss of the 400 judged, capped at 1000 centipawns: 113.6
+  advice:
+  OBS bins: fine 303, declined 11, too_shallow 21, no_question 8, missed_gain 32, quiet 25; a loss is 150 centipawns or more by the outside program at depth 14
+  OBS questions asked a position: median 6.0, mean 6.62, most 29; in all 2648
+  OBS the plan (the planner advice): asked in 400 positions, picked the move in 176; moves tried 211; questions of their side's readings 1032
+  OBS positions of games, seed 4: mean loss of the 400 judged, capped at 1000 centipawns: 113.1
+  position by position (a scratch program over the three files):
+  OBS seed 4, the planner wishes against none: 400 positions, the move differs in 86; there the capped loss of wishes less that of none: mean -13.5 centipawns, one standard error 15.2; wishes better by more than 20 in 37, worse in 27
+  OBS seed 4, the planner advice against none: 400 positions, the move differs in 120; there the capped loss of advice less that of none: mean -11.2 centipawns, one standard error 14.4; advice better by more than 20 in 52, worse in 38
+  OBS seed 4, the planner advice against wishes: 400 positions, the move differs in 136; there the capped loss of advice less that of wishes: mean -1.4 centipawns, one standard error 13.6; advice better by more than 20 in 54, worse in 55
+WHAT IT SAYS, with care: one sample, one run. The two kinds are level; neither is told apart from no planner. The kind `advice` picks
+  the move more often (176 against 125) for fewer questions of their side. The default stays `wishes`.
+THE DEFAULT IS UNCHANGED: `measure run --parts puzzles,positions,game`, then `measure same`: THE SAME: every OBS line but those of time and of the match is equal
+WEAK, said: the position-by-position lines came from a scratch program, not a kept command; a loss by the outside program at depth 14
+  may not see what a saying is for; no game was scored with the kind (R18).
+NOT BUILT: the two kinds joined; the other side's sayings; weights; the ways `attack`, `advance`, `nearer`.
+
