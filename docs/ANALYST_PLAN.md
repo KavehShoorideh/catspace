@@ -25759,3 +25759,26 @@ WHERE OURS WAS AHEAD AND DID NOT WIN, from the same file (the pieces at the end,
   That is about 6 of 200. It is real (a lone king is not mated with a queen in hand) and small beside 130 lost.
 WHAT FOLLOWS: the next item is not chosen from this. Roadmap R20 asks where the lost games are lost.
 
+## ROADMAP R20 (2026-12-27): where the games against the outside program are lost (SYSTEM_SPEC 9, 'DERIVED FACTS', (66))
+
+SEARCHED FIRST: `right_trace.sort` sorts one decision with its judge; nothing read the engine's own lost games. REUSED whole.
+BUILT: `catspace/engine/lost_games.py` (`tests/test_lost_games.py`, 3 tests). RUN on the baseline match file (the 130 games lost of
+200; 9 workers; 730.7 seconds by the clock):
+  OBS LOST GAMES: 130 games ours lost, 130 read; 7310 decisions of ours read again, 7310 judged, 0 not (an error, or no move); the decision read again is the move of the game in 7310 of 7310
+  OBS LOST GAMES, every decision: fine 5550, too_shallow 948, quiet 320, no_question 178, missed_gain 164, declined 150; a loss is 150 centipawns or more by the outside program at depth 14
+  OBS LOST GAMES, THE FIRST LOSING DECISION of a game (the first loss from a position the judge held above -300 for us): found in 127 of 130 games; its bins: quiet 52, too_shallow 32, missed_gain 24, no_question 10, declined 9
+  OBS LOST GAMES, the first losing decision: ply median 14, the earliest 3; the judge's score before it, centipawns for us, median -35; its loss median 239 (capped at 1000)
+  OBS LOST GAMES, losing decisions a game: median 12.0, most 43; games with none 0, with one 0, with five or more 127
+  OBS LOST GAMES, the losing decisions AFTER the first of their game: 1596; their bins: too_shallow 894, quiet 262, no_question 163, declined 141, missed_gain 136
+  OBS LOST GAMES, all 1760 losing decisions by what the judge held before them: not yet lost (above -300) 503, already lost 1257
+  OBS LOST GAMES, the 503 losing decisions made from a position not yet lost: their bins: too_shallow 187, quiet 149, missed_gain 81, no_question 50, declined 36
+  OBS LOST GAMES, decisions from a position not yet lost, to ply 20: 1114, of them losing 177 (16 in a hundred); their bins: quiet 67, too_shallow 51, missed_gain 31, no_question 17, declined 11
+  OBS LOST GAMES, decisions from a position not yet lost, ply 21 to 60: 647, of them losing 250 (39 in a hundred); their bins: too_shallow 101, quiet 62, missed_gain 37, no_question 28, declined 22
+  OBS LOST GAMES, decisions from a position not yet lost, after ply 60: 179, of them losing 76 (42 in a hundred); their bins: too_shallow 35, quiet 20, missed_gain 13, no_question 5, declined 3
+WHAT IT SAYS, with care: one match, one judge. Every decision read again was the move the game holds, so the table is of the games
+  as played. A game is not lost once: twelve times at the median. Of the losses made while the game could still be held, the
+  largest bin is too shallow, then quiet; the share of decisions that lose is more than twice as high after ply 20 as before.
+WEAK, said: the judge at depth 14; a loss of 150 is a line drawn by hand; "already lost" is the judge's -300; the bins are the
+  right trace's and carry its own weak points (a quiet loss is whatever is no fall on the line).
+WHAT FOLLOWS: roadmap R7 before R6, the bin too shallow first.
+

@@ -196,7 +196,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R4 | The positions that a change broke, traced | OPEN |
 | R5 | A first reader of the knowledge: the plan proposer names goals from the advice | CLOSED 2026-12-27 |
 | R6 | A plan held across moves, and goals in sequence | OPEN |
-| R7 | Missed gains and declined takings: the tactical losses that are left | OPEN |
+| R7 | The tactical losses, the bin too shallow first (re-ordered by R20) | NEXT |
 | R8 | Is the advice good: each saying measured against games | OPEN |
 | R9 | The smallest learning loop that keeps something play uses | OPEN |
 | R10 | The words of the tree: four shapes, and a reader along a line | WAITS on D3 |
@@ -207,7 +207,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R15 | The last layer: a question about a move answered by the difference of two readings | OPEN |
 | R16 | Games drawn by repetition while ahead: the engine does not know it repeats | CLOSED 2026-12-27 |
 | R19 | The shell under a real clock: a reading checks the time only between rounds | OPEN |
-| R20 | Where the games against the outside program are lost: the first losing decision of each, sorted | NEXT |
+| R20 | Where the games against the outside program are lost: the first losing decision of each, sorted | CLOSED 2026-12-27 |
 | R17 | The engine's pieces under `catspace/incubator`: the wheel leaves that folder out | OPEN |
 | R18 | The match sees only large changes: four matches of one engine spread from 0.240 to 0.320 | CLOSED 2026-12-27 |
 
@@ -316,7 +316,7 @@ sequence of steps. The memory of the game (`catspace/engine/memory.py`) already 
 Done when: over a played game the engine says at each move which plan it holds and why it kept or dropped it, and R1 measures it.
 Size: two to three sessions. Needs R5.
 
-### R7. The tactical losses that are left. OPEN
+### R7. The tactical losses that are left. NEXT (re-ordered 2026-12-27 by R20: before R6, and `too_shallow` first)
 
 What: the bins `missed_gain`, `declined` and `too_shallow` (line 25400), and (added by R1) the puzzles of the baseline whose first move is
 settled and wrong: the reading ended by itself, sure of a move that is not the answer. The plan did not move the missed gains. Take
@@ -430,7 +430,7 @@ WHAT IT LEFT: the kind named to the UCI shell by `setoption`, so that two kinds 
 program (small; taken when a kind other than the default is to be scored there); the logic engine's own table of word lists is
 not bounded (worked around; a line in R17, where the engine's older pieces are gone through).
 
-### R20. Where the games against the outside program are lost. OPEN
+### R20. Where the games against the outside program are lost. CLOSED 2026-12-27
 
 Why: 130 of 200 games are lost, 175 end in mate, and the order of the next items (R6 a plan held, R7 the tactical losses) was
 set from positions of games PEOPLE played, not from the games the engine loses. Re-ordered here 2026-12-27 for that reason.
@@ -440,6 +440,19 @@ trace into its bins (declined, too shallow, no question, missed gain, quiet). Th
 Done when: one table printed by a program: the bins of the first losing decision over the lost games, and the same for the
 decisions after it (is a game lost once or many times), with the item it points at named next.
 Size: one session. Measuring only. Budget: one outside program a worker, every core but two.
+CLOSED 2026-12-27 (plan note "ROADMAP R20", SYSTEM_SPEC 9, 'DERIVED FACTS', (66)). The "done when", met: `python -m
+catspace.engine.lost_games run` (`tests/test_lost_games.py`, 3 tests) printed the table over the 130 lost games of the baseline
+match, 7310 decisions, every one read again as the game holds it. What it says, one match, directions:
+- A GAME IS LOST MANY TIMES: a lost game holds 12 losing decisions at the median; none holds fewer than five.
+- THE FIRST losing decision comes early (ply 14 at the median, from a level position): quiet 52, too shallow 32, missed gain 24,
+  no question 10, declined 9, of 127.
+- FROM POSITIONS NOT YET LOST, 503 losing decisions: too shallow 187, quiet 149, missed gain 81, no question 50, declined 36. So
+  about seven in ten are tactical and three in ten quiet.
+- BY PHASE, of the decisions from a position not yet lost: 16 in a hundred lose to ply 20, 39 in a hundred from ply 21 to 60,
+  42 after. The middle game is where a level game is thrown away, and there `too shallow` leads (101 of 250).
+WHAT IT SETS: R7 next, and inside it the bin too shallow first (the reading sees the loss on the line, later than it had to
+act); R6 after it. The opening's first quiet mistake is real and is one decision in a game that holds twelve.
+WHAT IT LEFT: nothing new; the table is run again after R7.
 
 ### R19. The shell under a real clock. OPEN
 
@@ -510,6 +523,7 @@ Spec section 13 holds about twenty older questions with no answer. I have not so
 | Date | Item | Outcome |
 |---|---|---|
 | 2026-12-27 | R0 | This file written. Knowledge work: built and tested, not in use; its leftovers are R5, R8, R10. |
+| 2026-12-27 | R20 | `lost_games.py`: every decision of the 130 lost games sorted. A lost game holds 12 losing decisions at the median; from positions not yet lost, 7 in 10 losing decisions are tactical, `too_shallow` the largest (187 of 503); from ply 21 to 60, 39 decisions in a hundred lose 150 centipawns or more. R7 is next, R6 after. |
 | 2026-12-27 | R16 | The door `AGAIN`: what a move that brings a position back promises is not counted. Against no rule: 0.542 over 400 games. The review found that every runner ended games before a third repetition stood: mended by one rule, older counts of repetition draws withdrawn. Baseline replaced. Leftovers: R6 (games ahead that are not won), R19. |
 | 2026-12-27 | REVIEW | A sub-agent checked R1, R11, R2, R5, R18 (read and run, nothing changed). Defects mended inside R16: the end of a game, the shell after a refused position, the budget asked by every runner, weak tests. Not mended, now R19: the time limit under a real clock. Claims corrected below. |
 | 2026-12-27 | R18 | `versus.py`: two kinds of the engine against each other from the same openings, the same games every time, standard error 0.011 on 200 openings. `advice` against `wishes`: 0.514, level. 328 of 400 games ended by repetition: R16 is next. Two memory leaks found and mended after a run stopped the machine; `budget.py` bounds every runner. |
