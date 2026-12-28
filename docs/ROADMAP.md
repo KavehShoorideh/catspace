@@ -180,6 +180,14 @@ coherent with the overall direction?"). THE FIRST STEPS, IN ORDER: R1, R11, R2, 
 baseline before anything is moved or changed (R1, R11); then the one debt the next step stands on (R2); then the first
 item that tests the project's own bet (R5). R3 and R4 follow; they are debts and change no measure. The plan is not
 set in stone: an item is re-ordered here, with a line saying why.
+RE-ORDERED 2026-12-28 by Kaveh's word, after a check of the session's work against the aim (an engine that thinks as a
+person does and answers questions about its moves). THE ORDER NOW: R6, then R12, then R15; R7's second step after them.
+Why: the items closed on 2026-12-27 served strength and its measure; none measured an explanation, and the one gain in
+strength (R7, step 1) was paid for in positions a decision, against the measure of few positions. The table of lost games
+after that step has quiet and too shallow level, and the first losing decision of a game is quiet more often than not: a
+plan held across moves (R6) is the item that goes at those and gives a move a reason a person would know; R12 and R15
+are the items that carry the second half of the aim. R9 (learning from experience) is under discussion with Kaveh, who
+asked on the same day where the loop that learns is; its place in the order is not yet decided.
 
 ---
 
@@ -195,8 +203,8 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R3 | The four failing guard tests: certificates remade | OPEN |
 | R4 | The positions that a change broke, traced | OPEN |
 | R5 | A first reader of the knowledge: the plan proposer names goals from the advice | CLOSED 2026-12-27 |
-| R6 | A plan held across moves, and goals in sequence | OPEN (lines added by R16 and R21) |
-| R7 | The tactical losses, the bin too shallow first (re-ordered by R20) | NEXT |
+| R6 | A plan held across moves, and goals in sequence | NEXT (re-ordered 2026-12-28; lines added by R16 and R21) |
+| R7 | The tactical losses, the bin too shallow first (re-ordered by R20) | OPEN (step 1 done; step 2 after R6, R12, R15) |
 | R8 | Is the advice good: each saying measured against games | OPEN |
 | R9 | The smallest learning loop that keeps something play uses | OPEN |
 | R10 | The words of the tree: four shapes, and a reader along a line | WAITS on D3 |
@@ -309,7 +317,7 @@ WHAT IT LEFT: the comparison over whole games (R18, which gains the way to name 
 `advice` is worse than no planner by more than 20 centipawns, not traced (now part of R4); the two kinds joined, and the three
 ways not read (`attack`, `advance`, `nearer`): to be taken up inside R6, where the plan is held across moves.
 
-### R6. A plan held across moves, and goals in sequence. OPEN
+### R6. A plan held across moves, and goals in sequence. NEXT (re-ordered 2026-12-28: before R7's second step; R12 and R15 follow it)
 
 Why: requirement A3, in Kaveh's words of 2026-11-16; ledger rows 13, 14, 23.
 What: the plan chosen at one move is carried to the next and dropped only for a reason that is said; a goal may be a
@@ -317,7 +325,7 @@ sequence of steps. The memory of the game (`catspace/engine/memory.py`) already 
 Done when: over a played game the engine says at each move which plan it holds and why it kept or dropped it, and R1 measures it.
 Size: two to three sessions. Needs R5.
 
-### R7. The tactical losses that are left. NEXT (re-ordered 2026-12-27 by R20: before R6, and `too_shallow` first)
+### R7. The tactical losses that are left. OPEN (step 1 done 2026-12-27; re-ordered 2026-12-28: step 2 waits for R6, R12, R15)
 
 What: the bins `missed_gain`, `declined` and `too_shallow` (line 25400), and (added by R1) the puzzles of the baseline whose first move is
 settled and wrong: the reading ended by itself, sure of a move that is not the answer. The plan did not move the missed gains. Take
