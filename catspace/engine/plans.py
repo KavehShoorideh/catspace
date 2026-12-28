@@ -90,7 +90,8 @@ class Wishes(Planner):
     def __init__(self):
         from catspace.engine.explain import limits as L
         from catspace.engine.explain import plan_wide as PW
-        self._pw, self._kind, self.far = PW, PW.asked(), L.RACE_MOVES + 1
+        from catspace.incubator.analyst.discovery import graph as G
+        self._pw, self._kind, self.far, self._g = PW, PW.asked(), L.RACE_MOVES + 1, G
 
     def _near(self, board: chess.Board, side: bool):
         some = self._pw.named(board, side, self._kind.wishes)
@@ -103,6 +104,10 @@ class Wishes(Planner):
         return self._margin(self._near(board, side), self._near(board, not side))
 
     def read(self, board: chess.Board) -> dict:
+        # A NEW ROOT: the reader under this kind keeps what it worked out of every position in tables that are "per root question" and
+        # are emptied by their owner's own call. Nothing called it from the engine until 2026-12-27, so a process that played many games
+        # held every position it ever read (about 10 MiB a ply; a run across the cores filled the machine's memory). Found by R18.
+        self._g.clear_caches()
         me = board.turn
         mine, theirs = self._near(board, me), self._near(board, not me)
         held = self._pw.read(board, self._kind)   # the reading with the plan held and their plan shown by their last move, for the words
@@ -139,7 +144,9 @@ class Advice(Planner):
 
     def counts(self, board: chess.Board, side: bool, goals: list) -> dict:
         """{saying: the rows of its word that are of the side it asks about} at the position."""
-        got = self._k.rows(board.fen(), sorted({g[3] for g in goals}), advice=True)
+        # ONE LIST OF WORDS, the same at every call: the logic engine keeps what it made of each list of words it was ever asked with, and
+        # never gives it back, so a list that changed with the goals grew by about 8 MiB a ply (found by R18's budget, 2026-12-27).
+        got = self._k.rows(board.fen(), sorted({r[3] for r in self.every()}), advice=True)
         who = {"own": self._name(side), "theirs": self._name(not side)}
         return {a: sum(1 for r in got[word] if r[:1] == (who[whose],)) for a, way, whose, word in goals}
 

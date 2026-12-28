@@ -85,6 +85,8 @@ class Shell:
             self._position(["startpos"])
         if self.session.over:
             return ["bestmove 0000"]
+        from catspace.engine import budget as BG
+        BG.check("the shell")   # a shell that has grown past its budget stops; the runner sees its engine gone and counts the game broken
         made, t0 = LS.MADE[0], time.time()
         rec = self.session.read(self._limit(words))
         move = (rec["move"] or {}).get("uci")
@@ -117,8 +119,12 @@ def main() -> int:
             break
         try:
             said = shell.handle(line)
-        except Exception as e:   # said, not hidden; the runner sees no move and stops
-            said = [f"info string error {repr(e)[:200]}"]
+        except MemoryError as e:   # over the budget (`budget.py`): said, and the shell ends, so the runner sees its engine gone
+            out.write(f"info string error {repr(e)[:200]}\n")
+            out.flush()
+            return 1
+        except Exception as e:   # said, not hidden; a `go` is still answered, with no move, so that a runner does not wait for ever
+            said = [f"info string error {repr(e)[:200]}"] + (["bestmove 0000"] if line.split()[:1] == ["go"] else [])
         for s in said:
             out.write(s + "\n")
         out.flush()

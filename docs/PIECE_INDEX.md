@@ -4,7 +4,7 @@ MADE BY `python -m catspace.incubator.analyst.piece_index build`; never edited b
 head. Search it with `... piece_index search <words>` (which reads the files as they stand, and `docs/PIECE_MAP.md` first). The capabilities in the
 words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rule 13.
 
-2362 files; 19 have no head and are listed by the names they give.
+2365 files; 19 have no head and are listed by the names they give.
 
 
 ## catspace/approaches/bootstrap_mate
@@ -48,6 +48,7 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 ## catspace/engine
 
 - `__main__.py` THE ENGINE'S COMMAND LINE (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); the head of `catspace/engine/__init__.py`). python -m catspace.engine analyse "<fen>" [--moves "e2e4 e7e5 ..."] [--loop by_questions|as_built] ... GIVES: said, main
+- `budget.py` THE BUDGET OF A RUN: HOW MANY WORKERS AND HOW MUCH MEMORY EACH (2026-12-27, roadmap R18; SYSTEM_SPEC 9, 'DERIVED FACTS', (64); Kaveh: "you need to give a CPU, memory, and storage budget to each sub-agent, including yourself ... no... GIVES: held_mib, check
 - `by_questions.py` THE LOOP BY QUESTIONS: TOPICS RAISED, A PROPOSER THAT GIVES OR WITHHOLDS ENERGY TOPIC BY TOPIC, A CHOICE (2026-12-25, stages AK, AL; SYSTEM_SPEC 9, 'DERIVED FACTS', (47), (48), (49); Kaveh: "one iteration of the engine should ther... GIVES: san_line, worth, after_move, contest, Topic, order_replies, Turn, Questions
 
 ## catspace/engine/explain
@@ -102,6 +103,7 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 ## catspace/engine
 
 - `uci.py` THE ENGINE BEHIND UCI (2026-12-27, roadmap item R11; SYSTEM_SPEC 1, 'THE NORTH STAR AND THE TWO MEASURES': strength is measured over whole games; 9, 'DERIVED FACTS', (61)). GIVES: info_line, read_info, Shell, main
+- `versus.py` TWO KINDS OF THE ENGINE AGAINST EACH OTHER OVER WHOLE GAMES (2026-12-27, roadmap R18; SYSTEM_SPEC 9, 'DERIVED FACTS', (64); SYSTEM_SPEC 1, strength over whole games). python -m catspace.engine.versus run --a planner=advice --b pla... GIVES: default_file, kind, play_game, play_pair, lines, run, load, main
 
 ## catspace
 
@@ -2908,6 +2910,7 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 - `test_train_lichess_fb.py` train_lichess_fb.py unit tests (skipped without torch): batch_tensors' holdout filtering and ply-gap wiring. GIVES: test_batch_tensors_drops_only_holdout_rows, test_batch_tensors_ply_gap_and_material_drop, test_batch_tensors_all_holdout_returns_none
 - `test_uci.py` THE ENGINE BEHIND UCI (roadmap item R11; SYSTEM_SPEC 9, 'DERIVED FACTS', (61)): GIVES: test_the_first_words_of_the_protocol, test_go_gives_the_engines_own_move_with_the_count_of_the_decision, test_a_game_that_goes_on_is_carried_and_a_new_one_is_taken_afresh, test_the_limit_of_time_comes_from_the_words_of_go, test_the_shell_as_a_process_plays_a_move_for_a_match_runner
 - `test_unreachable.py` Exactness tests for the directional unreachability oracle (nn/unreachable.py). GIVES: flag, test_pawn_advance_is_one_directional, test_capture_directional_by_counts, test_pawn_file_cone, test_cone_capture_shift_not_overflagged, test_promotion_flags_reverse_only, test_castling_rights_directional, test_no_false_positive_on_real_game_forward_pairs, test_en_passant_capture_forward_ok, test_double_push_cone, ...
+- `test_versus.py` TWO KINDS OF THE ENGINE AGAINST EACH OTHER (roadmap R18; SYSTEM_SPEC 9, 'DERIVED FACTS', (64)): GIVES: test_a_kind_is_read_from_its_words_and_a_wrong_option_is_refused, test_a_kind_against_itself_takes_exactly_a_half_of_an_opening, test_two_kinds_play_a_game_each_with_its_own_planner, test_the_lines_count_what_the_rows_say_and_the_error_is_over_the_pairs
 - `test_viz_builders.py` Fast, model-free tests for the viz builder payload helpers (VIZ_PLAN.md). GIVES: test_infer_san_recovers_move, test_infer_san_no_match_returns_none, test_board_svg_returns_svg_string, test_fit_projection_pca_shapes, test_load_games_from_shard_balances_results, test_load_games_from_shard_holdout_filter, test_games_from_pgn_parses_plies, test_embed_positions_shapes_and_unit_norm, test_build_html_roundtrip
 - `test_vocab_fastpaths.py` Plan 54 (B5): the evaluator's fast paths read what the plain definitions read -- a `least` / `most` over a body of the material alone (no board built per move), a constant body, the zero test of a sum (cheapest summand first), and... GIVES: mat, balance, reference, test_material_only_bodies, reference_mostleast, leaf_after, test_constant_body_and_zero_sum_and_masked_hit
 - `test_vocab_least.py` The words `least` and `most` (Lean leastOver / mostOver): the worst and the best over every legal reply. GIVES: test_least_and_most_read_the_legal_replies, test_after_with_least_evaluates, test_no_legal_move_reads_zero, test_lean_renders_the_quantifier, test_after_plays_the_kernels_move_when_legal

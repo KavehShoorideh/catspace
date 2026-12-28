@@ -58,6 +58,7 @@ from collections import Counter
 
 import chess
 
+from catspace.engine import budget as BG
 from catspace.engine import engine
 from catspace.engine import lambda_search as LS
 from catspace.engine import right_trace as RT
@@ -171,7 +172,7 @@ def puzzle_lines(rows: list) -> list:
 def puzzles(to: str, workers: int | None = None, seconds: float = EXPIRES) -> list:
     import multiprocessing as mp
     jobs, rows, end = puzzle_rows(), [], time.time() + seconds
-    with mp.Pool(workers or mp.cpu_count()) as pool:
+    with mp.Pool(workers or BG.WORKERS) as pool:
         for row in pool.imap(solve, jobs):
             rows.append(row)
             if time.time() > end:   # the part expires: what is done is kept, and the first line says how many were read
@@ -202,7 +203,7 @@ def positions(to: str, seeds=SEEDS, n: int = N, workers: int | None = None, seco
         file = os.path.join(to, f"positions_seed{seed}.jsonl")
         if os.path.exists(file):
             os.remove(file)   # the sample appends; a run of the measure is whole
-        RT.sample(n, FROM_PLY, TO_PLY, seed, file, workers, seconds, KIND["proposer"], KIND["planner"], KIND["standing"])
+        RT.sample(n, FROM_PLY, TO_PLY, seed, file, workers or BG.WORKERS, seconds, KIND["proposer"], KIND["planner"], KIND["standing"])
         out += position_lines(seed, RT.load(file))
     return out
 
@@ -303,7 +304,7 @@ def match_lines(rows: list) -> list:
     count = lambda rs: f"won {sum(r['points'] == 1.0 and r['ended'] is not None for r in rs)}, drawn {sum(r['points'] == 0.5 and r['ended'] is not None for r in rs)}, lost {sum(r['points'] == 0.0 for r in rs)}"
     pts = [r["points"] for r in ok]
     err = statistics.stdev(pts) / len(pts) ** 0.5 if len(pts) > 1 else 0.0
-    out.append(f"{tag}: SCORE {statistics.mean(pts):.3f} of {len(ok)} games ({count(ok)}); one standard error {err:.3f}")
+    out.append(f"{tag}: SCORE {statistics.mean(pts):.3f} of {len(ok)} games ({count(ok)}); one standard error {err:.3f}; two matches of this size differ by chance by up to about {2 * 2 ** 0.5 * err:.2f} (two standard errors of their difference)")
     for side in ("white", "black"):
         rs = [r for r in ok if r["ours"] == side]
         if rs:
@@ -328,7 +329,7 @@ def match_lines(rows: list) -> list:
 def match(to: str | None = None, games: int = GAMES, workers: int | None = None, seconds: float = EXPIRES) -> list:
     import multiprocessing as mp
     rows, end = [], time.time() + seconds
-    with mp.Pool(workers or mp.cpu_count()) as pool:
+    with mp.Pool(workers or BG.WORKERS) as pool:
         for row in pool.imap(play_one, range(games)):
             rows.append(row)
             if time.time() > end:   # the part expires: what is done is kept, and the first line says how many were played

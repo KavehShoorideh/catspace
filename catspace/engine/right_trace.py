@@ -239,7 +239,8 @@ def positions(n: int, lo: int, hi: int, seed: int) -> list:
 def sample(n: int, lo: int, hi: int, seed: int, to: str, workers: int | None = None, seconds: float = 1800.0, proposer: str = "plain", planner: str = "none", standing: str | None = None) -> int:
     import multiprocessing as mp
     jobs, done, end = [(j, proposer, planner, standing) for j in positions(n, lo, hi, seed)], 0, time.time() + seconds
-    with mp.Pool(workers or mp.cpu_count()) as pool, open(to, "a") as f:
+    from catspace.engine import budget as BG
+    with mp.Pool(workers or BG.WORKERS) as pool, open(to, "a") as f:
         for row in pool.imap_unordered(_one, jobs):
             f.write(json.dumps(row) + "\n")
             done += 1

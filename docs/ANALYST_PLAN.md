@@ -25641,3 +25641,41 @@ WEAK, said: the position-by-position lines came from a scratch program, not a ke
   may not see what a saying is for; no game was scored with the kind (R18).
 NOT BUILT: the two kinds joined; the other side's sayings; weights; the ways `attack`, `advance`, `nearer`.
 
+## ROADMAP R18 (2026-12-27): two kinds against each other; the budget of a run (SYSTEM_SPEC 9, 'DERIVED FACTS', (64))
+
+SEARCHED FIRST: the sampler of game openings (`right_trace.positions`), the sessions of the interface and the material count exist and
+are reused; no piece set two kinds of the engine against each other.
+BUILT: `catspace/engine/versus.py` (`tests/test_versus.py`, 4 tests); `catspace/engine/budget.py`; the runners take their workers and
+their memory check from it; the match line says what two matches differ by chance.
+THE ENGINE AGAINST ITSELF, 12 openings (before the mends; the games do not depend on them):
+  OBS VERSUS `the engine` (A) against `the engine` (B): SCORE OF A 0.500 of 24 games (won 3, drawn 18, lost 3); one standard error 0.000, taken over the pairs; a lead under 0.000 is not told from level
+  OBS VERSUS `the engine` (A) against `the engine` (B), the pairs: A took both games in 0, B both in 0, level in 12
+THE MACHINE STOPPED. The first long run (three runs of 200 openings chained, a worker a core, no check of memory) ended in a kernel
+panic: `watchdog timeout: no checkins from watchdogd in 92 seconds`, `98% of segments limit (BAD) with 31 swapfiles and LOW swap
+space`; the panic report counts 13 Python processes holding about 119 GiB. TRACED in one process with a stop at 3 GiB:
+  the engine with no option, memory after each game: 1080, 1136, 1589, 1628, 1977, 3061 MiB (six games; stopped)
+  not Python's own memory (traced growth 1 MiB of 467); with no planner 2 MiB.
+  LINE 1: `catspace/incubator/analyst/discovery/graph.py`, `_POS` and the tables `clear_caches` empties: "per root question", and no
+    piece of the engine called it. MENDED: `Wishes.read` calls it at each new root. After: 369, 372, 376, 378, 401, 413, 411, 411 MiB
+    over eight games of the same lengths.
+  LINE 2, found when the budget stopped the next run at 1594 MiB: `cs_engine.facts` keeps what it made of each distinct list of
+    words; `Advice.counts` asked with the words of the goals at hand. With the planner advice: 502, 610, 936, 994, 1242, 1820 MiB.
+    MENDED on our side: one list, the same at every call. After: 310 to 313 MiB over twelve games.
+THE DEFAULT IS UNCHANGED by the mends: `measure run --parts puzzles,positions,game`, then `measure same`: THE SAME: every OBS line but those of time and of the match is equal
+`advice` AGAINST `wishes`, 200 openings, 9 workers:
+  OBS VERSUS `planner=advice` (A) against `planner=wishes` (B): 200 openings, each played twice with the colours changed; 200 whole pairs, 0 left out (an error, or one game missing)
+  OBS VERSUS `planner=advice` (A) against `planner=wishes` (B): SCORE OF A 0.514 of 400 games (won 41, drawn 329, lost 30); one standard error 0.011, taken over the pairs; a lead under 0.022 is not told from level
+  OBS VERSUS `planner=advice` (A) against `planner=wishes` (B), A white: score 0.502 of 200
+  OBS VERSUS `planner=advice` (A) against `planner=wishes` (B), A black: score 0.525 of 200
+  OBS VERSUS `planner=advice` (A) against `planner=wishes` (B), the pairs: A took both games in 1, B both in 2, level in 134
+  OBS VERSUS `planner=advice` (A) against `planner=wishes` (B), how the games ended: checkmate 71, stalemate 1, threefold repetition 328; plies a game median 55.0
+  OBS VERSUS `planner=advice` (A) against `planner=wishes` (B), questions asked a decision: A median 7.0, mean 7.50 over 10818; B median 6, mean 6.83 over 10821
+  OBS TIME versus: the slowest decision 3.63 seconds
+  OBS TIME versus: 714.8 seconds by the clock; the openings: the first 8 plies of 200 games people played, seed 1
+WHAT IT SAYS, with care: one run, one set of openings. The two planners are level over whole games as they were on positions.
+  328 of 400 games ended by repetition, so most games say nothing of either planner: the engine does not know it repeats (R16),
+  and that is now the first thing in the way of every whole-game measure. `advice` asks more questions a decision (7.50 against 6.83).
+WEAK, said: two kinds of one engine share their blind spots; the budget's numbers are invented from one day's measures; the
+  disk budget is said in heads and enforced by nothing.
+NOT BUILT: `setoption` in the shell; the logic engine's table bounded.
+

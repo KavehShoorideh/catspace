@@ -71,6 +71,10 @@ HOW TO RUN WHAT EXISTS (from the repository root, with `.venv/bin/python`).
 - THE STANDING MEASURE (R1, R11): `python -m catspace.engine.measure run`, about six and a half minutes with the match
   (`--parts puzzles,positions,game` for the two minutes that must stay the same); then `... measure same docs/ENGINE_BASELINE.txt
   artifacts/experiments/engine_measure/obs.txt`. Section 6 holds the baseline. Run it after any change on the engine's path.
+- TWO KINDS COMPARED OVER WHOLE GAMES (R18): `python -m catspace.engine.versus run --a planner=advice --b planner=wishes`; about
+  twelve minutes for 200 openings; the same games every time.
+- THE BUDGET OF A RUN: `catspace/engine/budget.py` (every core but two; a process over 1500 MiB stops its run). Before any run
+  across the cores, play it in ONE process and watch its memory. State a CPU, memory and disk budget for every run and sub-agent.
 - The design check: `scripts/check_analysis_one_design.py`, must end `RESULT: ALL CHECKS PASS`.
 - Rust: build with `../../.venv/bin/maturin develop --release --offline` from `rust/threats_reader`; always `--offline`.
 - Known red on `main`: four guard tests (item R3). They are not caused by the item at hand.
@@ -201,9 +205,9 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R13 | The books: spec section 12, switches, the journal (the ledger is frozen) | OPEN |
 | R14 | The files the engine does not call | DROPPED for now 2026-12-27 (D4) |
 | R15 | The last layer: a question about a move answered by the difference of two readings | OPEN |
-| R16 | Games drawn by repetition while ahead: the engine does not know it repeats | OPEN |
+| R16 | Games drawn by repetition while ahead: the engine does not know it repeats | NEXT |
 | R17 | The engine's pieces under `catspace/incubator`: the wheel leaves that folder out | OPEN |
-| R18 | The match sees only large changes: four matches of one engine spread from 0.240 to 0.320 | NEXT |
+| R18 | The match sees only large changes: four matches of one engine spread from 0.240 to 0.320 | CLOSED 2026-12-27 |
 
 ### R0. This file; the knowledge work accounted for. CLOSED 2026-12-27
 
@@ -374,10 +378,11 @@ Found by R2. `pyproject.toml` leaves `catspace.incubator*` out of the wheel, and
 analyst there (its top folder and `discovery`), with a few under `catspace/research`. So the engine runs from the repository and
 does not ship. What: first count which of those files the DEFAULT loop needs (the 106 is of both loops and of the measuring
 pieces); then move those, or change what the wheel takes, whichever is less. The second is a packaging decision and is Kaveh's.
+Added by R18: `cs_engine.facts` keeps what it made of every distinct list of words for ever; bound it or say why not.
 Done when: a wheel built from the tree runs `python -m catspace.engine.uci` to a move with the repository not on the path.
 Size: one session. Changes no behaviour; owes `measure same`.
 
-### R18. The match sees only large changes. OPEN
+### R18. The match sees only large changes. CLOSED 2026-12-27
 
 Found by R2 (section 6): four matches of an engine whose fixed parts were the same gave 0.278, 0.320, 0.240, 0.265, each of 200
 games with one standard error near 0.03. A change worth 0.05 cannot be seen by one match.
@@ -385,6 +390,21 @@ What: make the score of whole games tighter for the same minutes: more games, th
 opponent whose play can be fixed; say which and what the standard error becomes. Measuring only; the outside program is allowed.
 Done when: the match's standard error and the size of change it can see are printed, and R5's measure uses it.
 Size: one session. Wanted before R5 and R6 are judged over whole games.
+CLOSED 2026-12-27 (plan note "ROADMAP R18", SYSTEM_SPEC 9, 'DERIVED FACTS', (64)). The "done when", met:
+- THE TIGHTER SCORE: `python -m catspace.engine.versus run --a KIND --b KIND` sets two kinds of the engine against each other from
+  the same openings with the colours changed. The same games every time (a kind against itself: exactly 0.500, every pair level).
+  On 200 openings its standard error was 0.011 where a match of 200 games against the outside program has about 0.027.
+- WHAT THE MATCH CAN SEE IS PRINTED beside its score ("two matches of this size differ by chance by up to about ...").
+- R5'S MEASURE USES IT: `advice` against `wishes`, 400 games: 0.514 for `advice`, one standard error 0.011: level.
+THE LARGER FINDING: 328 of those 400 games ended by repetition. The engine against itself mostly repeats. Until that is mended
+whole games tell little about a planner, and it is likely the largest single loss of the score: R16 is next.
+WHAT ELSE HAPPENED, said plainly: the first run of this item filled the machine's memory and the machine stopped (a kernel panic).
+Two places kept memory for ever (the plan note has the lines); both are mended, and `catspace/engine/budget.py` now bounds the
+workers and the memory of every runner. The matches of R11 and R2 ran with the first of the two leaks and finished only because
+they were short.
+WHAT IT LEFT: the kind named to the UCI shell by `setoption`, so that two kinds can also each be scored against the outside
+program (small; taken when a kind other than the default is to be scored there); the logic engine's own table of word lists is
+not bounded (worked around; a line in R17, where the engine's older pieces are gone through).
 
 ### R12. The grounds of an explanation, held by a check. OPEN
 
@@ -446,6 +466,7 @@ Spec section 13 holds about twenty older questions with no answer. I have not so
 | Date | Item | Outcome |
 |---|---|---|
 | 2026-12-27 | R0 | This file written. Knowledge work: built and tested, not in use; its leftovers are R5, R8, R10. |
+| 2026-12-27 | R18 | `versus.py`: two kinds of the engine against each other from the same openings, the same games every time, standard error 0.011 on 200 openings. `advice` against `wishes`: 0.514, level. 328 of 400 games ended by repetition: R16 is next. Two memory leaks found and mended after a run stopped the machine; `budget.py` bounds every runner. |
 | 2026-12-27 | R5 | The planner kind `advice`: goals named from the sayings that speak, a move serving or hurting each. Built and tested, kept behind the door. On an unseen sample of 400 positions it is level with `wishes`, and neither is told apart from no planner. Leftovers into R18, R4, R6. |
 | 2026-12-27 | R2 | 24 files the engine loads moved out of the experiments folders into `catspace/engine`, the old names kept as pointers; a test holds that the engine imports nothing from such a folder; the three fixed parts of the measure printed the baseline again. Leftovers: R17 (the incubator folder does not ship), R18 (the match is too coarse). |
 | 2026-12-27 | R11 | A UCI shell around the engine of today, and a match of 200 games against the outside program held to 1320 as the fourth part of the measure. Two matches: 0.278 and 0.320, with about 6 questions and 12000 to 13000 positions a decision on average. Leftovers: R16, D7, D8. |

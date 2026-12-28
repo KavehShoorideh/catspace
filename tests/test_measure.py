@@ -73,5 +73,6 @@ def test_the_lines_of_the_match_count_what_the_rows_say():
     assert all(x.startswith("OBS MATCH") for x in lines)
     assert "3 ended by the rules, 1 not ended" in lines[0] and "1 broken" in lines[0]
     assert "SCORE 0.500 of 4 games (won 1, drawn 1, lost 1)" in lines[1]
+    assert "differ by chance by up to about" in lines[1]   # R18: what one match can and cannot tell is said beside the score
     assert "ours white: score 0.750 of 2" in lines[2] and "ours black: score 0.250 of 2" in lines[3]
     assert "(5 decisions): questions asked median 4" in lines[4] and "checkmate 2, not ended 1, threefold repetition 1" in lines[5]

@@ -28,6 +28,8 @@ WHERE THINGS ARE:
     `__main__.py`    the command line above.
     `measure.py`     THE STANDING MEASURE of the engine: puzzles, positions of games, one whole game, a match; the same run every time.
     `uci.py`         the engine behind UCI, for match runners and front ends: `python -m catspace.engine.uci`.
+    `versus.py`      two kinds of the engine against each other over whole games from the same openings: the same games every time.
+    `budget.py`      the workers and the memory a run may take; a run that grows past it stops itself.
 What is NOT here yet is said in `SLOTS`: the pieces live where they were built and are slotted in one at a time (`docs/ENGINE_INVENTORY.md`,
 written by `inventory.py`, counts what the engine calls today and what it does not).
 """
