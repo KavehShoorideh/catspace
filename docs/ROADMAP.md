@@ -63,7 +63,8 @@ Spec sections 1, 11, 12, 14, 15 before any build (AGENTS rule 12). Rules a new c
 HOW TO RUN WHAT EXISTS (from the repository root, with `.venv/bin/python`).
 - The engine behind UCI, for a match runner or a board program: `python -m catspace.engine.uci`.
 - The engine: `python -m catspace.engine analyse|play|slots|ponder ...`; the loops are named in `catspace/engine/interface.py`
-  (`by_questions` is THE engine and the default since R1; `as_built` is kept behind the door).
+  (`by_questions` is THE engine and the default since R1; `as_built` is kept behind the door). Since R2 every piece the engine
+  loads is under `catspace/engine` or the older analyst's folders; an old name under an experiments folder is a pointer to it.
 - The right trace: `python -m catspace.engine.right_trace sample --n 400 --seed 1` then `... summary`; its head says the rest.
 - Puzzles with a known answer: `catspace/incubator/analyst/experiments/explain/ends_bench.py` and `puzzle.py` read the
   Lichess puzzle file; they measure older readings. The loop by questions is measured on puzzles by the standing measure.
@@ -186,10 +187,10 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 |---|---|---|
 | R0 | This file; the knowledge work of stages AU and AV accounted for | CLOSED 2026-12-27 |
 | R1 | One engine named, one standing measure, one baseline | CLOSED 2026-12-27 |
-| R2 | The engine's pieces out of experiments folders | NEXT |
+| R2 | The engine's pieces out of experiments folders | CLOSED 2026-12-27 |
 | R3 | The four failing guard tests: certificates remade | OPEN |
 | R4 | The positions that a change broke, traced | OPEN |
-| R5 | A first reader of the knowledge: the plan proposer names goals from the advice | OPEN |
+| R5 | A first reader of the knowledge: the plan proposer names goals from the advice | NEXT |
 | R6 | A plan held across moves, and goals in sequence | OPEN |
 | R7 | Missed gains and declined takings: the tactical losses that are left | OPEN |
 | R8 | Is the advice good: each saying measured against games | OPEN |
@@ -201,6 +202,8 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R14 | The files the engine does not call | DROPPED for now 2026-12-27 (D4) |
 | R15 | The last layer: a question about a move answered by the difference of two readings | OPEN |
 | R16 | Games drawn by repetition while ahead: the engine does not know it repeats | OPEN |
+| R17 | The engine's pieces under `catspace/incubator`: the wheel leaves that folder out | OPEN |
+| R18 | The match sees only large changes: four matches of one engine spread from 0.240 to 0.320 | OPEN |
 
 ### R0. This file; the knowledge work accounted for. CLOSED 2026-12-27
 
@@ -239,7 +242,7 @@ that was made then. WHAT IT LEFT, each put where it belongs and none worked on h
   nothing forcing it; my reading of the game, in words, no number). That is quiet play with no goal held: P3, items R5 and R6; R11
   will put a score on it.
 
-### R2. The engine's pieces out of experiments folders. OPEN
+### R2. The engine's pieces out of experiments folders. CLOSED 2026-12-27
 
 Why: AGENTS rule 3; and each later item would otherwise build on a folder that does not ship (P7).
 What: move what the default engine loads (the planner `wishes` and what it builds on, the slot `say`, the knowledge door,
@@ -247,6 +250,20 @@ the judge's cache) into `catspace/engine` or a shipping package. No change of be
 Done when: the engine imports nothing from a folder named experiments, a test holds that, and the measure of R1 prints
 the same numbers as its baseline.
 Size: one session, perhaps two. Needs R1 and R11, so that both baselines can show nothing changed.
+CLOSED 2026-12-27 (plan note "ROADMAP R2", SYSTEM_SPEC 9, 'DERIVED FACTS', (62)). Each "done when", met:
+- THE ENGINE IMPORTS NOTHING FROM A FOLDER NAMED EXPERIMENTS: 24 files moved to `catspace/engine/explain`, `catspace/engine/macro_states`
+  and `catspace/engine/threats`. That is more than the item named: it is every file reached by the imports of EITHER loop of the door,
+  followed to the end (the inventory's count), so the loop as built, the table of words and the knowledge door moved too. No line was
+  changed but the names of imports and paths. Each old file is a pointer that gives the very module that moved, so the experiments not
+  moved and the written commands still run.
+- A TEST HOLDS IT: `tests/test_engine.py::test_the_engine_imports_nothing_from_a_folder_named_experiments`.
+- THE MEASURE PRINTS THE BASELINE AGAIN: `measure same` against `docs/ENGINE_BASELINE.txt`: THE SAME (puzzles, positions, the game).
+  The tests of every file that names a moved piece: 178 passed (26 test files).
+- THE MATCH cannot say "nothing changed", it is played against chance: it gave 0.240 and, played once more, 0.265, where R11's two
+  gave 0.278 and 0.320 (section 6). Four matches of an engine whose every fixed part is the same: the spread is the finding, item R18.
+WHAT IT LEFT, each an item: the wheel leaves out `catspace.incubator` as a whole and the engine still calls files there (R17); the
+match of 200 games sees only large changes (R18). NOT SPLIT, said in the spec: several moved files are a piece and its experiment's
+program in one.
 
 ### R3. The four failing guard tests. OPEN
 
@@ -338,6 +355,24 @@ a fact the choice reads), not a special case.
 Done when: the games are traced, the rule is in, and the match's line of draws by repetition while ahead is printed again.
 Size: one session. Needs nothing; R6 (a plan held across moves) may make part of it fall away, so look at R6's state first.
 
+### R17. The engine's pieces under `catspace/incubator`. OPEN
+
+Found by R2. `pyproject.toml` leaves `catspace.incubator*` out of the wheel, and the inventory counts 106 called files of the older
+analyst there (its top folder and `discovery`), with a few under `catspace/research`. So the engine runs from the repository and
+does not ship. What: first count which of those files the DEFAULT loop needs (the 106 is of both loops and of the measuring
+pieces); then move those, or change what the wheel takes, whichever is less. The second is a packaging decision and is Kaveh's.
+Done when: a wheel built from the tree runs `python -m catspace.engine.uci` to a move with the repository not on the path.
+Size: one session. Changes no behaviour; owes `measure same`.
+
+### R18. The match sees only large changes. OPEN
+
+Found by R2 (section 6): four matches of an engine whose fixed parts were the same gave 0.278, 0.320, 0.240, 0.265, each of 200
+games with one standard error near 0.03. A change worth 0.05 cannot be seen by one match.
+What: make the score of whole games tighter for the same minutes: more games, the same openings played with both colours, or an
+opponent whose play can be fixed; say which and what the standard error becomes. Measuring only; the outside program is allowed.
+Done when: the match's standard error and the size of change it can see are printed, and R5's measure uses it.
+Size: one session. Wanted before R5 and R6 are judged over whole games.
+
 ### R12. The grounds of an explanation, held by a check. OPEN
 
 Restated 2026-12-27 after D1. Kaveh: an explanation is good when "it's based on logic and some statistics and carries
@@ -398,6 +433,7 @@ Spec section 13 holds about twenty older questions with no answer. I have not so
 | Date | Item | Outcome |
 |---|---|---|
 | 2026-12-27 | R0 | This file written. Knowledge work: built and tested, not in use; its leftovers are R5, R8, R10. |
+| 2026-12-27 | R2 | 24 files the engine loads moved out of the experiments folders into `catspace/engine`, the old names kept as pointers; a test holds that the engine imports nothing from such a folder; the three fixed parts of the measure printed the baseline again. Leftovers: R17 (the incubator folder does not ship), R18 (the match is too coarse). |
 | 2026-12-27 | R11 | A UCI shell around the engine of today, and a match of 200 games against the outside program held to 1320 as the fourth part of the measure. Two matches: 0.278 and 0.320, with about 6 questions and 12000 to 13000 positions a decision on average. Leftovers: R16, D7, D8. |
 | 2026-12-27 | R1 | The loop by questions is the engine and the default. One command measures it the same way each time: 400 puzzles, three samples of 400 positions, one whole game. It plays a whole game to mate. Baseline in section 6. Leftovers went into R7 and R12. |
 
@@ -413,6 +449,10 @@ THE SECOND HALF, the score of whole games (R11), is the lines `OBS MATCH`. The o
 run and `same` leaves them out: a later score is read against the standard error printed, and against the first match played the
 same day, which gave SCORE 0.278 (won 28, drawn 53, lost 117; one standard error 0.026) where the one below gives 0.320. With the
 match the whole run takes about six and a half minutes.
+FOUR MATCHES OF ONE ENGINE, all of 2026-12-27 (the last two after R2, which changed no line of the fixed parts): 0.278, 0.320, then
+`OBS MATCH whole games: SCORE 0.240 of 200 games (won 35, drawn 26, lost 139); one standard error 0.027` and
+`OBS MATCH whole games: SCORE 0.265 of 200 games (won 28, drawn 50, lost 122); one standard error 0.026`. Read a later score
+against that spread (item R18).
 
 ```
 OBS the engine measured: loop by_questions, proposer bstar, planner wishes, standing as_promising

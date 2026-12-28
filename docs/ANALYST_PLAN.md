@@ -25579,3 +25579,27 @@ WEAK, said: one opponent at one setting; its play is by chance and cannot be see
   count of positions leaves out what the planner's own reading makes; the games were not read against the board one by one.
 NOT BUILT: a rating; other opponents; a limit on positions as a kind of the loop; the older shell moved or renamed.
 COHERENCE CHECK AFTER: `scripts/check_analysis_one_design.py` and `piece_index check` in the commit.
+
+## ROADMAP R2 (2026-12-27): the engine's pieces out of the experiments folders (SYSTEM_SPEC 9, 'DERIVED FACTS', (62); AGENTS rule 3)
+
+SEARCHED FIRST: `python -m catspace.engine.inventory` already follows every import of the engine to its end; its list of called files
+under a folder named experiments was the list to move: 24 (the item named four pieces; the count is of both loops of the door).
+DONE: the 24 moved with `git mv` to `catspace/engine/explain` (18), `catspace/engine/macro_states` (2), `catspace/engine/threats` (4),
+the folder names kept; imports and own paths renamed, no other line changed; each old file a pointer giving the very module; a head
+for each new folder; the piece map's 24 paths; the knowledge index and the inventory written again by their programs.
+  OBS inventory: Python files called by the engine 155, not called 1342
+  OBS inventory: called files of the older analyst (its top folder and discovery) 106
+CHECKED: 178 passed (26 test files: every test that names a moved piece, and the engine's own); the measure, all four parts, then
+  `measure same docs/ENGINE_BASELINE.txt artifacts/experiments/engine_measure/obs.txt`: THE SAME: every OBS line but those of time and of the match is equal
+THE MATCH, twice after the move:
+  OBS MATCH whole games: SCORE 0.240 of 200 games (won 35, drawn 26, lost 139); one standard error 0.027
+  OBS MATCH whole games, the 26 drawn by repetition, by the material at the end (ours less theirs, the standard worths): ours ahead by 3 or more 10, within 2 either way 8, theirs ahead by 3 or more 8
+  OBS MATCH whole games: SCORE 0.265 of 200 games (won 28, drawn 50, lost 122); one standard error 0.026
+  OBS MATCH whole games, the 50 drawn by repetition, by the material at the end (ours less theirs, the standard worths): ours ahead by 3 or more 10, within 2 either way 11, theirs ahead by 3 or more 29
+WHAT IT SAYS, with care: with R11's 0.278 and 0.320 these are four matches of an engine whose every fixed line is equal. I cannot
+  tell from them whether the two after the move are lower by chance; nothing fixed moved, and the move changed no line of code. What
+  they do say: one match of 200 games cannot see a change of the size a first planner is likely to make (roadmap R18).
+WEAK, said: the full test suite was not run (it does not finish inside 25 minutes, and one research test stops collection); the
+  pointers were tried by import and by one run as a program, not by every old command.
+NOT DONE: the files under `catspace/incubator` that the engine calls (roadmap R17); piece split from program in the moved files.
+COHERENCE CHECK AFTER: `scripts/check_analysis_one_design.py` RESULT: ALL CHECKS PASS; `piece_index check` and `inventory check` agree.

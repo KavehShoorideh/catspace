@@ -4,7 +4,7 @@ MADE BY `python -m catspace.incubator.analyst.piece_index build`; never edited b
 head. Search it with `... piece_index search <words>` (which reads the files as they stand, and `docs/PIECE_MAP.md` first). The capabilities in the
 words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rule 13.
 
-2338 files; 19 have no head and are listed by the names they give.
+2362 files; 19 have no head and are listed by the names they give.
 
 
 ## catspace/approaches/bootstrap_mate
@@ -49,16 +49,58 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 
 - `__main__.py` THE ENGINE'S COMMAND LINE (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); the head of `catspace/engine/__init__.py`). python -m catspace.engine analyse "<fen>" [--moves "e2e4 e7e5 ..."] [--loop by_questions|as_built] ... GIVES: said, main
 - `by_questions.py` THE LOOP BY QUESTIONS: TOPICS RAISED, A PROPOSER THAT GIVES OR WITHHOLDS ENERGY TOPIC BY TOPIC, A CHOICE (2026-12-25, stages AK, AL; SYSTEM_SPEC 9, 'DERIVED FACTS', (47), (48), (49); Kaveh: "one iteration of the engine should ther... GIVES: san_line, worth, after_move, contest, Topic, order_replies, Turn, Questions
+
+## catspace/engine/explain
+
+- `ask_net.py` WHAT THE REASONED WAY SAYS OF THE MOVES THE READER HELD EQUAL (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS", (12) to (14), and "A CLAIM IS A CONDITIONAL GOAL", step (1) of the player; Kaveh: "Ok do it", to the play... GIVES: net, kept, main
+- `claim_player.py` A PLAYER ON CLAIMS: THE READER DECIDES WHAT IS FORCED, THE CLAIMS CHOOSE AMONG WHAT IS LEFT (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM IS A CONDITIONAL GOAL"; Kaveh: "Okay, sure. GIVES: learn, learning_rows, Choice, tactic, Player, main
+- `claims_choose.py` DO THE CLAIMS CHOOSE A MOVE: the stop-or-go test of `leads_to.py` (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM ABOUT THE FUTURE"; Kaveh: "Do it"). GIVES: marks, fit, scores, top, asked, main
+- `derived.py` DERIVED FACTS FROM THE RULE TEXT: THE DOOR OF THE EXPERIMENT `explain` (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS"; ANALYST_PLAN steps S1 and S2; Kaveh: "we want the ability to have derived facts, and we want the... GIVES: outweighs_text, text, rows, said, main
+- `goal_reach.py` HOW A MOVE STANDS TO A GOAL: REACHES, THREATENS, ALLOWS, DENIES (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM IS A CONDITIONAL GOAL"; Kaveh: "claims basically become goals, conditional goals", and to handing them to the s... GIVES: ways, stands, feat, said, main
+- `knowledge.py` THE DOOR OF THE CHESS KNOWLEDGE WRITTEN AS RULE TEXT (2026-12-26, stage AU; SYSTEM_SPEC 9, 'DERIVED FACTS', (58); Kaveh: "a GDL file that defines all of the human chess knowledge, like pins and things like that ... aside from the ... GIVES: worth_text, text, rows, made, every_move, advice, signatures, meaning, index, main
+- `leads_to.py` WHEN A FACT BECOMES TRUE, A FACT ABOUT THE FUTURE: the first measurement (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM ABOUT THE FUTURE"; Kaveh: "We need some way to claim 'if fact becomes true, then fact about the future... GIVES: vector, changes, future, Table, safe, table, said, main
+- `limits.py` THE ONE LIMITS FILE of the experiment `explain` (branch `explain`, 2026-12-18).
+- `missed.py` WHAT WAS MISSED WHERE THE PLAYER LOST A CLASS (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM IS A CONDITIONAL GOAL, AND A PLAYER ON CLAIMS"; Kaveh: "Ok find what was missed, but its usually some fact about the position tha... GIVES: outside_line, group, main
+- `mistakes.py` THE MISTAKES TO EXPLAIN (branch `explain`, 2026-12-18; SYSTEM_SPEC 9, "EXPLAINING IS THE MEASURE"; Kaveh: "I'm interested in the explainability of the position"; "Go with your own rec"). GIVES: file, load, main
+- `move_loop.py` THE MOVE LOOP: THEIR MOVE, WHAT STANDS, A STRIKE, THE PLAN HELD, THE MOVES THAT MEET IT, THE CHOICE (branch `explain`, 2026-12-24, stage S; SYSTEM_SPEC 9, 'DERIVED FACTS', (28); Kaveh: "assessing my opponent's immediate move, make... GIVES: ladder, Turn, san_line, Loop, Analysis, main
+- `pawn_race.py` THE RACE FOR A PAWN: WHO CAN BEAR ON IT IN HOW MANY MOVES, AND WHO CAN GUARD IT (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "GOAL REGRESSION FROM A QUIET GOAL"; ANALYST_PLAN, the fourteenth piece, step S1; Kaveh: "one pawn that'... GIVES: arrivals, race, margin, exchange, fate, main
+- `plan.py` THE PLAN OF EACH SIDE AND THE RACE OF THE TWO PLANS (branch `explain`, 2026-12-20; SYSTEM_SPEC 9, "THE PLAN OF EACH SIDE, AND THE QUIET CHOICE BY THE RACE OF THE TWO PLANS"; Kaveh: "If there are no standing threats, we should ask ... GIVES: plan, first, does, said, kept_by_rule
+- `plan_wide.py` THE PLAN OF EACH SIDE, WIDER: MORE KINDS OF WISH, A PLAN HELD ACROSS MOVES, AND A PLAN SHOWN BY THE MOVE JUST MADE (branch `explain`, 2026-12-21; SYSTEM_SPEC 9, "THE PLAN WIDER, HELD AND SHOWN"; Kaveh, to the three things named mi... GIVES: Kind, asked, states, n, named, told, read, does, said, kept_by_rule, ...
+- `plan_wide_choose.py` WHAT EACH OF THE THREE WIDENINGS OF THE PLAN EARNS IN THE QUIET CHOICE (branch `explain`, 2026-12-21; SYSTEM_SPEC 9, "THE PLAN WIDER, HELD AND SHOWN"; Kaveh: "Ok fix these"). GIVES: name_of, feat, rule, main
+- `quiet.py` WHAT A QUIET POSITION IS, BY THE OUTSIDE PROGRAM (branch `explain`, 2026-12-19; Kaveh: "let's go to positions where Stockfish thinks it's quiet, and then let's look at the move distribution ... the distribution of value across mov... GIVES: main
+- `vocabulary.py` THE VOCABULARY: EVERY WORD AN EXPLANATION MAY USE, AND WHERE IT IS DEFINED (branch `explain`, 2026-12-24, stage AD; SYSTEM_SPEC 9, 'DERIVED FACTS', (40); Kaveh: "we should have a GDL file describing all of our chess vocabulary so ... GIVES: file_of, concept_words, words, concept_text, number, numbers, told, table, support, because, ...
+- `wish_cases.py` A WISH AS A NAMED THING WITH ITS REASON, READ ON THE QUIET LOSSES ONE BY ONE (branch `explain`, 2026-12-20; SYSTEM_SPEC 9, "TACTICS FIRST, GOAL REGRESSION WHERE THERE IS NONE" and "GOAL REGRESSION FROM A QUIET GOAL"; Kaveh: "These... GIVES: named, told, does, main
+
+## catspace/engine
+
 - `hinges.py` WHAT AN ANSWER HANGS ON IN THE POSITION: THE SAME QUESTION ASKED OF THE POSITIONS NEARBY (2026-12-25, stage AO; SYSTEM_SPEC 9, 'DERIVED FACTS', (52); Kaveh: "imagine different futures and see if those futures kind of modified slig... GIVES: value, movers, branches, hinges, said, main
 - `interface.py` THE ENGINE'S INTERFACE: `Engine`, `Session`, THE LOOP AS A DOOR, THE SLOTS (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); the head of `catspace/engine/__init__.py` says how it is called and that nothing else is the i... GIVES: Session, Engine, AsBuilt, ByQuestions, engine
 - `inventory.py` THE INVENTORY: WHAT THE ENGINE CALLS TODAY AND WHAT IT DOES NOT (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); Kaveh: "move everything else that is not used into some archive ... mark the inventory such that you don'... GIVES: tracked, module_file, imports, called, crates, head_line, text, main
 - `lambda_search.py` THE LAMBDA SEARCH, STANDING ALONE: THE THREATS OF A POSITION BY ORDER (2026-12-25, stage AK; SYSTEM_SPEC 9, 'DERIVED FACTS', (48); Kaveh: "a clean interface to the lambda search. GIVES: threats, look, said, main
+
+## catspace/engine/macro_states
+
+- `concepts.py` THE KNOWN CONCEPTS OF CHESS AS A VOCABULARY THE ENGINE CAN READ (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "WHAT A MACRO STATE IS"; Kaveh: "create a definition of chess concepts from kind of beginner, intermediate, advanced ...... GIVES: Concept, read, told
+- `limits.py` THE ONE LIMITS FILE of the experiment `macro_states` (branch `macro-states`, 2026-12-18).
+
+## catspace/engine
+
 - `measure.py` THE STANDING MEASURE OF THE ENGINE: THE SAME RUN EVERY TIME, IN FOUR PARTS (2026-12-27, roadmap items R1 and R11; SYSTEM_SPEC 1, 'THE NORTH STAR AND THE TWO MEASURES', and 9, 'DERIVED FACTS', (60), (61); Kaveh: "human-like reasoni... GIVES: default_kind, folder, puzzle_rows, decision, solve, of, puzzle_lines, puzzles, position_lines, positions, ...
 - `memory.py` THE MEMORY OF THE GAME AT HAND: WHAT WAS READ IS NOT READ AGAIN (2026-12-26, stage AQ; SYSTEM_SPEC 9, 'DERIVED FACTS', (54), and section 11, "there is no cache beside the working memory: a reading of a position is an entry of the ... GIVES: Known
 - `outcomes.py` THE LOG OF OUTCOMES: EVERY QUESTION THE LOOP BY QUESTIONS ASKED AND WHAT CAME OF IT, KEPT IN A FILE (2026-12-25, stage AO; SYSTEM_SPEC 9, 'DERIVED FACTS', (52); Kaveh: "how do we confirm that it actually was worth looking at ... h... GIVES: default_file, rows, append, load, latest, summary, main
 - `plans.py` THE PLAN PROPOSER, AS A DOOR (2026-12-26, stage AT; SYSTEM_SPEC 9, 'DERIVED FACTS', (57); Kaveh: "in quiet positions, then we basically make a plan, and so there's a plan proposer, and then ... an execution proposer"). GIVES: Planner, Wishes, planner
 - `reading.py` THE READING AS A RECORD, SENT PIECE BY PIECE (2026-12-25, stage AI; moved here from experiments/explain the same day, stage AJ: the format is the engine's, `catspace/engine/__init__.py`; SYSTEM_SPEC 9, 'DERIVED FACTS', (45), (46);... GIVES: move, begin, stage, available, end, fold, start, applied, over, fold_game, ...
 - `right_trace.py` THE RIGHT TRACE: WHICH QUESTIONS WERE NEEDED, WHETHER THE READING STOPPED SHORT, AND WHERE (2026-12-26, stage AR; SYSTEM_SPEC 9, 'DERIVED FACTS', (55); Kaveh: "How do we get signal that we stopped short? The signal should be, did ... GIVES: default_file, trace, chose, needed, oracle, judge, material, walk, sort, positions, ...
+
+## catspace/engine/threats
+
+- `limits.py` THE ONE LIMITS FILE of the experiment `threats` (branch `threats`, 2026-12-18).
+- `stores.py` THE TWO STORES (branch `threats`, 2026-12-18; Kaveh: "we should have two stores ... One is our store of general chess knowledge, and then the other is the store of the analysis"; "I like keeping the things separate"). GIVES: Knowledge, Row, AnalysisStore
+- `threat.py` THE DOOR OF A THREAT and what is written once over any kind of it (branch `threats`, 2026-12-18; SYSTEM_SPEC 9, "WHAT A THREAT IS: A FORCED CHANGE OF THE EXPECTED SCORE"; Kaveh: "I want the threat to be like a class where we can s... GIVES: Class, Fall, Stop, Threat, Context, ThreatKind, greatest, made_by, MoveRead, safe_moves, ...
+- `threat_reader.py` THE THREAT READER (branch `threats`, 2026-12-18; Kaveh: "I want basically first and second order threats ... the continuation of the threat until ... how do we define where the forced line stops"; goals: "either mate or losing mat... GIVES: Fuse, exchange_gain, stake_of, king_squares, draws, said, how, obtains, floors, Trees, ...
+
+## catspace/engine
+
 - `uci.py` THE ENGINE BEHIND UCI (2026-12-27, roadmap item R11; SYSTEM_SPEC 1, 'THE NORTH STAR AND THE TWO MEASURES': strength is measured over whole games; 9, 'DERIVED FACTS', (61)). GIVES: info_line, read_info, Shell, main
 
 ## catspace
@@ -457,14 +499,14 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 ## catspace/incubator/analyst/experiments/explain
 
 - `ask_judge.py` THE WAYS OF ANSWERING A TACTICAL QUESTION JUDGED ON POSITIONS OF GAMES (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS", the bones, STAGE C; docs/ANALYST_PLAN.md, the note "STAGE A BUILT AND REPAIRED; STAGE B, what ea... GIVES: game, main
-- `ask_net.py` WHAT THE REASONED WAY SAYS OF THE MOVES THE READER HELD EQUAL (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS", (12) to (14), and "A CLAIM IS A CONDITIONAL GOAL", step (1) of the player; Kaveh: "Ok do it", to the play... GIVES: net, kept, main
-- `claim_player.py` A PLAYER ON CLAIMS: THE READER DECIDES WHAT IS FORCED, THE CLAIMS CHOOSE AMONG WHAT IS LEFT (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM IS A CONDITIONAL GOAL"; Kaveh: "Okay, sure. GIVES: learn, learning_rows, Choice, tactic, Player, main
-- `claims_choose.py` DO THE CLAIMS CHOOSE A MOVE: the stop-or-go test of `leads_to.py` (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM ABOUT THE FUTURE"; Kaveh: "Do it"). GIVES: marks, fit, scores, top, asked, main
+- `ask_net.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
+- `claim_player.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
+- `claims_choose.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
 - `conditions.py` THE WAYS TO MATERIAL AND THEIR UNMET CONDITIONS, BESIDE THE MISTAKES (branch `explain`, 2026-12-18; SYSTEM_SPEC 9, "A SUB-GOAL IS AN UNMET CONDITION OF A WAY TO A GOAL"; Kaveh, to the proposal to list them beside the 487 mistakes ... GIVES: events, main
 - `contrast.py` THE CONTRAST, WORDED: WHY THIS AND NOT THAT (branch `explain`, 2026-12-24, stage O; SYSTEM_SPEC 9, 'DERIVED FACTS', (24); Kaveh, on the rook puzzle won with the king on h4 and drawn with it on h7: "can our engine explain the diffe... GIVES: san, their, unit, about, plain, main
 - `deep_quiet.py` THE LARGE QUIET LOSSES READ DEEPER: WHEN DO THE TWO LINES PART IN MATERIAL (branch `explain`, 2026-12-20; SYSTEM_SPEC 9, "TACTICS FIRST, GOAL REGRESSION WHERE THERE IS NONE"; Kaveh: "Anytime there's something untraced and it seems... GIVES: kind, main
 - `deeper.py` THE SAME MISTAKES, THE READER DEEPER (branch `explain`, 2026-12-18; SYSTEM_SPEC 9, "EXPLAINING IS THE MEASURE"; the question after the seed facts did not sort the quiet mistakes: how many of them are tactics out of the reader's re... GIVES: main
-- `derived.py` DERIVED FACTS FROM THE RULE TEXT: THE DOOR OF THE EXPERIMENT `explain` (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS"; ANALYST_PLAN steps S1 and S2; Kaveh: "we want the ability to have derived facts, and we want the... GIVES: outweighs_text, text, rows, said, main
+- `derived.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
 - `derived_choose.py` WHAT THE DERIVED FACTS EARN IN THE QUIET CHOICE (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS"; ANALYST_PLAN step S3; Kaveh: "Do it"). GIVES: said, marks, feat, main
 - `ends.py` THE THREE ENDS, WORDED: THEIR MATE, OUR MATE, THE DRAW BY NO MOVE, READ OFF EACH KING'S FRAME (branch `explain`, 2026-12-24, stage X; SYSTEM_SPEC 9, 'DERIVED FACTS', (33); Kaveh: "analyzing the frame of the king will tell you that... GIVES: unit, words, log, ahead, main
 - `ends_bench.py` THE HARNESS OF THE FIRST READING: WHAT EACH THING THE READING SAYS OF A MOVE EARNS, AGAINST BASELINES, ON PUZZLES NOT STUDIED (branch `explain`, 2026-12-24, stage AA; SYSTEM_SPEC 9, 'DERIVED FACTS', (37); Kaveh: "I feel like we do... GIVES: classes, classes_by_facts, classes_by_game, unit, rows_of, rate, report, main
@@ -475,24 +517,24 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 - `foils.py` THE FOILS OF A POSITION, MADE BY A PROGRAM AND LOOKED AT BY A JUDGE FROM OUTSIDE (branch `explain`, 2026-12-24, stage P; SYSTEM_SPEC 9, 'DERIVED FACTS', (25); Kaveh: "what is the contrast question that the human would likely want ... GIVES: outside, moved, main
 - `frame_game.py` THE OTHER SIDE'S GOAL AND ITS REFUTATION, PRINTED (branch `explain`, 2026-12-23; SYSTEM_SPEC 9, 'DERIVED FACTS', (18); Kaveh, on the queen sacrifice: "the opponent has a goal, and we refute that goal"). GIVES: san, san_line, main
 - `frame_walk.py` THE FORCED LINE AND THE WALK UNDER A FRAME, PRINTED (branch `explain`, 2026-12-23; SYSTEM_SPEC 9, 'DERIVED FACTS', (15) to (17); Kaveh, on the rook puzzle: "black is looping ... we basically should have the result cached"). GIVES: san_line, main
-- `goal_reach.py` HOW A MOVE STANDS TO A GOAL: REACHES, THREATENS, ALLOWS, DENIES (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM IS A CONDITIONAL GOAL"; Kaveh: "claims basically become goals, conditional goals", and to handing them to the s... GIVES: ways, stands, feat, said, main
+- `goal_reach.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
 - `holds.py` THE OTHER SIDE HOLDS: NEVER WON, ASKED WITH A TEACHER NAMING THE REPLIES (branch `explain`, 2026-12-24, stage R; SYSTEM_SPEC 9, 'DERIVED FACTS', (27); Kaveh, on what the engine lacks, "lets do the first": it could not say a positi... GIVES: main
 - `kinds_table.py` THE KINDS OF THE READER SIDE BY SIDE ON THE SAME MISTAKES (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "MATERIAL BY PROOF NUMBER, COUNTED ONLY WHERE THE POSITION IS SETTLED"; the standing rule: where several methods compete they ... GIVES: main
-- `knowledge.py` THE DOOR OF THE CHESS KNOWLEDGE WRITTEN AS RULE TEXT (2026-12-26, stage AU; SYSTEM_SPEC 9, 'DERIVED FACTS', (58); Kaveh: "a GDL file that defines all of the human chess knowledge, like pins and things like that ... aside from the ... GIVES: worth_text, text, rows, made, every_move, advice, signatures, meaning, index, main
+- `knowledge.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
 - `ladder.py` THE LADDER OF CLAIMS, AND THE CONTEXT OF A CLAIM (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM ABOUT THE FUTURE"; Kaveh: "claims basically become goals, conditional goals, right?", and "Okay, do it"). GIVES: Frame, frame, parts, events, held, main
-- `leads_to.py` WHEN A FACT BECOMES TRUE, A FACT ABOUT THE FUTURE: the first measurement (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM ABOUT THE FUTURE"; Kaveh: "We need some way to claim 'if fact becomes true, then fact about the future... GIVES: vector, changes, future, Table, safe, table, said, main
-- `limits.py` THE ONE LIMITS FILE of the experiment `explain` (branch `explain`, 2026-12-18).
+- `leads_to.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
+- `limits.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
 - `measure_chain.py` THE FALLS OF A MINED MEASURE CHAINED TO MATE, BESIDE THE MATE PROOF ALONE (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A MEASURE OF PROGRESS BELONGS TO A CLASS"; steps 1 and 2 of the plan Kaveh said "Okay, go ahead" to). GIVES: main
-- `missed.py` WHAT WAS MISSED WHERE THE PLAYER LOST A CLASS (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM IS A CONDITIONAL GOAL, AND A PLAYER ON CLAIMS"; Kaveh: "Ok find what was missed, but its usually some fact about the position tha... GIVES: outside_line, group, main
-- `mistakes.py` THE MISTAKES TO EXPLAIN (branch `explain`, 2026-12-18; SYSTEM_SPEC 9, "EXPLAINING IS THE MEASURE"; Kaveh: "I'm interested in the explainability of the position"; "Go with your own rec"). GIVES: file, load, main
-- `move_loop.py` THE MOVE LOOP: THEIR MOVE, WHAT STANDS, A STRIKE, THE PLAN HELD, THE MOVES THAT MEET IT, THE CHOICE (branch `explain`, 2026-12-24, stage S; SYSTEM_SPEC 9, 'DERIVED FACTS', (28); Kaveh: "assessing my opponent's immediate move, make... GIVES: ladder, Turn, san_line, Loop, Analysis, main
-- `pawn_race.py` THE RACE FOR A PAWN: WHO CAN BEAR ON IT IN HOW MANY MOVES, AND WHO CAN GUARD IT (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "GOAL REGRESSION FROM A QUIET GOAL"; ANALYST_PLAN, the fourteenth piece, step S1; Kaveh: "one pawn that'... GIVES: arrivals, race, margin, exchange, fate, main
-- `plan.py` THE PLAN OF EACH SIDE AND THE RACE OF THE TWO PLANS (branch `explain`, 2026-12-20; SYSTEM_SPEC 9, "THE PLAN OF EACH SIDE, AND THE QUIET CHOICE BY THE RACE OF THE TWO PLANS"; Kaveh: "If there are no standing threats, we should ask ... GIVES: plan, first, does, said, kept_by_rule
+- `missed.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
+- `mistakes.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
+- `move_loop.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
+- `pawn_race.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
+- `plan.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
 - `plan_choose.py` DOES THE RACE OF THE TWO PLANS CHOOSE A QUIET MOVE BETTER THAN THE CLAIMS (branch `explain`, 2026-12-20; SYSTEM_SPEC 9, "THE PLAN OF EACH SIDE, AND THE QUIET CHOICE BY THE RACE OF THE TWO PLANS"; Kaveh: "Build it"). GIVES: feat, rule, main
-- `plan_wide.py` THE PLAN OF EACH SIDE, WIDER: MORE KINDS OF WISH, A PLAN HELD ACROSS MOVES, AND A PLAN SHOWN BY THE MOVE JUST MADE (branch `explain`, 2026-12-21; SYSTEM_SPEC 9, "THE PLAN WIDER, HELD AND SHOWN"; Kaveh, to the three things named mi... GIVES: Kind, asked, states, n, named, told, read, does, said, kept_by_rule, ...
-- `plan_wide_choose.py` WHAT EACH OF THE THREE WIDENINGS OF THE PLAN EARNS IN THE QUIET CHOICE (branch `explain`, 2026-12-21; SYSTEM_SPEC 9, "THE PLAN WIDER, HELD AND SHOWN"; Kaveh: "Ok fix these"). GIVES: name_of, feat, rule, main
+- `plan_wide.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
+- `plan_wide_choose.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
 - `puzzle.py` ONE POSITION READ AND TOLD (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "EXPLAINING IS THE MEASURE" and "THE MATE QUESTION IS A DOOR"; Kaveh: "go autonomous until that rook puzzle looks right"). GIVES: read, body, page, main
-- `quiet.py` WHAT A QUIET POSITION IS, BY THE OUTSIDE PROGRAM (branch `explain`, 2026-12-19; Kaveh: "let's go to positions where Stockfish thinks it's quiet, and then let's look at the move distribution ... the distribution of value across mov... GIVES: main
+- `quiet.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
 - `seed.py` THE SEED FACTS (branch `explain`, 2026-12-18; Kaveh: "Should we kind of put some seed good facts in and then see how it grows?"; SYSTEM_SPEC 9, "EXPLAINING IS THE MEASURE"). GIVES: seed, balance
 - `steps_mined.py` THE STEPS OF A PLAN READ OFF A TEACHER'S LINE, AND THE ONES THE PROOF REFUTES DROPPED (branch `explain`, 2026-12-24, stage N; SYSTEM_SPEC 9, 'DERIVED FACTS', (23); Kaveh, on who names the steps: "Do it"). GIVES: teacher_line, prove, failing, main
 - `tactic_first.py` THE TACTIC FIRST: DOES THE MOVER'S OWN TREE OF THREATS CHOOSE BETTER THAN THE SAFE MOVES AND THE CLAIMS (branch `explain`, 2026-12-20; SYSTEM_SPEC 9, "TACTICS FIRST, GOAL REGRESSION WHERE THERE IS NONE"; Kaveh: "we need to look fo... GIVES: main
@@ -503,17 +545,17 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 - `trace_shut.py` THE POSITIONS WHERE THE READER SHUT THE BEST MOVE OUT (missed.py): is the material the reader said in the outside line too.
 - `trace_trees.py` THE TREES OF THE MOVER WHOSE FIRST MOVE LOSES A CLASS (tactic_first.py): each with the outside program's line after it and after the best move.
 - `view.py` THE QUIET MISTAKES TO LOOK AT (branch `explain`, 2026-12-18; SYSTEM_SPEC 9, "EXPLAINING IS THE MEASURE"; Kaveh: "Yes" to looking at twenty or thirty of them together before anything is built). GIVES: main
-- `vocabulary.py` THE VOCABULARY: EVERY WORD AN EXPLANATION MAY USE, AND WHERE IT IS DEFINED (branch `explain`, 2026-12-24, stage AD; SYSTEM_SPEC 9, 'DERIVED FACTS', (40); Kaveh: "we should have a GDL file describing all of our chess vocabulary so ... GIVES: file_of, concept_words, words, concept_text, number, numbers, told, table, support, because, ...
-- `wish_cases.py` A WISH AS A NAMED THING WITH ITS REASON, READ ON THE QUIET LOSSES ONE BY ONE (branch `explain`, 2026-12-20; SYSTEM_SPEC 9, "TACTICS FIRST, GOAL REGRESSION WHERE THERE IS NONE" and "GOAL REGRESSION FROM A QUIET GOAL"; Kaveh: "These... GIVES: named, told, does, main
+- `vocabulary.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
+- `wish_cases.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
 - `wish_reach.py` DOES THE RACE FOR A PAWN HELP TO CHOOSE A MOVE (branch `explain`, 2026-12-20; SYSTEM_SPEC 9, "GOAL REGRESSION FROM A QUIET GOAL"; ANALYST_PLAN, the fourteenth piece, the cheap form of step S2; Kaveh to the exchange reading of the ... GIVES: wishes, marks, said, feat, main
 
 ## catspace/incubator/analyst/experiments/macro_states
 
 - `cells.py` FROM FACTS TO MACRO STATES (branch `macro-states`, 2026-12-18; SYSTEM_SPEC 9, "WHAT A MACRO STATE IS"; Kaveh: "The minimum set of facts that are describable in English that can represent the chances of the position"; the targets "... GIVES: Cells, learn, futures, main
-- `concepts.py` THE KNOWN CONCEPTS OF CHESS AS A VOCABULARY THE ENGINE CAN READ (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "WHAT A MACRO STATE IS"; Kaveh: "create a definition of chess concepts from kind of beginner, intermediate, advanced ...... GIVES: Concept, read, told
+- `concepts.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
 - `corpus.py` THE POSITIONS A MACRO STATE IS LEARNED FROM (branch `macro-states`, 2026-12-18; SYSTEM_SPEC 9, "WHAT A MACRO STATE IS"). GIVES: file_of, load, main
 - `facts.py` THE FACTS OF A POSITION that a macro state is made of (branch `macro-states`, 2026-12-18; Kaveh: "The minimum set of facts that are describable in English that can represent the chances of the position"; SYSTEM_SPEC 9, "WHAT A MAC... GIVES: names, facts
-- `limits.py` THE ONE LIMITS FILE of the experiment `macro_states` (branch `macro-states`, 2026-12-18).
+- `limits.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
 - `predict.py` HOW WELL THE CELLS SAY THE RESULT OF A GAME, beside plain yardsticks (branch `macro-states`, 2026-12-18; Kaveh: "how well do these statistics predict the game result?"; SYSTEM_SPEC 9, "WHAT A MACRO STATE IS"). GIVES: main
 - `vocabulary_check.py` DOES A VOCABULARY HOLD WHAT A QUIET POSITION IS DECIDED BY? (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "THE VOCABULARY OF A MACRO STATE IS THE KNOWN CONCEPTS OF THE GAME"). GIVES: main
 
@@ -522,13 +564,13 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 - `compare_draws.py` THE TWO KINDS OF THE DRAW GOAL SIDE BY SIDE (branch `threats`, 2026-12-18; SYSTEM_SPEC 9, "A GOAL IS A CHANGE OF STATE, READ BY WHAT IS MISSING"): on a few fixed positions, what each kind says and what it costs, and the facts the ... GIVES: side, stays, main
 - `engine.py` THE ENGINE AND AN ANALYSIS (branch `threats`, 2026-12-18; Kaveh: "there's an overall engine class that is the instance of the engine that has access to the knowledge store ... as opposed to this instance"; "on the init, we read th... GIVES: Engine, Analysis, side, table, main
 - `kinds.py` THE KINDS OF THREAT there are (branch `threats`, 2026-12-18), each behind the door `threat.ThreatKind`. GIVES: DrawBySearch, DrawByWhatIsMissing, ByOrder, ByOutsideScore
-- `limits.py` THE ONE LIMITS FILE of the experiment `threats` (branch `threats`, 2026-12-18).
+- `limits.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
 - `measure_goal.py` THE FALL OF A MEASURE OF PROGRESS AS A GOAL, AND THE FALLS CHAINED TO THE END (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A MEASURE OF PROGRESS BELONGS TO A CLASS"; Kaveh: "Okay, go ahead", to steps 1 and 2 of the plan in ANALY... GIVES: mined, value, Fall, fall, said, chain
 - `requirements.py` WHAT A CHANGE OF STATE IS MADE OF (branch `threats`, 2026-12-18; Kaveh: "every goal basically is some sort of a macro state transition ... What are the requirements for the draw, given the fact that this is the position at hand? T... GIVES: NoMove, no_move, Mate, king_flights, mate, stands_after, forced_no_move
-- `stores.py` THE TWO STORES (branch `threats`, 2026-12-18; Kaveh: "we should have two stores ... One is our store of general chess knowledge, and then the other is the store of the analysis"; "I like keeping the things separate"). GIVES: Knowledge, Row, AnalysisStore
+- `stores.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
 - `tell.py` A PROVEN MATE TOLD BY ITS CONDITIONS (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "THE MATE QUESTION IS A DOOR: BY ORDER, AND BY PROOF NUMBER" and "A SUB-GOAL IS AN UNMET CONDITION OF A WAY TO A GOAL"; Kaveh 2026-12-08, docs/IDEA... GIVES: tell
-- `threat.py` THE DOOR OF A THREAT and what is written once over any kind of it (branch `threats`, 2026-12-18; SYSTEM_SPEC 9, "WHAT A THREAT IS: A FORCED CHANGE OF THE EXPECTED SCORE"; Kaveh: "I want the threat to be like a class where we can s... GIVES: Class, Fall, Stop, Threat, Context, ThreatKind, greatest, made_by, MoveRead, safe_moves, ...
-- `threat_reader.py` THE THREAT READER (branch `threats`, 2026-12-18; Kaveh: "I want basically first and second order threats ... the continuation of the threat until ... how do we define where the forced line stops"; goals: "either mate or losing mat... GIVES: Fuse, exchange_gain, stake_of, king_squares, draws, said, how, obtains, floors, Trees, ...
+- `threat.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
+- `threat_reader.py` MOVED 2026-12-27 (roadmap R2; AGENTS rule 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (62)): the engine loads this piece, so it lives where the engine ships:
 - `ways.py` THE WAYS TO A GOAL AND WHAT EACH STILL NEEDS (branch `explain`, 2026-12-18; SYSTEM_SPEC 9, "A SUB-GOAL IS AN UNMET CONDITION OF A WAY TO A GOAL"; Kaveh: "I'm not sure I want a separate goal for promotion. GIVES: Way, ways, said
 
 ## catspace/incubator/analyst

@@ -1,6 +1,6 @@
 # The chess knowledge written as rule text: every word and the file that defines it
 
-Made by the program; do not edit by hand. Rebuild: python -m catspace.incubator.analyst.experiments.explain.knowledge index
+Made by the program; do not edit by hand. Rebuild: python -m catspace.engine.explain.knowledge index
 
 ## rules/concepts/chess.gdl
 

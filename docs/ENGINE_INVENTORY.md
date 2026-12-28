@@ -4,8 +4,8 @@ Written by `python -m catspace.engine.inventory`; do not edit by hand. A count b
 made and what it does not read. Nothing was moved. A file not called keeps its head in `docs/PIECE_INDEX.md` and its capability in
 `docs/PIECE_MAP.md`.
 
-OBS inventory: Python files called by the engine 152, not called 1341
-OBS inventory: tests of called files only 110 of 372
+OBS inventory: Python files called by the engine 155, not called 1342
+OBS inventory: tests of called files only 101 of 373
 OBS inventory: Rust crates called 8 of 18
 OBS inventory: called files of the older analyst (its top folder and discovery) 106
 
@@ -15,12 +15,12 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 |---|---|
 | 3 | `catspace` |
 | 9 | `catspace/engine` |
+| 19 | `catspace/engine/explain` |
+| 3 | `catspace/engine/macro_states` |
+| 5 | `catspace/engine/threats` |
 | 1 | `catspace/incubator` |
 | 45 | `catspace/incubator/analyst` |
 | 61 | `catspace/incubator/analyst/discovery` |
-| 18 | `catspace/incubator/analyst/experiments/explain` |
-| 2 | `catspace/incubator/analyst/experiments/macro_states` |
-| 4 | `catspace/incubator/analyst/experiments/threats` |
 | 2 | `catspace/io` |
 | 1 | `catspace/research` |
 | 1 | `catspace/research/components` |
@@ -35,12 +35,39 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 - `catspace/engine/__init__.py`: THE ENGINE: THIS IS THE ONE INTERFACE (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); Kaveh: "a simple interface that, when loads, is abl
 - `catspace/engine/__main__.py`: THE ENGINE'S COMMAND LINE (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); the head of `catspace/engine/__init__.py`).
 - `catspace/engine/by_questions.py`: THE LOOP BY QUESTIONS: TOPICS RAISED, A PROPOSER THAT GIVES OR WITHHOLDS ENERGY TOPIC BY TOPIC, A CHOICE (2026-12-25, stages AK, AL; SYSTEM_SPEC 9, 'D
+- `catspace/engine/explain/__init__.py`: THE PLAN READERS, THE MOVE LOOP AS BUILT, THE TABLE OF WORDS AND THE KNOWLEDGE DOOR, as the engine loads them. MOVED HERE 2026-12-27 from `catspace/in
+- `catspace/engine/explain/ask_net.py`: WHAT THE REASONED WAY SAYS OF THE MOVES THE READER HELD EQUAL (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS", (12) to (14), and "A CLAI
+- `catspace/engine/explain/claim_player.py`: A PLAYER ON CLAIMS: THE READER DECIDES WHAT IS FORCED, THE CLAIMS CHOOSE AMONG WHAT IS LEFT (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM IS 
+- `catspace/engine/explain/claims_choose.py`: DO THE CLAIMS CHOOSE A MOVE: the stop-or-go test of `leads_to.py` (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM ABOUT THE FUTURE"; Kaveh: "Do
+- `catspace/engine/explain/derived.py`: DERIVED FACTS FROM THE RULE TEXT: THE DOOR OF THE EXPERIMENT `explain` (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS"; ANALYST_PLAN ste
+- `catspace/engine/explain/goal_reach.py`: HOW A MOVE STANDS TO A GOAL: REACHES, THREATENS, ALLOWS, DENIES (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM IS A CONDITIONAL GOAL"; Kaveh: 
+- `catspace/engine/explain/knowledge.py`: THE DOOR OF THE CHESS KNOWLEDGE WRITTEN AS RULE TEXT (2026-12-26, stage AU; SYSTEM_SPEC 9, 'DERIVED FACTS', (58); Kaveh: "a GDL file that defines all 
+- `catspace/engine/explain/leads_to.py`: WHEN A FACT BECOMES TRUE, A FACT ABOUT THE FUTURE: the first measurement (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM ABOUT THE FUTURE"; Kav
+- `catspace/engine/explain/limits.py`: THE ONE LIMITS FILE of the experiment `explain` (branch `explain`, 2026-12-18). Every number is named here. INVENTED marks a number nobody derived: a 
+- `catspace/engine/explain/missed.py`: WHAT WAS MISSED WHERE THE PLAYER LOST A CLASS (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM IS A CONDITIONAL GOAL, AND A PLAYER ON CLAIMS"; K
+- `catspace/engine/explain/mistakes.py`: THE MISTAKES TO EXPLAIN (branch `explain`, 2026-12-18; SYSTEM_SPEC 9, "EXPLAINING IS THE MEASURE"; Kaveh: "I'm interested in the explainability of the
+- `catspace/engine/explain/move_loop.py`: THE MOVE LOOP: THEIR MOVE, WHAT STANDS, A STRIKE, THE PLAN HELD, THE MOVES THAT MEET IT, THE CHOICE (branch `explain`, 2026-12-24, stage S; SYSTEM_SPE
+- `catspace/engine/explain/pawn_race.py`: THE RACE FOR A PAWN: WHO CAN BEAR ON IT IN HOW MANY MOVES, AND WHO CAN GUARD IT (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "GOAL REGRESSION FROM A 
+- `catspace/engine/explain/plan.py`: THE PLAN OF EACH SIDE AND THE RACE OF THE TWO PLANS (branch `explain`, 2026-12-20; SYSTEM_SPEC 9, "THE PLAN OF EACH SIDE, AND THE QUIET CHOICE BY THE 
+- `catspace/engine/explain/plan_wide.py`: THE PLAN OF EACH SIDE, WIDER: MORE KINDS OF WISH, A PLAN HELD ACROSS MOVES, AND A PLAN SHOWN BY THE MOVE JUST MADE (branch `explain`, 2026-12-21; SYST
+- `catspace/engine/explain/plan_wide_choose.py`: WHAT EACH OF THE THREE WIDENINGS OF THE PLAN EARNS IN THE QUIET CHOICE (branch `explain`, 2026-12-21; SYSTEM_SPEC 9, "THE PLAN WIDER, HELD AND SHOWN";
+- `catspace/engine/explain/quiet.py`: WHAT A QUIET POSITION IS, BY THE OUTSIDE PROGRAM (branch `explain`, 2026-12-19; Kaveh: "let's go to positions where Stockfish thinks it's quiet, and t
+- `catspace/engine/explain/vocabulary.py`: THE VOCABULARY: EVERY WORD AN EXPLANATION MAY USE, AND WHERE IT IS DEFINED (branch `explain`, 2026-12-24, stage AD; SYSTEM_SPEC 9, 'DERIVED FACTS', (4
+- `catspace/engine/explain/wish_cases.py`: A WISH AS A NAMED THING WITH ITS REASON, READ ON THE QUIET LOSSES ONE BY ONE (branch `explain`, 2026-12-20; SYSTEM_SPEC 9, "TACTICS FIRST, GOAL REGRES
 - `catspace/engine/interface.py`: THE ENGINE'S INTERFACE: `Engine`, `Session`, THE LOOP AS A DOOR, THE SLOTS (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); the head of `c
 - `catspace/engine/inventory.py`: THE INVENTORY: WHAT THE ENGINE CALLS TODAY AND WHAT IT DOES NOT (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); Kaveh: "move everything e
 - `catspace/engine/lambda_search.py`: THE LAMBDA SEARCH, STANDING ALONE: THE THREATS OF A POSITION BY ORDER (2026-12-25, stage AK; SYSTEM_SPEC 9, 'DERIVED FACTS', (48); Kaveh: "a clean int
+- `catspace/engine/macro_states/__init__.py`: THE KNOWN CONCEPTS (their Python rules) AND THEIR LIMITS, as the engine loads them. MOVED HERE 2026-12-27 from `catspace/incubator/analyst/experiments
+- `catspace/engine/macro_states/concepts.py`: THE KNOWN CONCEPTS OF CHESS AS A VOCABULARY THE ENGINE CAN READ (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "WHAT A MACRO STATE IS"; Kaveh: "create 
+- `catspace/engine/macro_states/limits.py`: THE ONE LIMITS FILE of the experiment `macro_states` (branch `macro-states`, 2026-12-18). Every number is named here. INVENTED marks a number nobody d
 - `catspace/engine/memory.py`: THE MEMORY OF THE GAME AT HAND: WHAT WAS READ IS NOT READ AGAIN (2026-12-26, stage AQ; SYSTEM_SPEC 9, 'DERIVED FACTS', (54), and section 11, "there is
 - `catspace/engine/plans.py`: THE PLAN PROPOSER, AS A DOOR (2026-12-26, stage AT; SYSTEM_SPEC 9, 'DERIVED FACTS', (57); Kaveh: "in quiet positions, then we basically make a plan, a
 - `catspace/engine/reading.py`: THE READING AS A RECORD, SENT PIECE BY PIECE (2026-12-25, stage AI; moved here from experiments/explain the same day, stage AJ: the format is the engi
+- `catspace/engine/threats/__init__.py`: THE THREAT READER IN PYTHON (the oracle of the Rust kind), ITS RECORD, STORES AND LIMITS, as the engine loads them. MOVED HERE 2026-12-27 from `catspa
+- `catspace/engine/threats/limits.py`: THE ONE LIMITS FILE of the experiment `threats` (branch `threats`, 2026-12-18). Every number of the reader is named here. INVENTED marks a number nobo
+- `catspace/engine/threats/stores.py`: THE TWO STORES (branch `threats`, 2026-12-18; Kaveh: "we should have two stores ... One is our store of general chess knowledge, and then the other is
+- `catspace/engine/threats/threat.py`: THE DOOR OF A THREAT and what is written once over any kind of it (branch `threats`, 2026-12-18; SYSTEM_SPEC 9, "WHAT A THREAT IS: A FORCED CHANGE OF 
+- `catspace/engine/threats/threat_reader.py`: THE THREAT READER (branch `threats`, 2026-12-18; Kaveh: "I want basically first and second order threats ... the continuation of the threat until ... 
 - `catspace/incubator/__init__.py`: catspace/incubator -- the dedicated home for code that doesn't have a home yet (Kaveh 2026-07-23: "if there's something that you don't know where it b
 - `catspace/incubator/analyst/__init__.py`: catspace.incubator.analyst -- the layered position analyst (Kaveh 2026-09-04).
 - `catspace/incubator/analyst/angles.py`: ANGLES OF ATTACK ON THE KING (Kaveh 2026-09-20: "keep track of angles of attack to our king, so we can refute whole lines of attack, e.g. if I'm sitti
@@ -110,30 +137,6 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 - `catspace/incubator/analyst/discovery/worklist.py`: plan 74.2 / 74.2b THE WORKLIST (Kaveh 2026-10-27: "spend your resources when searching for a move to find the cheapest move that'll maintain your stat
 - `catspace/incubator/analyst/dynamics.py`: L4 -- DYNAMICS: how L3 relations change under moves. * EFFECTS of a move / a line: captures, relations created and destroyed, per ply. * THREATS via t
 - `catspace/incubator/analyst/engine.py`: Stockfish adapter -- a SERVICE to L4/L5, not a layer. python-chess UCI, multi-PV, restricted root moves, the NULL-MOVE probe, and a sqlite cache keyed
-- `catspace/incubator/analyst/experiments/explain/ask_net.py`: WHAT THE REASONED WAY SAYS OF THE MOVES THE READER HELD EQUAL (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS", (12) to (14), and "A CLAI
-- `catspace/incubator/analyst/experiments/explain/claim_player.py`: A PLAYER ON CLAIMS: THE READER DECIDES WHAT IS FORCED, THE CLAIMS CHOOSE AMONG WHAT IS LEFT (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM IS 
-- `catspace/incubator/analyst/experiments/explain/claims_choose.py`: DO THE CLAIMS CHOOSE A MOVE: the stop-or-go test of `leads_to.py` (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM ABOUT THE FUTURE"; Kaveh: "Do
-- `catspace/incubator/analyst/experiments/explain/derived.py`: DERIVED FACTS FROM THE RULE TEXT: THE DOOR OF THE EXPERIMENT `explain` (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS"; ANALYST_PLAN ste
-- `catspace/incubator/analyst/experiments/explain/goal_reach.py`: HOW A MOVE STANDS TO A GOAL: REACHES, THREATENS, ALLOWS, DENIES (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM IS A CONDITIONAL GOAL"; Kaveh: 
-- `catspace/incubator/analyst/experiments/explain/knowledge.py`: THE DOOR OF THE CHESS KNOWLEDGE WRITTEN AS RULE TEXT (2026-12-26, stage AU; SYSTEM_SPEC 9, 'DERIVED FACTS', (58); Kaveh: "a GDL file that defines all 
-- `catspace/incubator/analyst/experiments/explain/leads_to.py`: WHEN A FACT BECOMES TRUE, A FACT ABOUT THE FUTURE: the first measurement (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM ABOUT THE FUTURE"; Kav
-- `catspace/incubator/analyst/experiments/explain/limits.py`: THE ONE LIMITS FILE of the experiment `explain` (branch `explain`, 2026-12-18). Every number is named here. INVENTED marks a number nobody derived: a 
-- `catspace/incubator/analyst/experiments/explain/missed.py`: WHAT WAS MISSED WHERE THE PLAYER LOST A CLASS (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "A CLAIM IS A CONDITIONAL GOAL, AND A PLAYER ON CLAIMS"; K
-- `catspace/incubator/analyst/experiments/explain/mistakes.py`: THE MISTAKES TO EXPLAIN (branch `explain`, 2026-12-18; SYSTEM_SPEC 9, "EXPLAINING IS THE MEASURE"; Kaveh: "I'm interested in the explainability of the
-- `catspace/incubator/analyst/experiments/explain/move_loop.py`: THE MOVE LOOP: THEIR MOVE, WHAT STANDS, A STRIKE, THE PLAN HELD, THE MOVES THAT MEET IT, THE CHOICE (branch `explain`, 2026-12-24, stage S; SYSTEM_SPE
-- `catspace/incubator/analyst/experiments/explain/pawn_race.py`: THE RACE FOR A PAWN: WHO CAN BEAR ON IT IN HOW MANY MOVES, AND WHO CAN GUARD IT (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "GOAL REGRESSION FROM A 
-- `catspace/incubator/analyst/experiments/explain/plan.py`: THE PLAN OF EACH SIDE AND THE RACE OF THE TWO PLANS (branch `explain`, 2026-12-20; SYSTEM_SPEC 9, "THE PLAN OF EACH SIDE, AND THE QUIET CHOICE BY THE 
-- `catspace/incubator/analyst/experiments/explain/plan_wide.py`: THE PLAN OF EACH SIDE, WIDER: MORE KINDS OF WISH, A PLAN HELD ACROSS MOVES, AND A PLAN SHOWN BY THE MOVE JUST MADE (branch `explain`, 2026-12-21; SYST
-- `catspace/incubator/analyst/experiments/explain/plan_wide_choose.py`: WHAT EACH OF THE THREE WIDENINGS OF THE PLAN EARNS IN THE QUIET CHOICE (branch `explain`, 2026-12-21; SYSTEM_SPEC 9, "THE PLAN WIDER, HELD AND SHOWN";
-- `catspace/incubator/analyst/experiments/explain/quiet.py`: WHAT A QUIET POSITION IS, BY THE OUTSIDE PROGRAM (branch `explain`, 2026-12-19; Kaveh: "let's go to positions where Stockfish thinks it's quiet, and t
-- `catspace/incubator/analyst/experiments/explain/vocabulary.py`: THE VOCABULARY: EVERY WORD AN EXPLANATION MAY USE, AND WHERE IT IS DEFINED (branch `explain`, 2026-12-24, stage AD; SYSTEM_SPEC 9, 'DERIVED FACTS', (4
-- `catspace/incubator/analyst/experiments/explain/wish_cases.py`: A WISH AS A NAMED THING WITH ITS REASON, READ ON THE QUIET LOSSES ONE BY ONE (branch `explain`, 2026-12-20; SYSTEM_SPEC 9, "TACTICS FIRST, GOAL REGRES
-- `catspace/incubator/analyst/experiments/macro_states/concepts.py`: THE KNOWN CONCEPTS OF CHESS AS A VOCABULARY THE ENGINE CAN READ (branch `explain`, 2026-12-19; SYSTEM_SPEC 9, "WHAT A MACRO STATE IS"; Kaveh: "create 
-- `catspace/incubator/analyst/experiments/macro_states/limits.py`: THE ONE LIMITS FILE of the experiment `macro_states` (branch `macro-states`, 2026-12-18). Every number is named here. INVENTED marks a number nobody d
-- `catspace/incubator/analyst/experiments/threats/limits.py`: THE ONE LIMITS FILE of the experiment `threats` (branch `threats`, 2026-12-18). Every number of the reader is named here. INVENTED marks a number nobo
-- `catspace/incubator/analyst/experiments/threats/stores.py`: THE TWO STORES (branch `threats`, 2026-12-18; Kaveh: "we should have two stores ... One is our store of general chess knowledge, and then the other is
-- `catspace/incubator/analyst/experiments/threats/threat.py`: THE DOOR OF A THREAT and what is written once over any kind of it (branch `threats`, 2026-12-18; SYSTEM_SPEC 9, "WHAT A THREAT IS: A FORCED CHANGE OF 
-- `catspace/incubator/analyst/experiments/threats/threat_reader.py`: THE THREAT READER (branch `threats`, 2026-12-18; Kaveh: "I want basically first and second order threats ... the continuation of the threat until ... 
 - `catspace/incubator/analyst/experts.py`: experts.py -- three experts and a gate that is blind to the board (Kaveh 2026-09-09: "train A, train B, keep the rules-based score on the side, and le
 - `catspace/incubator/analyst/facts.py`: L2 -- STATE FACTS. Global, square-free facts of a position, derived generically from L1, plus the CONVENTIONAL EXCHANGE SCALE (pawn 1 ... queen 9) tha
 - `catspace/incubator/analyst/gauge_puzzles.py`: gauge_puzzles.py -- do L3/L4 NAME the tactic that the Lichess puzzle themes name? (S0 gauge) Themes are free labels (millions of puzzles). Solver posi
@@ -234,18 +237,14 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 - `tests/test_analyst_threats.py`
 - `tests/test_analyst_transitions.py`
 - `tests/test_binder_rust.py`
-- `tests/test_chess_knowledge.py`
-- `tests/test_concepts.py`
 - `tests/test_cost61.py`
 - `tests/test_curriculum_band.py`
-- `tests/test_derived_ties.py`
 - `tests/test_discovery_challenger.py`
 - `tests/test_discovery_evidence.py`
 - `tests/test_discovery_known.py`
 - `tests/test_discovery_race.py`
 - `tests/test_discovery_vocabulary.py`
 - `tests/test_duty63.py`
-- `tests/test_engine.py`
 - `tests/test_estimate61.py`
 - `tests/test_fact_store.py`
 - `tests/test_floor_at_decision.py`
@@ -255,12 +254,9 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 - `tests/test_goal_field.py`
 - `tests/test_graph_policy.py`
 - `tests/test_iqe.py`
-- `tests/test_lambda_search.py`
 - `tests/test_least_loss_keeps_material.py`
 - `tests/test_ledger.py`
-- `tests/test_mate_proof.py`
 - `tests/test_mirror_lemma.py`
-- `tests/test_move_loop.py`
 - `tests/test_plan62.py`
 - `tests/test_plan65.py`
 - `tests/test_plan66.py`
@@ -299,7 +295,6 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 - `tests/test_plans.py`
 - `tests/test_ponder.py`
 - `tests/test_question_prior.py`
-- `tests/test_reading.py`
 - `tests/test_reasoned.py`
 - `tests/test_registry_frames_merge.py`
 - `tests/test_regress_rust.py`
@@ -318,7 +313,6 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 - `tests/test_vocab_maxworth.py`
 - `tests/test_vocab_movecount.py`
 - `tests/test_vocab_worth.py`
-- `tests/test_vocabulary.py`
 
 ## Not called, by folder
 
@@ -334,7 +328,7 @@ OBS inventory: called files of the older analyst (its top folder and discovery) 
 | 6 | `catspace/deployment` |
 | 6 | `catspace/incubator/analyst/watch` |
 | 6 | `catspace/incubator` |
-| 4 | `catspace/engine` |
+| 5 | `catspace/engine` |
 | 2 | `contrib/dl_conditional` |
 | 1 | `catspace/engine_core.py` |
 | 1 | `catspace/fields.py` |

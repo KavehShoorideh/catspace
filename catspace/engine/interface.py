@@ -25,10 +25,10 @@ THE LOOP IS A DOOR, `LOOPS`, each kind a class of `Engine`:
                   ... 2 layers of proposers". BUILT (`by_questions.py`) with a first kind in every slot but `say`: it reads threats of
                   order 0 and 1 and no further, so it plays what is safe and finds no goal of ours more than two moves off. It is the
                   one `catspace/engine/measure.py` measures, and it plays a whole game to its end.
-  `as_built`      the move loop as it was built (`experiments/explain/move_loop.py`, `Analysis`): its stages in a fixed order, cheapest
+  `as_built`      the move loop as it was built (`catspace/engine/explain/move_loop.py`, `Analysis`): its stages in a fixed order, cheapest
                   first. KEPT BEHIND THE DOOR, the default until 2026-12-27. WHY NOT: nothing in it decides what to ask next or how far
-                  to go, one stage of its ten is made from the table of facts (`tests/test_reading.py`), it lives under a folder of
-                  experiments (AGENTS rule 3), and stages AK to AT built and measured the other loop, not this one.
+                  to go, one stage of its ten is made from the table of facts (`tests/test_reading.py`), and stages AK to AT built and measured
+                  the other loop, not this one. (It lived under a folder of experiments until 2026-12-27, roadmap R2.)
 
 THE SLOTS of the loop by questions (`SLOTS`: what each takes and gives, and the kind in it; the loop itself is `by_questions.py`):
     topics = slot THREATS(position)              # the first look: both sides, orders 0 and 1; what is raised
@@ -86,7 +86,7 @@ SLOTS = {
         "takes": "a position where the tactics leave more than one move standing, with the moves made",
         "gives": "the plan of each side in words, who is first, and the margin: the moves their nearest plan needs less the moves ours needs",
         "state": "FILLED: wishes", "exists": "the nearest wish of a side: a unit that falls once the units that can arrive bear on it, such a unit that cannot run, a square by the king; a planner may be given from outside",
-        "where": ["catspace/engine/plans.py", "catspace/incubator/analyst/experiments/explain/plan_wide.py"]},
+        "where": ["catspace/engine/plans.py", "catspace/engine/explain/plan_wide.py"]},
     "execute": {
         "takes": "the plan, the standing moves with their bounds",
         "gives": "the standing moves that serve the plan in order, and of each tried: what the tactics say of it, their reply, the margin after it, kept or dropped; the first kept is the move",
@@ -96,7 +96,7 @@ SLOTS = {
         "takes": "rows of the table",
         "gives": "the words a person knows for them and where each word is defined",
         "state": "EMPTY", "exists": "the table of words; 39 concepts and the king's frame as rule text",
-        "where": ["catspace/incubator/analyst/experiments/explain/vocabulary.py", "rules/derived/chess_frame.gdl", "rules/derived/chess_concepts.gdl"]},
+        "where": ["catspace/engine/explain/vocabulary.py", "rules/derived/chess_frame.gdl", "rules/derived/chess_concepts.gdl"]},
 }
 
 
@@ -264,7 +264,7 @@ class AsBuilt(Engine):
 
     def reader(self, fen: str):
         # the one place the engine reaches the move loop as it was built; it leaves when the loop by questions chooses its own move
-        from catspace.incubator.analyst.experiments.explain import move_loop as M
+        from catspace.engine.explain import move_loop as M
         return M.Analysis.take(fen, **{"planner": "none", **self.options})
 
 

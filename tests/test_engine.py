@@ -170,6 +170,18 @@ def test_the_written_inventory_agrees_with_the_code():
     assert INV.main(["check"]) == 0
 
 
+def test_the_engine_imports_nothing_from_a_folder_named_experiments():
+    """Roadmap R2, AGENTS rule 3: every Python file reached from `catspace/engine` by its imports, followed to the end (an import inside a
+    function counts), lives outside every folder named experiments; and an old name of a moved piece gives the very module that moved."""
+    called = INV.called()
+    assert len(called) > 100 and [p for p in called if "experiments" in p.split("/")] == []
+    import catspace.engine.explain.plan_wide as new
+    import catspace.incubator.analyst.experiments.explain.plan_wide as old
+    from catspace.incubator.analyst.experiments.threats import limits as old_limits
+    import catspace.engine.threats.limits as new_limits
+    assert old is new and old_limits is new_limits
+
+
 def test_the_proposer_bstar_ends_by_separation_and_asks_the_move_what_follows_it():
     # SYSTEM_SPEC 9, (56): every move a claim with two bounds; prove best, disprove rest, separation
     rec = engine("by_questions").analyse("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", moves=["e2e4", "e7e5", "f1c4", "b8c6", "d1h5"])

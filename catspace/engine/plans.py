@@ -25,11 +25,11 @@ INTERFACE (written before the body).
 Who calls: `Questions.read` in `catspace/engine/by_questions.py` (the stages `the plan` and `the execution`); `tests/test_plans.py`.
 
 THE KIND `wishes`: the plan of a side is its nearest WISH, read by the piece that exists
-(`catspace/incubator/analyst/experiments/explain/plan_wide.py`, the fifteenth and sixteenth pieces of 2026-12-20 and 21): a unit of the
+(`catspace/engine/explain/plan_wide.py`, the fifteenth and sixteenth pieces of 2026-12-20 and 21): a unit of the
 other side that falls by the exchange once the units that can arrive bear on it, such a unit that cannot run, a square beside the
 other king that more units bear on than guard. The count of moves is the low end (nobody arrives faster). REUSED, not written again.
-SAID PLAINLY: that reader lives in a folder of experiments and is loaded here by name when the kind is asked, as the loop as built is
-loaded in `interface.py`; before the engine ships with this kind on, the reader moves out of that folder. A battery (two units on one
+That reader lived in a folder of experiments until 2026-12-27 (roadmap R2; (62)); it is loaded here by name when the kind is asked, as
+the loop as built is loaded in `interface.py`. A battery (two units on one
 line toward a place) is not a wish of its own: it is read only as two units that bear on one target.
 NOT IN IT, named: a goal that is no unit and no square by the king (a pawn to queen, a file, a square for a knight); a plan of more
 than one goal in a sequence (the steps of `rust/threats_reader/src/goals.rs` are not asked here); a learned setter.
@@ -61,8 +61,8 @@ class Wishes(Planner):
     name = "wishes"
 
     def __init__(self):
-        from catspace.incubator.analyst.experiments.explain import limits as L
-        from catspace.incubator.analyst.experiments.explain import plan_wide as PW
+        from catspace.engine.explain import limits as L
+        from catspace.engine.explain import plan_wide as PW
         self._pw, self._kind, self.far = PW, PW.asked(), L.RACE_MOVES + 1
 
     def _near(self, board: chess.Board, side: bool):
