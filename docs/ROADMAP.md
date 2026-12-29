@@ -77,7 +77,7 @@ HOW TO RUN WHAT EXISTS (from the repository root, with `.venv/bin/python`).
   across the cores, play it in ONE process and watch its memory. State a CPU, memory and disk budget for every run and sub-agent.
 - The design check: `scripts/check_analysis_one_design.py`, must end `RESULT: ALL CHECKS PASS`.
 - Rust: build with `../../.venv/bin/maturin develop --release --offline` from `rust/threats_reader`; always `--offline`.
-- Known red on `main`: four guard tests (item R3), and far more in the files of the older engine (item R23, found 2026-12-29). They are not caused by the item at hand.
+- THE TESTS, in two named sets (R23, `conftest.py`): `python -m pytest -q -m engine` is the engine of today and ends in about a minute; run it after every change. `-m older` is the engines before it: hours, and known red (four guard tests, item R3; far more in the files of the older engine, item R23). A red test of the older set is not caused by the item at hand unless the item touched what it tests.
 
 WHAT A SESSION DOES. Read section 3 for the item marked NEXT, read its block, do it, close it (the rule is at the top).
 
@@ -226,7 +226,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R20 | Where the games against the outside program are lost: the first losing decision of each, sorted | CLOSED 2026-12-27 |
 | R17 | The engine's pieces under `catspace/incubator`: the wheel leaves that folder out | OPEN |
 | R18 | The match sees only large changes: four matches of one engine spread from 0.240 to 0.320 | CLOSED 2026-12-27 |
-| R23 | The whole suite: it does not end in five hours, 87 tests red of 3024 run | OPEN (found 2026-12-29) |
+| R23 | The whole suite: it does not end in five hours, 87 tests red of 3024 run | OPEN (found 2026-12-29; the two sets and the limit done; the red tests of the older set not yet sorted) |
 | R24 | The name `catspace-uci` and the container point at the engine of today (D7, answered) | OPEN |
 | R22 | The loop's choices of where and how far to read, each behind a written interface, in the inventory | CLOSED 2026-12-28 |
 
@@ -811,6 +811,16 @@ that ends in minutes, the older engine's as another; (d) AGENTS.md's line correc
 Done when: one command runs the engine's own tests to the end in a stated time, every red test is either mended or listed with
 its cause, and no test runs without a limit.
 Size: one session to sort, more to mend. Needs Kaveh's word for (c) and (d), with R3 and R17.
+
+DONE 2026-12-29 (Kaveh's word, D12): (c) THE TWO SETS. `conftest.py` marks every collected test `engine` or `older`, read off the
+test file's own imports (a file that imports `catspace.engine`, and the tests of the indexes); `python -m pytest -q -m engine` runs
+the engine of today: `116 passed, 4013 deselected, 3 warnings in 53.16s` (`artifacts/experiments/suite/engine_set_2026_12_29.txt`).
+(b) THE LIMIT: `timeout = 900` seconds a test in `pyproject.toml` (the plug-in `pytest-timeout`, declared in the dev dependencies and
+not installed until today); a test past it fails and says so. (d) the line of `AGENTS.md` names the two commands. ALSO FOUND: a
+lab script named like a test (`catspace/research/tools/test_slow_penalty.py`, it loads a checkpoint at import) stopped every
+collection that did not pass `--continue-on-collection-errors`; its folder is left out of collection now.
+LEFT: (a) the red tests of the older set, each mended or listed with its cause; the older set run whole under the limit (started
+2026-12-29; its end and its list are written here when it ends).
 
 ### R24. The name `catspace-uci` and the container point at the engine of today. OPEN (D7, answered 2026-12-29)
 

@@ -106,7 +106,8 @@ For every agent and sub-agent. They come from a review of one long session's mis
 ## Commands
 
 ```bash
-.venv/bin/python -m pytest -q             # 295 tests, ~4 min
+.venv/bin/python -m pytest -q -m engine   # the engine of today: 116 tests, about a minute (2026-12-29); run it after every change
+.venv/bin/python -m pytest -q -m older    # the engines before it: about 4000 tests, hours, known red (docs/ROADMAP.md R23)
 .venv/bin/python scripts/check_approaches.py
 catspace-uci | catspace-server | catspace-banksync
 docker compose -f catspace/deployment/docker/docker-compose.yml up

@@ -52,7 +52,11 @@ exclude = [
 [tool.pytest.ini_options]
 markers = [
     "slow: exercises full KRkn-scale training/eval (opt in with -m slow)",
+    "engine: a test of the engine of today, catspace/engine, or of the indexes (set by conftest.py; run with -m engine)",
+    "older: a test of the engines before it (set by conftest.py; run with -m older)",
 ]
+# THE LIMIT OF ONE TEST, in seconds (roadmap R23): past it the test fails and says so. A test that needs longer names its own.
+timeout = 900
 # Cross-component and integration tests live at the root; component unit tests co-locate
 # with the approach they belong to (approaches/<name>/tests/).
 testpaths = ["tests", "catspace"]
@@ -63,4 +67,6 @@ norecursedirs = [
     # Lab scripts, not tests. reachability_field/experiments/test_field_fullgame.py is
     # named "test the field on full games" and would otherwise be imported at collection.
     "*/experiments",
+    # Lab scripts too: tools/test_slow_penalty.py loads a checkpoint at import and stopped every collection (roadmap R23).
+    "catspace/research/tools",
 ]

@@ -213,3 +213,13 @@ def test_the_proposer_bstar_ends_by_separation_and_asks_the_move_what_follows_it
     assert took["data"]["topic"]["known"]["returns"]["they_force"] >= 1 and fork["move"]["uci"] != "b7d5"
     # the kind before is kept behind the door
     assert engine("by_questions", proposer="plain").analyse("r4rk1/pb3pp1/np1q1n1p/2pPN3/8/3P2B1/PP2BPPP/R2QK2R b KQ - 0 13")["move"]["uci"] == "b7d5"
+
+
+def test_this_file_is_of_the_set_engine_and_a_file_that_imports_nothing_of_the_engine_is_older(request, tmp_path):
+    """The two named sets of `conftest.py` (roadmap R23): read off the file's imports, with the tests of the indexes named beside."""
+    import conftest as C
+    assert request.node.get_closest_marker("engine") and not request.node.get_closest_marker("older")
+    (tmp_path / "test_x.py").write_text("import chess\n# catspace.engine is named in a comment only\n")
+    (tmp_path / "test_y.py").write_text("import chess\nfrom catspace.engine import engine\n")
+    assert C.which(str(tmp_path / "test_x.py")) == "older" and C.which(str(tmp_path / "test_y.py")) == "engine"
+    assert C.which(str(tmp_path / C.ALSO[0])) == "engine"
