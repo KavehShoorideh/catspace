@@ -25921,3 +25921,8 @@ the readers it makes for the other side.
 CHECKED: `measure run --parts puzzles,positions,game` then `measure same` against `docs/ENGINE_BASELINE.txt`: THE SAME. The engine's
 test files, 73 passed, with `tests/test_slots.py` new (9 tests).
 NOT DONE, said in the roadmap item: four slots without a contract; depth of the questions not about one move; how far asked once.
+
+### ROADMAP R8, STEP 1: HOW LONG A FACT LASTS (2026-12-28, main agent; Kaveh: "Make sure the plan is coherent, and if it is, then go"; SYSTEM_SPEC 9, 'DERIVED FACTS', (71) to (73))
+
+SEARCH FIRST: `piece_index search lifetime lasts persist survive duration` (found `eval_survival.py` of 2026-08-17, a learned encoder's concepts, not reused); `explain/leads_to.py` and its kept positions (reused for the worth); the lemma miners of 2026-10-10 and plans 79.59 to 79.66 (read: rules true and not paying, forms that seldom come back; why a proposer of new facts is not the line taken).
+BUILT: `catspace/engine/explain/life.py` (interface in its head), `limits.LIFE_*`, `tests/test_life.py`. The account and the numbers are in docs/ROADMAP.md, R8, `STEP 1 DONE`.

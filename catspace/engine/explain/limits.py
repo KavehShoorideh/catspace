@@ -204,3 +204,11 @@ JUDGE_SHOWN = 12           # the largest disagreements printed
 #   `reader_then_ask`   of the reader's equal moves, those with the greatest account by the reasoning (`ask_net.kept`).
 PLAYER_EQUAL_KINDS = ("reader", "reader_then_ask")
 PLAYER_EQUAL = "reader_then_ask"
+
+# ------------------------------------------------------------------- how long a fact lasts (`life.py`; SYSTEM_SPEC 9, 'DERIVED FACTS', (73))
+# INVENTED. How many games of the pool are read, whole, from `FIRST_PLY` on.
+LIFE_GAMES = 2000
+# The plies at which the share of episodes still standing is printed (a choice of what to show, powers of two).
+LIFE_PLIES = (1, 2, 4, 8, 16)
+# INVENTED. A row is printed only where it rests on at least so many episodes.
+LIFE_LEAST = 200

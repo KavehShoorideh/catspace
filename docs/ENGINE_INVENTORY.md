@@ -5,7 +5,7 @@ made and what it does not read. Nothing was moved. A file not called keeps its h
 `docs/PIECE_MAP.md`.
 
 OBS inventory: Python files called by the engine 157, not called 1369
-OBS inventory: tests of called files only 101 of 375
+OBS inventory: tests of called files only 102 of 376
 OBS inventory: Rust crates called 8 of 18
 OBS inventory: called files of the older analyst (its top folder and discovery) 106
 OBS inventory: slots of the loop by questions 11, a kind given from outside in 6
@@ -326,6 +326,7 @@ class given from outside, through the option named; the loop is not touched. The
 - `tests/test_rules_gdl.py`
 - `tests/test_rules_shelf.py`
 - `tests/test_selfmine.py`
+- `tests/test_slots.py`
 - `tests/test_spread_fastpaths.py`
 - `tests/test_surprise_explorer.py`
 - `tests/test_threat_learning.py`

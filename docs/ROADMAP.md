@@ -366,6 +366,30 @@ WIDENED 2026-12-28 (SYSTEM_SPEC 9, 'DERIVED FACTS', (73)): beside what is below,
 begun (deep), over how many of the other side's replies it stands (wide, one reply), who begins and who ends it. Step 1, the life,
 needs no outside program. Step 2, the worth at a size that can show contexts (2026-12-19 said about ten times its 3000 positions),
 is one long run of the outside program. Reused: `explain/leads_to.py`, `macro_states/concepts.py`, the pool of games of `explain/quiet.py`.
+STEP 1 DONE 2026-12-28 (`catspace/engine/explain/life.py`, `tests/test_life.py`, 3 tests; one run; directions, not verdicts).
+OBS: 2000 games of the pool `2500`, 138979 positions from ply 10 on, 930429 episodes of 109 facts, 130 s on 9 workers, 895 MiB held;
+the table is kept in `paths.experiment("explain", "life.json")` and printed again by `python -m catspace.engine.explain.life print`.
+- FACTS PART INTO THREE BY HOW LONG THEY STAND. Made by its own side's move, the share standing 2, 8 and 16 plies on, and the
+  share of episodes no reply ends: minor pieces not developed falls 0.979, 0.931, 0.889 and 1.000; has castled rises 0.927, 0.874,
+  0.825 and 1.000; holes rises 0.999, 0.998, 0.997 and 1.000. In the middle: rooks on an open file rises 0.815, 0.515, 0.304 and
+  0.719; rooks on the seventh rank rises 0.735, 0.418, 0.210 and 0.781; outposts rises 0.622, 0.343, 0.165 and 0.333. Gone at
+  once: units hanging rises 0.203, 0.035, 0.006 and 0.056; units attacked by a unit of less worth rises 0.071, 0.007, 0.001 and 0.037.
+- DEEP AND WIDE ARE TWO THINGS. Units pinned to the king, begun by the other side: the share of replies it stands over is 0.857
+  and no reply ends it in 0.015: nearly always some reply ends it. A rook put on an open file: 0.988 of the replies, no reply
+  ends it in 0.719.
+- TWO FACTS TURN WITH THE MOVE BY THEIR DEFINITION and say nothing here: has the opposition, passed pawns the king cannot catch.
+- THE LIFE BESIDE THE WORTH (`... life worth`; the worth is `leads_to.py`'s, its 3000 kept positions, the context `safe`; nothing
+  asked anew): over 103 changes, the rank correlation of the share standing at 8 plies with the difference a change makes to a
+  move being near the best is -0.05, with the size of that difference +0.16, with material won -0.11. SO A CHANGE THAT LASTS IS
+  NOT FOR THAT A CHANGE WORTH MORE: the bet of (73), read as `life says what is good`, is not borne out. What the two columns
+  show side by side is another thing: the changes worth most are of both kinds, those gone at once (the mover's units attacked by
+  a unit of less worth falls, +0.246 near the best, standing 0.476 at 8) and those that stay whatever is replied (minor pieces
+  not developed falls +0.163, 0.931 and 1.000; knights on the rim falls +0.144; pieces that are stuck falls +0.118). So life is
+  not the worth of a goal; it may be HOW A GOAL IS TO BE HELD: one that no reply ends can wait and be kept as a plan, one that is
+  gone at once is for the reading now, one in the middle has to be guarded. Not shown; it is what R6 can test.
+LEFT IN R8: the sayings one by one (the original `done when`); step 2, the worth at a larger size. NOT DONE, said: an independent
+review of `life.py`; `ended by its own side` does not tell a fact lost from a fact given up on purpose; wide is one reply, a share
+of legal moves and not a cost; the games of the two measures overlap (the same pool, 300 of the 2000).
 
 What: for each saying, over many positions of human games where it speaks: do the moves that follow it lose less by the
 outside program than those that do not. The outside program is allowed here (measurement). Sayings that do harm are marked.
