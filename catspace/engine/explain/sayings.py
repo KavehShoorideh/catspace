@@ -7,7 +7,7 @@ fewer or held (`seeks`). A move SERVES it, HURTS it or leaves it as it was (`pla
 LOSS of a move is the best expected score of the position less the move's, by the outside program (`leads_to.py`'s kept rows; nothing is asked
 anew). THE COMPARISON IS INSIDE ONE POSITION, as in `leads_to.py`: the moves that serve the saying against the moves of the same position that do
 not (and, apart, the moves that hurt it against those that do not); a position with only one of the two says nothing and is not counted. One number
-a position (the mean loss of the one less the mean loss of the other), the mean of that over positions, its standard error over positions, and the
+a position (the mean loss of the one less the mean loss of the other), the mean of that over positions, its standard error with the game as the unit, and the
 same in each half of the games (by the game's number): a line is read as LOWER LOSS or HIGHER LOSS only where the mean is past `SAYINGS_ERRORS`
 standard errors and of one sign in both halves; otherwise it is NOT TOLD APART.
 THREE SETS OF MOVES: `quiet` (no taking, no check, no promotion: the rows of `leads_to.py`), `quiet safe` (those that leave no more of the mover's
@@ -21,6 +21,11 @@ INTERFACE (written before the body).
                                         or hurts (only sayings that speak there).
   `table(rows) -> {(saying, kind, set): {...}}`   `rows`: what `_position` gives; `kind` in `served`, `hurt`; `set` in `SETS`.
   `verdict(cell) -> str`                `lower loss`, `higher loss`, `not told apart`, or `too few`.
+  `shown(table) -> {"served": [...], "hurt": [...]}`   the sayings told apart the good way. `margin(marks, kept)`; `order_test(rows, kept, set)`:
+                                        inside one position, the moves of the greatest margin against the others. `... sayings choose [cut]`: the
+                                        sayings shown on the games numbered below `cut`, the order they give read once on the games held out,
+                                        written to `SHOWN_FILE` (`rules/derived/chess_advice_shown.json`, which `plans.Shown` reads at play).
+                                        `... sayings again`: the table again from the marks kept (`MARKS`).
   `waits(moves) -> [(saying, still, speaks)]`   CAN A GOAL WAIT: over one game, a saying a move could have served and the move played did not: is
                                         it still served by some move at the side's next turn. `... sayings wait [games]` prints the table and keeps
                                         it in `paths.experiment("explain", "sayings_wait.json")`. Needs no outside program.
@@ -46,6 +51,8 @@ from catspace.engine.explain import leads_to as LT
 from catspace.engine.explain import limits as L
 from catspace.io import paths
 
+SHOWN_FILE = "rules/derived/chess_advice_shown.json"   # THE SAYINGS SHOWN GOOD, made by `choose`; read by `plans.Shown`
+MARKS = "sayings_marks.jsonl"   # under `paths.experiment("explain", ...)`: one line a position, what `_position` gives
 SETS = ("quiet", "quiet safe", "all")
 KINDS = ("served", "hurt")
 _ADVICE = None
@@ -70,8 +77,11 @@ def marks(fen: str, moves: list) -> tuple[list, list]:
     return speak, out
 
 
-def _position(r: dict) -> dict:
-    """One kept row of `leads_to.py` to: the sayings that speak, and each move as (set it is in, loss, {saying: +1 or -1}, is it the move played)."""
+def _position(r) -> dict:
+    """One kept row of `leads_to.py` (or its line of text) to: the sayings that speak, and each move as (set it is in, loss, {saying: +1 or -1},
+    is it the move played)."""
+    if isinstance(r, str):
+        r = json.loads(r)
     quiet, loud = r["moves"], r.get("loud", [])
     speak, got = marks(r["fen"], [m["move"] for m in quiet + loud])
     moves = [("quiet safe" if LT.safe(m) else "quiet") if i < len(quiet) else "all" for i, m in enumerate(quiet + loud)]
@@ -93,13 +103,14 @@ def table(rows: list) -> dict:
             ms = [m for m in r["moves"] if _in(which, m[0])]
             for a in r["speak"]:
                 for kind, sign in zip(KINDS, (1, -1)):
-                    c = cells.setdefault((a, kind, which), {"speaks": 0, "diffs": [[], []], "near": [0.0, 0.0], "played": 0, "played_of": 0, "share": 0.0})
+                    c = cells.setdefault((a, kind, which), {"speaks": 0, "diffs": [[], []], "by_game": {}, "near": [0.0, 0.0], "played": 0, "played_of": 0, "share": 0.0})
                     c["speaks"] += 1
                     yes = [m for m in ms if m[2].get(a) == sign]
                     no = [m for m in ms if m[2].get(a) != sign]
                     if not yes or not no:
                         continue
                     c["diffs"][r["game"] % 2].append(sum(m[1] for m in yes) / len(yes) - sum(m[1] for m in no) / len(no))
+                    c["by_game"].setdefault(r["game"], []).append(c["diffs"][r["game"] % 2][-1])
                     c["near"][0] += sum(m[1] <= L.QUIET_NEAR[0] for m in yes) / len(yes)
                     c["near"][1] += sum(m[1] <= L.QUIET_NEAR[0] for m in no) / len(no)
                     if any(m[3] for m in ms):
@@ -111,9 +122,12 @@ def table(rows: list) -> dict:
         d = c["diffs"][0] + c["diffs"][1]
         n = len(d)
         mean = sum(d) / n if n else 0.0
-        se = math.sqrt(sum((x - mean) ** 2 for x in d) / (n - 1) / n) if n > 1 else 0.0
+        # THE GAME IS THE UNIT (the review of 2026-12-28; the gate's rule): the positions of one game are not independent cases, so the error
+        # is taken over the games' sums of differences from the mean, not over positions.
+        g = len(c["by_game"])
+        se = math.sqrt(g / (g - 1) * sum(sum(x - mean for x in v) ** 2 for v in c["by_game"].values())) / n if g > 1 else 0.0
         half = [sum(h) / len(h) if h else 0.0 for h in c["diffs"]]
-        out[key] = {"speaks": c["speaks"], "positions": n, "mean": mean, "se": se, "halves": half, "half_positions": [len(h) for h in c["diffs"]],
+        out[key] = {"speaks": c["speaks"], "positions": n, "mean": mean, "se": se, "halves": half, "half_positions": [len(h) for h in c["diffs"]], "games": g,
                     "near_yes": c["near"][0] / n if n else 0.0, "near_no": c["near"][1] / n if n else 0.0,
                     "played": c["played"] / c["played_of"] if c["played_of"] else 0.0, "by_chance": c["share"] / c["played_of"] if c["played_of"] else 0.0,
                     "played_of": c["played_of"]}
@@ -141,6 +155,74 @@ def show(t: dict) -> None:
             for a, c in got:
                 print(f"  {a:36} {c['speaks']:7d} {c['positions']:6d} {100 * c['mean']:+9.2f} {100 * c['se']:5.2f} {100 * c['halves'][0]:+7.2f} "
                       f"{100 * c['halves'][1]:+7.2f} {c['near_yes']:8.3f} {c['near_no']:8.3f} {c['played']:7.3f} {c['by_chance']:7.3f}  {verdict(c)}")
+
+
+def shown(tb: dict, which: str = "quiet safe") -> dict:
+    """THE SAYINGS SHOWN GOOD, from a table: {"served": [sayings whose serving moves lose less], "hurt": [sayings whose hurting moves lose more]},
+    each told apart by `verdict`, among the moves of the set `which`."""
+    return {"served": sorted(a for (a, k, w), c in tb.items() if k == "served" and w == which and verdict(c) == "lower loss"),
+            "hurt": sorted(a for (a, k, w), c in tb.items() if k == "hurt" and w == which and verdict(c) == "higher loss")}
+
+
+def margin(g: dict, kept: dict | None) -> int:
+    """The margin of a move from its marks `g` ({saying: +1 or -1}): the sayings served less the sayings hurt, each one (`plans.Advice`); with
+    `kept` (what `shown` gives) only a saying shown good where served counts as served, and only one shown bad where hurt counts as hurt."""
+    if kept is None:
+        return sum(g.values())
+    return sum(1 for a, d in g.items() if d > 0 and a in kept["served"]) - sum(1 for a, d in g.items() if d < 0 and a in kept["hurt"])
+
+
+def order_test(rows: list, kept: dict | None, which: str = "quiet safe") -> dict:
+    """DOES THE MARGIN ORDER MOVES WELL: inside one position, the mean loss of the moves of the greatest margin less the mean loss of the others
+    (a position whose moves all have one margin says nothing). The game is the unit of the error."""
+    by_game, near, n = {}, [0.0, 0.0], 0
+    for r in rows:
+        ms = [(margin(m[2], kept), m[1]) for m in r["moves"] if _in(which, m[0])]
+        if not ms:
+            continue
+        top = max(x[0] for x in ms)
+        yes, no = [x[1] for x in ms if x[0] == top], [x[1] for x in ms if x[0] != top]
+        if not no:
+            continue
+        by_game.setdefault(r["game"], []).append(sum(yes) / len(yes) - sum(no) / len(no))
+        near[0] += sum(x <= L.QUIET_NEAR[0] for x in yes) / len(yes)
+        near[1] += sum(x <= L.QUIET_NEAR[0] for x in no) / len(no)
+        n += 1
+    d = [x for v in by_game.values() for x in v]
+    mean, g = (sum(d) / n if n else 0.0), len(by_game)
+    se = math.sqrt(g / (g - 1) * sum(sum(x - mean for x in v) ** 2 for v in by_game.values())) / n if g > 1 else 0.0
+    return {"positions": n, "of": len(rows), "games": g, "mean": mean, "se": se, "near_top": near[0] / n if n else 0.0, "near_rest": near[1] / n if n else 0.0}
+
+
+def choose(cut: int) -> None:
+    """`... sayings choose [cut]`: the sayings shown good on THE CHOOSING GAMES (the games numbered below `cut`), and the order they give among
+    moves read ONCE on the games held out (the rest), beside the order of every saying counted one. Writes `SHOWN_FILE`."""
+    with open(paths.experiment("explain", MARKS)) as f:
+        rows = [json.loads(line) for line in f]
+    fit, held = [r for r in rows if r["game"] < cut], [r for r in rows if r["game"] >= cut]
+    tb = table(fit)
+    kept = shown(tb)
+    print(f"OBS sayings choose: {len(fit)} positions of {len({r['game'] for r in fit})} choosing games (numbered below {cut}), {len(held)} positions of "
+          f"{len({r['game'] for r in held})} games held out; told apart among `quiet safe` moves on the choosing games, past {L.SAYINGS_ERRORS} standard "
+          f"errors (the game the unit) with one sign in both halves and {L.SAYINGS_LEAST} positions or more")
+    print(f"OBS sayings choose: SERVED and shown to lose less, {len(kept['served'])}: {', '.join(kept['served'])}")
+    print(f"OBS sayings choose: HURT and shown to lose more, {len(kept['hurt'])}: {', '.join(kept['hurt'])}")
+    against = sorted(a for (a, k, w), c in tb.items() if k == "served" and w == "quiet safe" and verdict(c) == "higher loss")
+    print(f"OBS sayings choose: SERVED and shown to lose MORE (left out, and marked), {len(against)}: {', '.join(against)}")
+    for label, rs in (("the choosing games", fit), ("THE GAMES HELD OUT", held)):
+        for which in SETS:
+            for kind, k in (("every saying one (`advice`)", None), ("the sayings shown (`shown`)", kept)):
+                o = order_test(rs, k, which)
+                print(f"OBS sayings order | {label} | {which:10} | {kind:28} | positions {o['positions']} of {o['of']} | the moves of the greatest margin less "
+                      f"the others, loss in hundredths {100 * o['mean']:+.2f} (se {100 * o['se']:.2f}, {o['games']} games) | near the best {o['near_top']:.3f} "
+                      f"against {o['near_rest']:.3f}")
+    with open(paths.REPO_ROOT / SHOWN_FILE, "w") as f:
+        json.dump({"made_by": "python -m catspace.engine.explain.sayings choose", "choosing_games_below": cut, "choosing_positions": len(fit),
+                   "set": "quiet safe", "errors": L.SAYINGS_ERRORS, "least": L.SAYINGS_LEAST, "served": kept["served"], "hurt": kept["hurt"],
+                   "served_against": against,
+                   "rows": {f"{a}|{k}": {x: c[x] for x in ("positions", "games", "mean", "se", "halves")} for (a, k, w), c in sorted(tb.items()) if w == "quiet safe"}},
+                  f, indent=1)
+        f.write("\n")
 
 
 def waits(moves: list, first: int = L.FIRST_PLY) -> list:
@@ -192,19 +274,33 @@ def wait_table(games: int) -> None:
 
 def main(argv: list) -> None:
     kept = paths.experiment("explain", "sayings.json")
+    if argv and argv[0] == "choose":
+        return choose(int(argv[1]) if len(argv) > 1 else L.SAYINGS_CHOOSING_GAMES)
     if argv and argv[0] == "wait":
         return wait_table(int(argv[1]) if len(argv) > 1 else L.SAYINGS_WAIT_GAMES)
     if argv and argv[0] == "print":
         with open(kept) as f:
             return show({tuple(k.split("|")): v for k, v in json.load(f).items()})
+    if argv and argv[0] == "again":          # the table again from the marks kept, nothing read anew
+        with open(paths.experiment("explain", MARKS)) as f:
+            out = [json.loads(line) for line in f]
+        tb = table(out)
+        show(tb)
+        with open(kept, "w") as f:
+            json.dump({"|".join(k): v for k, v in tb.items()}, f)
+        return
     name = argv[0] if argv else "leads_to_part.jsonl"
-    rows, t, out = LT.kept(name), time.time(), []
-    with Pool(budget.WORKERS, maxtasksperchild=4 * budget.TASKS_A_WORKER) as p:
-        for k, r in enumerate(p.imap_unordered(_position, rows, chunksize=8)):
+    t, out = time.time(), []
+    # THE KEPT ROWS ARE NOT HELD HERE: a thousand of them are about 100 MiB; each line of the file goes to a worker as text, and what comes
+    # back (the marks of each move) is small and is kept in `MARKS` as it comes, so the table can be made again without reading anew.
+    with open(paths.experiment("explain", name)) as lines, open(paths.experiment("explain", MARKS), "w") as keep, \
+            Pool(budget.WORKERS, maxtasksperchild=4 * budget.TASKS_A_WORKER) as p:
+        for k, r in enumerate(p.imap_unordered(_position, lines, chunksize=8)):
             out.append(r)
+            keep.write(json.dumps(r) + "\n")
             if (k + 1) % 2000 == 0:
                 budget.check("sayings")
-                print(f"sayings: {k + 1} of {len(rows)} positions, {time.time() - t:.0f} s", flush=True)
+                print(f"sayings: {k + 1} positions, {time.time() - t:.0f} s, held {budget.held_mib():.0f} MiB", flush=True)
     tb = table(out)
     said = {a for a, _, _ in tb}
     print(f"OBS sayings: {len(out)} positions of {len({r['game'] for r in out})} games kept by `leads_to` in `{name}` (the pool `{L.POOL}`, the outside "

@@ -35,3 +35,15 @@ def test_a_goal_not_served_is_asked_again_at_the_same_sides_next_turn():
     got = S.waits(moves, first=4)            # white's a3 at ply 4 develops nothing though a move could; at ply 6 a move still can
     assert ("develop", True, True) in got
     assert all(len(r) == 3 for r in got)
+
+
+def test_the_margin_counts_only_the_sayings_shown_and_the_order_is_read_inside_one_position():
+    kept = {"served": ["develop"], "hurt": ["keep_the_shield"]}
+    assert S.margin({"develop": 1, "castle": 1, "keep_the_shield": -1, "guard_the_loose": -1}, None) == 0
+    assert S.margin({"develop": 1, "castle": 1, "keep_the_shield": -1, "guard_the_loose": -1}, kept) == 0
+    assert S.margin({"castle": 1}, kept) == 0 and S.margin({"develop": 1}, kept) == 1 and S.margin({"guard_the_loose": -1}, kept) == 0
+    rows = [{"game": g, "speak": ["develop"], "loud_kept": False,
+             "moves": [("quiet safe", 0.0, {"develop": 1}, True), ("quiet safe", 0.1, {}, False), ("quiet safe", 0.3, {"castle": 1}, False)]} for g in (0, 1)]
+    o = S.order_test(rows, kept)
+    assert o["positions"] == 2 and abs(o["mean"] - (-0.2)) < 1e-9          # the developing move against the two others
+    assert abs(S.order_test(rows, None)["mean"] - 0.05) < 1e-9              # every saying one: two moves share the greatest margin

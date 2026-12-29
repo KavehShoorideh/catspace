@@ -217,3 +217,4 @@ LIFE_LEAST = 200
 SAYINGS_LEAST = 30       # a line of the table is read only where at least this many positions hold both kinds of move
 SAYINGS_ERRORS = 2.0     # a saying is told apart where its mean is past this many standard errors, with one sign in both halves of the games
 SAYINGS_WAIT_GAMES = 300 # the games `sayings wait` reads (every position from `FIRST_PLY` on, every legal move marked: about half a second a position)
+SAYINGS_CHOOSING_GAMES = 2000   # INVENTED: the games numbered below this choose the sayings shown; the rest are held out and read once
