@@ -25926,3 +25926,12 @@ NOT DONE, said in the roadmap item: four slots without a contract; depth of the 
 
 SEARCH FIRST: `piece_index search lifetime lasts persist survive duration` (found `eval_survival.py` of 2026-08-17, a learned encoder's concepts, not reused); `explain/leads_to.py` and its kept positions (reused for the worth); the lemma miners of 2026-10-10 and plans 79.59 to 79.66 (read: rules true and not paying, forms that seldom come back; why a proposer of new facts is not the line taken).
 BUILT: `catspace/engine/explain/life.py` (interface in its head), `limits.LIFE_*`, `tests/test_life.py`. The account and the numbers are in docs/ROADMAP.md, R8, `STEP 1 DONE`.
+
+## ROADMAP R6, STEP 1: THE PLAN HELD FROM MOVE TO MOVE, SAID (2026-12-28)
+
+SERVES: SYSTEM_SPEC 9, 'DERIVED FACTS', (74); requirement A3. PIECE: the kind `held` behind the door `PLANNERS` (`catspace/engine/plans.py`).
+SEARCH FIRST: `piece_index search plan held across moves carried kept dropped persist commitment` (found `explain/move_loop.py`, a proven plan held by the loop as built, not the engine's loop; `memory.Known`, readings by position, no plan); reused `plans.Advice` whole (goals, counts, served or hurt).
+BUILT: `plans.Held(Advice)`: `record(board)` (the plan and the goals gone, from the moves the board carries), `read` adds the record and its words; `HELD_TURNS`, `HELD_KEPT` (invented, named); the kind listed in `uci.KINDS` and `interface.SLOTS`; 1 test.
+THE CHOICE IS UNCHANGED (the margin of every move equals `advice`'s; the test holds it). Cost of one reading on a loaded machine: about 0.03 s more than `advice` (one opening, printed by a scratch script; not a measurement).
+NOT DONE: the sequence of steps; an order among the goals held; the standing measure's cost line (waits for the machine).
+

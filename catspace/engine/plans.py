@@ -14,7 +14,7 @@ advancing ours and meeting theirs are one rule and not two.
 THE PLAN ENTERS THE CHOICE AS AN ORDER AMONG MOVES THE TACTICS HOLD EQUAL, never as worth (AGENTS rule 7; spec 15).
 
 INTERFACE (written before the body).
-  `PLANNERS`                              the kinds behind the door: "none", "wishes".
+  `PLANNERS`                              the kinds behind the door: "none", "wishes", "advice", "held".
   `Planner.read(board) -> dict`           the position with the side to move as `mine`:
                                           {"state": who is first, in words, "mine": [a plan in words], "theirs": [...], "margin": int, "text": str}.
                                           `board` carries the moves made where the game is known (a plan held from the move before).
@@ -49,6 +49,17 @@ rule 7). WHY NOT `wishes` (kept behind the door): its goals are a unit that fall
 won it names none. WHY NOT this kind alone, said: it reads no unit that falls; the two are not yet joined.
 HELD STATE, said (the review of 2026-12-27): `margin`, `does` and `after_reply` are of the plan LAST NAMED by `read` (or by a
 `margin` asked for the other side); the loop always names the plan first. They are not functions of the board alone.
+THE KIND `held` (2026-12-28, roadmap R6 step 1; SYSTEM_SPEC 9, 'DERIVED FACTS', (74)): THE PLAN OF `advice` CARRIED FROM MOVE TO MOVE AND
+SAID. The plan held is A FUNCTION OF THE GAME'S RECORD (the moves `board` carries), not a state of the planner: so it is the same in a game
+played and at one position given with its moves (the standing measure), and nothing has to be told that a move was made. At our turn each
+saying that speaks is a goal HELD SINCE the first of our turns from which it has spoken without a break (read `HELD_TURNS` of our turns
+back), with the count of its word there and now (served or hurt so far). A goal held at our turn before this one and held no more is
+said with ITS REASON: `reached` (the count moved the way it asks), or what it rested on ended, with our own move or with theirs (which of
+the two: whether it still spoke after our move). THE CHOICE IS `advice`'s, unchanged (the same goals, margin and replies): this kind adds
+the record (`read()["record"]`) and its words, which is requirement A3's "says at each move which plan it holds and why it kept or
+dropped it". WHY NOT a state kept in the planner: the measure reads one position of a game at a time and would see no plan held.
+NOT IN `held`, named: a goal of more than one move (a step toward a saying's word; the sequence of R6's title); an order among goals
+by how long they are held or by what they earn (R8, R9); a goal kept while its saying is silent for a turn.
 NOT IN IT, named: the sayings of the other side as a plan to stop; a saying weighed by what it earns; a goal held across moves (R6).
 NOT IN `wishes`, named: a goal that is no unit and no square by the king (a pawn to queen, a file, a square for a knight); a plan of more
 than one goal in a sequence (the steps of `rust/threats_reader/src/goals.rs` are not asked here); a learned setter.
@@ -59,8 +70,10 @@ from abc import ABC, abstractmethod
 
 import chess
 
-PLANNERS = ("none", "wishes", "advice")
+PLANNERS = ("none", "wishes", "advice", "held")
 READ, NOT_READ = ("more", "fewer", "hold"), ("attack", "advance", "nearer")   # the ways of `seeks` (the head)
+HELD_TURNS = 8      # INVENTED: how many of our own turns back the kind `held` reads to say since when a goal is held
+HELD_KEPT = 400     # INVENTED: the positions whose sayings the kind `held` keeps, emptied when full (one game is well under it)
 
 
 class Planner(ABC):
@@ -199,9 +212,95 @@ class Advice(Planner):
                 "words": [(a.replace("_", " "), f"{'served' if m > 0 else 'hurt'}, {word} {was} to {now}") for a, way, word, was, now, m in each if m]}
 
 
+class Held(Advice):
+    """THE PLAN HELD FROM MOVE TO MOVE (the head, the kind `held`): the goals of `advice`, each with since when it is held and what became
+    of the goals held a turn ago. The choice among moves is `advice`'s own; what is added is the record and its words."""
+    name = "held"
+
+    def __init__(self):
+        super().__init__()
+        self._spoke: dict = {}   # position as text -> {side name: {saying: (way, whose, word)}}; the positions of one game, read once
+        self._counted: dict = {}  # (position as text, side) -> {saying: the rows of its word}, of every saying read; read once
+
+    def _count(self, board: chess.Board, side: bool, a: str) -> int:
+        key = (board.fen(), side)
+        if key not in self._counted:
+            if len(self._counted) >= HELD_KEPT:
+                self._counted.clear()
+            self._counted[key] = self.counts(board, side, self.every())
+        return self._counted[key][a]
+
+    def _speaks(self, board: chess.Board, side: bool) -> dict:
+        key = board.fen()
+        if key not in self._spoke:
+            if len(self._spoke) >= HELD_KEPT:
+                self._spoke.clear()
+            got: dict = {}
+            for s, a, way, whose, word in self._k.advice(key):
+                if way in READ:
+                    got.setdefault(s, {})[a] = (way, whose, word)
+            self._spoke[key] = got
+        return self._spoke[key].get(self._name(side), {})
+
+    def record(self, board: chess.Board) -> dict:
+        """{"plan": [{saying, since, turns, base, now, moved}], "gone": [{saying, why, turns}]} for the side to move, from the moves
+        `board` carries. `since`: the ply the saying has spoken from without a break (as far back as `HELD_TURNS` own turns are read);
+        `gone`: the goals held at our turn before this one that are held no more, each with its reason."""
+        me, x, turns = board.turn, board.copy(), []
+        while True:                                    # our turns, from this one back
+            turns.append((len(x.move_stack), x.copy(stack=False), None))
+            if len(turns) > HELD_TURNS or len(x.move_stack) < 2:
+                break
+            x.pop()
+            turns[-1] = (*turns[-1][:2], x.copy(stack=False))   # the position after our move, before their reply
+            x.pop()
+        now = self._speaks(board, me)
+        plan = []
+        for a, (way, whose, word) in sorted(now.items()):
+            k = 0
+            while k + 1 < len(turns) and a in self._speaks(turns[k + 1][1], me):
+                k += 1
+            ply, at = turns[k][0], turns[k][1]
+            base = self._count(at, me, a) if k else None
+            cur = self._count(board, me, a)
+            plan.append({"saying": a, "since": ply, "turns": k, "base": cur if base is None else base, "now": cur,
+                         "moved": 0 if base is None else self._moved(way, base, cur)})
+        gone = []
+        if len(turns) > 1:
+            before, between = turns[1][1], turns[0][2]   # our turn before this one; the position after the move we made there
+            for a, (way, whose, word) in sorted(self._speaks(before, me).items()):
+                if a in now:
+                    continue
+                was, cur = self._count(before, me, a), self._count(board, me, a)
+                k = 1
+                while k + 1 < len(turns) and a in self._speaks(turns[k + 1][1], me):
+                    k += 1
+                if self._moved(way, was, cur) > 0:
+                    why = "reached"
+                elif between is not None and a not in self._speaks(between, me):
+                    why = "what it rested on ended with our own move"
+                else:
+                    why = "what it rested on ended with their move"
+                gone.append({"saying": a, "why": why, "turns": k, "was": was, "now": cur})
+        return {"plan": plan, "gone": gone}
+
+    def read(self, board: chess.Board) -> dict:
+        out = super().read(board)
+        rec = self.record(board)
+        say = lambda a: a.replace("_", " ")
+        kept = [f"{say(g['saying'])} (held {g['turns']}{' or more' if g['turns'] >= HELD_TURNS else ''} of our turns" + (", served so far" if g["moved"] > 0 else ", hurt so far" if g["moved"] < 0 else "") + ")"
+                for g in rec["plan"] if g["turns"]]
+        new = [say(g["saying"]) for g in rec["plan"] if not g["turns"]]
+        gone = [f"{say(g['saying'])} ({g['why']})" for g in rec["gone"]]
+        out["record"] = rec
+        out["text"] = ("the plan held: " + (", ".join(kept) or "nothing from before") + "; named now: " + (", ".join(new) or "nothing")
+                       + "; held no more: " + (", ".join(gone) or "nothing") + ". " + out["text"])
+        return out
+
+
 def planner(kind) -> Planner | None:
     if isinstance(kind, Planner):
         return kind
     if kind not in PLANNERS:
         raise ValueError(f"no planner `{kind}`: {PLANNERS}")
-    return None if kind == "none" else Advice() if kind == "advice" else Wishes()
+    return None if kind == "none" else Advice() if kind == "advice" else Held() if kind == "held" else Wishes()

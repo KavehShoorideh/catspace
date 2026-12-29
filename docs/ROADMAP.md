@@ -332,6 +332,20 @@ What: the plan chosen at one move is carried to the next and dropped only for a 
 sequence of steps. The memory of the game (`catspace/engine/memory.py`) already carries readings.
 Done when: over a played game the engine says at each move which plan it holds and why it kept or dropped it, and R1 measures it.
 Size: two to three sessions. Needs R5.
+STEP 1 DONE 2026-12-28 (SYSTEM_SPEC 9, 'DERIVED FACTS', (74); `catspace/engine/plans.py`, the kind `held`; `tests/test_plans.py`, 1 test more).
+- THE PLAN IS SAID FROM MOVE TO MOVE. Searched first: `piece_index search plan held across moves carried kept dropped`: the move loop
+  as built (`explain/move_loop.py`) holds a PROVEN plan from move to move; the loop by questions, which is the engine, held none. The
+  kind `held` is `advice` with a record: each saying that speaks is a goal held since the first of our turns from which it has spoken
+  without a break, with its word's count there and now; a goal held no more is said `reached`, or ended with our own move, or with theirs.
+- THE RECORD IS A FUNCTION OF THE GAME'S MOVES, not a state of the planner: the same in play and in the standing measure.
+- THE CHOICE IS UNCHANGED: for every move the margin is that of `advice` (held by the test). So this step can move no strength number;
+  what R1 can say of it is its cost (below, once measured).
+- SEEN IN ONE GAME of 40 plies of the engine against itself (2 s a move; not a measurement): at the moves where a plan is named the text
+  says the goals held and for how long, the new ones, and those gone with the reason (`castle (reached)`, `restrict the piece (what it
+  rested on ended with their move)`). Where one move stands by the tactics no plan is named and nothing is said of the plan held.
+LEFT IN R6, said plainly: (a) the plan so held is every saying that speaks, eight or ten at once; which one or two are THE working goal
+needs the weights of R8 and R9. (b) A goal of more than one move, the `sequence` of the title, is not read. (c) Whether life says how a
+goal is to be held (R8 step 1) is not tested yet. (d) The plan held is said only at the moves where a plan is named.
 
 ### R7. The tactical losses that are left. OPEN (step 1 done 2026-12-27; re-ordered 2026-12-28: step 2 waits for R6, R12, R15)
 

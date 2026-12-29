@@ -41,7 +41,7 @@ def choice(rec):
 
 
 def test_the_doors_are_named_and_a_wrong_name_is_refused():
-    assert PLN.PLANNERS == ("none", "wishes", "advice") and STANDING == ("as_promising", "not_shown_worse")
+    assert PLN.PLANNERS == ("none", "wishes", "advice", "held") and STANDING == ("as_promising", "not_shown_worse")
     assert PLN.planner("none") is None and isinstance(PLN.planner(Centre()), Centre)
     with pytest.raises(ValueError):
         PLN.planner("dreams")
@@ -184,3 +184,30 @@ def test_the_move_in_hand_is_asked_one_move_further_and_a_move_that_falls_sends_
     from catspace.engine.by_questions import after_move
     import chess as C
     assert after_move(C.Board(SHALLOW), "d7d6", 1)["forced"] == 0 and after_move(C.Board(SHALLOW), "d7d6", 1, 3)["forced"] == 2
+
+
+def test_the_kind_held_says_since_when_a_goal_is_held_and_why_one_is_held_no_more_and_chooses_as_advice():
+    """ROADMAP R6 step 1: the plan held is read from the game's record; a goal gone is said reached, or ended by our move or theirs."""
+    H, A, b = PLN.planner("held"), PLN.planner("advice"), chess.Board()
+    why = {}
+    for san in "e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6".split():
+        b.push_san(san)
+        if b.turn == chess.WHITE:
+            rec = H.record(b)
+            why.update({g["saying"]: (g["why"], len(b.move_stack)) for g in rec["gone"]})
+    assert why["castle"] == ("reached", 8)                                   # white castled at its fourth move
+    develop = next(g for g in rec["plan"] if g["saying"] == "develop")
+    assert develop["turns"] == 4 and develop["since"] == 0 and develop["moved"] == 1 and develop["now"] < develop["base"]
+    hb, ab = H.read(b), A.read(b)                                            # the choice is that of `advice`: the same margin for every move
+    assert "the plan held:" in hb["text"] and hb["mine"] == ab["mine"]
+    assert all(H.does(b, m, hb)["margin"] == A.does(b, m, ab)["margin"] for m in b.legal_moves)
+    c = chess.Board()
+    for san in "e4 e5 Ke2 Nf6".split():
+        c.push_san(san)
+    assert ("castle", "what it rested on ended with our own move") in {(g["saying"], g["why"]) for g in H.record(c)["gone"]}
+    d = chess.Board()
+    for san in "e4 e5 Ke2 Nf6 Nf3 Nxe4 d3 Nc5 Be3 d6 Bxc5".split():        # white gives its bishop for the knight that had won a pawn
+        d.push_san(san)
+    assert ("trade_pieces_when_ahead", "what it rested on ended with their move") in {(g["saying"], g["why"]) for g in H.record(d)["gone"]}   # black's lead
+    d.push_san("dxc5")
+    assert ("keep_the_bishop_pair", "what it rested on ended with their move") in {(g["saying"], g["why"]) for g in H.record(d)["gone"]}   # white's pair: the bishop stood on c5 after white's move and black took it

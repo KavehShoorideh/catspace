@@ -4,8 +4,8 @@ Written by `python -m catspace.engine.inventory`; do not edit by hand. A count b
 made and what it does not read. Nothing was moved. A file not called keeps its head in `docs/PIECE_INDEX.md` and its capability in
 `docs/PIECE_MAP.md`.
 
-OBS inventory: Python files called by the engine 158, not called 1369
-OBS inventory: tests of called files only 102 of 377
+OBS inventory: Python files called by the engine 158, not called 1370
+OBS inventory: tests of called files only 102 of 378
 OBS inventory: Rust crates called 8 of 18
 OBS inventory: called files of the older analyst (its top folder and discovery) 106
 OBS inventory: slots of the loop by questions 11, a kind given from outside in 6
@@ -23,7 +23,7 @@ class given from outside, through the option named; the loop is not touched. The
 | `how_far` | the reader (the position, the bounds of every move, what was read after a move) and a move of ours | within how many own moves of the other side the move is asked what they force: at first, and once the reading stands on it (or that it is not asked again) | `hand_three`, `two_moves` | yes: the option `further`, an object of `catspace.engine.slots.HowFar` |
 | `choose` | a position and what is known | a move, what chose it, and the names of the rows it rests on | `from_topics` | not yet: one kind, inside the loop |
 | `again` | the position with the moves of the game | the legal moves whose promise is spent: after them a position stands that stood before in this game | `promise_spent`, `blind` | yes: the option `again`, an object of `catspace.engine.slots.Again` |
-| `plan` | a position where the tactics leave more than one move standing, with the moves made | the plan of each side in words, who is first, and the margin: the moves their nearest plan needs less the moves ours needs | `wishes`, `none`, `advice` | yes: the option `planner`, an object of `catspace.engine.plans.Planner` |
+| `plan` | a position where the tactics leave more than one move standing, with the moves made | the plan of each side in words, who is first, and the margin: the moves their nearest plan needs less the moves ours needs | `wishes`, `none`, `advice`, `held` | yes: the option `planner`, an object of `catspace.engine.plans.Planner` |
 | `standing` | the legal moves in the rules' order, the two bounds of each, the move in hand, the moves whose promise is spent | the moves the plan may pick among, the move in hand among them | `as_promising`, `not_shown_worse` | yes: the option `standing`, an object of `catspace.engine.slots.Standing` |
 | `execute` | the plan, the standing moves with their bounds | the standing moves that serve the plan in order, and of each tried: what the tactics say of it, their reply, the margin after it, kept or dropped; the first kept is the move | `what_if` | not yet: one kind, inside the loop |
 | `replies` | the position with the other side to move, while it thinks | its legal moves, each once, in the order their answers are read ahead | `by_stake` | yes: the option `replies`, an object of `catspace.engine.slots.Replies` |
@@ -348,7 +348,7 @@ class given from outside, through the option named; the loop is not touched. The
 | 19 | `catspace/incubator/analyst/loop` |
 | 15 | `catspace/approaches` |
 | 11 | `scripts/agenda_audit` |
-| 8 | `catspace/engine` |
+| 9 | `catspace/engine` |
 | 7 | `tools/_migration` |
 | 6 | `catspace/deployment` |
 | 6 | `catspace/incubator/analyst/watch` |
