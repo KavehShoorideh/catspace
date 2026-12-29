@@ -570,7 +570,7 @@ class Questions:
         before = P.read(b)
         self._plan_cost = max(self._plan_cost, time.time() - t0)
         emit(RD.stage("the plan", time.time() - t0, before["text"], slot="plan", kind=P.name, state=before["state"], mine=before["mine"], theirs=before["theirs"],
-                      margin=before["margin"], standing=len(stand)))
+                      margin=before["margin"], standing=len(stand), hand=u))
         t0, does = time.time(), {}
         for v in stand:
             if short():   # the moves not asked are not served

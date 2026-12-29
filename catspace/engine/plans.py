@@ -63,7 +63,7 @@ by how long they are held or by what they earn (R8, R9); a goal kept while its s
 THE KIND `shown` (2026-12-28, roadmap R9's first candidate; SYSTEM_SPEC 9, 'DERIVED FACTS', (75)): `held`, with THE MARGIN COUNTING ONLY
 WHAT WAS SHOWN: a saying served counts where the moves that serve it were shown to lose less than the other moves of the same position,
 and a saying hurt counts where the moves that hurt it were shown to lose more (by the outside program, in sleep, on games of people;
-chosen on some games and read once on games held out: `explain/sayings.py`, `choose`). The list is a file made by that program
+chosen on some games and read on games held out: `explain/sayings.py`, `choose`). The list is a file made by that program
 (`SHOWN_FILE`), with the counts it rests on; the engine reads the list only, and no outside program is asked at play. WHY NOT `advice`
 (kept): it counts every saying one, and some point the wrong way on the same measure. Still an order among moves the tactics hold equal.
 NOT IN IT, named: the sayings of the other side as a plan to stop; a saying weighed by what it earns; a goal held across moves (R6).

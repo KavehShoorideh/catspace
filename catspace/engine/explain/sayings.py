@@ -18,12 +18,13 @@ REUSED, searched first (AGENTS rule 13; `piece_index search saying good harm cal
 sayings that speak, the count of a word's rows, served or hurt), `leads_to.kept` and `leads_to.safe`, `budget`.
 INTERFACE (written before the body).
   `marks(fen, moves) -> (speak, [{saying: +1 or -1}])`   the sayings that speak to the side to move at `fen`, and for each move (uci) those it serves
-                                        or hurts (only sayings that speak there).
+                                        or hurts, AS THE PLANNER COUNTS IT (a saying that speaks there, or that the move
+                                        makes speak: mended 2026-12-29 after the review; before, only those that speak there).
   `table(rows) -> {(saying, kind, set): {...}}`   `rows`: what `_position` gives; `kind` in `served`, `hurt`; `set` in `SETS`.
   `verdict(cell) -> str`                `lower loss`, `higher loss`, `not told apart`, or `too few`.
   `shown(table) -> {"served": [...], "hurt": [...]}`   the sayings told apart the good way. `margin(marks, kept)`; `order_test(rows, kept, set)`:
                                         inside one position, the moves of the greatest margin against the others. `... sayings choose [cut]`: the
-                                        sayings shown on the games numbered below `cut`, the order they give read once on the games held out,
+                                        sayings shown on the games numbered below `cut`, the order they give read on the games held out,
                                         written to `SHOWN_FILE` (`rules/derived/chess_advice_shown.json`, which `plans.Shown` reads at play).
                                         `pick_test(rows, kept, set)`: the moves `kept` puts first less the moves every saying counted one puts
                                         first, the same position. `weighed(table)`: `shown` with each saying's size as its weight (a candidate).
@@ -33,8 +34,8 @@ INTERFACE (written before the body).
                                         it in `paths.experiment("explain", "sayings_wait.json")`. Needs no outside program.
   `python -m catspace.engine.explain.sayings [name]`   reads the positions `leads_to` kept under `name`, prints OBS lines and the table, keeps it in
                                         `paths.experiment("explain", "sayings.json")`; `print` shows it again.
-Takes: the kept rows of `leads_to.py`. Gives: a table, saying by saying, with the count of positions each line rests on. Who calls: nobody yet;
-R9 may take the order of sayings from it. Writes only under `artifacts/`.
+Takes: the kept rows of `leads_to.py`. Gives: a table, saying by saying, with the count of positions each line rests on. Who calls: a person;
+the list `choose` writes (`SHOWN_FILE`, under `rules/derived/`) is read by `plans.Shown` at play. Else writes only under `artifacts/`.
 NOT IN IT, named: the three ways not read by `plans.Advice` (`attack`, `advance`, `nearer`); a saying followed over several moves (one move is
 read: a saying whose word cannot move in one move is never served here); a context beside the saying speaking; the worth over whole games.
 """
@@ -75,7 +76,7 @@ def marks(fen: str, moves: list) -> tuple[list, list]:
     for u in moves:
         x = b.copy(stack=False)
         x.push(chess.Move.from_uci(u))
-        out.append({e[0]: e[5] for e in a._each(x) if e[5] and e[0] in speak})
+        out.append({e[0]: e[5] for e in a._each(x) if e[5]})   # as the planner counts (`Advice._each`): also a saying the move makes speak
     return speak, out
 
 
@@ -103,10 +104,11 @@ def table(rows: list) -> dict:
             if which == "all" and not r["loud_kept"]:
                 continue
             ms = [m for m in r["moves"] if _in(which, m[0])]
-            for a in r["speak"]:
+            # a saying that speaks here, or that some move here makes speak (the planner counts both: `Advice._each`; the review of 2026-12-29)
+            for a in sorted(set(r["speak"]) | {x for m in ms for x in m[2]}):
                 for kind, sign in zip(KINDS, (1, -1)):
                     c = cells.setdefault((a, kind, which), {"speaks": 0, "diffs": [[], []], "by_game": {}, "near": [0.0, 0.0], "played": 0, "played_of": 0, "share": 0.0})
-                    c["speaks"] += 1
+                    c["speaks"] += a in r["speak"]
                     yes = [m for m in ms if m[2].get(a) == sign]
                     no = [m for m in ms if m[2].get(a) != sign]
                     if not yes or not no:
@@ -171,7 +173,7 @@ def margin(g: dict, kept: dict | None) -> float:
     `kept` (what `shown` gives) only a saying shown good where served counts as served, and only one shown bad where hurt counts as hurt."""
     if kept is None:
         return sum(g.values())
-    w = kept.get("weight")   # {saying: {"served": size, "hurt": size}}: the size of the loss told apart, in place of one (`weighed`)
+    w = kept.get("weight") if kept.get("weighed") else None   # {saying: {"served": size, "hurt": size}}: the size of the loss told apart, in place of one (`weighed`)
     return (sum(w[a]["served"] if w else 1 for a, d in g.items() if d > 0 and a in kept["served"])
             - sum(w[a]["hurt"] if w else 1 for a, d in g.items() if d < 0 and a in kept["hurt"]))
 
@@ -180,7 +182,7 @@ def weighed(tb: dict, which: str = "quiet safe") -> dict:
     """THE SAYINGS SHOWN, EACH WITH THE SIZE IT WAS SHOWN AT: what `shown` gives and, as its weight, the size of the mean loss difference of the
     same table (served: how much less the serving moves lose; hurt: how much more the hurting moves lose). A candidate, measured beside `shown`."""
     k = shown(tb, which)
-    return {**k, "weight": {a: {x: abs(tb[(a, x, which)]["mean"]) for x in KINDS if a in k[x]} for a in set(k["served"]) | set(k["hurt"])}}
+    return {**k, "weighed": True, "weight": {a: {x: abs(tb[(a, x, which)]["mean"]) for x in KINDS if a in k[x]} for a in set(k["served"]) | set(k["hurt"])}}
 
 
 def order_test(rows: list, kept: dict | None, which: str = "quiet safe") -> dict:
@@ -226,7 +228,7 @@ def pick_test(rows: list, kept: dict, which: str = "quiet safe") -> dict:
 
 def choose(cut: int) -> None:
     """`... sayings choose [cut]`: the sayings shown good on THE CHOOSING GAMES (the games numbered below `cut`), and the order they give among
-    moves read ONCE on the games held out (the rest), beside the order of every saying counted one. Writes `SHOWN_FILE`."""
+    moves read on the games held out (the rest; how many times they were read is said where the numbers are written), beside the order of every saying counted one. Writes `SHOWN_FILE`."""
     with open(paths.experiment("explain", MARKS)) as f:
         rows = [json.loads(line) for line in f]
     fit, held = [r for r in rows if r["game"] < cut], [r for r in rows if r["game"] >= cut]

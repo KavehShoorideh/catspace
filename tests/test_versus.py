@@ -48,3 +48,17 @@ def test_a_game_that_ends_gives_each_kind_its_own_points_and_the_kind_asked_is_t
     assert [r["ended"] for r in rows] == ["checkmate", "checkmate"] and [r["a_points"] for r in rows] == [0.0, 1.0]
     assert V._make({"planner": "none", "again": "blind"}).options == {"planner": "none", "again": "blind"}
     assert V._make({"loop": "as_built"}).name == "as_built" and V._make({}).name == "by_questions"
+
+
+def test_what_the_plan_did_at_a_decision_is_read_from_the_last_asking_and_tells_a_changed_move_from_the_move_in_hand():
+    from catspace.engine import versus as VS
+    st = lambda *ds: {"stages": [{"data": d} for d in ds]}
+    plan = {"slot": "plan", "hand": "e2e4", "standing": 3}
+    assert VS.plan_use(st()) == "not reached"
+    assert VS.plan_use(st({"slot": "plan", "named": False})) == "one move stands"
+    assert VS.plan_use(st({"slot": "plan", "named": False, "why": "time"})) == "no time"
+    assert VS.plan_use(st(plan, {"slot": "execute", "kept": False, "move": "g1f3"})) == "served nothing kept"
+    assert VS.plan_use(st(plan, {"slot": "execute", "kept": True, "move": "g1f3"})) == "chose another move"
+    assert VS.plan_use(st(plan, {"slot": "execute", "kept": True, "move": "e2e4"})) == "kept the move in hand"
+    assert VS.plan_use(st(plan, {"slot": "execute", "kept": True, "move": "g1f3"}, {"slot": "plan", "named": False})) == "one move stands"   # the last asking
+

@@ -49,5 +49,21 @@ def test_the_margin_counts_only_the_sayings_shown_and_the_order_is_read_inside_o
     assert abs(S.order_test(rows, None)["mean"] - 0.05) < 1e-9              # every saying one: two moves share the greatest margin
     pk = S.pick_test(rows, kept)   # shown puts the developing move first (loss 0.0); every saying one puts it and the castling move (0.15)
     assert pk["positions"] == 2 and pk["same"] == 0 and abs(pk["mean"] - (-0.15)) < 1e-9
-    w = {"served": ["develop", "castle"], "hurt": [], "weight": {"develop": {"served": 0.01}, "castle": {"served": 0.05}}}
+    w = {"served": ["develop", "castle"], "hurt": [], "weighed": True, "weight": {"develop": {"served": 0.01}, "castle": {"served": 0.05}}}
     assert S.margin({"develop": 1}, w) == 0.01 and abs(S.pick_test(rows, w)["mean"] - 0.15) < 1e-9   # by size the castling move alone is first
+
+
+def test_the_marks_of_a_move_are_what_the_planner_counts_for_it():
+    """The review of 2026-12-29: what is measured is what is played. For every legal move the sum of the marks is `Advice.does`'s margin,
+    also where the move makes a saying speak that did not (a piece gone home)."""
+    from catspace.engine import plans
+    b = chess.Board()
+    for u in ("e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8e7", "e1g1", "g8f6", "d2d3", "e8g8", "c1e3"):
+        b.push_uci(u)
+    A = plans.Advice()
+    before = A.read(b)
+    legal = [m.uci() for m in b.legal_moves]
+    speak, got = S.marks(b.fen(), legal)
+    assert [sum(g.values()) for g in got] == [A.does(b, chess.Move.from_uci(u), before)["margin"] for u in legal]
+    assert any(a not in speak for g in got for a in g)   # some move here makes a saying speak
+

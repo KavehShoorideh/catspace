@@ -15,8 +15,8 @@ game ends by the one rule of `interface.ended` (the rules' own ends; a position 
 `MOST` plies, which counts a half.
 What it prints (OBS lines): the score of A with one standard error taken over the PAIRS of games of one opening (the two games of
 an opening are not two draws from a hat), the games won, drawn and lost, by colour, how the games ended, what a decision of each kind
-cost in questions, what the plan did at a decision (`plan_use`: chose the move, served nothing kept, one move stands, no time, not
-reached; added 2026-12-29, roadmap R9), the slowest decision against the limit, and the smallest lead it can tell from level (two standard errors).
+cost in questions, what the plan did at a decision (`plan_use`: chose another move than the tactics had in hand, kept the move in hand, served
+nothing kept, one move stands, no time, not reached; added 2026-12-29, roadmap R9), the slowest decision against the limit, and the smallest lead it can tell from level (two standard errors).
 Takes: two kinds as `option=value[,option=value]` (the options of `engine()`: loop, proposer, planner, standing, again; an empty word is the
 engine with no option). Gives: the rows (one a game) in FILE as JSON lines, and the OBS lines.
 INTERFACE: `plan_use(record) -> word`; `kind(text) -> options`; `play_pair(job) -> [row, row]`; `lines(rows, a, b) -> OBS lines`; `run(a, b, openings, seed, plies, to) -> OBS lines`.
@@ -67,20 +67,26 @@ def _make(options: dict):
     return engine(o.pop("loop"), **o) if "loop" in o else engine(**o)
 
 
-PLAN_USE = ("chose", "served nothing kept", "one move stands", "no time", "not reached")   # what the plan did at a decision (`plan_use`)
+PLAN_USE = ("chose another move", "kept the move in hand", "served nothing kept", "one move stands", "no time", "not reached")   # `plan_use`
 
 
 def plan_use(rec: dict) -> str:
-    """WHAT THE PLAN DID AT ONE DECISION, read from the record's stages (the slots `plan` and `execute` of the loop by questions): it `chose`
-    the move (a move that serves it was kept), it was named and `served nothing kept`, `one move stands` by the tactics so none was
-    named, there was `no time` for it, or the stage of the plan was `not reached` (a mate in hand, a planner of the kind none)."""
+    """WHAT THE PLAN DID AT ONE DECISION, read from the record's stages (the slots `plan` and `execute` of the loop by questions), of the
+    LAST time the plan was asked in the decision: a move that serves it was kept and it is `another move` than the tactics had in hand, or
+    it is `the move in hand` itself (the plan agrees and changes nothing); it was named and `served nothing kept`; `one move stands` by
+    the tactics so none was named; there was `no time` for it; or the stage of the plan was `not reached` (a mate in hand, a planner of
+    the kind none, a reading the limit cut). MENDED 2026-12-29 after the review: before, a kept move that was the move in hand counted
+    as chosen, and the first asking was read, not the last. SAID: a kept move the further asking of the move in hand then refuses
+    still counts here; a plan cut by the time between its moves counts as `served nothing kept`."""
     st = [x["data"] for x in rec.get("stages", ())]
-    plan = next((d for d in st if d.get("slot") == "plan"), None)
-    if plan is None:
-        return PLAN_USE[4]
+    at = max((i for i, d in enumerate(st) if d.get("slot") == "plan"), default=None)
+    if at is None:
+        return PLAN_USE[5]
+    plan = st[at]
     if plan.get("named") is False:
-        return PLAN_USE[3] if plan.get("why") == "time" else PLAN_USE[2]
-    return PLAN_USE[0] if any(d.get("slot") == "execute" and d.get("kept") for d in st) else PLAN_USE[1]
+        return PLAN_USE[4] if plan.get("why") == "time" else PLAN_USE[3]
+    kept = next((d for d in st[at:] if d.get("slot") == "execute" and d.get("kept")), None)
+    return PLAN_USE[2] if kept is None else PLAN_USE[1] if kept.get("move") == plan.get("hand") else PLAN_USE[0]
 
 
 def play_game(opening: list, white: dict, black: dict, seconds: float = SECONDS, most: int = MOST) -> dict:

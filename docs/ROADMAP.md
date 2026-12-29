@@ -77,7 +77,7 @@ HOW TO RUN WHAT EXISTS (from the repository root, with `.venv/bin/python`).
   across the cores, play it in ONE process and watch its memory. State a CPU, memory and disk budget for every run and sub-agent.
 - The design check: `scripts/check_analysis_one_design.py`, must end `RESULT: ALL CHECKS PASS`.
 - Rust: build with `../../.venv/bin/maturin develop --release --offline` from `rust/threats_reader`; always `--offline`.
-- Known red on `main`: four guard tests (item R3). They are not caused by the item at hand.
+- Known red on `main`: four guard tests (item R3), and far more in the files of the older engine (item R23, found 2026-12-29). They are not caused by the item at hand.
 
 WHAT A SESSION DOES. Read section 3 for the item marked NEXT, read its block, do it, close it (the rule is at the top).
 
@@ -210,10 +210,10 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R3 | The four failing guard tests: certificates remade | OPEN |
 | R4 | The positions that a change broke, traced | OPEN |
 | R5 | A first reader of the knowledge: the plan proposer names goals from the advice | CLOSED 2026-12-27 |
-| R6 | A plan held across moves, and goals in sequence | OPEN (after R8, re-ordered 2026-12-28; lines added by R16 and R21) |
+| R6 | A plan held across moves, and goals in sequence | NEXT (steps 1 and 2 done 2026-12-29; left: a goal of more than one move, the working goal) |
 | R7 | The tactical losses, the bin too shallow first (re-ordered by R20) | OPEN (step 1 done; step 2 after R6, R12, R15) |
-| R8 | Is the advice good: each concept and saying measured against games, its life beside its worth | NEXT (widened 2026-12-28) |
-| R9 | The smallest learning loop that keeps something play uses | OPEN |
+| R8 | Is the advice good: each concept and saying measured against games, its life beside its worth | CLOSED 2026-12-29 |
+| R9 | The smallest learning loop that keeps something play uses | OPEN (first candidate through 2026-12-29; the gate not called; D9) |
 | R10 | The words of the tree: four shapes, and a reader along a line | WAITS on D3 |
 | R11 | The engine behind UCI, and a score of whole games at a fixed budget | CLOSED 2026-12-27 |
 | R12 | Every step of a decision rests on a rule, a definition or a named statistic: held by a check | OPEN |
@@ -226,6 +226,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R20 | Where the games against the outside program are lost: the first losing decision of each, sorted | CLOSED 2026-12-27 |
 | R17 | The engine's pieces under `catspace/incubator`: the wheel leaves that folder out | OPEN |
 | R18 | The match sees only large changes: four matches of one engine spread from 0.240 to 0.320 | CLOSED 2026-12-27 |
+| R23 | The whole suite: it does not end in five hours, 87 tests red of 3024 run | OPEN (found 2026-12-29) |
 | R22 | The loop's choices of where and how far to read, each behind a written interface, in the inventory | CLOSED 2026-12-28 |
 
 ### R0. This file; the knowledge work accounted for. CLOSED 2026-12-27
@@ -353,16 +354,19 @@ OBS: 300 games of the pool `2500` from ply 10 on, 66699 cases of 33 sayings; 165
 - MOST GOALS WAIT A TURN: still served by some move a turn on: mend the back rank 0.987 (3756 cases), develop 0.967 (3921), castle
   0.942 (1258), knight off the rim 0.941, guard the loose 0.928 (9874), queen not early 0.917, rook to the open file 0.906 (4563).
 - SOME ARE CHANCES THAT PASS: play the discovery 0.532 (94), take the opposition 0.538 (78), hold the third rank 0.603 (58), counter
-  in the centre 0.642 (770), double the rooks 0.676 (589), trade pieces when ahead 0.677 (982), knight to the outpost 0.721 (1332).
-- IT AGREES WITH THE LIFE OF THE FACTS (R8 step 1): what no reply ends (not developed, has castled) is what waits; what a reply ends
-  is the chance that passes. So (74)'s reading stands as a direction: a goal of the first kind can be HELD AS A PLAN and served
+  in the centre 0.642 (770), double the rooks 0.676 (589), trade pieces when ahead 0.677 (982), blockade the passed pawn 0.715
+  (1454), trade pawns when behind 0.717 (3090), knight to the outpost 0.721 (1332). No error is given: the cases of one game are
+  not independent, and the lowest lines rest on under a hundred cases.
+- READ BESIDE THE LIFE OF THE FACTS (R8 step 1; a reading of two tables, no number joins them): what no reply ends (not developed,
+  has castled) is what waits here. So (74)'s reading stands as a direction, not more: a goal of the first kind can be HELD AS A PLAN and served
   when nothing presses; one of the second kind is for the move at hand.
 - NOT SHOWN: that waiting costs nothing. The table says the chance is still there, not that the move played in its place was as
   good; and a goal that waits for ever is never served.
-THE COST OF `held` AND `shown` IN PLAY (R1's tool for two kinds, `versus`): see R9 below; the questions asked a decision are level.
+THE COST IN PLAY: `versus` (R9 below) was played for `shown` and `advice`, not for `held` by itself (its choice is `advice`'s by the
+test); it prints the questions asked a decision, not the planner's seconds. The match of `advice` prints those (R9).
 LEFT IN R6 AFTER STEP 2: (a) THE working goal: the table of R8 gives each saying a size, and `shown` names fewer goals than `held`,
-but still several at once; (b) a goal of more than one move; (d) as above. The `done when` (R1 measures it) is met for cost and
-for play (level); the plan said at each move is met only where a plan is named.
+but still several at once; (b) a goal of more than one move; (d) as above. The `done when` is NOT met whole: R1 measured `advice` and `shown`, not `held` by name; the plan is said only
+where a plan is named.
 
 ### R7. The tactical losses that are left. OPEN (step 1 done 2026-12-27; re-ordered 2026-12-28: step 2 waits for R6, R12, R15)
 
@@ -453,27 +457,32 @@ other moves of the same set, by the outside program's loss in hundredths of expe
 its unit; a line is told apart past 2.0 standard errors with one sign in both halves and 30 positions or more (INVENTED, in
 `limits.py`). One run; directions. The whole table: `artifacts/experiments/explain/sayings_big_tables.txt`, printed again by
 `python -m catspace.engine.explain.sayings again`.
-OBS: 30000 positions of 3000 games, 964186 moves read, 41 sayings spoke of the 41 read; 2488 s on 9 workers, the parent held 341 MiB.
+OBS: 30000 positions of 3000 games, 964186 moves read, 41 sayings spoke of the 41 read; 2384 s on 9 workers, the parent held 431 MiB.
+RUN TWICE: the review of 2026-12-29 (below, under R9) found that the marks left out a saying a move MAKES speak, which the planner
+counts; mended, run again, and the numbers here are of the second run (the first is kept beside it, `..._before_review.txt`).
 - SERVED AND LOSING LESS, among quiet safe moves (difference, standard error, positions with both kinds of move): develop -5.92
   (0.13; 8906), king out of the open centre -5.61 (1.74; 112), double the rooks -5.03 (0.74; 770), knight to the outpost -4.46
   (0.59; 1699), storm the other wing -4.05 (1.17; 272), rook to the open file -4.04 (0.24; 5595), attack with opposite bishops
-  -3.66 (0.89; 441), knight off the rim -3.60 (0.50; 1204), rook to the seventh -3.53 (0.56; 1482), counter in the centre -3.00
-  (0.46; 1213), blockade the passed pawn -2.96 (0.51; 1468), castle -2.73 (0.24; 3157), queen not early -2.20 (0.24; 3011), guard
-  the loose -1.87 (0.09; 19488), open with the lead in development -1.81 (0.25; 3334), break the pin -1.66 (0.17; 5816), restrict
-  the piece -1.12 (0.14; 8470).
+  -3.66 (0.89; 441), knight off the rim -3.60 (0.50; 1204), rook to the seventh -3.53 (0.56; 1482), counter in the centre -3.06
+  (0.46; 1218), play the discovery -3.04 (0.70; 822), castle -2.73 (0.24; 3157), queen not early -2.20 (0.24; 3011), guard
+  the loose -1.87 (0.09; 19488), open with the lead in development -1.81 (0.25; 3334), break the pin -1.66 (0.17; 5816), blockade the
+  passed pawn -1.41 (0.49; 1745), restrict the piece -0.95 (0.14; 8604).
 - SERVED AND LOSING MORE, the sayings that point the wrong way as they are written: take the centre +3.54 (0.36; 3702), free the bad
   bishop +2.58 (0.37; 1706), mend the back rank +2.01 (0.12; 7527), trade the attackers +1.41 (0.18; 8166). TRACED for take the
   centre: its `when` is `some piece is not developed`, so it speaks through the whole opening and the moves it is set against
   include the developing ones; what the line says is that the `when` is too wide, not that the centre is bad.
-- HURT AND LOSING MORE, the largest: keep the bind +7.07 (2.13; 161), open with the lead in development +5.64, develop +5.31 (0.14;
-  7804), open for the bishop pair +4.61, second weakness +4.21, knight to the outpost +4.09, keep the shield +3.69 (0.09; 22259).
+- HURT AND LOSING MORE, the largest: keep the bind +7.07 (2.13; 161), open with the lead in development +5.64, king out of the open
+  centre +5.14 (1.86; 100), open for the bishop pair +4.61, knight to the outpost +4.09, keep the shield +3.69 (0.09; 22259), develop
+  +3.55 (0.10; 18955: a piece gone home counts here now), second weakness +3.28, knight off the rim +3.15 (0.14; 12578: a knight
+  sent to the rim). TWO OF THE LIST ARE NOT SUPPORT FOR THE SAYING'S DIRECTION: for free the bad bishop and trade the attackers the
+  moves that serve AND the moves that hurt both lose more: touching the word goes with worse moves either way.
 - THE CONTEXT TURNS A SIGN: rook to the seventh, served, among all quiet moves loses MORE (+6.09, 0.56; 3296) and among the safe
   ones LESS (-3.53): a rook put on the seventh where it can be taken. So a saying is read with the tactics, not before them.
 - MANY SAYINGS SPEAK AND CAN SELDOM BE SERVED IN ONE MOVE: rook to the seventh speaks in 27042 positions and a safe quiet move
-  serves it in 1482; knight to the outpost 18083 and 1699; make a passed pawn 12675 and 347; second weakness 11367 and 1213. This
+  serves it in 1482; knight to the outpost 18083 and 1699; make a passed pawn 12675 and 347. This
   is the size of what a goal of more than one move would open (R6, left).
-- ELEVEN SAYINGS NO QUIET MOVE CAN SERVE OR HURT (the trades and the `keep` sayings: their word moves by a capture): among all
-  moves, trade when cramped -10.98 (0.46; 5277), trade pieces when ahead -4.17 (0.98; 2032), trade pawns when behind -1.16.
+- THE TRADES ARE SERVED BY CAPTURES ONLY, and a saying whose way is `hold` can be hurt and never served, by how it is read. Among
+  all moves: trade when cramped -10.98 (0.46; 5277), trade pieces when ahead -4.17 (0.98; 2032), trade pawns when behind -1.16.
 - PEOPLE FOLLOW THE SAYINGS MORE THAN CHANCE WOULD: the move played serves develop in 0.347 of the positions against 0.144 by
   chance; castle 0.324 against 0.073; guard the loose 0.309 against 0.220.
 WHAT R8 DOES NOT SAY: these are differences among moves of positions people reached, by one outside program at depth 12; a saying
@@ -492,45 +501,66 @@ the gate of `rust/engine/learn`; play reads what was kept. The first candidate c
 Done when: one thing proposed by a program, kept by the gate, read by the engine, and measured by R1.
 Size: several sessions; to be broken down when it is next.
 FIRST CANDIDATE, DONE 2026-12-29 (SYSTEM_SPEC 9, 'DERIVED FACTS', (75); `explain/sayings.py` `choose`, `plans.Shown`, the file
-`rules/derived/chess_advice_shown.json`; `tests/test_plans.py`, `tests/test_sayings.py`). One run of each; directions.
-- PROPOSED BY A PROGRAM: on the 2000 choosing games (20000 positions) the sayings told apart among quiet safe moves: 17 served and
-  losing less, 17 hurt and losing more; 4 served and losing MORE are left out and marked (free the bad bishop, mend the back rank,
+`rules/derived/chess_advice_shown.json`; `tests/test_plans.py`, `tests/test_sayings.py`, `tests/test_versus.py`). One run of each;
+directions. The printed lines are kept under `artifacts/experiments/explain/` (`sayings_choose.txt`, `versus_*.txt`, `match_*.txt`).
+- PROPOSED BY A PROGRAM: on the 2000 choosing games (20000 positions) the sayings told apart among quiet safe moves: 18 served and
+  losing less, 19 hurt and losing more; 4 served and losing MORE are left out and marked (free the bad bishop, mend the back rank,
   take the centre, trade the attackers).
 - CHECKED ON GAMES HELD OUT (1000 games, 10000 positions; the game the unit of the error). Inside one position, the moves the order
   puts first less the moves `advice` (every saying one) puts first, loss in hundredths of expected score: among quiet safe moves
-  `shown` -0.51 (se 0.08; in 5617 of 9948 positions the two put the same moves first), among quiet moves -0.46 (0.11), among all
-  moves -0.12 (0.16, not told apart). The candidate `weighed` (each shown saying by the size it was told apart at): -0.83 (0.12),
-  -0.65 (0.16), -0.11 (0.20). SAID: the held-out games were read three times, not once: the paired line and `weighed` were added
-  after the first reading. The first reading (the moves of the greatest margin less the others: `advice` -3.02, se 0.17; `shown`
-  -3.79, se 0.17, quiet safe) pointed the same way.
+  `shown` -0.64 (se 0.09; in 4950 of 9948 positions the two put the same moves first), among quiet moves -0.72 (0.11), among all
+  moves -0.03 (0.17, not told apart). The candidate `weighed` (each shown saying by the size it was told apart at): -1.20 (0.13),
+  -0.94 (0.17), +0.28 (0.21). The moves of the greatest margin less the others, quiet safe: `advice` -2.79 (0.16), `shown` -3.61
+  (0.16), `weighed` -4.05 (0.18).
+  SAID: THE HELD-OUT GAMES WERE NOT READ ONCE. They were read at each of five printings: the first; after the paired line was
+  added; after `weighed` was added; and twice after the review's mends below. Every reading pointed the same way; the size is not
+  to be leaned on. 130 of the 10000 held-out positions also occur in a choosing game (found by the review).
 - READ BY THE ENGINE: the kind `shown` behind `PLANNERS` (and the UCI option, and `interface.SLOTS`).
-- MEASURED IN PLAY (`python -m catspace.engine.versus`, 200 openings each played twice): `shown` against `advice` 0.506 of 400 games
-  (won 79, drawn 247, lost 74; one standard error 0.016): LEVEL. Cost: questions a decision, mean 8.45 against 8.32; the slowest
-  decision 5.09 s; 1382 s by the clock on 9 workers. 232 of the 400 games ended by threefold repetition.
-- AGAINST THE DEFAULT PLANNER `wishes`, the same 200 openings: `shown` 0.544 of 400 games (won 82, drawn 271, lost 47; one standard
-  error 0.014; 1704 s); `advice` 0.579 (won 103, drawn 257, lost 40; one standard error 0.014; 1681 s). R18's run of `advice`
-  against `wishes` (0.514, level) was before R16 and R7 changed the engine; this is the first since. TRACED: the 143 decided games
-  of the second match all end in checkmate, both colours score alike (0.575 white, 0.583 black), games opened and read.
-- WHAT THE PLAN DOES AT A DECISION (`versus` now counts it, `plan_use`): of 20331 decisions of `advice`, the plan chose the move in
-  0.353, was named and served nothing kept in 0.219, and one move stood by the tactics in 0.422; of 20293 of `wishes`: 0.232,
-  0.310, 0.454. So the plan chooses the move in a third of the decisions: its order is not a small thing in play.
-- AGAINST THE OUTSIDE PROGRAM (the standing match, `measure run --parts match --kind planner=advice`; one match, 588 s): 0.415 of
-  200 (won 66, drawn 18, lost 100; one standard error 0.032) where the baseline of the default has 0.370; two such matches differ
-  by chance by up to about 0.09, so this one match does not say it. Cost beside it: questions a decision mean 7.74 (baseline
+- MEASURED IN PLAY, head to head (`python -m catspace.engine.versus`, the same 200 openings each played twice, 400 games):
+  `shown` against `advice` 0.524 (won 82, drawn 255, lost 63; one standard error 0.014; 1300 s): not told from level;
+  `shown` against the default `wishes` 0.562 (won 84, drawn 282, lost 34; 0.013; 1631 s);
+  `advice` against the default `wishes` 0.581 (won 104, drawn 257, lost 39; 0.014; 1557 s; played twice tonight: 0.579 the first).
+  R18's run of `advice` against `wishes` (0.514, level) was before R16 and R7 changed the engine; these are the first since.
+  TRACED: the decided games end in checkmate, both colours score alike, games opened and read; the play on both sides is weak
+  (pieces sent home, moves repeated), and 236 to 266 of 400 games end by threefold repetition.
+  Cost: questions asked a decision, mean 8.47 to 8.78 for the sayings kinds against 8.13 to 8.26 for `wishes`; the slowest decision
+  5.14 s; `versus` prints no seconds a decision.
+- WHAT THE PLAN DOES AT A DECISION (`versus` counts it, `plan_use`, read from the record): of 20324 decisions of `advice`, the plan
+  chose ANOTHER MOVE than the tactics had in hand in 0.261, kept the move in hand in 0.092, was named and served nothing kept in
+  0.220, and one move stood by the tactics in 0.421; of 20283 of `wishes`: 0.162, 0.071, 0.310, 0.454. So the plan changes the move
+  in a quarter of the decisions of `advice` and a sixth of those of `wishes`.
+- AGAINST THE OUTSIDE PROGRAM (the standing match, 200 games a match, about 590 s each): `advice`, four matches: 0.415, 0.375,
+  0.338, 0.360, mean 0.372 of 800 games (one standard error 0.016); the default, three matches of the same night: 0.347, 0.375,
+  0.315, mean 0.346 of 600 (0.018); the baseline on file has 0.370. `advice` less the default +0.026, one standard error of the
+  difference 0.024: THE SAME WAY AND NOT TOLD APART. Cost of a decision, first match of `advice`: questions mean 7.74 (baseline
   7.82), seconds median 0.162 (0.107), the plan and its execution 63 in a hundred of the seconds of our decisions.
-- SO, three things, each one run: (i) the list learned in sleep orders the moves of people's positions a little better than every
-  saying counted one (under one hundredth of expected score a position) and is level with it over whole games, even a little
-  behind it against `wishes` (0.544 to 0.579, not told apart from each other by the match of the two: 0.506); (ii) BOTH sayings
-  planners beat the default planner head to head, by three and by five standard errors; (iii) against the outside program the
-  direction is the same and inside chance. `shown` is NOT made the default. WHETHER `advice` SHOULD BE is R21's question (a change
-  of default follows the numbers); it is put to Kaveh as D9 below with the matches repeated, not changed tonight: the default is
-  what the baseline, the measure's `KIND` and its test name.
+- SO, each from one or a few runs: (i) the list learned in sleep orders the quiet moves of people's positions a little better
+  than every saying counted one (under one hundredth of expected score a position; nothing among all moves) and is not told from
+  it over whole games; (ii) BOTH sayings planners beat the default planner head to head, each well past two standard errors;
+  (iii) against the outside program the direction is the same and inside chance, and a kind may beat its twin by something only
+  the twin allows (`versus`, its head). `shown` is NOT made the default. Whether `advice` should be is put to Kaveh as D9.
+THE REVIEW, DONE 2026-12-29 (an independent reader, given the code and the written numbers, not the conclusions). Confirmed and
+mended: (1) THE MARGIN MEASURED WAS NOT THE MARGIN PLAYED: the marks left out a saying a move makes speak, which the planner counts
+as hurt (by the reader's own count on 30 positions the two differed on 112 of 595 moves); the marks and the table now count as `Advice._each` does, a test
+holds the two equal for every legal move of a position, the table was run again and the list gained three entries (served: play
+the discovery; hurt: king out of the open centre, knight off the rim), and the two matches of `shown` were played again (before:
+0.506 against `advice`, 0.544 against `wishes`). (2) `plan_use` counted as chosen a kept move that WAS the move in hand, and read
+the first asking of a decision, not the last: mended, the stage of the plan now names the move in hand, tested, the match played
+again (the first count said `chose` 0.353). (3) Wrong words in R8 (`eleven sayings no quiet move can serve or hurt`), a wrong
+figure of memory, numbers with no printed file: corrected, and the printings kept. (4) Claims that said more than the numbers:
+reworded in R6 and here. Found right by the reader: the error with the game as unit; the split in the code; the signs of `fewer`
+and `hold`; `Shown` names and counts only its list; `waits` does what it says; every other number against its file.
+SAID AND NOT MENDED: the planner acts only where a margin is above zero and outlasts the reply, which the table does not model;
+the table makes 82 tests for the choice at two standard errors with no correction (most chosen lines are many errors past it);
+`leads_to` deals its chance comparison once; `Held.record` may say `served so far` of a saying `shown` counts nothing for; a
+plan cut by the time between its moves counts as `served nothing kept`.
 NOT MET, said plainly: `kept by the gate`. The check above keeps the gate's discipline in Python; the gate of `rust/engine/learn`
 (`Candidate`, `Measure`) was not called. An adapter is the next step of R9 if R9 is to be closed by its own words.
 BREAK-DOWN OF WHAT IS LEFT: (1) the adapter to the Rust gate, or Kaveh's word that the Python check stands for it; (2) `weighed` as
-a kind (the margin a number, a change to the planner's contract); (3) done above (`plan_use`): the plan chooses in a third of the decisions; left of it: why a better order of people's moves
-(`shown`) is not a better order in our own games, whose positions are not people's; (4) the source of surprises named in the
-`what` (the right trace) is not used yet: the candidate came from a table, not from a surprise.
+a kind (the margin a number, a change to the planner's contract); (3) why a better order of people's moves is not a better order
+in our own games, whose positions are not people's: the table made again on positions of the engine's own games; (4) the source of
+surprises named in the `what` (the right trace) is not used yet: the candidate came from a table, not from a surprise; (5) the
+four sayings that point the wrong way: a narrower `when` for each, as a new saying beside the old, measured by the same table.
 
 ### R10. The words of the tree. WAITS on D3
 
@@ -723,6 +753,30 @@ moves whatever `HowFar` says; how far is asked once of a move, so a kind that de
 reads the reader through five named things, and the reader's other state is not fenced off from it. Each is taken up when a kind
 that needs it is built (R9), not before.
 
+### R23. The whole suite: it does not end, and far more than four tests are red. OPEN (found 2026-12-29)
+
+Found by running `python -m pytest -q --continue-on-collection-errors` whole, which no session had done since the stock-taking
+(AGENTS.md still says `295 tests, ~4 min`; section 0 says four guard tests are red).
+OBS, one run, one core, beside other runs on the machine: 4129 tests collected; in 18000 s (the limit set) 3024 had run: 2915
+passed, 87 FAILED, 20 skipped, 2 expected to fail; then the run stood for more than two hours inside one test, holding 4.6 GiB,
+until the limit ended it. By the order of collection that test is
+`tests/test_plan79_36.py::test_every_public_item_of_the_three_crates_is_called_by_a_test_or_is_an_exception_with_a_cause`, and
+the failures sit in the files of the older engine: `tests/test_plan78_43_rust_sheet.py` 37, `tests/test_plan78_83_window.py` 13,
+`tests/test_plan78_84_cut.py` 5, `tests/test_plan79_14.py` 4, the rest one to three a file (the list as mapped:
+`artifacts/experiments/explain/suite_failed_2026_12_29.txt`; the mapping is by position in the collection and may be off by a
+test). Two opened: the Rust sheet's levels no longer agree with the reference (`test_plan78_43_rust_sheet.py:112`); a row of the
+window is read as a number and is not one (`test_plan78_83_window.py`). The tests of today's engine that were among them
+(`tests/test_measure.py`, `tests/test_engine.py`, `tests/test_piece_index.py`) pass run by themselves after the index was rebuilt;
+`tests/test_lean_index.py::test_index_finds_known_theorems` fails by itself, in 1861 s for the file: mined Lean files
+(`lean/ideas/Ideas/Mined/rule_lemma_chess_exposed_by_cases`, `..._lone_rook_attacks_its_file`) still hold `sorry` outside the names
+the test allows; files of the autumn, not of this month.
+What: (a) which of the 87 were red before this month and which a change broke (the history says, test by test); (b) the test
+that does not end: a limit on it, or the cause; (c) a suite that can be run: the tests of the engine of today as one named set
+that ends in minutes, the older engine's as another; (d) AGENTS.md's line corrected (Kaveh's file).
+Done when: one command runs the engine's own tests to the end in a stated time, every red test is either mended or listed with
+its cause, and no test runs without a limit.
+Size: one session to sort, more to mend. Needs Kaveh's word for (c) and (d), with R3 and R17.
+
 ### R12. The grounds of an explanation, held by a check. OPEN
 
 Restated 2026-12-27 after D1. Kaveh: an explanation is good when "it's based on logic and some statistics and carries
@@ -772,6 +826,7 @@ Size: one to two sessions. Needs R1 and R2; gains from R12.
 | D5 | `docs/REQUIREMENTS.md` is unread, with four questions at its end. | ANSWERED 2026-12-27: he will not read it; the questions are put to him in the chat. The file stays the main agent's gathering and binds nothing. Its open questions: is the explanation work part of the whole; what an explanation must cover to count as enough. |
 | D7 | Two UCI shells now exist: `catspace-uci` (the summer's engine, with its container) and `python -m catspace.engine.uci` (the engine of today). Which should the script name and the container mean? | Point the name at the engine of today and keep the older shell under another name; nothing is lost. Not done without his word, since it changes what the container runs. |
 | D8 | His measure of 2026-12-17 is strength at a fixed small number of positions a decision. The loop by questions stops by itself and has no limit to set. Build a limit as a kind of the loop? | Not now: print the cost beside the score, as R11 does, until a piece needs the limit. |
+| D9 | The default planner is `wishes`. Head to head `advice` scores 0.581 against it over 400 games (one standard error 0.014) and costs a small part of its time (R21); against the outside program `advice` is ahead by +0.026 with a standard error of 0.024, not told apart (R9, 2026-12-29). Make `advice` the default? | Yes, with a new baseline run the same day: the head-to-head is clear, the match does not speak against it, and `wishes` is most of a decision's time. `wishes` stays behind the door. Not done without his word: the default is what the baseline and the measure's `KIND` name. |
 | D6 | Older open points: the rule of a singular move; the B* paper not read while the piece claims to match it. | Read the paper inside R7, since `too_shallow` is the separation's bin. |
 
 Spec section 13 holds about twenty older questions with no answer. I have not sorted which still matter; that is part of R13.
@@ -787,6 +842,7 @@ Spec section 13 holds about twenty older questions with no answer. I have not so
 | 2026-12-27 | R19 | A reading keeps its limit of time: a number of positions enforced by the search's fuse, and a plan that does not begin a piece it has no time for. 0.05 seconds asked: 0.09 at most taken. The slowest decision of the match 5.10 seconds (14.01). Found: the planner `wishes` is most of a decision's time and is not counted (R21). |
 | 2026-12-27 | R7 step 1 | The door `FURTHER`: the move in hand asked what they force within three of their moves; where it falls the proposer is asked again. Against the old kind 0.569 over 400 games; against the outside program 0.362 where it was 0.287; mean loss down on all three samples. Cost: about 3.7 times the positions a decision, and a decision can overstep its time (R19). R7 stays open. |
 | 2026-12-28 | R22 | `slots.py`: the loop's choices of where and how far to read are contracts a kind is given into by name or from outside (proposer, how far, a position come back, which moves stand, the order of replies; the plan as before). The kinds of today moved out of the loop unchanged: the fixed parts of the measure printed THE SAME. The table of slots is in the inventory and its check holds it. Nothing learned is in a slot yet. |
+| 2026-12-29 | R8 | The worth of each concept at 30000 positions and the sayings one by one (`explain/sayings.py`), each line with its count: 18 sayings go with better quiet safe moves when served, 4 point the wrong way as written, many speak where no single move serves them. Life does not rank worth. Reviewed twice, mended. Leftovers into R9 (the list as a planner kind, level in play), R6 (a goal of more than one move), D9. |
 | 2026-12-27 | R20 | `lost_games.py`: every decision of the 130 lost games sorted. A lost game holds 12 losing decisions at the median; from positions not yet lost, 7 in 10 losing decisions are tactical, `too_shallow` the largest (187 of 503); from ply 21 to 60, 39 decisions in a hundred lose 150 centipawns or more. R7 is next, R6 after. |
 | 2026-12-27 | R16 | The door `AGAIN`: what a move that brings a position back promises is not counted. Against no rule: 0.542 over 400 games. The review found that every runner ended games before a third repetition stood: mended by one rule, older counts of repetition draws withdrawn. Baseline replaced. Leftovers: R6 (games ahead that are not won), R19. |
 | 2026-12-27 | REVIEW | A sub-agent checked R1, R11, R2, R5, R18 (read and run, nothing changed). Defects mended inside R16: the end of a game, the shell after a refused position, the budget asked by every runner, weak tests. Not mended, now R19: the time limit under a real clock. Claims corrected below. |
