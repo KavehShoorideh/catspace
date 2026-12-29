@@ -189,6 +189,12 @@ plan held across moves (R6) is the item that goes at those and gives a move a re
 are the items that carry the second half of the aim. R9 (learning from experience) is under discussion with Kaveh, who
 asked on the same day where the loop that learns is; its place in the order is not yet decided.
 R22 (the loop's choices as slots) was placed before R6 by Kaveh the same day and is closed; R6 is next.
+RE-ORDERED again 2026-12-28 (Kaveh: "Make sure the plan is coherent, and if it is, then go"; SYSTEM_SPEC 9, 'DERIVED FACTS',
+(71) to (73)). THE ORDER NOW: R8 widened, then R6, then R9, then R12 and R15. Why: a day's talk on how a strong player thinks
+(nine videos of one, read) ended at: the words are given, what each is worth and how long it lasts is learned. The words
+are in the repo already and the worth by a move was measured once (2026-12-19); how long a fact lasts was never measured.
+R6 holds a plan across moves, and which plan is worth holding is what R8 says; so R8 goes first. R9's place is now decided:
+after R6, reading what R8 found.
 
 ---
 
@@ -204,9 +210,9 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R3 | The four failing guard tests: certificates remade | OPEN |
 | R4 | The positions that a change broke, traced | OPEN |
 | R5 | A first reader of the knowledge: the plan proposer names goals from the advice | CLOSED 2026-12-27 |
-| R6 | A plan held across moves, and goals in sequence | NEXT (re-ordered 2026-12-28; lines added by R16 and R21) |
+| R6 | A plan held across moves, and goals in sequence | OPEN (after R8, re-ordered 2026-12-28; lines added by R16 and R21) |
 | R7 | The tactical losses, the bin too shallow first (re-ordered by R20) | OPEN (step 1 done; step 2 after R6, R12, R15) |
-| R8 | Is the advice good: each saying measured against games | OPEN |
+| R8 | Is the advice good: each concept and saying measured against games, its life beside its worth | NEXT (widened 2026-12-28) |
 | R9 | The smallest learning loop that keeps something play uses | OPEN |
 | R10 | The words of the tree: four shapes, and a reader along a line | WAITS on D3 |
 | R11 | The engine behind UCI, and a score of whole games at a fixed budget | CLOSED 2026-12-27 |
@@ -354,7 +360,12 @@ decision of a game is quiet in 58 of 109, at ply 15 at the median. From ply 21 t
 too shallow leads there (109 of 276). So: STEP 2 of R7 is too shallow again (what three moves on the move in hand does not
 show: the same question of the moves not in hand, or four moves), and the quiet first mistake of the opening is R6's.
 
-### R8. Is the advice good. OPEN
+### R8. Is the advice good. NEXT (widened and moved first 2026-12-28)
+
+WIDENED 2026-12-28 (SYSTEM_SPEC 9, 'DERIVED FACTS', (73)): beside what is below, THE LIFE of each concept: how long it stands once
+begun (deep), over how many of the other side's replies it stands (wide, one reply), who begins and who ends it. Step 1, the life,
+needs no outside program. Step 2, the worth at a size that can show contexts (2026-12-19 said about ten times its 3000 positions),
+is one long run of the outside program. Reused: `explain/leads_to.py`, `macro_states/concepts.py`, the pool of games of `explain/quiet.py`.
 
 What: for each saying, over many positions of human games where it speaks: do the moves that follow it lose less by the
 outside program than those that do not. The outside program is allowed here (measurement). Sayings that do harm are marked.
