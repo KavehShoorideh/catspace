@@ -212,3 +212,7 @@ LIFE_GAMES = 2000
 LIFE_PLIES = (1, 2, 4, 8, 16)
 # INVENTED. A row is printed only where it rests on at least so many episodes.
 LIFE_LEAST = 200
+
+# THE SAYINGS BESIDE THE OUTSIDE PROGRAM (`explain/sayings.py`, roadmap R8). INVENTED, both.
+SAYINGS_LEAST = 30       # a line of the table is read only where at least this many positions hold both kinds of move
+SAYINGS_ERRORS = 2.0     # a saying is told apart where its mean is past this many standard errors, with one sign in both halves of the games

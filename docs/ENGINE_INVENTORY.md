@@ -4,8 +4,8 @@ Written by `python -m catspace.engine.inventory`; do not edit by hand. A count b
 made and what it does not read. Nothing was moved. A file not called keeps its head in `docs/PIECE_INDEX.md` and its capability in
 `docs/PIECE_MAP.md`.
 
-OBS inventory: Python files called by the engine 157, not called 1369
-OBS inventory: tests of called files only 102 of 376
+OBS inventory: Python files called by the engine 158, not called 1369
+OBS inventory: tests of called files only 102 of 377
 OBS inventory: Rust crates called 8 of 18
 OBS inventory: called files of the older analyst (its top folder and discovery) 106
 OBS inventory: slots of the loop by questions 11, a kind given from outside in 6
@@ -34,7 +34,7 @@ class given from outside, through the option named; the loop is not touched. The
 | Files | Folder |
 |---|---|
 | 3 | `catspace` |
-| 11 | `catspace/engine` |
+| 12 | `catspace/engine` |
 | 19 | `catspace/engine/explain` |
 | 3 | `catspace/engine/macro_states` |
 | 5 | `catspace/engine/threats` |
@@ -55,6 +55,7 @@ class given from outside, through the option named; the loop is not touched. The
 - `catspace/engine/SLOTS.py`: THE CONTRACTS OF THE LOOP'S CHOICES: WHERE IT READS AND HOW FAR, EACH A SLOT A KIND IS GIVEN INTO (2026-12-28, roadmap R22; SYSTEM_SPEC 9, 'DERIVED FA
 - `catspace/engine/__init__.py`: THE ENGINE: THIS IS THE ONE INTERFACE (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); Kaveh: "a simple interface that, when loads, is abl
 - `catspace/engine/__main__.py`: THE ENGINE'S COMMAND LINE (2026-12-25, stage AJ; SYSTEM_SPEC 9, 'DERIVED FACTS', (47); the head of `catspace/engine/__init__.py`).
+- `catspace/engine/budget.py`: THE BUDGET OF A RUN: HOW MANY WORKERS AND HOW MUCH MEMORY EACH (2026-12-27, roadmap R18; SYSTEM_SPEC 9, 'DERIVED FACTS', (64); Kaveh: "you need to giv
 - `catspace/engine/by_questions.py`: THE LOOP BY QUESTIONS: TOPICS RAISED, A PROPOSER THAT GIVES OR WITHHOLDS ENERGY TOPIC BY TOPIC, A CHOICE (2026-12-25, stages AK, AL; SYSTEM_SPEC 9, 'D
 - `catspace/engine/explain/__init__.py`: THE PLAN READERS, THE MOVE LOOP AS BUILT, THE TABLE OF WORDS AND THE KNOWLEDGE DOOR, as the engine loads them. MOVED HERE 2026-12-27 from `catspace/in
 - `catspace/engine/explain/ask_net.py`: WHAT THE REASONED WAY SAYS OF THE MOVES THE READER HELD EQUAL (branch `explain`, 2026-12-22; SYSTEM_SPEC 9, "DERIVED FACTS", (12) to (14), and "A CLAI

@@ -146,7 +146,7 @@ def table(eps: list) -> dict:
     for e in eps:
         by = "board" if e["by_owner"] is None else "own" if e["by_owner"] else "other"
         r = rows.setdefault((FACTS[e["fact"]][0], e["way"], by), {"n": 0, "went": {k: 0 for k in L.LIFE_PLIES}, "stands": {k: 0 for k in L.LIFE_PLIES},
-                                                                   "wide": [0.0, 0], "wide_safe": [0.0, 0], "holds": 0, "ended": 0, "ended_by_owner": 0})
+                                                                   "wide": [0.0, 0], "wide_safe": [0.0, 0], "holds": 0, "holds_of": 0, "ended": 0, "ended_by_owner": 0})
         r["n"] += 1
         for k in L.LIFE_PLIES:
             if e["went"] >= k:
@@ -156,7 +156,9 @@ def table(eps: list) -> dict:
             if e[w] is not None:
                 r[w][0] += e[w]
                 r[w][1] += 1
-        r["holds"] += bool(e["holds"])
+        if e["holds"] is not None:   # a move that leaves the other side no reply (mate, stalemate) says nothing of the replies (the review of 2026-12-28)
+            r["holds"] += bool(e["holds"])
+            r["holds_of"] += 1
         if e["ended"]:
             r["ended"] += 1
             r["ended_by_owner"] += bool(e["ended_by_owner"])
@@ -174,13 +176,13 @@ def show(rows: dict, least: int = L.LIFE_LEAST) -> None:
         r = rows[(key, way, by)]
         print(f"OBS life | {SAID[key]:<44} | {'rises' if way > 0 else 'falls':<5} | {by:<5} | {r['n']:>6} | "
               + " ".join(f"{share(r['stands'][k], r['went'][k]):>5}" for k in L.LIFE_PLIES)
-              + f" | {share(*r['wide'])} {share(*r['wide_safe'])} {share(r['holds'], r['n'])} | {share(r['ended_by_owner'], r['ended']) if by != 'board' else '  -  '}")
+              + f" | {share(*r['wide'])} {share(*r['wide_safe'])} {share(r['holds'], r.get('holds_of', r['n']))} | {share(r['ended_by_owner'], r['ended']) if by != 'board' else '  -  '}")
 
 
 def main(argv: list) -> None:
     out = paths.experiment("explain", "life.json")
     if "worth" in argv:
-        return worth()
+        return worth(*[a for a in argv if a.endswith(".jsonl")][:1])
     if "print" in argv:
         with open(out) as f:
             show({tuple(json.loads(k)): r for k, r in ((k, _ints(r)) for k, r in json.load(f)["rows"].items())})
@@ -204,32 +206,41 @@ def main(argv: list) -> None:
     show(rows)
 
 
-def worth(least_positions: int = 2 * L.LEADS_LEAST_POSITIONS) -> None:
+def worth(name: str = "leads_to_part.jsonl", least_positions: int = 2 * L.LEADS_LEAST_POSITIONS) -> None:
     """THE LIFE BESIDE THE WORTH: for every change a quiet move makes (`leads_to.py`, its kept positions, the context `safe`), the difference it made
     to the move being near the best inside one position, beside how long such a change lasts here. Asks nothing new of the outside program."""
     from catspace.engine.explain import leads_to as T
     with open(paths.experiment("explain", "life.json")) as f:
         rows = {tuple(json.loads(k)): _ints(r) for k, r in json.load(f)["rows"].items()}
-    with open(paths.experiment("explain", "leads_to_part.jsonl")) as f:
-        kept = [json.loads(line) for line in f]
+    kept = T.kept(name)   # `name`: the file `leads_to` kept its positions under (`... life worth <name>.jsonl`)
     t = T.table(kept, keep=T.safe)
     w, n, pos = t.rates()
     k8 = L.LIFE_PLIES[-2]
-    out = []
+    out, seen = [], set()
     for i in range(2 * T.F):
-        name, way = T.NAMES[i % T.F][0], 1 if i < T.F else -1
-        key, _, who = name.partition(".")
+        fact, way = T.NAMES[i % T.F][0], 1 if i < T.F else -1
+        key, _, who = fact.partition(".")
         r = rows.get((key, way, {"mover": "own", "other": "other", "": "board"}[who]))
         if r is None or r["n"] < L.LIFE_LEAST or pos[i] < least_positions or not r["went"][k8]:
             continue
-        out.append((w[i, 1] - n[i, 1], w[i, 2] - n[i, 2], r["stands"][k8] / r["went"][k8], r["holds"] / r["n"], int(pos[i]), T.said(i)))
-    rank = lambda v: [sorted(v).index(x) for x in v]
+        # A CONCEPT THAT IS THE SAME COUNT FOR BOTH SIDES (a pawn bears on a pawn that bears on it) comes twice, as the mover's and as the
+        # other side's, with the same numbers in both tables: it is one change and is counted once (the review of 2026-12-28).
+        same = (key, way, r["n"], tuple(sorted(r["stands"].items())), int(pos[i]), round(float(w[i, 1] - n[i, 1]), 9))
+        if same in seen:
+            continue
+        seen.add(same)
+        out.append((w[i, 1] - n[i, 1], w[i, 2] - n[i, 2], r["stands"][k8] / r["went"][k8], r["holds"] / r.get("holds_of", r["n"]), int(pos[i]), T.said(i)))
+
+    def rank(v):   # the mean place of equal values
+        order = sorted(v)
+        return [order.index(x) + (order.count(x) - 1) / 2 for x in v]
+
     def spearman(a, b):
         ra, rb = rank(a), rank(b)
         ma, mb = sum(ra) / len(ra), sum(rb) / len(rb)
         return sum((x - ma) * (y - mb) for x, y in zip(ra, rb)) / (sum((x - ma) ** 2 for x in ra) * sum((y - mb) ** 2 for y in rb)) ** 0.5
     near, won, s8, holds = ([o[j] for o in out] for j in range(4))
-    print(f"OBS life beside worth: {len(out)} changes by a safe quiet move with {least_positions} positions or more ({len(kept)} positions kept by `leads_to`) "
+    print(f"OBS life beside worth: {len(out)} changes by a safe quiet move with {least_positions} positions or more ({len(kept)} positions kept by `leads_to` in `{name}`) "
           f"and {L.LIFE_LEAST} episodes or more. Rank correlation over the changes, of the share standing at {k8} plies with: the difference to near the best "
           f"{spearman(s8, near):+.2f}, its size {spearman(s8, [abs(x) for x in near]):+.2f}, material won {spearman(s8, won):+.2f}; of `no reply ends it` with: "
           f"near the best {spearman(holds, near):+.2f}, its size {spearman(holds, [abs(x) for x in near]):+.2f}, material won {spearman(holds, won):+.2f}")

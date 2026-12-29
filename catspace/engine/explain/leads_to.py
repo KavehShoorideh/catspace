@@ -19,8 +19,9 @@ INTERFACE (written before the body).
   `future(b, move, line) -> (changes at the move, changes after it, material moved, plies read)`
   `table(rows, deal=None, keep=None) -> Table`   the counts over `rows` (what a worker returns); `deal`: a seeded random generator, the changes dealt
                                at random; `keep(move) -> bool`: THE CONTEXT, the moves compared (`safe`: the move leaves no more of its own units to be taken).
-  `python -m catspace.engine.explain.leads_to [games | print]`   prints OBS lines; keeps every position in
-                               `paths.experiment("explain", "leads_to_part.jsonl")` as it comes (`print`: the tables again from what was kept).
+  `python -m catspace.engine.explain.leads_to [games [name] | print [name]]`   prints OBS lines; keeps every position in
+                               `paths.experiment("explain", name)` (`leads_to_part.jsonl` where not given) as it comes, and goes on from what
+                               that file holds (`print`: the tables again from what was kept). `kept(name) -> rows`.
 Who calls: nobody yet. What a kept claim is used for (the prior, the sentence of an explanation) is not built.
 NOT IN IT, named: a context beside the fact that changes (the claim is over every position); the future of a pool of people; a proved claim.
 """
@@ -38,6 +39,7 @@ import chess
 import chess.engine
 import numpy as np
 
+from catspace.engine import budget
 from catspace.engine.explain import limits as L
 from catspace.engine.explain import quiet as Q
 from catspace.engine.macro_states import concepts as C
@@ -88,15 +90,16 @@ def _position(job: dict) -> dict:
     mover, n, t = b.turn, b.legal_moves.count(), time.time()
     infos = Q._ENGINE.analyse(b, chess.engine.Limit(depth=L.QUIET_DEPTH, time=L.QUIET_SECONDS_MOST), multipv=n)
     best = max(i["score"].pov(mover).wdl(model="sf").expectation() for i in infos)
-    moves = []
+    moves, loud = [], []
     for info in infos:
         m = info["pv"][0]
         if b.is_capture(m) or b.gives_check(m) or m.promotion:
+            loud.append({"move": m.uci(), "expected": info["score"].pov(mover).wdl(model="sf").expectation()})   # kept since 2026-12-28, read by `sayings.py`
             continue
         at, later, mat, read = future(b, m, info["pv"][1:])
         moves.append({"move": m.uci(), "expected": info["score"].pov(mover).wdl(model="sf").expectation(), "at": at, "later": later, "material": mat,
                       "read": read})
-    return {**job, "moves_legal": n, "best": best, "moves": moves, "in_check": b.is_check(), "seconds": time.time() - t,
+    return {**job, "moves_legal": n, "best": best, "moves": moves, "loud": loud, "in_check": b.is_check(), "seconds": time.time() - t,
             "depth": min(i.get("depth", 0) for i in infos)}
 
 
@@ -209,8 +212,8 @@ def _tables(rows: list, secs: float) -> None:
     short = sum(1 for r in rows for m in r["moves"] if m["read"] < L.LEADS_HORIZON)
     print(f"OBS leads_to: {len(rows)} positions of {len({r['game'] for r in rows})} games of the pool `{L.POOL}`, {moves} quiet moves, every move scored "
           f"by the outside program at depth {L.QUIET_DEPTH} ({cut} positions cut at {L.QUIET_SECONDS_MOST} s); the future of a move is the outside "
-          f"program's line, {L.LEADS_HORIZON} plies ({100 * short / max(moves, 1):.0f} percent of the lines were shorter); {os.cpu_count()} workers, "
-          f"{secs:.0f} s; {F} facts, each rising and falling")
+          f"program's line, {L.LEADS_HORIZON} plies ({100 * short / max(moves, 1):.0f} percent of the lines were shorter); the positions took "
+          f"{sum(r['seconds'] for r in rows):.0f} s of one core in all, this run {secs:.0f} s on {budget.WORKERS} workers; {F} facts, each rising and falling")
     t, dealt = table(rows), table(rows, random.Random(L.SEED))
     _show("the expected score of the move", t, dealt, 0, "expected score")
     _show(f"the move is within {L.QUIET_NEAR[0]} of the best", t, dealt, 1, "of the moves")
@@ -227,24 +230,47 @@ def _tables(rows: list, secs: float) -> None:
     print(f"OBS leads_to: the tables took {time.time() - t0:.1f} s")
 
 
-def main() -> None:
-    part = paths.experiment("explain", "leads_to_part.jsonl")
-    if len(sys.argv) > 1 and sys.argv[1] == "print":
+def kept(name: str = "leads_to_part.jsonl") -> list:
+    """the positions a run kept under `name`, as rows; a last line cut short by a stop is left out"""
+    part, rows = paths.experiment("explain", name), []
+    if os.path.exists(part):
         with open(part) as f:
-            return _tables([json.loads(line) for line in f], 0.0)
-    games = int(sys.argv[1]) if len(sys.argv) > 1 else L.LEADS_GAMES
-    jobs = Q._jobs(games)
-    t, out = time.time(), []
-    with Pool(os.cpu_count(), initializer=Q._start) as p, open(part, "w") as keep:
-        it = p.imap_unordered(_position, jobs, chunksize=1)
-        for k in range(len(jobs)):
-            r = it.next(timeout=120)   # THE EXPIRY: no one position may take two minutes; every position done is on disk at once
-            out.append(r)
+            for line in f:
+                try:
+                    rows.append(json.loads(line))
+                except ValueError:
+                    pass
+    return rows
+
+
+def main() -> None:
+    """`[games] [name]` or `print [name]`. `name`: the file of kept positions (2026-12-28, roadmap R8 step 2: a run of another size is kept beside
+    the first and never over it). A run GOES ON from what its file holds: a position kept is not asked again."""
+    a = sys.argv[1:]
+    if a and a[0] == "print":
+        return _tables(kept(*a[1:2]), 0.0)
+    games, name = int(a[0]) if a else L.LEADS_GAMES, a[1] if len(a) > 1 else "leads_to_part.jsonl"
+    part, out = paths.experiment("explain", name), kept(name)
+    have, was = {(r["game"], r["ply"]) for r in out}, len(out)
+    jobs = [j for j in Q._jobs(games) if (j["game"], j["ply"]) not in have]
+    print(f"leads_to: {len(out)} positions kept in `{name}`, {len(jobs)} to ask, {budget.WORKERS} workers", flush=True)
+    t = time.time()
+    with open(part, "w") as keep:               # written whole again, so a line cut short by a stop does not stay in the middle of the file
+        for r in out:
             keep.write(json.dumps(r) + "\n")
-            if (k + 1) % 100 == 0:
-                keep.flush()
-                print(f"leads_to: {k + 1} of {len(jobs)} positions, {time.time() - t:.0f} s, the slowest so far {max(x['seconds'] for x in out):.1f} s", flush=True)
-    _tables(out, time.time() - t)
+        keep.flush()
+        del out   # THE ROWS ARE NOT HELD WHILE THE POOL WORKS: 3000 of them are about 300 MiB (measured 2026-12-28), and the file has them
+        with Pool(budget.WORKERS, initializer=Q._start) as p:
+            it = p.imap_unordered(_position, jobs, chunksize=1)
+            for k in range(len(jobs)):
+                r = it.next(timeout=120)   # THE EXPIRY: no one position may take two minutes; every position done is on disk at once
+                keep.write(json.dumps(r) + "\n")
+                if (k + 1) % 100 == 0:
+                    keep.flush()
+                    budget.check("leads_to")
+                    print(f"leads_to: {k + 1} of {len(jobs)} positions, {time.time() - t:.0f} s, held {budget.held_mib():.0f} MiB", flush=True)
+    print(f"leads_to: {len(jobs)} positions asked now in {time.time() - t:.0f} s on {budget.WORKERS} workers ({was} were kept before)", flush=True)
+    _tables(kept(name), time.time() - t)   # read again whole: one process, about 100 MiB a thousand positions
 
 
 if __name__ == "__main__":
