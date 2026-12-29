@@ -28,3 +28,10 @@ def test_the_table_counts_only_positions_with_both_kinds_and_takes_the_differenc
     assert t[("develop", "served", "quiet safe")]["positions"] == 1          # the second position's other move is not safe
     assert ("develop", "served", "all") not in t                              # no row kept its loud moves
     assert S.verdict(c) == "too few"
+
+
+def test_a_goal_not_served_is_asked_again_at_the_same_sides_next_turn():
+    moves = [chess.Move.from_uci(u) for u in "e2e4 e7e5 g1f3 b8c6 a2a3 a7a6 h2h3".split()]
+    got = S.waits(moves, first=4)            # white's a3 at ply 4 develops nothing though a move could; at ply 6 a move still can
+    assert ("develop", True, True) in got
+    assert all(len(r) == 3 for r in got)

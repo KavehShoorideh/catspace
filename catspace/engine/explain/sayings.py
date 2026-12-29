@@ -21,6 +21,9 @@ INTERFACE (written before the body).
                                         or hurts (only sayings that speak there).
   `table(rows) -> {(saying, kind, set): {...}}`   `rows`: what `_position` gives; `kind` in `served`, `hurt`; `set` in `SETS`.
   `verdict(cell) -> str`                `lower loss`, `higher loss`, `not told apart`, or `too few`.
+  `waits(moves) -> [(saying, still, speaks)]`   CAN A GOAL WAIT: over one game, a saying a move could have served and the move played did not: is
+                                        it still served by some move at the side's next turn. `... sayings wait [games]` prints the table and keeps
+                                        it in `paths.experiment("explain", "sayings_wait.json")`. Needs no outside program.
   `python -m catspace.engine.explain.sayings [name]`   reads the positions `leads_to` kept under `name`, prints OBS lines and the table, keeps it in
                                         `paths.experiment("explain", "sayings.json")`; `print` shows it again.
 Takes: the kept rows of `leads_to.py`. Gives: a table, saying by saying, with the count of positions each line rests on. Who calls: nobody yet;
@@ -140,8 +143,57 @@ def show(t: dict) -> None:
                       f"{100 * c['halves'][1]:+7.2f} {c['near_yes']:8.3f} {c['near_no']:8.3f} {c['played']:7.3f} {c['by_chance']:7.3f}  {verdict(c)}")
 
 
+def waits(moves: list, first: int = L.FIRST_PLY) -> list:
+    """CAN A GOAL WAIT (roadmap R6, what (74) left to test). Over one game: at a turn where a saying speaks, some legal move serves it and
+    the move played does not, is it still served by some move at the same side's next turn. Gives [(saying, still served by some move
+    there, still speaks there)]."""
+    b, at, out = chess.Board(), {}, []   # at[ply] = (the sayings that speak, those some legal move serves, those the move played serves)
+    for i, m in enumerate(moves):
+        if i >= first:
+            legal = [x.uci() for x in b.legal_moves]
+            speak, got = marks(b.fen(), legal)
+            can = {a for g in got for a, d in g.items() if d > 0}
+            did = {a for a, d in got[legal.index(m.uci())].items() if d > 0}
+            if i - 2 in at:
+                _, was_can, was_did = at.pop(i - 2)
+                out += [(a, a in can, a in speak) for a in sorted(was_can - was_did)]
+            at[i] = (speak, can, did)
+        b.push(m)
+    return out
+
+
+def _waits(text: str) -> list:
+    return waits([chess.Move.from_uci(u) for u in text.split()])
+
+
+def wait_table(games: int) -> None:
+    from catspace.engine.explain import life as LF
+    texts, t, n = LF.games(games), time.time(), {}
+    with Pool(budget.WORKERS, maxtasksperchild=budget.TASKS_A_WORKER) as p:
+        for k, rows in enumerate(p.imap_unordered(_waits, texts, chunksize=1)):
+            for a, still, speaks in rows:
+                c = n.setdefault(a, [0, 0, 0])
+                c[0] += 1
+                c[1] += still
+                c[2] += speaks
+            if (k + 1) % 50 == 0:
+                budget.check("sayings wait")
+                print(f"sayings wait: {k + 1} of {len(texts)} games, {time.time() - t:.0f} s", flush=True)
+    print(f"OBS sayings wait: {len(texts)} games of the pool `{L.POOL}` from ply {L.FIRST_PLY} on; a case: a saying speaks to the side to move, some legal "
+          f"move serves it, and the move played does not; {sum(c[0] for c in n.values())} cases of {len(n)} sayings; {time.time() - t:.0f} s, "
+          f"{budget.WORKERS} workers, this process held {budget.held_mib():.0f} MiB")
+    print(f"  {'saying':36} {'cases':>7} {'still served by a move a turn on':>32} {'still speaks':>13}")
+    for a, c in sorted(n.items(), key=lambda x: -x[1][1] / x[1][0]):
+        if c[0] >= L.SAYINGS_LEAST:
+            print(f"  {a:36} {c[0]:7d} {c[1] / c[0]:32.3f} {c[2] / c[0]:13.3f}")
+    with open(paths.experiment("explain", "sayings_wait.json"), "w") as f:
+        json.dump({"games": len(texts), "rows": n}, f)
+
+
 def main(argv: list) -> None:
     kept = paths.experiment("explain", "sayings.json")
+    if argv and argv[0] == "wait":
+        return wait_table(int(argv[1]) if len(argv) > 1 else L.SAYINGS_WAIT_GAMES)
     if argv and argv[0] == "print":
         with open(kept) as f:
             return show({tuple(k.split("|")): v for k, v in json.load(f).items()})

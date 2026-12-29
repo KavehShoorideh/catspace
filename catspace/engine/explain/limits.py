@@ -216,3 +216,4 @@ LIFE_LEAST = 200
 # THE SAYINGS BESIDE THE OUTSIDE PROGRAM (`explain/sayings.py`, roadmap R8). INVENTED, both.
 SAYINGS_LEAST = 30       # a line of the table is read only where at least this many positions hold both kinds of move
 SAYINGS_ERRORS = 2.0     # a saying is told apart where its mean is past this many standard errors, with one sign in both halves of the games
+SAYINGS_WAIT_GAMES = 300 # the games `sayings wait` reads (every position from `FIRST_PLY` on, every legal move marked: about half a second a position)
