@@ -153,7 +153,7 @@ def test_the_loop_by_questions_asks_whether_a_reply_meets_a_threat_before_it_loo
 def test_every_slot_is_written_and_points_at_files_that_exist():
     assert list(SLOTS) == ["threats", "propose", "ask", "how_far", "choose", "again", "plan", "standing", "execute", "replies", "say"]
     assert {n: s["state"] for n, s in SLOTS.items()} == {"threats": "FILLED: lambda", "propose": "FILLED: bstar", "ask": "FILLED: lambda", "how_far": "FILLED: hand_three", "choose": "FILLED: from_topics",
-                                                          "again": "FILLED: promise_spent", "plan": "FILLED: wishes", "standing": "FILLED: as_promising", "execute": "FILLED: what_if", "replies": "FILLED: by_stake", "say": "EMPTY"}
+                                                          "again": "FILLED: promise_spent", "plan": "FILLED: advice", "standing": "FILLED: as_promising", "execute": "FILLED: what_if", "replies": "FILLED: by_stake", "say": "EMPTY"}
     assert all(s["given"] == (s["contract"] is not None) == (s["option"] is not None) for s in SLOTS.values())   # roadmap R22: a contract, an option, or neither
     for name, s in SLOTS.items():
         assert s["takes"] and s["gives"] and s["exists"], name

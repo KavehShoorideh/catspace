@@ -71,9 +71,9 @@ def test_a_planner_given_from_outside_orders_the_standing_moves_and_the_reply_is
 
 
 def test_the_kind_wishes_names_a_plan_of_each_side_and_says_what_the_move_does():
-    rec = engine("by_questions", standing="not_shown_worse").analyse(OPEN)
+    rec = engine("by_questions", planner="wishes", standing="not_shown_worse").analyse(OPEN)
     plan = stages(rec, "plan")[0]
-    assert stages(engine("by_questions").analyse(OPEN), "plan")[0]["data"]["kind"] == "wishes"   # the default names the planner wishes
+    assert stages(engine("by_questions").analyse(OPEN), "plan")[0]["data"]["kind"] == "advice"   # the default names the planner advice (D9, 2026-12-29)
     assert plan["data"]["kind"] == "wishes" and plan["data"]["mine"] and plan["data"]["theirs"] and "our plan:" in plan["text"]
     order = next(s["data"] for s in stages(rec, "execute") if "order" in s["data"])
     assert all(o["margin"] > order["margin"] for o in order["order"])

@@ -24,6 +24,9 @@ INTERFACE (written before the body).
   `planner(kind) -> Planner | None`       a kind by its name; None for "none"; a `Planner` given is returned as it is (a planner from outside).
 Who calls: `Questions.read` in `catspace/engine/by_questions.py` (the stages `the plan` and `the execution`); `tests/test_plans.py`.
 
+THE DEFAULT OF THE ENGINE IS THE KIND `advice` since 2026-12-29 (Kaveh's word on ROADMAP D9; SYSTEM_SPEC 9, 'DERIVED FACTS', (76)): ahead of
+`wishes` head to head over whole games, not told apart against the outside program, a small part of its time. `wishes`, the default
+before, is KEPT behind the door; why not it: the head-to-head, and it is most of a decision's time (R21).
 THE KIND `wishes`: the plan of a side is its nearest WISH, read by the piece that exists
 (`catspace/engine/explain/plan_wide.py`, the fifteenth and sixteenth pieces of 2026-12-20 and 21): a unit of the
 other side that falls by the exchange once the units that can arrive bear on it, such a unit that cannot run, a square beside the

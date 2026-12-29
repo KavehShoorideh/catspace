@@ -74,7 +74,7 @@ GAMES, RATING, THEIR_SECONDS, OPENING, MATCH_MOST, MATCH_SEED = 200, 1320, 0.05,
 PARTS = ("puzzles", "positions", "game", "match")
 NOT_COMPARED = ("OBS TIME", "OBS MATCH")          # the lines `same` leaves out: of time, and of the match (the other player plays by chance)
 # THE KIND MEASURED: the options of the loop by questions as `engine()` makes it (`tests/test_measure.py` holds the two equal)
-KIND = {"loop": "by_questions", "proposer": "bstar", "planner": "wishes", "standing": "as_promising", "again": "promise_spent", "further": "hand_three"}
+KIND = {"loop": "by_questions", "proposer": "bstar", "planner": "advice", "standing": "as_promising", "again": "promise_spent", "further": "hand_three"}
 BANDS = ((0, 1200, "under 1200"), (1200, 1800, "1200 to 1799"), (1800, 9999, "1800 and over"))
 
 

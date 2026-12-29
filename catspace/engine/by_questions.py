@@ -293,7 +293,7 @@ class Turn:
 
 
 class Questions:
-    def __init__(self, fen: str, proposer="bstar", memory: Known | None = None, listed=(), planner="wishes", standing=STANDING[0], again=AGAIN[0], further=FURTHER[0], replies=BRANCH_ORDER[0]):
+    def __init__(self, fen: str, proposer="bstar", memory: Known | None = None, listed=(), planner="advice", standing=STANDING[0], again=AGAIN[0], further=FURTHER[0], replies=BRANCH_ORDER[0]):
         # THE SLOTS (`slots.py`): each option is the name of a kind or a piece given from outside; the name is kept for the record
         self.slot_far = SL.kind(SL.HowFar, FURTHER_KINDS, further, "kind of asking the move in hand further")
         self.slot_again = SL.kind(SL.Again, AGAIN_KINDS, again, "kind of a position come back")
