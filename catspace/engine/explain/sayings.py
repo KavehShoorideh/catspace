@@ -25,6 +25,8 @@ INTERFACE (written before the body).
                                         inside one position, the moves of the greatest margin against the others. `... sayings choose [cut]`: the
                                         sayings shown on the games numbered below `cut`, the order they give read once on the games held out,
                                         written to `SHOWN_FILE` (`rules/derived/chess_advice_shown.json`, which `plans.Shown` reads at play).
+                                        `pick_test(rows, kept, set)`: the moves `kept` puts first less the moves every saying counted one puts
+                                        first, the same position. `weighed(table)`: `shown` with each saying's size as its weight (a candidate).
                                         `... sayings again`: the table again from the marks kept (`MARKS`).
   `waits(moves) -> [(saying, still, speaks)]`   CAN A GOAL WAIT: over one game, a saying a move could have served and the move played did not: is
                                         it still served by some move at the side's next turn. `... sayings wait [games]` prints the table and keeps
@@ -164,12 +166,21 @@ def shown(tb: dict, which: str = "quiet safe") -> dict:
             "hurt": sorted(a for (a, k, w), c in tb.items() if k == "hurt" and w == which and verdict(c) == "higher loss")}
 
 
-def margin(g: dict, kept: dict | None) -> int:
+def margin(g: dict, kept: dict | None) -> float:
     """The margin of a move from its marks `g` ({saying: +1 or -1}): the sayings served less the sayings hurt, each one (`plans.Advice`); with
     `kept` (what `shown` gives) only a saying shown good where served counts as served, and only one shown bad where hurt counts as hurt."""
     if kept is None:
         return sum(g.values())
-    return sum(1 for a, d in g.items() if d > 0 and a in kept["served"]) - sum(1 for a, d in g.items() if d < 0 and a in kept["hurt"])
+    w = kept.get("weight")   # {saying: {"served": size, "hurt": size}}: the size of the loss told apart, in place of one (`weighed`)
+    return (sum(w[a]["served"] if w else 1 for a, d in g.items() if d > 0 and a in kept["served"])
+            - sum(w[a]["hurt"] if w else 1 for a, d in g.items() if d < 0 and a in kept["hurt"]))
+
+
+def weighed(tb: dict, which: str = "quiet safe") -> dict:
+    """THE SAYINGS SHOWN, EACH WITH THE SIZE IT WAS SHOWN AT: what `shown` gives and, as its weight, the size of the mean loss difference of the
+    same table (served: how much less the serving moves lose; hurt: how much more the hurting moves lose). A candidate, measured beside `shown`."""
+    k = shown(tb, which)
+    return {**k, "weight": {a: {x: abs(tb[(a, x, which)]["mean"]) for x in KINDS if a in k[x]} for a in set(k["served"]) | set(k["hurt"])}}
 
 
 def order_test(rows: list, kept: dict | None, which: str = "quiet safe") -> dict:
@@ -194,6 +205,25 @@ def order_test(rows: list, kept: dict | None, which: str = "quiet safe") -> dict
     return {"positions": n, "of": len(rows), "games": g, "mean": mean, "se": se, "near_top": near[0] / n if n else 0.0, "near_rest": near[1] / n if n else 0.0}
 
 
+def pick_test(rows: list, kept: dict, which: str = "quiet safe") -> dict:
+    """ONE ORDER AGAINST THE OTHER, POSITION BY POSITION: the mean loss of the moves of the greatest margin by the sayings `kept`, less that of
+    the moves of the greatest margin by every saying counted one, inside the same position (where all moves have one margin, all are the
+    greatest). Below zero: `kept` picks moves that lose less. The game is the unit of the error."""
+    by_game, n, same = {}, 0, 0
+    for r in rows:
+        ms = [(margin(m[2], kept), margin(m[2], None), m[1]) for m in r["moves"] if _in(which, m[0])]
+        if not ms:
+            continue
+        ta, tb = max(x[0] for x in ms), max(x[1] for x in ms)
+        a, b = [x[2] for x in ms if x[0] == ta], [x[2] for x in ms if x[1] == tb]
+        same += [x[0] == ta for x in ms] == [x[1] == tb for x in ms]
+        by_game.setdefault(r["game"], []).append(sum(a) / len(a) - sum(b) / len(b))
+        n += 1
+    mean, g = (sum(x for v in by_game.values() for x in v) / n if n else 0.0), len(by_game)
+    se = math.sqrt(g / (g - 1) * sum(sum(x - mean for x in v) ** 2 for v in by_game.values())) / n if g > 1 else 0.0
+    return {"positions": n, "same": same, "games": g, "mean": mean, "se": se}
+
+
 def choose(cut: int) -> None:
     """`... sayings choose [cut]`: the sayings shown good on THE CHOOSING GAMES (the games numbered below `cut`), and the order they give among
     moves read ONCE on the games held out (the rest), beside the order of every saying counted one. Writes `SHOWN_FILE`."""
@@ -201,7 +231,7 @@ def choose(cut: int) -> None:
         rows = [json.loads(line) for line in f]
     fit, held = [r for r in rows if r["game"] < cut], [r for r in rows if r["game"] >= cut]
     tb = table(fit)
-    kept = shown(tb)
+    kept, by_size = shown(tb), weighed(tb)
     print(f"OBS sayings choose: {len(fit)} positions of {len({r['game'] for r in fit})} choosing games (numbered below {cut}), {len(held)} positions of "
           f"{len({r['game'] for r in held})} games held out; told apart among `quiet safe` moves on the choosing games, past {L.SAYINGS_ERRORS} standard "
           f"errors (the game the unit) with one sign in both halves and {L.SAYINGS_LEAST} positions or more")
@@ -211,15 +241,20 @@ def choose(cut: int) -> None:
     print(f"OBS sayings choose: SERVED and shown to lose MORE (left out, and marked), {len(against)}: {', '.join(against)}")
     for label, rs in (("the choosing games", fit), ("THE GAMES HELD OUT", held)):
         for which in SETS:
-            for kind, k in (("every saying one (`advice`)", None), ("the sayings shown (`shown`)", kept)):
+            for kind, k in (("every saying one (`advice`)", None), ("the sayings shown (`shown`)", kept), ("shown, by size (`weighed`)", by_size)):
                 o = order_test(rs, k, which)
                 print(f"OBS sayings order | {label} | {which:10} | {kind:28} | positions {o['positions']} of {o['of']} | the moves of the greatest margin less "
                       f"the others, loss in hundredths {100 * o['mean']:+.2f} (se {100 * o['se']:.2f}, {o['games']} games) | near the best {o['near_top']:.3f} "
                       f"against {o['near_rest']:.3f}")
+        for which in SETS:
+            for name, k in (("shown", kept), ("weighed", by_size)):
+                o = pick_test(rs, k, which)
+                print(f"OBS sayings pick | {label} | {which:10} | the moves `{name}` puts first less the moves `advice` puts first, the same position: loss in "
+                      f"hundredths {100 * o['mean']:+.2f} (se {100 * o['se']:.2f}, {o['games']} games, {o['positions']} positions; in {o['same']} the two put the same moves first)")
     with open(paths.REPO_ROOT / SHOWN_FILE, "w") as f:
         json.dump({"made_by": "python -m catspace.engine.explain.sayings choose", "choosing_games_below": cut, "choosing_positions": len(fit),
                    "set": "quiet safe", "errors": L.SAYINGS_ERRORS, "least": L.SAYINGS_LEAST, "served": kept["served"], "hurt": kept["hurt"],
-                   "served_against": against,
+                   "served_against": against, "weight": by_size["weight"],
                    "rows": {f"{a}|{k}": {x: c[x] for x in ("positions", "games", "mean", "se", "halves")} for (a, k, w), c in sorted(tb.items()) if w == "quiet safe"}},
                   f, indent=1)
         f.write("\n")

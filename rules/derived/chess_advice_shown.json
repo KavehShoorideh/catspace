@@ -1,0 +1,958 @@
+{
+ "made_by": "python -m catspace.engine.explain.sayings choose",
+ "choosing_games_below": 2000,
+ "choosing_positions": 20000,
+ "set": "quiet safe",
+ "errors": 2.0,
+ "least": 30,
+ "served": [
+  "attack_with_opposite_bishops",
+  "blockade_the_passed_pawn",
+  "break_the_pin",
+  "castle",
+  "counter_in_the_centre",
+  "develop",
+  "double_the_rooks",
+  "guard_the_loose",
+  "king_out_of_the_open_centre",
+  "knight_off_the_rim",
+  "knight_to_the_outpost",
+  "open_with_the_lead_in_development",
+  "queen_not_early",
+  "restrict_the_piece",
+  "rook_to_the_open_file",
+  "rook_to_the_seventh",
+  "storm_the_other_wing"
+ ],
+ "hurt": [
+  "blockade_the_passed_pawn",
+  "break_the_pin",
+  "counter_in_the_centre",
+  "develop",
+  "double_the_rooks",
+  "free_the_bad_bishop",
+  "guard_the_loose",
+  "keep_the_bind",
+  "keep_the_initiative",
+  "keep_the_shield",
+  "knight_to_the_outpost",
+  "open_for_the_bishop_pair",
+  "open_with_the_lead_in_development",
+  "restrict_the_piece",
+  "rook_to_the_open_file",
+  "second_weakness",
+  "trade_the_attackers"
+ ],
+ "served_against": [
+  "free_the_bad_bishop",
+  "mend_the_back_rank",
+  "take_the_centre",
+  "trade_the_attackers"
+ ],
+ "weight": {
+  "open_for_the_bishop_pair": {
+   "hurt": 0.0459204243386786
+  },
+  "blockade_the_passed_pawn": {
+   "served": 0.029966322820317325,
+   "hurt": 0.01919857534126645
+  },
+  "knight_off_the_rim": {
+   "served": 0.03795290472341564
+  },
+  "queen_not_early": {
+   "served": 0.021686770277227454
+  },
+  "storm_the_other_wing": {
+   "served": 0.030432999847470305
+  },
+  "free_the_bad_bishop": {
+   "hurt": 0.03691650171112603
+  },
+  "trade_the_attackers": {
+   "hurt": 0.023221846599628476
+  },
+  "restrict_the_piece": {
+   "served": 0.012505872167535561,
+   "hurt": 0.03036266289747043
+  },
+  "counter_in_the_centre": {
+   "served": 0.02960138286468917,
+   "hurt": 0.03454933859374605
+  },
+  "keep_the_initiative": {
+   "hurt": 0.0343874865453159
+  },
+  "develop": {
+   "served": 0.060294525233707395,
+   "hurt": 0.05475331239642141
+  },
+  "keep_the_shield": {
+   "hurt": 0.036578377671278944
+  },
+  "guard_the_loose": {
+   "served": 0.01898564377851759,
+   "hurt": 0.011840168122646159
+  },
+  "break_the_pin": {
+   "served": 0.014903803695954752,
+   "hurt": 0.02136180340347492
+  },
+  "open_with_the_lead_in_development": {
+   "served": 0.017984231133535544,
+   "hurt": 0.05630240334907812
+  },
+  "attack_with_opposite_bishops": {
+   "served": 0.03756017735899021
+  },
+  "rook_to_the_open_file": {
+   "served": 0.036964627431960405,
+   "hurt": 0.01589251645127839
+  },
+  "keep_the_bind": {
+   "hurt": 0.057184322178423654
+  },
+  "double_the_rooks": {
+   "served": 0.04519945205308813,
+   "hurt": 0.023855741631982376
+  },
+  "knight_to_the_outpost": {
+   "served": 0.03799376618818098,
+   "hurt": 0.03691366212814962
+  },
+  "second_weakness": {
+   "hurt": 0.04919825767769333
+  },
+  "castle": {
+   "served": 0.02462740284032215
+  },
+  "rook_to_the_seventh": {
+   "served": 0.04335659976411127
+  },
+  "king_out_of_the_open_centre": {
+   "served": 0.06948665953126544
+  }
+ },
+ "rows": {
+  "attack_with_opposite_bishops|hurt": {
+   "positions": 230,
+   "games": 124,
+   "mean": -0.0030754421187647978,
+   "se": 0.01051860363582432,
+   "halves": [
+    0.006586173786615444,
+    -0.013254644590504695
+   ]
+  },
+  "attack_with_opposite_bishops|served": {
+   "positions": 262,
+   "games": 120,
+   "mean": -0.03756017735899021,
+   "se": 0.01099498716649793,
+   "halves": [
+    -0.04256615185555773,
+    -0.03163644087138532
+   ]
+  },
+  "blockade_the_passed_pawn|hurt": {
+   "positions": 646,
+   "games": 395,
+   "mean": 0.01919857534126645,
+   "se": 0.006358986402005042,
+   "halves": [
+    0.024071507407080153,
+    0.013982039091324866
+   ]
+  },
+  "blockade_the_passed_pawn|served": {
+   "positions": 958,
+   "games": 636,
+   "mean": -0.029966322820317325,
+   "se": 0.006420877697701309,
+   "halves": [
+    -0.02497589564105149,
+    -0.03469302823807723
+   ]
+  },
+  "break_the_pin|hurt": {
+   "positions": 1749,
+   "games": 1042,
+   "mean": 0.02136180340347492,
+   "se": 0.003815730699193283,
+   "halves": [
+    0.025680720609056847,
+    0.016845882956936623
+   ]
+  },
+  "break_the_pin|served": {
+   "positions": 3936,
+   "games": 1619,
+   "mean": -0.014903803695954752,
+   "se": 0.001963406900291728,
+   "halves": [
+    -0.015353268462872027,
+    -0.014457525008397908
+   ]
+  },
+  "castle|hurt": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "castle|served": {
+   "positions": 2119,
+   "games": 1104,
+   "mean": -0.02462740284032215,
+   "se": 0.002944365293564413,
+   "halves": [
+    -0.02233696549828488,
+    -0.02690275734003179
+   ]
+  },
+  "counter_in_the_centre|hurt": {
+   "positions": 1115,
+   "games": 594,
+   "mean": 0.03454933859374605,
+   "se": 0.005122207838687485,
+   "halves": [
+    0.03772441315890583,
+    0.03154603944136106
+   ]
+  },
+  "counter_in_the_centre|served": {
+   "positions": 821,
+   "games": 516,
+   "mean": -0.02960138286468917,
+   "se": 0.005780395190943251,
+   "halves": [
+    -0.03453408854095008,
+    -0.024632495973198963
+   ]
+  },
+  "cut_the_king_off|hurt": {
+   "positions": 274,
+   "games": 144,
+   "mean": -0.0067967290499026485,
+   "se": 0.0093479844665556,
+   "halves": [
+    -0.014839120796119785,
+    -0.0008033543090911502
+   ]
+  },
+  "cut_the_king_off|served": {
+   "positions": 227,
+   "games": 129,
+   "mean": 0.007632203387735287,
+   "se": 0.009842354241386428,
+   "halves": [
+    0.004436835739830225,
+    0.010636395193457994
+   ]
+  },
+  "develop|hurt": {
+   "positions": 5321,
+   "games": 1740,
+   "mean": 0.05475331239642141,
+   "se": 0.0017437387316763266,
+   "halves": [
+    0.05547306145561747,
+    0.053979385658432515
+   ]
+  },
+  "develop|served": {
+   "positions": 6018,
+   "games": 1801,
+   "mean": -0.060294525233707395,
+   "se": 0.0016283053152489014,
+   "halves": [
+    -0.06017413771479723,
+    -0.06042404874922338
+   ]
+  },
+  "double_the_rooks|hurt": {
+   "positions": 159,
+   "games": 123,
+   "mean": 0.023855741631982376,
+   "se": 0.009482550761520908,
+   "halves": [
+    0.021871923014698934,
+    0.025338155543798573
+   ]
+  },
+  "double_the_rooks|served": {
+   "positions": 501,
+   "games": 358,
+   "mean": -0.04519945205308813,
+   "se": 0.008739155877659001,
+   "halves": [
+    -0.04414218818567289,
+    -0.046061351945002736
+   ]
+  },
+  "free_the_bad_bishop|hurt": {
+   "positions": 79,
+   "games": 64,
+   "mean": 0.03691650171112603,
+   "se": 0.017578541305764743,
+   "halves": [
+    0.016797722890783365,
+    0.052117356819829375
+   ]
+  },
+  "free_the_bad_bishop|served": {
+   "positions": 1162,
+   "games": 669,
+   "mean": 0.025466682762154778,
+   "se": 0.0044435443519869515,
+   "halves": [
+    0.023559576147108574,
+    0.027488756797256958
+   ]
+  },
+  "guard_the_loose|hurt": {
+   "positions": 11404,
+   "games": 1988,
+   "mean": 0.011840168122646159,
+   "se": 0.0011201390089799466,
+   "halves": [
+    0.01226398443292175,
+    0.01141096621859368
+   ]
+  },
+  "guard_the_loose|served": {
+   "positions": 12971,
+   "games": 1998,
+   "mean": -0.01898564377851759,
+   "se": 0.0010978309837474977,
+   "halves": [
+    -0.01882460591208379,
+    -0.0191504243749621
+   ]
+  },
+  "hold_the_third_rank|hurt": {
+   "positions": 2,
+   "games": 2,
+   "mean": 0.004435576923076926,
+   "se": 0.004089423076923079,
+   "halves": [
+    0.008525000000000005,
+    0.0003461538461538463
+   ]
+  },
+  "hold_the_third_rank|served": {
+   "positions": 31,
+   "games": 23,
+   "mean": 0.025018639252571397,
+   "se": 0.022149254619342987,
+   "halves": [
+    0.01630426739926741,
+    0.0291683401350971
+   ]
+  },
+  "keep_the_bind|hurt": {
+   "positions": 100,
+   "games": 57,
+   "mean": 0.057184322178423654,
+   "se": 0.0261487771810963,
+   "halves": [
+    0.0811546870089932,
+    0.03910141537641504
+   ]
+  },
+  "keep_the_bind|served": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "keep_the_bishop_pair|hurt": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "keep_the_bishop_pair|served": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "keep_the_initiative|hurt": {
+   "positions": 1586,
+   "games": 1109,
+   "mean": 0.0343874865453159,
+   "se": 0.0033578486811739424,
+   "halves": [
+    0.031233396567907835,
+    0.037663199529564886
+   ]
+  },
+  "keep_the_initiative|served": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "keep_the_pieces_when_behind|hurt": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "keep_the_pieces_when_behind|served": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "keep_the_pieces_with_space|hurt": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "keep_the_pieces_with_space|served": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "keep_the_shield|hurt": {
+   "positions": 14808,
+   "games": 1999,
+   "mean": 0.036578377671278944,
+   "se": 0.0011296514404558432,
+   "halves": [
+    0.03785910928144477,
+    0.035267898230299057
+   ]
+  },
+  "keep_the_shield|served": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "keep_the_spare_move|hurt": {
+   "positions": 72,
+   "games": 38,
+   "mean": -0.02001434102163269,
+   "se": 0.016476082660042773,
+   "halves": [
+    -0.027584486346986355,
+    -0.009416137566137562
+   ]
+  },
+  "keep_the_spare_move|served": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "king_out_of_the_open_centre|hurt": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "king_out_of_the_open_centre|served": {
+   "positions": 73,
+   "games": 52,
+   "mean": -0.06948665953126544,
+   "se": 0.018252848011747827,
+   "halves": [
+    -0.05440112518319785,
+    -0.08193222536842121
+   ]
+  },
+  "king_to_the_key_square|hurt": {
+   "positions": 6,
+   "games": 5,
+   "mean": 0.11047222222222224,
+   "se": 0.07702473303630548,
+   "halves": [
+    0.11047222222222224,
+    0.0
+   ]
+  },
+  "king_to_the_key_square|served": {
+   "positions": 20,
+   "games": 15,
+   "mean": -0.060395833333333336,
+   "se": 0.041048529686634624,
+   "halves": [
+    -0.07722222222222223,
+    -0.035156249999999986
+   ]
+  },
+  "knight_off_the_rim|hurt": {
+   "positions": 231,
+   "games": 163,
+   "mean": 0.020266966226420807,
+   "se": 0.011191417140351908,
+   "halves": [
+    0.016440243957205912,
+    0.02485903294947868
+   ]
+  },
+  "knight_off_the_rim|served": {
+   "positions": 813,
+   "games": 484,
+   "mean": -0.03795290472341564,
+   "se": 0.006228275579347513,
+   "halves": [
+    -0.04707077667844217,
+    -0.027866554141041736
+   ]
+  },
+  "knight_to_the_outpost|hurt": {
+   "positions": 492,
+   "games": 296,
+   "mean": 0.03691366212814962,
+   "se": 0.00801208527192899,
+   "halves": [
+    0.03454264213934809,
+    0.039750418186180025
+   ]
+  },
+  "knight_to_the_outpost|served": {
+   "positions": 1125,
+   "games": 661,
+   "mean": -0.03799376618818098,
+   "se": 0.007117742633262101,
+   "halves": [
+    -0.051188351074871005,
+    -0.024962365213517163
+   ]
+  },
+  "make_a_passed_pawn|hurt": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "make_a_passed_pawn|served": {
+   "positions": 239,
+   "games": 178,
+   "mean": -0.010473084485395584,
+   "se": 0.016579868445607555,
+   "halves": [
+    0.020378025102372757,
+    -0.03908500063534203
+   ]
+  },
+  "mend_the_back_rank|hurt": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "mend_the_back_rank|served": {
+   "positions": 4992,
+   "games": 1572,
+   "mean": 0.019643098372815776,
+   "se": 0.0014424392804603778,
+   "halves": [
+    0.021274382315862136,
+    0.017903782380561048
+   ]
+  },
+  "open_for_the_bishop_pair|hurt": {
+   "positions": 692,
+   "games": 409,
+   "mean": 0.0459204243386786,
+   "se": 0.007698107425548024,
+   "halves": [
+    0.03292402740174979,
+    0.05485940954895647
+   ]
+  },
+  "open_for_the_bishop_pair|served": {
+   "positions": 984,
+   "games": 553,
+   "mean": -0.008807254852231477,
+   "se": 0.005423184978626352,
+   "halves": [
+    -0.006355578684564103,
+    -0.010864829804161666
+   ]
+  },
+  "open_with_the_lead_in_development|hurt": {
+   "positions": 1434,
+   "games": 853,
+   "mean": 0.05630240334907812,
+   "se": 0.005328564785179031,
+   "halves": [
+    0.0607297648915037,
+    0.05144784025431322
+   ]
+  },
+  "open_with_the_lead_in_development|served": {
+   "positions": 2263,
+   "games": 1189,
+   "mean": -0.017984231133535544,
+   "se": 0.0029908404150988345,
+   "halves": [
+    -0.018393236236975145,
+    -0.01754950009378114
+   ]
+  },
+  "play_the_discovery|hurt": {
+   "positions": 108,
+   "games": 88,
+   "mean": -0.01714007590422871,
+   "se": 0.015053512058957922,
+   "halves": [
+    -0.020953671052571926,
+    -0.01397285281492672
+   ]
+  },
+  "play_the_discovery|served": {
+   "positions": 82,
+   "games": 67,
+   "mean": 0.0025388394658099785,
+   "se": 0.016031274515138895,
+   "halves": [
+    0.0022317589640894653,
+    0.002767516435176318
+   ]
+  },
+  "put_them_in_zugzwang|hurt": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "put_them_in_zugzwang|served": {
+   "positions": 2,
+   "games": 1,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "queen_not_early|hurt": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "queen_not_early|served": {
+   "positions": 2043,
+   "games": 980,
+   "mean": -0.021686770277227454,
+   "se": 0.003031706881143952,
+   "halves": [
+    -0.02267272704160797,
+    -0.020538924425475138
+   ]
+  },
+  "restrict_the_piece|hurt": {
+   "positions": 4382,
+   "games": 1661,
+   "mean": 0.03036266289747043,
+   "se": 0.002278265442648162,
+   "halves": [
+    0.02572376015627552,
+    0.03501004239104761
+   ]
+  },
+  "restrict_the_piece|served": {
+   "positions": 5646,
+   "games": 1774,
+   "mean": -0.012505872167535561,
+   "se": 0.0016969840993739799,
+   "halves": [
+    -0.013222410204840284,
+    -0.011769258711082215
+   ]
+  },
+  "rook_behind_the_passed_pawn|hurt": {
+   "positions": 365,
+   "games": 241,
+   "mean": 0.0002927349715156748,
+   "se": 0.009554241630806906,
+   "halves": [
+    0.00861219107615042,
+    -0.007121495339350524
+   ]
+  },
+  "rook_behind_the_passed_pawn|served": {
+   "positions": 926,
+   "games": 554,
+   "mean": 0.004748924088134599,
+   "se": 0.0054465209929597655,
+   "halves": [
+    -0.0006489468542018584,
+    0.010146795030471058
+   ]
+  },
+  "rook_to_the_open_file|hurt": {
+   "positions": 3516,
+   "games": 1439,
+   "mean": 0.01589251645127839,
+   "se": 0.002648815297539088,
+   "halves": [
+    0.013655017371158205,
+    0.01812493030621648
+   ]
+  },
+  "rook_to_the_open_file|served": {
+   "positions": 3695,
+   "games": 1436,
+   "mean": -0.036964627431960405,
+   "se": 0.002891861404793211,
+   "halves": [
+    -0.03628577784005257,
+    -0.03763798767406843
+   ]
+  },
+  "rook_to_the_seventh|hurt": {
+   "positions": 591,
+   "games": 368,
+   "mean": -0.019593960026271205,
+   "se": 0.007151506437500647,
+   "halves": [
+    -0.021732952382897536,
+    -0.017707014539693196
+   ]
+  },
+  "rook_to_the_seventh|served": {
+   "positions": 951,
+   "games": 610,
+   "mean": -0.04335659976411127,
+   "se": 0.00668890204222194,
+   "halves": [
+    -0.04372202723811772,
+    -0.042966545655986996
+   ]
+  },
+  "second_weakness|hurt": {
+   "positions": 251,
+   "games": 179,
+   "mean": 0.04919825767769333,
+   "se": 0.012639499865126054,
+   "halves": [
+    0.03542378268253887,
+    0.0606602295714715
+   ]
+  },
+  "second_weakness|served": {
+   "positions": 799,
+   "games": 495,
+   "mean": 0.008624345484418776,
+   "se": 0.007295954672231043,
+   "halves": [
+    -0.0019456843900126505,
+    0.019220866661793644
+   ]
+  },
+  "storm_the_other_wing|hurt": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "storm_the_other_wing|served": {
+   "positions": 177,
+   "games": 90,
+   "mean": -0.030432999847470305,
+   "se": 0.0116831498023163,
+   "halves": [
+    -0.012848389830375437,
+    -0.04493577099558979
+   ]
+  },
+  "take_the_centre|hurt": {
+   "positions": 164,
+   "games": 116,
+   "mean": 0.0166024345666541,
+   "se": 0.01593745036692147,
+   "halves": [
+    0.02617567876339352,
+    0.007029190369914687
+   ]
+  },
+  "take_the_centre|served": {
+   "positions": 2508,
+   "games": 1240,
+   "mean": 0.028228910852843157,
+   "se": 0.004422369874714748,
+   "halves": [
+    0.030006331232002182,
+    0.02635840135399005
+   ]
+  },
+  "take_the_opposition|hurt": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "take_the_opposition|served": {
+   "positions": 72,
+   "games": 39,
+   "mean": -0.03543203370703371,
+   "se": 0.027752475737466788,
+   "halves": [
+    -0.07407090132090131,
+    0.01866238095238095
+   ]
+  },
+  "trade_pawns_when_behind|hurt": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "trade_pawns_when_behind|served": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "trade_pieces_when_ahead|hurt": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "trade_pieces_when_ahead|served": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "trade_the_attackers|hurt": {
+   "positions": 1545,
+   "games": 983,
+   "mean": 0.023221846599628476,
+   "se": 0.0039766708287852365,
+   "halves": [
+    0.02592634821761852,
+    0.020562477871283968
+   ]
+  },
+  "trade_the_attackers|served": {
+   "positions": 5398,
+   "games": 1797,
+   "mean": 0.014502704829569878,
+   "se": 0.00216621587893535,
+   "halves": [
+    0.014741461428742254,
+    0.014261637109184365
+   ]
+  },
+  "trade_when_cramped|hurt": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  },
+  "trade_when_cramped|served": {
+   "positions": 0,
+   "games": 0,
+   "mean": 0.0,
+   "se": 0.0,
+   "halves": [
+    0.0,
+    0.0
+   ]
+  }
+ }
+}

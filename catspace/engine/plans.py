@@ -14,7 +14,7 @@ advancing ours and meeting theirs are one rule and not two.
 THE PLAN ENTERS THE CHOICE AS AN ORDER AMONG MOVES THE TACTICS HOLD EQUAL, never as worth (AGENTS rule 7; spec 15).
 
 INTERFACE (written before the body).
-  `PLANNERS`                              the kinds behind the door: "none", "wishes", "advice", "held".
+  `PLANNERS`                              the kinds behind the door: "none", "wishes", "advice", "held", "shown".
   `Planner.read(board) -> dict`           the position with the side to move as `mine`:
                                           {"state": who is first, in words, "mine": [a plan in words], "theirs": [...], "margin": int, "text": str}.
                                           `board` carries the moves made where the game is known (a plan held from the move before).
@@ -60,6 +60,12 @@ the record (`read()["record"]`) and its words, which is requirement A3's "says a
 dropped it". WHY NOT a state kept in the planner: the measure reads one position of a game at a time and would see no plan held.
 NOT IN `held`, named: a goal of more than one move (a step toward a saying's word; the sequence of R6's title); an order among goals
 by how long they are held or by what they earn (R8, R9); a goal kept while its saying is silent for a turn.
+THE KIND `shown` (2026-12-28, roadmap R9's first candidate; SYSTEM_SPEC 9, 'DERIVED FACTS', (75)): `held`, with THE MARGIN COUNTING ONLY
+WHAT WAS SHOWN: a saying served counts where the moves that serve it were shown to lose less than the other moves of the same position,
+and a saying hurt counts where the moves that hurt it were shown to lose more (by the outside program, in sleep, on games of people;
+chosen on some games and read once on games held out: `explain/sayings.py`, `choose`). The list is a file made by that program
+(`SHOWN_FILE`), with the counts it rests on; the engine reads the list only, and no outside program is asked at play. WHY NOT `advice`
+(kept): it counts every saying one, and some point the wrong way on the same measure. Still an order among moves the tactics hold equal.
 NOT IN IT, named: the sayings of the other side as a plan to stop; a saying weighed by what it earns; a goal held across moves (R6).
 NOT IN `wishes`, named: a goal that is no unit and no square by the king (a pawn to queen, a file, a square for a knight); a plan of more
 than one goal in a sequence (the steps of `rust/threats_reader/src/goals.rs` are not asked here); a learned setter.
@@ -70,8 +76,9 @@ from abc import ABC, abstractmethod
 
 import chess
 
-PLANNERS = ("none", "wishes", "advice", "held")
+PLANNERS = ("none", "wishes", "advice", "held", "shown")
 READ, NOT_READ = ("more", "fewer", "hold"), ("attack", "advance", "nearer")   # the ways of `seeks` (the head)
+SHOWN_FILE = "rules/derived/chess_advice_shown.json"   # the sayings shown good (the head, the kind `shown`); made by a program, never by hand
 HELD_TURNS = 8      # INVENTED: how many of our own turns back the kind `held` reads to say since when a goal is held
 HELD_KEPT = 400     # INVENTED: the positions whose sayings the kind `held` keeps, emptied when full (one game is well under it)
 
@@ -298,9 +305,40 @@ class Held(Advice):
         return out
 
 
+class Shown(Held):
+    """THE PLAN OF THE SAYINGS SHOWN GOOD (the head, the kind `shown`): `held`, with the margin counting a saying served only where serving
+    it was shown to lose less, and a saying hurt only where hurting it was shown to lose more (`SHOWN_FILE`, made by
+    `explain/sayings.py choose`). `kept`: {"served": [...], "hurt": [...]} given in place of the file (a test, a candidate from outside)."""
+    name = "shown"
+
+    def __init__(self, kept: dict | None = None):
+        super().__init__()
+        if kept is None:
+            import json
+            from catspace.io import paths
+            with open(paths.REPO_ROOT / SHOWN_FILE) as f:
+                kept = json.load(f)
+        self.kept = {"served": frozenset(kept["served"]), "hurt": frozenset(kept["hurt"])}
+        self._named = self.kept["served"] | self.kept["hurt"]
+
+    def goals(self, board: chess.Board, side: bool) -> list:
+        """The plan named is of the sayings shown only: a saying that was not told apart is no goal of this kind."""
+        return [g for g in super().goals(board, side) if g[0] in self._named]
+
+    def _speaks(self, board: chess.Board, side: bool) -> dict:
+        return {a: v for a, v in super()._speaks(board, side).items() if a in self._named}
+
+    def _each(self, board: chess.Board) -> list:
+        out = []
+        for a, way, word, was, now, m in super()._each(board):
+            counted = (m > 0 and a in self.kept["served"]) or (m < 0 and a in self.kept["hurt"])
+            out.append((a, way, word, was, now, m if counted else 0))
+        return out
+
+
 def planner(kind) -> Planner | None:
     if isinstance(kind, Planner):
         return kind
     if kind not in PLANNERS:
         raise ValueError(f"no planner `{kind}`: {PLANNERS}")
-    return None if kind == "none" else Advice() if kind == "advice" else Held() if kind == "held" else Wishes()
+    return None if kind == "none" else Advice() if kind == "advice" else Held() if kind == "held" else Shown() if kind == "shown" else Wishes()

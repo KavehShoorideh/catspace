@@ -25935,3 +25935,9 @@ BUILT: `plans.Held(Advice)`: `record(board)` (the plan and the goals gone, from 
 THE CHOICE IS UNCHANGED (the margin of every move equals `advice`'s; the test holds it). Cost of one reading on a loaded machine: about 0.03 s more than `advice` (one opening, printed by a scratch script; not a measurement).
 NOT DONE: the sequence of steps; an order among the goals held; the standing measure's cost line (waits for the machine).
 
+## ROADMAP R8 CLOSED, R9'S FIRST CANDIDATE, R6 STEP 2 (2026-12-29, the night run)
+
+SERVES: SYSTEM_SPEC 9, 'DERIVED FACTS', (74) and (75). PIECES: `catspace/engine/explain/sayings.py` (`choose`, `pick_test`, `weighed`, `wait_table`), the kind `shown` behind `PLANNERS` (`catspace/engine/plans.py`, `Shown`), `rules/derived/chess_advice_shown.json` (made by `choose`), `catspace/engine/versus.py` (`plan_use`).
+SEARCH FIRST: `piece_index search versus head to head match kinds openings` (found `versus.py`, reused whole, one count added); `piece_index search how often plan chooses decisions plan named standing moves` (nothing counted it; the record's stages already say it, so `plan_use` reads them).
+RUNS, each with its budget said before it (9 workers, 1500 MiB a worker, one hungry run at a time): the worth at 30000 positions; the sayings table over them; the choosing and the games held out; life again; can a goal wait; three head-to-head matches; the match against the outside program. The numbers are in docs/ROADMAP.md under R8, R6 and R9, each from a printed line; the printed tables are kept under `artifacts/experiments/explain/`.
+NOT DONE: the adapter to the gate of `rust/engine/learn`; `weighed` as a kind of the planner; a goal of more than one move.

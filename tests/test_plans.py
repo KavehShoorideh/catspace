@@ -41,7 +41,7 @@ def choice(rec):
 
 
 def test_the_doors_are_named_and_a_wrong_name_is_refused():
-    assert PLN.PLANNERS == ("none", "wishes", "advice", "held") and STANDING == ("as_promising", "not_shown_worse")
+    assert PLN.PLANNERS == ("none", "wishes", "advice", "held", "shown") and STANDING == ("as_promising", "not_shown_worse")
     assert PLN.planner("none") is None and isinstance(PLN.planner(Centre()), Centre)
     with pytest.raises(ValueError):
         PLN.planner("dreams")
@@ -211,3 +211,18 @@ def test_the_kind_held_says_since_when_a_goal_is_held_and_why_one_is_held_no_mor
     assert ("trade_pieces_when_ahead", "what it rested on ended with their move") in {(g["saying"], g["why"]) for g in H.record(d)["gone"]}   # black's lead
     d.push_san("dxc5")
     assert ("keep_the_bishop_pair", "what it rested on ended with their move") in {(g["saying"], g["why"]) for g in H.record(d)["gone"]}   # white's pair: the bishop stood on c5 after white's move and black took it
+
+
+def test_the_kind_shown_counts_and_names_only_the_sayings_it_is_given_as_shown():
+    """ROADMAP R9, first candidate: the margin counts a saying served only where serving it was shown, a saying hurt only where hurting was."""
+    A, b = PLN.planner("advice"), chess.Board()
+    S = PLN.Shown({"served": ["develop"], "hurt": []})
+    before, mine = S.read(b), A.read(b)["mine"]
+    assert before["mine"] == ["develop"] and "develop" in mine and len(mine) > 1   # the plan named is of the shown sayings only
+    nf3, e4 = chess.Move.from_uci("g1f3"), chess.Move.from_uci("e2e4")
+    assert S.does(b, nf3, before)["margin"] == 1 and [w[0] for w in S.does(b, nf3, before)["words"]] == ["develop"]
+    assert S.does(b, e4, before)["margin"] == 0 and A.does(b, e4, A.read(b))["margin"] > 0   # a saying not shown counts nothing here
+    N = PLN.Shown({"served": [], "hurt": ["develop"]})   # shown only as hurt: serving it counts nothing
+    assert N.does(b, nf3, N.read(b))["margin"] == 0
+    assert isinstance(PLN.planner(S), PLN.Shown) and "record" in before
+

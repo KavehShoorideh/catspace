@@ -346,6 +346,23 @@ STEP 1 DONE 2026-12-28 (SYSTEM_SPEC 9, 'DERIVED FACTS', (74); `catspace/engine/p
 LEFT IN R6, said plainly: (a) the plan so held is every saying that speaks, eight or ten at once; which one or two are THE working goal
 needs the weights of R8 and R9. (b) A goal of more than one move, the `sequence` of the title, is not read. (c) Whether life says how a
 goal is to be held (R8 step 1) is not tested yet. (d) The plan held is said only at the moves where a plan is named.
+STEP 2 DONE 2026-12-29: CAN A GOAL WAIT, MEASURED ((c) above; `python -m catspace.engine.explain.sayings wait`; one run; the table
+is kept in `artifacts/experiments/explain/sayings_wait_tables.txt`). A case: a saying speaks to the side to move, some legal move
+serves it, and the move played does not; asked: at the same side's next turn, does some move still serve it.
+OBS: 300 games of the pool `2500` from ply 10 on, 66699 cases of 33 sayings; 1656 s on 9 workers, the parent held 516 MiB.
+- MOST GOALS WAIT A TURN: still served by some move a turn on: mend the back rank 0.987 (3756 cases), develop 0.967 (3921), castle
+  0.942 (1258), knight off the rim 0.941, guard the loose 0.928 (9874), queen not early 0.917, rook to the open file 0.906 (4563).
+- SOME ARE CHANCES THAT PASS: play the discovery 0.532 (94), take the opposition 0.538 (78), hold the third rank 0.603 (58), counter
+  in the centre 0.642 (770), double the rooks 0.676 (589), trade pieces when ahead 0.677 (982), knight to the outpost 0.721 (1332).
+- IT AGREES WITH THE LIFE OF THE FACTS (R8 step 1): what no reply ends (not developed, has castled) is what waits; what a reply ends
+  is the chance that passes. So (74)'s reading stands as a direction: a goal of the first kind can be HELD AS A PLAN and served
+  when nothing presses; one of the second kind is for the move at hand.
+- NOT SHOWN: that waiting costs nothing. The table says the chance is still there, not that the move played in its place was as
+  good; and a goal that waits for ever is never served.
+THE COST OF `held` AND `shown` IN PLAY (R1's tool for two kinds, `versus`): see R9 below; the questions asked a decision are level.
+LEFT IN R6 AFTER STEP 2: (a) THE working goal: the table of R8 gives each saying a size, and `shown` names fewer goals than `held`,
+but still several at once; (b) a goal of more than one move; (d) as above. The `done when` (R1 measures it) is met for cost and
+for play (level); the plan said at each move is met only where a plan is named.
 
 ### R7. The tactical losses that are left. OPEN (step 1 done 2026-12-27; re-ordered 2026-12-28: step 2 waits for R6, R12, R15)
 
@@ -374,7 +391,7 @@ decision of a game is quiet in 58 of 109, at ply 15 at the median. From ply 21 t
 too shallow leads there (109 of 276). So: STEP 2 of R7 is too shallow again (what three moves on the move in hand does not
 show: the same question of the moves not in hand, or four moves), and the quiet first mistake of the opening is R6's.
 
-### R8. Is the advice good. NEXT (widened and moved first 2026-12-28)
+### R8. Is the advice good. CLOSED 2026-12-29 (widened and moved first 2026-12-28)
 
 WIDENED 2026-12-28 (SYSTEM_SPEC 9, 'DERIVED FACTS', (73)): beside what is below, THE LIFE of each concept: how long it stands once
 begun (deep), over how many of the other side's replies it stands (wide, one reply), who begins and who ends it. Step 1, the life,
@@ -386,37 +403,134 @@ the table is kept in `paths.experiment("explain", "life.json")` and printed agai
 - FACTS PART INTO THREE BY HOW LONG THEY STAND. Made by its own side's move, the share standing 2, 8 and 16 plies on, and the
   share of episodes no reply ends: minor pieces not developed falls 0.979, 0.931, 0.889 and 1.000; has castled rises 0.927, 0.874,
   0.825 and 1.000; holes rises 0.999, 0.998, 0.997 and 1.000. In the middle: rooks on an open file rises 0.815, 0.515, 0.304 and
-  0.719; rooks on the seventh rank rises 0.735, 0.418, 0.210 and 0.781; outposts rises 0.622, 0.343, 0.165 and 0.333. Gone at
-  once: units hanging rises 0.203, 0.035, 0.006 and 0.056; units attacked by a unit of less worth rises 0.071, 0.007, 0.001 and 0.037.
+  0.720; rooks on the seventh rank rises 0.735, 0.418, 0.210 and 0.781; outposts rises 0.622, 0.343, 0.165 and 0.333. Gone at
+  once: units hanging rises 0.203, 0.035, 0.006 and 0.057; units attacked by a unit of less worth rises 0.071, 0.007, 0.001 and 0.037.
 - DEEP AND WIDE ARE TWO THINGS. Units pinned to the king, begun by the other side: the share of replies it stands over is 0.857
   and no reply ends it in 0.015: nearly always some reply ends it. A rook put on an open file: 0.988 of the replies, no reply
-  ends it in 0.719.
+  ends it in 0.720.
 - TWO FACTS TURN WITH THE MOVE BY THEIR DEFINITION and say nothing here: has the opposition, passed pawns the king cannot catch.
 - THE LIFE BESIDE THE WORTH (`... life worth`; the worth is `leads_to.py`'s, its 3000 kept positions, the context `safe`; nothing
-  asked anew): over 103 changes, the rank correlation of the share standing at 8 plies with the difference a change makes to a
-  move being near the best is -0.05, with the size of that difference +0.16, with material won -0.11. SO A CHANGE THAT LASTS IS
+  asked anew): over 101 changes, the rank correlation of the share standing at 8 plies with the difference a change makes to a
+  move being near the best is -0.08, with the size of that difference +0.16, with material won -0.13 (CORRECTED 2026-12-28 by the
+  review below: first written 103 changes, -0.05, +0.16, -0.11, with a concept that is the same for both sides counted twice and
+  equal values not given their mean place). SO A CHANGE THAT LASTS IS
   NOT FOR THAT A CHANGE WORTH MORE: the bet of (73), read as `life says what is good`, is not borne out. What the two columns
   show side by side is another thing: the changes worth most are of both kinds, those gone at once (the mover's units attacked by
   a unit of less worth falls, +0.246 near the best, standing 0.476 at 8) and those that stay whatever is replied (minor pieces
   not developed falls +0.163, 0.931 and 1.000; knights on the rim falls +0.144; pieces that are stuck falls +0.118). So life is
   not the worth of a goal; it may be HOW A GOAL IS TO BE HELD: one that no reply ends can wait and be kept as a plan, one that is
   gone at once is for the reading now, one in the middle has to be guarded. Not shown; it is what R6 can test.
-LEFT IN R8: the sayings one by one (the original `done when`); step 2, the worth at a larger size. NOT DONE, said: an independent
-review of `life.py`; `ended by its own side` does not tell a fact lost from a fact given up on purpose; wide is one reply, a share
-of legal moves and not a cost; the games of the two measures overlap (the same pool, 300 of the 2000).
+THE REVIEW OF STEP 1, DONE 2026-12-28 (an independent reader, given the code and not the conclusion). Five defects, all mended: a
+concept the same for both sides was counted twice in `worth`; an episode with no reply to ask was counted as `a reply ends it`
+(the shares above are of the run made again after the mend, 2026-12-29, 108 s); equal values took no mean place in the rank
+correlation; a run gone on from kept rows understated its cost; `worth` read its file by a fixed name. Found right: the episodes,
+wide, the mapping of facts, the context `safe`, going on from what is kept. Said and not mended: `worth` sets life over all moves
+beside worth over safe quiet moves; `ended by its own side` does not tell a fact lost from one given up; wide is one reply; the
+games of the two measures overlap (the same pool).
 
+STEP 2 DONE 2026-12-29: THE WORTH AT TEN TIMES THE SIZE (`python -m catspace.engine.explain.leads_to 3000 leads_to_big_part.jsonl`; one
+run; the tables are kept in `artifacts/experiments/explain/leads_to_big_tables.txt` and printed again by `... leads_to print
+leads_to_big_part.jsonl`).
+OBS: 30000 positions of 3000 games of the pool `2500`, 882452 quiet moves, each scored by the outside program at depth 12 (108
+positions cut at 20.0 s); 87961 s of one core in all, 9674 s by the clock on 9 workers for the 29600 asked in the run; the parent
+held 643 MiB (after `leads_to` was changed to hold no rows while its pool works: with them it would have passed its limit).
+- MORE CLAIMS STAND, THE DEALT ONES DO NOT. Claims that hold in both halves at any size, against the same with each position's
+  changes dealt to its moves at random, of 218 asked: among safe moves, near the best 106 against 61 (at 3000 positions: 87
+  against 64); material won 95 against 56 (64 against 56); the expected score 107 against 55 (91 against 55). So the larger run
+  shows what the smaller could not tell from chance, most of all for material won.
+- THE LARGEST, among safe moves, near the best (with against without, the two halves): the mover's units attacked by a unit of
+  less worth falls 0.495 against 0.259 (+0.244, +0.227; 3262 positions); units hanging falls 0.481 against 0.340; minor pieces not
+  developed falls 0.415 against 0.278 (8906 positions); pieces that are stuck falls 0.374 against 0.249; rooks on an open file
+  rises 0.505 against 0.425. Against: fianchettoed bishops falls 0.243 against 0.330; may still castle falls
+  0.175 against 0.252; minor pieces not developed rises 0.267 against 0.341.
+- LIFE BESIDE THIS WORTH (`... life worth leads_to_big_part.jsonl`): 109 changes; the rank correlation of the share standing at 8
+  plies with near the best -0.10, its size +0.06, material won -0.08; of `no reply ends it` with near the best -0.17, its size
+  +0.10, material won -0.12. The same as at the small size: lasting does not rank worth.
+
+THE SAYINGS ONE BY ONE, DONE 2026-12-29 (`catspace/engine/explain/sayings.py`, `tests/test_sayings.py`; the `done when` below). The
+reader of a saying is the one play uses (`plans.Advice`); inside one position the moves that serve a saying are set against the
+other moves of the same set, by the outside program's loss in hundredths of expected score; the standard error takes THE GAME as
+its unit; a line is told apart past 2.0 standard errors with one sign in both halves and 30 positions or more (INVENTED, in
+`limits.py`). One run; directions. The whole table: `artifacts/experiments/explain/sayings_big_tables.txt`, printed again by
+`python -m catspace.engine.explain.sayings again`.
+OBS: 30000 positions of 3000 games, 964186 moves read, 41 sayings spoke of the 41 read; 2488 s on 9 workers, the parent held 341 MiB.
+- SERVED AND LOSING LESS, among quiet safe moves (difference, standard error, positions with both kinds of move): develop -5.92
+  (0.13; 8906), king out of the open centre -5.61 (1.74; 112), double the rooks -5.03 (0.74; 770), knight to the outpost -4.46
+  (0.59; 1699), storm the other wing -4.05 (1.17; 272), rook to the open file -4.04 (0.24; 5595), attack with opposite bishops
+  -3.66 (0.89; 441), knight off the rim -3.60 (0.50; 1204), rook to the seventh -3.53 (0.56; 1482), counter in the centre -3.00
+  (0.46; 1213), blockade the passed pawn -2.96 (0.51; 1468), castle -2.73 (0.24; 3157), queen not early -2.20 (0.24; 3011), guard
+  the loose -1.87 (0.09; 19488), open with the lead in development -1.81 (0.25; 3334), break the pin -1.66 (0.17; 5816), restrict
+  the piece -1.12 (0.14; 8470).
+- SERVED AND LOSING MORE, the sayings that point the wrong way as they are written: take the centre +3.54 (0.36; 3702), free the bad
+  bishop +2.58 (0.37; 1706), mend the back rank +2.01 (0.12; 7527), trade the attackers +1.41 (0.18; 8166). TRACED for take the
+  centre: its `when` is `some piece is not developed`, so it speaks through the whole opening and the moves it is set against
+  include the developing ones; what the line says is that the `when` is too wide, not that the centre is bad.
+- HURT AND LOSING MORE, the largest: keep the bind +7.07 (2.13; 161), open with the lead in development +5.64, develop +5.31 (0.14;
+  7804), open for the bishop pair +4.61, second weakness +4.21, knight to the outpost +4.09, keep the shield +3.69 (0.09; 22259).
+- THE CONTEXT TURNS A SIGN: rook to the seventh, served, among all quiet moves loses MORE (+6.09, 0.56; 3296) and among the safe
+  ones LESS (-3.53): a rook put on the seventh where it can be taken. So a saying is read with the tactics, not before them.
+- MANY SAYINGS SPEAK AND CAN SELDOM BE SERVED IN ONE MOVE: rook to the seventh speaks in 27042 positions and a safe quiet move
+  serves it in 1482; knight to the outpost 18083 and 1699; make a passed pawn 12675 and 347; second weakness 11367 and 1213. This
+  is the size of what a goal of more than one move would open (R6, left).
+- ELEVEN SAYINGS NO QUIET MOVE CAN SERVE OR HURT (the trades and the `keep` sayings: their word moves by a capture): among all
+  moves, trade when cramped -10.98 (0.46; 5277), trade pieces when ahead -4.17 (0.98; 2032), trade pawns when behind -1.16.
+- PEOPLE FOLLOW THE SAYINGS MORE THAN CHANCE WOULD: the move played serves develop in 0.347 of the positions against 0.144 by
+  chance; castle 0.324 against 0.073; guard the loose 0.309 against 0.220.
+WHAT R8 DOES NOT SAY: these are differences among moves of positions people reached, by one outside program at depth 12; a saying
+told apart is shown to go with better moves, not to cause them; the sayings whose way is `attack`, `advance` or `nearer` are
+not read by the planner and so not measured.
 What: for each saying, over many positions of human games where it speaks: do the moves that follow it lose less by the
 outside program than those that do not. The outside program is allowed here (measurement). Sayings that do harm are marked.
 Done when: one table, saying by saying, printed by a program, with the count of positions each rests on.
 Size: one session to build and one long run. Needs nothing; it gains from R5.
 
-### R9. The smallest learning loop that keeps something play uses. OPEN
+### R9. The smallest learning loop that keeps something play uses. OPEN (first candidate through, 2026-12-29; the gate itself not met)
 
 Why: P4; requirements D1, D2.
 What, as I see it: the right trace is the source of surprises; a candidate (a saying's rank, a goal) is kept only through
 the gate of `rust/engine/learn`; play reads what was kept. The first candidate could be the order of sayings from R8.
 Done when: one thing proposed by a program, kept by the gate, read by the engine, and measured by R1.
 Size: several sessions; to be broken down when it is next.
+FIRST CANDIDATE, DONE 2026-12-29 (SYSTEM_SPEC 9, 'DERIVED FACTS', (75); `explain/sayings.py` `choose`, `plans.Shown`, the file
+`rules/derived/chess_advice_shown.json`; `tests/test_plans.py`, `tests/test_sayings.py`). One run of each; directions.
+- PROPOSED BY A PROGRAM: on the 2000 choosing games (20000 positions) the sayings told apart among quiet safe moves: 17 served and
+  losing less, 17 hurt and losing more; 4 served and losing MORE are left out and marked (free the bad bishop, mend the back rank,
+  take the centre, trade the attackers).
+- CHECKED ON GAMES HELD OUT (1000 games, 10000 positions; the game the unit of the error). Inside one position, the moves the order
+  puts first less the moves `advice` (every saying one) puts first, loss in hundredths of expected score: among quiet safe moves
+  `shown` -0.51 (se 0.08; in 5617 of 9948 positions the two put the same moves first), among quiet moves -0.46 (0.11), among all
+  moves -0.12 (0.16, not told apart). The candidate `weighed` (each shown saying by the size it was told apart at): -0.83 (0.12),
+  -0.65 (0.16), -0.11 (0.20). SAID: the held-out games were read three times, not once: the paired line and `weighed` were added
+  after the first reading. The first reading (the moves of the greatest margin less the others: `advice` -3.02, se 0.17; `shown`
+  -3.79, se 0.17, quiet safe) pointed the same way.
+- READ BY THE ENGINE: the kind `shown` behind `PLANNERS` (and the UCI option, and `interface.SLOTS`).
+- MEASURED IN PLAY (`python -m catspace.engine.versus`, 200 openings each played twice): `shown` against `advice` 0.506 of 400 games
+  (won 79, drawn 247, lost 74; one standard error 0.016): LEVEL. Cost: questions a decision, mean 8.45 against 8.32; the slowest
+  decision 5.09 s; 1382 s by the clock on 9 workers. 232 of the 400 games ended by threefold repetition.
+- AGAINST THE DEFAULT PLANNER `wishes`, the same 200 openings: `shown` 0.544 of 400 games (won 82, drawn 271, lost 47; one standard
+  error 0.014; 1704 s); `advice` 0.579 (won 103, drawn 257, lost 40; one standard error 0.014; 1681 s). R18's run of `advice`
+  against `wishes` (0.514, level) was before R16 and R7 changed the engine; this is the first since. TRACED: the 143 decided games
+  of the second match all end in checkmate, both colours score alike (0.575 white, 0.583 black), games opened and read.
+- WHAT THE PLAN DOES AT A DECISION (`versus` now counts it, `plan_use`): of 20331 decisions of `advice`, the plan chose the move in
+  0.353, was named and served nothing kept in 0.219, and one move stood by the tactics in 0.422; of 20293 of `wishes`: 0.232,
+  0.310, 0.454. So the plan chooses the move in a third of the decisions: its order is not a small thing in play.
+- AGAINST THE OUTSIDE PROGRAM (the standing match, `measure run --parts match --kind planner=advice`; one match, 588 s): 0.415 of
+  200 (won 66, drawn 18, lost 100; one standard error 0.032) where the baseline of the default has 0.370; two such matches differ
+  by chance by up to about 0.09, so this one match does not say it. Cost beside it: questions a decision mean 7.74 (baseline
+  7.82), seconds median 0.162 (0.107), the plan and its execution 63 in a hundred of the seconds of our decisions.
+- SO, three things, each one run: (i) the list learned in sleep orders the moves of people's positions a little better than every
+  saying counted one (under one hundredth of expected score a position) and is level with it over whole games, even a little
+  behind it against `wishes` (0.544 to 0.579, not told apart from each other by the match of the two: 0.506); (ii) BOTH sayings
+  planners beat the default planner head to head, by three and by five standard errors; (iii) against the outside program the
+  direction is the same and inside chance. `shown` is NOT made the default. WHETHER `advice` SHOULD BE is R21's question (a change
+  of default follows the numbers); it is put to Kaveh as D9 below with the matches repeated, not changed tonight: the default is
+  what the baseline, the measure's `KIND` and its test name.
+NOT MET, said plainly: `kept by the gate`. The check above keeps the gate's discipline in Python; the gate of `rust/engine/learn`
+(`Candidate`, `Measure`) was not called. An adapter is the next step of R9 if R9 is to be closed by its own words.
+BREAK-DOWN OF WHAT IS LEFT: (1) the adapter to the Rust gate, or Kaveh's word that the Python check stands for it; (2) `weighed` as
+a kind (the margin a number, a change to the planner's contract); (3) done above (`plan_use`): the plan chooses in a third of the decisions; left of it: why a better order of people's moves
+(`shown`) is not a better order in our own games, whose positions are not people's; (4) the source of surprises named in the
+`what` (the right trace) is not used yet: the candidate came from a table, not from a surprise.
 
 ### R10. The words of the tree. WAITS on D3
 

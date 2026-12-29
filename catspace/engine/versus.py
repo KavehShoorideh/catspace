@@ -15,10 +15,11 @@ game ends by the one rule of `interface.ended` (the rules' own ends; a position 
 `MOST` plies, which counts a half.
 What it prints (OBS lines): the score of A with one standard error taken over the PAIRS of games of one opening (the two games of
 an opening are not two draws from a hat), the games won, drawn and lost, by colour, how the games ended, what a decision of each kind
-cost in questions, the slowest decision against the limit, and the smallest lead it can tell from level (two standard errors).
+cost in questions, what the plan did at a decision (`plan_use`: chose the move, served nothing kept, one move stands, no time, not
+reached; added 2026-12-29, roadmap R9), the slowest decision against the limit, and the smallest lead it can tell from level (two standard errors).
 Takes: two kinds as `option=value[,option=value]` (the options of `engine()`: loop, proposer, planner, standing, again; an empty word is the
 engine with no option). Gives: the rows (one a game) in FILE as JSON lines, and the OBS lines.
-INTERFACE: `kind(text) -> options`; `play_pair(job) -> [row, row]`; `lines(rows, a, b) -> OBS lines`; `run(a, b, openings, seed, plies, to) -> OBS lines`.
+INTERFACE: `plan_use(record) -> word`; `kind(text) -> options`; `play_pair(job) -> [row, row]`; `lines(rows, a, b) -> OBS lines`; `run(a, b, openings, seed, plies, to) -> OBS lines`.
 Who calls: a person, after a change that is a kind behind a door; `tests/test_versus.py`.
 WEAK, said: it says which of two kinds of OUR engine wins more against the other, not how either does against other players: both
 share every blind spot, and a kind may beat its twin by something only the twin allows. The score against the outside program stays
@@ -66,13 +67,29 @@ def _make(options: dict):
     return engine(o.pop("loop"), **o) if "loop" in o else engine(**o)
 
 
+PLAN_USE = ("chose", "served nothing kept", "one move stands", "no time", "not reached")   # what the plan did at a decision (`plan_use`)
+
+
+def plan_use(rec: dict) -> str:
+    """WHAT THE PLAN DID AT ONE DECISION, read from the record's stages (the slots `plan` and `execute` of the loop by questions): it `chose`
+    the move (a move that serves it was kept), it was named and `served nothing kept`, `one move stands` by the tactics so none was
+    named, there was `no time` for it, or the stage of the plan was `not reached` (a mate in hand, a planner of the kind none)."""
+    st = [x["data"] for x in rec.get("stages", ())]
+    plan = next((d for d in st if d.get("slot") == "plan"), None)
+    if plan is None:
+        return PLAN_USE[4]
+    if plan.get("named") is False:
+        return PLAN_USE[3] if plan.get("why") == "time" else PLAN_USE[2]
+    return PLAN_USE[0] if any(d.get("slot") == "execute" and d.get("kept") for d in st) else PLAN_USE[1]
+
+
 def play_game(opening: list, white: dict, black: dict, seconds: float = SECONDS, most: int = MOST) -> dict:
     """One game from the opening: `white` and `black` are options of `engine()`. The row: the result for white and what each side's decisions cost."""
     b = chess.Board()
     for u in opening:
         b.push_uci(u)
     side = {True: _make(white).take(chess.STARTING_FEN, opening), False: _make(black).take(chess.STARTING_FEN, opening)}
-    cost, slow = {True: [], False: []}, 0.0
+    cost, use, slow = {True: [], False: []}, {True: [], False: []}, 0.0
     while ended(b) is None and len(b.move_stack) < most:
         t0 = time.time()
         rec = side[b.turn].read(seconds)
@@ -81,13 +98,14 @@ def play_game(opening: list, white: dict, black: dict, seconds: float = SECONDS,
         if u is None or chess.Move.from_uci(u) not in b.legal_moves:
             raise ValueError(f"no legal move was given at {b.fen()}: {u!r}")
         cost[b.turn].append(len(RT.trace(rec)))
+        use[b.turn].append(PLAN_USE.index(plan_use(rec)))
         b.push_uci(u)
         for s in side.values():
             s.apply(u)
     end = ended(b)
     return {"plies": len(b.move_stack), "ended": end.termination.name.lower() if end else None,
             "white_points": 0.5 if end is None or end.winner is None else 1.0 if end.winner else 0.0,
-            "questions_white": cost[True], "questions_black": cost[False], "slowest": round(slow, 3), "material_white": RT.material(b, True),
+            "questions_white": cost[True], "questions_black": cost[False], "plan_white": use[True], "plan_black": use[False], "slowest": round(slow, 3), "material_white": RT.material(b, True),
             "san": chess.Board().variation_san(b.move_stack)}
 
 
@@ -100,7 +118,8 @@ def play_pair(job) -> list:
         try:
             g = play_game(opening, a if a_white else b, b if a_white else a, seconds, most)
             row.update(g, a_points=g["white_points"] if a_white else 1.0 - g["white_points"],
-                       questions_a=g["questions_white" if a_white else "questions_black"], questions_b=g["questions_black" if a_white else "questions_white"])
+                       questions_a=g["questions_white" if a_white else "questions_black"], questions_b=g["questions_black" if a_white else "questions_white"],
+                       plan_a=g["plan_white" if a_white else "plan_black"], plan_b=g["plan_black" if a_white else "plan_white"])
         except Exception as e:   # counted, not hidden
             row["error"] = repr(e)[:200]
         rows.append(row)
@@ -132,6 +151,11 @@ def lines(rows: list, a: str = "A", b: str = "B") -> list:
     qa, qb = [q for r in ok for q in r["questions_a"]], [q for r in ok for q in r["questions_b"]]
     if qa and qb:
         out.append(f"{tag}, questions asked a decision: A median {statistics.median(qa)}, mean {statistics.mean(qa):.2f} over {len(qa)}; B median {statistics.median(qb)}, mean {statistics.mean(qb):.2f} over {len(qb)}")
+    for who, key in (("A", "plan_a"), ("B", "plan_b")):   # rows kept before 2026-12-29 carry no such mark and print no such line
+        c = Counter(PLAN_USE[x] for r in ok for x in r.get(key, ()))
+        if c:
+            n = sum(c.values())
+            out.append(f"{tag}, what the plan did at a decision of {who}: " + ", ".join(f"{k} {c[k] / n:.3f}" for k in PLAN_USE) + f"; of {n} decisions")
     out.append(f"OBS TIME versus: the slowest decision {max(r['slowest'] for r in ok):.2f} seconds")
     return out
 
