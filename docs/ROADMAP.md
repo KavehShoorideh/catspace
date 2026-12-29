@@ -208,7 +208,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R1 | One engine named, one standing measure, one baseline | CLOSED 2026-12-27 |
 | R2 | The engine's pieces out of experiments folders | CLOSED 2026-12-27 |
 | R3 | The four failing guard tests: certificates remade | OPEN |
-| R4 | The positions that a change broke, traced | OPEN |
+| R4 | The positions that a change broke, traced | CLOSED 2026-12-29 |
 | R5 | A first reader of the knowledge: the plan proposer names goals from the advice | CLOSED 2026-12-27 |
 | R6 | A plan held across moves, and goals in sequence | NEXT (steps 1 and 2 done 2026-12-29; left: a goal of more than one move, the working goal) |
 | R7 | The tactical losses, the bin too shallow first (re-ordered by R20) | OPEN (step 1 done; step 2 after R6, R12, R15) |
@@ -227,6 +227,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R17 | The engine's pieces under `catspace/incubator`: the wheel leaves that folder out | OPEN |
 | R18 | The match sees only large changes: four matches of one engine spread from 0.240 to 0.320 | CLOSED 2026-12-27 |
 | R23 | The whole suite: it does not end in five hours, 87 tests red of 3024 run | OPEN (found 2026-12-29) |
+| R24 | The name `catspace-uci` and the container point at the engine of today (D7, answered) | OPEN |
 | R22 | The loop's choices of where and how far to read, each behind a written interface, in the inventory | CLOSED 2026-12-28 |
 
 ### R0. This file; the knowledge work accounted for. CLOSED 2026-12-27
@@ -296,13 +297,43 @@ sources differ from an older commit. Remake the certificates, or retire a guard 
 Done when: the four pass or are retired with a written reason, and the full test run is green.
 Size: one session. Needs Kaveh's word where a certificate-hashed file is involved.
 
-### R4. The positions that a change broke, traced. OPEN
+### R4. The positions that a change broke, traced. CLOSED 2026-12-29
 
 What: stage AS mended 21 positions and broke 5; stage AT broke more with the plan (plan lines 25348 and 25412). None was
 traced to a line. Trace each: a defect, or a fair exchange.
 Done when: every such position has a line of code or the words "no defect, because", and each defect found is an item or is mended.
 Added by R5: on seed 4 the planner `advice` is worse than no planner by more than 20 centipawns in 38 positions, and `wishes` in 27.
 Size: one session. Needs R1 (to rerun the same sample).
+
+CLOSED 2026-12-29, on the engine of today (the kinds of stages AS and AT are no longer what plays; their lists are not rerun). The
+question as it stands: what does the planner `advice` break, against `wishes` (the default before D9) and against no planner.
+BUILT: `python -m catspace.engine.measure changed DIR_A DIR_B` (two runs of the measure set side by side, row by row), and `--kind`
+for the parts `puzzles` and `positions` with `--to` (another kind on the same inputs). `wishes` run this way gives the baseline
+before D9 line for line. Printed files, kept under `artifacts/experiments/engine_measure/`: `changed_wishes_to_advice_2026_12_29.txt`,
+`changed_none_to_advice_2026_12_29.txt`, `r4_refuted_2026_12_29.txt`, `r4_refuted_none_2026_12_29.txt`.
+- THE PUZZLES, `wishes` to `advice`: right in both 216, wrong in both 170, right under `wishes` alone 9, under `advice` alone 5.
+  All fourteen part at a decision where the reading says both moves keep the same (the lines `OBS CHANGED puzzle` say what each
+  keeps). NO DEFECT, BECAUSE the plan orders moves the tactics hold equal, which is its contract; where the right move is one of
+  several the tactics cannot tell apart, another order picks another. Against no planner: right under none alone 1, under `advice`
+  alone 6 (216 of 400 with no planner, 221 with `advice`).
+- THE POSITIONS, `wishes` to `advice`: the move differs in 147, 130, 163 of 400 (seeds 1, 2, 3); the loss differs by 150 centipawns
+  or more in 30, 20, 28, and `advice` loses more in 12, 9, 13 of them, less in 18, 11, 15. Against no planner: the move differs in
+  129, 116, 141; the loss differs so in 31, 16, 31; `advice` loses more in 7, 3, 13, less in 24, 13, 18. Mean loss with no planner
+  112.5, 104.3, 100.1 where `advice` has 95.4, 94.4, 91.7.
+- THE BIN `declined` THAT ROSE (11, 5, 10 where 6, 2, 5): the bin says the reading that asks everything picks another move that
+  does not lose. Under a plan that is nearly always the tactics' own move in hand, which the plan left for a move the tactics
+  hold equal. 17 positions are fine under `wishes` and `declined` under `advice`. In each the outside program's reply to our move
+  was put to the threats reader (`r4_refuted_2026_12_29.txt`): the reply is a quiet move not in the reader's rows in 6, a capture
+  not in its rows in 4, a capture in its rows with nothing forced in 3, a quiet move in its rows with nothing forced in 2, and in
+  2 the reader names a gain (smaller than the loss). TWO REPLAYED TO THE STAGE: `r2q1rk1/pb2b1pp/2p1pp2/3pN3/2pPnB2/2P1PP2/PP2B1PP/R2QK2R w`,
+  the plan castles and they take the knight on e5 with the pawn: the reader has that capture as a threat of order 1 with nothing
+  forced and obtains nothing at once, where a knight is won for a pawn and kept by moving their own attacked knight away;
+  `3rkb1r/1bp2p2/p5pp/2p1Pp2/2P2P2/P3BN2/1P4PP/R4RK1 w`, the plan puts the bishop on d2 guarded by the knight alone, and they take
+  the knight: a capture that removes the guard is not in the reader's rows. NO DEFECT OF THE PLANNER, BECAUSE the plan's move is
+  asked the same questions as the move in hand (what they obtain at once, what they force within a move, and further); the loss
+  is past what the reader sees. THE DEFECT IS THE READER'S and is R7's second step: handed over there with the two positions.
+WHAT IT LEAVES: the two reader gaps (R7 step 2). The puzzles lost under `advice` include endings where the right move is the next
+step of a run of several moves; that is R6's goal of more than one move, and nothing here mends it.
 
 ### R5. A first reader of the knowledge. CLOSED 2026-12-27
 
@@ -394,6 +425,10 @@ not yet lost, 525 losing decisions: too shallow 176, quiet 172, missed gain 94, 
 decision of a game is quiet in 58 of 109, at ply 15 at the median. From ply 21 to 60 still 43 decisions in a hundred lose, and
 too shallow leads there (109 of 276). So: STEP 2 of R7 is too shallow again (what three moves on the move in hand does not
 show: the same question of the moves not in hand, or four moves), and the quiet first mistake of the opening is R6's.
+ADDED BY R4 (2026-12-29), for step 2: two gaps of the threats reader, each with its position (R4's block): (a) a capture that wins
+material and is kept by a quiet move after (their own attacked piece moved away) is read as a threat with nothing forced, and
+nothing is obtained at once; (b) a capture that removes the only guard of another piece is not in the rows. The seventeen replies
+and what the reader says of each are in `artifacts/experiments/engine_measure/r4_refuted_2026_12_29.txt`.
 
 ### R8. Is the advice good. CLOSED 2026-12-29 (widened and moved first 2026-12-28)
 
@@ -556,7 +591,7 @@ the table makes 82 tests for the choice at two standard errors with no correctio
 plan cut by the time between its moves counts as `served nothing kept`.
 NOT MET, said plainly: `kept by the gate`. The check above keeps the gate's discipline in Python; the gate of `rust/engine/learn`
 (`Candidate`, `Measure`) was not called. An adapter is the next step of R9 if R9 is to be closed by its own words.
-BREAK-DOWN OF WHAT IS LEFT: (1) the adapter to the Rust gate, or Kaveh's word that the Python check stands for it; (2) `weighed` as
+BREAK-DOWN OF WHAT IS LEFT: (1) ANSWERED 2026-12-29 (D10): the Python check stands for the gate for this candidate; the adapter to the Rust gate is built when a second kind of candidate exists; (2) `weighed` as
 a kind (the margin a number, a change to the planner's contract); (3) why a better order of people's moves is not a better order
 in our own games, whose positions are not people's: the table made again on positions of the engine's own games; (4) the source of
 surprises named in the `what` (the right trace) is not used yet: the candidate came from a table, not from a surprise; (5) the
@@ -777,6 +812,15 @@ Done when: one command runs the engine's own tests to the end in a stated time, 
 its cause, and no test runs without a limit.
 Size: one session to sort, more to mend. Needs Kaveh's word for (c) and (d), with R3 and R17.
 
+### R24. The name `catspace-uci` and the container point at the engine of today. OPEN (D7, answered 2026-12-29)
+
+What: the script name `catspace-uci` in `pyproject.toml` and what `catspace/deployment` runs mean the summer's engine. Point the
+name at `catspace.engine.uci`; keep the older shell under another name (nothing is lost). Depends on R17 for the container: the
+engine of today loads files the wheel leaves out, so the container cannot run it until those are moved.
+Done when: `catspace-uci` started from an installed tree answers `uci` and plays a move with the engine of today; the older shell
+answers under its new name; the deployment's own test or a stated command shows the container's entry.
+Size: one session, after R17.
+
 ### R12. The grounds of an explanation, held by a check. OPEN
 
 Restated 2026-12-27 after D1. Kaveh: an explanation is good when "it's based on logic and some statistics and carries
@@ -821,12 +865,16 @@ Size: one to two sessions. Needs R1 and R2; gains from R12.
 |---|---|---|
 | D1 | Which of the three statements of success in 1.1 is the criterion now? | ANSWERED 2026-12-27: the third is the north star (reasoning that explains itself, with guarantees). Strength is a measure and not the north star. Two measures: the reasoning on single positions and puzzles, strength over whole games; a piece that cannot play a game has not met the aim. The from-scratch run is a measure too, not owed now. Written in spec section 1. |
 | D2 | The ledger went stale in nine days. Keep it, or let this file carry the state? | ANSWERED 2026-12-27: "freeze the ledger with a banner". Done the same day. |
-| D3 | A reader of rule text along a line of moves, for the words of the tree. Build it? | NOT DECIDED 2026-12-27: "I think we need it, but I'm not sure now ... how it's going to be used". R10 waits until a user of it is named. |
+| D3 | A reader of rule text along a line of moves, for the words of the tree. Build it? | NOT DECIDED 2026-12-27: "I think we need it, but I'm not sure now ... how it's going to be used". R10 waits until a user of it is named. Said again 2026-12-29: it waits until R15 or R6 names a user. |
 | D4 | Archive the files the engine does not call? | ANSWERED 2026-12-27: "not now". |
 | D5 | `docs/REQUIREMENTS.md` is unread, with four questions at its end. | ANSWERED 2026-12-27: he will not read it; the questions are put to him in the chat. The file stays the main agent's gathering and binds nothing. Its open questions: is the explanation work part of the whole; what an explanation must cover to count as enough. |
-| D7 | Two UCI shells now exist: `catspace-uci` (the summer's engine, with its container) and `python -m catspace.engine.uci` (the engine of today). Which should the script name and the container mean? | Point the name at the engine of today and keep the older shell under another name; nothing is lost. Not done without his word, since it changes what the container runs. |
+| D7 | Two UCI shells now exist: `catspace-uci` (the summer's engine, with its container) and `python -m catspace.engine.uci` (the engine of today). Which should the script name and the container mean? | Point the name at the engine of today and keep the older shell under another name; nothing is lost. Not done without his word, since it changes what the container runs. ANSWERED 2026-12-29: yes, point the name at the engine of today and keep the older shell under another name. NOT YET DONE (an item of its own: R24). |
 | D8 | His measure of 2026-12-17 is strength at a fixed small number of positions a decision. The loop by questions stops by itself and has no limit to set. Build a limit as a kind of the loop? | Not now: print the cost beside the score, as R11 does, until a piece needs the limit. |
 | D9 | The default planner was `wishes`. Head to head `advice` scores 0.581 against it over 400 games (one standard error 0.014); against the outside program +0.026 with a standard error of 0.024, not told apart (R9). Make `advice` the default? | ANSWERED 2026-12-29: "Yes". Done the same day: the default of the loop, the measure's `KIND`, the UCI shell's first kind, the slot table; `wishes` kept behind the door; the baseline run again and replaced (section 6, with what moved). |
+| D10 | R9: the choice of sayings was made and checked by a Python procedure and the gate of `rust/engine/learn` was not called. Build the adapter, or let the Python check stand? | ANSWERED 2026-12-29 (Kaveh agreed to the recommendation): the Python check stands for now, said in the spec ((77)); the adapter is built when a second kind of candidate exists. |
+| D11 | R3: the four guard tests whose certificates name an older commit. Remake the certificates, or retire the guards? | ANSWERED 2026-12-29: remake them. His word is given for the certificates of R3. |
+| D12 | R23: the tests as two named sets (the engine of today, ending in minutes; the older engines), and the stale line of `AGENTS.md` corrected? | ANSWERED 2026-12-29: yes to both. |
+| D13 | R17: the engine loads files the wheel leaves out. Move the files, or change what the wheel takes? | ANSWERED 2026-12-29: count what the default loop needs, then move those. |
 | D6 | Older open points: the rule of a singular move; the B* paper not read while the piece claims to match it. | Read the paper inside R7, since `too_shallow` is the separation's bin. |
 
 Spec section 13 holds about twenty older questions with no answer. I have not sorted which still matter; that is part of R13.
@@ -842,6 +890,7 @@ Spec section 13 holds about twenty older questions with no answer. I have not so
 | 2026-12-27 | R19 | A reading keeps its limit of time: a number of positions enforced by the search's fuse, and a plan that does not begin a piece it has no time for. 0.05 seconds asked: 0.09 at most taken. The slowest decision of the match 5.10 seconds (14.01). Found: the planner `wishes` is most of a decision's time and is not counted (R21). |
 | 2026-12-27 | R7 step 1 | The door `FURTHER`: the move in hand asked what they force within three of their moves; where it falls the proposer is asked again. Against the old kind 0.569 over 400 games; against the outside program 0.362 where it was 0.287; mean loss down on all three samples. Cost: about 3.7 times the positions a decision, and a decision can overstep its time (R19). R7 stays open. |
 | 2026-12-28 | R22 | `slots.py`: the loop's choices of where and how far to read are contracts a kind is given into by name or from outside (proposer, how far, a position come back, which moves stand, the order of replies; the plan as before). The kinds of today moved out of the loop unchanged: the fixed parts of the measure printed THE SAME. The table of slots is in the inventory and its check holds it. Nothing learned is in a slot yet. |
+| 2026-12-29 | R4 | What the planner `advice` changes, row by row (`measure changed`): the plan swaps among moves the tactics hold equal; 17 positions became a concrete loss, the reply past the threats reader in each; two reader gaps handed to R7 step 2. No defect of the planner. |
 | 2026-12-29 | D9 | The default planner is `advice` (Kaveh: "Yes"). New baseline: positions level or a little better, puzzles 221 for 225, the match inside chance. `wishes` kept behind the door. |
 | 2026-12-29 | R8 | The worth of each concept at 30000 positions and the sayings one by one (`explain/sayings.py`), each line with its count: 18 sayings go with better quiet safe moves when served, 4 point the wrong way as written, many speak where no single move serves them. Life does not rank worth. Reviewed twice, mended. Leftovers into R9 (the list as a planner kind, level in play), R6 (a goal of more than one move), D9. |
 | 2026-12-27 | R20 | `lost_games.py`: every decision of the 130 lost games sorted. A lost game holds 12 losing decisions at the median; from positions not yet lost, 7 in 10 losing decisions are tactical, `too_shallow` the largest (187 of 503); from ply 21 to 60, 39 decisions in a hundred lose 150 centipawns or more. R7 is next, R6 after. |

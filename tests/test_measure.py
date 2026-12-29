@@ -2,7 +2,7 @@
 the kind it names is what `engine()` makes with no option; a puzzle is scored right where every move of ours is the solution's or mates,
 and wrong at the first move that is neither; the fixed set of puzzles is the same set twice; one game is played to its end with every
 move legal; two runs are the same where every OBS line but those of time and of the match is equal; the lines of the match count
-what its rows say (R11). Who runs it: pytest. No outside program is called (the match itself is run by a person, not here);
+what its rows say (R11); what differs between two runs is said row by row, and a puzzle is solved by the kind named (R4). Who runs it: pytest. No outside program is called (the match itself is run by a person, not here);
 the test of the fixed set is passed over where the puzzle file is not there."""
 import pytest
 
@@ -77,3 +77,33 @@ def test_the_lines_of_the_match_count_what_the_rows_say():
     assert "ours white: score 0.750 of 2" in lines[2] and "ours black: score 0.250 of 2" in lines[3]
     assert "the plan and its execution took 40 in a hundred" in lines[4]
     assert "(5 decisions): questions asked median 4" in lines[4] and "checkmate 2, not ended 1, threefold repetition 1" in lines[5]
+
+
+def test_what_changed_between_two_runs_is_said_row_by_row(tmp_path):
+    import json
+    d = lambda move, keeps: {"move": move, "want": "a1a8", "keeps": keeps}
+    puzzle = lambda i, right, move: {"id": i, "fen": BEFORE, "moves": "g8h8 a1a8", "rating": 600, "right": right, "decisions": [d(move, 0)]}
+    row = lambda fen, move, loss, kind, picked: {"fen": fen, "move": move, "san": move, "loss": loss, "bin": kind, "says_keeps": 0, "best": "x", "plan": {"picked": picked}}
+    runs = {"a": ([puzzle("p1", True, "a1a8"), puzzle("p2", True, "a1a8")], [row("f1", "m1", 10, "fine", False), row("f2", "m2", 20, "fine", False), row("f3", "m3", 0, "fine", False)]),
+            "b": ([puzzle("p1", True, "a1a8"), puzzle("p2", False, "a1a7")], [row("f1", "m1", 10, "fine", False), row("f2", "n2", 400, "declined", True), row("f3", "n3", 30, "fine", True)])}
+    for name, (ps, rs) in runs.items():
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "puzzles.jsonl").write_text("".join(json.dumps(r) + "\n" for r in ps))
+        (tmp_path / name / "positions_seed1.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rs))
+    got = M.changed(str(tmp_path / "a"), str(tmp_path / "b"))
+    assert got[0] == "OBS CHANGED puzzles: 2 in both runs; right in both 1, wrong in both 0, right in the first alone 1, right in the second alone 0"
+    assert "puzzle p2" in got[1] and "they part at decision 1: wanted a1a8; the first a1a8 (keeps 0), the second a1a7 (keeps 0)" in got[1]
+    assert got[2] == "OBS CHANGED positions, seed 1: the move differs in 2 of 3; by the bin in the first and in the second: fine to declined 1, fine to fine 1"
+    assert got[3] == "OBS CHANGED positions, seed 1: the loss differs by 150 centipawns or more in 1: the second loses more in 1, less in 0"
+    assert "the first m2 (loss 20, fine, says it keeps 0, the move of the tactics); the second n2 (loss 400, declined, says it keeps 0, the plan picked it)" in got[4] and len(got) == 5
+    assert M.changed(str(tmp_path), str(tmp_path)) == ["OBS CHANGED: the two folders hold no rows of the same part"]
+
+
+def test_a_puzzle_is_solved_by_the_kind_named_and_by_the_engine_with_no_option_where_none_is():
+    job = ("x", BEFORE, "g8h8 a1a8", 600, ["mate"])
+    try:
+        M._kind({"planner": "no_such_planner"})
+        assert "no_such_planner" in (M.solve(job)["error"] or "")   # the kind named reaches the engine that solves
+    finally:
+        M._kind({})
+    assert M.solve(job)["right"] and M.MATCH_KIND == {}

@@ -25941,3 +25941,12 @@ SERVES: SYSTEM_SPEC 9, 'DERIVED FACTS', (74) and (75). PIECES: `catspace/engine/
 SEARCH FIRST: `piece_index search versus head to head match kinds openings` (found `versus.py`, reused whole, one count added); `piece_index search how often plan chooses decisions plan named standing moves` (nothing counted it; the record's stages already say it, so `plan_use` reads them).
 RUNS, each with its budget said before it (9 workers, 1500 MiB a worker, one hungry run at a time): the worth at 30000 positions; the sayings table over them; the choosing and the games held out; life again; can a goal wait; three head-to-head matches; the match against the outside program. The numbers are in docs/ROADMAP.md under R8, R6 and R9, each from a printed line; the printed tables are kept under `artifacts/experiments/explain/`.
 NOT DONE: the adapter to the gate of `rust/engine/learn`; `weighed` as a kind of the planner; a goal of more than one move.
+
+## ROADMAP R4 CLOSED: WHAT THE PLANNER CHANGES, ROW BY ROW (2026-12-29)
+
+SERVES: SYSTEM_SPEC 9, 'DERIVED FACTS', (77); 1, the two measures. PIECE: `catspace/engine/measure.py` (`changed`, `--kind` for the parts `puzzles` and `positions`).
+SEARCH FIRST: `piece_index search changed`, `compare`, `broke`, `differ`: `measure same` compares the printed lines of two runs and nothing set the rows side by side; `versus.py` compares over whole games. Reused: the rows the measure already writes; nothing new is read.
+RUNS (9 workers, 1500 MiB a worker, one at a time, each under three minutes): the puzzles and positions under `wishes` and under no planner into `artifacts/experiments/engine_measure/wishes_2026_12_29` and `none_2026_12_29`; `wishes` gives the baseline before D9 line for line. The numbers are in docs/ROADMAP.md under R4, each from a printed line of the files named there.
+FOUND: the plan changes the move only among moves the tactics hold equal; where it makes a concrete loss the outside program's reply is past the threats reader (two gaps replayed to the stage, handed to R7 step 2).
+DECISIONS OF KAVEH RECORDED (ROADMAP section 4, D7 and D10 to D13): the Python check stands for the gate; the certificates of R3 are remade; the suite in two named sets and the line of AGENTS.md corrected; R17 by counting then moving; `catspace-uci` to the engine of today (R24).
+NOT DONE: the two reader gaps (R7 step 2); a goal of more than one move (R6).

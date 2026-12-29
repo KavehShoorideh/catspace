@@ -29,6 +29,16 @@ one whole game played to show the engine can play one; the part `match` is the o
 
     python -m catspace.engine.measure run [--parts puzzles,positions,game,match] [--to DIR]     the OBS lines, printed and written to DIR/obs.txt
     python -m catspace.engine.measure same FILE_A FILE_B                                  the OBS lines that differ (those of time left out)
+    python -m catspace.engine.measure run --parts puzzles,positions --kind planner=wishes --to DIR     ANOTHER KIND on the same inputs, its rows in DIR
+    python -m catspace.engine.measure changed DIR_A DIR_B                                 the puzzles and positions where two runs differ, row by row
+
+`changed(a, b) -> lines` (roadmap R4, 2026-12-29): WHAT A CHANGE MOVED, ROW BY ROW. Two folders of rows of this file (the baseline's and
+another kind's, or before and after a change). Printed: the puzzles by right and wrong in each run, with every puzzle that is right in
+one and wrong in the other (the decision where they part, the move of each, what each says it keeps); the positions where the move
+differs, by the bin in each run, and every position whose loss differs by `LOSS` centipawns or more (the move of each, its loss and bin,
+what the reading says the move keeps, whether the plan picked it). It reads rows and asks nothing: the reason of a row is found by
+replaying the position (`python -m catspace.engine analyse`). A KIND NAMED (`--kind`) to the parts `puzzles` and `positions` needs `--to`
+(the folder of the standing run holds the engine with no option) and takes the options the right trace takes (`TRACE_KINDS`).
 
 `run(parts, to) -> lines`; `same(a, b) -> differences`: two runs are THE SAME where every OBS line but those beginning `OBS TIME` or
 `OBS MATCH` is equal.
@@ -72,6 +82,7 @@ GAME_SECONDS, GAME_MOST = 5.0, 400                # INVENTED (the head)
 EXPIRES = 1800.0                                  # INVENTED: seconds after which a part stops and says so; what is done is kept
 GAMES, RATING, THEIR_SECONDS, OPENING, MATCH_MOST, MATCH_SEED = 200, 1320, 0.05, 2, 300, 110000   # INVENTED (the head); the first four as on 2026-12-17
 PARTS = ("puzzles", "positions", "game", "match")
+TRACE_KINDS = ("proposer", "planner", "standing")   # the options a kind may name for the parts `puzzles` and `positions` (those `right_trace.sample` takes)
 NOT_COMPARED = ("OBS TIME", "OBS MATCH")          # the lines `same` leaves out: of time, and of the match (the other player plays by chance)
 # THE KIND MEASURED: the options of the loop by questions as `engine()` makes it (`tests/test_measure.py` holds the two equal)
 KIND = {"loop": "by_questions", "proposer": "bstar", "planner": "advice", "standing": "as_promising", "again": "promise_spent", "further": "hand_three"}
@@ -119,7 +130,7 @@ def solve(job) -> dict:
     row = {"id": pid, "fen": fen, "moves": moves, "rating": rating, "themes": themes, "decisions": [], "right": False, "error": None}
     try:
         ms, t0 = moves.split(), time.time()
-        s, b = engine().take(fen, ms[:1]), chess.Board(fen)
+        s, b = engine(**MATCH_KIND).take(fen, ms[:1]), chess.Board(fen)   # with no kind named: the engine with no option
         b.push_uci(ms[0])
         for k in range(1, len(ms), 2):
             d = decision(s.read())
@@ -170,10 +181,10 @@ def puzzle_lines(rows: list) -> list:
     return out
 
 
-def puzzles(to: str, workers: int | None = None, seconds: float = EXPIRES) -> list:
+def puzzles(to: str, workers: int | None = None, seconds: float = EXPIRES, kind: dict | None = None) -> list:
     import multiprocessing as mp
     jobs, rows, end = puzzle_rows(), [], time.time() + seconds
-    with mp.Pool(workers or BG.WORKERS) as pool:
+    with mp.Pool(workers or BG.WORKERS, initializer=_kind, initargs=(kind or {},)) as pool:
         for row in pool.imap(solve, jobs):
             rows.append(row)
             if time.time() > end:   # the part expires: what is done is kept, and the first line says how many were read
@@ -198,13 +209,13 @@ def position_lines(seed: int, rows: list) -> list:
     return out
 
 
-def positions(to: str, seeds=SEEDS, n: int = N, workers: int | None = None, seconds: float = EXPIRES) -> list:
-    out = []
+def positions(to: str, seeds=SEEDS, n: int = N, workers: int | None = None, seconds: float = EXPIRES, kind: dict | None = None) -> list:
+    out, k = [], {**KIND, **(kind or {})}
     for seed in seeds:
         file = os.path.join(to, f"positions_seed{seed}.jsonl")
         if os.path.exists(file):
             os.remove(file)   # the sample appends; a run of the measure is whole
-        RT.sample(n, FROM_PLY, TO_PLY, seed, file, workers or BG.WORKERS, seconds, KIND["proposer"], KIND["planner"], KIND["standing"])
+        RT.sample(n, FROM_PLY, TO_PLY, seed, file, workers or BG.WORKERS, seconds, k["proposer"], k["planner"], k["standing"])
         out += position_lines(seed, RT.load(file))
     return out
 
@@ -357,10 +368,11 @@ def run(parts=PARTS, to: str | None = None, match_kind: dict | None = None) -> l
     to = to or folder()
     os.makedirs(to, exist_ok=True)
     kind = default_kind()
+    kind.update(match_kind or {})
     lines = [f"OBS the engine measured: {', '.join(f'{k} {v}' for k, v in kind.items())}" + ("" if kind == KIND else f"; NOT the kind this file names ({KIND})")]
     for p in parts:
         t0 = time.time()
-        got = match(to, kind=match_kind) if p == "match" else {"puzzles": puzzles, "positions": positions, "game": game}[p](to)
+        got = match(to, kind=match_kind) if p == "match" else game(to) if p == "game" else {"puzzles": puzzles, "positions": positions}[p](to, kind=match_kind)
         got.append(f"OBS TIME the part `{p}`: {time.time() - t0:.1f} seconds by the clock")
         for line in got:
             print(line, flush=True)
@@ -382,10 +394,55 @@ def same(a: str, b: str) -> list:
     return [f"- {x}" for x in la if x not in lb] + [f"+ {x}" for x in lb if x not in la]
 
 
+def _rows(path: str) -> list:
+    with open(path) as f:
+        return [json.loads(x) for x in f if x.strip()]
+
+
+def changed(a: str, b: str) -> list:
+    """WHAT DIFFERS BETWEEN TWO RUNS, ROW BY ROW (the head). `a`, `b`: folders holding `puzzles.jsonl` and `positions_seed*.jsonl`."""
+    out, yes = [], lambda x: "right" if x else "wrong"
+    pa, pb = (os.path.join(d, "puzzles.jsonl") for d in (a, b))
+    if os.path.exists(pa) and os.path.exists(pb):
+        ra, rb = {r["id"]: r for r in _rows(pa)}, {r["id"]: r for r in _rows(pb)}
+        both = [i for i in ra if i in rb]
+        c = Counter((ra[i]["right"], rb[i]["right"]) for i in both)
+        out.append(f"OBS CHANGED puzzles: {len(both)} in both runs; right in both {c[True, True]}, wrong in both {c[False, False]}, right in the first alone {c[True, False]}, right in the second alone {c[False, True]}")
+        for i in both:
+            if ra[i]["right"] != rb[i]["right"]:
+                k = next((k for k, (x, y) in enumerate(zip(ra[i]["decisions"], rb[i]["decisions"])) if x["move"] != y["move"]), None)
+                x, y = (None, None) if k is None else (ra[i]["decisions"][k], rb[i]["decisions"][k])
+                out.append(f"OBS CHANGED puzzle {i} (rating {ra[i]['rating']}): the first {yes(ra[i]['right'])}, the second {yes(rb[i]['right'])}; "
+                           + ("no decision of the two differs" if k is None else f"they part at decision {k + 1}: wanted {x['want']}; the first {x['move']} (keeps {x['keeps']}), the second {y['move']} (keeps {y['keeps']})")
+                           + f"; {ra[i]['fen']} after {ra[i]['moves'].split()[0]}")
+    for seed in SEEDS:
+        fa, fb = (os.path.join(d, f"positions_seed{seed}.jsonl") for d in (a, b))
+        if not (os.path.exists(fa) and os.path.exists(fb)):
+            continue
+        ra, rb = {r["fen"]: r for r in RT.load(fa)}, {r["fen"]: r for r in RT.load(fb)}
+        diff = [f for f in ra if f in rb and ra[f]["move"] != rb[f]["move"]]
+        bins = Counter((ra[f]["bin"], rb[f]["bin"]) for f in diff)
+        out.append(f"OBS CHANGED positions, seed {seed}: the move differs in {len(diff)} of {sum(f in rb for f in ra)}; by the bin in the first and in the second: "
+                   + ", ".join(f"{x} to {y} {n}" for (x, y), n in sorted(bins.items(), key=lambda kv: (-kv[1], kv[0]))))
+        far = [f for f in diff if "loss" in ra[f] and "loss" in rb[f] and abs(ra[f]["loss"] - rb[f]["loss"]) >= RT.LOSS]
+        worse = sum(rb[f]["loss"] > ra[f]["loss"] for f in far)
+        out.append(f"OBS CHANGED positions, seed {seed}: the loss differs by {RT.LOSS} centipawns or more in {len(far)}: the second loses more in {worse}, less in {len(far) - worse}")
+        say = lambda r: f"{r['san']} (loss {r['loss']}, {r['bin']}, says it keeps {r['says_keeps']}, {'the plan picked it' if (r.get('plan') or {}).get('picked') else 'the move of the tactics'})"
+        for f in sorted(far, key=lambda f: ra[f]["loss"] - rb[f]["loss"]):
+            out.append(f"OBS CHANGED position, seed {seed}: the first {say(ra[f])}; the second {say(rb[f])}; best {rb[f]['best']}; {f}")
+    return out or ["OBS CHANGED: the two folders hold no rows of the same part"]
+
+
 def main(argv: list[str]) -> int:
-    if not argv or argv[0] not in ("run", "same"):
+    if not argv or argv[0] not in ("run", "same", "changed"):
         print(__doc__)
         return 2
+    if argv[0] == "changed":
+        if len(argv) != 3:
+            print(__doc__)
+            return 2
+        print("\n".join(changed(argv[1], argv[2])))
+        return 0
     if argv[0] == "same":
         if len(argv) != 3:
             print(__doc__)
@@ -406,8 +463,8 @@ def main(argv: list[str]) -> int:
         print(f"no such part; the parts: {PARTS}")
         return 2
     kind = dict(x.split("=", 1) for x in opt["--kind"].split(",") if x)
-    if kind and parts != ["match"]:
-        print("`--kind` is for the match alone (`--parts match`): the other parts measure the engine with no option")
+    if kind and parts != ["match"] and ("game" in parts or not opt["--to"] or any(k not in TRACE_KINDS for k in kind)):
+        print(f"`--kind` beside the match: the parts `puzzles` and `positions`, with `--to` (the standing folder holds the engine with no option), and of the options {TRACE_KINDS}")
         return 2
     run(parts, opt["--to"] or None, kind or None)
     return 0
