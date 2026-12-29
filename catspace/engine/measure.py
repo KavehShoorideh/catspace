@@ -38,7 +38,16 @@ one and wrong in the other (the decision where they part, the move of each, what
 differs, by the bin in each run, and every position whose loss differs by `LOSS` centipawns or more (the move of each, its loss and bin,
 what the reading says the move keeps, whether the plan picked it). It reads rows and asks nothing: the reason of a row is found by
 replaying the position (`python -m catspace.engine analyse`). A KIND NAMED (`--kind`) to the parts `puzzles` and `positions` needs `--to`
-(the folder of the standing run holds the engine with no option) and takes the options the right trace takes (`TRACE_KINDS`).
+(the folder of the standing run holds the engine with no option, and is refused) and takes the options the right trace takes
+(`TRACE_KINDS`). A row with no position (an error) and a position that is twice in a run are counted and left out, and said.
+    python -m catspace.engine.measure refuted DIR_A DIR_B                                 the positions the second run loses, and whose loss each is
+
+`refuted(a, b) -> lines` (R4, after its review): EVERY POSITION WHERE THE SECOND RUN LOSES `LOSS` CENTIPAWNS OR MORE THAN THE FIRST, sorted by
+what kind of loss it is, so that none is left unread: by the bin of the second run and by whether the plan picked the move. Where the
+loss is CONCRETE (the bins `declined`, `too_shallow`, `no_question`: material falls on the line) the outside program's reply, the
+second move of the row's line, is put to the threats reader at the position after our move: is the reply in its rows, and with what
+gain. Where it is NOT concrete (`quiet`, `missed_gain`) no reader of threats could have shown it: the order the plan gave is what lost.
+It asks the threats reader and no outside program (the line is in the row).
 
 `run(parts, to) -> lines`; `same(a, b) -> differences`: two runs are THE SAME where every OBS line but those beginning `OBS TIME` or
 `OBS MATCH` is equal.
@@ -399,12 +408,65 @@ def _rows(path: str) -> list:
         return [json.loads(x) for x in f if x.strip()]
 
 
+def _by_position(file: str) -> tuple:
+    """({position: row}, the rows left out): a row with no position (an error) and every row of a position that is there twice."""
+    rows = RT.load(file)
+    n = Counter(r.get("fen") for r in rows)
+    kept = {r["fen"]: r for r in rows if r.get("fen") and n[r["fen"]] == 1}
+    return kept, len(rows) - len(kept)
+
+
+CONCRETE = ("declined", "too_shallow", "no_question")   # the bins of the right trace where material falls on the line of our move
+
+
+def refuted(a: str, b: str) -> list:
+    """THE POSITIONS THE SECOND RUN LOSES, AND WHOSE LOSS EACH IS (the head). `a`, `b`: folders of rows of this file."""
+    import re
+    out, kinds, n = [], Counter(), 0
+    for seed in SEEDS:
+        fa, fb = (os.path.join(d, f"positions_seed{seed}.jsonl") for d in (a, b))
+        if not (os.path.exists(fa) and os.path.exists(fb)):
+            continue
+        ra, rb = _by_position(fa)[0], _by_position(fb)[0]
+        for f, r in rb.items():
+            x = ra.get(f)
+            if x is None or "loss" not in x or "loss" not in r or r["move"] == x["move"] or r["loss"] - x["loss"] < RT.LOSS:
+                continue
+            n += 1
+            who = "the plan picked it" if (r.get("plan") or {}).get("picked") else "the move of the tactics"
+            head = f"OBS REFUTED seed {seed}: {r['san']} (loss {r['loss']}, {r['bin']}, {who}) where the first has {x['san']} (loss {x['loss']}, {x['bin']})"
+            if r["bin"] not in CONCRETE:
+                kinds[(r["bin"], who, "no material falls on the line: no reader of threats shows it")] += 1
+                out.append(f"{head}; no material falls on the line; line {r['line']}; {f}")
+                continue
+            board = chess.Board(f)
+            us = board.turn
+            board.push_uci(r["move"])
+            reply = board.parse_san([t for t in r["line"].split() if not re.match(r"^\d+\.+$", t)][1])
+            what = "a capture" if board.is_capture(reply) else "a check" if board.gives_check(reply) else "a quiet move"
+            rows = [t for t in LS.threats(board.fen(), not us, order=1, moves=3, replies=True)["rows"] if t["move"] == reply.uci()]
+            gain = max([max(t["stake"] if t["order"] == 0 else 0, t["forced"] or 0) for t in rows], default=0)
+            seen = "not in the reader's rows" if not rows else "in the reader's rows with nothing obtained or forced" if not gain else f"in the reader's rows with a gain of {gain}"
+            kinds[(r["bin"], who, f"their reply is {what}, {seen.split(' with a gain')[0] + (' with a gain' if gain else '')}")] += 1
+            out.append(f"{head}; the outside program replies {board.san(reply)}, {what}, {seen}; line {r['line']}; {f}")
+    out.append(f"OBS REFUTED: {n} positions where the second run loses {RT.LOSS} centipawns or more than the first")
+    tot = Counter()
+    for (which, who, why), k in kinds.items():
+        tot["the plan picked the move" if who == "the plan picked it" else "the move is the tactics' own"] += k
+        tot["no material falls on the line" if which not in CONCRETE else "material falls, their reply not in the reader's rows" if "not in the reader's rows" in why
+            else "material falls, their reply in the rows with a gain" if "with a gain" in why else "material falls, their reply in the rows with nothing obtained or forced"] += k
+    out.append("OBS REFUTED in sum: " + "; ".join(f"{w} {k}" for w, k in sorted(tot.items())))
+    for (which, who, why), k in sorted(kinds.items(), key=lambda kv: (-kv[1], kv[0])):
+        out.append(f"OBS REFUTED by kind: {which}, {who}; {why}: {k}")
+    return out
+
+
 def changed(a: str, b: str) -> list:
     """WHAT DIFFERS BETWEEN TWO RUNS, ROW BY ROW (the head). `a`, `b`: folders holding `puzzles.jsonl` and `positions_seed*.jsonl`."""
     out, yes = [], lambda x: "right" if x else "wrong"
     pa, pb = (os.path.join(d, "puzzles.jsonl") for d in (a, b))
     if os.path.exists(pa) and os.path.exists(pb):
-        ra, rb = {r["id"]: r for r in _rows(pa)}, {r["id"]: r for r in _rows(pb)}
+        ra, rb = ({r["id"]: r for r in _rows(p) if not r.get("error")} for p in (pa, pb))
         both = [i for i in ra if i in rb]
         c = Counter((ra[i]["right"], rb[i]["right"]) for i in both)
         out.append(f"OBS CHANGED puzzles: {len(both)} in both runs; right in both {c[True, True]}, wrong in both {c[False, False]}, right in the first alone {c[True, False]}, right in the second alone {c[False, True]}")
@@ -415,33 +477,37 @@ def changed(a: str, b: str) -> list:
                 out.append(f"OBS CHANGED puzzle {i} (rating {ra[i]['rating']}): the first {yes(ra[i]['right'])}, the second {yes(rb[i]['right'])}; "
                            + ("no decision of the two differs" if k is None else f"they part at decision {k + 1}: wanted {x['want']}; the first {x['move']} (keeps {x['keeps']}), the second {y['move']} (keeps {y['keeps']})")
                            + f"; {ra[i]['fen']} after {ra[i]['moves'].split()[0]}")
+        if len(both) != len(ra) or len(both) != len(rb):
+            out.append(f"OBS CHANGED puzzles: in the first run alone {len(ra) - len(both)}, in the second alone {len(rb) - len(both)}")
     for seed in SEEDS:
         fa, fb = (os.path.join(d, f"positions_seed{seed}.jsonl") for d in (a, b))
         if not (os.path.exists(fa) and os.path.exists(fb)):
             continue
-        ra, rb = {r["fen"]: r for r in RT.load(fa)}, {r["fen"]: r for r in RT.load(fb)}
+        (ra, la), (rb, lb) = _by_position(fa), _by_position(fb)
+        if la or lb:
+            out.append(f"OBS CHANGED positions, seed {seed}: rows left out (no position, or a position twice in the run): {la} of the first, {lb} of the second")
         diff = [f for f in ra if f in rb and ra[f]["move"] != rb[f]["move"]]
-        bins = Counter((ra[f]["bin"], rb[f]["bin"]) for f in diff)
+        bins = Counter((str(ra[f].get("bin")), str(rb[f].get("bin"))) for f in diff)
         out.append(f"OBS CHANGED positions, seed {seed}: the move differs in {len(diff)} of {sum(f in rb for f in ra)}; by the bin in the first and in the second: "
                    + ", ".join(f"{x} to {y} {n}" for (x, y), n in sorted(bins.items(), key=lambda kv: (-kv[1], kv[0]))))
         far = [f for f in diff if "loss" in ra[f] and "loss" in rb[f] and abs(ra[f]["loss"] - rb[f]["loss"]) >= RT.LOSS]
         worse = sum(rb[f]["loss"] > ra[f]["loss"] for f in far)
         out.append(f"OBS CHANGED positions, seed {seed}: the loss differs by {RT.LOSS} centipawns or more in {len(far)}: the second loses more in {worse}, less in {len(far) - worse}")
-        say = lambda r: f"{r['san']} (loss {r['loss']}, {r['bin']}, says it keeps {r['says_keeps']}, {'the plan picked it' if (r.get('plan') or {}).get('picked') else 'the move of the tactics'})"
+        say = lambda r: f"{r['san']} (loss {r['loss']}, {r['bin']}, says it keeps {r.get('says_keeps')}, {'the plan picked it' if (r.get('plan') or {}).get('picked') else 'the move of the tactics'})"
         for f in sorted(far, key=lambda f: ra[f]["loss"] - rb[f]["loss"]):
-            out.append(f"OBS CHANGED position, seed {seed}: the first {say(ra[f])}; the second {say(rb[f])}; best {rb[f]['best']}; {f}")
+            out.append(f"OBS CHANGED position, seed {seed}: the first {say(ra[f])}; the second {say(rb[f])}; best {rb[f].get('best')}; {f}")
     return out or ["OBS CHANGED: the two folders hold no rows of the same part"]
 
 
 def main(argv: list[str]) -> int:
-    if not argv or argv[0] not in ("run", "same", "changed"):
+    if not argv or argv[0] not in ("run", "same", "changed", "refuted"):
         print(__doc__)
         return 2
-    if argv[0] == "changed":
+    if argv[0] in ("changed", "refuted"):
         if len(argv) != 3:
             print(__doc__)
             return 2
-        print("\n".join(changed(argv[1], argv[2])))
+        print("\n".join((changed if argv[0] == "changed" else refuted)(argv[1], argv[2])))
         return 0
     if argv[0] == "same":
         if len(argv) != 3:
@@ -463,8 +529,8 @@ def main(argv: list[str]) -> int:
         print(f"no such part; the parts: {PARTS}")
         return 2
     kind = dict(x.split("=", 1) for x in opt["--kind"].split(",") if x)
-    if kind and parts != ["match"] and ("game" in parts or not opt["--to"] or any(k not in TRACE_KINDS for k in kind)):
-        print(f"`--kind` beside the match: the parts `puzzles` and `positions`, with `--to` (the standing folder holds the engine with no option), and of the options {TRACE_KINDS}")
+    if kind and parts != ["match"] and ("game" in parts or not opt["--to"] or os.path.abspath(opt["--to"]) == os.path.abspath(folder()) or any(k not in TRACE_KINDS for k in kind)):
+        print(f"`--kind` beside the match: the parts `puzzles` and `positions`, with `--to` naming another folder than the standing one (it holds the engine with no option), and of the options {TRACE_KINDS}")
         return 2
     run(parts, opt["--to"] or None, kind or None)
     return 0

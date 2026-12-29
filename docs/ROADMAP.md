@@ -305,35 +305,45 @@ Done when: every such position has a line of code or the words "no defect, becau
 Added by R5: on seed 4 the planner `advice` is worse than no planner by more than 20 centipawns in 38 positions, and `wishes` in 27.
 Size: one session. Needs R1 (to rerun the same sample).
 
-CLOSED 2026-12-29, on the engine of today (the kinds of stages AS and AT are no longer what plays; their lists are not rerun). The
-question as it stands: what does the planner `advice` break, against `wishes` (the default before D9) and against no planner.
-BUILT: `python -m catspace.engine.measure changed DIR_A DIR_B` (two runs of the measure set side by side, row by row), and `--kind`
-for the parts `puzzles` and `positions` with `--to` (another kind on the same inputs). `wishes` run this way gives the baseline
-before D9 line for line. Printed files, kept under `artifacts/experiments/engine_measure/`: `changed_wishes_to_advice_2026_12_29.txt`,
-`changed_none_to_advice_2026_12_29.txt`, `r4_refuted_2026_12_29.txt`, `r4_refuted_none_2026_12_29.txt`.
+CLOSED 2026-12-29, on the engine of today (the kinds of stages AS and AT are no longer what plays; their lists are not rerun, and
+R5's list of seed 4 is not rerun either: the three seeds of the standing measure are read in its place). The question as it
+stands: what does the planner `advice` break, against `wishes` (the default before D9) and against no planner.
+BUILT, in `catspace/engine/measure.py`: `measure changed DIR_A DIR_B` (two runs set side by side, row by row); `measure refuted
+DIR_A DIR_B` (every position the second run loses by 150 centipawns or more than the first, sorted by what kind of loss it is);
+`--kind` for the parts `puzzles` and `positions` with `--to` (another kind on the same inputs). `wishes` run this way gives the
+baseline before D9 line for line. Printed files, kept under `artifacts/experiments/engine_measure/`:
+`changed_wishes_to_advice_2026_12_29.txt`, `changed_none_to_advice_2026_12_29.txt`, `refuted_wishes_to_advice_2026_12_29.txt`,
+`refuted_none_to_advice_2026_12_29.txt`.
 - THE PUZZLES, `wishes` to `advice`: right in both 216, wrong in both 170, right under `wishes` alone 9, under `advice` alone 5.
-  All fourteen part at a decision where the reading says both moves keep the same (the lines `OBS CHANGED puzzle` say what each
-  keeps). NO DEFECT, BECAUSE the plan orders moves the tactics hold equal, which is its contract; where the right move is one of
-  several the tactics cannot tell apart, another order picks another. Against no planner: right under none alone 1, under `advice`
-  alone 6 (216 of 400 with no planner, 221 with `advice`).
+  All fourteen part at a decision where the reading says both moves keep the same (the lines `OBS CHANGED puzzle`); that is so
+  nearly by the making of the plan, which may only pick a move the tactics do not hold below the move in hand, so it says where
+  the difference lies and is no proof of anything. Against no planner: right under none alone 1, under `advice` alone 6 (216 of
+  400 with no planner, 221 with `advice`).
 - THE POSITIONS, `wishes` to `advice`: the move differs in 147, 130, 163 of 400 (seeds 1, 2, 3); the loss differs by 150 centipawns
   or more in 30, 20, 28, and `advice` loses more in 12, 9, 13 of them, less in 18, 11, 15. Against no planner: the move differs in
   129, 116, 141; the loss differs so in 31, 16, 31; `advice` loses more in 7, 3, 13, less in 24, 13, 18. Mean loss with no planner
   112.5, 104.3, 100.1 where `advice` has 95.4, 94.4, 91.7.
-- THE BIN `declined` THAT ROSE (11, 5, 10 where 6, 2, 5): the bin says the reading that asks everything picks another move that
-  does not lose. Under a plan that is nearly always the tactics' own move in hand, which the plan left for a move the tactics
-  hold equal. 17 positions are fine under `wishes` and `declined` under `advice`. In each the outside program's reply to our move
-  was put to the threats reader (`r4_refuted_2026_12_29.txt`): the reply is a quiet move not in the reader's rows in 6, a capture
-  not in its rows in 4, a capture in its rows with nothing forced in 3, a quiet move in its rows with nothing forced in 2, and in
-  2 the reader names a gain (smaller than the loss). TWO REPLAYED TO THE STAGE: `r2q1rk1/pb2b1pp/2p1pp2/3pN3/2pPnB2/2P1PP2/PP2B1PP/R2QK2R w`,
-  the plan castles and they take the knight on e5 with the pawn: the reader has that capture as a threat of order 1 with nothing
-  forced and obtains nothing at once, where a knight is won for a pawn and kept by moving their own attacked knight away;
-  `3rkb1r/1bp2p2/p5pp/2p1Pp2/2P2P2/P3BN2/1P4PP/R4RK1 w`, the plan puts the bishop on d2 guarded by the knight alone, and they take
-  the knight: a capture that removes the guard is not in the reader's rows. NO DEFECT OF THE PLANNER, BECAUSE the plan's move is
-  asked the same questions as the move in hand (what they obtain at once, what they force within a move, and further); the loss
-  is past what the reader sees. THE DEFECT IS THE READER'S and is R7's second step: handed over there with the two positions.
-WHAT IT LEAVES: the two reader gaps (R7 step 2). The puzzles lost under `advice` include endings where the right move is the next
-step of a run of several moves; that is R6's goal of more than one move, and nothing here mends it.
+- EVERY POSITION `advice` LOSES, SORTED (`measure refuted`). Against `wishes`, 34 positions: the plan picked the move in 29, the move
+  is the tactics' own in 5 (there `wishes` had picked a better one). NO MATERIAL FALLS ON THE LINE in 11: no reader of threats
+  could show these; THE ORDER THE SAYINGS GAVE IS WHAT LOST. MATERIAL FALLS in 23: the outside program's reply is not in the
+  threats reader's rows in 10, in its rows with nothing obtained or forced in 10, in its rows with a gain in 3. Against no planner,
+  23 positions, the plan picked every one: no material falls in 9; material falls in 14, the reply not in the rows in 6, in the
+  rows with nothing in 6, with a gain in 2.
+- TWO REPLAYED TO THE STAGE: `r2q1rk1/pb2b1pp/2p1pp2/3pN3/2pPnB2/2P1PP2/PP2B1PP/R2QK2R w`, the plan castles and they take the
+  knight on e5 with the pawn: the reader has that capture as a threat of order 1 with nothing forced and obtains nothing at once,
+  where a knight is won for a pawn and kept by moving their own attacked knight away; `3rkb1r/1bp2p2/p5pp/2p1Pp2/2P2P2/P3BN2/1P4PP/R4RK1 w`,
+  the plan puts the bishop on d2 guarded by the knight alone, and they take the knight: a capture that removes the guard is not
+  in the reader's rows.
+WHAT IT SAYS, and no more: (1) NO LINE OF THE PLANNER'S CODE WAS FOUND AT FAULT: the plan's move is asked what the move in hand is
+asked (what they obtain at once, what they force within a move, the question further, and their reply is read), by the code of
+`_execute`; said beside it: the question further is passed over where the reading's positions or its time are spent, and the
+tactics' own move is not asked further once the plan has changed it. (2) WHERE MATERIAL FALLS the loss is past what the threats
+reader sees: R7's second step, handed over there with the two positions and the printed list. (3) WHERE NO MATERIAL FALLS (11 of
+34, 9 of 23) the loss is the planner's own: a saying was served and the move was worse. That is not a defect of code; it is what
+the sayings are worth, which R8 measured one by one and R9's kind `shown` acts on, and it stays open there. (4) On balance
+`advice` loses less than it loses more, against both; one run of each.
+WHAT IT LEAVES: the two reader gaps (R7 step 2); the quiet losses of the plan's order (R9: the sayings that point the wrong way).
+The puzzles lost under `advice` include endings where the right move is the next step of a run of several moves (R6).
 
 ### R5. A first reader of the knowledge. CLOSED 2026-12-27
 
@@ -427,8 +437,8 @@ too shallow leads there (109 of 276). So: STEP 2 of R7 is too shallow again (wha
 show: the same question of the moves not in hand, or four moves), and the quiet first mistake of the opening is R6's.
 ADDED BY R4 (2026-12-29), for step 2: two gaps of the threats reader, each with its position (R4's block): (a) a capture that wins
 material and is kept by a quiet move after (their own attacked piece moved away) is read as a threat with nothing forced, and
-nothing is obtained at once; (b) a capture that removes the only guard of another piece is not in the rows. The seventeen replies
-and what the reader says of each are in `artifacts/experiments/engine_measure/r4_refuted_2026_12_29.txt`.
+nothing is obtained at once; (b) a capture that removes the only guard of another piece is not in the rows. Every reply and
+what the reader says of it: `python -m catspace.engine.measure refuted`, printed in `artifacts/experiments/engine_measure/refuted_wishes_to_advice_2026_12_29.txt`.
 
 ### R8. Is the advice good. CLOSED 2026-12-29 (widened and moved first 2026-12-28)
 
@@ -900,7 +910,7 @@ Spec section 13 holds about twenty older questions with no answer. I have not so
 | 2026-12-27 | R19 | A reading keeps its limit of time: a number of positions enforced by the search's fuse, and a plan that does not begin a piece it has no time for. 0.05 seconds asked: 0.09 at most taken. The slowest decision of the match 5.10 seconds (14.01). Found: the planner `wishes` is most of a decision's time and is not counted (R21). |
 | 2026-12-27 | R7 step 1 | The door `FURTHER`: the move in hand asked what they force within three of their moves; where it falls the proposer is asked again. Against the old kind 0.569 over 400 games; against the outside program 0.362 where it was 0.287; mean loss down on all three samples. Cost: about 3.7 times the positions a decision, and a decision can overstep its time (R19). R7 stays open. |
 | 2026-12-28 | R22 | `slots.py`: the loop's choices of where and how far to read are contracts a kind is given into by name or from outside (proposer, how far, a position come back, which moves stand, the order of replies; the plan as before). The kinds of today moved out of the loop unchanged: the fixed parts of the measure printed THE SAME. The table of slots is in the inventory and its check holds it. Nothing learned is in a slot yet. |
-| 2026-12-29 | R4 | What the planner `advice` changes, row by row (`measure changed`): the plan swaps among moves the tactics hold equal; 17 positions became a concrete loss, the reply past the threats reader in each; two reader gaps handed to R7 step 2. No defect of the planner. |
+| 2026-12-29 | R4 | What the planner `advice` changes, row by row (`measure changed`): `measure refuted` sorts every position `advice` loses by 150 centipawns or more than `wishes`: 34, of which material falls in 23 (the reply past the threats reader, or seen with nothing forced, in 20) and no material falls in 11 (the order of the sayings itself lost). Two reader gaps handed to R7 step 2. No line of the planner's code found at fault; corrected after the review. |
 | 2026-12-29 | D9 | The default planner is `advice` (Kaveh: "Yes"). New baseline: positions level or a little better, puzzles 221 for 225, the match inside chance. `wishes` kept behind the door. |
 | 2026-12-29 | R8 | The worth of each concept at 30000 positions and the sayings one by one (`explain/sayings.py`), each line with its count: 18 sayings go with better quiet safe moves when served, 4 point the wrong way as written, many speak where no single move serves them. Life does not rank worth. Reviewed twice, mended. Leftovers into R9 (the list as a planner kind, level in play), R6 (a goal of more than one move), D9. |
 | 2026-12-27 | R20 | `lost_games.py`: every decision of the 130 lost games sorted. A lost game holds 12 losing decisions at the median; from positions not yet lost, 7 in 10 losing decisions are tactical, `too_shallow` the largest (187 of 503); from ply 21 to 60, 39 decisions in a hundred lose 150 centipawns or more. R7 is next, R6 after. |

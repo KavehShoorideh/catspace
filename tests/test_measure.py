@@ -107,3 +107,26 @@ def test_a_puzzle_is_solved_by_the_kind_named_and_by_the_engine_with_no_option_w
     finally:
         M._kind({})
     assert M.solve(job)["right"] and M.MATCH_KIND == {}
+
+
+def test_the_positions_the_second_run_loses_are_sorted_by_whose_loss_each_is(tmp_path):
+    import json
+    fen = "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"
+    row = lambda move, san, loss, kind, line, picked: {"fen": fen, "move": move, "san": san, "loss": loss, "bin": kind, "line": line, "plan": {"picked": picked}}
+    for name, r in (("a", row("g1f1", "Kf1", 0, "fine", "1. Kf1 h6", False)), ("quiet", row("h2h3", "h3", 200, "quiet", "1. h3 Kf8", True)),
+                    ("falls", row("a1a7", "Ra7", 300, "declined", "1. Ra7 h6", True))):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "positions_seed1.jsonl").write_text(json.dumps(r) + "\n" + json.dumps({"error": "a row with no position"}) + "\n")
+    quiet = M.refuted(str(tmp_path / "a"), str(tmp_path / "quiet"))
+    assert "no material falls on the line" in quiet[0] and quiet[1] == "OBS REFUTED: 1 positions where the second run loses 150 centipawns or more than the first"
+    assert quiet[2] == "OBS REFUTED in sum: no material falls on the line 1; the plan picked the move 1"
+    falls = M.refuted(str(tmp_path / "a"), str(tmp_path / "falls"))
+    assert "the outside program replies h6, a quiet move, not in the reader's rows" in falls[0] and "material falls, their reply not in the reader's rows 1" in falls[2]
+    # a row with no position is counted and left out by `changed`, and the same run twice loses nothing
+    assert "rows left out (no position, or a position twice in the run): 1 of the first, 1 of the second" in M.changed(str(tmp_path / "a"), str(tmp_path / "falls"))[0]
+    assert M.refuted(str(tmp_path / "a"), str(tmp_path / "a"))[0].startswith("OBS REFUTED: 0 positions")
+
+
+def test_a_kind_named_is_refused_the_standing_folder():
+    assert M.main(["run", "--parts", "puzzles", "--kind", "planner=wishes", "--to", M.folder()]) == 2
+    assert M.main(["run", "--parts", "puzzles", "--kind", "planner=wishes"]) == 2 and M.main(["run", "--parts", "game", "--kind", "planner=wishes", "--to", "x"]) == 2
