@@ -189,6 +189,17 @@ plan held across moves (R6) is the item that goes at those and gives a move a re
 are the items that carry the second half of the aim. R9 (learning from experience) is under discussion with Kaveh, who
 asked on the same day where the loop that learns is; its place in the order is not yet decided.
 R22 (the loop's choices as slots) was placed before R6 by Kaveh the same day and is closed; R6 is next.
+
+RE-ORDERED 2026-12-29 by Kaveh's word, after R6's third step: "I'm okay if we stop when play is weak and the issue is that we don't
+have good plans, essentially opening in the middle game. When there are tactics, if we do good, that's a good place. And then as
+long as we have an end-to-end loop and all of that. So I want us to be in a place where we can iterate on the plans with everything
+else being good and in place, because the plans need everything else there first." THE ORDER NOW: (1) THE TACTICS: R7's second
+step, begun by sorting where the tactical reading fails today (the puzzles without mate, the bins where material falls, the two
+reader gaps of R4); (2) THE PLUMBING: R23 (the older set of tests sorted), R3 (the guards), R17 (what the wheel takes), R24 (the
+name `catspace-uci`); (3) the grounds and the last layer, R12 and R15, which the explanation needs whatever the plans are. THE
+PLANS WAIT: R6's leftovers, R9's break-down and D14 are not worked until (1) and (2) stand. What is in place to iterate on plans
+when that day comes: `versus` (two kinds over the same games), `measure changed` and `refuted` (what a kind breaks, and whose
+loss it is), the sayings table (each saying against games), the door `PLANNERS`.
 RE-ORDERED again 2026-12-28 (Kaveh: "Make sure the plan is coherent, and if it is, then go"; SYSTEM_SPEC 9, 'DERIVED FACTS',
 (71) to (73)). THE ORDER NOW: R8 widened, then R6, then R9, then R12 and R15. Why: a day's talk on how a strong player thinks
 (nine videos of one, read) ended at: the words are given, what each is worth and how long it lasts is learned. The words
@@ -210,8 +221,8 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R3 | The four failing guard tests: certificates remade | OPEN |
 | R4 | The positions that a change broke, traced | CLOSED 2026-12-29 |
 | R5 | A first reader of the knowledge: the plan proposer names goals from the advice | CLOSED 2026-12-27 |
-| R6 | A plan held across moves, and goals in sequence | NEXT (steps 1 to 3 done 2026-12-29: the kind `steps` reads a goal of several moves; left: the working goal, a move that makes ready, D14) |
-| R7 | The tactical losses, the bin too shallow first (re-ordered by R20) | OPEN (step 1 done; step 2 after R6, R12, R15) |
+| R6 | A plan held across moves, and goals in sequence | OPEN, WAITS on the order of 2026-12-29 (steps 1 to 3 done 2026-12-29: the kind `steps` reads a goal of several moves; left: the working goal, a move that makes ready, D14) |
+| R7 | The tactical losses, the bin too shallow first (re-ordered by R20) | NEXT (step 1 done; step 2 first by Kaveh's order of 2026-12-29) |
 | R8 | Is the advice good: each concept and saying measured against games, its life beside its worth | CLOSED 2026-12-29 |
 | R9 | The smallest learning loop that keeps something play uses | OPEN (first candidate through 2026-12-29; the gate not called; D9) |
 | R10 | The words of the tree: four shapes, and a reader along a line | WAITS on D3 |
