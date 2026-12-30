@@ -25958,3 +25958,12 @@ SEARCH FIRST: `piece_index search progress`, `advance`, `nearer`, `distance`: th
 PROFILED FIRST: one reading of the knowledge for a move, about 16 thousandths of a second; so the reading of every pair of moves (a move that makes ready) was not built.
 RUNS, each with its budget said before it (9 workers, 1500 MiB a worker, one at a time; the older set of tests on one core beside them): the puzzles and positions under `steps`; `versus` of `steps` against `advice`; the sayings table as `steps` reads it. The numbers are in docs/ROADMAP.md under R6, step 3, each from a printed line of the files named there.
 NOT DONE: a match against the outside program; the default (ROADMAP D14); the working goal.
+
+## ROADMAP R7 STEP 2: WHAT A MOVE KEEPS, EACH THING COUNTED ONCE (2026-12-29)
+
+SERVES: SYSTEM_SPEC 9, 'DERIVED FACTS', (80); 1, the two measures. PIECES: `catspace/engine/missed.py` (new), the slot `keeps` (`slots.Keeps`; `by_questions.Taken`, `TakenMax`, `TakenSum`, `Stake`), `lambda_search.taken`.
+ORDER OF THE WORK, by Kaveh's word of the same day (the tactics and the plumbing first, the plans wait).
+SEARCH FIRST: `piece_index search puzzle`, `wrong`: the measure scores the puzzles and nothing sorted the wrong ones by what the reader says; reused: the measure's rows, the threats reader, `after_move`.
+FOUND: three defects in the arithmetic of a move's worth, each traced to its line and to a position (docs/ROADMAP.md, R7, step 2). Mended as kinds behind one door, the old kept.
+RUNS, each with its budget said before it (9 workers, 1500 MiB a worker, one at a time): the puzzles and positions under `taken_max` and under `taken`; `versus` of `taken` against `stake` and against `taken_max`; the whole standing measure for the new baseline. The numbers are in docs/ROADMAP.md under R7 and section 6, each from a printed line of the files named there.
+NOT DONE: the positions and puzzles the mend loses, read one by one; what our own forcing moves force one move further (step 3).

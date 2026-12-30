@@ -93,6 +93,12 @@ SLOTS = {
         "state": "FILLED: hand_three", "exists": "a fixed number: every move within two of their moves, the move the reading stands on within three (roadmap R7); `two_moves`, no move asked further, kept; nothing here is learned, and a rule that says where the depth is worth its positions is another kind",
         "contract": "catspace.engine.slots.HowFar", "kinds": ("hand_three", "two_moves"), "option": "further", "given": True,
         "where": ["catspace/engine/by_questions.py", "catspace/engine/slots.py", "catspace/engine/lambda_search.py"]},
+    "keeps": {
+        "takes": "the reader (the position), a move of ours, what the other side obtains at once after it and what it forces within its moves after it",
+        "gives": "what the move keeps, in pawns: the lower bound the choice rests on",
+        "state": "FILLED: taken", "exists": "what the move takes off the board less the larger of the two (roadmap R7 step 2); `taken_max`, the same without what the move was shown to force in its lower bound, kept; `taken_sum`, less both, kept; `stake`, the reader's stake less both, the only kind until 2026-12-29, kept: it counted what they take back twice; nothing here is learned",
+        "contract": "catspace.engine.slots.Keeps", "kinds": ("taken", "taken_max", "taken_sum", "stake"), "option": "taking", "given": True,
+        "where": ["catspace/engine/by_questions.py", "catspace/engine/slots.py", "catspace/engine/lambda_search.py"]},
     "choose": {
         "takes": "a position and what is known",
         "gives": "a move, what chose it, and the names of the rows it rests on",
@@ -108,7 +114,7 @@ SLOTS = {
     "plan": {
         "takes": "a position where the tactics leave more than one move standing, with the moves made",
         "gives": "the plan of each side in words, who is first, and the margin: the moves their nearest plan needs less the moves ours needs",
-        "state": "FILLED: advice", "exists": "the goals of a side named from the sayings of the advice file that speak, a move serving or hurting each (the default since 2026-12-29, Kaveh's word on D9: ahead of `wishes` head to head, not told apart against the outside program, a small part of its time); `wishes`, the nearest wish of a side (a unit that falls once the units that can arrive bear on it, such a unit that cannot run, a square by the king), the default before, kept behind the door; `held` and `shown` are `advice` with a record and with a learned list; a planner may be given from outside",
+        "state": "FILLED: advice", "exists": "the goals of a side named from the sayings of the advice file that speak, a move serving or hurting each (the default since 2026-12-29, Kaveh's word on D9: ahead of `wishes` head to head, not told apart against the outside program, a small part of its time); `wishes`, the nearest wish of a side (a unit that falls once the units that can arrive bear on it, such a unit that cannot run, a square by the king), the default before, kept behind the door; `held` and `shown` are `advice` with a record and with a learned list; a planner may be given from outside; `steps`, `held` with the goals of several moves read a step at a time (the ways `advance`, `nearer`, `attack`), behind the door, its reading still to be mended (roadmap R6 step 3)",
         "contract": "catspace.engine.plans.Planner", "kinds": ("advice", "none", "wishes", "held", "shown", "steps"), "option": "planner", "given": True,
         "where": ["catspace/engine/plans.py", "catspace/engine/explain/plan_wide.py"]},
     "standing": {

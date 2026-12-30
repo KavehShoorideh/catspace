@@ -47,7 +47,7 @@ from catspace.engine.interface import ended
 from catspace.io import paths
 
 OPENINGS, SEED, PLIES, MOST, SECONDS, EXPIRES = 200, 1, 8, 300, 5.0, 3600.0   # INVENTED: the size of a run, the length of an opening, the limits
-OPTIONS = ("loop", "proposer", "planner", "standing", "again", "further")
+OPTIONS = ("loop", "proposer", "planner", "standing", "again", "further", "taking")
 
 
 def default_file() -> str:

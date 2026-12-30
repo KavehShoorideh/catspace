@@ -329,6 +329,8 @@ def main(argv: list) -> None:
         _as(kind)
     tail = "" if kind == "advice" else f"_{kind}"
     kept, marks_file = paths.experiment("explain", f"sayings{tail}.json"), MARKS.replace(".jsonl", f"{tail}.jsonl")
+    if kind != "advice" and argv and argv[0] in ("choose", "wait"):   # found by the review of 2026-12-29: both read `advice`'s marks whatever was named
+        raise SystemExit(f"`{argv[0]}` is of the planner `advice` alone: the list of sayings shown and the waiting table are not made for `{kind}`")
     if argv and argv[0] == "choose":
         return choose(int(argv[1]) if len(argv) > 1 else L.SAYINGS_CHOOSING_GAMES)
     if argv and argv[0] == "wait":

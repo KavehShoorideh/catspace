@@ -14,6 +14,7 @@ INTERFACE (written before the body).
   `rows(fen, names) -> {name: set}`     the rows of the relations asked for at a position; sides as white / black, a square as its file and its rank.
   `made(fen, uci, names) -> (begun, ended)`   THE MOTIF OF A MOVE: the rows that hold after it and not before, and those that held and hold no more.
   `advice(fen) -> [(side, saying, way, whose, word)]`   the sayings that speak to each side there and what each asks for.
+  `sorts(name) -> (sort, ...)`          the sorts of a relation's columns, as its `signature` line writes them (where its places and its number are).
   `every_move(fen, names) -> set`       ZUGZWANG ONE MOVE DEEP (stage AV, (59)): the relations in which every move of the side to move begins a row of
                                         that side (by default a unit left to be taken). `worth_text()` the worth of a kind as data for the count.
   `index() -> str`                      every relation of every file with the sentence its file gives it; `python -m ...knowledge index` writes it to

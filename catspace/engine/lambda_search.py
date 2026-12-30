@@ -51,6 +51,16 @@ MADE = [0]   # THE COUNT of positions made by every search asked since the proce
 # of time becomes a number of positions. INVENTED and low on purpose: the search alone made about a million a second in one
 # process on the day; a decision also words its rows, and a match runs a process a core.
 LEFT, FUSED, RATE = [None], [False], 300_000
+WORTH = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9}   # the standard worths, in pawns, as the reader's stakes are counted
+
+
+def taken(board: chess.Board, move: chess.Move) -> int:
+    """WHAT THE MOVE ITSELF TAKES OFF THE BOARD, in pawns by the standard worths: the unit taken (a pawn taken in passing counts), and
+    for a promotion the new unit less the pawn. Nothing of what follows the move is in it. Who calls: `by_questions.Taken`."""
+    v = 1 if board.is_en_passant(move) else WORTH.get(board.piece_type_at(move.to_square), 0) if board.is_capture(move) else 0
+    return v + (WORTH[move.promotion] - 1 if move.promotion else 0)
+
+
 MOVES = 2   # the attacker's own moves a threat of order 1 is read to: the least there is for order 1, and the most asked at first (the head)
 
 

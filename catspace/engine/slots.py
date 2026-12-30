@@ -81,6 +81,21 @@ class HowFar(Slot):
         asked again."""
 
 
+class Keeps(Slot):
+    """WHAT A MOVE OF OURS KEEPS: one number from what the move obtains and what the other side gets after it."""
+
+    @abstractmethod
+    def keeps(self, reader, move: str, lost: int, forced: int) -> int:
+        """What `move` (UCI) keeps at the reader's position, in pawns. `lost`: what the other side obtains at once after it; `forced`:
+        what it forces within its own moves after it (0 where that was not read). Both are read from the position after the move,
+        so they are two things the other side may do with its ONE next move, and a unit left to be taken may be in both."""
+
+    def shown(self, forces: int) -> int:
+        """Of what the move was SHOWN TO FORCE against every reply (`forces`, once the question `holds` was asked of it), how much is
+        added to what it keeps, in its LOWER bound. The upper bound holds all of it whatever is said here."""
+        return 0
+
+
 class Again(Slot):
     """A POSITION OF THIS GAME COME BACK."""
 
@@ -116,4 +131,4 @@ def kind(base: type, kinds: dict, asked, what: str):
     return kinds[asked]()
 
 
-CONTRACTS = {"propose": Proposer, "how_far": HowFar, "again": Again, "standing": Standing, "replies": Replies}
+CONTRACTS = {"propose": Proposer, "how_far": HowFar, "keeps": Keeps, "again": Again, "standing": Standing, "replies": Replies}

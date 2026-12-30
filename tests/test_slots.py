@@ -22,8 +22,8 @@ def stages(turn, slot):
 def test_every_given_slot_names_a_contract_and_the_kinds_of_the_loop():
     assert INV.slots_behind() == []
     given = {n: s for n, s in SLOTS.items() if s["given"]}
-    assert set(given) == {"propose", "how_far", "again", "plan", "standing", "replies"}
-    assert {s["option"] for s in given.values()} == {"proposer", "further", "again", "planner", "standing", "replies"}
+    assert set(given) == {"propose", "how_far", "keeps", "again", "plan", "standing", "replies"}
+    assert {s["option"] for s in given.values()} == {"proposer", "further", "taking", "again", "planner", "standing", "replies"}
     for n, kinds in BQ.KINDS.items():
         assert issubclass(SL.CONTRACTS[n], SL.Slot) and all(issubclass(k, SL.CONTRACTS[n]) and k.name == name for name, k in kinds.items()), n
 
@@ -146,3 +146,18 @@ def test_the_engine_takes_a_piece_through_its_options():
     mine = Blindly()
     engine(again=mine, planner="none").analyse(START)
     assert mine.calls >= 1
+
+
+def test_what_a_move_keeps_counts_each_thing_once_and_the_kind_before_is_kept():
+    """THE SLOT `keeps` (roadmap R7 step 2; SYSTEM_SPEC (80)): rook takes queen, pawn takes rook, is 9 less 5 kept; what a move was
+    shown to force is in its lower bound, so a mate found is played; the kind `stake` reads as it did."""
+    queen = "r3r1k1/3p1ppp/5n2/p3p3/1q2b3/4B3/P1B2PPP/1R1QR1K1 w - - 0 20"
+    new, old = Questions(queen, planner="none").read(None), Questions(queen, planner="none", taking="stake").read(None)
+    assert new.move.uci() == "b1b4" and old.move.uci() != "b1b4"
+    r = Questions(queen, planner="none")
+    assert [BQ.TAKING_KINDS[k]().keeps(r, "b1b4", 5, 4) for k in ("taken", "taken_max", "taken_sum")] == [4, 4, 0]
+    assert (BQ.Taken().shown(7), BQ.TakenMax().shown(7), BQ.Stake().shown(7)) == (7, 0, 0) and BQ.TAKING[0] == "taken"
+    mate = "6k1/4bp2/bn2p2Q/p2pP1N1/2pP4/2P4P/5PPK/2q5 w - - 0 33"   # the queen's check forces mate; the knight may take a pawn
+    assert Questions(mate, planner="none").read(None).move.uci() == "h6h7" and Questions(mate, planner="none", taking="taken_max").read(None).move.uci() == "g5f7"
+    with pytest.raises(ValueError):
+        Questions(queen, taking="twice")

@@ -54,7 +54,7 @@ FORMAT = "right_trace/1"
 LOSS, DEPTH, WALK, FALL = 150, 14, 10, 1   # INVENTED (the head)
 BINS = ("fine", "declined", "too_shallow", "no_question", "missed_gain", "quiet")
 JUDGES = ("stockfish",)
-WORTH = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9}   # the standard worths
+WORTH = LS.WORTH   # the standard worths (one owner: `lambda_search.WORTH`)
 
 
 def default_file() -> str:

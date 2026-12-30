@@ -8,7 +8,7 @@ OBS inventory: Python files called by the engine 158, not called 1371
 OBS inventory: tests of called files only 102 of 378
 OBS inventory: Rust crates called 8 of 18
 OBS inventory: called files of the older analyst (its top folder and discovery) 106
-OBS inventory: slots of the loop by questions 11, a kind given from outside in 6
+OBS inventory: slots of the loop by questions 12, a kind given from outside in 7
 
 ## The slots of the loop by questions: what can be replaced, and by what
 
@@ -21,6 +21,7 @@ class given from outside, through the option named; the loop is not touched. The
 | `propose` | every topic raised, with what is known of each, and the move in hand | for EVERY topic its own word: spend, wait, or no, with the reason; no topic told spend: the thinking is done | `bstar`, `plain`, `all`, `listed` | yes: the option `proposer`, an object of `catspace.engine.slots.Proposer` |
 | `ask` | a topic and its next question | what is learned, kept on the topic: the moves that meet a threat and what each gives up; what follows them; what a gain leaves | `lambda` | not yet: one kind, inside the loop |
 | `how_far` | the reader (the position, the bounds of every move, what was read after a move) and a move of ours | within how many own moves of the other side the move is asked what they force: at first, and once the reading stands on it (or that it is not asked again) | `hand_three`, `two_moves` | yes: the option `further`, an object of `catspace.engine.slots.HowFar` |
+| `keeps` | the reader (the position), a move of ours, what the other side obtains at once after it and what it forces within its moves after it | what the move keeps, in pawns: the lower bound the choice rests on | `taken`, `taken_max`, `taken_sum`, `stake` | yes: the option `taking`, an object of `catspace.engine.slots.Keeps` |
 | `choose` | a position and what is known | a move, what chose it, and the names of the rows it rests on | `from_topics` | not yet: one kind, inside the loop |
 | `again` | the position with the moves of the game | the legal moves whose promise is spent: after them a position stands that stood before in this game | `promise_spent`, `blind` | yes: the option `again`, an object of `catspace.engine.slots.Again` |
 | `plan` | a position where the tactics leave more than one move standing, with the moves made | the plan of each side in words, who is first, and the margin: the moves their nearest plan needs less the moves ours needs | `advice`, `none`, `wishes`, `held`, `shown`, `steps` | yes: the option `planner`, an object of `catspace.engine.plans.Planner` |

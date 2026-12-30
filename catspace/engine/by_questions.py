@@ -75,6 +75,15 @@ past is not read. WHY NOT: traced in three games (plan note "ROADMAP R16"), a si
 draw, because the check's promise put it alone above every other move at each turn; with itself the engine drew 328 of 400 games so.
 NOT IN IT, named: a side that is behind and should want the draw (nothing here says who is ahead: the bounds are of what a move
 changes); a position their reply brings back; the fifty-move count.
+WHAT A MOVE KEEPS, EACH THING COUNTED ONCE (2026-12-29, roadmap R7 step 2; SYSTEM_SPEC 9, (80); the door `TAKING`, the slot `keeps`).
+The kind `taken`: what the move takes off the board, less the larger of what they obtain at once after it and what they force
+after it. The kind `stake` (kept; the only kind until today): the reader's stake of the move less both. WHY NOT, twice over: the
+stake is ALREADY less what they take back, so the taking back was counted twice (rook takes queen, pawn takes rook: 9 - 5 = 4 read
+as 4 - 5 = -1); and what they obtain at once and what they force are read from one position, so a unit left to be taken is in
+both. The kind `taken_sum` (kept) mends the first alone, so that each mend can be measured by itself. AND WHAT A MOVE WAS SHOWN TO
+FORCE IS KEPT: where the question `holds` found that no reply meets a threat or a check of ours, what it forces was in the move's
+upper bound alone, so a move shown to force mate stood below a move that takes a pawn (it was chosen before only where every
+lower bound was nothing and the upper bound broke the tie). Under `taken` it is added to the lower bound (`Keeps.shown`).
 THE MOVE IN HAND ASKED FURTHER (2026-12-27, roadmap R7; SYSTEM_SPEC 9, (67); the door `FURTHER`). The reading asks of a move what the
 other side obtains at once and what it forces WITHIN A MOVE: their threat, our reply, its carrying out (two own moves of theirs, the
 depth of the first look). The kind `hand_three` (asked): once the reading has ended by itself and a move is in hand, THAT move alone
@@ -141,6 +150,7 @@ BRANCH_ORDER = ("by_stake",)   # which reply of theirs is read first while they 
 EXECUTORS = ("what_if",)   # how the moves toward a plan are ordered and tried (the head; SYSTEM_SPEC 9, (57))
 FURTHER = ("hand_three", "two_moves")   # how far the move in hand is asked what they force (the head, R7)
 FURTHER_MOVES = 3                        # INVENTED (the head): their own moves in the further question
+TAKING = ("taken", "taken_max", "taken_sum", "stake")  # what a move of ours keeps, from what it takes and what they get after it (the head, roadmap R7 step 2)
 AGAIN = ("promise_spent", "blind")   # what the choice makes of a move that brings back a position of this game (the head, R16)
 STANDING = ("as_promising", "not_shown_worse")   # which moves the plan may pick among (the head); the first is the one asked
 ENDED_BY_ITSELF = "no topic is given energy"
@@ -293,9 +303,11 @@ class Turn:
 
 
 class Questions:
-    def __init__(self, fen: str, proposer="bstar", memory: Known | None = None, listed=(), planner="advice", standing=STANDING[0], again=AGAIN[0], further=FURTHER[0], replies=BRANCH_ORDER[0]):
+    def __init__(self, fen: str, proposer="bstar", memory: Known | None = None, listed=(), planner="advice", standing=STANDING[0], again=AGAIN[0], further=FURTHER[0], replies=BRANCH_ORDER[0], taking=TAKING[0]):
         # THE SLOTS (`slots.py`): each option is the name of a kind or a piece given from outside; the name is kept for the record
         self.slot_far = SL.kind(SL.HowFar, FURTHER_KINDS, further, "kind of asking the move in hand further")
+        self.slot_takes = SL.kind(SL.Keeps, TAKING_KINDS, taking, "kind of counting what a move keeps")
+        self.taking = self.slot_takes.name
         self.slot_again = SL.kind(SL.Again, AGAIN_KINDS, again, "kind of a position come back")
         self.slot_propose = SL.kind(SL.Proposer, PROPOSER_KINDS, proposer, "proposer")
         self.slot_standing = SL.kind(SL.Standing, STANDING_KINDS, standing, "kind of standing")
@@ -313,10 +325,10 @@ class Questions:
         self.last_foreseen = None     # of the last move applied, where it was pondered on: was it read, its place in the order
 
     @classmethod
-    def at(cls, board: chess.Board, proposer, memory: Known, how: str, planner="none", again=AGAIN[0], further=FURTHER[0]) -> "Questions":
+    def at(cls, board: chess.Board, proposer, memory: Known, how: str, planner="none", again=AGAIN[0], further=FURTHER[0], taking=TAKING[0]) -> "Questions":
         """A reader of the same game at another position of it (`board` with its moves), sharing the memory. The kinds by name or as
         the pieces of the reader that asks (a piece keeps no state of one reading, `slots.py`)."""
-        q = cls(chess.STARTING_FEN, proposer, memory, planner=planner, again=again, further=further)
+        q = cls(chess.STARTING_FEN, proposer, memory, planner=planner, again=again, further=further, taking=taking)
         q.board, q._how = board, how   # the board comes with its moves, so the past is read there as here
         return q
 
@@ -349,7 +361,7 @@ class Questions:
             child, t0 = b.copy(), time.time()
             child.push(chess.Move.from_uci(u))
             known = self.memory.has(child.fen())
-            rec = Questions.at(child, self.slot_propose, self.memory, "pondered", self.planner or "none", self.slot_again, self.slot_far).read(None).record()
+            rec = Questions.at(child, self.slot_propose, self.memory, "pondered", self.planner or "none", self.slot_again, self.slot_far, self.slot_takes).read(None).record()
             choice = next((s for s in rec["stages"] if s["name"] == "the choice"), None)
             data = choice["data"] if choice else {}
             c = RD.conditional(i, RD.move(b, u), rec["move"], child.result(claim_draw=False) if rec["move"] is None else None, data.get("net"), data.get("rests_on", []),
@@ -378,9 +390,9 @@ class Questions:
             # THE MOVE AS A CLAIM (stage AS): what they obtain at once after it and what they force within a move; its lower bound closes
             u = t.about["move"]
             r = self.after(u, 1)
-            gain = self._gain.get(u, 0)
+            gain = self.slot_takes.takes(self, u)
             t.known[q] = {"obtains": gain, "they_obtain": r["lost"], "they_force": r["forced"], "mates": r["mates"]}
-            t.lo = t.hi = LS.MATE if r["mates"] else gain - r["lost"] - r["forced"]
+            t.lo = t.hi = LS.MATE if r["mates"] else self.slot_takes.keeps(self, u, r["lost"], r["forced"])   # THE SLOT `keeps` (`slots.Keeps`)
             t.settled = "read through their reply"
             t.contest[q] = contest(None, None, False)
             t.plies[q] = {"read": READ_PLIES[q], "found": 4 if r["forced"] else 2 if r["lost"] else None}
@@ -464,7 +476,7 @@ class Questions:
         if q == "leaves":
             r = self.after(t.about["move"], 0)
             t.known[q] = r["lost"]
-            t.known["net"] = (LS.MATE if r["mates"] else t.stake) - r["lost"]
+            t.known["net"] = LS.MATE if r["mates"] else self.slot_takes.keeps(self, t.about["move"], r["lost"], 0)
             t.settled = "what it leaves was read"
             t.lo = t.hi = t.known["net"]
             t.contest[q] = contest(None, None, False)   # one line, no table: the contest of a gain is whether a reply meets it (`holds`)
@@ -477,9 +489,8 @@ class Questions:
     def nets(self, look: dict) -> dict:
         """Of the moves read so far: (what it obtains at once, less what it gives up at once, less what they then force within a move
         where that was read; what it forces)."""
-        gain = {r["move"]: r["stake"] for r in look["can_take"]}
         force = dict(self._forces)   # what a move of ours forces, where a topic asked whether a reply meets it
-        return {u: (LS.MATE if r.get("mates") else gain.get(u, 0) - r["lost"] - r.get("forced", 0), force.get(u, 0)) for u, r in self._after.items() if "lost" in r}
+        return {u: (LS.MATE if r.get("mates") else self.slot_takes.keeps(self, u, r["lost"], r.get("forced", 0)), force.get(u, 0)) for u, r in self._after.items() if "lost" in r}
 
     def bounds(self, topics: list) -> dict:
         """THE TWO BOUNDS OF EVERY MOVE READ (the head, the kind `bstar`): uci -> (lower or None while open, upper)."""
@@ -491,11 +502,12 @@ class Questions:
             if r.get("mates"):
                 out[u] = (LS.MATE, LS.MATE)
                 continue
-            base, t = self._gain.get(u, 0) - r["lost"], threat.get(u)
+            keeps, t = self.slot_takes.keeps(self, u, r["lost"], r.get("forced", 0)), threat.get(u)
             more = 0 if t is None else t.known["forced"] if "holds" in t.asked else LS.MATE if t.stake == UNKNOWN else t.stake
             if u in self._back:   # a position come back: what the move promises was promised before (the head, `AGAIN`)
                 more = 0
-            out[u] = (base - r["forced"] if "forced" in r else None, min(LS.MATE, base - r.get("forced", 0) + more))
+            shown = self.slot_takes.shown(t.known["forced"]) if t is not None and "holds" in t.asked and u not in self._back else 0
+            out[u] = (None if "forced" not in r else LS.MATE if shown >= LS.MATE else keeps + shown, LS.MATE if more >= LS.MATE else min(LS.MATE, keeps + more))
         return out
 
     def came_back(self) -> set:
@@ -597,7 +609,7 @@ class Questions:
             child.push(chess.Move.from_uci(v))
             reply, asked = None, 0
             if not child.is_game_over(claim_draw=False):
-                rec = Questions.at(child, self.slot_propose, self._imagined, "read", again=self.slot_again, further=self.slot_far).read(None).record()
+                rec = Questions.at(child, self.slot_propose, self._imagined, "read", again=self.slot_again, further=self.slot_far, taking=self.slot_takes).read(None).record()
                 reply, asked = (rec["move"] or {}).get("uci"), sum(1 for x in rec["stages"] if x["data"].get("slot") == "ask")
             m2 = P.after_reply(b, chess.Move.from_uci(v), chess.Move.from_uci(reply) if reply is not None else None, before)
             kept = m2 > before["margin"]
@@ -921,6 +933,56 @@ class TwoMoves(SL.HowFar):
         return None
 
 
+class Taken(SL.Keeps):
+    """THE KIND `taken` (the head, roadmap R7 step 2): what the move itself takes off the board (`lambda_search.taken`), less THE LARGER
+    of what they obtain at once after it and what they force after it. Each thing is counted once: what they take back is not in what
+    the move takes, and their one next move either takes at once or begins what it forces."""
+    name = "taken"
+
+    def takes(self, r, move: str) -> int:
+        return LS.taken(r.board, chess.Move.from_uci(move))
+
+    def keeps(self, r, move: str, lost: int, forced: int) -> int:
+        return self.takes(r, move) - max(lost, forced)
+
+    def shown(self, forces: int) -> int:
+        return forces   # shown against every reply: it is kept, not only hoped for
+
+
+class TakenMax(Taken):
+    """THE KIND `taken_max`: `taken` without what a move was shown to force in its lower bound. KEPT, so that mend can be measured by
+    itself; why not: a move shown to force mate stands below a move that takes a pawn."""
+    name = "taken_max"
+
+    def shown(self, forces: int) -> int:
+        return 0
+
+
+class TakenSum(Taken):
+    """THE KIND `taken_sum`: what the move takes off the board, less what they obtain at once AND what they force, both. KEPT; why not:
+    what they force is read from the same position as what they obtain at once, so a unit left to be taken is in both (rook takes
+    queen, pawn takes rook, while a bishop of theirs may first poke and then take the rook: 9 - 5 - 4 read as nothing kept)."""
+    name = "taken_sum"
+
+    def keeps(self, r, move: str, lost: int, forced: int) -> int:
+        return self.takes(r, move) - lost - forced
+
+    def shown(self, forces: int) -> int:
+        return 0   # as it was: what a move was shown to force stood in its upper bound alone
+
+
+class Stake(TakenSum):
+    """THE KIND `stake`, the only kind until 2026-12-29: the stake the reader gives the move as a row of order 0 (the first look's
+    `can_take`; 0 where it is no such row), less what they obtain at once and what they force. KEPT; why not: that stake is already
+    what the exchange on its place leaves LESS what they take at once elsewhere (`rust/threats_reader/src/reader.rs`, `stake_of`), so
+    what they take back was counted twice (a queen won for a rook read as a pawn lost), and a king's taking is no row of order 0
+    where they take a pawn elsewhere (found by `catspace/engine/missed.py` on the puzzles of the baseline)."""
+    name = "stake"
+
+    def takes(self, r, move: str) -> int:
+        return r._gain.get(move, 0)
+
+
 class PromiseSpent(SL.Again):
     """THE KIND `promise_spent` (the head, roadmap R16): the moves after which the position has stood before in this game."""
     name = "promise_spent"
@@ -962,6 +1024,7 @@ class NotShownWorse(AsPromising):
 PROPOSER_KINDS = {"plain": Plain, "all": All, "listed": Listed, "bstar": BStar}
 FURTHER_KINDS = {"hand_three": HandThree, "two_moves": TwoMoves}
 AGAIN_KINDS = {"promise_spent": PromiseSpent, "blind": Blind}
+TAKING_KINDS = {"taken": Taken, "taken_max": TakenMax, "taken_sum": TakenSum, "stake": Stake}
 STANDING_KINDS = {"as_promising": AsPromising, "not_shown_worse": NotShownWorse}
-KINDS = {"propose": PROPOSER_KINDS, "how_far": FURTHER_KINDS, "again": AGAIN_KINDS, "standing": STANDING_KINDS, "replies": REPLIES_KINDS}   # by the slot's name in `interface.SLOTS`
-assert (tuple(PROPOSER_KINDS), tuple(FURTHER_KINDS), tuple(AGAIN_KINDS), tuple(STANDING_KINDS), tuple(REPLIES_KINDS)) == (PROPOSERS, FURTHER, AGAIN, STANDING, BRANCH_ORDER)
+KINDS = {"propose": PROPOSER_KINDS, "how_far": FURTHER_KINDS, "keeps": TAKING_KINDS, "again": AGAIN_KINDS, "standing": STANDING_KINDS, "replies": REPLIES_KINDS}   # by the slot's name in `interface.SLOTS`
+assert (tuple(PROPOSER_KINDS), tuple(FURTHER_KINDS), tuple(AGAIN_KINDS), tuple(STANDING_KINDS), tuple(REPLIES_KINDS), tuple(TAKING_KINDS)) == (PROPOSERS, FURTHER, AGAIN, STANDING, BRANCH_ORDER, TAKING)
