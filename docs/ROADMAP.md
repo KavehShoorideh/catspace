@@ -237,7 +237,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R20 | Where the games against the outside program are lost: the first losing decision of each, sorted | CLOSED 2026-12-27 |
 | R17 | The engine's pieces under `catspace/incubator`: the wheel leaves that folder out | OPEN |
 | R18 | The match sees only large changes: four matches of one engine spread from 0.240 to 0.320 | CLOSED 2026-12-27 |
-| R23 | The whole suite: it does not end in five hours, 87 tests red of 3024 run | OPEN (found 2026-12-29; the two sets and the limit done; the red tests of the older set not yet sorted) |
+| R23 | The whole suite: it did not end; now two named sets with a limit a test | OPEN (the engine set green in a minute; the older set ends in 3 h 43 min with 175 red of 3990 run, not yet sorted) |
 | R24 | The name `catspace-uci` and the container point at the engine of today (D7, answered) | OPEN |
 | R22 | The loop's choices of where and how far to read, each behind a written interface, in the inventory | CLOSED 2026-12-28 |
 
@@ -956,8 +956,16 @@ the engine of today: `116 passed, 4013 deselected, 3 warnings in 53.16s` (`artif
 not installed until today); a test past it fails and says so. (d) the line of `AGENTS.md` names the two commands. ALSO FOUND: a
 lab script named like a test (`catspace/research/tools/test_slow_penalty.py`, it loads a checkpoint at import) stopped every
 collection that did not pass `--continue-on-collection-errors`; its folder is left out of collection now.
-LEFT: (a) the red tests of the older set, each mended or listed with its cause; the older set run whole under the limit (started
-2026-12-29; its end and its list are written here when it ends).
+THE OLDER SET RUN WHOLE UNDER THE LIMIT (2026-12-29, one core, beside other runs of the day, while the engine's files were being
+changed): it ENDS: `175 failed, 3813 passed, 22 skipped, 115 deselected, 2 xfailed, 1 xpassed, 6655 warnings in 13365.99s (3:42:45)`.
+The failing tests by name: `artifacts/experiments/suite/older_set_failed_2026_12_29.txt`. Ten were cut at the limit of 900 seconds
+(seven Lean tests of `tests/test_regress.py`, the Lean index, one of `tests/test_threats_rust.py`, and the test of
+`tests/test_plan79_36.py` that stood for two hours the night before). Most by file: `test_plan78_43_rust_sheet.py` 37,
+`test_plan78_83_window.py` 13, `test_plan79_48.py` 12, `test_plan79_47.py` 10, `test_plan79_50.py` 8, `test_regress.py` 7.
+The count is higher than the night's 87 of 3024 because that run was cut before its end; whether any is new of today is not
+sorted (the run overlapped changes to `catspace/engine`).
+LEFT: (a) the 175 red tests of the older set, each mended, retired or listed with its cause (with R3, which is seven of them);
+the ten tests that need more than the limit given their own limit and reason, or made shorter.
 
 ### R24. The name `catspace-uci` and the container point at the engine of today. OPEN (D7, answered 2026-12-29)
 
