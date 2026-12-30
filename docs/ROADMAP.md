@@ -581,23 +581,31 @@ STEP 3, BUILT AND MEASURED 2026-12-29, NOT THE DEFAULT (D15): WHAT OUR OWN CHECK
   and two of OURS for what a check or a threat of ours forces.
 - WHAT IT IS: the slot `how_far` says one number more (`HowFar.ours`): to how many of our own moves the question `holds` reads
   our forcing moves. `hand_three`, the default, says two as before; `both_three` says three. One call of the reader a reading.
-- THE DEFAULT IS UNCHANGED, CHECKED FIRST: `measure same` of a fresh run against the baseline: THE SAME.
+- THE DEFAULT IS UNCHANGED, CHECKED FIRST: `measure same` of a fresh run against the baseline: THE SAME (the reviewer replayed the
+  400 puzzle rows of the baseline and found each the same).
 - PROFILED (`artifacts/experiments/explain/profile_ours_three_2026_12_29.txt`, 200 positions of seed 1, one process): the reader's
   answer for every threat of the side to move, with the replies: seconds median 0.0018 read to two moves, 0.0055 to three, 0.0203
-  to four (most 0.011, 0.057, 0.418).
+  to four (most 0.011, 0.057, 0.418; at four the reader met its limit of positions in one of the 200). The profile was run by hand.
 - ON THE STANDING INPUTS (`measure run --parts puzzles,positions --kind further=both_three`, one run; rows in
   `artifacts/experiments/engine_measure/both_three_2026_12_29`, `changed_hand_three_to_both_three_2026_12_29.txt`): puzzles 283 of
   400 where the baseline has 260 (right under `both_three` alone 25, under the default alone 2); with mate 110 of 111 where 106;
   without 173 of 289 where 154; by the file's rating: under 1200 139 of 151, 1200 to 1799 103 of 133, 1800 and over 41 of 116.
   Positions of games, mean loss 79.9, 87.3, 76.9 where 81.2, 91.5, 77.3; the move differs in 8, 6, 13 of 400; it loses 150
   centipawns or more than the default in 4 positions and less in 7 (`refuted_hand_three_to_both_three_2026_12_29.txt`).
-  COST: questions a decision on the puzzles median 6, mean 6.00 where the baseline has median 5.0, mean 5.93; seconds a puzzle median 0.073.
+  COST, the kind beside the baseline: questions a decision on the puzzles median 6, mean 6.00 where median 5.0, mean 5.93; seconds a
+  puzzle median 0.073 where 0.046 (57.1 where 46.1 summed over the workers); seconds a position median 0.221, 0.193, 0.250 where
+  0.212, 0.160, 0.220. The positions the lambda search made a decision are printed by the match alone, and no match was played.
 - OVER WHOLE GAMES (`versus run --a further=both_three --b further=hand_three`, 400 games; `versus_both_three_hand_three.txt`): 0.515
   (won 35, drawn 342, lost 23), one standard error 0.007; a lead under 0.014 is not told from level. Questions a decision: mean
-  5.66 against 5.65. ONE MATCH: just past the line.
+  5.66 against 5.65. ONE MATCH: just past two standard errors.
+- WHAT IT LOSES, read by the review: the two puzzles lost and the position lost on seed 3 are TIES: a longer line read to three
+  of our moves comes to the same 1 that a gain at once has, and the choice takes the first in the order the rules list the
+  moves. Nothing tells a gain in hand from the same gain three moves on.
 - NOT DONE: a match against the outside program; reading to four (profiled above: about four times the seconds of three).
-PUT TO KAVEH (D15): make `both_three` the default. Every measure points the same way and the cost is small; recommended yes,
-with a new baseline the same day.
+PUT TO KAVEH (D15): make `both_three` the default. FOR: 23 more puzzles of 400; the positions lose a little less on the three
+samples (by 1.3, 4.2 and 0.4 centipawns in the mean); the head-to-head just past two standard errors, one match. AGAINST:
+about half as much time again a puzzle; no match against the outside program yet. Recommended yes, with a new baseline (its
+match included) the same day.
 LEFT IN R7 AFTER STEP 3 (`missed_2026_12_29.txt` is of the default; to be sorted again under `both_three`): the answers that are no
 threat in the reader's eyes (56 under the default), those that lose in its eyes (32: sacrifices it does not see through), a
 threat a reply meets (30); the two reader gaps of R4; the 10 puzzles and 28 positions step 2 lost, not read one by one.
@@ -1066,7 +1074,7 @@ Size: one to two sessions. Needs R1 and R2; gains from R12.
 | D12 | R23: the tests as two named sets (the engine of today, ending in minutes; the older engines), and the stale line of `AGENTS.md` corrected? | ANSWERED 2026-12-29: yes to both. |
 | D13 | R17: the engine loads files the wheel leaves out. Move the files, or change what the wheel takes? | ANSWERED 2026-12-29: count what the default loop needs, then move those. |
 | D14 | The kind `steps` (R6 step 3) reads the goals of several moves that `advice` leaves unread. Head to head 0.537 over 400 games (one standard error 0.017), level on the puzzles and positions, the same cost a move. Make it the default? | NOT ASKED YET as a default: one match is a direction. Recommended: play the matches against the outside program first (as for D9), then decide. |
-| D15 | R7 step 3: the kind `both_three` reads what our own checks and threats force to three of our moves, not two. Puzzles 283 of 400 where 260; positions a little better on all three samples; 0.515 head to head over 400 games (one standard error 0.007); the same questions a decision. Make it the default? | OPEN. Recommended: yes, with a new baseline the same day. |
+| D15 | R7 step 3: the kind `both_three` reads what our own checks and threats force to three of our moves, not two. Puzzles 283 of 400 where 260; positions a little better on all three samples; 0.515 head to head over 400 games (one standard error 0.007); the same questions a decision. Make it the default? | OPEN. For: the puzzles, and the positions and one head-to-head by a little. Against: about half as much time again a puzzle; no match against the outside program yet. Recommended: yes, with a new baseline the same day. |
 | D6 | Older open points: the rule of a singular move; the B* paper not read while the piece claims to match it. | Read the paper inside R7, since `too_shallow` is the separation's bin. |
 
 Spec section 13 holds about twenty older questions with no answer. I have not sorted which still matter; that is part of R13.

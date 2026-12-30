@@ -211,7 +211,8 @@ def after_move(board: chess.Board, uci: str, order: int, moves: int = 2) -> dict
 
 # HOW FAR THE READING BEHIND AN ANSWER LOOKS, in plies from the position (stage AO): our move and their move at once (2); a threat, a reply,
 # its carrying out (3); our move, then their threat, our reply, its carrying out (4)
-READ_PLIES = {"holds": 3, "leaves": 2, "returns": 4}
+READ_PLIES = {"holds": 3, "leaves": 2, "returns": 4}   # `holds` at the least; the record says 2 * own moves - 1 where the slot `how_far` reads further
+NUMBER = {2: "two", 3: "three", 4: "four"}
 
 
 def contest(rows: int | None, good: int | None, at_stake: bool) -> dict:
@@ -410,8 +411,10 @@ class Questions:
             white = b.turn if t.kind in OURS else not b.turn
             if white not in self._full:
                 # THE SLOT `how_far`: what OUR forcing moves force is read to as many of our own moves as the kind says (`HowFar.ours`)
+                # (their threats against us, were we to pass, stay at the least: `LS.MOVES`; that number is not the slot's yet)
                 moves = self.slot_far.ours(self) if white == b.turn else LS.MOVES
                 self._full[white] = {r["move"]: r for r in LS.threats(b.fen(), white, moves=moves, replies=True)["rows"]}
+                self._full_moves[white] = moves
             row = self._full[white].get(t.about["move"])
             forced = row["forced"] if row else 0
             t.known["forced"], t.known["met_by"] = forced, (row["answers"] if row else [])
@@ -425,14 +428,16 @@ class Questions:
             start.pop()
             # the replies that are well for the side that answers: those that meet it; where the trees give the threat no value, every one
             t.contest[q] = contest(replies, 0 if forced else (len(t.known["met_by"]) or replies), bool(forced))
-            t.plies[q] = {"read": READ_PLIES[q], "found": len(row["line"]) if row and forced else None}
+            far = self._full_moves[white]   # the own moves this answer was read to: the record says the depth that was read
+            within = f"within {NUMBER.get(far, far)} own moves"
+            t.plies[q] = {"read": 2 * far - 1, "found": len(row["line"]) if row and forced else None}
             if not forced:
                 t.settled = "a reply meets it: nothing is forced" if t.kind in OURS else "a reply meets it once it is played: it can wait"
                 start.push(chess.Move.from_uci(t.about["move"]))
                 t.witness[q] = ({"shows": "the replies that meet it", "after": t.about["san"], "replies": [start.san(chess.Move.from_uci(u)) for u in t.known["met_by"]]} if t.known["met_by"]
-                                else {"shows": "the trees of order 1 give it no value within two own moves: nothing is forced; the replies are not listed", "after": t.about["san"], "replies": None})
+                                else {"shows": f"the trees of order 1 give it no value {within}: nothing is forced; the replies are not listed", "after": t.about["san"], "replies": None})
                 return f"a reply meets it ({len(t.known['met_by'])} replies do)" if t.known["met_by"] else "nothing is forced by it"
-            t.witness[q] = {"shows": "no reply meets it, by the trees of order 1 within two own moves", "line": san_line(start, row["line"])}
+            t.witness[q] = {"shows": f"no reply meets it, by the trees of order 1 {within}", "line": san_line(start, row["line"])}
             return f"no reply meets it: {worth(forced)} is forced" + (f", by {' '.join(t.witness[q]['line'])}" if len(row["line"]) > 1 else "")
         if q == "answers":
             rows = {m.uci(): self.after(m.uci(), 0) for m in b.legal_moves}
@@ -664,6 +669,7 @@ class Questions:
         b, ev, began = self.board, [], time.time()
         self._after: dict = {}
         self._full: dict = {}       # the lambda search with the replies, by side, once asked
+        self._full_moves: dict = {}  # by side: the own moves that answer was read to (`HowFar.ours` for ours)
         self._forces: dict = {}     # our move -> what it forces, once a topic asked
         self._asked_kinds: set = set()
         self._todo = list(self.listed)

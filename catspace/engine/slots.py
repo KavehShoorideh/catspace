@@ -69,7 +69,9 @@ class Proposer(Slot):
 
 
 class HowFar(Slot):
-    """HOW FAR A MOVE OF OURS IS READ, in own moves of the other side."""
+    """HOW FAR A READING GOES: a move of ours in own moves of the other side (`moves`, `further`), and what a check or a threat of
+    ours forces in own moves of ours (`ours`). The same piece serves the reading made for the other side (`Questions.at`): one
+    reasoning for either side. NOT THE SLOT'S YET, said: how far THEIR standing threats against us are read (the least, fixed)."""
 
     def moves(self, reader, move: str) -> int:
         """Within how many of their own moves the move is read at first. Asked at each of its two first readings (what they obtain
