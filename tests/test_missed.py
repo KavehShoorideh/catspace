@@ -27,5 +27,6 @@ def test_a_taking_that_is_taken_back_is_worth_what_is_left_once():
 def test_the_lines_count_the_wrong_puzzles_by_kind():
     wrong = {"id": "w", "fen": BEFORE, "moves": "g8h8 a1a8", "rating": 600, "right": False, "error": None, "decisions": [{"move": "f1e1", "want": "a1a8", "keeps": 0}]}
     out = X.lines([wrong, {"id": "r", "right": True, "decisions": []}])
-    assert out[0] == "OBS MISSED puzzles: 2 rows, 1 wrong and sorted; the reader asked to 3 moves of ours"
+    assert out[0] == "OBS MISSED puzzles: 2 rows, 1 wrong and sorted; what our move forces read to 2 of our moves, what they force after it to 3 of theirs"
+    assert out[2].startswith("OBS MISSED one move further (what the answer forces read to 3 of our moves): the answer is then worth more than it was and than the move played in 0")
     assert out[1].startswith("OBS MISSED by what the reader says of the answer: seen, not chosen 1; seen smaller 0;") and any("puzzle w" in x for x in out)

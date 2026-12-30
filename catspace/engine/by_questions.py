@@ -83,7 +83,9 @@ as 4 - 5 = -1); and what they obtain at once and what they force are read from o
 both. The kind `taken_sum` (kept) mends the first alone, so that each mend can be measured by itself. AND WHAT A MOVE WAS SHOWN TO
 FORCE IS KEPT: where the question `holds` found that no reply meets a threat or a check of ours, what it forces was in the move's
 upper bound alone, so a move shown to force mate stood below a move that takes a pawn (it was chosen before only where every
-lower bound was nothing and the upper bound broke the tie). Under `taken` it is added to the lower bound (`Keeps.shown`).
+lower bound was nothing and the upper bound broke the tie). Under `taken` the move's bounds are then the LARGER of what it keeps
+and what it was shown to force (`Keeps.shown`): the reader's count of a forced line holds what the move takes and their reply
+already, so the two are never added (the review of 2026-12-29 found a pawn counted twice where they were).
 THE MOVE IN HAND ASKED FURTHER (2026-12-27, roadmap R7; SYSTEM_SPEC 9, (67); the door `FURTHER`). The reading asks of a move what the
 other side obtains at once and what it forces WITHIN A MOVE: their threat, our reply, its carrying out (two own moves of theirs, the
 depth of the first look). The kind `hand_three` (asked): once the reading has ended by itself and a move is in hand, THAT move alone
@@ -476,7 +478,8 @@ class Questions:
         if q == "leaves":
             r = self.after(t.about["move"], 0)
             t.known[q] = r["lost"]
-            t.known["net"] = LS.MATE if r["mates"] else self.slot_takes.keeps(self, t.about["move"], r["lost"], 0)
+            # a taking: what it keeps by the slot `keeps`; a threat or a check asked the same: its stake less what they obtain, as it was
+            t.known["net"] = LS.MATE if r["mates"] else self.slot_takes.keeps(self, t.about["move"], r["lost"], 0) if t.kind == "can_take" else t.stake - r["lost"]
             t.settled = "what it leaves was read"
             t.lo = t.hi = t.known["net"]
             t.contest[q] = contest(None, None, False)   # one line, no table: the contest of a gain is whether a reply meets it (`holds`)
@@ -506,8 +509,11 @@ class Questions:
             more = 0 if t is None else t.known["forced"] if "holds" in t.asked else LS.MATE if t.stake == UNKNOWN else t.stake
             if u in self._back:   # a position come back: what the move promises was promised before (the head, `AGAIN`)
                 more = 0
-            shown = self.slot_takes.shown(t.known["forced"]) if t is not None and "holds" in t.asked and u not in self._back else 0
-            out[u] = (None if "forced" not in r else LS.MATE if shown >= LS.MATE else keeps + shown, LS.MATE if more >= LS.MATE else min(LS.MATE, keeps + more))
+            lo, hi = (keeps if "forced" in r else None), min(LS.MATE, keeps + more)
+            if t is not None and "holds" in t.asked and u not in self._back:   # asked whether a reply meets it: THE SLOT `keeps` says the two bounds
+                shown, hi = self.slot_takes.shown(keeps, t.known["forced"])
+                lo = shown if lo is not None or shown >= LS.MATE else None   # a mate shown is mate, whatever of theirs is still unread
+            out[u] = (lo, hi)
         return out
 
     def came_back(self) -> set:
@@ -945,8 +951,12 @@ class Taken(SL.Keeps):
     def keeps(self, r, move: str, lost: int, forced: int) -> int:
         return self.takes(r, move) - max(lost, forced)
 
-    def shown(self, forces: int) -> int:
-        return forces   # shown against every reply: it is kept, not only hoped for
+    def shown(self, keeps: int, forces: int) -> tuple:
+        # shown against every reply: it is kept, not only hoped for. The reader's count of the line holds what the move takes and
+        # their reply already (`rust/threats_reader/src/reader.rs`, the balance since the root), so it stands BESIDE what the move
+        # keeps, the larger of the two, and is never added to it (found by the review of 2026-12-29: a pawn counted twice).
+        both = LS.MATE if forces >= LS.MATE else max(keeps, forces) if forces > 0 else keeps   # nothing forced: what it keeps, no more
+        return both, both
 
 
 class TakenMax(Taken):
@@ -954,8 +964,8 @@ class TakenMax(Taken):
     itself; why not: a move shown to force mate stands below a move that takes a pawn."""
     name = "taken_max"
 
-    def shown(self, forces: int) -> int:
-        return 0
+    def shown(self, keeps: int, forces: int) -> tuple:
+        return SL.Keeps.shown(self, keeps, forces)
 
 
 class TakenSum(Taken):
@@ -967,8 +977,8 @@ class TakenSum(Taken):
     def keeps(self, r, move: str, lost: int, forced: int) -> int:
         return self.takes(r, move) - lost - forced
 
-    def shown(self, forces: int) -> int:
-        return 0   # as it was: what a move was shown to force stood in its upper bound alone
+    def shown(self, keeps: int, forces: int) -> tuple:
+        return SL.Keeps.shown(self, keeps, forces)   # as it was: what a move was shown to force stood in its upper bound alone
 
 
 class Stake(TakenSum):

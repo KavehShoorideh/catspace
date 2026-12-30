@@ -156,7 +156,14 @@ def test_what_a_move_keeps_counts_each_thing_once_and_the_kind_before_is_kept():
     assert new.move.uci() == "b1b4" and old.move.uci() != "b1b4"
     r = Questions(queen, planner="none")
     assert [BQ.TAKING_KINDS[k]().keeps(r, "b1b4", 5, 4) for k in ("taken", "taken_max", "taken_sum")] == [4, 4, 0]
-    assert (BQ.Taken().shown(7), BQ.TakenMax().shown(7), BQ.Stake().shown(7)) == (7, 0, 0) and BQ.TAKING[0] == "taken"
+    # once a move was asked whether a reply meets it: the larger of what it keeps and what it was shown to force, never their sum;
+    # the kinds before keep the lower bound as it was and add the two in the upper
+    assert (BQ.Taken().shown(1, 5), BQ.Taken().shown(6, 5), BQ.Taken().shown(2, 0), BQ.Taken().shown(-3, 0)) == ((5, 5), (6, 6), (2, 2), (-3, -3))
+    assert BQ.TakenMax().shown(1, 5) == BQ.Stake().shown(1, 5) == (1, 6) and BQ.Taken().shown(-3, BQ.LS.MATE) == (BQ.LS.MATE, BQ.LS.MATE) and BQ.TAKING[0] == "taken"
+    twice = "8/pb3k1p/4p1r1/5p2/2P5/1PBqQP2/P4KPP/7R b - - 2 29"   # the rook takes on g2 with check, then the queen falls: 5 in all, not 6
+    b = Questions(twice, planner="none")
+    b.read(None)
+    assert all(lo is None or lo <= 5 for lo, hi in b.bounds(b._topics).values())
     mate = "6k1/4bp2/bn2p2Q/p2pP1N1/2pP4/2P4P/5PPK/2q5 w - - 0 33"   # the queen's check forces mate; the knight may take a pawn
     assert Questions(mate, planner="none").read(None).move.uci() == "h6h7" and Questions(mate, planner="none", taking="taken_max").read(None).move.uci() == "g5f7"
     with pytest.raises(ValueError):

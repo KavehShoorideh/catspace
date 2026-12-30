@@ -41,6 +41,8 @@ from abc import ABC, abstractmethod
 
 import chess
 
+from catspace.engine.lambda_search import MATE
+
 MOST_ROUNDS = 64   # INVENTED: a guard against a reading that does not end, where a kind of `Proposer` says no number of its own
 FIRST_MOVES = 2    # their own moves a move of ours is read to at first: the least a threat of order 1 has (`lambda_search.MOVES`)
 
@@ -90,10 +92,12 @@ class Keeps(Slot):
         what it forces within its own moves after it (0 where that was not read). Both are read from the position after the move,
         so they are two things the other side may do with its ONE next move, and a unit left to be taken may be in both."""
 
-    def shown(self, forces: int) -> int:
-        """Of what the move was SHOWN TO FORCE against every reply (`forces`, once the question `holds` was asked of it), how much is
-        added to what it keeps, in its LOWER bound. The upper bound holds all of it whatever is said here."""
-        return 0
+    def shown(self, keeps: int, forces: int) -> tuple:
+        """THE TWO BOUNDS OF A MOVE ONCE IT WAS ASKED WHETHER A REPLY MEETS IT (the question `holds`): (lower, upper), from what it
+        keeps (`keeps` above) and what it was shown to force against every reply (`forces`; 0: some reply meets it). `forces` is
+        the reader's own count of the whole line from this position (what the move takes, their reply, what follows), so it is
+        not a thing to add to `keeps`. Here, as it was until 2026-12-29: the lower bound is `keeps` alone, the upper adds them."""
+        return keeps, min(MATE, keeps + forces)
 
 
 class Again(Slot):

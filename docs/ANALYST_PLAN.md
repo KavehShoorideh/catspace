@@ -25967,3 +25967,7 @@ SEARCH FIRST: `piece_index search puzzle`, `wrong`: the measure scores the puzzl
 FOUND: three defects in the arithmetic of a move's worth, each traced to its line and to a position (docs/ROADMAP.md, R7, step 2). Mended as kinds behind one door, the old kept.
 RUNS, each with its budget said before it (9 workers, 1500 MiB a worker, one at a time): the puzzles and positions under `taken_max` and under `taken`; `versus` of `taken` against `stake` and against `taken_max`; the whole standing measure for the new baseline. The numbers are in docs/ROADMAP.md under R7 and section 6, each from a printed line of the files named there.
 NOT DONE: the positions and puzzles the mend loses, read one by one; what our own forcing moves force one move further (step 3).
+
+## ROADMAP R7 STEP 2, AFTER ITS REVIEW (2026-12-29)
+
+The review of `f38e30fc` (an independent agent, replaying all 400 puzzle rows against the parent commit) found: the upper bound changed outside the door for every kind, so `stake` was not the old kind (214 puzzles, not 221); what a move was shown to force added to what it keeps (a pawn counted twice); `measure --kind` could not name the door for the puzzles and positions; `missed.py` asked the reader a move further than the loop does. ALL MENDED; `taking=stake` now gives the baseline before line for line; every run made again (the kinds on the standing inputs, both head-to-heads, the whole baseline). The numbers are in docs/ROADMAP.md under R7, step 2, and section 6.

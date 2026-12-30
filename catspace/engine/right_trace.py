@@ -73,13 +73,16 @@ def chose(record: dict) -> dict:
     return {"move": (record["move"] or {}).get("uci"), "keeps": c.get("net"), "forces": c.get("forces"), "rests": {b["topic"]: b["range"] for b in c.get("because", [])}}
 
 
+_MORE: dict = {}   # the other options of the loop named to `sort` (`more`: `taking`); every reading of one row is made with them
+
+
 def needed(fen: str, moves=()) -> dict:
-    full = engine("by_questions", proposer="all").analyse(fen, moves=moves)
-    plain = engine("by_questions", proposer="plain").analyse(fen, moves=moves)
+    full = engine("by_questions", proposer="all", **_MORE).analyse(fen, moves=moves)
+    plain = engine("by_questions", proposer="plain", **_MORE).analyse(fen, moves=moves)
     asked_all, asked_plain, want = trace(full), trace(plain), chose(full)
 
     def again(listed):
-        return chose(engine("by_questions", proposer="listed", listed=listed).analyse(fen, moves=moves))
+        return chose(engine("by_questions", proposer="listed", listed=listed, **_MORE).analyse(fen, moves=moves))
 
     def keep_while(same) -> list:
         keep = list(asked_all)
@@ -145,7 +148,7 @@ def walk(board: chess.Board, move: chess.Move, line: list, mated: bool = False, 
             falls_at = j
         if stands > was - FALL:
             falls_at = None   # it came back: not fallen yet
-        c = chose(engine("by_questions", proposer="all").analyse(b.fen()))
+        c = chose(engine("by_questions", proposer="all", **_MORE).analyse(b.fen()))
         keeps, forces = c["keeps"] or 0, c["forces"] or 0
         gain = keeps if b.turn == us else max(keeps, 0) + forces if max(keeps, forces) < LS.MATE else LS.MATE   # theirs: what they obtain and what they force
         says = -LS.MATE if (keeps <= -LS.MATE if b.turn == us else gain >= LS.MATE) else stands + (keeps if b.turn == us else -gain)
@@ -159,22 +162,24 @@ def walk(board: chess.Board, move: chess.Move, line: list, mated: bool = False, 
 
 
 # ---------------------------------------------------------------------------------------------------- one row
-def sort(fen: str, moves=(), orc=None, with_needed: bool = True, proposer: str = "plain", planner: str = "none", standing: str | None = None) -> dict:
+def sort(fen: str, moves=(), orc=None, with_needed: bool = True, proposer: str = "plain", planner: str = "none", standing: str | None = None, more: dict | None = None) -> dict:
     """`proposer`: the kind whose move is judged. The needed set is made for the kind `plain` only (its questions are among those
     the kind that asks everything asks); for another kind the row carries the count of its questions and no labels."""
     own = orc is None
     orc = orc or oracle()
+    _MORE.clear()
+    _MORE.update(more or {})
     try:
         b = chess.Board(fen)
         for u in moves:
             b.push_uci(u)
         t0 = time.time()
         n = needed(fen, moves) if with_needed and proposer == "plain" else None
-        mine = None if n else engine("by_questions", proposer=proposer, planner=planner, **({"standing": standing} if standing else {})).analyse(fen, moves=moves)
+        mine = None if n else engine("by_questions", proposer=proposer, planner=planner, **({"standing": standing} if standing else {}), **_MORE).analyse(fen, moves=moves)
         ex = [s["data"] for s in (mine or {}).get("stages", []) if s["data"].get("slot") == "execute" and "move" in s["data"]]
         pl = next((s["data"] for s in (mine or {}).get("stages", []) if s["name"] == "the choice"), {}).get("plan")
         plain = n["chose_plain"] if n else chose(mine)
-        full = n["chose_all"] if n else chose(engine("by_questions", proposer="all").analyse(fen, moves=moves))
+        full = n["chose_all"] if n else chose(engine("by_questions", proposer="all", **_MORE).analyse(fen, moves=moves))
         row = {"format": FORMAT, "fen": b.fen(), "past": {"from": fen, "moves": list(moves)}, "side": "white" if b.turn else "black", "move": plain["move"],
                "says_keeps": plain["keeps"], "move_by_all": full["move"], "needed": n, "proposer": proposer, "questions": len(n["asked_plain"]) if n else len(trace(mine)), "planner": planner, "standing": standing,
                "plan": None if n or planner == "none" else {"picked": pl is not None, "tried": len(ex), "their_questions": sum(e["questions"] for e in ex), "margin": pl["margin"] if pl else None}, "seconds_reading": round(time.time() - t0, 4)}
@@ -215,11 +220,11 @@ def _one(job):
     global _ORC
     if _ORC is None:
         _ORC = oracle()
-    job, proposer, planner, standing = job
+    job, proposer, planner, standing, more = job
     from catspace.engine import budget as BG
     BG.check("the right trace")
     try:
-        return sort(chess.STARTING_FEN, job, _ORC, proposer=proposer, planner=planner, standing=standing)
+        return sort(chess.STARTING_FEN, job, _ORC, proposer=proposer, planner=planner, standing=standing, more=more)
     except Exception as e:   # a position the outside program will not take, a line it gave none for: counted, not hidden
         return {"format": FORMAT, "past": {"from": chess.STARTING_FEN, "moves": list(job)}, "bin": None, "proposer": proposer, "error": repr(e)[:200]}
 
@@ -238,9 +243,9 @@ def positions(n: int, lo: int, hi: int, seed: int) -> list:
     return out
 
 
-def sample(n: int, lo: int, hi: int, seed: int, to: str, workers: int | None = None, seconds: float = 1800.0, proposer: str = "plain", planner: str = "none", standing: str | None = None) -> int:
+def sample(n: int, lo: int, hi: int, seed: int, to: str, workers: int | None = None, seconds: float = 1800.0, proposer: str = "plain", planner: str = "none", standing: str | None = None, more: dict | None = None) -> int:
     import multiprocessing as mp
-    jobs, done, end = [(j, proposer, planner, standing) for j in positions(n, lo, hi, seed)], 0, time.time() + seconds
+    jobs, done, end = [(j, proposer, planner, standing, more) for j in positions(n, lo, hi, seed)], 0, time.time() + seconds
     from catspace.engine import budget as BG
     with mp.Pool(workers or BG.WORKERS) as pool, open(to, "a") as f:
         for row in pool.imap_unordered(_one, jobs):

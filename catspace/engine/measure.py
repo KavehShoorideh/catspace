@@ -91,7 +91,7 @@ GAME_SECONDS, GAME_MOST = 5.0, 400                # INVENTED (the head)
 EXPIRES = 1800.0                                  # INVENTED: seconds after which a part stops and says so; what is done is kept
 GAMES, RATING, THEIR_SECONDS, OPENING, MATCH_MOST, MATCH_SEED = 200, 1320, 0.05, 2, 300, 110000   # INVENTED (the head); the first four as on 2026-12-17
 PARTS = ("puzzles", "positions", "game", "match")
-TRACE_KINDS = ("proposer", "planner", "standing")   # the options a kind may name for the parts `puzzles` and `positions` (those `right_trace.sample` takes)
+TRACE_KINDS = ("proposer", "planner", "standing", "taking")   # the options a kind may name for the parts `puzzles` and `positions` (those `right_trace.sample` takes)
 NOT_COMPARED = ("OBS TIME", "OBS MATCH")          # the lines `same` leaves out: of time, and of the match (the other player plays by chance)
 # THE KIND MEASURED: the options of the loop by questions as `engine()` makes it (`tests/test_measure.py` holds the two equal)
 KIND = {"loop": "by_questions", "proposer": "bstar", "planner": "advice", "standing": "as_promising", "again": "promise_spent", "further": "hand_three", "taking": "taken"}
@@ -224,7 +224,7 @@ def positions(to: str, seeds=SEEDS, n: int = N, workers: int | None = None, seco
         file = os.path.join(to, f"positions_seed{seed}.jsonl")
         if os.path.exists(file):
             os.remove(file)   # the sample appends; a run of the measure is whole
-        RT.sample(n, FROM_PLY, TO_PLY, seed, file, workers or BG.WORKERS, seconds, k["proposer"], k["planner"], k["standing"])
+        RT.sample(n, FROM_PLY, TO_PLY, seed, file, workers or BG.WORKERS, seconds, k["proposer"], k["planner"], k["standing"], {x: v for x, v in (kind or {}).items() if x not in ("proposer", "planner", "standing")})
         out += position_lines(seed, RT.load(file))
     return out
 
