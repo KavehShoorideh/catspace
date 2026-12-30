@@ -97,7 +97,7 @@ SLOTS = {
         "takes": "the reader (the position), a move of ours, what the other side obtains at once after it and what it forces within its moves after it",
         "gives": "what the move keeps, in pawns: the lower bound the choice rests on",
         "state": "FILLED: taken", "exists": "what the move takes off the board less the larger of the two (roadmap R7 step 2); `taken_max`, the same without what the move was shown to force in its lower bound, kept; `taken_sum`, less both, kept; `stake`, the reader's stake less both, the only kind until 2026-12-29, kept: it counted what they take back twice; nothing here is learned",
-        "contract": "catspace.engine.slots.Keeps", "kinds": ("taken", "taken_max", "taken_sum", "stake"), "option": "taking", "given": True,
+        "contract": "catspace.engine.slots.Keeps", "kinds": ("taken", "taken_pure", "taken_max", "taken_sum", "stake"), "option": "taking", "given": True,
         "where": ["catspace/engine/by_questions.py", "catspace/engine/slots.py", "catspace/engine/lambda_search.py"]},
     "choose": {
         "takes": "a position and what is known",

@@ -87,10 +87,18 @@ class Keeps(Slot):
     """WHAT A MOVE OF OURS KEEPS: one number from what the move obtains and what the other side gets after it."""
 
     @abstractmethod
-    def keeps(self, reader, move: str, lost: int, forced: int) -> int:
-        """What `move` (UCI) keeps at the reader's position, in pawns. `lost`: what the other side obtains at once after it; `forced`:
-        what it forces within its own moves after it (0 where that was not read). Both are read from the position after the move,
-        so they are two things the other side may do with its ONE next move, and a unit left to be taken may be in both."""
+    def keeps(self, reader, move: str, after: dict) -> int:
+        """What `move` (UCI) keeps at the reader's position, in pawns. `after`: what was read of the position after it
+        (`by_questions.after_move`): `lost`, the reader's stake of their best taking (what the exchange on its place leaves them,
+        LESS what we then take elsewhere); `taken_back`, what the exchange on its place leaves them and nothing else; `forced`, what
+        they force within their own moves (absent where not read). All are read from the one position after the move: they are
+        things the other side may do with its ONE next move, and a unit left to be taken may be in more than one of them."""
+
+    def promised(self, reader, move: str, keeps: int, stake: int) -> int:
+        """THE UPPER BOUND OF A MOVE THAT THREATENS, before it was asked whether a reply meets it: from what it keeps and the stake of
+        its threat (what follows were they to pass, counted by the reader from this position). Here, as it was until 2026-12-29:
+        the two added."""
+        return min(MATE, keeps + stake)
 
     def shown(self, keeps: int, forces: int) -> tuple:
         """THE TWO BOUNDS OF A MOVE ONCE IT WAS ASKED WHETHER A REPLY MEETS IT (the question `holds`): (lower, upper), from what it

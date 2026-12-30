@@ -150,7 +150,10 @@ def walk(board: chess.Board, move: chess.Move, line: list, mated: bool = False, 
             falls_at = None   # it came back: not fallen yet
         c = chose(engine("by_questions", proposer="all", **_MORE).analyse(b.fen()))
         keeps, forces = c["keeps"] or 0, c["forces"] or 0
-        gain = keeps if b.turn == us else max(keeps, 0) + forces if max(keeps, forces) < LS.MATE else LS.MATE   # theirs: what they obtain and what they force
+        # theirs: what they obtain and what they force. Under the kind `taken` (and with none named: it is the default) what a move
+        # keeps is ALREADY the larger of the two once it was asked (`by_questions.Taken.shown`), so the larger is read, not the sum
+        both = max(max(keeps, 0), forces) if _MORE.get("taking", "taken") in ("taken", "taken_pure") else max(keeps, 0) + forces
+        gain = keeps if b.turn == us else both if max(keeps, forces) < LS.MATE else LS.MATE
         says = -LS.MATE if (keeps <= -LS.MATE if b.turn == us else gain >= LS.MATE) else stands + (keeps if b.turn == us else -gain)
         steps.append({"ply": j, "side": "ours" if b.turn == us else "theirs", "material": stands, "reading_keeps": keeps, "says": says})
         if seen_at is None and says <= was - FALL and stands > was - FALL:

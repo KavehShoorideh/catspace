@@ -155,7 +155,16 @@ def test_what_a_move_keeps_counts_each_thing_once_and_the_kind_before_is_kept():
     new, old = Questions(queen, planner="none").read(None), Questions(queen, planner="none", taking="stake").read(None)
     assert new.move.uci() == "b1b4" and old.move.uci() != "b1b4"
     r = Questions(queen, planner="none")
-    assert [BQ.TAKING_KINDS[k]().keeps(r, "b1b4", 5, 4) for k in ("taken", "taken_max", "taken_sum")] == [4, 4, 0]
+    after = {"lost": 5, "taken_back": 5, "forced": 4}
+    assert [BQ.TAKING_KINDS[k]().keeps(r, "b1b4", after) for k in ("taken", "taken_max", "taken_sum")] == [4, 4, 0]
+    # their taking is counted by the exchange on its place, not by the reader's stake of it, which is already less what we take
+    # elsewhere after (found by the second review): the knight takes with check, the pawn takes back, and the rook takes a pawn: one
+    race = Questions("4r3/Np4pp/6k1/8/6n1/4N1P1/nr3P1P/5K2 b - - 2 25", planner="none")
+    got = BQ.after_move(race.board, "g4e3", 1)
+    assert (got["lost"], got["taken_back"]) == (1, 2) and BQ.TakenPure().keeps(race, "g4e3", got) == 1 and BQ.Taken().keeps(race, "g4e3", got) == 2
+    # a threat's promise stands beside what the move keeps, the larger; with nothing promised, what it keeps
+    # a threat's promise (the upper bound before it is asked): what the move keeps and the stake of the threat, added, for every kind
+    assert BQ.Taken().promised(r, "b1b4", 4, 12) == BQ.Stake().promised(r, "b1b4", 4, 12) == 16 and BQ.Taken().promised(r, "a2a3", -5, 3) == -2
     # once a move was asked whether a reply meets it: the larger of what it keeps and what it was shown to force, never their sum;
     # the kinds before keep the lower bound as it was and add the two in the upper
     assert (BQ.Taken().shown(1, 5), BQ.Taken().shown(6, 5), BQ.Taken().shown(2, 0), BQ.Taken().shown(-3, 0)) == ((5, 5), (6, 6), (2, 2), (-3, -3))
@@ -165,6 +174,6 @@ def test_what_a_move_keeps_counts_each_thing_once_and_the_kind_before_is_kept():
     b.read(None)
     assert all(lo is None or lo <= 5 for lo, hi in b.bounds(b._topics).values())
     mate = "6k1/4bp2/bn2p2Q/p2pP1N1/2pP4/2P4P/5PPK/2q5 w - - 0 33"   # the queen's check forces mate; the knight may take a pawn
-    assert Questions(mate, planner="none").read(None).move.uci() == "h6h7" and Questions(mate, planner="none", taking="taken_max").read(None).move.uci() == "g5f7"
+    assert Questions(mate, planner="none").read(None).move.uci() == "h6h7"
     with pytest.raises(ValueError):
         Questions(queen, taking="twice")

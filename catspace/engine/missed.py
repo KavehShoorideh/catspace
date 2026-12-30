@@ -14,8 +14,8 @@ move there) is put to the pieces the engine itself decides with, and the puzzle 
   `not a threat`            the answer is in no row of the reader and it has nothing follow it: a quiet move, to this reader.
 HOW FAR THE READER IS ASKED HERE IS HOW FAR THE LOOP ASKS IT (mended after the review of 2026-12-29, which found the first table asked
 a move further than the loop does and so said `seen` of answers the reading never had): what a move of ours forces is read to
-`lambda_search.MOVES` of our own moves (the question `holds`), and what they force after it to `THEIRS` of theirs (the question
-further of the move in hand). Beside the kind, ONE MOVE FURTHER: whether the answer is worth more where what it forces is read
+`lambda_search.MOVES` of our own moves (the question `holds`), and what they force after it to `THEIRS` of theirs (two, as the loop
+asks every move it reads; the move in hand alone is asked three, which no answer here was). Beside the kind, ONE MOVE FURTHER: whether the answer is worth more where what it forces is read
 to `FURTHER` of our own moves (the line `OBS MISSED one move further`): what a deeper question of our own forcing moves would add.
 Also: HOW LONG THE SOLUTION STILL IS at that decision (our moves left, the answer counted), whether the answer takes, checks or is
 quiet, and what the whole line wins in material (by the standard worths; `mate` where it mates). A solution longer than
@@ -26,7 +26,7 @@ quiet, and what the whole line wins in material (by the standard worths; `mate` 
 `sort_one(row) -> dict | None`; `lines(rows) -> [str]`. Takes: the rows of the measure. Gives: OBS lines, and one line a puzzle.
 Who calls: a person, after the measure; `tests/test_missed.py`. Asks the threats reader (`lambda_search.threats`, `by_questions.after_move`);
 no outside program.
-INVENTED, named: `THEIRS` (their own moves read after our move, as the loop asks the move in hand: three); `FURTHER` (our own moves
+INVENTED, named: `THEIRS` (their own moves read after our move, as the loop asks a move it reads: two); `FURTHER` (our own moves
 of the deeper question tried beside: three, one more than the loop asks).
 NOT IN IT, said: why the choice went elsewhere where the answer was seen (the record of that reading says; replay the position with
 `python -m catspace.engine analyse`); a second run (one run: directions, not verdicts).
@@ -45,7 +45,7 @@ from catspace.engine import measure as M
 from catspace.engine import right_trace as RT
 from catspace.engine.by_questions import after_move
 
-THEIRS, FURTHER = 3, 3   # INVENTED (the head)
+THEIRS, FURTHER = 2, 3   # INVENTED (the head)
 KINDS = ("seen, not chosen", "seen smaller", "a threat a reply meets", "loses, in its eyes", "not a threat")
 
 

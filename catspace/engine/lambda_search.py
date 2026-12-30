@@ -61,6 +61,12 @@ def taken(board: chess.Board, move: chess.Move) -> int:
     return v + (WORTH[move.promotion] - 1 if move.promotion else 0)
 
 
+def exchange(board: chess.Board, move: chess.Move) -> int:
+    """WHAT THE EXCHANGE ON ITS PLACE LEAVES THE MOVER of a taking or a promotion (`cs_threats.exchange_gain`, never below nothing):
+    the unit taken and every taking back on that place, and nothing of what happens elsewhere. Who calls: `by_questions.after_move`."""
+    return max(0, cs_threats.exchange_gain(board.fen(), move.uci()))
+
+
 MOVES = 2   # the attacker's own moves a threat of order 1 is read to: the least there is for order 1, and the most asked at first (the head)
 
 
