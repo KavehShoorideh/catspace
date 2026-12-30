@@ -76,6 +76,13 @@ def chose(record: dict) -> dict:
 _MORE: dict = {}   # the other options of the loop named to `sort` (`more`: `taking`); every reading of one row is made with them
 
 
+def _keeps():
+    """The piece of the slot `keeps` the readings of this row are made with (`_MORE`; the default of the loop where none is named)."""
+    from catspace.engine import by_questions as BQ
+    from catspace.engine import slots as SL
+    return SL.kind(SL.Keeps, BQ.TAKING_KINDS, _MORE.get("taking", BQ.TAKING[0]), "kind of counting what a move keeps")
+
+
 def needed(fen: str, moves=()) -> dict:
     full = engine("by_questions", proposer="all", **_MORE).analyse(fen, moves=moves)
     plain = engine("by_questions", proposer="plain", **_MORE).analyse(fen, moves=moves)
@@ -150,9 +157,8 @@ def walk(board: chess.Board, move: chess.Move, line: list, mated: bool = False, 
             falls_at = None   # it came back: not fallen yet
         c = chose(engine("by_questions", proposer="all", **_MORE).analyse(b.fen()))
         keeps, forces = c["keeps"] or 0, c["forces"] or 0
-        # theirs: what they obtain and what they force. Under the kind `taken` (and with none named: it is the default) what a move
-        # keeps is ALREADY the larger of the two once it was asked (`by_questions.Taken.shown`), so the larger is read, not the sum
-        both = max(max(keeps, 0), forces) if _MORE.get("taking", "taken") in ("taken", "taken_pure") else max(keeps, 0) + forces
+        # theirs: what they obtain and what they force, joined as the kind of the slot `keeps` says (`Keeps.gains`)
+        both = _keeps().gains(keeps, forces)   # asked of the slot `keeps`: the kind knows whether what it keeps holds what it forces
         gain = keeps if b.turn == us else both if max(keeps, forces) < LS.MATE else LS.MATE
         says = -LS.MATE if (keeps <= -LS.MATE if b.turn == us else gain >= LS.MATE) else stands + (keeps if b.turn == us else -gain)
         steps.append({"ply": j, "side": "ours" if b.turn == us else "theirs", "material": stands, "reading_keeps": keeps, "says": says})

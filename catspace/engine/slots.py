@@ -94,6 +94,12 @@ class Keeps(Slot):
         they force within their own moves (absent where not read). All are read from the one position after the move: they are
         things the other side may do with its ONE next move, and a unit left to be taken may be in more than one of them."""
 
+    def gains(self, keeps: int, forces: int) -> int:
+        """WHAT A SIDE GETS, read off a reading's own choice: from what the choice says it keeps (`keeps`) and what it says it
+        forces (`forces`). Who asks: a judge of readings (`right_trace.walk`). Here, as it was: what is kept, where above nothing,
+        and what is forced, added (the choice says the two apart)."""
+        return max(keeps, 0) + forces
+
     def promised(self, reader, move: str, keeps: int, stake: int) -> int:
         """THE UPPER BOUND OF A MOVE THAT THREATENS, before it was asked whether a reply meets it: from what it keeps and the stake of
         its threat (what follows were they to pass, counted by the reader from this position). Here, as it was until 2026-12-29:

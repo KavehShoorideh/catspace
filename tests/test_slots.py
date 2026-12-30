@@ -162,7 +162,6 @@ def test_what_a_move_keeps_counts_each_thing_once_and_the_kind_before_is_kept():
     race = Questions("4r3/Np4pp/6k1/8/6n1/4N1P1/nr3P1P/5K2 b - - 2 25", planner="none")
     got = BQ.after_move(race.board, "g4e3", 1)
     assert (got["lost"], got["taken_back"]) == (1, 2) and BQ.TakenPure().keeps(race, "g4e3", got) == 1 and BQ.Taken().keeps(race, "g4e3", got) == 2
-    # a threat's promise stands beside what the move keeps, the larger; with nothing promised, what it keeps
     # a threat's promise (the upper bound before it is asked): what the move keeps and the stake of the threat, added, for every kind
     assert BQ.Taken().promised(r, "b1b4", 4, 12) == BQ.Stake().promised(r, "b1b4", 4, 12) == 16 and BQ.Taken().promised(r, "a2a3", -5, 3) == -2
     # once a move was asked whether a reply meets it: the larger of what it keeps and what it was shown to force, never their sum;
@@ -174,6 +173,8 @@ def test_what_a_move_keeps_counts_each_thing_once_and_the_kind_before_is_kept():
     b.read(None)
     assert all(lo is None or lo <= 5 for lo, hi in b.bounds(b._topics).values())
     mate = "6k1/4bp2/bn2p2Q/p2pP1N1/2pP4/2P4P/5PPK/2q5 w - - 0 33"   # the queen's check forces mate; the knight may take a pawn
-    assert Questions(mate, planner="none").read(None).move.uci() == "h6h7"
+    assert Questions(mate, planner="none").read(None).move.uci() == "h6h7" and Questions(mate, planner="none", taking="taken_max").read(None).move.uci() == "g5f7"
+    # what a side gets, read off a choice by a judge: the kind says whether what it keeps holds what it forces already
+    assert (BQ.Taken().gains(2, 5), BQ.TakenPure().gains(2, 5), BQ.TakenMax().gains(2, 5), BQ.TakenSum().gains(2, 5), BQ.Stake().gains(2, 5), BQ.Taken().gains(-3, 0)) == (5, 5, 7, 7, 7, 0)
     with pytest.raises(ValueError):
         Questions(queen, taking="twice")

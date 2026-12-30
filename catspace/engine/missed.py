@@ -15,7 +15,7 @@ move there) is put to the pieces the engine itself decides with, and the puzzle 
 HOW FAR THE READER IS ASKED HERE IS HOW FAR THE LOOP ASKS IT (mended after the review of 2026-12-29, which found the first table asked
 a move further than the loop does and so said `seen` of answers the reading never had): what a move of ours forces is read to
 `lambda_search.MOVES` of our own moves (the question `holds`), and what they force after it to `THEIRS` of theirs (two, as the loop
-asks every move it reads; the move in hand alone is asked three, which no answer here was). Beside the kind, ONE MOVE FURTHER: whether the answer is worth more where what it forces is read
+asks every move it reads; the move in hand alone is asked three, and an answer is not asked so here). Beside the kind, ONE MOVE FURTHER: whether the answer is worth more where what it forces is read
 to `FURTHER` of our own moves (the line `OBS MISSED one move further`): what a deeper question of our own forcing moves would add.
 Also: HOW LONG THE SOLUTION STILL IS at that decision (our moves left, the answer counted), whether the answer takes, checks or is
 quiet, and what the whole line wins in material (by the standard worths; `mate` where it mates). A solution longer than

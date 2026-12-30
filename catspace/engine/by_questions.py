@@ -497,7 +497,7 @@ class Questions:
         where that was read; what it forces)."""
         force = dict(self._forces)   # what a move of ours forces, where a topic asked whether a reply meets it
         # once a move was asked whether a reply meets it, what it keeps is what the slot `keeps` says of the two together (`shown`)
-        keeps = lambda u, r: self.slot_takes.shown(self.slot_takes.keeps(self, u, r), force[u])[0] if u in force else self.slot_takes.keeps(self, u, r)
+        keeps = lambda u, r: self.slot_takes.shown(self.slot_takes.keeps(self, u, r), force[u])[0] if u in force and u not in self._back else self.slot_takes.keeps(self, u, r)
         return {u: (LS.MATE if r.get("mates") else keeps(u, r), force.get(u, 0)) for u, r in self._after.items() if "lost" in r}
 
     def bounds(self, topics: list) -> dict:
@@ -963,6 +963,9 @@ class Taken(SL.Keeps):
     # MEASURED WORSE on the puzzles (roadmap R7, step 2). An upper bound is a bet on what to ask, not a claim: the loose one asks a
     # taking that threatens whether its threat holds more often, and once it is asked the bounds are `shown`'s, which is exact.
 
+    def gains(self, keeps: int, forces: int) -> int:
+        return max(max(keeps, 0), forces)   # what the choice keeps is already the larger of the two once it was asked (`shown`)
+
     def shown(self, keeps: int, forces: int) -> tuple:
         # shown against every reply: it is kept, not only hoped for. The reader's count of the line holds what the move takes and
         # their reply already (`rust/threats_reader/src/reader.rs`, the balance since the root), so it stands BESIDE what the move
@@ -997,6 +1000,9 @@ class TakenMax(Taken):
     def shown(self, keeps: int, forces: int) -> tuple:
         return SL.Keeps.shown(self, keeps, forces)
 
+    def gains(self, keeps: int, forces: int) -> int:
+        return SL.Keeps.gains(self, keeps, forces)
+
 
 class TakenSum(Taken):
     """THE KIND `taken_sum`: what the move takes off the board, less what they obtain at once AND what they force, both. KEPT; why not:
@@ -1006,6 +1012,9 @@ class TakenSum(Taken):
 
     def keeps(self, r, move: str, after: dict) -> int:
         return self.takes(r, move) - after["lost"] - after.get("forced", 0)
+
+    def gains(self, keeps: int, forces: int) -> int:
+        return SL.Keeps.gains(self, keeps, forces)
 
     def promised(self, r, move: str, keeps: int, stake: int) -> int:
         return SL.Keeps.promised(self, r, move, keeps, stake)

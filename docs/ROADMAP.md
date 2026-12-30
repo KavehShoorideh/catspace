@@ -529,8 +529,10 @@ rows were not kept, so no number is written); the loose bound stays, said in the
 (iii) the proposers that are not the default, which the position sorter's judging readings use, did not have (C): mended
 (`nets`, and the sorter's reading of their side). (iv) the sorter of wrong puzzles read their reply a move deeper than the loop
 does: mended. AFTER THE THIRD PASS THE DEFAULT PLAYS MOVE FOR MOVE AS THE SECOND COMMIT (`fc0d4534`) on the standing inputs
-(`measure changed`: no puzzle and no position differs), so the head-to-head matches and the match of the baseline, played on
-that commit, stand; the bins of the positions differ by one row (the judge, mended).
+(`measure changed`: no puzzle's and no position's move differs; the third reviewer replayed the 400 puzzles on that commit's
+code and found each the same), so the head-to-head matches and the match of the baseline, played on that commit, stand. What
+DOES differ, by the mend of (iii): the move of the judging reading that asks everything (22 of the 1200 positions by the third
+reviewer's replay, his figure), and with it one row of the bins and one ply of the list `too shallow`.
 - FOUND BY SORTING FIRST (`python -m catspace.engine.missed`, new): every puzzle of the baseline that is wrong, at the decision where
   our move parts from the solution, with what the threats reader says of the answer, asked as far as the loop asks it. Of 179
   wrong, 160 have a solution of three of our moves or fewer, and in 60 the answer is worth at least as much as the move played
@@ -1076,7 +1078,7 @@ Spec section 13 holds about twenty older questions with no answer. I have not so
 
 ## 6. The baseline
 
-Printed by `python -m catspace.engine.measure run` on 2026-12-29 after what a move keeps was counted once (R7 step 2; the same day, after D9); the file is
+ASSEMBLED FROM TWO RUNS of `python -m catspace.engine.measure` on 2026-12-29, after what a move keeps was counted once (R7 step 2): the lines of the puzzles, the positions and the one game are of the code of today (`run --parts puzzles,positions,game`); the lines `OBS MATCH` and the time of the match are of the whole run on the commit `fc0d4534`, whose moves on the standing inputs are those of today (R7, step 2, the third pass). The file is
 `docs/ENGINE_BASELINE.txt`. One run of each part: directions, not verdicts. HOW IT IS USED: after a change on the engine's path, run
 the measure and then `python -m catspace.engine.measure same docs/ENGINE_BASELINE.txt artifacts/experiments/engine_measure/obs.txt`;
 a change that was meant replaces the baseline file and these lines in the same commit.
