@@ -150,7 +150,7 @@ MOST_ROUNDS = SL.MOST_ROUNDS   # INVENTED (`slots.py`)
 PROPOSERS = ("plain", "all", "listed", "bstar")
 BRANCH_ORDER = ("by_stake",)   # which reply of theirs is read first while they think (the head; SYSTEM_SPEC 9, (54) (d))
 EXECUTORS = ("what_if",)   # how the moves toward a plan are ordered and tried (the head; SYSTEM_SPEC 9, (57))
-FURTHER = ("hand_three", "two_moves", "both_three")   # how far the move in hand is asked what they force, and our own forcing moves what they force (the head, R7)
+FURTHER = ("both_three", "hand_three", "two_moves")   # how far the move in hand is asked what they force, and our own forcing moves what they force (the head, R7)
 FURTHER_MOVES = 3                        # INVENTED (the head): their own moves in the further question
 TAKING = ("taken", "taken_pure", "taken_max", "taken_sum", "stake")  # what a move of ours keeps, from what it takes and what they get after it (the head, roadmap R7 step 2)
 AGAIN = ("promise_spent", "blind")   # what the choice makes of a move that brings back a position of this game (the head, R16)
@@ -945,7 +945,7 @@ class HandThree(SL.HowFar):
 
 
 class BothThree(HandThree):
-    """THE KIND `both_three` (roadmap R7 step 3; SYSTEM_SPEC 9, (81)): `hand_three`, and what a check or a threat of OURS forces is
+    """THE KIND `both_three`, THE DEFAULT since 2026-12-29 (Kaveh's word on roadmap D15; roadmap R7 step 3; SYSTEM_SPEC 9, (81)): `hand_three`, and what a check or a threat of OURS forces is
     read to `FURTHER_MOVES` of our own moves, not two: the move, their every reply, our next move, their every reply, and what
     then follows. Why: of the puzzles still wrong, the answer is worth more than the move played in 28 of 140 once what it forces
     is read one move further (`catspace/engine/missed.py`), and the reader's answer costs a few thousandths of a second."""
@@ -1093,7 +1093,7 @@ class NotShownWorse(AsPromising):
 
 
 PROPOSER_KINDS = {"plain": Plain, "all": All, "listed": Listed, "bstar": BStar}
-FURTHER_KINDS = {"hand_three": HandThree, "two_moves": TwoMoves, "both_three": BothThree}
+FURTHER_KINDS = {"both_three": BothThree, "hand_three": HandThree, "two_moves": TwoMoves}
 AGAIN_KINDS = {"promise_spent": PromiseSpent, "blind": Blind}
 TAKING_KINDS = {"taken": Taken, "taken_pure": TakenPure, "taken_max": TakenMax, "taken_sum": TakenSum, "stake": Stake}
 STANDING_KINDS = {"as_promising": AsPromising, "not_shown_worse": NotShownWorse}

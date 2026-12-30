@@ -25983,3 +25983,7 @@ SEARCH FIRST: the slot `how_far` exists (R22) and held how far THEIR moves are r
 SORTED AND PROFILED FIRST: `missed.py` (28 of 140 answers worth more a move further); the reader's seconds at two, three and four moves.
 CHECKED FIRST: the default gives the baseline (`measure same`). RUNS (9 workers, one at a time): the puzzles and positions under the kind; `versus` against the default. The numbers are in docs/ROADMAP.md, R7, step 3.
 NOT DONE: the default (ROADMAP D15); a match against the outside program.
+
+## ROADMAP D15: THE KIND `both_three` IS THE DEFAULT (2026-12-29)
+
+Kaveh: "yes". Changed together: `by_questions.FURTHER[0]`, `measure.KIND`, the first kind of `uci.KINDS["further"]`, `interface.SLOTS["how_far"]`, the tests that name the default. `hand_three` kept behind the door. The whole standing measure run again (9 workers) and the baseline replaced; `missed.py` reads as far as the default of the slot. The numbers are in docs/ROADMAP.md, section 6 and R7.

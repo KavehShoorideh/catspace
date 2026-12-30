@@ -14,7 +14,7 @@ move there) is put to the pieces the engine itself decides with, and the puzzle 
   `not a threat`            the answer is in no row of the reader and it has nothing follow it: a quiet move, to this reader.
 HOW FAR THE READER IS ASKED HERE IS HOW FAR THE LOOP ASKS IT (mended after the review of 2026-12-29, which found the first table asked
 a move further than the loop does and so said `seen` of answers the reading never had): what a move of ours forces is read to
-`lambda_search.MOVES` of our own moves (the question `holds`), and what they force after it to `THEIRS` of theirs (two, as the loop
+as many of our own moves as the default of the slot `how_far` says (`OURS`; the question `holds`), and what they force after it to `THEIRS` of theirs (two, as the loop
 asks every move it reads; the move in hand alone is asked three, and an answer is not asked so here). Beside the kind, ONE MOVE FURTHER: whether the answer is worth more where what it forces is read
 to `FURTHER` of our own moves (the line `OBS MISSED one move further`): what a deeper question of our own forcing moves would add.
 Also: HOW LONG THE SOLUTION STILL IS at that decision (our moves left, the answer counted), whether the answer takes, checks or is
@@ -27,7 +27,7 @@ quiet, and what the whole line wins in material (by the standard worths; `mate` 
 Who calls: a person, after the measure; `tests/test_missed.py`. Asks the threats reader (`lambda_search.threats`, `by_questions.after_move`);
 no outside program.
 INVENTED, named: `THEIRS` (their own moves read after our move, as the loop asks a move it reads: two); `FURTHER` (our own moves
-of the deeper question tried beside: three, one more than the loop asks).
+of the deeper question tried beside: one more than the loop asks).
 NOT IN IT, said: why the choice went elsewhere where the answer was seen (the record of that reading says; replay the position with
 `python -m catspace.engine analyse`); a second run (one run: directions, not verdicts).
 """
@@ -45,11 +45,14 @@ from catspace.engine import measure as M
 from catspace.engine import right_trace as RT
 from catspace.engine.by_questions import after_move
 
-THEIRS, FURTHER = 2, 3   # INVENTED (the head)
+from catspace.engine import by_questions as BQ
+
+OURS = BQ.FURTHER_KINDS[BQ.FURTHER[0]]().ours(None)   # our own moves the loop reads what a forcing move of ours forces to: the default of the slot `how_far`
+THEIRS, FURTHER = 2, OURS + 1   # INVENTED (the head): `FURTHER` one more than the loop asks
 KINDS = ("seen, not chosen", "seen smaller", "a threat a reply meets", "loses, in its eyes", "not a threat")
 
 
-def worth_of(board: chess.Board, uci: str, ours: int = LS.MOVES) -> dict:
+def worth_of(board: chess.Board, uci: str, ours: int = OURS) -> dict:
     """What the reader says of our move `uci` at `board`, what it forces read to `ours` of our own moves:
     {"takes", "at_once", "forced", "stake", "in_rows", "they_take", "worth"} (the head)."""
     rows = [r for r in LS.threats(board.fen(), board.turn, order=1, moves=ours, replies=True)["rows"] if r["move"] == uci]
@@ -92,13 +95,13 @@ def sort_one(row: dict) -> dict | None:
 
 def lines(rows: list) -> list:
     got = [x for x in (sort_one(r) for r in rows) if x]
-    out = [f"OBS MISSED puzzles: {len(rows)} rows, {len(got)} wrong and sorted; what our move forces read to {LS.MOVES} of our moves, what they force after it to {THEIRS} of theirs"]
+    out = [f"OBS MISSED puzzles: {len(rows)} rows, {len(got)} wrong and sorted; what our move forces read to {OURS} of our moves, what they force after it to {THEIRS} of theirs"]
     kinds = Counter(x["kind"] for x in got)
     out.append("OBS MISSED by what the reader says of the answer: " + "; ".join(f"{k} {kinds[k]}" for k in KINDS))
     more = Counter(x["kind"] for x in got if x["more_further"])
     out.append(f"OBS MISSED one move further (what the answer forces read to {FURTHER} of our moves): the answer is then worth more than it was and than the move played in {sum(more.values())}: "
                + "; ".join(f"{k} {more[k]}" for k in KINDS))
-    far = lambda x: f"within {LS.MOVES} of our moves" if x["ours_left"] <= LS.MOVES else f"within {FURTHER}" if x["ours_left"] <= FURTHER else f"longer than {FURTHER}"
+    far = lambda x: f"within {OURS} of our moves" if x["ours_left"] <= OURS else f"within {FURTHER}" if x["ours_left"] <= FURTHER else f"longer than {FURTHER}"
     for name, key in (("by the moves of ours the solution still needs", lambda x: f"{min(x['ours_left'], 4)}{' or more' if x['ours_left'] >= 4 else ''}"),
                       ("by what the answer is", lambda x: x["answer"]), ("by the length of the solution", far)):
         c = Counter((key(x), x["kind"]) for x in got)
