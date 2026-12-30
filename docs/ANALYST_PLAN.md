@@ -25950,3 +25950,11 @@ RUNS (9 workers, 1500 MiB a worker, one at a time, each under three minutes): th
 FOUND: the plan changes the move only among moves the tactics hold equal; where it makes a concrete loss the outside program's reply is past the threats reader (two gaps replayed to the stage, handed to R7 step 2).
 DECISIONS OF KAVEH RECORDED (ROADMAP section 4, D7 and D10 to D13): the Python check stands for the gate; the certificates of R3 are remade; the suite in two named sets and the line of AGENTS.md corrected; R17 by counting then moving; `catspace-uci` to the engine of today (R24).
 NOT DONE: the two reader gaps (R7 step 2); a goal of more than one move (R6).
+
+## ROADMAP R6 STEP 3: A GOAL OF MORE THAN ONE MOVE, THE KIND `steps` (2026-12-29)
+
+SERVES: SYSTEM_SPEC 9, 'DERIVED FACTS', (79); requirement A3. PIECES: `catspace/engine/plans.py` (`Steps`, `TOWARD`, `Advice._number`), `catspace/engine/explain/knowledge.py` (`sorts`), `catspace/engine/explain/sayings.py` (`--planner`), the kind named in `uci.KINDS` and `interface.SLOTS`.
+SEARCH FIRST: `piece_index search progress`, `advance`, `nearer`, `distance`: the advice file already names the three ways and nothing of the engine of today read them; the measure of progress of the older crates is not called by the loop by questions. Reused: `held` whole, the rule text, the signatures.
+PROFILED FIRST: one reading of the knowledge for a move, about 16 thousandths of a second; so the reading of every pair of moves (a move that makes ready) was not built.
+RUNS, each with its budget said before it (9 workers, 1500 MiB a worker, one at a time; the older set of tests on one core beside them): the puzzles and positions under `steps`; `versus` of `steps` against `advice`; the sayings table as `steps` reads it. The numbers are in docs/ROADMAP.md under R6, step 3, each from a printed line of the files named there.
+NOT DONE: a match against the outside program; the default (ROADMAP D14); the working goal.

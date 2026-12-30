@@ -123,6 +123,21 @@ def signatures(path: str) -> list:
     return re.findall(r"\(signature (\w+)[ )]", (paths.REPO_ROOT / path).read_text())
 
 
+@functools.lru_cache(maxsize=1)
+def _sorts() -> dict:
+    out: dict = {}
+    for f in FILES + (ADVICE_FILE,):
+        for name, sorts in re.findall(r"\(signature (\w+)((?: \w+)*)\)", (paths.REPO_ROOT / f).read_text()):
+            out.setdefault(name, tuple(sorts.split()))
+    return out
+
+
+def sorts(name: str) -> tuple:
+    """The sorts of the columns of the relation `name`, as its file's `signature` line writes them (`side file rank`, `side distance`).
+    Who calls: `catspace/engine/plans.py` (`Steps`: where the places of a word's rows are, and its number)."""
+    return _sorts()[name]
+
+
 def meaning(path: str, name: str) -> str:
     """The sentence the file's head gives the relation, or `a helper` where it gives none."""
     head = "\n".join(line for line in (paths.REPO_ROOT / path).read_text().split("\n") if line.startswith(";;;"))

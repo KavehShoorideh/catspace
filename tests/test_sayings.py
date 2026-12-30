@@ -1,6 +1,7 @@
 """The sayings beside the outside program (`catspace/engine/explain/sayings.py`, roadmap R8): the marks of a move are those of the reader play
 uses, and the table compares inside one position and counts only positions that hold both kinds of move."""
 import chess
+import pytest
 
 from catspace.engine.explain import sayings as S
 
@@ -67,3 +68,18 @@ def test_the_marks_of_a_move_are_what_the_planner_counts_for_it():
     assert [sum(g.values()) for g in got] == [A.does(b, chess.Move.from_uci(u), before)["margin"] for u in legal]
     assert any(a not in speak for g in got for a in g)   # some move here makes a saying speak
 
+
+
+def test_the_marks_are_those_of_the_kind_named_and_steps_reads_the_ways_advice_does_not():
+    run = "8/8/8/8/n1p4P/5kP1/2K5/8 w - - 0 54"
+    try:
+        S._as("steps")
+        speak, got = S.marks(run, ["h4h5", "c2d1"])
+        assert "push_the_passed_pawn" in speak and got[0]["push_the_passed_pawn"] == 1 and got[1]["king_to_the_centre"] == -1
+    finally:
+        S._as("advice")
+    speak, got = S.marks(run, ["h4h5"])
+    assert "push_the_passed_pawn" not in speak and "push_the_passed_pawn" not in got[0]
+    with pytest.raises(ValueError):
+        S._as("wishes")
+    S._as("advice")

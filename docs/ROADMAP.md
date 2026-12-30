@@ -210,7 +210,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R3 | The four failing guard tests: certificates remade | OPEN |
 | R4 | The positions that a change broke, traced | CLOSED 2026-12-29 |
 | R5 | A first reader of the knowledge: the plan proposer names goals from the advice | CLOSED 2026-12-27 |
-| R6 | A plan held across moves, and goals in sequence | NEXT (steps 1 and 2 done 2026-12-29; left: a goal of more than one move, the working goal) |
+| R6 | A plan held across moves, and goals in sequence | NEXT (steps 1 to 3 done 2026-12-29: the kind `steps` reads a goal of several moves; left: the working goal, a move that makes ready, D14) |
 | R7 | The tactical losses, the bin too shallow first (re-ordered by R20) | OPEN (step 1 done; step 2 after R6, R12, R15) |
 | R8 | Is the advice good: each concept and saying measured against games, its life beside its worth | CLOSED 2026-12-29 |
 | R9 | The smallest learning loop that keeps something play uses | OPEN (first candidate through 2026-12-29; the gate not called; D9) |
@@ -296,6 +296,14 @@ What: `tests/test_plan79_37.py`, `tests/test_plan79_40.py` and two of `tests/tes
 sources differ from an older commit. Remake the certificates, or retire a guard that guards nothing now, each with its reason.
 Done when: the four pass or are retired with a written reason, and the full test run is green.
 Size: one session. Needs Kaveh's word where a certificate-hashed file is involved.
+LOOKED AT 2026-12-29 (not begun; Kaveh's word given, D11): the three files now hold SEVEN failing tests (`7 failed, 79 passed, 1
+skipped`, run by themselves), of four kinds, and only one kind is a certificate: (A) three guards that the translator and the
+machinery name no relation of any description fail because the knowledge files of December define relations with common words
+(`add`, `behind`, `late`, `material`, `way`, `word`, `worth`, `own`, `hold`), which the scanned sources hold as plain words: the
+guard reads words, not names in use; (B) two guards that no source differs from the commit before one plan: true of that plan's
+own commit and of no later one; to be retired with that reason or tied to the plan's commit; (C) the twelve certificates are not
+fresh: to be remade (`catspace/incubator/analyst/discovery/certify.py`); (D) `rust/engine/game/src/keeper.rs` holds the word
+`translated_`, which one guard forbids under the engine's sources. Each needs its own mend; none was made today.
 
 ### R4. The positions that a change broke, traced. CLOSED 2026-12-29
 
@@ -408,6 +416,50 @@ test); it prints the questions asked a decision, not the planner's seconds. The 
 LEFT IN R6 AFTER STEP 2: (a) THE working goal: the table of R8 gives each saying a size, and `shown` names fewer goals than `held`,
 but still several at once; (b) a goal of more than one move; (d) as above. The `done when` is NOT met whole: R1 measured `advice` and `shown`, not `held` by name; the plan is said only
 where a plan is named.
+
+STEP 3 DONE 2026-12-29: A GOAL OF MORE THAN ONE MOVE ((b) above; SYSTEM_SPEC 9, 'DERIVED FACTS', (79); the kind `steps` behind
+`PLANNERS`, `catspace/engine/plans.py`; `tests/test_plans.py`, 3 tests more).
+- WHAT WAS FOUND FIRST (`piece_index search progress`, `advance`, `nearer`, `distance`): the advice file already writes the goals of
+  several moves and how each is to be read: the ways `advance` (its units moved forward), `nearer` (a distance made smaller) and
+  `attack` (more units bearing on its units), twelve sayings (push the passed pawn, king to the centre, the minority attack, press the
+  backward pawn ...). `advice` named them and read none. The older crates hold a measure of progress of their own, which the loop by
+  questions does not call. Nothing was written again: `steps` is `held` with those three ways read by the rule of the other three.
+- WHAT IT IS: each such word carries a number that says how far along the goal is (the ranks its pawns stand forward, summed; the
+  distance; the units that bear on the target), read off the word's rows by its own `signature`. A move serves the goal where the
+  number moved its way. So a run of several moves is served a step at a time, and the record of the plan held says since which turn
+  and from which number to which. THE DEFAULT IS NOT CHANGED: `advice` plays; `measure same` against the baseline: THE SAME.
+- NOT BUILT, and why (profiled first): a count saying that needs a move to make ready before the move that serves it. One reading
+  of the knowledge takes about 16 thousandths of a second (printed by a profile of `does` over the moves of three positions), so
+  every pair of our moves is hundreds of readings a decision, where a decision takes 0.157 s at the median today.
+- THE SAYINGS NEWLY READ, ONE BY ONE (`python -m catspace.engine.explain.sayings leads_to_big_part.jsonl --planner steps`: 30000
+  positions of 3000 games, 2718 s on 9 workers, the parent held 477 MiB; `artifacts/experiments/explain/sayings_steps_tables.txt`;
+  loss in hundredths of expected score, the moves that served against the others of the same position, with the error and the
+  positions): AMONG QUIET SAFE MOVES, lower loss: push the passed pawn -2.96 (0.37; 3269), press the backward pawn -1.90 (0.28; 4498),
+  hit the guard -1.11 (0.19; 9734), blockade the isolated pawn -1.09 (0.49; 1177), attack the base -0.42 (0.16; 11600); not told
+  apart: the minority attack -1.80 (1.05; 180), king to the centre -0.39 (0.25; 3902), attack the hanging pawns, hit the overloaded;
+  build the bridge spoke once. A move that HURT king to the centre loses more: +2.33 (0.23; 3536). AMONG ALL QUIET MOVES the way
+  `attack` turns: served goes with HIGHER loss (attack the base +6.24, hit the guard +6.63, hit the overloaded +8.10, press the
+  backward pawn +3.03), as rook to the seventh did in R8: a unit brought to bear is often a unit left to be taken. So these
+  sayings too order moves the tactics hold equal and never before them. Push the passed pawn -7.06 (0.37; 4074), the minority attack
+  -6.34 (1.25; 194) and king to the centre -5.73 (0.29; 4108) go with lower loss there as well.
+- ON THE STANDING INPUTS (`measure run --parts puzzles,positions --kind planner=steps`, one run; `measure changed` beside the
+  baseline, `changed_advice_to_steps_2026_12_29.txt`): puzzles 222 of 400 where `advice` has 221 (right under `steps` alone 3, under
+  `advice` alone 2); mean loss 93.5, 95.7, 92.3 where 95.4, 94.4, 91.7; the move differs in 51, 26, 40 of 400. NOT TOLD APART; the
+  sample is plies 16 to 50, where a pawn's run and a king's walk are rare. COST: one move read costs what it costs `advice` (16.0
+  against 16.8 thousandths of a second at one position, 15.8 against 15.9 at another); the seconds a position are 0.412, 0.345,
+  0.403 where 0.226, 0.168, 0.234, and that is the record of the plan held being read back at a position met cold (`held`'s cost,
+  which a game played pays once a position).
+- OVER WHOLE GAMES (`versus run --a planner=steps --b planner=advice`, 400 games, 1546 s; `versus_steps_advice.txt`): SCORE OF `steps`
+  0.537 (won 120, drawn 190, lost 90), one standard error 0.017; a lead under 0.034 is not told from level. Games ended by
+  repetition 165. Questions a decision: median 8 for both. The plan chose another move in 0.258 of `steps`' decisions, 0.229 of
+  `advice`'s. ONE MATCH: a direction, just past the line, not a verdict.
+- TRACED (`versus_steps_advice_traced.txt`, counted from the moves of the 400 games after the opening): `steps` promoted 32 pawns,
+  `advice` 20; pawn moves 0.122 of its moves against 0.117; king moves 0.176 against 0.189. The lead is in the direction the new
+  goals push. The play of both is still weak: the first game opened repeats a rook and a king in the opening.
+- NOT DONE: a match against the outside program for `steps`; the list of sayings shown (R9's `choose`) is of `advice`'s reading and
+  holds none of the twelve; the queening move reads as the pawn's number fallen (named in the head; the tactics own that move).
+LEFT IN R6 AFTER STEP 3: (a) THE working goal; a move that makes ready for a count saying; (d) the plan said only where a plan is
+named. PUT TO KAVEH (D14): whether `steps` becomes the default planner, after a match against the outside program.
 
 ### R7. The tactical losses that are left. OPEN (step 1 done 2026-12-27; re-ordered 2026-12-28: step 2 waits for R6, R12, R15)
 
@@ -895,6 +947,7 @@ Size: one to two sessions. Needs R1 and R2; gains from R12.
 | D11 | R3: the four guard tests whose certificates name an older commit. Remake the certificates, or retire the guards? | ANSWERED 2026-12-29: remake them. His word is given for the certificates of R3. |
 | D12 | R23: the tests as two named sets (the engine of today, ending in minutes; the older engines), and the stale line of `AGENTS.md` corrected? | ANSWERED 2026-12-29: yes to both. |
 | D13 | R17: the engine loads files the wheel leaves out. Move the files, or change what the wheel takes? | ANSWERED 2026-12-29: count what the default loop needs, then move those. |
+| D14 | The kind `steps` (R6 step 3) reads the goals of several moves that `advice` leaves unread. Head to head 0.537 over 400 games (one standard error 0.017), level on the puzzles and positions, the same cost a move. Make it the default? | NOT ASKED YET as a default: one match is a direction. Recommended: play the matches against the outside program first (as for D9), then decide. |
 | D6 | Older open points: the rule of a singular move; the B* paper not read while the piece claims to match it. | Read the paper inside R7, since `too_shallow` is the separation's bin. |
 
 Spec section 13 holds about twenty older questions with no answer. I have not sorted which still matter; that is part of R13.
@@ -910,6 +963,7 @@ Spec section 13 holds about twenty older questions with no answer. I have not so
 | 2026-12-27 | R19 | A reading keeps its limit of time: a number of positions enforced by the search's fuse, and a plan that does not begin a piece it has no time for. 0.05 seconds asked: 0.09 at most taken. The slowest decision of the match 5.10 seconds (14.01). Found: the planner `wishes` is most of a decision's time and is not counted (R21). |
 | 2026-12-27 | R7 step 1 | The door `FURTHER`: the move in hand asked what they force within three of their moves; where it falls the proposer is asked again. Against the old kind 0.569 over 400 games; against the outside program 0.362 where it was 0.287; mean loss down on all three samples. Cost: about 3.7 times the positions a decision, and a decision can overstep its time (R19). R7 stays open. |
 | 2026-12-28 | R22 | `slots.py`: the loop's choices of where and how far to read are contracts a kind is given into by name or from outside (proposer, how far, a position come back, which moves stand, the order of replies; the plan as before). The kinds of today moved out of the loop unchanged: the fixed parts of the measure printed THE SAME. The table of slots is in the inventory and its check holds it. Nothing learned is in a slot yet. |
+| 2026-12-29 | R6 step 3 | The kind `steps`: the ways `advance`, `nearer`, `attack` of the advice file read as a number that says how far along a goal of several moves is. 0.537 head to head against `advice` (400 games, one standard error 0.017); push the passed pawn and king to the centre told apart the good way on 30000 positions; the default unchanged. |
 | 2026-12-29 | R4 | What the planner `advice` changes, row by row (`measure changed`): `measure refuted` sorts every position `advice` loses by 150 centipawns or more than `wishes`: 34, of which material falls in 23 (the reply past the threats reader, or seen with nothing forced, in 20) and no material falls in 11 (the order of the sayings itself lost). Two reader gaps handed to R7 step 2. No line of the planner's code found at fault; corrected after the review. |
 | 2026-12-29 | D9 | The default planner is `advice` (Kaveh: "Yes"). New baseline: positions level or a little better, puzzles 221 for 225, the match inside chance. `wishes` kept behind the door. |
 | 2026-12-29 | R8 | The worth of each concept at 30000 positions and the sayings one by one (`explain/sayings.py`), each line with its count: 18 sayings go with better quiet safe moves when served, 4 point the wrong way as written, many speak where no single move serves them. Life does not rank worth. Reviewed twice, mended. Leftovers into R9 (the list as a planner kind, level in play), R6 (a goal of more than one move), D9. |

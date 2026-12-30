@@ -14,7 +14,7 @@ advancing ours and meeting theirs are one rule and not two.
 THE PLAN ENTERS THE CHOICE AS AN ORDER AMONG MOVES THE TACTICS HOLD EQUAL, never as worth (AGENTS rule 7; spec 15).
 
 INTERFACE (written before the body).
-  `PLANNERS`                              the kinds behind the door: "none", "wishes", "advice", "held", "shown".
+  `PLANNERS`                              the kinds behind the door: "none", "wishes", "advice", "held", "shown", "steps".
   `Planner.read(board) -> dict`           the position with the side to move as `mine`:
                                           {"state": who is first, in words, "mine": [a plan in words], "theirs": [...], "margin": int, "text": str}.
                                           `board` carries the moves made where the game is known (a plan held from the move before).
@@ -70,6 +70,23 @@ chosen on some games and read on games held out: `explain/sayings.py`, `choose`)
 (`SHOWN_FILE`), with the counts it rests on; the engine reads the list only, and no outside program is asked at play. WHY NOT `advice`
 (kept): it counts every saying one, and some point the wrong way on the same measure. Still an order among moves the tactics hold equal.
 NOT IN IT, named: the sayings of the other side as a plan to stop; a saying weighed by what it earns; a goal held across moves (R6).
+THE KIND `steps` (2026-12-29, roadmap R6 step 3; SYSTEM_SPEC 9, 'DERIVED FACTS', (79)): A GOAL OF MORE THAN ONE MOVE, SERVED A STEP AT A
+TIME. `held`, with the three ways of `seeks` that `advice` names and does not read (`NOT_READ`) read too. They are the sayings whose goal
+is a road and not one move: a passed pawn pushed to the last rank, the king walked to the centre, more and more units brought to bear on
+a weak pawn. What makes such a goal readable a move at a time is that its word carries A NUMBER THAT SAYS HOW FAR ALONG IT IS (Kaveh
+2026-12-06: progress is a rank on the goal), read off the rows of the word by its way:
+  `advance`   the ranks its units stand forward of their own first rank, summed (`side file rank` rows): to grow;
+  `nearer`    the distance its row carries (`side distance`): to shrink;
+  `attack`    the units of the side the saying speaks to that bear on the places of its rows (`bears`, the ties file): to grow.
+A move SERVES the saying where the number moved its way and HURTS it where it moved the other way: the same rule as a count of rows
+(`TOWARD`), so the margin, the reply read after it and the record of the plan held are `held`'s, unchanged. The record then reads as the
+sequence of R6's title: the goal held since which turn, its number there and now. Where the places of a row are and which column is
+its number is read from the word's own `signature` line (`knowledge.sorts`), not written here by word. CHESS IN IT, named: `forward`
+(a side's ranks counted from its own first rank). WHY NOT `advice` or `held` (kept): they leave these goals unread, so a pawn's run or
+a king's walk is ordered by nothing. NOT IN IT, named: a count saying that needs a move to make ready before the move that serves it
+(castling behind a bishop still at home): one reading of the knowledge takes about 16 thousandths of a second, so asking every pair
+of our moves is hundreds of readings a decision; a pawn that reaches the last rank leaves its word's rows, so the move that queens
+reads as the number fallen (the tactics own that move: it wins material); which of the goals held is THE working goal.
 NOT IN `wishes`, named: a goal that is no unit and no square by the king (a pawn to queen, a file, a square for a knight); a plan of more
 than one goal in a sequence (the steps of `rust/threats_reader/src/goals.rs` are not asked here); a learned setter.
 """
@@ -79,8 +96,11 @@ from abc import ABC, abstractmethod
 
 import chess
 
-PLANNERS = ("none", "wishes", "advice", "held", "shown")
-READ, NOT_READ = ("more", "fewer", "hold"), ("attack", "advance", "nearer")   # the ways of `seeks` (the head)
+PLANNERS = ("none", "wishes", "advice", "held", "shown", "steps")
+READ, NOT_READ = ("more", "fewer", "hold"), ("attack", "advance", "nearer")   # the ways of `seeks` (the head); the kind `steps` reads all six
+TOWARD = {"more": 1, "advance": 1, "attack": 1, "fewer": -1, "nearer": -1}   # which way the number of a way is to move (`hold`: not below what it was)
+SAID = {"advance": " (ranks forward)", "nearer": " (the distance)", "attack": " (units bearing on it)"}   # what the number of a way is, in the words of a move
+BEARS = "bears"   # the relation of the ties file the way `attack` counts: (side, file, rank, file, rank), a unit that bears on a place
 SHOWN_FILE = "rules/derived/chess_advice_shown.json"   # the sayings shown good (the head, the kind `shown`); made by a program, never by hand
 HELD_TURNS = 8      # INVENTED: how many of our own turns back the kind `held` reads to say since when a goal is held
 HELD_KEPT = 400     # INVENTED: the positions whose sayings the kind `held` keeps, emptied when full (one game is well under it)
@@ -148,6 +168,7 @@ class Wishes(Planner):
 
 class Advice(Planner):
     name = "advice"
+    ways = READ   # the ways of `seeks` this kind reads
 
     def __init__(self):
         from catspace.engine.explain import knowledge as K
@@ -159,27 +180,35 @@ class Advice(Planner):
 
     def goals(self, board: chess.Board, side: bool) -> list:
         """[(saying, way, whose, word)]: the sayings that speak to `side` here and whose way is read (`READ`)."""
-        return [(a, way, whose, word) for s, a, way, whose, word in self._k.advice(board.fen()) if s == self._name(side) and way in READ]
+        return [(a, way, whose, word) for s, a, way, whose, word in self._k.advice(board.fen()) if s == self._name(side) and way in self.ways]
 
     def every(self) -> list:
         """Every saying of the advice file whose way is read, speaking or not (the rows of `seeks`, the same at every position)."""
         if self._all is None:
-            self._all = sorted(r for r in self._k.rows(chess.STARTING_FEN, ("seeks",), advice=True)["seeks"] if r[1] in READ)
+            self._all = sorted(r for r in self._k.rows(chess.STARTING_FEN, ("seeks",), advice=True)["seeks"] if r[1] in self.ways)
         return self._all
+
+    def _words(self) -> list:
+        """The words asked of a position: one list, the same at every call (see `counts`)."""
+        return sorted({r[3] for r in self.every()})
+
+    def _number(self, way: str, got: dict, word: str, whom: str, us: str) -> int:
+        """The number of the word for the side `whom`, as the way reads it; here every way is a count of rows."""
+        return sum(1 for r in got[word] if r[:1] == (whom,))
 
     def counts(self, board: chess.Board, side: bool, goals: list) -> dict:
         """{saying: the rows of its word that are of the side it asks about} at the position."""
         # ONE LIST OF WORDS, the same at every call: the logic engine keeps what it made of each list of words it was ever asked with, and
         # never gives it back, so a list that changed with the goals grew by about 8 MiB a ply (found by R18's budget, 2026-12-27).
-        got = self._k.rows(board.fen(), sorted({r[3] for r in self.every()}), advice=True)
+        got = self._k.rows(board.fen(), self._words(), advice=True)
         who = {"own": self._name(side), "theirs": self._name(not side)}
-        return {a: sum(1 for r in got[word] if r[:1] == (who[whose],)) for a, way, whose, word in goals}
+        return {a: self._number(way, got, word, who[whose], who["own"]) for a, way, whose, word in goals}
 
     @staticmethod
     def _moved(way: str, was: int, now: int) -> int:
         """+1 served, -1 hurt, 0 as it was."""
         d = now - was
-        return 0 if d == 0 else (1 if d > 0 else -1) if way == "more" else (1 if d < 0 else -1) if way == "fewer" else (-1 if d < 0 else 0)
+        return 0 if d == 0 else (-1 if d < 0 else 0) if way == "hold" else (1 if d * TOWARD[way] > 0 else -1)
 
     def _set(self, board: chess.Board, side: bool) -> None:
         self._side, self._goals = side, self.goals(board, side)
@@ -219,7 +248,7 @@ class Advice(Planner):
         x.push(move)
         each = self._each(x)
         return {"margin": sum(e[5] for e in each),
-                "words": [(a.replace("_", " "), f"{'served' if m > 0 else 'hurt'}, {word} {was} to {now}") for a, way, word, was, now, m in each if m]}
+                "words": [(a.replace("_", " "), f"{'served' if m > 0 else 'hurt'}, {word}{SAID.get(way, '')} {was} to {now}") for a, way, word, was, now, m in each if m]}
 
 
 class Held(Advice):
@@ -247,7 +276,7 @@ class Held(Advice):
                 self._spoke.clear()
             got: dict = {}
             for s, a, way, whose, word in self._k.advice(key):
-                if way in READ:
+                if way in self.ways:
                     got.setdefault(s, {})[a] = (way, whose, word)
             self._spoke[key] = got
         return self._spoke[key].get(self._name(side), {})
@@ -339,9 +368,48 @@ class Shown(Held):
         return out
 
 
+class Steps(Held):
+    """A GOAL OF MORE THAN ONE MOVE, SERVED A STEP AT A TIME (the head, the kind `steps`): `held`, with the ways `advance`, `nearer` and
+    `attack` read as a number that says how far along the goal is."""
+    name = "steps"
+    ways = READ + NOT_READ
+
+    def _words(self) -> list:
+        return sorted({r[3] for r in self.every()} | {BEARS})
+
+    @staticmethod
+    def forward(side: str, rank: str) -> int:
+        """CHESS, named: the ranks a unit of `side` stands forward of its own first rank."""
+        return int(rank) - 1 if side == "white" else 8 - int(rank)
+
+    def places(self, word: str, row: tuple) -> list:
+        """[(file, rank)] of a row of `word`, by its signature: every `file` column with the `rank` column that follows it (two files
+        before one rank are two places of that rank: a pair of pawns abreast)."""
+        out, files = [], []
+        for sort, v in zip(self._k.sorts(word), row):
+            if sort == "file":
+                files.append(v)
+            elif sort == "rank":
+                out += [(f, v) for f in files]
+                files = []
+        return out
+
+    def _number(self, way: str, got: dict, word: str, whom: str, us: str) -> int:
+        rows = [r for r in got[word] if r[:1] == (whom,)]
+        if way == "advance":
+            return sum(self.forward(whom, r) for row in rows for f, r in self.places(word, row))
+        if way == "nearer":   # the one number column of the row (`distance`: the letter d and a count)
+            k = self._k.sorts(word).index("distance")
+            return min((int(row[k].lstrip("d")) for row in rows), default=0)
+        if way == "attack":
+            at = {p for row in rows for p in self.places(word, row)}
+            return sum(1 for b in got[BEARS] if b[0] == us and (b[3], b[4]) in at)
+        return len(rows)
+
+
 def planner(kind) -> Planner | None:
     if isinstance(kind, Planner):
         return kind
     if kind not in PLANNERS:
         raise ValueError(f"no planner `{kind}`: {PLANNERS}")
-    return None if kind == "none" else Advice() if kind == "advice" else Held() if kind == "held" else Shown() if kind == "shown" else Wishes()
+    return None if kind == "none" else Advice() if kind == "advice" else Held() if kind == "held" else Shown() if kind == "shown" else Steps() if kind == "steps" else Wishes()

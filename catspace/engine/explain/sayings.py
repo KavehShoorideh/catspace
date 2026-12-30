@@ -36,7 +36,9 @@ INTERFACE (written before the body).
                                         `paths.experiment("explain", "sayings.json")`; `print` shows it again.
 Takes: the kept rows of `leads_to.py`. Gives: a table, saying by saying, with the count of positions each line rests on. Who calls: a person;
 the list `choose` writes (`SHOWN_FILE`, under `rules/derived/`) is read by `plans.Shown` at play. Else writes only under `artifacts/`.
-NOT IN IT, named: the three ways not read by `plans.Advice` (`attack`, `advance`, `nearer`); a saying followed over several moves (one move is
+`--planner steps` (roadmap R6 step 3): the same table with the sayings read as the kind `steps` reads them, so with the three ways
+`plans.Advice` does not read (`attack`, `advance`, `nearer`); kept beside the first as `sayings_steps.json` and `sayings_marks_steps.jsonl`.
+NOT IN IT, named: `choose` and the list of sayings shown are of `advice`'s reading alone; a saying followed over several moves (one move is
 read: a saying whose word cannot move in one move is never served here); a context beside the saying speaking; the worth over whole games.
 """
 from __future__ import annotations
@@ -59,12 +61,21 @@ MARKS = "sayings_marks.jsonl"   # under `paths.experiment("explain", ...)`: one 
 SETS = ("quiet", "quiet safe", "all")
 KINDS = ("served", "hurt")
 _ADVICE = None
+PLANNER = "advice"   # the kind whose reading of a saying is measured (`--planner steps`: with the ways `advance`, `nearer`, `attack`)
+
+
+def _as(kind: str) -> None:
+    """The kind of the planner whose marks are read, set in this process (a worker's first call)."""
+    global PLANNER, _ADVICE
+    if kind not in ("advice", "steps"):
+        raise ValueError(f"the sayings are read by `advice` or by `steps`, not `{kind}`")
+    PLANNER, _ADVICE = kind, None
 
 
 def _advice() -> plans.Advice:
     global _ADVICE
     if _ADVICE is None:
-        _ADVICE = plans.Advice()
+        _ADVICE = plans.planner(PLANNER)
     return _ADVICE
 
 
@@ -310,7 +321,14 @@ def wait_table(games: int) -> None:
 
 
 def main(argv: list) -> None:
-    kept = paths.experiment("explain", "sayings.json")
+    argv, kind = list(argv), "advice"
+    if "--planner" in argv:   # the table of another reader of the sayings, kept beside the first under its own names
+        k = argv.index("--planner")
+        kind = argv[k + 1]
+        del argv[k:k + 2]
+        _as(kind)
+    tail = "" if kind == "advice" else f"_{kind}"
+    kept, marks_file = paths.experiment("explain", f"sayings{tail}.json"), MARKS.replace(".jsonl", f"{tail}.jsonl")
     if argv and argv[0] == "choose":
         return choose(int(argv[1]) if len(argv) > 1 else L.SAYINGS_CHOOSING_GAMES)
     if argv and argv[0] == "wait":
@@ -319,7 +337,7 @@ def main(argv: list) -> None:
         with open(kept) as f:
             return show({tuple(k.split("|")): v for k, v in json.load(f).items()})
     if argv and argv[0] == "again":          # the table again from the marks kept, nothing read anew
-        with open(paths.experiment("explain", MARKS)) as f:
+        with open(paths.experiment("explain", marks_file)) as f:
             out = [json.loads(line) for line in f]
         tb = table(out)
         show(tb)
@@ -330,8 +348,8 @@ def main(argv: list) -> None:
     t, out = time.time(), []
     # THE KEPT ROWS ARE NOT HELD HERE: a thousand of them are about 100 MiB; each line of the file goes to a worker as text, and what comes
     # back (the marks of each move) is small and is kept in `MARKS` as it comes, so the table can be made again without reading anew.
-    with open(paths.experiment("explain", name)) as lines, open(paths.experiment("explain", MARKS), "w") as keep, \
-            Pool(budget.WORKERS, maxtasksperchild=4 * budget.TASKS_A_WORKER) as p:
+    with open(paths.experiment("explain", name)) as lines, open(paths.experiment("explain", marks_file), "w") as keep, \
+            Pool(budget.WORKERS, maxtasksperchild=4 * budget.TASKS_A_WORKER, initializer=_as, initargs=(kind,)) as p:
         for k, r in enumerate(p.imap_unordered(_position, lines, chunksize=8)):
             out.append(r)
             keep.write(json.dumps(r) + "\n")
@@ -340,7 +358,7 @@ def main(argv: list) -> None:
                 print(f"sayings: {k + 1} positions, {time.time() - t:.0f} s, held {budget.held_mib():.0f} MiB", flush=True)
     tb = table(out)
     said = {a for a, _, _ in tb}
-    print(f"OBS sayings: {len(out)} positions of {len({r['game'] for r in out})} games kept by `leads_to` in `{name}` (the pool `{L.POOL}`, the outside "
+    print(f"OBS sayings, as the planner `{kind}` reads them: {len(out)} positions of {len({r['game'] for r in out})} games kept by `leads_to` in `{name}` (the pool `{L.POOL}`, the outside "
           f"program at depth {L.QUIET_DEPTH}), {sum(len(r['moves']) for r in out)} moves read, the loud moves kept in "
           f"{sum(r['loud_kept'] for r in out)} positions; {len(said)} sayings spoke of the {len(_advice().every())} read; {time.time() - t:.0f} s, "
           f"{budget.WORKERS} workers, this process held {budget.held_mib():.0f} MiB")

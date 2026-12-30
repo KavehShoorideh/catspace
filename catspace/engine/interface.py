@@ -109,7 +109,7 @@ SLOTS = {
         "takes": "a position where the tactics leave more than one move standing, with the moves made",
         "gives": "the plan of each side in words, who is first, and the margin: the moves their nearest plan needs less the moves ours needs",
         "state": "FILLED: advice", "exists": "the goals of a side named from the sayings of the advice file that speak, a move serving or hurting each (the default since 2026-12-29, Kaveh's word on D9: ahead of `wishes` head to head, not told apart against the outside program, a small part of its time); `wishes`, the nearest wish of a side (a unit that falls once the units that can arrive bear on it, such a unit that cannot run, a square by the king), the default before, kept behind the door; `held` and `shown` are `advice` with a record and with a learned list; a planner may be given from outside",
-        "contract": "catspace.engine.plans.Planner", "kinds": ("advice", "none", "wishes", "held", "shown"), "option": "planner", "given": True,
+        "contract": "catspace.engine.plans.Planner", "kinds": ("advice", "none", "wishes", "held", "shown", "steps"), "option": "planner", "given": True,
         "where": ["catspace/engine/plans.py", "catspace/engine/explain/plan_wide.py"]},
     "standing": {
         "takes": "the legal moves in the rules' order, the two bounds of each, the move in hand, the moves whose promise is spent",

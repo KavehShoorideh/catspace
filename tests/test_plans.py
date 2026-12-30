@@ -3,7 +3,9 @@
 only where the plan outlasts the reply our own tactics reading gives the other side, a planner may be given from outside, and
 with no planner the move is the move of the tactics. THE KIND `advice` (roadmap R5; (63)): its goals are the sayings that speak, a
 move serves or hurts a saying by the count of its word, a saying a move makes speak is counted, and after the reply only what the
-move moved is read again."""
+move moved is read again. THE KIND `steps` (roadmap R6 step 3; (79)): the ways `advance`, `nearer` and `attack` are read as a number that
+says how far along the goal is, a move serves the goal by moving that number its way, the six ways are read by one rule, and what
+`advice` reads is read the same."""
 import chess
 import pytest
 
@@ -41,7 +43,7 @@ def choice(rec):
 
 
 def test_the_doors_are_named_and_a_wrong_name_is_refused():
-    assert PLN.PLANNERS == ("none", "wishes", "advice", "held", "shown") and STANDING == ("as_promising", "not_shown_worse")
+    assert PLN.PLANNERS == ("none", "wishes", "advice", "held", "shown", "steps") and STANDING == ("as_promising", "not_shown_worse")
     assert PLN.planner("none") is None and isinstance(PLN.planner(Centre()), Centre)
     with pytest.raises(ValueError):
         PLN.planner("dreams")
@@ -226,3 +228,43 @@ def test_the_kind_shown_counts_and_names_only_the_sayings_it_is_given_as_shown()
     assert N.does(b, nf3, N.read(b))["margin"] == 0
     assert isinstance(PLN.planner(S), PLN.Shown) and "record" in before
 
+
+
+RUN = "8/8/8/8/n1p4P/5kP1/2K5/8 w - - 0 54"   # white's passed pawns may run; the king is two steps from the centre
+
+
+def test_the_kind_steps_reads_a_goal_of_several_moves_by_the_number_that_says_how_far_along_it_is():
+    p, b = PLN.planner("steps"), chess.Board(RUN)
+    assert p.name == "steps" and p.ways == PLN.READ + PLN.NOT_READ and PLN.Advice.ways == PLN.READ
+    before = p.read(b)
+    assert {"push_the_passed_pawn", "king_to_the_centre"} <= set(before["mine"])
+    does = {b.san(m): dict(p.does(b, m, before)["words"]) for m in b.legal_moves}
+    assert does["h5"]["push the passed pawn"] == "served, passed_pawn (ranks forward) 5 to 6"       # the pawns on g3 and h4: 2 and 3 ranks forward
+    assert does["Kd1"]["king to the centre"] == "hurt, king_centre (the distance) 2 to 3"
+    assert p.does(b, chess.Move.from_uci("h4h5"), before)["margin"] == 1
+    # THE SEQUENCE: two moves on, the goal is held since the first of them and its number says how far the run has come
+    for u in ("h4h5", "f3e3", "h5h6", "e3e4"):
+        b.push_uci(u)
+    g = {x["saying"]: x for x in p.read(b)["record"]["plan"]}["push_the_passed_pawn"]
+    assert (g["turns"], g["base"], g["now"], g["moved"]) == (2, 5, 7, 1)   # 5 ranks forward where the run began (g3 and h4), 7 now (g3 and h6)
+    # the same rule for a side that goes down the board, and the places of a row are read off the word's own signature
+    assert p.forward("white", "4") == 3 and p.forward("black", "4") == 4
+    assert p.places("hanging_pawns", ("black", "c", "d", "5")) == [("c", "5"), ("d", "5")] and p.places("guard_hit", ("black", "e", "6", "d", "5")) == [("e", "6"), ("d", "5")]
+    assert all(PLN.Advice._moved(w, 3, 4) == t and PLN.Advice._moved(w, 4, 3) == -t for w, t in PLN.TOWARD.items())
+    assert PLN.Advice._moved("hold", 3, 4) == 0 and PLN.Advice._moved("hold", 4, 3) == -1
+
+
+def test_what_the_kind_advice_reads_the_kind_steps_reads_the_same():
+    a, s, b = PLN.planner("advice"), PLN.planner("steps"), chess.Board(OPEN)
+    ba, bs = a.read(b), s.read(b)
+    assert set(ba["mine"]) <= set(bs["mine"])
+    old = {x[0] for x in a.every()}
+    for m in b.legal_moves:
+        x = b.copy()
+        x.push(m)
+        assert [e for e in s._each(x) if e[0] in old] == a._each(x), b.san(m)
+
+
+def test_the_kind_steps_in_the_loop_says_the_step_it_takes():
+    rec = engine(planner="steps").take(RUN).read()
+    assert next(x for x in rec["stages"] if x["data"].get("slot") == "plan")["data"]["kind"] == "steps"
