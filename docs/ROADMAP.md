@@ -222,7 +222,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R4 | The positions that a change broke, traced | CLOSED 2026-12-29 |
 | R5 | A first reader of the knowledge: the plan proposer names goals from the advice | CLOSED 2026-12-27 |
 | R6 | A plan held across moves, and goals in sequence | OPEN, WAITS on the order of 2026-12-29 (steps 1 to 3 done 2026-12-29: the kind `steps` reads a goal of several moves; left: the working goal, a move that makes ready, D14) |
-| R7 | The tactical losses, the bin too shallow first (re-ordered by R20) | NEXT (steps 1 and 2 done; step 3: what our own checks and threats force one move further) |
+| R7 | The tactical losses, the bin too shallow first (re-ordered by R20) | NEXT (steps 1 and 2 done; step 3 built and measured behind the door, D15) |
 | R8 | Is the advice good: each concept and saying measured against games, its life beside its worth | CLOSED 2026-12-29 |
 | R9 | The smallest learning loop that keeps something play uses | OPEN (first candidate through 2026-12-29; the gate not called; D9) |
 | R10 | The words of the tree: four shapes, and a reader along a line | WAITS on D3 |
@@ -574,12 +574,33 @@ reviewer's replay, his figure), and with it one row of the bins and one ply of t
 - ALSO MENDED after the review: `measure --kind` names the door (`taking`) for the puzzles and positions, and every reading the
   position sorter makes for one row uses the kind named; `missed.py` asks the reader as far as the loop does (its first table
   asked a move further and said `seen` of answers the reading never had).
-STEP 3, NEXT (read off the table above): what our own checks and threats force ONE MOVE FURTHER. The loop asks what a check or
-a threat of ours forces within two of our own moves; read to three, the answer of 28 of the 140 wrong puzzles is worth more
-than the move played. PROFILED (60 positions of seed 1, one process, run by hand, to be printed by a kept command with the step):
-the reader's answer for every threat of ours with the replies takes about a thousandth and a half of a second at two moves and
-about four at three, where a decision takes about 136. Also there: the 32 answers that lose in the reader's eyes (sacrifices it
-does not see through); the two reader gaps of R4.
+STEP 3, BUILT AND MEASURED 2026-12-29, NOT THE DEFAULT (D15): WHAT OUR OWN CHECKS AND THREATS FORCE, ONE MOVE FURTHER (SYSTEM_SPEC
+9, 'DERIVED FACTS', (81); the kind `both_three` behind the door `FURTHER`, the slot `how_far`; `tests/test_slots.py`, 1 test).
+- WHY, read off step 2's table: of the 140 puzzles still wrong, the answer is worth more than the move played in 28 once what it
+  forces is read to three of our own moves and not two. The loop asked three moves of THEIRS after the move in hand (step 1)
+  and two of OURS for what a check or a threat of ours forces.
+- WHAT IT IS: the slot `how_far` says one number more (`HowFar.ours`): to how many of our own moves the question `holds` reads
+  our forcing moves. `hand_three`, the default, says two as before; `both_three` says three. One call of the reader a reading.
+- THE DEFAULT IS UNCHANGED, CHECKED FIRST: `measure same` of a fresh run against the baseline: THE SAME.
+- PROFILED (`artifacts/experiments/explain/profile_ours_three_2026_12_29.txt`, 200 positions of seed 1, one process): the reader's
+  answer for every threat of the side to move, with the replies: seconds median 0.0018 read to two moves, 0.0055 to three, 0.0203
+  to four (most 0.011, 0.057, 0.418).
+- ON THE STANDING INPUTS (`measure run --parts puzzles,positions --kind further=both_three`, one run; rows in
+  `artifacts/experiments/engine_measure/both_three_2026_12_29`, `changed_hand_three_to_both_three_2026_12_29.txt`): puzzles 283 of
+  400 where the baseline has 260 (right under `both_three` alone 25, under the default alone 2); with mate 110 of 111 where 106;
+  without 173 of 289 where 154; by the file's rating: under 1200 139 of 151, 1200 to 1799 103 of 133, 1800 and over 41 of 116.
+  Positions of games, mean loss 79.9, 87.3, 76.9 where 81.2, 91.5, 77.3; the move differs in 8, 6, 13 of 400; it loses 150
+  centipawns or more than the default in 4 positions and less in 7 (`refuted_hand_three_to_both_three_2026_12_29.txt`).
+  COST: questions a decision on the puzzles median 6, mean 6.00 where the baseline has median 5.0, mean 5.93; seconds a puzzle median 0.073.
+- OVER WHOLE GAMES (`versus run --a further=both_three --b further=hand_three`, 400 games; `versus_both_three_hand_three.txt`): 0.515
+  (won 35, drawn 342, lost 23), one standard error 0.007; a lead under 0.014 is not told from level. Questions a decision: mean
+  5.66 against 5.65. ONE MATCH: just past the line.
+- NOT DONE: a match against the outside program; reading to four (profiled above: about four times the seconds of three).
+PUT TO KAVEH (D15): make `both_three` the default. Every measure points the same way and the cost is small; recommended yes,
+with a new baseline the same day.
+LEFT IN R7 AFTER STEP 3 (`missed_2026_12_29.txt` is of the default; to be sorted again under `both_three`): the answers that are no
+threat in the reader's eyes (56 under the default), those that lose in its eyes (32: sacrifices it does not see through), a
+threat a reply meets (30); the two reader gaps of R4; the 10 puzzles and 28 positions step 2 lost, not read one by one.
 
 ### R8. Is the advice good. CLOSED 2026-12-29 (widened and moved first 2026-12-28)
 
@@ -1045,6 +1066,7 @@ Size: one to two sessions. Needs R1 and R2; gains from R12.
 | D12 | R23: the tests as two named sets (the engine of today, ending in minutes; the older engines), and the stale line of `AGENTS.md` corrected? | ANSWERED 2026-12-29: yes to both. |
 | D13 | R17: the engine loads files the wheel leaves out. Move the files, or change what the wheel takes? | ANSWERED 2026-12-29: count what the default loop needs, then move those. |
 | D14 | The kind `steps` (R6 step 3) reads the goals of several moves that `advice` leaves unread. Head to head 0.537 over 400 games (one standard error 0.017), level on the puzzles and positions, the same cost a move. Make it the default? | NOT ASKED YET as a default: one match is a direction. Recommended: play the matches against the outside program first (as for D9), then decide. |
+| D15 | R7 step 3: the kind `both_three` reads what our own checks and threats force to three of our moves, not two. Puzzles 283 of 400 where 260; positions a little better on all three samples; 0.515 head to head over 400 games (one standard error 0.007); the same questions a decision. Make it the default? | OPEN. Recommended: yes, with a new baseline the same day. |
 | D6 | Older open points: the rule of a singular move; the B* paper not read while the piece claims to match it. | Read the paper inside R7, since `too_shallow` is the separation's bin. |
 
 Spec section 13 holds about twenty older questions with no answer. I have not sorted which still matter; that is part of R13.
@@ -1060,6 +1082,7 @@ Spec section 13 holds about twenty older questions with no answer. I have not so
 | 2026-12-27 | R19 | A reading keeps its limit of time: a number of positions enforced by the search's fuse, and a plan that does not begin a piece it has no time for. 0.05 seconds asked: 0.09 at most taken. The slowest decision of the match 5.10 seconds (14.01). Found: the planner `wishes` is most of a decision's time and is not counted (R21). |
 | 2026-12-27 | R7 step 1 | The door `FURTHER`: the move in hand asked what they force within three of their moves; where it falls the proposer is asked again. Against the old kind 0.569 over 400 games; against the outside program 0.362 where it was 0.287; mean loss down on all three samples. Cost: about 3.7 times the positions a decision, and a decision can overstep its time (R19). R7 stays open. |
 | 2026-12-28 | R22 | `slots.py`: the loop's choices of where and how far to read are contracts a kind is given into by name or from outside (proposer, how far, a position come back, which moves stand, the order of replies; the plan as before). The kinds of today moved out of the loop unchanged: the fixed parts of the measure printed THE SAME. The table of slots is in the inventory and its check holds it. Nothing learned is in a slot yet. |
+| 2026-12-29 | R7 step 3 | The kind `both_three` behind the door `FURTHER`: what our own checks and threats force read to three of our moves. Puzzles 283 of 400 where 260; 0.515 head to head (one standard error 0.007). Not the default: put to Kaveh as D15. |
 | 2026-12-29 | R7 step 2 | What a move keeps, each thing counted once (the slot `keeps`): the taking back was counted twice, what they obtain and what they force both taken off, a mate shown left in the upper bound. Puzzles 260 of 400 where 221; against the old arithmetic 0.541 over 400 games (one standard error 0.010); against the outside program 0.527 where 0.357. Committed twice: the first was found wrong by its review in two places and measured again whole. `missed.py` sorts the puzzles still wrong. |
 | 2026-12-29 | R6 step 3 | The kind `steps`: the ways `advance`, `nearer`, `attack` of the advice file read as a number that says how far along a goal of several moves is. 0.537 head to head against `advice` (400 games, one standard error 0.017); push the passed pawn and king to the centre told apart the good way on 30000 positions; the default unchanged. |
 | 2026-12-29 | R4 | What the planner `advice` changes, row by row (`measure changed`): `measure refuted` sorts every position `advice` loses by 150 centipawns or more than `wishes`: 34, of which material falls in 23 (the reply past the threats reader, or seen with nothing forced, in 20) and no material falls in 11 (the order of the sayings itself lost). Two reader gaps handed to R7 step 2. No line of the planner's code found at fault; corrected after the review. |

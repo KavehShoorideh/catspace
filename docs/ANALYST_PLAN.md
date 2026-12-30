@@ -25975,3 +25975,11 @@ The review of `f38e30fc` (an independent agent, replaying all 400 puzzle rows ag
 ## ROADMAP R7 STEP 2, THE THIRD PASS (2026-12-29)
 
 A second independent review of `fc0d4534` confirmed its mends (the kind `stake` replays all 400 puzzle rows of the baseline before; every number matched its file) and found four more places where a count of the reader that is already a balance is joined to another. Each was built; TWO MEASURED WORSE and are not the default (their taking by the exchange alone, kept as `taken_pure`; the exact upper bound of a taking that threatens, said in the code); two are mended (the proposers that are not the default and the sorter's judge; the puzzle sorter's depth). The default plays the standing inputs move for move as `fc0d4534`. RUNS (9 workers, one at a time): three rounds of the kinds on the standing inputs, two more head-to-heads and one more baseline on the counts that were then withdrawn. The numbers that stand are in docs/ROADMAP.md, R7, step 2.
+
+## ROADMAP R7 STEP 3: OUR OWN FORCING MOVES READ ONE MOVE FURTHER (2026-12-29)
+
+SERVES: SYSTEM_SPEC 9, 'DERIVED FACTS', (81). PIECES: `slots.HowFar.ours`, the kind `both_three` (`by_questions.BothThree`) behind the door `FURTHER`.
+SEARCH FIRST: the slot `how_far` exists (R22) and held how far THEIR moves are read; nothing said how far ours are. Reused: the slot, the reader's own `moves`.
+SORTED AND PROFILED FIRST: `missed.py` (28 of 140 answers worth more a move further); the reader's seconds at two, three and four moves.
+CHECKED FIRST: the default gives the baseline (`measure same`). RUNS (9 workers, one at a time): the puzzles and positions under the kind; `versus` against the default. The numbers are in docs/ROADMAP.md, R7, step 3.
+NOT DONE: the default (ROADMAP D15); a match against the outside program.

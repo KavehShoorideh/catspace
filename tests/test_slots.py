@@ -178,3 +178,20 @@ def test_what_a_move_keeps_counts_each_thing_once_and_the_kind_before_is_kept():
     assert (BQ.Taken().gains(2, 5), BQ.TakenPure().gains(2, 5), BQ.TakenMax().gains(2, 5), BQ.TakenSum().gains(2, 5), BQ.Stake().gains(2, 5), BQ.Taken().gains(-3, 0)) == (5, 5, 7, 7, 7, 0)
     with pytest.raises(ValueError):
         Questions(queen, taking="twice")
+
+
+def test_what_our_own_forcing_moves_force_is_read_as_far_as_the_slot_how_far_says():
+    """THE KIND `both_three` (roadmap R7 step 3; SYSTEM_SPEC (81)): a check that mates within three of our own moves is found; read to
+    two it is not, and the reading takes a pawn. The number asked is the slot's (`HowFar.ours`), so a piece from outside decides it too."""
+    mate3 = "6k1/5ppp/p3bq2/1p1pQ3/2r5/P1P2B1P/2P2PP1/4R1K1 w - - 5 27"
+    assert Questions(mate3, planner="none", further="both_three").read(None).move.uci() == "e5b8"
+    assert Questions(mate3, planner="none").read(None).move.uci() != "e5b8" and BQ.FURTHER[0] == "hand_three"
+    assert (BQ.HandThree().ours(None), BQ.TwoMoves().ours(None), BQ.BothThree().ours(None), BQ.BothThree().further(None, "e5b8")) == (2, 2, 3, 3)
+
+    class Deeper(BQ.HandThree):
+        name = "deeper"
+
+        def ours(self, reader):
+            return 3
+
+    assert Questions(mate3, planner="none", further=Deeper()).read(None).move.uci() == "e5b8"

@@ -46,7 +46,7 @@ def read_info(text: str) -> dict | None:
 
 
 # THE KINDS A RUNNER MAY NAME (`setoption`): the option of `engine()` and its kinds, the first the one asked with no option.
-KINDS = {"planner": ("advice", "none", "wishes", "held", "shown", "steps"), "again": ("promise_spent", "blind"), "further": ("hand_three", "two_moves"), "taking": ("taken", "taken_pure", "taken_max", "taken_sum", "stake"), "standing": ("as_promising", "not_shown_worse")}
+KINDS = {"planner": ("advice", "none", "wishes", "held", "shown", "steps"), "again": ("promise_spent", "blind"), "further": ("hand_three", "two_moves", "both_three"), "taking": ("taken", "taken_pure", "taken_max", "taken_sum", "stake"), "standing": ("as_promising", "not_shown_worse")}
 
 
 class Shell:

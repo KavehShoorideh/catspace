@@ -76,6 +76,11 @@ class HowFar(Slot):
         at once after it, which reads one move whatever is said here; what they force after it)."""
         return FIRST_MOVES
 
+    def ours(self, reader) -> int:
+        """To how many of OUR OWN moves what a check or a threat of ours forces is read (the question `holds`): the move, their
+        every reply, and what follows. Asked once a reading, of the position. Here: the least a threat of order 1 has."""
+        return FIRST_MOVES
+
     @abstractmethod
     def further(self, reader, move: str) -> int | None:
         """The reading stands on `move` (asked once of a move, by the loop): within how many of their own moves it is asked again

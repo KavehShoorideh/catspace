@@ -91,7 +91,7 @@ SLOTS = {
         "takes": "the reader (the position, the bounds of every move, what was read after a move) and a move of ours",
         "gives": "within how many own moves of the other side the move is asked what they force: at first, and once the reading stands on it (or that it is not asked again)",
         "state": "FILLED: hand_three", "exists": "a fixed number: every move within two of their moves, the move the reading stands on within three (roadmap R7); `two_moves`, no move asked further, kept; nothing here is learned, and a rule that says where the depth is worth its positions is another kind",
-        "contract": "catspace.engine.slots.HowFar", "kinds": ("hand_three", "two_moves"), "option": "further", "given": True,
+        "contract": "catspace.engine.slots.HowFar", "kinds": ("hand_three", "two_moves", "both_three"), "option": "further", "given": True,
         "where": ["catspace/engine/by_questions.py", "catspace/engine/slots.py", "catspace/engine/lambda_search.py"]},
     "keeps": {
         "takes": "the reader (the position), a move of ours, what the other side obtains at once after it and what it forces within its moves after it",

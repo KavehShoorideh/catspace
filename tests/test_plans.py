@@ -173,7 +173,7 @@ SHALLOW = "r1bq1rk1/p1ppnpbp/2p3p1/5P2/2B1P3/8/PPP3PP/RNBQ1RK1 b - - 0 9"   # ..
 
 def test_the_move_in_hand_is_asked_one_move_further_and_a_move_that_falls_sends_the_reading_back():
     """Roadmap R7; SYSTEM_SPEC 9, (67): the door `FURTHER`."""
-    assert FURTHER == ("hand_three", "two_moves")
+    assert FURTHER == ("hand_three", "two_moves", "both_three")
     with pytest.raises(ValueError):
         Questions(SHALLOW, further="ten")
     old = engine(further="two_moves").analyse(SHALLOW)

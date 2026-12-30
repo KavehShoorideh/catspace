@@ -91,7 +91,7 @@ GAME_SECONDS, GAME_MOST = 5.0, 400                # INVENTED (the head)
 EXPIRES = 1800.0                                  # INVENTED: seconds after which a part stops and says so; what is done is kept
 GAMES, RATING, THEIR_SECONDS, OPENING, MATCH_MOST, MATCH_SEED = 200, 1320, 0.05, 2, 300, 110000   # INVENTED (the head); the first four as on 2026-12-17
 PARTS = ("puzzles", "positions", "game", "match")
-TRACE_KINDS = ("proposer", "planner", "standing", "taking")   # the options a kind may name for the parts `puzzles` and `positions` (those `right_trace.sample` takes)
+TRACE_KINDS = ("proposer", "planner", "standing", "taking", "further")   # the options a kind may name for the parts `puzzles` and `positions` (those `right_trace.sample` takes)
 NOT_COMPARED = ("OBS TIME", "OBS MATCH")          # the lines `same` leaves out: of time, and of the match (the other player plays by chance)
 # THE KIND MEASURED: the options of the loop by questions as `engine()` makes it (`tests/test_measure.py` holds the two equal)
 KIND = {"loop": "by_questions", "proposer": "bstar", "planner": "advice", "standing": "as_promising", "again": "promise_spent", "further": "hand_three", "taking": "taken"}
