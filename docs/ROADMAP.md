@@ -239,6 +239,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R18 | The match sees only large changes: four matches of one engine spread from 0.240 to 0.320 | CLOSED 2026-12-27 |
 | R23 | The whole suite: it did not end; now two named sets with a limit a test | OPEN (the engine set green in a minute; the older set ends in 3 h 43 min with 175 red of 3990 run, not yet sorted) |
 | R24 | The name `catspace-uci` and the container point at the engine of today (D7, answered) | OPEN |
+| R25 | The weak spots of each side, listed by order with the other side passing; then whether each can be met | OPEN (step 1, the list, built 2026-12-31) |
 | R22 | The loop's choices of where and how far to read, each behind a written interface, in the inventory | CLOSED 2026-12-28 |
 
 ### R0. This file; the knowledge work accounted for. CLOSED 2026-12-27
@@ -1022,6 +1023,57 @@ engine of today loads files the wheel leaves out, so the container cannot run it
 Done when: `catspace-uci` started from an installed tree answers `uci` and plays a move with the engine of today; the older shell
 answers under its new name; the deployment's own test or a stated command shows the container's entry.
 Size: one session, after R17.
+
+### R25. The weak spots of each side by order, and whether each can be met. OPEN (step 1 built 2026-12-31)
+
+PLACED 2026-12-31 by Kaveh's word, ahead of what is left of R7: "I want you to build a Lambda search ... if I passed like 3 times,
+they would hop, and hit ... the place that I am weakest ... And then the question is now, can I defend my weak parts?"; then "for
+now, let's see if we can list out all the threats ... and then we can see if we can find in plans what we need". It serves the
+tactics (an answer the reader calls no threat may be a move of ours of order 2 or more: NOT YET COUNTED) and gives the plans goals
+that are derived and not looked up; SYSTEM_SPEC 9, 'DERIVED FACTS', (82).
+STEP 1, BUILT: `catspace/engine/weak_spots.py` (`read`, `look`, `table`; `python -m catspace.engine.weak_spots "<fen>" [--order 3]`),
+`tests/test_weak_spots.py`. For a side as the attacker: every place it can hit and at which order, the other side only passing, with
+the most at stake there and the line. ONE RULE: n free moves of the attacker, then a row of the lambda search's order 0 (mate, or
+material by the exchange on the place). A row is a candidate, not a threat that stands. It decides no move; nothing in the loop
+reads it. The walk goes order by order and a cut list says the highest order read whole.
+ITS REVIEW (an independent one, before the commit) found the first writing wrong in what a row meant, and it was written again: it
+asked the reader's order 1 where the free moves end, and such a row names one place a move (so a fork's second place and a second
+mate were missing), counts what its first move took into the stake (a pawn listed as worth a queen), and is not given for a move
+that itself wins (a place behind a winning taking listed an order too high). The walk and the set of positions seen were found
+sound. After the mend the list against the rule written again with no such set:
+
+```
+OBS WEAK CHECK order 2: 38 sides of 21 positions, 252 rows, sides that differ from the enumeration 0
+OBS WEAK CHECK order 3: r2qrbk1/1b3p2/p2p1np white the same 18
+OBS WEAK CHECK order 3: r2qrbk1/1b3p2/p2p1np black the same 20
+OBS WEAK CHECK order 3: 5rk1/4bppp/8/8/8/1B6 white the same 3
+OBS WEAK CHECK order 3: 5rk1/4bppp/8/8/8/1B6 black the same 3
+OBS WEAK CHECK order 3: 3k2nr/1b2qpQp/3pp3/2 white the same 12
+OBS WEAK CHECK order 3: 3k2nr/1b2qpQp/3pp3/2 black the same 10
+```
+WHAT IT COST, one process, the first 40 positions of `artifacts/experiments/engine_measure/positions_seed1.jsonl` (4 at order 4),
+both sides; printed by a scratch script, kept in `artifacts/experiments/weak_spots/profile_2026_12_31.txt`:
+
+```
+OBS WEAK order 1, 40 positions of the first sample, both sides: seconds a position median 0.005, mean 0.004, most 0.006; positions walked median 74.0; made by the reader median 740.0; rows a position median 6.0; cut at the limit 0
+OBS WEAK order 1, rows by their order (all, of them quiet): 0: 26, 26, 1: 189, 152
+OBS WEAK order 2, 40 positions of the first sample, both sides: seconds a position median 0.120, mean 0.105, most 0.178; positions walked median 1384.0; made by the reader median 13840.0; rows a position median 16.0; cut at the limit 0
+OBS WEAK order 2, rows by their order (all, of them quiet): 0: 26, 26, 1: 189, 152, 2: 360, 214
+OBS WEAK order 3, 40 positions of the first sample, both sides: seconds a position median 2.009, mean 1.890, most 3.751; positions walked median 18231.0; made by the reader median 182310.0; rows a position median 26.0; cut at the limit 0
+OBS WEAK order 3, rows by their order (all, of them quiet): 0: 26, 26, 1: 189, 152, 2: 360, 214, 3: 355, 133
+OBS WEAK order 4, 4 positions of the first sample, both sides: seconds a position median 5.582, mean 6.229, most 11.514; positions walked median 48706.0; made by the reader median 487060.0; rows a position median 19.5; cut at the limit 2
+OBS WEAK order 4, rows by their order (all, of them quiet): 0: 2, 2, 1: 13, 10, 2: 21, 14, 3: 30, 14, 4: 20, 3
+```
+READ FROM IT, as directions (one sample, one run): order 2 is about a tenth of a second a position and order 3 two seconds; order 4
+met the limit of positions on 2 of 4 and is not affordable as written (Python walking the positions). The share of rows whose free
+moves take nothing falls with the order, and a line that takes on its way is the kind the passing is most wrong about.
+NEXT, in Kaveh's order: (2) read the lists on positions with him and see what the plans need from them; (3) the question asked of a
+row, can it be met, with its three answers (no threat, tied down, a threat), and whether the target can leave; (4) count how many of
+the 44 puzzle answers the reader calls no threat are rows of ours here; (5) the cost: the walk in the Rust beside the lambda search,
+what a lower order found narrowing the next (Kaveh: "Can we do iterative deepening on the Lambda order?"; SYSTEM_SPEC (82), ORDER BY ORDER), and the update after a move by what a row read; (6) the targets of the position
+expected after their own line.
+Done when: a position's weak spots are listed with each marked no threat, tied down or a threat, at a cost stated beside it, and a
+test holds each mark on a position made for it.
 
 ### R12. The grounds of an explanation, held by a check. OPEN
 

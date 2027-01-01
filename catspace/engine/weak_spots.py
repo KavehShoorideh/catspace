@@ -1,0 +1,183 @@
+"""THE WEAK SPOTS OF A POSITION: EVERY THREAT OF A SIDE BY ITS ORDER, THE OTHER SIDE ONLY PASSING (2026-12-31; SYSTEM_SPEC 9,
+'DERIVED FACTS', (82); Kaveh: "if I passed like 3 times, they would hop, and hit ... the place that I am weakest, because that's the
+place where they would get the most based on the static exchange evaluation. So these should immediately identify my weak parts";
+"for now, let's see if we can list out all the threats ... and then we can see if we can find in plans what we need").
+
+    from catspace.engine import weak_spots
+    spots = weak_spots.read(fen, white=True)        # what white can hit: the weak spots of black
+    both = weak_spots.look(fen)                     # both sides, and the seconds it took
+
+    python -m catspace.engine.weak_spots "<fen>" [--order 3] [--json]
+
+What it is: a LIST, and nothing more. The order of a threat is how many times the other side must pass for it to land (Thomsen,
+"Lambda-search in game trees", 2000; SYSTEM_SPEC 9, "THE THREAT BY ORDER"): order 0 wins by the move itself, order 1 wins next move
+were the other side to pass, order n after n passes, so in n + 1 own moves of the attacker. ONE RULE FOR EVERY ORDER: the attacker
+is given n FREE MOVES one after another, the other side passing each time, and then the lambda search is asked its rows of order 0
+(`cs_threats.lambda_threats`, order 0: mate, or material by the exchange on the place), which is not written again. So order 0 is
+the reader's own list, and an order above it is THE METHOD WITH ONE HALF LEFT OUT: no reply is read at any order, so NOTHING HERE IS
+A THREAT THAT STANDS. A row says a place can be reached and what the exchange on it would win, were nothing done about it. Whether
+it can be met (and by when, and at what cost) is the question asked of a row afterwards, by a piece that is not built (SYSTEM_SPEC
+9, (82), "NOT IN IT").
+NOT THE READER'S ORDER 1 (the first writing used it where the free moves end, and its review found why not): a row of the reader's
+order 1 names ONE place a first move, counts what that first move took into the stake, and is not given for a first move that
+itself wins; so places were missing and a stake was not the exchange on the place.
+
+A ROW is a place and an order:
+  `target`   the place the last move lands on; `unit` the unit standing there when it lands (the pawn taken, for a taking in
+             passing; None: an empty place, as where a mate or a pawn made a queen lands); `mate` the stake is mate;
+  `order`    the passes it needs; `stake` the most obtained there at that order: the reader's order 0 of the last move, in pawns by
+             the standard worths (the exchange on the place, so a queen at most, or mate). What a free move itself took is NOT counted;
+  `line`     the attacker's own moves, the free ones first, the hit last; `quiet`: no free move of the line takes anything. A line
+             that is not quiet passes through a taking the other side would answer, and is the first to doubt. Of two lines to one
+             place for the same stake at the same order the quiet one is kept.
+One row a place and an order: the heaviest stake. A row is LEFT OUT where the same place has as much at stake at a lower order (a
+move wasted and then the same threat names nothing new).
+
+WHAT THE PASSING HIDES, said so that no reader takes a row for more than it is: the other side may take the unit on its way; the
+target may step away; a line whose free move gives check is not read at all (the checked side has no pass; what a check forces is
+the loop's own question). A weak spot in the eyes of a player that loses no material at any order read (a hole, a pawn that has
+left its king) is not in the list: the goals are material and mate only.
+
+ORDER BY ORDER: the walk finishes an order before it begins the next, each position once whatever the order of the moves that reach
+it (`walked`; the reader is asked once a position, `made` the positions it made). `POSITIONS` is the most walked for one side;
+where it is met, or the reader's own fuse is, `fused` is said and `done` is the highest order that was read whole (-1: none): the
+rows of the orders up to `done` are all there are, those above it are what was found by then. The reader's count `LS.MADE` is
+added to; a caller's limit `LS.LEFT` is not spent.
+
+Who calls: `python -m catspace.engine.weak_spots`, `tests/test_weak_spots.py`. It decides no move and nothing in the loop reads it.
+"""
+from __future__ import annotations
+
+import json
+import sys
+import time
+
+import chess
+import cs_threats
+
+from catspace.engine import lambda_search as LS
+
+ORDER = 3            # the highest order asked where none is named: four own moves of the attacker. INVENTED: the cost was profiled at 2, 3 and 4 (the roadmap, R25)
+POSITIONS = 50_000   # the most positions walked for one side before the list is cut and says so. INVENTED: above what order 4 walked on the positions profiled
+
+
+def _key(b: chess.Board) -> tuple:
+    return (b.board_fen(), b.turn, b.castling_rights)
+
+
+def read(fen: str, white: bool, order: int = ORDER, positions: int = POSITIONS) -> dict:
+    """Every place the side `white` can hit within `order` passes of the other side (the head). The rows heaviest first."""
+    if order < 0:
+        raise ValueError("an order is 0 or more")
+    t0 = time.perf_counter()
+    root = chess.Board(fen)
+    out = {"attacker": "white" if white else "black", "order": order, "no_pass": False, "rows": [], "walked": 0, "made": 0, "fused": False, "done": -1}
+    if root.turn != white:
+        if root.is_check():
+            return {**out, "no_pass": True, "seconds": time.perf_counter() - t0}
+        root.push(chess.Move.null())
+    best: dict = {}   # (target, order) -> row
+
+    level, seen = [(root, [], True)], {_key(root)}   # the positions after j free moves: the board (the attacker to move), the free moves, none of them a taking
+    for j in range(order + 1):
+        nxt, whole = [], not out["fused"]   # this order's positions are all here unless the walk was cut before it
+        for b, free, quiet in level:
+            out["walked"] += 1
+            t = cs_threats.lambda_threats(b.fen(), white, order=0, depth=3, replies=False)
+            out["made"] += t["made"]
+            if t["fused"]:
+                out["fused"], whole = True, False
+            for r in t["rows"]:
+                if r["order"] != 0 or r["stake"] <= 0:
+                    continue
+                m = chess.Move.from_uci(r["move"])
+                target = chess.square_name(m.to_square)
+                old = best.get((target, j))
+                if old is None or r["stake"] > old["stake"] or (r["stake"] == old["stake"] and quiet and not old["quiet"]):
+                    p = b.piece_at(m.to_square)
+                    unit = p.symbol() if p is not None else ("p" if white else "P") if b.is_en_passant(m) else None
+                    best[(target, j)] = {"target": target, "order": j, "stake": r["stake"], "line": free + [r["move"]], "quiet": quiet,
+                                         "unit": unit, "mate": r["stake"] >= LS.MATE}
+            if j >= order or out["fused"]:
+                continue
+            for m in b.legal_moves:
+                c = b.copy(stack=False)
+                took = b.is_capture(m)
+                c.push(m)
+                if c.is_check() or c.is_game_over():   # no pass after a check; a game ended is a row of the reader already
+                    continue
+                c.push(chess.Move.null())
+                k = _key(c)
+                if k in seen:
+                    continue
+                if len(seen) >= positions:
+                    out["fused"] = True
+                    break
+                seen.add(k)
+                nxt.append((c, free + [m.uci()], quiet and not took))
+        if whole:
+            out["done"] = j
+        level = nxt
+    rows = []
+    for (target, n), r in best.items():
+        if any(best[(target, k)]["stake"] >= r["stake"] for k in range(n) if (target, k) in best):
+            continue   # the same place, as much at stake, at a lower order: nothing new
+        rows.append(r)
+    rows.sort(key=lambda r: (-r["stake"], r["order"], r["target"]))
+    LS.MADE[0] += out["made"]
+    return {**out, "rows": rows, "seconds": time.perf_counter() - t0}
+
+
+def look(fen: str, order: int = ORDER, positions: int = POSITIONS) -> dict:
+    """Both sides: `ours` what the side to move can hit, `theirs` what the other side can hit were we to pass (our weak spots)."""
+    us = chess.Board(fen).turn
+    ours, theirs = read(fen, us, order, positions), read(fen, not us, order, positions)
+    return {"fen": fen, "side": "white" if us else "black", "order": order, "in_check": theirs["no_pass"], "ours": ours, "theirs": theirs,
+            "made": ours["made"] + theirs["made"], "walked": ours["walked"] + theirs["walked"], "fused": ours["fused"] or theirs["fused"],
+            "seconds": ours["seconds"] + theirs["seconds"]}
+
+
+def table(got: dict) -> list[str]:
+    """One side's rows as a table: a place a line, an order a column; a cell is the stake and the line (a star: the line is not quiet)."""
+    if got["no_pass"]:
+        return [f"{got['attacker']}: the other side is in check and has no pass; nothing is read"]
+    places: dict = {}
+    for r in got["rows"]:
+        places.setdefault(r["target"], {})[r["order"]] = r
+    out = [f"what {got['attacker']} can hit, the other side passing; orders 0 to {got['order']}; {got['walked']} positions walked, {got['made']} made by the reader, "
+           f"{got['seconds']:.3f} s{'; CUT at the limit: whole to order ' + str(got['done']) if got['fused'] else ''}"]
+    for target, by in sorted(places.items(), key=lambda kv: (-max(r["stake"] for r in kv[1].values()), kv[0])):
+        unit = next(iter(by.values()))["unit"] or "-"
+        cells = []
+        for n in range(got["order"] + 1):
+            r = by.get(n)
+            cells.append(f"{n}: -" if r is None else f"{n}: {'mate' if r['mate'] else r['stake']}{'' if r['quiet'] else '*'} [{' '.join(r['line'])}]")
+        out.append(f"  {target} {unit} | " + " | ".join(cells))
+    return out
+
+
+def main(argv: list[str]) -> int:
+    order, as_json, rest = ORDER, False, []
+    while argv:
+        if argv[0] == "--order":
+            order, argv = int(argv[1]), argv[2:]
+        elif argv[0] == "--json":
+            as_json, argv = True, argv[1:]
+        else:
+            rest.append(argv[0])
+            argv = argv[1:]
+    if len(rest) != 1:
+        print(__doc__)
+        return 2
+    got = look(chess.STARTING_FEN if rest[0] == "start" else rest[0], order)
+    if as_json:
+        print(json.dumps(got))
+        return 0
+    print(f"{got['fen']}\n{got['side']} to move")
+    for side in ("ours", "theirs"):
+        print("\n".join(table(got[side])))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
