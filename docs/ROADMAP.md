@@ -239,7 +239,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R18 | The match sees only large changes: four matches of one engine spread from 0.240 to 0.320 | CLOSED 2026-12-27 |
 | R23 | The whole suite: it did not end; now two named sets with a limit a test | OPEN (the engine set green in a minute; the older set ends in 3 h 43 min with 175 red of 3990 run, not yet sorted) |
 | R24 | The name `catspace-uci` and the container point at the engine of today (D7, answered) | OPEN |
-| R25 | The weak spots of each side, listed by order with the other side passing; then whether each can be met | OPEN (step 1, the list, built 2026-12-31) |
+| R25 | The weak spots of each side, listed by order with the other side passing; then whether each can be met | OPEN (the list and the question whether a row can be met built 2026-12-31) |
 | R22 | The loop's choices of where and how far to read, each behind a written interface, in the inventory | CLOSED 2026-12-28 |
 
 ### R0. This file; the knowledge work accounted for. CLOSED 2026-12-27
@@ -1024,7 +1024,7 @@ Done when: `catspace-uci` started from an installed tree answers `uci` and plays
 answers under its new name; the deployment's own test or a stated command shows the container's entry.
 Size: one session, after R17.
 
-### R25. The weak spots of each side by order, and whether each can be met. OPEN (step 1 built 2026-12-31)
+### R25. The weak spots of each side by order, and whether each can be met. OPEN (steps 1 and 3 built 2026-12-31)
 
 PLACED 2026-12-31 by Kaveh's word, ahead of what is left of R7: "I want you to build a Lambda search ... if I passed like 3 times,
 they would hop, and hit ... the place that I am weakest ... And then the question is now, can I defend my weak parts?"; then "for
@@ -1067,8 +1067,35 @@ OBS WEAK order 4, rows by their order (all, of them quiet): 0: 2, 2, 1: 13, 10, 
 READ FROM IT, as directions (one sample, one run): order 2 is about a tenth of a second a position and order 3 two seconds; order 4
 met the limit of positions on 2 of 4 and is not affordable as written (Python walking the positions). The share of rows whose free
 moves take nothing falls with the order, and a line that takes on its way is the kind the passing is most wrong about.
-NEXT, in Kaveh's order: (2) read the lists on positions with him and see what the plans need from them; (3) the question asked of a
-row, can it be met, with its three answers (no threat, tied down, a threat), and whether the target can leave; (4) count how many of
+STEP 3, BUILT 2026-12-31 (Kaveh: "let's go on to the next question"): THE QUESTION ASKED OF A ROW, can it be met and by when
+(`weak_spots.meet`, `answers`, `said`; `python -m catspace.engine.weak_spots "<fen>" --meet`). The other side has a moment before
+each move of the row's line; a reply meets the row when the attacker's list read again after it holds no mate, nothing on that place
+and nothing at once worth the stake, what the reply took set against it. The moments are asked the last first. Answers: met when it
+lands (no threat yet), must be met early (ties down), not met (a threat), lands now (the side to move can take it). What it does not
+say is in the file's head (one line of the attacker before the moment, one reply, rows one at a time).
+One process, a scratch script, kept in `artifacts/experiments/weak_spots/meet_2026_12_31.txt`:
+
+```
+OBS WEAK MEET orders 0 to 2, the first 40 positions of positions_seed1, both sides: seconds a position median 0.204, mean 0.224, most 1.744; sides cut at a limit 0
+OBS WEAK MEET orders 0 to 2, rows of the side to move as the attacker, order 0: met when it lands 0, must be met early 0, not met 0, lands now 10
+OBS WEAK MEET orders 0 to 2, rows of the side to move as the attacker, order 1: met when it lands 100, must be met early 0, not met 2, lands now 0
+OBS WEAK MEET orders 0 to 2, rows of the side to move as the attacker, order 2: met when it lands 183, must be met early 0, not met 2, lands now 0
+OBS WEAK MEET orders 0 to 2, rows of the other side as the attacker, order 0: met when it lands 16, must be met early 0, not met 0, lands now 0
+OBS WEAK MEET orders 0 to 2, rows of the other side as the attacker, order 1: met when it lands 86, must be met early 0, not met 1, lands now 0
+OBS WEAK MEET orders 0 to 2, rows of the other side as the attacker, order 2: met when it lands 172, must be met early 2, not met 1, lands now 0
+OBS WEAK MEET orders 0 to 3, the first 10 positions of positions_seed1, both sides: seconds a position median 1.619, mean 1.622, most 3.698; sides cut at a limit 0
+OBS WEAK MEET orders 0 to 3, rows of the side to move as the attacker, order 0: met when it lands 0, must be met early 0, not met 0, lands now 3
+OBS WEAK MEET orders 0 to 3, rows of the side to move as the attacker, order 1: met when it lands 22, must be met early 0, not met 0, lands now 0
+OBS WEAK MEET orders 0 to 3, rows of the side to move as the attacker, order 2: met when it lands 39, must be met early 0, not met 1, lands now 0
+OBS WEAK MEET orders 0 to 3, rows of the side to move as the attacker, order 3: met when it lands 57, must be met early 0, not met 0, lands now 0
+OBS WEAK MEET orders 0 to 3, rows of the other side as the attacker, order 0: met when it lands 2, must be met early 0, not met 0, lands now 0
+OBS WEAK MEET orders 0 to 3, rows of the other side as the attacker, order 1: met when it lands 20, must be met early 0, not met 0, lands now 0
+OBS WEAK MEET orders 0 to 3, rows of the other side as the attacker, order 2: met when it lands 30, must be met early 0, not met 0, lands now 0
+OBS WEAK MEET orders 0 to 3, rows of the other side as the attacker, order 3: met when it lands 30, must be met early 0, not met 0, lands now 0
+```
+READ FROM IT, as a direction (one sample, one run): nearly every row is met when it lands. ITS REVIEW (before the commit) agreed with the code on 630 rows by a writing of its own, found a rook that castles asked on the place it had left (mended, a test holds it), and opened the eight rows not simply met against the board, by hand: each right by the definition, three of them threats on the row's own place, five so answered because another threat stands or is made by the line's first move and one reply cannot meet both. So not met says something is lost, not that it is lost there; the rows are to be joined by what they lose before a person reads them. The cost of the asking beside the listing was not measured apart by a kept script.
+NEXT, in Kaveh's order: (2) read the lists and the answers on positions with him and see what the plans need from them; (3) the halves the question leaves out (two rows at once and a shared defender, two replies, the
+attacker changing its line earlier), and whether the target can leave; (4) count how many of
 the 44 puzzle answers the reader calls no threat are rows of ours here; (5) the cost: the walk in the Rust beside the lambda search,
 what a lower order found narrowing the next (Kaveh: "Can we do iterative deepening on the Lambda order?"; SYSTEM_SPEC (82), ORDER BY ORDER), and the update after a move by what a row read; (6) the targets of the position
 expected after their own line.

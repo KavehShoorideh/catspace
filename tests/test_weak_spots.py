@@ -3,7 +3,7 @@ Held here: order 0 is the lambda search's own rows of order 0; an order above it
 side passing, then such a row, and the list equals that rule written again without the set of positions seen; the stake is the
 exchange on the place and not what a free move took; every place a move hits is listed, also behind a free move that itself wins;
 a place is not listed again at a higher order for as much; a line whose free move takes is marked; the unit is the one standing there
-when the hit lands; the side in check has no pass; a cut list says the order it read whole. Who runs it: pytest. No outside program."""
+when the hit lands; the side in check has no pass; a cut list says the order it read whole; a row asked whether it can be met says when at the latest and by which replies (taking the unit that came is one), a fork that loses something is not met, a row of the side to move lands now. Who runs it: pytest. No outside program."""
 import chess
 import pytest
 
@@ -104,3 +104,54 @@ def test_both_sides_and_the_table_of_a_side():
     lines = W.table(got["ours"])
     assert lines[0].startswith("what white can hit") and any("h7 p" in l and "2: mate [b3c2 " in l for l in lines)
     assert "CUT at the limit: whole to order 1" in W.table(W.read(RUY, True, order=3, positions=100))[0]
+
+
+def _asked(fen, white, order=2):
+    return {(r["target"], r["order"]): r for r in W.answers(fen, white, order)["rows"]}
+
+
+def test_a_row_met_at_the_last_moment_is_no_threat_yet_and_taking_the_unit_that_came_meets_it():
+    black = _asked(RUY, False)
+    fork = black[("a1", 1)]                       # the knight comes to b3 and hits the rook and the queen: the bishop takes it
+    assert fork["answer"] == "met when it lands" and fork["latest"] == 1 and fork["by"] == ["c2b3"] and fork["moments"] == [0, 1]
+    queen = black[("d2", 1)]
+    assert queen["answer"] == "met when it lands" and "c2b3" in queen["by"] and "d2e2" in queen["by"]
+    assert all(r["answer"] == "met when it lands" for r in _asked(RUY, True).values())    # a quiet position: nothing of white's stands either
+
+
+def test_a_row_only_an_earlier_reply_meets_ties_down_and_one_nothing_meets_is_a_threat():
+    white = _asked(LOOSE, True)
+    assert white[("h8", 0)]["answer"] == "lands now" and white[("h8", 0)]["moments"] == []
+    early = white[("f7", 2)]                      # the rook comes by c4 to f4: only the bishop to a6 at once, hitting the rook's way, meets it
+    assert early["answer"] == "must be met early" and early["latest"] == 1 and early["by"] == ["b7a6"]
+    lost = white[("h7", 1)]                       # the queen has taken the rook and hits the knight and the pawn: one of them falls
+    assert lost["answer"] == "not met" and lost["latest"] is None and lost["by"] == []
+
+
+def test_a_mate_that_stands_against_the_side_to_move_is_met_by_the_replies_that_stop_it():
+    scholar = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3"
+    mate = _asked(scholar, True)[("f7", 0)]
+    assert mate["mate"] and mate["answer"] == "met when it lands" and mate["moments"] == [0]
+    assert "f6h5" in mate["by"] and "d8e7" in mate["by"] and "a7a6" not in mate["by"]    # taking the queen, guarding the pawn; not a move elsewhere
+    assert W.said(mate).startswith("  f7 p order 0 mate [h5f7]: MET WHEN IT LANDS")
+
+
+def test_a_rook_that_castles_is_asked_where_it_stands_and_a_reply_that_ends_the_game_meets_everything():
+    castles = "r1bqk2r/pp1pppbp/2n2np1/2p5/2B1P3/2P2N2/PP1P1PPP/RNBQ1RK1 w kq - 3 6"
+    rook = _asked(castles, True)[("h8", 2)]      # the knight by g5 and f7: castling only moves the rook to where the knight still hits it
+    assert rook["answer"] == "must be met early" and sorted(rook["by"]) == ["c6e5", "d7d5"]
+    b = chess.Board(castles)
+    b.push(chess.Move.null())
+    assert W._stands(b, chess.Move.from_uci("e8g8"), chess.H8) == chess.F8 and W._stands(b, chess.Move.from_uci("e8g8"), chess.A8) == chess.A8
+    assert W._stands(b, chess.Move.from_uci("h8g8"), chess.H8) == chess.G8
+    ends = "6k1/5ppp/8/8/8/8/r4PPP/4R1K1 w - - 0 1"     # the rook comes to b2 and takes on f2; the rook on e1 mates on e8 first
+    row = {"target": "f2", "order": 1, "stake": 1, "mate": False, "unit": "P", "quiet": True, "line": ["a2b2", "b2f2"]}
+    got = W.meet(ends, False, row)
+    assert got["latest"] == 1 and "e1e8" in got["by"]     # a game ended has no list to read: it is met
+
+
+def test_a_mate_left_standing_counts_against_a_row_that_is_not_a_mate():
+    scholar = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3"
+    knight = _asked(scholar, True)[("f6", 2)]     # the pawn comes by g4 and g5 to take the knight, the mate on f7 standing all the while
+    assert knight["answer"] == "met when it lands" and not knight["mate"]
+    assert "f6h5" in knight["by"] and "f6g8" not in knight["by"]    # the knight takes the queen; stepping back saves it and leaves the mate

@@ -7,7 +7,9 @@ place where they would get the most based on the static exchange evaluation. So 
     spots = weak_spots.read(fen, white=True)        # what white can hit: the weak spots of black
     both = weak_spots.look(fen)                     # both sides, and the seconds it took
 
-    python -m catspace.engine.weak_spots "<fen>" [--order 3] [--json]
+    asked = weak_spots.answers(fen, white=True)     # the same rows, each asked whether it can be met and by when
+
+    python -m catspace.engine.weak_spots "<fen>" [--order 3] [--meet] [--json]
 
 What it is: a LIST, and nothing more. The order of a threat is how many times the other side must pass for it to land (Thomsen,
 "Lambda-search in game trees", 2000; SYSTEM_SPEC 9, "THE THREAT BY ORDER"): order 0 wins by the move itself, order 1 wins next move
@@ -16,8 +18,7 @@ is given n FREE MOVES one after another, the other side passing each time, and t
 (`cs_threats.lambda_threats`, order 0: mate, or material by the exchange on the place), which is not written again. So order 0 is
 the reader's own list, and an order above it is THE METHOD WITH ONE HALF LEFT OUT: no reply is read at any order, so NOTHING HERE IS
 A THREAT THAT STANDS. A row says a place can be reached and what the exchange on it would win, were nothing done about it. Whether
-it can be met (and by when, and at what cost) is the question asked of a row afterwards, by a piece that is not built (SYSTEM_SPEC
-9, (82), "NOT IN IT").
+it can be met (and by when, and at what cost) is the question asked of a row afterwards (`meet`, below).
 NOT THE READER'S ORDER 1 (the first writing used it where the free moves end, and its review found why not): a row of the reader's
 order 1 names ONE place a first move, counts what that first move took into the stake, and is not given for a first move that
 itself wins; so places were missing and a stake was not the exchange on the place.
@@ -44,6 +45,23 @@ where it is met, or the reader's own fuse is, `fused` is said and `done` is the 
 rows of the orders up to `done` are all there are, those above it are what was found by then. The reader's count `LS.MADE` is
 added to; a caller's limit `LS.LEFT` is not spent.
 
+THE QUESTION ASKED OF A ROW: CAN IT BE MET, AND BY WHEN (`meet`, `answers`; Kaveh: "the question is now, can I defend my weak parts?
+And then if the answer is yes, then there's no threat. If the answer is no, then there is a threat"). The attacker plays the row's
+line; the other side has a MOMENT before each move of it that follows a move of the line, and one at the start where it is the
+side to move: n moments for a row of order n of the side to move, n + 1 for a row against it. A reply at a moment
+MEETS the row when, after it, the attacker's list read again to the orders it has left holds no mate, nothing on that place worth
+the stake (the unit asked where it stands, had it stepped away), and nothing taken at once worth the stake; what the reply itself
+gained by taking (or by making a queen) is set against what still lands, so taking the unit that came is a way to meet it. The moments are asked THE LAST FIRST, and
+the answer is one of `ANSWERS`:
+  `met when it lands`   a reply at the last moment meets it: nothing need be done about it before; NO THREAT YET;
+  `must be met early`   only a reply at an earlier moment meets it (`latest`): a move must be spent on it by then; IT TIES DOWN;
+  `not met`             no reply at any moment of its line meets it: A THREAT, of that order;
+  `lands now`           an order 0 row of the side to move: there is no moment; it is what that side can take.
+`by`: the replies that meet it at the latest moment. WHAT THE ANSWER DOES NOT SAY, each a half of the method still left out: the
+attacker keeps to the row's ONE line up to the moment asked (after the reply every line it has is read, before it only this one);
+a reply is one move (two replies that together meet it are not tried); two rows that are each met when they land may not both be;
+a reply that meets it is not asked what else it gives up beyond what is taken at once. `ASK` is the highest order asked by default.
+
 Who calls: `python -m catspace.engine.weak_spots`, `tests/test_weak_spots.py`. It decides no move and nothing in the loop reads it.
 """
 from __future__ import annotations
@@ -58,6 +76,7 @@ import cs_threats
 from catspace.engine import lambda_search as LS
 
 ORDER = 3            # the highest order asked where none is named: four own moves of the attacker. INVENTED: the cost was profiled at 2, 3 and 4 (the roadmap, R25)
+ASK = 2              # the highest order whose rows are asked whether they can be met, where none is named. INVENTED: the order at which the listing itself is a tenth of a second a position (the roadmap, R25); the asking was measured at 2 and 3
 POSITIONS = 50_000   # the most positions walked for one side before the list is cut and says so. INVENTED: above what order 4 walked on the positions profiled
 
 
@@ -137,6 +156,85 @@ def look(fen: str, order: int = ORDER, positions: int = POSITIONS) -> dict:
             "seconds": ours["seconds"] + theirs["seconds"]}
 
 
+def _stands(b: chess.Board, d: chess.Move, place: int) -> int:
+    """Where the unit on `place` stands after the move `d`: its landing place where it is the unit moved, the rook's where the move castles with it."""
+    if d.from_square == place:
+        return d.to_square
+    if b.is_castling(d):
+        short = chess.square_file(d.to_square) > chess.square_file(d.from_square)
+        rank = chess.square_rank(d.from_square)
+        rook = next((q for q in b.pieces(chess.ROOK, b.turn) if chess.square_rank(q) == rank and b.castling_rights & chess.BB_SQUARES[q]
+                     and (chess.square_file(q) > chess.square_file(d.from_square)) == short), None)
+        if rook == place:
+            return chess.square(5 if short else 3, rank)
+    return place
+
+
+ANSWERS = ("met when it lands", "must be met early", "not met", "lands now")
+
+
+def _asked(cache: dict, b: chess.Board, white: bool, order: int, positions: int) -> dict:
+    """The attacker's list at a position, read once a position: a list read to a higher order holds every lower one."""
+    k = (_key(b), b.ep_square)
+    if k not in cache or cache[k]["order"] < order:
+        cache[k] = read(b.fen(), white, order, positions)
+    return cache[k]
+
+
+def meet(fen: str, white: bool, row: dict, positions: int = POSITIONS, cache: dict | None = None) -> dict:
+    """CAN THE ROW BE MET, AND BY WHEN (the head, "THE QUESTION ASKED OF A ROW"). `white` is the attacker whose row it is."""
+    cache = {} if cache is None else cache
+    n, stake, mate, target = row["order"], row["stake"], row["mate"], chess.parse_square(row["target"])
+    b, moments = chess.Board(fen), {}
+    if b.turn != white:
+        moments[0] = b.copy(stack=False)     # the other side is to move before the first free move
+        b.push(chess.Move.null())
+    for i, u in enumerate(row["line"][:-1], 1):
+        b.push_uci(u)
+        moments[i] = b.copy(stack=False)     # after the i-th free move: its move
+        b.push(chess.Move.null())
+    out = {**row, "moments": sorted(moments), "latest": None, "by": [], "fused": False}
+    for i in sorted(moments, reverse=True):
+        at, by = moments[i], []
+        for d in at.legal_moves:
+            c = at.copy(stack=False)
+            c.push(d)
+            if c.is_game_over():
+                by.append(d.uci())           # the game is ended by the reply: nothing lands
+                continue
+            place = chess.square_name(_stands(at, d, target) if not mate else target)   # the unit stepped away: it is asked where it stands now
+            got = _asked(cache, c, white, n - i, positions)
+            out["fused"] = out["fused"] or got["fused"]
+            took = LS.taken(at, d)         # what the reply itself gains by taking or by making a queen is set against what still lands: taking the unit that came is a way to meet it
+            still = any(r["order"] <= n - i and (r["mate"] or (not mate and r["stake"] - took >= stake and (r["target"] == place or r["order"] == 0)))
+                        for r in got["rows"])
+            if not still:
+                by.append(d.uci())
+        if by:
+            out["latest"], out["by"] = i, by
+            break
+    out["answer"] = "lands now" if not moments else "not met" if out["latest"] is None else "met when it lands" if out["latest"] == n else "must be met early"
+    return out
+
+
+def answers(fen: str, white: bool, order: int = ASK, positions: int = POSITIONS) -> dict:
+    """The list of the side `white` as the attacker, every row asked whether it can be met (`meet`), and the seconds both took."""
+    t0, cache = time.perf_counter(), {}
+    got = read(fen, white, order, positions)
+    rows = [meet(fen, white, r, positions, cache) for r in got["rows"]]
+    return {**got, "rows": rows, "fused": got["fused"] or any(r["fused"] for r in rows), "seconds": time.perf_counter() - t0}
+
+
+def said(r: dict) -> str:
+    """One row asked, in a line."""
+    what = "mate" if r["mate"] else f"{r['stake']}"
+    how = {"lands now": "it is the attacker's move: it lands now",
+           "not met": "no move at any moment of its line meets it",
+           "met when it lands": f"can wait until the last moment; then {len(r['by'])} moves meet it ({' '.join(r['by'][:4])}{' ...' if len(r['by']) > 4 else ''})",
+           "must be met early": f"must be met at moment {r['latest']}, with {r['order'] - (r['latest'] or 0) + 1} moves of its line still to come; {len(r['by'])} moves meet it ({' '.join(r['by'][:4])}{' ...' if len(r['by']) > 4 else ''})"}[r["answer"]]
+    return f"  {r['target']} {r['unit'] or '-'} order {r['order']} {what}{'' if r['quiet'] else '*'} [{' '.join(r['line'])}]: {r['answer'].upper()}; {how}"
+
+
 def table(got: dict) -> list[str]:
     """One side's rows as a table: a place a line, an order a column; a cell is the stake and the line (a star: the line is not quiet)."""
     if got["no_pass"]:
@@ -157,10 +255,12 @@ def table(got: dict) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    order, as_json, rest = ORDER, False, []
+    order, as_json, asked, rest = None, False, False, []
     while argv:
         if argv[0] == "--order":
             order, argv = int(argv[1]), argv[2:]
+        elif argv[0] == "--meet":
+            asked, argv = True, argv[1:]
         elif argv[0] == "--json":
             as_json, argv = True, argv[1:]
         else:
@@ -169,7 +269,19 @@ def main(argv: list[str]) -> int:
     if len(rest) != 1:
         print(__doc__)
         return 2
-    got = look(chess.STARTING_FEN if rest[0] == "start" else rest[0], order)
+    fen = chess.STARTING_FEN if rest[0] == "start" else rest[0]
+    if asked:
+        us = chess.Board(fen).turn
+        sides = [answers(fen, w, ASK if order is None else order) for w in (us, not us)]
+        if as_json:
+            print(json.dumps(sides))
+            return 0
+        print(fen)
+        for g in sides:
+            print(f"what {g['attacker']} can hit, each row asked whether it can be met; orders 0 to {g['order']}; {g['seconds']:.3f} s{'; CUT at a limit' if g['fused'] else ''}")
+            print("\n".join(said(r) for r in g["rows"]) or "  nothing")
+        return 0
+    got = look(fen, ORDER if order is None else order)
     if as_json:
         print(json.dumps(got))
         return 0
