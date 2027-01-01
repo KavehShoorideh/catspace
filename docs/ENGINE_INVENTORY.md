@@ -4,8 +4,8 @@ Written by `python -m catspace.engine.inventory`; do not edit by hand. A count b
 made and what it does not read. Nothing was moved. A file not called keeps its head in `docs/PIECE_INDEX.md` and its capability in
 `docs/PIECE_MAP.md`.
 
-OBS inventory: Python files called by the engine 158, not called 1372
-OBS inventory: tests of called files only 102 of 379
+OBS inventory: Python files called by the engine 158, not called 1373
+OBS inventory: tests of called files only 102 of 380
 OBS inventory: Rust crates called 8 of 18
 OBS inventory: called files of the older analyst (its top folder and discovery) 106
 OBS inventory: slots of the loop by questions 12, a kind given from outside in 7
@@ -348,8 +348,8 @@ class given from outside, through the option named; the loop is not touched. The
 | 71 | `catspace/incubator/analyst/experiments` |
 | 19 | `catspace/incubator/analyst/loop` |
 | 15 | `catspace/approaches` |
+| 11 | `catspace/engine` |
 | 11 | `scripts/agenda_audit` |
-| 10 | `catspace/engine` |
 | 7 | `tools/_migration` |
 | 6 | `catspace/deployment` |
 | 6 | `catspace/incubator/analyst/watch` |
