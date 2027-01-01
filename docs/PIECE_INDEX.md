@@ -109,7 +109,7 @@ words one would ask with are in `docs/PIECE_MAP.md`, kept by hand. AGENTS.md rul
 
 - `uci.py` THE ENGINE BEHIND UCI (2026-12-27, roadmap item R11; SYSTEM_SPEC 1, 'THE NORTH STAR AND THE TWO MEASURES': strength is measured over whole games; 9, 'DERIVED FACTS', (61)). GIVES: info_line, read_info, Shell, main
 - `versus.py` TWO KINDS OF THE ENGINE AGAINST EACH OTHER OVER WHOLE GAMES (2026-12-27, roadmap R18; SYSTEM_SPEC 9, 'DERIVED FACTS', (64); SYSTEM_SPEC 1, strength over whole games). python -m catspace.engine.versus run --a planner=advice --b pla... GIVES: default_file, kind, plan_use, play_game, play_pair, lines, run, load, main
-- `weak_spots.py` THE WEAK SPOTS OF A POSITION: EVERY THREAT OF A SIDE BY ITS ORDER, THE OTHER SIDE ONLY PASSING (2026-12-31; SYSTEM_SPEC 9, 'DERIVED FACTS', (82); Kaveh: "if I passed like 3 times, they would hop, and hit ... the place that I am we... GIVES: read, look, meet, answers, said, table, main
+- `weak_spots.py` THE WEAK SPOTS OF A POSITION: EVERY THREAT OF A SIDE BY ITS ORDER, THE OTHER SIDE ONLY PASSING (2026-12-31; SYSTEM_SPEC 9, 'DERIVED FACTS', (82); Kaveh: "if I passed like 3 times, they would hop, and hit ... the place that I am we... GIVES: read, look, meet, answers, together, groups, said_group, said, table, main
 
 ## catspace
 

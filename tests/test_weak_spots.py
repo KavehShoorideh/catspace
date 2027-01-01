@@ -155,3 +155,107 @@ def test_a_mate_left_standing_counts_against_a_row_that_is_not_a_mate():
     knight = _asked(scholar, True)[("f6", 2)]     # the pawn comes by g4 and g5 to take the knight, the mate on f7 standing all the while
     assert knight["answer"] == "met when it lands" and not knight["mate"]
     assert "f6h5" in knight["by"] and "f6g8" not in knight["by"]    # the knight takes the queen; stepping back saves it and leaves the mate
+
+
+FORK = "r3r1k1/5ppp/8/1N6/8/6P1/5PKP/8 w - - 0 1"                                  # the knight to c7 hits both rooks at once, and no check saves one
+CHECKED = "r3q1k1/5ppp/8/1N6/8/6P1/5P1P/6K1 w - - 0 1"                             # the same hop hits queen and rook, and a check with either saves both
+MATE_AND_PAWN = "r4r1k/1p4pp/2p1qp2/1p2p2Q/4P3/P2P3R/1P3PPP/R5K1 b - - 1 22"       # a mate on h7 stands and is met; two pawn moves on, a pawn is hit beside it
+
+
+def _group(got, free):
+    return next(g for g in got["groups"] if g["free"] == free)
+
+
+def test_the_hits_that_land_together_are_one_group_and_a_fork_one_reply_meets_is_no_threat():
+    got = W.groups(RUY, False, 2)
+    g = _group(got, ["c5b3"])
+    assert {h["target"] for h in g["hits"]} == {"d2", "a1"} and g["order"] == 1
+    assert (g["answer"], g["loss"], g["count"], g["by"], g["more"]) == ("met when it lands", 0, None, ["c2b3"], False)
+    fens = [x["fen"] for x in got["groups"]]
+    assert len(fens) == len(set(fens))                                   # a group is a position: no position is two groups
+    assert sum(len(x["rows"]) for x in got["groups"]) == len(got["rows"])   # and every row of the list is in one
+
+
+def test_a_double_threat_is_two_hits_each_with_its_reply_and_no_reply_with_both():
+    g = _group(W.groups(FORK, True, 1), ["b5c7"])
+    assert {h["target"] for h in g["hits"]} == {"a8", "e8"}
+    assert (g["count"], g["loss"], g["answer"], g["more"]) == (2, 2, "not met", True)   # a rook for the knight, whichever rook steps away
+    m = W.groups(MATE_AND_PAWN, True, 2)
+    assert m["base"] == 0                                                # the mate that stands has its replies: nothing is lost to it alone
+    g = _group(m, ["d3d4", "f2f4"])
+    assert {h["target"]: h["mate"] for h in g["hits"]} == {"h7": True, "e5": False}
+    assert (g["count"], g["loss"], g["mate"], g["answer"]) == (2, 1, False, "not met")   # the mate is stopped and the pawn goes: the loss says a pawn
+
+
+def test_a_group_of_the_side_to_move_lands_now_and_a_group_asked_alone_says_the_same():
+    got = W.groups(LOOSE, True, 1)
+    now = next(g for g in got["groups"] if g["answer"] == "lands now")
+    assert now["free"] == [] and now["fen"] is None and now["loss"] == max(h["stake"] for h in now["hits"]) and got["base"] is None
+    for fen, white in ((RUY, False), (MATE_AND_PAWN, True), (FORK, True)):
+        for g in W.groups(fen, white, 2)["groups"]:
+            if g["fen"] is None:
+                continue
+            alone = W.together(chess.Board(g["fen"]), white)             # a list the row's question left in the cache, read further, must not change a group
+            assert (alone["loss"], alone["by"], alone["count"], alone["hits"]) == (g["loss"], g["by"], g["count"], g["hits"])
+
+
+def test_the_fewest_hits_no_one_reply_clears_counts_one_two_three_and_the_whole():
+    f = frozenset
+    assert W._fewest([f({0, 1})], 2) is None and W._fewest([], 2) is None and W._fewest([f()], 0) is None
+    assert W._fewest([f({0}), f({0, 2})], 3) == 1                        # hit 1 has no reply
+    assert W._fewest([f({0}), f({1})], 2) == 2                           # each has its reply, none has both: a double threat
+    assert W._fewest([f({0, 1}), f({1, 2}), f({0, 2})], 3) == 3          # every two have a reply, the three have none: a triple threat
+    four = [f(c) for c in __import__("itertools").combinations(range(5), 4)]
+    assert W._fewest(four, 5) == 5                                       # above COUNT the whole group is tried as one
+    assert "A DOUBLE THREAT" in W.said_group(_group(W.groups(FORK, True, 1), ["b5c7"]))
+
+
+def test_a_reply_that_gives_check_is_followed_and_not_believed_by_the_empty_list_after_it():
+    g = _group(W.groups(CHECKED, True, 1), ["b5c7"])
+    assert {h["target"] for h in g["hits"]} == {"a8", "e8"}
+    assert (g["answer"], g["loss"], sorted(g["by"])) == ("met when it lands", 0, ["a8a1", "e8e1"])   # the checked king steps out, and the other unit then leaves too
+    rows = {r["target"]: r for r in W.answers(CHECKED, True, 1)["rows"]}
+    assert rows["a8"]["answer"] == "met when it lands" and sorted(rows["a8"]["by"]) == ["a8a1", "e8e1"]   # the row's question follows them too
+    assert "e8e1" not in rows["e8"]["by"] and "e8d7" in rows["e8"]["by"]  # where a quiet reply is enough, the checks are not followed and not named
+    cut = W.together(chess.Board(_group(W.groups(CHECKED, True, 1), ["b5c7"])["fen"]), True, checks=0)
+    assert cut["fused"] and cut["loss"] > 0                              # the checks not followed: said, and not counted as a defence
+
+
+TRADE = "r2r2k1/3q1ppp/1N6/P7/8/6P1/2Q2P1P/6K1 b - - 0 1"                          # the queen hit can give check on d1 guarded by her rook: a trade
+EARLY = "rnbq1rk1/pp4pp/2pb1n2/3p1p2/3P4/2N1P1P1/PP2NPBP/R1BQ1RK1 b - - 4 9"       # two pawn moves on, a pawn hits bishop and knight
+BLOCK = "r1bq1rk1/3n1pp1/1p1b1n1p/pB1pp3/8/PN1PBN1P/1PP2PP1/R2Q1RK1 w - - 0 13"    # a rook and a pawn hit; a bishop put in the way of the rook's hit is lost there
+RACED = "r1b2rk1/2q1b1pp/2pnp3/p2pNP2/1p1Pn1P1/3BN2P/PPPBQ3/2K2R1R b - - 0 18"     # a knight hits the queen and two rooks; the rooks are no rows of the reader (the race)
+
+
+def test_a_check_that_offers_a_guarded_trade_is_a_trade_and_not_a_queen_lost():
+    t = W.together(chess.Board(TRADE), True, nested=True)               # every check followed, as inside a check
+    assert t["loss"] == 0 and "d7d1" in t["by"]                          # the queen is taken on d1 and taken back: what the way out took is carried signed
+    b = chess.Board(TRADE)
+    b.push_uci("d7d1")
+    out = {"fused": False}
+    assert W._out_of_check(b, True, W.POSITIONS, {}, W.CHECKS, out) <= 0  # no way out of the check leaves the other side behind
+
+
+def test_a_group_met_only_earlier_says_when_and_a_unit_put_in_the_way_is_no_clean_reply():
+    g = _group(W.groups(EARLY, True, 2), ["e3e4", "e4e5"])
+    assert (g["answer"], g["count"], g["loss"], g["latest"], g["below"]) == ("must be met early", 2, 2, 1, 2) and "d6e7" in g["early"]
+    assert "MUST BE MET EARLY" in W.said_group(g) and "A DOUBLE THREAT" in W.said_group(g)
+    g = _group(W.groups(BLOCK, True, 2), ["b5c6", "c2c4"])
+    assert {h["target"] for h in g["hits"]} == {"a8", "d5"}
+    assert (g["count"], g["loss"]) == (2, 1)                             # c8b7 covers the rook and is lost there: were it clean, it would clear both and the count be none
+
+
+def test_a_hit_the_reader_leaves_out_for_the_race_is_still_a_hit_of_the_group():
+    g = _group(W.groups(RACED, False, 2), ["c8a6", "e4g3"])
+    assert {h["target"]: h["raced"] for h in g["hits"]} == {"e2": False, "f1": True, "h1": True}
+    assert (g["count"], g["loss"]) == (2, 1) and "f1:2r" in W.said_group(g)   # the queen steps away and a rook is hit: a fork, not one hit
+
+
+def test_what_stands_already_is_the_base_and_the_groups_are_printed(capsys):
+    after = _group(W.groups(FORK, True, 1), ["b5c7"])["fen"]             # the fork stands, the rooks' side to move
+    got = W.groups(after, True, 1)
+    now = _group(got, [])
+    assert (got["base"], now["loss"], now["more"]) == (2, 2, True)
+    assert all(not g["more"] for g in got["groups"] if g["order"] > 0 and g["loss"] <= 2)   # a later group that loses no more names nothing new
+    assert W.main([after, "--groups", "--order", "1"]) == 0
+    assert "A DOUBLE THREAT" in capsys.readouterr().out

@@ -239,7 +239,7 @@ State is one of: NEXT, OPEN, WAITS (on a decision of section 4), CLOSED, DROPPED
 | R18 | The match sees only large changes: four matches of one engine spread from 0.240 to 0.320 | CLOSED 2026-12-27 |
 | R23 | The whole suite: it did not end; now two named sets with a limit a test | OPEN (the engine set green in a minute; the older set ends in 3 h 43 min with 175 red of 3990 run, not yet sorted) |
 | R24 | The name `catspace-uci` and the container point at the engine of today (D7, answered) | OPEN |
-| R25 | The weak spots of each side, listed by order with the other side passing; then whether each can be met | OPEN (the list and the question whether a row can be met built 2026-12-31) |
+| R25 | The weak spots of each side, listed by order with the other side passing; then whether each can be met | OPEN (the list and the question whether a row can be met built 2026-12-31; the hits that land together asked together, the double threat, 2027-01-01) |
 | R22 | The loop's choices of where and how far to read, each behind a written interface, in the inventory | CLOSED 2026-12-28 |
 
 ### R0. This file; the knowledge work accounted for. CLOSED 2026-12-27
@@ -1024,7 +1024,7 @@ Done when: `catspace-uci` started from an installed tree answers `uci` and plays
 answers under its new name; the deployment's own test or a stated command shows the container's entry.
 Size: one session, after R17.
 
-### R25. The weak spots of each side by order, and whether each can be met. OPEN (steps 1 and 3 built 2026-12-31)
+### R25. The weak spots of each side by order, and whether each can be met. OPEN (steps 1 and 3 built 2026-12-31, step 4 2027-01-01)
 
 PLACED 2026-12-31 by Kaveh's word, ahead of what is left of R7: "I want you to build a Lambda search ... if I passed like 3 times,
 they would hop, and hit ... the place that I am weakest ... And then the question is now, can I defend my weak parts?"; then "for
@@ -1094,8 +1094,52 @@ OBS WEAK MEET orders 0 to 3, rows of the other side as the attacker, order 2: me
 OBS WEAK MEET orders 0 to 3, rows of the other side as the attacker, order 3: met when it lands 30, must be met early 0, not met 0, lands now 0
 ```
 READ FROM IT, as a direction (one sample, one run): nearly every row is met when it lands. ITS REVIEW (before the commit) agreed with the code on 630 rows by a writing of its own, found a rook that castles asked on the place it had left (mended, a test holds it), and opened the eight rows not simply met against the board, by hand: each right by the definition, three of them threats on the row's own place, five so answered because another threat stands or is made by the line's first move and one reply cannot meet both. So not met says something is lost, not that it is lost there; the rows are to be joined by what they lose before a person reads them. The cost of the asking beside the listing was not measured apart by a kept script.
-NEXT, in Kaveh's order: (2) read the lists and the answers on positions with him and see what the plans need from them; (3) the halves the question leaves out (two rows at once and a shared defender, two replies, the
-attacker changing its line earlier), and whether the target can leave; (4) count how many of
+STEP 4, BUILT 2027-01-01 (Kaveh: "we have to group the threats by the sequence of moves. And if two threats share the same sequence
+of moves, then that is a double threat"; "review it another time, and then start building"): THE HITS THAT LAND TOGETHER ASKED
+TOGETHER (`weak_spots.groups`, `together`, `said_group`; `python -m catspace.engine.weak_spots "<fen>" --groups`; SYSTEM_SPEC (83)).
+A group is the POSITION after a row's free moves (two orders of the same moves are one group); its hits are read again there; it is
+asked by WHAT IS LOST at the other side's best reply, and `count` is the fewest hits no one clean reply clears together (2: a double
+threat, 3: a triple). The review of the idea before the build changed four things (a position and not a sequence; the hits read again
+and not taken from the list; the loss and not the common replies; the clean reply), and the build found a fifth in the step before
+it: A REPLY THAT GIVES CHECK was believed to meet a row because the attacker in check takes nothing at once; it is now followed
+through every way out of the check, in the row's question and the group's. One process, a scratch script, kept in
+`artifacts/experiments/weak_spots/groups_2027_01_01.txt` (the groups that lose something are printed there one a line):
+
+```
+OBS WEAK GROUPS orders 0 to 2, the first 40 positions of positions_seed1, both sides: 575 rows in 554 groups; seconds a position median 0.239, mean 0.486, most 7.446; sides cut at a limit 5
+OBS WEAK GROUPS orders 0 to 2, groups of order 0: met when it lands 14, must be met early 0, not met 0, lands now 9
+OBS WEAK GROUPS orders 0 to 2, groups of order 1: met when it lands 177, must be met early 0, not met 2, lands now 0
+OBS WEAK GROUPS orders 0 to 2, groups of order 2: met when it lands 338, must be met early 2, not met 12, lands now 0
+OBS WEAK GROUPS orders 0 to 2, groups that lose something (not the attacker's move): the fewest hits no one clean reply clears 1, more than what stands already True: 4
+OBS WEAK GROUPS orders 0 to 2, groups that lose something (not the attacker's move): the fewest hits no one clean reply clears 2, more than what stands already True: 12
+OBS WEAK GROUPS orders 0 to 2, groups that lose something (not the attacker's move), by what is lost: 1: 8, 2: 4, 3: 3, 8: 1; of them cut at the limit of checks 4
+```
+The row's question run again after the checks are followed (`artifacts/experiments/weak_spots/meet_2027_01_01.txt`; the block above
+is the day before's and is left as it was printed):
+
+```
+OBS WEAK MEET orders 0 to 2, the first 40 positions of positions_seed1, both sides: seconds a position median 0.204, mean 0.291, most 2.703; sides cut at a limit 2
+OBS WEAK MEET orders 0 to 2, rows of the side to move as the attacker, order 0: met when it lands 0, must be met early 0, not met 0, lands now 10
+OBS WEAK MEET orders 0 to 2, rows of the side to move as the attacker, order 1: met when it lands 100, must be met early 0, not met 2, lands now 0
+OBS WEAK MEET orders 0 to 2, rows of the side to move as the attacker, order 2: met when it lands 183, must be met early 0, not met 2, lands now 0
+OBS WEAK MEET orders 0 to 2, rows of the other side as the attacker, order 0: met when it lands 16, must be met early 0, not met 0, lands now 0
+OBS WEAK MEET orders 0 to 2, rows of the other side as the attacker, order 1: met when it lands 86, must be met early 0, not met 1, lands now 0
+OBS WEAK MEET orders 0 to 2, rows of the other side as the attacker, order 2: met when it lands 172, must be met early 2, not met 1, lands now 0
+```
+READ FROM IT, as a direction (one sample, one run): of 554 groups 16 lose something, 12 of them double threats; half of them lose a
+pawn. The row answers came out as the day before's on these positions. The groups cost more than the rows: the mean seconds a
+position are twice the median and the most is seven seconds; 5 sides were cut at a limit and say so.
+ITS REVIEW (an independent one, before the commit) wrote `together` again from the head's words and agreed on 323 of 323 groups, and
+read the groups that lose something against the board. Found and mended: a check that offers a guarded trade was scored as the
+checking unit lost (what a way out takes and what is taken back are now carried signed; a test holds it); a knight hitting a queen
+and two rooks was read as one hit, the rooks being no rows of the reader for the race (such hits are now hits of the group, marked);
+two sentences of this item that the printed files did not carry; the cache of lists did not name the side. Found and NOT mended,
+written in the file's head: a group exists only where a row of the list leads, and the list keeps one line a place and an order, so
+a double threat in a position reached by other moves for the same places is not found; a reply named best may lose more on the
+board than another; a check that loses something is left out of the count. NOT IN IT besides: the earlier moments of a group along
+every route to its position; a fork that takes both prongs in turn; two groups that must each be met early and cannot both be.
+NEXT, in Kaveh's order: (2) read the lists, the answers and the groups on positions with him and see what the plans need from them; (3) a group at every position with two hits or more and not only where a kept row leads (the cost to be measured first); the halves the question still leaves out (two replies, the attacker changing its line earlier, every route to a group's position asked
+at its earlier moments, two groups that must each be met early), and whether the target can leave; (4) count how many of
 the 44 puzzle answers the reader calls no threat are rows of ours here; (5) the cost: the walk in the Rust beside the lambda search,
 what a lower order found narrowing the next (Kaveh: "Can we do iterative deepening on the Lambda order?"; SYSTEM_SPEC (82), ORDER BY ORDER), and the update after a move by what a row read; (6) the targets of the position
 expected after their own line.
