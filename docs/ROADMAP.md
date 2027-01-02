@@ -1138,7 +1138,34 @@ written in the file's head: a group exists only where a row of the list leads, a
 a double threat in a position reached by other moves for the same places is not found; a reply named best may lose more on the
 board than another; a check that loses something is left out of the count. NOT IN IT besides: the earlier moments of a group along
 every route to its position; a fork that takes both prongs in turn; two groups that must each be met early and cannot both be.
-NEXT, in Kaveh's order: (2) read the lists, the answers and the groups on positions with him and see what the plans need from them; (3) a group at every position with two hits or more and not only where a kept row leads (the cost to be measured first); the halves the question still leaves out (two replies, the attacker changing its line earlier, every route to a group's position asked
+THE MEASURE, Kaveh 2027-01-01: "The recall number is not important. What's important is that if we leave a threat undefended, then
+the opponent will take advantage of it and we will lose the game. So that is the metric ... the number of losses that we have."
+A FIRST TRACE OF THE LOSSES WE HAVE (a scratch script over the kept baseline match, `artifacts/experiments/engine_measure/match.jsonl`;
+no outside program; kept in `artifacts/experiments/weak_spots/losses_2027_01_01.txt`, a line a game): in each lost game the first move
+of the other side after which two pawns' worth or more of ours was gone and stayed gone four plies on (or the mate); then `together`
+asked at our move before it, and where that already lost two or more, the groups of orders 1 and 2 at our move before that.
+
+```
+OBS LOSSES the kept match: 200 games, won 95, drawn 32, lost 73, score 0.555
+OBS LOSSES lost games traced 73; seconds 10.9
+OBS LOSSES 26 of 73: A on the list at our move: a reply losing less stood, ours was not one of them
+OBS LOSSES 15 of 73: B not on the list: it called our move as good as any, and the loss followed
+OBS LOSSES 10 of 73: C on the list a move earlier, as a group of order 1 or 2 that loses two or more
+OBS LOSSES 19 of 73: D not on the list a move earlier: nothing of order 1 or 2 lost two or more, and a move later it could not be met
+OBS LOSSES 3 of 73: E lost already two of our moves before, by the list (the loss began earlier than the move found)
+OBS LOSSES bin A: 26 games, in 5 of them we were in check at our move
+OBS LOSSES bin B: 15 games, in 4 of them we were in check at our move
+OBS LOSSES bin C: 10 games, in 8 of them we were in check at our move
+OBS LOSSES bin D: 19 games, in 15 of them we were in check at our move
+OBS LOSSES bin E: 3 games, in 3 of them we were in check at our move
+```
+READ FROM IT, as a direction only (one match; the move found by a rule of mine on the material count, NOT REVIEWED, and a trade that
+ends in a pawn made a queen is counted with the rest): in about half of the lost games the list had the threat while a reply stood
+(A and C), so the list read by the choice of a move could have changed them; in the other half it did not (B and D), and in most of
+D we were in check at the move found: the threat came with a check, which the list does not read as a free move. Among B, opened by
+hand: a unit moved onto a place guarded only by a pinned unit (the exchange on a place knows no pin), and rows where the list's best
+reply loses one and two were lost. Many of A are our own move giving a unit away with a check.
+NEXT, in Kaveh's order: (1b) the list read by the choice of a move, as a kind behind a door, and the losses counted again; the checks as free moves; the pin in the exchange; (2) read the lists, the answers and the groups on positions with him and see what the plans need from them; (3) a group at every position with two hits or more and not only where a kept row leads (the cost to be measured first); the halves the question still leaves out (two replies, the attacker changing its line earlier, every route to a group's position asked
 at its earlier moments, two groups that must each be met early), and whether the target can leave; (4) count how many of
 the 44 puzzle answers the reader calls no threat are rows of ours here; (5) the cost: the walk in the Rust beside the lambda search,
 what a lower order found narrowing the next (Kaveh: "Can we do iterative deepening on the Lambda order?"; SYSTEM_SPEC (82), ORDER BY ORDER), and the update after a move by what a row read; (6) the targets of the position
